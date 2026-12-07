@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
     text,
@@ -71,7 +72,6 @@ class FileRow(Base):
 
     __tablename__ = "files"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     file_id: Mapped[str] = mapped_column(Text, nullable=False)
     filename: Mapped[str] = mapped_column(Text, nullable=False)
@@ -98,8 +98,7 @@ class FileRow(Base):
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
-        object_id(),
-        UniqueConstraint("file_id"),
+        PrimaryKeyConstraint("file_id"),
         Index("ix_files_user_id_conversation_id", "user_id", "conversation_id"),
         Index("ix_files_conversation_id", "conversation_id"),
     )
@@ -139,7 +138,6 @@ class ShortLinkRow(Base):
 
     __tablename__ = "short_links"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     # The target is polymorphic and outlives what it names (a gone target is the
@@ -170,7 +168,6 @@ class ShortLinkRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
         one_of("target_type", members(ShortLinkTargetType)),
         one_of("revoked_reason", members(RevokeReason)),
         one_of("access", members(LinkAccess)),
@@ -192,7 +189,7 @@ class ShortLinkRow(Base):
             f" AND (snapshot_filename IS NOT NULL OR num_nonnulls({', '.join(_SNAPSHOT_OPTIONAL)}) = 0)",
             name="snapshot_whole",
         ),
-        UniqueConstraint("slug"),
+        PrimaryKeyConstraint("slug"),
         Index(
             "ix_short_links_user_id_target_type_target_id",
             "user_id",
@@ -255,7 +252,6 @@ class SearchUrlRow(Base):
 
     __tablename__ = "search_urls"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str | None] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
@@ -264,7 +260,7 @@ class SearchUrlRow(Base):
     website_image: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (object_id(), UniqueConstraint("url"))
+    __table_args__ = (PrimaryKeyConstraint("url"),)
 
 
 class SupportRequestRow(Base):

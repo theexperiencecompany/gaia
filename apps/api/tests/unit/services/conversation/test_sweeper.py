@@ -39,7 +39,6 @@ def _head(
     unsettled: tuple[int, ...] = (),
 ) -> SweepHead:
     return SweepHead(
-        cursor=f"cur-{name}",
         conversation_id=f"c-{name}",
         user_id=f"u-{name}",
         state=EMPTY.model_copy(update={"work": work, "unsettled_waking": unsettled}),
@@ -121,7 +120,7 @@ async def test_it_pages_through_every_due_head_until_a_short_page(seams: Seams) 
     with patch(f"{MODULE}.SWEEP_BATCH", 2):
         report = await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "c-b")]
     assert report == SweepReport()
 
 
@@ -131,7 +130,7 @@ async def test_a_full_last_page_asks_for_one_more(seams: Seams) -> None:
     with patch(f"{MODULE}.SWEEP_BATCH", 2):
         await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(2, None), call(2, "c-b")]
 
 
 async def test_it_ends_lost_work_and_kicks_unsettled_inputs(seams: Seams) -> None:
@@ -362,7 +361,7 @@ async def test_counts_add_up_across_heads_pages_and_work(seams: Seams) -> None:
     with patch(f"{MODULE}.SWEEP_BATCH", 3):
         report = await sweep_conversations()
 
-    assert seams.repo.list_heads_to_sweep.await_args_list == [call(3, None), call(3, "cur-b")]
+    assert seams.repo.list_heads_to_sweep.await_args_list == [call(3, None), call(3, "c-b")]
     assert [c.args[2] for c in seams.finished.await_args_list] == ["a-dead", "b-dead", "c-dead"]
     assert [c.args[2].approval_id for c in seams.unledgered.await_args_list] == [
         "a-ap",

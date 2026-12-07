@@ -25,6 +25,7 @@ from app.models.conversation_models import ConversationDocument
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY
 from gaia_db_migration.build import Rules, Shape, collection, mongo_id, plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.load import DocumentKey
 from gaia_db_migration.mapping.keys import (
     CONVERSATION_OWNERS,
     CONVERSATIONS,
@@ -173,7 +174,6 @@ def _parse_conversation(document: RawDocument) -> ConversationDocument:
     fields = {
         k: v for k, v in document.items() if k not in HEAD_FIELDS and k not in {"_id", "metadata"}
     }
-    fields.setdefault("id", str(document["_id"]))
     try:
         return parse(ConversationDocument, fields)
     except UnfaithfulParseError as error:
@@ -296,7 +296,8 @@ async def _read_entries(keys: Sequence[str]) -> Mapping[str, object]:
     }
 
 
-async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
+async def _export_entries(keys: Sequence[DocumentKey]) -> Mapping[DocumentKey, RawDocument]:
+    row_ids = [row_id for (row_id,) in keys]
     rows = await conversation_repository._rows(
         select(
             ENTRIES.id,
@@ -305,9 +306,9 @@ async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
             ENTRIES.migration_fields,
             ENTRIES.outputs_dropped,
             *ENTRY_COLUMNS,
-        ).where(ENTRIES.id.in_(list(row_ids)))
+        ).where(ENTRIES.id.in_(row_ids))
     )
-    exported: dict[str, RawDocument] = {}
+    exported: dict[DocumentKey, RawDocument] = {}
     for row in rows:
         logged = logged_from_row(row)
         entry = plain(logged.entry.model_dump(by_alias=True))
@@ -327,7 +328,7 @@ async def _export_entries(row_ids: Sequence[str]) -> Mapping[str, RawDocument]:
             document["migration_fields"] = row["migration_fields"]
         if row["outputs_dropped"]:
             document["outputs_dropped"] = True
-        exported[str(row["id"])] = document
+        exported[(str(row["id"]),)] = document
     return exported
 
 

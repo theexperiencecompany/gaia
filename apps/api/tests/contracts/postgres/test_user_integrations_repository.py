@@ -190,7 +190,7 @@ class TestSetStatusStamps:
         assert expired.expired_at is not None
         assert expired.expired_reason == "revoked"
 
-        live = dead.model_copy(update={"status": "connected"})
+        live = dead.model_copy(update={"expired_at": None, "expired_reason": None})
         await repo.save_accounts(
             U, "gmail", accounts=[live], primary_account_id="ca_1", status="connected"
         )

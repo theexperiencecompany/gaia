@@ -2,7 +2,16 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Index, Integer, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -110,7 +119,6 @@ class ProcessedWebhookRow(Base):
 
     __tablename__ = "processed_webhooks"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
     event_type: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str | None] = mapped_column(Text)
@@ -121,8 +129,7 @@ class ProcessedWebhookRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
-        UniqueConstraint("webhook_id"),
+        PrimaryKeyConstraint("webhook_id"),
         Index("ix_processed_webhooks_processed_at", "processed_at"),
         Index(
             "ix_processed_webhooks_processed_at_claimed",

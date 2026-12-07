@@ -7,7 +7,7 @@ from enum import Enum, StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.document_models import Document, StoredDocument, UserScopedDocument
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -314,7 +314,7 @@ class CheckoutSessionDocument(UserScopedDocument):
     created_at: datetime | None = None
 
 
-class ProcessedWebhookDocument(StoredDocument):
+class ProcessedWebhookDocument(Document):
     """An idempotency record in the processed_webhooks table.
 
     Keyed by the business webhook_id, which is UNIQUE: the once-only guarantee. processed_at

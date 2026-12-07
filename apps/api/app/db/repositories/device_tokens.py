@@ -13,7 +13,6 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.identity import DeviceTokenRow
 from app.models.device_token_models import DeviceTokenDocument, DeviceTokenUpdate, PlatformType
-from shared.py.ids import new_object_id
 
 #: True in RETURNING when the upsert inserted the row rather than updating an existing one.
 _INSERTED: ColumnClause[bool] = literal_column("xmax = 0", Boolean)
@@ -40,7 +39,7 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         }
         statement = (
             pg_insert(DeviceTokenRow)
-            .values(id=new_object_id(), token=token, created_at=now, **claim)
+            .values(token=token, created_at=now, **claim)
             .on_conflict_do_update(index_elements=[DeviceTokenRow.token], set_=claim)
             .returning(_INSERTED)
         )

@@ -22,7 +22,12 @@ import tests.offline_env  # noqa: F401 -- hermetic settings before the app impor
 import yaml
 
 from gaia_db_migration.anonymise import Anonymiser, schema_keys
-from gaia_db_migration.model_policy import CollectionPolicy, collection_models, policy_for
+from gaia_db_migration.model_policy import (
+    CODE_NAMED_IDS,
+    CollectionPolicy,
+    collection_models,
+    policy_for,
+)
 from gaia_db_migration.pii import PiiGuard
 from gaia_db_migration.source import RawDocument, connect_read_only
 from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS
@@ -201,7 +206,11 @@ def _run(
         stored_models = models.get(name, ())
         anonymiser.collection = name
         results[name] = copy_collection(
-            source[name], target[name], stored_models, policy_for(stored_models), anonymiser
+            source[name],
+            target[name],
+            stored_models,
+            policy_for(stored_models, code_named_id=name in CODE_NAMED_IDS),
+            anonymiser,
         )
         print(f"{name}: {results[name].documents} documents", flush=True)
 

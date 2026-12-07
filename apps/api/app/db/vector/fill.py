@@ -155,7 +155,7 @@ async def _fill_documents(user_id: str | None, *, dry_run: bool) -> tuple[Tally,
     chunk_ids: set[str] = set()
     after: str | None = None
     while page := await file_repository.page_after(after, limit=PAGE, user_id=user_id):
-        after = page[-1].id
+        after = page[-1].file_id
         tally.seen += len(page)
         chunks_by_file = {
             file.file_id: build_chunks(file.file_id, stored_summary(file)) for file in page

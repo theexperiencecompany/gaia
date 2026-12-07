@@ -14,11 +14,13 @@ from typing import Generic, TypeVar
 from bson import ObjectId
 from pydantic import BaseModel
 from pymongo.database import Database
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.postgres_base import _PostgresBase
+from app.models.document_models import Document
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.load import DocumentKey, document_key
 from gaia_db_migration.normalise import backfill_updated_at, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
@@ -33,7 +35,7 @@ from gaia_db_migration.spec import (
 )
 from shared.py.ids import is_object_id, object_id_time
 
-TDoc = TypeVar("TDoc", bound=BaseModel)
+TDoc = TypeVar("TDoc", bound=Document)
 TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 UPDATED_AT = "updated_at"
@@ -41,10 +43,14 @@ CREATED_AT = "created_at"
 ID = "id"
 
 
-def prepared(document: RawDocument) -> RawDocument:
-    """Return a stored document as its model reads it: the Mongo _id is the model's id."""
+def prepared(document: RawDocument, model: type[BaseModel]) -> RawDocument:
+    """Return a stored document as its model reads it: the Mongo _id is the model's id, when it has one.
+
+    A model keyed by a business key (a conversation_id) has no id: its row keeps only that key.
+    """
     fields = {key: value for key, value in document.items() if key != "_id"}
-    fields.setdefault(ID, str(document["_id"]))
+    if ID in model.model_fields:
+        fields.setdefault(ID, str(document["_id"]))
     return fields
 
 
@@ -94,8 +100,12 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         self.model: type[TDoc] = repository.document_model
         self.table = repository.table.__tablename__
         self.identity = repository.identity_field
+        #: The column a row is exported and tombstoned by: the Mongo _id when the row keeps one.
+        self.row_key = ID if ID in repository._columns else self.identity
         # The table's updated_at is the model's when it has one; otherwise the row keeps the stored one.
         self.models_updated_at = UPDATED_AT in self.model.model_fields
+        #: A table with no updated_at (a write-once ledger like deploy_steps) is stamped with nothing.
+        self.stamped = UPDATED_AT in repository._columns
         self.dropped = rules.dropped if self.models_updated_at else rules.dropped | {UPDATED_AT}
 
     def key_of(self, doc: TDoc) -> str:
@@ -104,7 +114,7 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
 
     def parsed(self, document: RawDocument) -> TDoc:
         try:
-            return parse(self.model, prepared(document), self.dropped)
+            return parse(self.model, prepared(document, self.model), self.dropped)
         except UnfaithfulParseError as error:
             raise Quarantined("; ".join(f"{f.path}: {f.reason}" for f in error.findings)) from None
 
@@ -112,14 +122,19 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         doc = self.parsed(document)
         shape = self.shape
         mapped = doc if shape.row_document is None else shape.row_document(doc)
-        row = {**self.repository._row_values(mapped), ID: str(document["_id"])}
-        if not self.models_updated_at:
+        row = self.repository._row_values(mapped)
+        if self.row_key == ID:
+            row[ID] = str(document["_id"])
+        if self.stamped and not self.models_updated_at:
             row[UPDATED_AT] = parse_iso(document.get(UPDATED_AT), UPDATED_AT)
         if shape.extra_columns is not None:
             row.update(shape.extra_columns(document))
         if shape.doc_columns is not None:
             row.update(shape.doc_columns(mapped))
-        _stamp_updated_at(row, row.get(UPDATED_AT) or row.get(CREATED_AT) or _id_time(row[ID]))
+        if self.stamped:
+            _stamp_updated_at(
+                row, row.get(UPDATED_AT) or row.get(CREATED_AT) or _id_time(str(document["_id"]))
+            )
         rows: TableRows = {self.table: [row]}
         if shape.children is not None:
             for child_table, child_rows in shape.children(doc, row).items():
@@ -144,21 +159,23 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         docs = await repository._find(repository._column(self.identity).in_(list(keys)))
         return {self.key_of(doc): self.compared(doc) for doc in docs}
 
-    async def export(self, row_ids: Sequence[str]) -> dict[str, RawDocument]:
+    async def export(self, keys: Sequence[DocumentKey]) -> dict[DocumentKey, RawDocument]:
         repository = self.repository
-        rows = await repository._rows(
-            select(repository._table).where(repository._column(ID).in_(list(row_ids)))
-        )
-        by_key = {str(row[self.identity]): row for row in rows}
-        docs = await repository._find(repository._column(self.identity).in_(list(by_key)))
-        exported: dict[str, RawDocument] = {}
-        for doc in docs:
-            row = by_key[self.key_of(doc)]
-            stored = stored_document(doc, str(row[ID]))
-            if not self.models_updated_at:
+        columns = document_key(repository._table)
+        key_of_row = tuple_(*(repository._column(c) for c in columns))
+        wanted = key_of_row.in_([tuple(key) for key in keys])
+        rows = await repository._rows(select(repository._table).where(wanted))
+        by_key = {tuple(str(row[c]) for c in columns): row for row in rows}
+        exported: dict[DocumentKey, RawDocument] = {}
+        for doc in await repository._find(wanted):
+            row = by_key[tuple(str(getattr(doc, c)) for c in columns)]
+            stored = stored_document(doc, str(row[ID]) if self.row_key == ID else None)
+            if self.stamped and not self.models_updated_at:
                 stored[UPDATED_AT] = row[UPDATED_AT]
             back = self.shape.back
-            exported[str(row[ID])] = stored if back is None else back(stored, row)
+            exported[tuple(str(row[c]) for c in columns)] = (
+                stored if back is None else back(stored, row)
+            )
         return exported
 
 
@@ -208,16 +225,19 @@ def plain(value: object) -> object:
     return value
 
 
-def stored_document(doc: BaseModel, row_id: str) -> RawDocument:
-    """Return a document in its Mongo shape: its fields by stored name, under the row's _id."""
+def stored_document(doc: BaseModel, row_id: str | None) -> RawDocument:
+    """Return a document in its Mongo shape: its fields by stored name, under the row's _id when it has one.
+
+    A document keyed by a business key carries no _id; export-back matches it in Mongo by that key.
+    """
     dumped = plain(doc.model_dump(by_alias=True))
     if not isinstance(dumped, dict):
         raise TypeError(f"{type(doc).__name__} did not dump to a document")
-    return {**dumped, "_id": mongo_id(row_id)}
+    return dumped if row_id is None else {**dumped, "_id": mongo_id(row_id)}
 
 
-def _id_time(row_id: object) -> datetime | None:
-    return object_id_time(row_id) if isinstance(row_id, str) and is_object_id(row_id) else None
+def _id_time(row_id: str) -> datetime | None:
+    return object_id_time(row_id) if is_object_id(row_id) else None
 
 
 def _stamp_updated_at(row: Row, when: object) -> None:

@@ -112,7 +112,7 @@ class LogAppendRepository(ConversationRepository):
             values["activity_at"] = func.now()
         async with unit_of_work() as uow:
             moved = await self._scalars(
-                sql_update(_Head).where(*guard).values(values).returning(_Head.id)
+                sql_update(_Head).where(*guard).values(values).returning(_Head.conversation_id)
             )
             if not moved:
                 return False

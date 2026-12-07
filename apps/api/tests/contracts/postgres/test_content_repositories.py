@@ -77,7 +77,6 @@ class TestFiles:
     async def test_a_file_reads_back_by_file_id_for_its_owner_only(self, repo):
         created = await repo.create(_file(page_wise_summary=SUMMARY))
 
-        assert len(created.id) == 24 and created.id != created.file_id
         assert await repo.get_by_file_id(created.file_id, USER) == created
         assert created.page_wise_summary == SUMMARY
         assert await repo.get_by_file_id(created.file_id, OTHER) is None

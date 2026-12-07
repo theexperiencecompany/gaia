@@ -35,6 +35,7 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import EXPIRED_AT
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -206,7 +207,7 @@ class TestAccountChoice:
     async def test_an_expired_account_is_refused_and_offered_back_while_another_works(
         self, account_record: AsyncMock, reconnect_prompt: AsyncMock
     ) -> None:
-        dead = PERSONAL.model_copy(update={"status": "expired"})
+        dead = PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(WORK, dead)
         tool = _tool()
 
@@ -224,7 +225,7 @@ class TestAccountChoice:
         self, account_record: AsyncMock
     ) -> None:
         """No alternative exists, so the tool's own dead-account handling shows the connect card."""
-        dead = WORK.model_copy(update={"status": "expired"})
+        dead = WORK.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(dead)
         tool = _tool()
 
@@ -898,7 +899,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="boss@acme.com",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
     "expired_account": _Refusal(
         tool_name="GMAIL_SEND_EMAIL",
@@ -911,7 +912,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="Personal",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
 }
 

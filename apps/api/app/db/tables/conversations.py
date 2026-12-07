@@ -69,7 +69,6 @@ class ConversationRow(Base):
 
     __tablename__ = "conversations"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Chat")
@@ -113,13 +112,12 @@ class ConversationRow(Base):
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
         owned_reference("todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
-        object_id(),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
         CheckConstraint(
             "(runner_held_epoch IS NULL) = (runner_alive_key IS NULL)", name="runner_whole"
         ),
-        UniqueConstraint("conversation_id"),
+        PrimaryKeyConstraint("conversation_id"),
         # The target of the entries' (conversation_id, user_id) key: an entry's owner is its conversation's.
         UniqueConstraint("conversation_id", "user_id"),
         Index("ix_conversations_user_id_created_at", "user_id", sql_text("created_at DESC")),
@@ -137,7 +135,7 @@ class ConversationRow(Base):
             postgresql_where=sql_text("todo_id IS NOT NULL"),
         ),
         Index("ix_conversations_todo_id", "todo_id"),
-        Index("ix_conversations_sweep_due", "id", postgresql_where=SWEEP_DUE),
+        Index("ix_conversations_sweep_due", "conversation_id", postgresql_where=SWEEP_DUE),
     )
 
 

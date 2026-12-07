@@ -80,7 +80,6 @@ class TestDocumentRoundTrip:
 
         assert got is not None
         assert got == created
-        assert len(got.id) == 24
         assert got.mcp_config == mcp
         assert got.composio_config is None
         assert got.content == content

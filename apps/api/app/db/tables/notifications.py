@@ -11,7 +11,6 @@ from sqlalchemy import (
     Integer,
     PrimaryKeyConstraint,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -22,7 +21,6 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
     members,
-    object_id,
     one_of,
     owned_reference,
     updated_at_column,
@@ -40,7 +38,6 @@ class NotificationRow(Base):
 
     __tablename__ = "notifications"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     notification_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
@@ -82,13 +79,12 @@ class NotificationRow(Base):
             OnDelete.SET_NULL,
             parent_key="conversation_id",
         ),
-        object_id(),
         one_of("status", members(NotificationStatus)),
         one_of("request_source", members(NotificationSourceEnum)),
         one_of("request_type", members(NotificationType)),
         one_of("request_message_class", members(ProactiveMessageClass)),
         CheckConstraint("request_priority BETWEEN 1 AND 5", name="request_priority_range"),
-        UniqueConstraint("notification_id"),
+        PrimaryKeyConstraint("notification_id"),
         Index("ix_notifications_user_id_created_at", "user_id", "created_at"),
         Index("ix_notifications_user_id_status_created_at", "user_id", "status", "created_at"),
         Index("ix_notifications_created_at", "created_at"),

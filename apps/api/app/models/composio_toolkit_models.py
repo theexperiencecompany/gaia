@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models.document_models import StoredDocument
+from app.models.document_models import Document
 
 # Composio's own category for toolkits it files under none.
 UNCATEGORISED_TOOLKIT_CATEGORY = "other"
@@ -21,7 +21,7 @@ class ToolkitRecord(BaseModel):
     auth_scheme: str
 
 
-class ComposioToolkitDoc(ToolkitRecord, StoredDocument):
+class ComposioToolkitDoc(ToolkitRecord, Document):
     """One user-added toolkit definition in ``composio_toolkits``, keyed by ``slug``."""
 
     model_config = ConfigDict(extra="ignore")

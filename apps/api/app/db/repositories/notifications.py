@@ -210,7 +210,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         statement = (
             self._insert_statement(record)
             .on_conflict_do_nothing(index_elements=[NotificationRow.notification_id])
-            .returning(NotificationRow.id)
+            .returning(NotificationRow.notification_id)
         )
         async with unit_of_work():
             stored = bool(await self._scalars(statement))

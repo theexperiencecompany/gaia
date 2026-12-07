@@ -43,7 +43,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.models.document_models import StoredDocument
+from app.models.document_models import Document
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
 #: The key marking an argument value as a replay-time slot, not data. A `$`
@@ -556,7 +556,7 @@ class PlaybookBody(BaseModel):
     )
 
 
-class PlaybookDocument(PlaybookBody, StoredDocument):
+class PlaybookDocument(PlaybookBody, Document):
     """A playbook as stored.
 
     Identity is the business key ``playbook_id``; one active playbook per

@@ -68,9 +68,7 @@ class TestAUserWithNoRow:
         await repo.upsert(USER, BriefingStateUpdate(editions={"menu": EditionChoice.OFF}))
 
         stored = await repo.state_for(USER)
-        assert stored == BriefingStateDocument(
-            id=stored.id, user_id=USER, editions={"menu": EditionChoice.OFF}
-        )
+        assert stored == BriefingStateDocument(user_id=USER, editions={"menu": EditionChoice.OFF})
 
 
 class TestOneRowPerUser:

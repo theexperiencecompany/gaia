@@ -8,6 +8,7 @@ from sqlalchemy import (
     Computed,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -24,7 +25,6 @@ from app.db.tables.columns import (
     USERS_ID,
     literal_members,
     members,
-    object_id,
     one_of,
     updated_at_column,
     user_id_column,
@@ -52,7 +52,6 @@ class IntegrationRow(Base):
 
     __tablename__ = "integrations"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -97,7 +96,6 @@ class IntegrationRow(Base):
     )
 
     __table_args__ = (
-        object_id(),
         one_of("managed_by", literal_members(Integration, "managed_by")),
         one_of("source", literal_members(Integration, "source")),
         one_of("auth_type", literal_members(Integration, "auth_type")),
@@ -111,7 +109,7 @@ class IntegrationRow(Base):
             "(composio_auth_config_id IS NULL) = (composio_toolkit IS NULL)",
             name="composio_config_whole",
         ),
-        UniqueConstraint("integration_id"),
+        PrimaryKeyConstraint("integration_id"),
         Index("ix_integrations_category", "category"),
         Index("ix_integrations_source_is_public_created_at", "source", "is_public", "created_at"),
         Index(
@@ -160,7 +158,6 @@ class UserIntegrationRow(Base):
 
     __tablename__ = "user_integrations"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     # No FK: also names code-defined platform integrations that are not integrations rows.
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -174,10 +171,22 @@ class UserIntegrationRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
+        PrimaryKeyConstraint("user_id", "integration_id"),
         one_of("status", members(IntegrationStatus)),
         one_of("tools_setup", members(ToolsSetup)),
-        UniqueConstraint("user_id", "integration_id"),
+        # The primary account is one of the record's own; checked at commit, since replacing the
+        # account list deletes and reinserts the rows it names.
+        ForeignKeyConstraint(
+            ["user_id", "integration_id", "primary_account_id"],
+            [
+                "user_integration_accounts.user_id",
+                "user_integration_accounts.integration_id",
+                "user_integration_accounts.id",
+            ],
+            deferrable=True,
+            initially="DEFERRED",
+            use_alter=True,
+        ),
         Index("ix_user_integrations_user_id_status_created_at", "user_id", "status", "created_at"),
         Index("ix_user_integrations_user_id_created_at", "user_id", "created_at"),
     )
@@ -188,9 +197,8 @@ class UserIntegrationAccountRow(Base):
 
     __tablename__ = "user_integration_accounts"
 
-    user_integration_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("user_integrations.id", ondelete="CASCADE"), nullable=False
-    )
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     id: Mapped[str] = mapped_column(Text, nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     connected_account_id: Mapped[str] = mapped_column(Text, nullable=False)
@@ -209,8 +217,13 @@ class UserIntegrationAccountRow(Base):
 
     __table_args__ = (
         UniqueConstraint("connected_account_id"),
-        PrimaryKeyConstraint("user_integration_id", "id"),
-        UniqueConstraint("user_integration_id", "position"),
+        PrimaryKeyConstraint("user_id", "integration_id", "id"),
+        UniqueConstraint("user_id", "integration_id", "position"),
+        ForeignKeyConstraint(
+            ["user_id", "integration_id"],
+            ["user_integrations.user_id", "user_integrations.integration_id"],
+            ondelete="CASCADE",
+        ),
     )
 
 
@@ -219,12 +232,11 @@ class ProviderCredentialRow(Base):
 
     __tablename__ = "provider_credentials"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     provider: Mapped[str] = mapped_column(Text, nullable=False)
     data_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (UniqueConstraint("provider"),)
+    __table_args__ = (PrimaryKeyConstraint("provider"),)
 
 
 class ComposioToolkitRow(Base):
@@ -232,7 +244,6 @@ class ComposioToolkitRow(Base):
 
     __tablename__ = "composio_toolkits"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -249,4 +260,4 @@ class ComposioToolkitRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (object_id(), UniqueConstraint("slug"))
+    __table_args__ = (PrimaryKeyConstraint("slug"),)

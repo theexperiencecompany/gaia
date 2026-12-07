@@ -11421,11 +11421,6 @@ export interface components {
             file_id: string;
             /** Filename */
             filename: string;
-            /**
-             * Id
-             * @default
-             */
-            id?: string;
             /** Page Wise Summary */
             page_wise_summary?: {
                 [key: string]: unknown;
@@ -13116,11 +13111,6 @@ export interface components {
              * @default false
              */
             has_older: boolean;
-            /**
-             * Id
-             * @default
-             */
-            id: string;
             /**
              * Is Onboarding Demo
              * @default false

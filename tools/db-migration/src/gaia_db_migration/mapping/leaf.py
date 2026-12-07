@@ -4,6 +4,7 @@ from app.db.repositories.browser_profiles import browser_profile_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.checkout_sessions import checkout_session_repository
 from app.db.repositories.composio_toolkits import composio_toolkits_repository
+from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.repositories.e2b_sandboxes import e2b_sandbox_repository
 from app.db.repositories.email_verdicts import email_verdict_repository
 from app.db.repositories.files import file_repository
@@ -27,7 +28,7 @@ from gaia_db_migration.build import Rules, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, SHORT_LINKS, USERS
 from gaia_db_migration.normalise import drop_fields, iso_dates
 from gaia_db_migration.source import RawDocument
-from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Reference
+from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Quarantined, Reference
 
 OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
 OK = "ok"
@@ -61,7 +62,21 @@ def llm_call_without_usage_failed(document: RawDocument) -> RawDocument:
     return {**document, "status": ERROR, "error_family": NO_USAGE}
 
 
+def finished_step(document: RawDocument) -> RawDocument:
+    """Name a release step by its _id; a step claimed but never finished has no row, so it runs again."""
+    if document.get("applied_at") is None:
+        raise Quarantined("applied_at: a release step claimed but never finished; it re-runs")
+    return {**document, "name": str(document["_id"])}
+
+
 LEAF_SPECS: tuple[CollectionSpec, ...] = (
+    # Without its history a release re-runs every one-time step, and post_deploy refuses an
+    # install with data that never ran the ChromaDB chunk move.
+    collection(
+        "deploy_steps",
+        deploy_steps_repository,
+        Rules(normalisers=(finished_step,), dropped=frozenset({"claimed_by", "claimed_at"})),
+    ),
     collection("subscription_plans", plan_repository),
     collection(
         "subscriptions",

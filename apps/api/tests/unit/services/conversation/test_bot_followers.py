@@ -84,7 +84,6 @@ async def _head(runtime: Runtime, conversation_id: str, settled_through: int) ->
         await runtime.log.append(conversation_id, USER, entry)
     state, _ = fold(entries)
     return SweepHead(
-        cursor="c",
         conversation_id=conversation_id,
         user_id=USER,
         state=state.model_copy(update={"settled_through": settled_through}),

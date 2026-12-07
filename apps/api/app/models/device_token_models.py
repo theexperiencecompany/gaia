@@ -7,7 +7,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
 
 
 class PlatformType(str, Enum):
@@ -32,7 +32,7 @@ class PushTokenResponse(BaseModel):
     message: str = Field(..., description="Response message")
 
 
-class DeviceTokenDocument(UserScopedDocument):
+class DeviceTokenDocument(OwnedDocument):
     """One Expo push token and the user whose device currently holds it."""
 
     token: str

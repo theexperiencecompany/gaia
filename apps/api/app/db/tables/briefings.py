@@ -118,7 +118,6 @@ class BriefingStateRow(Base):
 
     __tablename__ = "briefing_state"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     schedule: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
@@ -141,8 +140,7 @@ class BriefingStateRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
-        UniqueConstraint("user_id"),
+        PrimaryKeyConstraint("user_id"),
         CheckConstraint("wind_down_idle_days >= 0", name="wind_down_idle_days_not_negative"),
     )
 
@@ -152,8 +150,8 @@ class BriefingShuffleBagRow(Base):
 
     __tablename__ = "briefing_state_shuffle_bags"
 
-    briefing_state_id: Mapped[str] = mapped_column(
-        Text, ForeignKey("briefing_state.id", ondelete="CASCADE"), nullable=False
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("briefing_state.user_id", ondelete="CASCADE"), nullable=False
     )
     bag: Mapped[str] = mapped_column(Text, nullable=False)
     member_order: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
@@ -161,7 +159,7 @@ class BriefingShuffleBagRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        PrimaryKeyConstraint("briefing_state_id", "bag"),
+        PrimaryKeyConstraint("user_id", "bag"),
         one_of("bag", members(BriefingBag)),
         CheckConstraint("next_index >= 0", name="next_index_not_negative"),
     )
@@ -292,7 +290,6 @@ class EmailVerdictRow(Base):
 
     __tablename__ = "email_verdicts"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     message_id: Mapped[str] = mapped_column(Text, nullable=False)
     answers: Mapped[dict[str, float]] = mapped_column(
@@ -309,8 +306,7 @@ class EmailVerdictRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
         one_of("bucket", members(DeskBucket)),
-        UniqueConstraint("user_id", "message_id"),
+        PrimaryKeyConstraint("user_id", "message_id"),
         Index("ix_email_verdicts_created_at", "created_at"),
     )

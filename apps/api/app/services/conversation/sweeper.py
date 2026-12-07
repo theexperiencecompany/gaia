@@ -76,7 +76,7 @@ async def sweep_conversations() -> SweepReport:
                 )
         if len(page) < SWEEP_BATCH:
             break
-        after = page[-1].cursor
+        after = page[-1].conversation_id
     log.set(
         conversation_sweep={
             "lost_work": report.lost_work,

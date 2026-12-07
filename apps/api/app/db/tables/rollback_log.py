@@ -28,8 +28,8 @@ CREATE_FUNCTIONS: tuple[str, ...] = (
     """
     CREATE FUNCTION rollback_log_delete() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
-        INSERT INTO row_tombstones (table_name, id, deleted_at)
-        VALUES (TG_TABLE_NAME, to_jsonb(OLD) ->> TG_ARGV[0], now())
+        INSERT INTO row_tombstones (table_name, id, user_id, deleted_at)
+        VALUES (TG_TABLE_NAME, to_jsonb(OLD) ->> TG_ARGV[0], to_jsonb(OLD) ->> 'user_id', now())
         ON CONFLICT DO NOTHING;
         RETURN OLD;
     END
@@ -49,6 +49,8 @@ class RowTombstoneRow(Base):
 
     table_name: Mapped[str] = mapped_column(Text, nullable=False)
     id: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The deleted row's owner, where it has one: with id, the key of a document keyed per user.
+    user_id: Mapped[str | None] = mapped_column(Text)
     deleted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

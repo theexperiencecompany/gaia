@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
@@ -84,14 +83,6 @@ class TestCore:
 
         assert await repo.get(created.execution_id) == created
         assert created.trace == [_CALL]
-        async with pg_engine.begin() as connection:
-            stored_id = (
-                await connection.execute(
-                    text("SELECT id FROM workflow_executions WHERE execution_id = :e"),
-                    {"e": created.execution_id},
-                )
-            ).scalar_one()
-        assert len(stored_id) == 24 and stored_id != created.execution_id
 
     async def test_a_run_of_no_stored_workflow_is_refused(
         self, repo: WorkflowExecutionsRepository

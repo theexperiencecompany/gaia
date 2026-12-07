@@ -29,12 +29,12 @@ from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import ConversationModel, ConversationSource, SystemPurpose
 from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_screen_models import ScreenItem, TextItem
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
 from app.schemas.common import ResponseModel
 from app.utils.artifact_utils import FILE_LINKS
 
 
-class ConversationDocument(UserScopedDocument, ConversationModel):
+class ConversationDocument(OwnedDocument, ConversationModel):
     """A conversation head as the repository returns it: the create request's fields and what the server keeps.
 
     Undeclared stored fields (the old embedded messages, the migration's marks) never reach a client.

@@ -37,12 +37,12 @@ from app.db.postgresql import Base
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.translation import translate_public_methods
 from app.db.unit_of_work import unit_of_work
-from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.document_models import Document, OwnedDocument
 from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
 from shared.py.ids import is_object_id, new_object_id
 
-TDoc = TypeVar("TDoc", bound=StoredDocument)
-TUserDoc = TypeVar("TUserDoc", bound=UserScopedDocument)
+TDoc = TypeVar("TDoc", bound=Document)
+TUserDoc = TypeVar("TUserDoc", bound=OwnedDocument)
 TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 #: Postgres's SQLSTATE for a unique or primary-key violation.
@@ -126,6 +126,12 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             raise RepositoryMisconfiguredError(
                 message=f"{cls.__name__}.identity_field {cls.identity_field!r} is not a column"
             )
+        if cls.identity_field != _ID and _ID in cls._columns:
+            raise RepositoryMisconfiguredError(
+                message=f"{cls._table.name} is keyed by {cls.identity_field} and also has an id",
+                why="a row has one identity; a second one drifts from the first",
+                fix=f"make {cls.identity_field} the primary key and drop the id column",
+            )
 
     # ---- ids and row <-> document conversion (the one place rows are handled) ----
 
@@ -198,10 +204,11 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
 
     def _insert_values(self, doc: TDoc) -> dict[str, object]:
         values = self._row_values(doc)
-        if not values.get(_ID):
-            if not self.uses_object_id:
+        if not values.get(self.identity_field):
+            if not (self.identity_field == _ID and self.uses_object_id):
                 raise MalformedIdError(
-                    message=f"{type(self).__name__} cannot generate an id; the document must carry one"
+                    message=f"{type(self).__name__} cannot generate its {self.identity_field}; "
+                    "the document must carry one"
                 )
             values[_ID] = new_object_id()
         if self.auto_stamp_timestamps:
@@ -357,8 +364,6 @@ class PostgresRepository(_PostgresBase[TDoc, TUpdate], abstract=True):
             )
         values = self._set_values(update)
         inserted: dict[str, object] = {**values, self.identity_field: doc_id}
-        if self.identity_field != _ID:
-            inserted[_ID] = new_object_id()
         statement = (
             pg_insert(self._table)
             .values(inserted)

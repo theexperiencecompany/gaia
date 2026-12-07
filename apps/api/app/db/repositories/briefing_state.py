@@ -33,7 +33,6 @@ from app.models.briefing_state_models import (
     DayZeroHello,
     ShuffleBag,
 )
-from shared.py.ids import new_object_id
 
 _WIND_DOWN = "wind_down"
 _SHUFFLE_BAGS = "shuffle_bags"
@@ -50,14 +49,16 @@ _WIND_DOWN_COLUMNS: dict[str, str] = {
 _IDLE_STREAK = ("wind_down_idle_days", "wind_down_date", "wind_down_wound_down_since")
 #: The enclosing statement's briefing_state.id, named outright: a child subquery in an INSERT's
 #: or UPDATE's RETURNING list is not auto-correlated.
-_OUTER_STATE_ID: ColumnClause[str] = literal_column(f"{BriefingStateRow.__tablename__}.id", Text)
+_OUTER_USER_ID: ColumnClause[str] = literal_column(
+    f"{BriefingStateRow.__tablename__}.user_id", Text
+)
 
 
 def _shuffle_bags_subquery() -> ColumnElement[object]:
     bag = func.jsonb_build_object("order", _Bag.member_order, "index", _Bag.next_index)
     return (
         select(func.jsonb_object_agg(_Bag.bag, bag, type_=JSONB))
-        .where(_Bag.briefing_state_id == _OUTER_STATE_ID)
+        .where(_Bag.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_SHUFFLE_BAGS)
     )
@@ -104,16 +105,14 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
         """Return the user's briefing state; a user nothing was stored for has every default."""
         return await self.get(user_id) or BriefingStateDocument(user_id=user_id)
 
-    async def _set(self, user_id: str, values: dict[str, object]) -> str:
-        """Set values on the user's row, creating it when absent; return the row's id."""
+    async def _set(self, user_id: str, values: dict[str, object]) -> None:
+        """Set values on the user's row, creating it when absent."""
         changed = {**values, "updated_at": datetime.now(UTC)}
-        statement = (
+        await self._rowcount(
             pg_insert(BriefingStateRow)
-            .values(id=new_object_id(), user_id=user_id, **changed)
+            .values(user_id=user_id, **changed)
             .on_conflict_do_update(index_elements=[BriefingStateRow.user_id], set_=changed)
-            .returning(BriefingStateRow.id)
         )
-        return str((await self._scalars(statement))[0])
 
     async def set_bag(self, user_id: str, bag: BriefingBag, state: ShuffleBag) -> None:
         """Persist one shuffle bag's advanced state (see shuffle_bag.draw)."""
@@ -123,13 +122,11 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
             "updated_at": datetime.now(UTC),
         }
         async with unit_of_work():
-            state_id = await self._set(user_id, {})
+            await self._set(user_id, {})
             await self._rowcount(
                 pg_insert(_Bag)
-                .values(briefing_state_id=state_id, bag=bag, **values)
-                .on_conflict_do_update(
-                    index_elements=[_Bag.briefing_state_id, _Bag.bag], set_=values
-                )
+                .values(user_id=user_id, bag=bag, **values)
+                .on_conflict_do_update(index_elements=[_Bag.user_id, _Bag.bag], set_=values)
             )
 
     async def set_idle_day(self, user_id: str, *, idle_days: int, date_str: str) -> None:

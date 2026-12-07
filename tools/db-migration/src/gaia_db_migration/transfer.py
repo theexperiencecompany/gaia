@@ -121,7 +121,15 @@ def _defer(spec: CollectionSpec, document: RawDocument, run: Run) -> None:
             continue
         set_path(document, path, None)
         table = reference.deferred_table or spec.tables[0]
-        run.links[(table, reference.deferred, reference.target)][str(document["_id"])] = str(value)
+        run.links[(table, reference.deferred, reference.target)][_row_key_of(table, document)] = (
+            str(value)
+        )
+
+
+def _row_key_of(table: str, document: RawDocument) -> str:
+    """Return the key the row a document loads into is found by: its own field, else the Mongo _id."""
+    key = load.row_key(load.table(table)).name
+    return str(document[key]) if key in document else str(document["_id"])
 
 
 def _self_references(spec: CollectionSpec) -> list[tuple[str, str, OnMissing]]:
