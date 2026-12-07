@@ -37,6 +37,7 @@ import time_machine
 from app.agents.llm import client as client_module, lane as lane_module
 from app.agents.middleware.factory import AccountingOptions
 from app.agents.prompts.scout_prompts import SCOUT_LEARN_PROMPT
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants import scouts as scout_constants
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.llm import LLMProviderName, ModelUse
@@ -57,7 +58,6 @@ from app.services.briefing.scouts.watch import (
     watch,
 )
 from app.services.hil import prompts as hil_prompts
-from app.services.hil.prompts import READ_ONLY_REFUSAL_TEMPLATE
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.workflow.playbook.evaluator import PlaceholderError, PlaybookUser
 from app.services.workflow.playbook.scripted_model import ScriptedCall, ScriptedModel
@@ -228,7 +228,13 @@ def _seams(
     fallback: ScriptedModel | None = None,
 ) -> Iterator[None]:
     """Serve the helper lane's provider with model, and the fallback lane's with fallback."""
-    registry = _Registry({**app.tools(), "delete_issue": _delete_issue})
+    tools = {**app.tools(), "delete_issue": _delete_issue}
+    registry = _Registry(tools)
+
+    async def resolve(user_id: str | None, name: str) -> ResolvedTool | None:
+        tool = tools.get(name)
+        return None if tool is None else ResolvedTool(name, tool, is_integration=True)
+
     model = model or _Learner(
         script=[ScriptedCall("list_issues", {"assignee": "me"})], report=report
     )
@@ -247,6 +253,8 @@ def _seams(
             AsyncMock(return_value=registry),
         ),
         patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
+        # The gate resolves a direct call by name through the one resolver seam.
+        patch("app.agents.tools.execute.resolver.resolve_tool", AsyncMock(side_effect=resolve)),
     ):
         yield
 
@@ -963,14 +971,18 @@ class TestReadOnlyAtCallTime:
 
         assert _DELETED == []
         [answer] = [m for m in histories[0] if isinstance(m, ToolMessage)]
-        assert answer.content == READ_ONLY_REFUSAL_TEMPLATE.format(tool="delete_issue")
+        assert answer.content == (
+            "'delete_issue' can change data, and this run or connection may only read. "
+            "Nothing was run. Do not retry it. Use a tool that only reads, "
+            "or tell the user this needs write access."
+        )
         assert answer.additional_kwargs[HIL_STATUS_KWARG] == "denied"
-        assert [e for e in event["errors"] if e["msg"].startswith(LogTag.HIL)] == [
-            {
-                "msg": f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-                "tool_name": "delete_issue",
-            }
-        ]
+        assert [e for e in event["errors"] if e["msg"].startswith(LogTag.HIL)] == []
+        assert [
+            (w["msg"], w["tool_name"])
+            for w in event["warnings"]
+            if w["msg"].endswith("write refused on a read-only space")
+        ] == [(f"{LogTag.TOOL} write refused on a read-only space", "delete_issue")]
 
     @pytest.mark.regression
     @pytest.mark.parametrize("policy", ["ask", "auto"])

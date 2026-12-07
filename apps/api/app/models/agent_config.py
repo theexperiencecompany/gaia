@@ -162,8 +162,8 @@ class AgentConfigurable(TypedDict, total=False):
     # --- run scope ----------------------------------------------------------
     selected_tool: str | None
     tool_category: str | None
-    #: True for a run that may only read (a brief scout): the HIL gate refuses every call
-    #: to a tool whose own metadata does not declare it read-only.
+    #: True for a run that may only read (a brief scout, a read-only replay): dispatch and the
+    #: HIL gate refuse every tool whose effect is not READ (agents/tools/execute/effect.py).
     read_only: bool
     subagent_id: str | None
     #: Shared VFS session, held constant across the executor and the
