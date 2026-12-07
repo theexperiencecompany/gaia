@@ -78,13 +78,11 @@ def mcp_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     return client
 
 
-def _subagent(
-    managed_by: str, *, mcp: bool = False, specific_tools: list[str] | None = None
-) -> SimpleNamespace:
+def _subagent(managed_by: str, *, mcp: bool = False) -> SimpleNamespace:
     return SimpleNamespace(
         managed_by=managed_by,
         mcp_config=object() if mcp else None,
-        config=SimpleNamespace(tool_space=f"{managed_by}-space", specific_tools=specific_tools),
+        config=SimpleNamespace(tool_space=f"{managed_by}-space"),
     )
 
 
@@ -99,21 +97,22 @@ class _Registry:
         return None if tools is None else SimpleNamespace(get_tool_objects=lambda: tools)
 
 
-#: Composio's own tags for the toolkit, as its raw tool list carries them.
-_COMPOSIO_TAGS = {
-    "list_open_tickets": ["openWorldHint", "readOnlyHint"],
-    "create_ticket": ["createHint", "openWorldHint"],
-}
+def _tagged(base: BaseTool, tags: list[str]) -> BaseTool:
+    """Return the tool as wrap_tool materializes a Composio one: its tags on its metadata."""
+    return base.model_copy(update={"metadata": {COMPOSIO_TAGS_METADATA_KEY: tags}})
 
 
-_LINEAR_TOOLS = ["list_open_tickets", "create_ticket"]
+_COMPOSIO_TOOLS = [
+    _tagged(list_open_tickets, ["openWorldHint", "readOnlyHint"]),
+    _tagged(create_ticket, ["createHint", "openWorldHint"]),
+]
 
 
 @pytest.fixture
 def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
     registry = _Registry()
     subagents = {
-        "linear": _subagent("composio", specific_tools=_LINEAR_TOOLS),
+        "linear": _subagent("composio"),
         "notes": _subagent("native"),
         "todos": _subagent("internal"),
         "empty": _subagent("composio-unregistered"),
@@ -121,21 +120,12 @@ def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
 
     async def register(subagent: SimpleNamespace, into: _Registry) -> str:
         assert (subagent, into) == (subagents["linear"], registry)
-        into.categories["composio-space"] = [list_open_tickets, create_ticket]
+        into.categories["composio-space"] = _COMPOSIO_TOOLS
         return "LINEAR"
-
-    async def raw_tools(tool_kit: str, specific_tools: list[str] | None) -> list[SimpleNamespace]:
-        assert (tool_kit, specific_tools) == ("LINEAR", _LINEAR_TOOLS)
-        return [SimpleNamespace(slug=slug, tags=tags) for slug, tags in _COMPOSIO_TAGS.items()]
 
     monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", subagents.get)
     monkeypatch.setattr(scout_tools_module, "get_tool_registry", AsyncMock(return_value=registry))
     monkeypatch.setattr(scout_tools_module, "register_composio_subagent_tools", register)
-    monkeypatch.setattr(
-        scout_tools_module,
-        "get_composio_service",
-        lambda: SimpleNamespace(get_raw_tools_metadata=raw_tools),
-    )
     return registry
 
 
@@ -280,15 +270,14 @@ class TestWhereToolsComeFrom:
         )
 
     @pytest.mark.usefixtures("native")
-    async def test_a_composio_tool_carries_its_composio_tags_on_a_scout_copy(self) -> None:
+    async def test_a_composio_toolkit_is_registered_and_read_from_the_registry_as_is(self) -> None:
         tools = await integration_tools(USER_ID, "linear")
 
         assert [(t.name, (t.metadata or {}).get(COMPOSIO_TAGS_METADATA_KEY)) for t in tools] == [
             ("list_open_tickets", ["openWorldHint", "readOnlyHint"]),
             ("create_ticket", ["createHint", "openWorldHint"]),
         ]
-        # The registry's shared tool objects are never written to.
-        assert list_open_tickets.metadata is None
+        assert all(got is held for got, held in zip(tools, _COMPOSIO_TOOLS, strict=True))
 
     @pytest.mark.usefixtures("native")
     async def test_a_built_in_integration_reads_its_category_without_registering(self) -> None:
