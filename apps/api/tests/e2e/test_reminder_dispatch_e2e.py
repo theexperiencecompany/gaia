@@ -46,7 +46,7 @@ def _make_scheduler() -> ReminderScheduler:
 
 def _make_reminder(**overrides) -> ReminderModel:
     data = {
-        "_id": new_object_id(),
+        "id": new_object_id(),
         "user_id": USER_ID,
         "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Standup", body="Join now").model_dump(),

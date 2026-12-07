@@ -143,7 +143,7 @@ def sample_payload():
 def sample_reminder_doc(future_time, sample_payload):
     oid = new_object_id()
     return {
-        "_id": str(oid),
+        "id": str(oid),
         "user_id": FAKE_USER_ID,
         "agent": AgentType.STATIC,
         "payload": sample_payload.model_dump(),

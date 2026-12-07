@@ -113,10 +113,6 @@ class TestReminderModel:
         m = ReminderModel(**self._base_data(scheduled_at=naive_dt))
         assert m.scheduled_at.tzinfo is not None
 
-    def test_id_from_alias(self):
-        m = ReminderModel(**self._base_data(_id="rem123"))
-        assert m.id == "rem123"
-
 
 # ---------------------------------------------------------------------------
 # CreateReminderRequest

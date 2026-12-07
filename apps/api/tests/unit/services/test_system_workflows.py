@@ -25,7 +25,7 @@ from app.models.payment_models import PlanType
 from app.models.quiet_hours_models import QuietHours
 from app.models.scheduler_models import DeactivationReason
 from app.models.user_models import UserDocument
-from app.models.workflow_models import TriggerConfig, TriggerType
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.system_workflows.provisioner import (
     _notify_workflows_provisioned,
     _switch_on_or_wait_for_pro,
@@ -117,7 +117,7 @@ class TestProvisionSystemWorkflows:
         mock_workflow_svc: MagicMock,
         mock_repo: MagicMock,
     ) -> None:
-        mock_repo.find_system_workflow = AsyncMock(return_value={"_id": "existing"})
+        mock_repo.find_system_workflow = AsyncMock(return_value=MagicMock(spec=WorkflowDocument))
         factory = _make_factory()
 
         with patch.dict(

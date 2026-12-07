@@ -52,7 +52,7 @@ def notify() -> Iterator[AsyncMock]:
 def _reminder(**overrides) -> ReminderModel:
     payload = overrides.pop("payload", StaticReminderPayload(title="Water the plants", body="Now"))
     return ReminderModel.model_validate(
-        {"_id": REMINDER_ID, "user_id": USER_ID, "agent": "static", "payload": payload, **overrides}
+        {"id": REMINDER_ID, "user_id": USER_ID, "agent": "static", "payload": payload, **overrides}
     )
 
 

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, Field, field_serializer, field_validator
 
 from app.utils.schedule import RecurringSchedule
 
@@ -70,7 +70,7 @@ class EnqueueOutcome(str, Enum):
 class BaseScheduledTask(BaseModel):
     """Base model for any scheduled task; domain models inherit and add their own fields."""
 
-    id: str | None = Field(default=None, alias="_id")
+    id: str | None = None
     user_id: str = Field(..., description="User ID who owns this task")
     repeat: str | None = Field(default=None, description="Cron expression for recurring tasks")
     scheduled_at: datetime | None = Field(
@@ -122,8 +122,6 @@ class BaseScheduledTask(BaseModel):
         if value is not None:
             return value.isoformat()
         return None
-
-    model_config = ConfigDict(populate_by_name=True)
 
 
 class ScheduleConfig(BaseModel):
