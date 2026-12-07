@@ -2,7 +2,6 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
@@ -67,9 +66,8 @@ def _unfaithful(error: UnfaithfulParseError) -> Quarantined:
 
 
 def conversation_created_at(document: RawDocument) -> RawDocument:
-    """CreatedAt is an ISO string; store the instant, in the one form the repository reads it back as."""
-    created = parse_iso(document.get("createdAt"), "createdAt")
-    return {**document, "createdAt": None if created is None else created.isoformat()}
+    """CreatedAt is an ISO string in Mongo; carry the instant the document model holds it as."""
+    return {**document, "createdAt": parse_iso(document.get("createdAt"), "createdAt")}
 
 
 def conversation_metadata(document: RawDocument) -> RawDocument:
@@ -100,9 +98,8 @@ def _head(document: RawDocument) -> StoredConversationHead:
 def head_columns(document: RawDocument) -> Row:
     """Return the log's runtime columns and the workflow binding, which ConversationDocument does not hold."""
     head = _head(document)
-    created = document.get("createdAt")
     return {
-        "created_at": None if created is None else datetime.fromisoformat(str(created)),
+        "created_at": document.get("createdAt"),
         "activity_at": document.get("updatedAt"),
         "log_head": head.log_head,
         "state": None if head.state is None else head.state.model_dump(mode="json"),
