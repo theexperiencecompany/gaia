@@ -128,7 +128,7 @@ async def _open_page(browser: LiveBrowser, url: str) -> str | list[ContentBlock]
         opened = await run_python(
             browser, f"goto_url({json.dumps(url)})\n_ = wait_for_load()", goal=f"Opening {url}"
         )
-        missed = unreachable(await host_client.read_load(host.session_id, host.host_url))
+        missed = unreachable(await host_client.read_load(host))
         if missed is None:
             return opened
     if not users_site(url, browser.owner.said_by_user):
@@ -209,7 +209,7 @@ async def browser_submit(
     async with _driving(config) as browser:
         host = browser.host
         try:
-            await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
+            await host_client.permit_refusal(host, refusal_id)
         except BrowserHostConflict:
             return _said(BrowserTool.SUBMIT, browser, SUBMIT_NOT_PERMITTABLE)
     return _said(BrowserTool.SUBMIT, browser, SUBMIT_APPROVED)

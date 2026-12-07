@@ -44,14 +44,14 @@ def _harmless_key(refusal: RefusalInfo) -> str:
 async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     """Judge held page JavaScript: permit a harmless change on the host, hold a final step for approval."""
     host = browser.host
-    refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+    refusal = await host_client.read_refusal(host, refusal_id)
     if refusal.kind is not RefusalKind.NEEDS_CHECK:
         # The judge only weighs held page JavaScript: a final click waits for the user.
         return {"permitted": False, "summary": browser.secrets.mask(refusal.summary)}
     seen = _harmless_key(refusal)
     if seen in browser.record.harmless:
         log.set_ns("browser", page_check={"final": None, "cached": True})
-        await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
+        await host_client.permit_refusal(host, refusal_id)
         return {"permitted": True}
     verdict = await check_page_change(browser.owner.user_id, refusal)
     log.set_ns(
@@ -60,7 +60,7 @@ async def _check(browser: LiveBrowser, refusal_id: str) -> dict[str, object]:
     )
     if verdict.final is None:
         browser.record.harmless = [*browser.record.harmless, seen][-BROWSER_HARMLESS_KEPT:]
-        await host_client.permit_refusal(host.session_id, refusal_id, host.host_url)
+        await host_client.permit_refusal(host, refusal_id)
         return {"permitted": True}
     summary = browser.secrets.mask(verdict.summary)
     browser.record.judged[refusal_id] = JudgedStep(kind=verdict.final, step=summary)
@@ -73,11 +73,8 @@ async def _type_secret(browser: LiveBrowser, name: str) -> dict[str, object]:
     if secret is None:
         given_elsewhere = name in browser.record.secret_names
         return {"error": (SECRET_NOT_HELD if given_elsewhere else SECRET_UNKNOWN).format(name=name)}
-    host = browser.host
     try:
-        typed_on = await host_client.type_secret(
-            host.session_id, secret.value, secret.site, host.host_url
-        )
+        typed_on = await host_client.type_secret(browser.host, secret.value, secret.site)
     except BrowserHostConflict as exc:
         if exc.reason is ConflictReason.FIELD_NOT_FOR_SECRET:
             return {"error": SECRET_FIELD_SHOWS_IT.format(name=name)}
@@ -96,7 +93,7 @@ async def _answer(browser: LiveBrowser, question: CellQuestion) -> dict[str, obj
 async def _user_only_said(browser: LiveBrowser, refusal_id: str) -> str:
     """Say a user-only stop in the executor's terms, and note the step that holds unattended runs back."""
     host = browser.host
-    refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
+    refusal = await host_client.read_refusal(host, refusal_id)
     step = UserOnlyStep(refusal.category)
     await browser.met_user_step(step, refusal.url)
     return USER_ONLY_REFUSED[step].format(summary=refusal.summary)

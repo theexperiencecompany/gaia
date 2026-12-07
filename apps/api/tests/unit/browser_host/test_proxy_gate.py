@@ -100,11 +100,36 @@ def _focused(engine: _Engine, *elements: tuple[int, dict[str, Any]]) -> None:
     engine.queues[CALL_FUNCTION_METHOD] = [_value(facts) for _, facts in elements]
 
 
+#: V8 stopping an evaluation for its side effect: what the fake engine answers every evaluation.
+_SIDE_EFFECT: dict[str, Any] = {
+    "result": {"result": {"description": "EvalError: Possible side-effect in debug-evaluate"}}
+}
+
+
 def _gate(
     engine: _Engine, record: GateRecord | None = None, secrets: set[SecretDocument] | None = None
 ) -> tuple[CdpGate, GateRecord]:
     record = record or GateRecord()
-    return CdpGate(cast(CdpMux, engine), record, secrets if secrets is not None else set()), record
+    engine.exchange_reply = _SIDE_EFFECT
+    documents = secrets if secrets is not None else set()
+    return CdpGate(cast(CdpMux, engine), record, documents, engine.exchange), record
+
+
+async def _decided(gate: CdpGate, message: dict[str, Any]) -> Refusal | None:
+    """Run a command through the gate: the refusal that stopped it, or None when it reached the engine."""
+    outcome = await gate.run(message)
+    return outcome if isinstance(outcome, Refusal) else None
+
+
+async def _refused(gate: CdpGate, message: dict[str, Any]) -> Refusal:
+    refusal = await _decided(gate, message)
+    assert refusal is not None
+    return refusal
+
+
+def _guarded(engine: _Engine) -> bool:
+    """Whether the last evaluation reached the engine side-effect free."""
+    return engine.exchanged[-1]["params"].get("throwOnSideEffect") is True
 
 
 def _press(x: float = 10, y: float = 20, event: str = "mousePressed") -> dict[str, Any]:
@@ -195,7 +220,7 @@ async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_thro
     _at_point(engine, (42, _submit()), (42, _submit()), (42, _submit()))
     gate, record = _gate(engine)
 
-    refusal = await gate.check(_press(10.7, 20.2))
+    refusal = await _decided(gate, _press(10.7, 20.2))
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
@@ -215,9 +240,9 @@ async def test_a_click_on_a_final_button_waits_for_its_permit_and_then_goes_thro
     assert (read["objectId"], read["returnByValue"]) == ("o42", True)
 
     record.permit(refusal.refusal_id)
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
     assert record.holds(PermitKey(_PAGE, PermitAction.DIALOG, ""))
-    assert await gate.check(_press()) is not None
+    assert await _decided(gate, _press()) is not None
 
 
 async def test_a_final_button_without_a_label_is_named_by_its_tag() -> None:
@@ -225,7 +250,7 @@ async def test_a_final_button_without_a_label_is_named_by_its_tag() -> None:
     _at_point(engine, (1, _submit("")))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.summary == "Click the button"
@@ -238,7 +263,7 @@ async def test_a_submit_that_accepts_terms_says_so() -> None:
     _at_point(engine, (1, terms))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.summary == 'Click "Create account", accepting I agree to the Terms of Service'
@@ -251,7 +276,7 @@ async def test_every_term_a_submit_accepts_is_named() -> None:
     _at_point(engine, (1, terms))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.summary == (
@@ -264,12 +289,12 @@ async def test_a_click_on_an_ordinary_field_or_on_nothing_goes_through() -> None
     _at_point(engine, (5, _facts("Name")))
     gate, record = _gate(engine)
 
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
 
     engine.errors["DOM.getNodeForLocation"] = CdpCommandError(
         {"code": -32000, "message": "No node found at given location"}
     )
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
     assert not record.refusals
 
 
@@ -280,8 +305,8 @@ async def test_a_hit_naming_no_node_or_no_element_goes_through() -> None:
     engine.queues[CALL_FUNCTION_METHOD] = [_value(None)]
     gate, _ = _gate(engine)
 
-    assert await gate.check(_press()) is None
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
+    assert await _decided(gate, _press()) is None
 
 
 @pytest.mark.parametrize("event", ["mouseMoved", "mouseReleased", "mouseWheel"])
@@ -289,7 +314,7 @@ async def test_a_pointer_event_that_is_not_a_press_is_never_read(event: str) -> 
     engine = _Engine()
     gate, _ = _gate(engine)
 
-    assert await gate.check(_press(event=event)) is None
+    assert await _decided(gate, _press(event=event)) is None
     assert engine.calls == []
 
 
@@ -303,7 +328,7 @@ async def test_a_press_into_a_cross_origin_frame_is_decided_on_the_button_inside
     _at_point(engine, (7, _facts("", tag="iframe")), (9, _submit("Pay now")))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press(150, 80))
+    refusal = await _decided(gate, _press(150, 80))
 
     assert refusal is not None
     assert refusal.summary == 'Click "Pay now"'
@@ -335,8 +360,8 @@ async def test_a_frame_session_is_attached_once_and_a_failed_detach_does_not_sto
     )
     gate, _ = _gate(engine)
 
-    assert await gate.check(_press()) is None
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
+    assert await _decided(gate, _press()) is None
     assert len(engine.attached) == 1
     engine.emit({"method": "Page.frameNavigated", "sessionId": engine.attached[0], "params": {}})
 
@@ -356,7 +381,7 @@ async def test_a_frame_element_naming_no_frame_is_refused() -> None:
     _at_point(engine, (7, _facts("", tag="frame")))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -373,7 +398,7 @@ async def test_frames_nested_past_the_limit_are_refused() -> None:
     _at_point(engine, *[(n, _facts("", tag="iframe")) for n in range(4)])
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -386,7 +411,7 @@ async def test_a_page_the_gate_cannot_read_refuses_the_step() -> None:
     engine.errors["DOM.getNodeForLocation"] = CdpCommandError({"message": "Target closed"})
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -402,7 +427,7 @@ async def test_a_click_on_the_browser_s_own_warning_page_is_the_users_alone() ->
     _at_point(engine, (1, warning))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.USER_ONLY
@@ -430,7 +455,7 @@ async def test_enter_in_a_form_whose_enter_submits_is_its_submit(key: str, text:
     _focused(engine, (4, field))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_key(key, text))
+    refusal = await _decided(gate, _key(key, text))
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
@@ -445,7 +470,7 @@ async def test_space_on_a_focused_final_button_is_its_click(key: str, text: str)
     _focused(engine, (6, _submit("Delete account")))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_key(key, text))
+    refusal = await _decided(gate, _key(key, text))
 
     assert refusal is not None
     assert refusal.summary == 'Press Space on "Delete account"'
@@ -458,7 +483,7 @@ async def test_a_letter_typed_into_a_password_field_is_the_users_alone(event: st
     _focused(engine, (2, _facts("Password", input_type="password")))
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_key("a", "a", event))
+    refusal = await _decided(gate, _key("a", "a", event))
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.USER_ONLY
@@ -472,10 +497,10 @@ async def test_a_letter_in_an_ordinary_field_and_a_key_release_go_through() -> N
     _focused(engine, (2, _facts("Search")))
     gate, _ = _gate(engine)
 
-    assert await gate.check(_key("a", "a")) is None
-    assert await gate.check(_key("Enter", "", "keyUp")) is None
-    assert await gate.check(_key("Tab", "")) is None
-    assert await gate.check(_key("", "\x7f")) is None
+    assert await _decided(gate, _key("a", "a")) is None
+    assert await _decided(gate, _key("Enter", "", "keyUp")) is None
+    assert await _decided(gate, _key("Tab", "")) is None
+    assert await _decided(gate, _key("", "\x7f")) is None
     assert engine.methods.count(EVALUATE_METHOD) == 1
 
 
@@ -486,8 +511,8 @@ async def test_a_key_with_only_the_page_focused_goes_through() -> None:
     engine.queues[CALL_FUNCTION_METHOD] = [_value(None)]
     gate, _ = _gate(engine)
 
-    assert await gate.check(_key("Enter")) is None
-    assert await gate.check(_key("Enter")) is None
+    assert await _decided(gate, _key("Enter")) is None
+    assert await _decided(gate, _key("Enter")) is None
 
 
 async def test_focus_inside_a_cross_origin_frame_is_followed_to_its_field() -> None:
@@ -507,8 +532,8 @@ async def test_focus_inside_a_cross_origin_frame_is_followed_to_its_field() -> N
     ]
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(
-        {"id": 4, "method": INSERT_TEXT_METHOD, "sessionId": _PAGE, "params": {"text": "x"}}
+    refusal = await _decided(
+        gate, {"id": 4, "method": INSERT_TEXT_METHOD, "sessionId": _PAGE, "params": {"text": "x"}}
     )
 
     assert refusal is not None
@@ -523,9 +548,9 @@ async def test_inserted_text_into_an_ordinary_field_or_with_nothing_focused_goes
     gate, _ = _gate(engine)
     insert = {"id": 4, "method": INSERT_TEXT_METHOD, "sessionId": _PAGE, "params": {"text": "x"}}
 
-    assert await gate.check(insert) is None
+    assert await _decided(gate, insert) is None
     _focused(engine, (1, _facts("Name")))
-    assert await gate.check(insert) is None
+    assert await _decided(gate, insert) is None
 
 
 async def test_focus_nested_past_the_limit_is_refused() -> None:
@@ -535,7 +560,7 @@ async def test_focus_nested_past_the_limit_is_refused() -> None:
     engine.queues[CALL_FUNCTION_METHOD] = [_value(_facts("", tag="iframe"))] * 4
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_key("Enter"))
+    refusal = await _decided(gate, _key("Enter"))
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -559,7 +584,7 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     gate, record = _gate(_Engine())
     gate.note_event(_opened(kind))
 
-    refusal = await gate.check(_dialog())
+    refusal = await _decided(gate, _dialog())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.NEEDS_APPROVAL
@@ -567,47 +592,43 @@ async def test_ok_to_a_committing_dialog_waits_for_its_permit(kind: str) -> None
     assert (refusal.category, refusal.url) == ("delete", "https://shop.test/cart")
     assert refusal.permit == PermitKey(_PAGE, PermitAction.DIALOG, "")
     record.permit(refusal.refusal_id)
-    assert await gate.check(_dialog()) is None
-    assert await gate.check(_dialog()) is not None
+    assert await _decided(gate, _dialog()) is None
+    assert await _decided(gate, _dialog()) is not None
 
 
 async def test_an_approved_click_lets_the_confirm_it_opens_through_and_no_later_one() -> None:
     engine = _Engine()
     _at_point(engine, (42, _submit()), (42, _submit()))
     gate, record = _gate(engine)
-    held = await gate.check(_press())
+    held = await _decided(gate, _press())
     assert held is not None
     record.permit(held.refusal_id)
 
-    approved = _press()
-    assert await gate.check(approved) is None
-    gate.dispatched(approved)
+    assert await _decided(gate, _press()) is None
     gate.note_event(_opened("confirm"))
-    assert await gate.check(_dialog()) is None
+    assert await _decided(gate, _dialog()) is None
 
 
 async def test_an_approved_click_that_opened_no_confirm_leaves_no_permit_for_a_later_one() -> None:
     engine = _Engine()
     _at_point(engine, (42, _submit()), (42, _submit()))
     gate, record = _gate(engine)
-    held = await gate.check(_press())
+    held = await _decided(gate, _press())
     assert held is not None
     record.permit(held.refusal_id)
-    approved = _press()
-    assert await gate.check(approved) is None
+    assert await _decided(gate, _press()) is None
 
-    gate.dispatched(approved)
-    gate.dispatched(_press(event="mouseReleased"))
+    assert await _decided(gate, _press(event="mouseReleased")) is None
     gate.note_event(_opened("confirm"))
 
-    assert await gate.check(_dialog()) is not None
+    assert await _decided(gate, _dialog()) is not None
 
 
 async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreadable() -> None:
     gate, _ = _gate(_Engine())
     gate.note_event(_opened("confirm", "Are you sure?"))
 
-    refusal = await gate.check(_dialog())
+    refusal = await _decided(gate, _dialog())
 
     assert refusal is not None
     assert (refusal.kind, refusal.category) == (RefusalKind.NEEDS_APPROVAL, "")
@@ -616,12 +637,12 @@ async def test_ok_to_a_confirm_whose_words_name_no_final_step_is_held_as_unreada
 async def test_an_alert_a_dismissal_and_a_closed_dialog_go_through() -> None:
     gate, record = _gate(_Engine())
     gate.note_event(_opened("alert"))
-    assert await gate.check(_dialog()) is None
+    assert await _decided(gate, _dialog()) is None
 
     gate.note_event(_opened("confirm"))
-    assert await gate.check(_dialog(accept=False)) is None
+    assert await _decided(gate, _dialog(accept=False)) is None
     gate.note_event({"method": "Page.javascriptDialogClosed", "sessionId": _PAGE, "params": {}})
-    assert await gate.check(_dialog()) is None
+    assert await _decided(gate, _dialog()) is None
     assert not record.refusals
 
 
@@ -629,7 +650,7 @@ async def test_a_dialog_opened_on_another_session_does_not_hold_this_one() -> No
     gate, _ = _gate(_Engine())
     gate.note_event({**_opened("confirm"), "sessionId": "other"})
 
-    assert await gate.check(_dialog()) is None
+    assert await _decided(gate, _dialog()) is None
 
 
 async def test_the_next_dialog_resolves_with_its_type_and_message() -> None:
@@ -661,14 +682,14 @@ async def test_a_dialog_closing_where_none_was_open_is_ignored() -> None:
 
     gate.note_event({"method": "Page.javascriptDialogClosed", "sessionId": _PAGE, "params": {}})
 
-    assert await gate.check(_dialog()) is None
+    assert await _decided(gate, _dialog()) is None
 
 
 async def test_an_ungated_command_is_let_through_unread() -> None:
     engine = _Engine()
     gate, _ = _gate(engine)
 
-    assert await gate.check({"id": 1, "method": "DOM.getDocument", "params": {}}) is None
+    assert await _decided(gate, {"id": 1, "method": "DOM.getDocument", "params": {}}) is None
     assert engine.calls == []
 
 
@@ -680,12 +701,12 @@ async def test_an_evaluation_runs_side_effect_free_until_its_code_is_permitted_o
     gate, record = _gate(engine)
     message = _eval()
 
-    guarded, free = gate.prepare_evaluation(message)
-    assert free is True
-    assert guarded["params"] == {"expression": "document.title = 'x'", "throwOnSideEffect": True}
+    refusal = await _refused(gate, message)
+    assert engine.exchanged[-1]["params"] == {
+        "expression": "document.title = 'x'",
+        "throwOnSideEffect": True,
+    }
     assert "throwOnSideEffect" not in message["params"]
-
-    refusal = await gate.refuse_side_effect(message)
     assert refusal.kind is RefusalKind.NEEDS_CHECK
     assert refusal.summary == "Run page JavaScript that changes the page"
     assert refusal.url == _URL
@@ -693,8 +714,10 @@ async def test_an_evaluation_runs_side_effect_free_until_its_code_is_permitted_o
     assert refusal.permit == PermitKey(_PAGE, PermitAction.CODE, code_hash("document.title = 'x'"))
 
     record.permit(refusal.refusal_id)
-    assert gate.prepare_evaluation(message) == (message, False)
-    assert gate.prepare_evaluation(message)[1] is True
+    assert await gate.run(message) == _SIDE_EFFECT
+    assert engine.exchanged[-1] == message
+    await gate.run(message)
+    assert _guarded(engine)
 
 
 def _attached(session: str, target: str = "page-1") -> dict[str, Any]:
@@ -712,8 +735,8 @@ async def test_a_permit_outlives_the_connection_that_was_refused() -> None:
     _at_point(engine, (42, _submit()), (42, _submit()))
     first, record = _gate(engine)
     first.note_event(_attached(_PAGE))
-    code_refusal = await first.refuse_side_effect(_eval())
-    click_refusal = await first.check(_press())
+    code_refusal = await _refused(first, _eval())
+    click_refusal = await _decided(first, _press())
     assert click_refusal is not None
     record.permit(code_refusal.refusal_id)
     record.permit(click_refusal.refusal_id)
@@ -724,9 +747,11 @@ async def test_a_permit_outlives_the_connection_that_was_refused() -> None:
     second.note_event({"method": "Target.attachedToTarget", "params": {"sessionId": "client-2"}})
     rerun = {**_eval(), "sessionId": "client-2"}
 
-    assert second.prepare_evaluation({**rerun, "sessionId": "client-3"})[1] is True
-    assert second.prepare_evaluation(rerun) == (rerun, False)
-    assert await second.check({**_press(), "sessionId": "client-2"}) is None
+    await second.run({**rerun, "sessionId": "client-3"})
+    assert _guarded(engine)
+    await second.run(rerun)
+    assert engine.exchanged[-1] == rerun
+    assert await _decided(second, {**_press(), "sessionId": "client-2"}) is None
 
 
 def _call_on(object_id: str, *arguments: object) -> dict[str, Any]:
@@ -746,15 +771,19 @@ async def test_a_function_call_is_permitted_only_on_the_element_and_arguments_it
     None
 ):
     """this.click() judged harmless on a menu must not then click the Pay button."""
-    gate, record = _gate(_Engine())
+    engine = _Engine()
+    gate, record = _gate(engine)
 
-    refusal = await gate.refuse_side_effect(_call_on("menu"))
+    refusal = await _refused(gate, _call_on("menu"))
     record.permit(refusal.refusal_id)
 
     assert refusal.code == '(function() { this.click(); }).apply(...["menu", []])'
-    assert gate.prepare_evaluation(_call_on("pay"))[1] is True
-    assert gate.prepare_evaluation(_call_on("menu", "x"))[1] is True
-    assert gate.prepare_evaluation(_call_on("menu"))[1] is False
+    await gate.run(_call_on("pay"))
+    assert _guarded(engine)
+    await gate.run(_call_on("menu", "x"))
+    assert _guarded(engine)
+    await gate.run(_call_on("menu"))
+    assert not _guarded(engine)
 
 
 async def test_a_function_call_sent_without_a_declaration_is_held_as_calling_nothing() -> None:
@@ -766,7 +795,7 @@ async def test_a_function_call_sent_without_a_declaration_is_held_as_calling_not
         "params": {"objectId": "pay"},
     }
 
-    refusal = await gate.refuse_side_effect(call)
+    refusal = await _refused(gate, call)
 
     assert refusal.code == '().apply(...["pay", null])'
 
@@ -776,7 +805,7 @@ async def test_a_refusal_whose_page_url_cannot_be_read_names_none() -> None:
     engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "context gone"})
     gate, _ = _gate(engine)
 
-    refusal = await gate.refuse_side_effect({"id": 1, "method": EVALUATE_METHOD, "params": {}})
+    refusal = await _refused(gate, {"id": 1, "method": EVALUATE_METHOD, "params": {}})
 
     assert refusal.url == ""
     assert refusal.code == ""
@@ -800,7 +829,7 @@ async def test_changing_page_javascript_on_a_page_with_a_secret_field_waits_for_
     gate, record = _gate(engine)
     message = _eval("document.querySelector('#pw').value = 'guess'")
 
-    refusal = await gate.refuse_side_effect(message)
+    refusal = await _refused(gate, message)
 
     assert (refusal.kind, refusal.summary, refusal.url, refusal.code) == (
         RefusalKind.NEEDS_APPROVAL,
@@ -809,14 +838,15 @@ async def test_changing_page_javascript_on_a_page_with_a_secret_field_waits_for_
         "document.querySelector('#pw').value = 'guess'",
     ), named
     record.permit(refusal.refusal_id)
-    assert gate.prepare_evaluation(message) == (message, False)
+    await gate.run(message)
+    assert engine.exchanged[-1] == message
 
 
 async def test_a_page_whose_fields_cannot_be_read_refuses_its_changing_javascript() -> None:
     engine = _Engine(queues={EVALUATE_METHOD: [{"result": {"value": "not a list"}}]})
     gate, _ = _gate(engine)
 
-    refusal = await gate.refuse_side_effect(_eval())
+    refusal = await _refused(gate, _eval())
 
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
     assert "ValidationError" in refusal.summary
@@ -829,14 +859,15 @@ async def test_a_page_url_that_is_not_text_reads_as_none() -> None:
     )
     gate, _ = _gate(engine)
 
-    assert (await gate.refuse_side_effect(_eval())).url == ""
+    assert (await _refused(gate, _eval())).url == ""
 
 
 async def test_no_page_holding_a_secret_means_no_read_is_held() -> None:
     engine = _Engine()
     gate, _ = _gate(engine)
+    engine.exchange_reply = {"result": {"result": {"value": "Cart"}}}
 
-    assert await gate.hold_secret_read(_eval("document.title")) is None
+    assert await gate.run(_eval("document.title")) == engine.exchange_reply
     assert engine.calls == []
 
 
@@ -852,9 +883,9 @@ async def test_page_javascript_on_a_document_holding_a_secret_waits_for_a_check(
     gate, record = _gate(engine, secrets={_DOC})
     read = _eval("document.querySelector('#pw').value.length")
 
-    refusal = await gate.hold_secret_read(read)
+    refusal = await _refused(gate, read)
 
-    assert refusal is not None
+    assert engine.exchanged == []
     assert refusal.kind is RefusalKind.NEEDS_CHECK
     assert refusal.summary == SECRET_PAGE_READ
     assert refusal.url == _URL
@@ -864,9 +895,9 @@ async def test_page_javascript_on_a_document_holding_a_secret_waits_for_a_check(
     assert [s for m, _, s in engine.calls if m == "Page.getFrameTree"] == [_PAGE]
 
     record.permit(refusal.refusal_id)
-    assert await gate.hold_secret_read(read) is None
-    assert await gate.hold_secret_read(read) is None
-    assert await gate.hold_secret_read(_eval("other()")) is not None
+    for _ in range(2):
+        assert (await _refused(gate, read)).summary != SECRET_PAGE_READ
+    assert (await _refused(gate, _eval("other()"))).summary == SECRET_PAGE_READ
 
 
 async def test_a_read_on_a_secret_s_document_whose_address_cannot_be_read_is_refused() -> None:
@@ -878,9 +909,8 @@ async def test_a_read_on_a_secret_s_document_whose_address_cannot_be_read_is_ref
     engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "gone"})
     gate, _ = _gate(engine, secrets={_DOC})
 
-    refusal = await gate.hold_secret_read(_eval())
+    refusal = await _refused(gate, _eval())
 
-    assert refusal is not None
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
     assert "CdpCommandError" in refusal.summary
 
@@ -890,21 +920,20 @@ async def test_a_reload_of_a_page_whose_address_cannot_be_read_is_refused_naming
     engine.errors[EVALUATE_METHOD] = CdpCommandError({"message": "gone"})
     gate, _ = _gate(engine)
 
-    load = await gate.as_fresh_load({"id": 3, "method": "Page.reload", "sessionId": _PAGE})
+    load = await _refused(gate, {"id": 3, "method": "Page.reload", "sessionId": _PAGE})
 
-    assert isinstance(load, Refusal)
     assert (load.kind, load.permit) == (RefusalKind.FORBIDDEN, None)
     assert "CdpCommandError" in load.summary
 
 
 async def test_a_held_function_call_runs_side_effect_free_with_its_params_as_sent() -> None:
-    gate, _ = _gate(_Engine())
+    engine = _Engine()
+    gate, _ = _gate(engine)
     call = _call_on("menu", "x")
 
-    guarded, free = gate.prepare_evaluation(call)
+    await gate.run(call)
 
-    assert free is True
-    assert guarded == {**call, "params": {**call["params"], "throwOnSideEffect": True}}
+    assert engine.exchanged == [{**call, "params": {**call["params"], "throwOnSideEffect": True}}]
 
 
 async def test_after_a_navigation_the_new_document_reads_freely() -> None:
@@ -915,7 +944,7 @@ async def test_after_a_navigation_the_new_document_reads_freely() -> None:
     )
     gate, _ = _gate(engine, secrets={_DOC})
 
-    assert await gate.hold_secret_read(_eval("document.title")) is None
+    assert (await _refused(gate, _eval("document.title"))).summary != SECRET_PAGE_READ
 
 
 @pytest.mark.parametrize(
@@ -933,9 +962,8 @@ async def test_a_page_whose_document_cannot_be_read_refuses_its_javascript(
     engine.errors["Page.getFrameTree"] = error
     gate, _ = _gate(engine, secrets={_DOC})
 
-    refusal = await gate.hold_secret_read(_eval())
+    refusal = await _refused(gate, _eval())
 
-    assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
     assert named in refusal.summary
 
@@ -945,7 +973,7 @@ async def test_a_wedged_engine_refuses_a_gated_step() -> None:
     engine.errors["DOM.getNodeForLocation"] = TimeoutError()
     gate, _ = _gate(engine)
 
-    refusal = await gate.check(_press())
+    refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -959,7 +987,7 @@ async def test_held_page_javascript_on_a_page_whose_address_cannot_be_read_is_re
     engine.errors[EVALUATE_METHOD] = TimeoutError()
     gate, _ = _gate(engine)
 
-    refusal = await gate.refuse_side_effect(_eval())
+    refusal = await _refused(gate, _eval())
 
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
     assert "CDPTimeoutError" in refusal.summary
@@ -969,9 +997,8 @@ async def test_a_frame_tree_without_its_frame_refuses_the_javascript() -> None:
     engine = _Engine(responses={"Page.getFrameTree": {"frameTree": {}}})
     gate, _ = _gate(engine, secrets={_DOC})
 
-    refusal = await gate.hold_secret_read(_eval())
+    refusal = await _refused(gate, _eval())
 
-    assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
     assert "ValidationError" in refusal.summary
 
@@ -983,7 +1010,7 @@ async def test_a_press_sent_on_the_browser_connection_is_refused_as_unreadable()
     press = _press()
     del press["sessionId"]
 
-    refusal = await gate.check(press)
+    refusal = await _decided(gate, press)
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -1004,8 +1031,8 @@ async def test_one_frame_session_failing_to_detach_does_not_keep_the_next_attach
         (8, _facts("Name")),
     )
     gate, _ = _gate(engine)
-    assert await gate.check(_press()) is None
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
+    assert await _decided(gate, _press()) is None
     engine.errors["Target.detachFromTarget"] = CdpCommandError({"message": "gone"})
 
     await gate.close()
@@ -1029,7 +1056,7 @@ async def test_a_read_the_engine_never_answers_refuses_at_the_gate_s_timeout(
     gate, _ = _gate(engine)
 
     async with asyncio.timeout(1):
-        refusal = await gate.check(_press())
+        refusal = await _decided(gate, _press())
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -1049,7 +1076,7 @@ async def test_closing_with_a_wedged_engine_returns_at_the_gate_s_timeout(
     )
     _at_point(engine, (7, _facts("", tag="iframe")), (8, _facts("Name")))
     gate, _ = _gate(engine)
-    assert await gate.check(_press()) is None
+    assert await _decided(gate, _press()) is None
 
     await gate.close()
 
@@ -1061,7 +1088,7 @@ async def test_a_press_naming_no_point_is_read_at_the_page_s_origin() -> None:
     _at_point(engine, (1, _facts("Name")))
     gate, _ = _gate(engine)
 
-    await gate.check({**_press(), "params": {"type": "mousePressed"}})
+    await _decided(gate, {**_press(), "params": {"type": "mousePressed"}})
 
     assert engine.params_for("DOM.getNodeForLocation") == [
         {"x": 0, "y": 0, "includeUserAgentShadowDOM": True}
@@ -1112,7 +1139,7 @@ async def test_a_command_whose_params_the_gate_cannot_read_is_refused(
     engine = _Engine()
     gate, _ = _gate(engine)
 
-    refusal = await gate.check({**_press(), "params": params})
+    refusal = await _decided(gate, {**_press(), "params": params})
 
     assert refusal is not None
     assert refusal.kind is RefusalKind.FORBIDDEN
@@ -1124,9 +1151,9 @@ async def test_page_javascript_whose_params_the_gate_cannot_read_is_refused() ->
     engine = _Engine()
     gate, _ = _gate(engine, secrets={_DOC})
 
-    refusal = await gate.hold_secret_read({**_eval(), "params": {"expression": ["x"]}})
+    refusal = await _refused(gate, {**_eval(), "params": {"expression": ["x"]}})
 
-    assert refusal is not None
+    assert engine.exchanged == []
     assert (refusal.kind, refusal.permit) == (RefusalKind.FORBIDDEN, None)
     assert "ValidationError" in refusal.summary
     assert engine.calls == []

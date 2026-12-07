@@ -72,6 +72,7 @@ BOUNDARY_MODULES: dict[str, str] = {
     "apps/api/app/browser_host/engine.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/storage.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/proxy.py": "the CDP wire: Chrome owns every command and result shape",
+    "apps/api/app/browser_host/context_filter.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/screencast.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/services/conversation/tool_cards.py": "the tool-card boundary: each tool owns the "
     "JSON its card carries (ToolDataEntry.data is open), folded into FoldedCards here once",

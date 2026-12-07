@@ -10,6 +10,7 @@ once. Anything the gate cannot read is refused: the gate fails closed.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 import json
 from typing import Any
 
@@ -78,6 +79,13 @@ TYPED_ONLY_SUMMARY = (
 SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
 
 
+#: Sends a command the gate let through to the engine and returns the engine's reply.
+Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
+#: What the gate cannot read the page through: it refuses the command (fails closed).
+_UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
+CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
+
+
 def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None = None) -> CdpFrame:
     """Build the CDP error a refused command gets; data carries the refusal for the sandbox to relay."""
     error: dict[str, Any] = {"code": CDP_REFUSED_CODE, "message": reason}
@@ -129,9 +137,14 @@ class CdpGate:
     """One client connection's gate: decides its gated commands and remembers its open dialogs."""
 
     def __init__(
-        self, mux: CdpMux, record: GateRecord, secret_documents: set[SecretDocument]
+        self,
+        mux: CdpMux,
+        record: GateRecord,
+        secret_documents: set[SecretDocument],
+        send: Send,
     ) -> None:
         self._inspect = PageInspector(mux)
+        self._send = send
         self._record = record
         self._secret_documents = secret_documents
         # CDP session -> (dialog type, its message) while a JavaScript dialog is open there.
@@ -179,88 +192,82 @@ class CdpGate:
             f"The page could not be checked before this step ({reason}); try again",
         )
 
-    async def hold_secret_read(self, message: CdpFrame) -> Refusal | None:
-        """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
+    async def run(self, message: CdpFrame) -> CdpFrame | Refusal:
+        """Run one gated command: the engine's reply, or the refusal that stopped it before the engine."""
         try:
             command = GatedCommand.model_validate(message)
-        except ValidationError as exc:
+            match rule_for(command.method):
+                case CdpRule.RELOAD:
+                    return await self._reload(command, message)
+                case CdpRule.EVALUATE:
+                    return await self._evaluate(command, message)
+                case _:
+                    refusal = await self._check(command)
+        except _UNREADABLE as exc:
             return self._refuse_unreadable(exc)
+        if refusal is not None:
+            return refusal
+        try:
+            return await self._send(message)
+        finally:
+            self._dispatched(command)
+
+    async def _reload(self, command: GatedCommand, message: CdpFrame) -> CdpFrame:
+        """Reload as a load of the page's address, which never re-posts a form."""
+        url = await self._inspect.url(command.session_id)
+        return await self._send({**message, "method": NAVIGATE_METHOD, "params": {"url": url}})
+
+    async def _evaluate(self, command: GatedCommand, message: CdpFrame) -> CdpFrame | Refusal:
+        """Run page JavaScript side-effect free unless its code is permitted; hold what V8 stops."""
+        session = command.session_id
+        code = _code_of(command)
+        held = await self._hold_secret_read(session, code)
+        if held is not None:
+            return held
+        key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
+        if self._record.take(key):
+            return await self._send(message)
+        params = command.params.model_dump(by_alias=True, exclude_unset=True)
+        reply = await self._send({**message, "params": {**params, "throwOnSideEffect": True}})
+        if not is_side_effect_reply(reply):
+            return reply
+        if await self._inspect.typed_only_field(session) is not None:
+            # Page JavaScript could fill a field only a secret may: the user decides, never the judge.
+            return await self._hold_code(
+                session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
+            )
+        return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
+
+    async def _hold_secret_read(self, session: str, code: str) -> Refusal | None:
+        """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
         if not self._secret_documents:
             return None
-        session = command.session_id
-        try:
-            document = await self._inspect.document(session)
-        except (CdpCommandError, ValidationError, CDPTimeoutError) as exc:
-            return self._refuse_unreadable(exc)
-        code = _code_of(command)
+        document = await self._inspect.document(session)
         key = PermitKey(self._page(session), PermitAction.SECRET_READ, code_hash(code))
         if document not in self._secret_documents or self._record.holds(key):
             return None
         return await self._hold_code(session, SECRET_PAGE_READ, code, key)
 
-    def prepare_evaluation(self, message: CdpFrame) -> tuple[CdpFrame, bool]:
-        """Return the evaluation to send and whether it runs side-effect free (no permit for its code)."""
-        command = GatedCommand.model_validate(message)
-        code = _code_of(command)
-        key = PermitKey(self._page(command.session_id), PermitAction.CODE, code_hash(code))
-        if self._record.take(key):
-            return message, False
-        params = command.params.model_dump(by_alias=True, exclude_unset=True)
-        return {**message, "params": {**params, "throwOnSideEffect": True}}, True
-
-    async def refuse_side_effect(self, message: CdpFrame) -> Refusal:
-        """Keep the refusal of an evaluation V8 stopped for a side effect: the classifier decides it."""
-        try:
-            command = GatedCommand.model_validate(message)
-            session = command.session_id
-            code = _code_of(command)
-            key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
-            typed_only = await self._inspect.typed_only_field(session)
-        except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
-            return self._refuse_unreadable(exc)
-        if typed_only is not None:
-            # Page JavaScript could fill a field only a secret may: the user decides, never the judge.
-            return await self._hold_code(
-                session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
-            )
-        return await self._hold_code(
-            session, "Run page JavaScript that changes the page", code, key
-        )
-
-    async def as_fresh_load(self, message: CdpFrame) -> CdpFrame | Refusal:
-        """Return a reload as a load of the page's address, which never re-posts a form; refused when unreadable."""
-        try:
-            url = await self._inspect.url(GatedCommand.model_validate(message).session_id)
-        except (CdpCommandError, CDPTimeoutError, ValidationError) as exc:
-            return self._refuse_unreadable(exc)
-        return {**message, "method": NAVIGATE_METHOD, "params": {"url": url}}
-
-    def dispatched(self, message: CdpFrame) -> None:
-        """Note the engine answered a command it let through, closing an approved step's confirm once its gesture ends.
+    def _dispatched(self, command: GatedCommand) -> None:
+        """Close an approved step's confirm once its gesture ends.
 
         A click's confirm opens on its release, and Chrome holds the release's reply until
         the dialog closes: a press (or key down) leaves the permit for the release that follows.
         """
-        command = GatedCommand.model_validate(message)
         if command.params.type in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
             return
         self._record.end_dialog_follow(self._page(command.session_id))
 
-    async def check(self, message: CdpFrame) -> Refusal | None:
-        """Return the refusal for a gated, non-evaluation command, or None to let it through."""
-        try:
-            command = GatedCommand.model_validate(message)
-            match rule_for(command.method):
-                case CdpRule.POINTER:
-                    return await self._check_pointer(command)
-                case CdpRule.KEY:
-                    return await self._check_key(command)
-                case CdpRule.TYPE:
-                    return await self._check_typing(command)
-                case CdpRule.DIALOG:
-                    return self._check_dialog(command)
-        except (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError) as exc:
-            return self._refuse_unreadable(exc)
+    async def _check(self, command: GatedCommand) -> Refusal | None:
+        match rule_for(command.method):
+            case CdpRule.POINTER:
+                return await self._check_pointer(command)
+            case CdpRule.KEY:
+                return await self._check_key(command)
+            case CdpRule.TYPE:
+                return await self._check_typing(command)
+            case CdpRule.DIALOG:
+                return self._check_dialog(command)
         # A batch's focus, scroll and box reads come here too: nothing the gate decides.
         return None
 
@@ -370,9 +377,6 @@ class CdpGate:
         key: PermitKey,
         kind: RefusalKind = RefusalKind.NEEDS_CHECK,
     ) -> Refusal:
-        """Hold page JavaScript on the page it would run on; refuse it when that page is unreadable."""
-        try:
-            url = await self._inspect.url(session)
-        except (CdpCommandError, CDPTimeoutError) as exc:
-            return self._refuse_unreadable(exc)
+        """Hold page JavaScript on the page it would run on."""
+        url = await self._inspect.url(session)
         return self._record.refuse(kind, summary, url=url, code=code, permit=key)

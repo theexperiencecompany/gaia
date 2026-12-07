@@ -15,7 +15,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolCall
 
-from app.browser_host.sandbox_wire import RefusalKind
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
     SUBMIT_REFUSAL_ARGUMENT,
@@ -23,20 +22,15 @@ from app.constants.browser import (
     SUBMIT_SITE_ARGUMENT,
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
-    IrreversibleKind,
 )
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable
-from app.services.browser import host_client
-from app.services.browser.store import load_record
+from app.services.browser.stopped import stopped_step
 from app.services.hil.utils import configurable_of, raw_tool_call, unpack_tool_call
-from app.utils.sites import host_of
 from shared.py.wide_events import log
 
 #: Compute a call's gate-computed arguments from its args, its user and its conversation.
-NO_LIVE_BROWSER = "no live browser of this user's in the conversation"
-
 _Stamp = Callable[[Mapping[str, object], str, str], Awaitable[dict[str, object]]]
 _SUBMIT_STAMPED = (
     SUBMIT_KIND_ARGUMENT,
@@ -50,22 +44,7 @@ async def _submit_stamps(
     args: Mapping[str, object], user_id: str, conversation_id: str
 ) -> dict[str, object]:
     try:
-        refusal_id = str(args[SUBMIT_REFUSAL_ARGUMENT])
-        record = await load_record(conversation_id)
-        if record is None or record.user_id != user_id:
-            raise LookupError(NO_LIVE_BROWSER)
-        host = record.host
-        refusal = await host_client.read_refusal(host.session_id, refusal_id, host.host_url)
-        step = refusal.summary
-        if refusal.kind is RefusalKind.NEEDS_APPROVAL:
-            kind: IrreversibleKind | None = (
-                IrreversibleKind(refusal.category) if refusal.category else None
-            )
-        elif refusal.kind is RefusalKind.NEEDS_CHECK and refusal_id in record.judged:
-            judged = record.judged[refusal_id]
-            kind, step = judged.kind, judged.step
-        else:
-            kind = None
+        stopped = await stopped_step(user_id, conversation_id, str(args[SUBMIT_REFUSAL_ARGUMENT]))
     except Exception as exc:  # an approval gate must fail closed: an unread kind asks
         log.warning(
             f"{LogTag.HIL} browser_submit kind unread; the call asks",
@@ -74,10 +53,10 @@ async def _submit_stamps(
         )
         return dict.fromkeys(_SUBMIT_STAMPED)
     return {
-        SUBMIT_KIND_ARGUMENT: kind.value if kind else None,
-        SUBMIT_STEP_ARGUMENT: step,
-        SUBMIT_SITE_ARGUMENT: host_of(refusal.url),
-        SUBMIT_SESSION_ARGUMENT: host.session_id,
+        SUBMIT_KIND_ARGUMENT: stopped.kind.value if stopped.kind else None,
+        SUBMIT_STEP_ARGUMENT: stopped.step,
+        SUBMIT_SITE_ARGUMENT: stopped.site,
+        SUBMIT_SESSION_ARGUMENT: stopped.session_id,
     }
 
 

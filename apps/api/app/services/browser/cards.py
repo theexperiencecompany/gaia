@@ -59,7 +59,7 @@ async def show_session(browser: LiveBrowser, task: str) -> None:
 async def _photograph(browser: LiveBrowser) -> bytes | None:
     """Capture the visible page for a step card; None when the page does not answer."""
     try:
-        return await host_client.screenshot(browser.host.session_id, browser.host.host_url)
+        return await host_client.screenshot(browser.host)
     except BrowserAutomationError as exc:
         # A page navigating away answers no capture; the step goes out without its photo.
         log.warning(f"{LogTag.BROWSER} Step photo not taken", error_type=type(exc).__name__)

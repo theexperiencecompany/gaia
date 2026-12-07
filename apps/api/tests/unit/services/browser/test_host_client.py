@@ -7,6 +7,7 @@ one of three typed errors the browser tool turns into a clean message.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 import json
 from typing import Any
 
@@ -30,6 +31,15 @@ from app.services.browser.exceptions import (
 pytestmark = pytest.mark.unit
 
 _HOST = "http://browser-host:8930"
+
+
+@dataclass(frozen=True)
+class _Address:
+    session_id: str
+    host_url: str
+
+
+_SESSION = _Address("s1", _HOST)
 _STATE: StorageState = {"cookies": [{"name": "a", "value": "1", "domain": "x.com"}], "origins": []}
 
 
@@ -106,14 +116,14 @@ async def test_a_host_at_capacity_is_a_concurrency_limit(host: Any) -> None:
 async def test_a_dispose_returns_the_state(host: Any) -> None:
     fake = host({"DELETE /sessions/s1": httpx.Response(200, json={"storage_state": _STATE})})
 
-    assert await host_client.delete_session("s1", _HOST) == _STATE
+    assert await host_client.delete_session(_SESSION) == _STATE
     assert [r.headers["X-Host-Deadline"] for r in fake.requests] == ["15.0"]
 
 
 async def test_renewing_a_lease_posts_to_the_sessions_lease(host: Any) -> None:
     fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
 
-    await host_client.renew_session_lease("s1", _HOST, 1890)
+    await host_client.renew_session_lease(_SESSION, 1890)
 
     assert [str(r.url) for r in fake.requests] == [f"{_HOST}/sessions/s1/lease"]
     assert json.loads(fake.requests[0].content) == {"seconds": 1890}
@@ -129,7 +139,7 @@ async def test_session_info_is_read_inside_the_callers_own_deadline(host: Any) -
         }
     )
 
-    info = await host_client.get_session("s1", _HOST, timeout=5.0)
+    info = await host_client.get_session(_SESSION, timeout=5.0)
 
     assert info == SessionInfo(session_id="s1", live=True, url="https://x.com")
     assert fake.requests[0].headers["X-Host-Deadline"] == "5.0"
@@ -140,15 +150,15 @@ async def test_without_a_key_none_is_sent(host: Any, monkeypatch: pytest.MonkeyP
     fake = host({"POST /sessions/s1/lease": httpx.Response(204)})
     monkeypatch.setattr(settings, "BROWSER_HOST_KEY", None)
 
-    await host_client.renew_session_lease("s1", _HOST, 90)
+    await host_client.renew_session_lease(_SESSION, 90)
 
     assert "X-Host-Key" not in fake.requests[0].headers
 
 
 _CALLS: list[Callable[[], Awaitable[object]]] = [
-    lambda: host_client.delete_session("s1", _HOST),
-    lambda: host_client.renew_session_lease("s1", _HOST, 90),
-    lambda: host_client.get_session("s1", _HOST),
+    lambda: host_client.delete_session(_SESSION),
+    lambda: host_client.renew_session_lease(_SESSION, 90),
+    lambda: host_client.get_session(_SESSION),
 ]
 _ROUTES = [
     "DELETE /sessions/s1",
@@ -177,7 +187,7 @@ async def test_a_step_the_host_can_never_take_is_a_conflict_carrying_its_reason(
     route = "POST /sessions/s1/refusals/r1/permit"
     host({route: httpx.Response(409, json={"detail": "not_permittable"})})
     with pytest.raises(BrowserHostConflict) as conflict:
-        await host_client.permit_refusal("s1", "r1", _HOST)
+        await host_client.permit_refusal(_SESSION, "r1")
     assert str(conflict.value) == "not_permittable"
 
 

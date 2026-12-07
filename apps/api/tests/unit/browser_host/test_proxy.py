@@ -22,22 +22,21 @@ from pydantic import JsonValue
 import pytest
 from starlette.websockets import WebSocketState
 
-from app.browser_host import proxy
+from app.browser_host import context_filter, proxy
 from app.browser_host.cdp_mux import CdpCommandError
-from app.browser_host.gate_records import GateRecord, SecretDocument
-from app.browser_host.page_inspector import URL_SCRIPT
-from app.browser_host.proxy import (
-    _filter_downstream,
+from app.browser_host.context_filter import (
     _navigation_url,
-    _refusal_reason,
-    _refusal_reply,
     _refused_navigation_url,
-    _refused_private_target,
-    _rewrite_upstream,
-    run_cdp_proxy,
+    filter_downstream,
+    refusal_reason,
+    refused_private_target,
+    rewrite_upstream,
     without_secrets,
 )
-from app.browser_host.proxy_gate import SECRET_PAGE_READ
+from app.browser_host.gate_records import GateRecord, SecretDocument
+from app.browser_host.page_inspector import URL_SCRIPT
+from app.browser_host.proxy import run_cdp_proxy
+from app.browser_host.proxy_gate import SECRET_PAGE_READ, refusal_reply
 from app.browser_host.sandbox_wire import BATCH_METHOD, REFUSAL_KEY, RefusalKind
 from app.config.browser_host_settings import browser_host_settings
 from app.constants.browser import SECRET_MASK
@@ -92,7 +91,7 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
         "params": {"behavior": "allow", "downloadPath": "/tmp/browser-use-downloads"},
     }
 
-    reason = _refusal_reason(message)
+    reason = refusal_reason(message)
 
     assert reason is not None
     assert "downloads are denied" in reason
@@ -101,9 +100,9 @@ def test_setdownloadbehavior_is_refused(method: str) -> None:
 @pytest.mark.unit
 def test_ordinary_command_is_forwarded() -> None:
     """The refusal check must not block anything browser-use legitimately sends."""
-    assert _refusal_reason({"id": 8, "method": "Page.enable", "params": {}}) is None
+    assert refusal_reason({"id": 8, "method": "Page.enable", "params": {}}) is None
     assert (
-        _refusal_reason(
+        refusal_reason(
             {"id": 9, "method": "Page.navigate", "params": {"url": "https://example.com"}}
         )
         is None
@@ -114,7 +113,7 @@ def test_context_lifecycle_is_refused() -> None:
     """A session must not mint or dispose contexts itself — the host owns the context lifecycle so untracked contexts can't escape capacity/reaper math."""
     for method in ("Target.createBrowserContext", "Target.disposeBrowserContext"):
         msg: dict[str, Any] = {"id": 1, "method": method, "params": {}}
-        reason = _refusal_reason(msg)
+        reason = refusal_reason(msg)
         assert reason is not None
         assert "context lifecycle" in reason
 
@@ -125,7 +124,7 @@ def test_context_lifecycle_is_refused() -> None:
 )
 def test_a_browser_wide_command_is_refused(method: str) -> None:
     """Listing contexts leaks every tenant's ids; closing or crashing ends every tenant's browser."""
-    assert _refusal_reason({"id": 1, "method": method}) == (
+    assert refusal_reason({"id": 1, "method": method}) == (
         f"{method} refused: it reaches past this session's browser context"
     )
 
@@ -143,7 +142,7 @@ def test_a_browser_wide_command_is_refused(method: str) -> None:
 )
 def test_a_command_off_the_allowlist_is_refused(method: str) -> None:
     """Cookie jars, permissions and page-wide hooks are not the sandbox's to touch, in any context."""
-    assert _refusal_reason({"id": 1, "method": method}) == (
+    assert refusal_reason({"id": 1, "method": method}) == (
         f"{method} refused: not available to the sandbox"
     )
 
@@ -153,8 +152,8 @@ def test_a_new_page_opens_in_this_context_whatever_it_names() -> None:
     named = {"id": 1, "method": "Target.createTarget", "params": {"browserContextId": _FOREIGN}}
     bare = {"id": 2, "method": "Target.createTarget"}
 
-    assert _rewrite_upstream(named, _OWN, set())["params"]["browserContextId"] == _OWN
-    assert _rewrite_upstream(bare, _OWN, set())["params"] == {"browserContextId": _OWN}
+    assert rewrite_upstream(named, _OWN, set())["params"]["browserContextId"] == _OWN
+    assert rewrite_upstream(bare, _OWN, set())["params"] == {"browserContextId": _OWN}
 
 
 # ---------------------------------------------------------------------------
@@ -166,9 +165,9 @@ async def test_a_target_resolving_to_a_private_address_is_refused(monkeypatch) -
     guard = AsyncMock(
         side_effect=ValueError("refusing to connect to non-public address 169.254.169.254")
     )
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
-    reason = await _refused_private_target(
+    reason = await refused_private_target(
         {"id": 3, "method": "Page.navigate", "params": {"url": "http://metadata.internal/latest"}}
     )
 
@@ -181,10 +180,10 @@ async def test_a_target_resolving_to_a_private_address_is_refused(monkeypatch) -
 
 async def test_a_public_target_is_forwarded(monkeypatch) -> None:
     guard = AsyncMock()
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
     assert (
-        await _refused_private_target(
+        await refused_private_target(
             {"id": 3, "method": "Target.createTarget", "params": {"url": "https://example.com"}}
         )
         is None
@@ -195,17 +194,17 @@ async def test_a_public_target_is_forwarded(monkeypatch) -> None:
 async def test_only_an_allowed_private_origin_skips_the_resolver(monkeypatch) -> None:
     """The test stack's fixture site is reachable on its exact origin; its host on another port is not."""
     guard = AsyncMock(side_effect=ValueError("refusing to connect to non-public address 127.0.0.1"))
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
     monkeypatch.setattr(
         browser_host_settings,
         "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS",
         frozenset({"http://localhost:8123"}),
     )
 
-    allowed = await _refused_private_target(
+    allowed = await refused_private_target(
         {"id": 1, "method": "Page.navigate", "params": {"url": "HTTP://LocalHost:8123/form?x=1"}}
     )
-    other_port = await _refused_private_target(
+    other_port = await refused_private_target(
         {"id": 2, "method": "Page.navigate", "params": {"url": "http://localhost:8124/form"}}
     )
 
@@ -219,13 +218,13 @@ async def test_only_an_allowed_private_origin_skips_the_resolver(monkeypatch) ->
 
 async def test_non_navigations_and_the_blank_page_skip_the_resolver(monkeypatch) -> None:
     guard = AsyncMock()
-    monkeypatch.setattr(proxy, "assert_public_http_url", guard)
+    monkeypatch.setattr(context_filter, "assert_public_http_url", guard)
 
     for message in (
         {"id": 1, "method": "Page.enable", "params": {}},
         {"id": 4, "method": "Page.navigate", "params": {"url": "about:blank"}},
     ):
-        assert await _refused_private_target(message) is None
+        assert await refused_private_target(message) is None
     guard.assert_not_awaited()
 
 
@@ -242,7 +241,7 @@ def test_navigation_url_is_the_target_or_none_for_blank_missing_or_non_string() 
 
 def test_refusal_reason_names_the_foreign_scheme_navigation_it_refuses() -> None:
     assert (
-        _refusal_reason(
+        refusal_reason(
             {"id": 1, "method": "Page.navigate", "params": {"url": "file:///etc/passwd"}}
         )
         == "navigation to file:///etc/passwd refused: only http and https URLs are allowed"
@@ -265,9 +264,9 @@ def _target(context_id: str | None, target_id: str) -> dict[str, Any]:
 
 def test_a_gettargets_reply_lists_only_this_sessions_targets() -> None:
     asked: set[int] = set()
-    _rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
 
-    reply = _filter_downstream(
+    reply = filter_downstream(
         {
             "id": 5,
             "result": {
@@ -289,17 +288,17 @@ def test_a_gettargets_reply_lists_only_this_sessions_targets() -> None:
 
 def test_a_reply_to_a_command_that_was_not_gettargets_is_passed_untouched() -> None:
     asked: set[int] = set()
-    _rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": 5, "method": "Target.getTargets"}, _OWN, asked)
     other = {"id": 6, "result": {"targetInfos": [_target(_FOREIGN, "theirs")]}}
 
-    assert _filter_downstream(copy.deepcopy(other), _OWN, asked) == other
+    assert filter_downstream(copy.deepcopy(other), _OWN, asked) == other
     assert asked == {5}
 
 
 def test_a_gettargets_id_that_is_not_an_int_is_never_tracked() -> None:
     asked: set[int] = set()
 
-    _rewrite_upstream({"id": "5", "method": "Target.getTargets"}, _OWN, asked)
+    rewrite_upstream({"id": "5", "method": "Target.getTargets"}, _OWN, asked)
 
     assert asked == set()
 
@@ -316,7 +315,7 @@ def test_a_malformed_gettargets_reply_is_passed_on_rather_than_crashing(result: 
         reply["result"] = result
     expected = json.loads(json.dumps(reply))
 
-    assert _filter_downstream(reply, _OWN, asked) == expected
+    assert filter_downstream(reply, _OWN, asked) == expected
     assert asked == set()
 
 
@@ -326,7 +325,7 @@ def test_a_malformed_gettargets_reply_is_passed_on_rather_than_crashing(result: 
 def test_a_target_event_from_another_context_is_dropped(method: str) -> None:
     event = {"method": method, "params": {"targetInfo": _target(_FOREIGN, "theirs")}}
 
-    assert _filter_downstream(event, _OWN, set()) is None
+    assert filter_downstream(event, _OWN, set()) is None
 
 
 @pytest.mark.parametrize(
@@ -335,7 +334,7 @@ def test_a_target_event_from_another_context_is_dropped(method: str) -> None:
 def test_a_target_event_from_this_context_is_delivered(method: str) -> None:
     event = {"method": method, "params": {"targetInfo": _target(_OWN, "mine")}}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 @pytest.mark.parametrize(
@@ -351,20 +350,20 @@ def test_a_target_event_from_this_context_is_delivered(method: str) -> None:
 def test_a_target_event_naming_no_context_is_delivered(params: dict[str, Any]) -> None:
     event = {"method": "Target.targetCreated", "params": params}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 def test_a_target_event_without_params_is_delivered() -> None:
     event = {"method": "Target.targetInfoChanged"}
 
-    assert _filter_downstream(dict(event), _OWN, set()) == event
+    assert filter_downstream(dict(event), _OWN, set()) == event
 
 
 def test_a_non_target_event_naming_another_context_is_delivered() -> None:
     """Only the target lifecycle events are context-scoped; everything else is session-routed already."""
     event = {"method": "Page.frameNavigated", "params": {"targetInfo": _target(_FOREIGN, "t")}}
 
-    assert _filter_downstream(event, _OWN, set()) == event
+    assert filter_downstream(event, _OWN, set()) == event
 
 
 def test_createtarget_is_pinned_to_this_context_even_when_the_client_names_another() -> None:
@@ -374,13 +373,13 @@ def test_createtarget_is_pinned_to_this_context_even_when_the_client_names_anoth
         "params": {"url": "https://a.test", "browserContextId": _FOREIGN},
     }
 
-    rewritten = _rewrite_upstream(message, _OWN, set())
+    rewritten = rewrite_upstream(message, _OWN, set())
 
     assert rewritten["params"] == {"url": "https://a.test", "browserContextId": _OWN}
 
 
 def test_createtarget_without_params_is_still_pinned_to_this_context() -> None:
-    rewritten = _rewrite_upstream({"id": 1, "method": "Target.createTarget"}, _OWN, set())
+    rewritten = rewrite_upstream({"id": 1, "method": "Target.createTarget"}, _OWN, set())
 
     assert rewritten["params"] == {"browserContextId": _OWN}
 
@@ -388,11 +387,11 @@ def test_createtarget_without_params_is_still_pinned_to_this_context() -> None:
 def test_other_commands_are_forwarded_unchanged() -> None:
     message = {"id": 1, "method": "Page.navigate", "params": {"url": "https://a.test"}}
 
-    assert _rewrite_upstream(copy.deepcopy(message), _OWN, set()) == message
+    assert rewrite_upstream(copy.deepcopy(message), _OWN, set()) == message
 
 
 def test_a_refusal_is_a_cdp_error_reply_to_the_callers_id() -> None:
-    assert json.loads(_refusal_reply(9, "no")) == {
+    assert refusal_reply(9, "no") == {
         "id": 9,
         "error": {"code": -32000, "message": "no"},
     }
@@ -461,7 +460,7 @@ class _FakeHost:
 @pytest.fixture
 def public_targets(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every navigation target resolves public; the SSRF guard has its own tests above."""
-    monkeypatch.setattr(proxy, "assert_public_http_url", AsyncMock())
+    monkeypatch.setattr(context_filter, "assert_public_http_url", AsyncMock())
 
 
 class _Proxy:
@@ -661,7 +660,9 @@ async def test_a_navigation_to_a_private_address_is_refused(
     running: _Proxy, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
-        proxy, "assert_public_http_url", AsyncMock(side_effect=ValueError("private address"))
+        context_filter,
+        "assert_public_http_url",
+        AsyncMock(side_effect=ValueError("private address")),
     )
 
     running.client.send({"id": 6, "method": "Page.navigate", "params": {"url": "http://10.0.0.1/"}})
@@ -948,7 +949,7 @@ def test_raw_request_and_response_headers_never_reach_the_sandbox(method: str) -
     """Their headers carry the context's cookies, HttpOnly ones included."""
     event = {"method": method, "params": {"headers": {"Cookie": "session=s3cret"}}}
 
-    assert _filter_downstream(event, _OWN, set()) is None
+    assert filter_downstream(event, _OWN, set()) is None
 
 
 def test_a_request_body_never_reaches_the_sandbox() -> None:
@@ -966,7 +967,7 @@ def test_a_request_body_never_reaches_the_sandbox() -> None:
         },
     }
 
-    forwarded = _filter_downstream(copy.deepcopy(event), _OWN, set())
+    forwarded = filter_downstream(copy.deepcopy(event), _OWN, set())
 
     assert forwarded is not None
     request = forwarded["params"]["request"]
@@ -981,7 +982,7 @@ def test_a_request_with_no_body_reaches_the_sandbox_whole() -> None:
         "params": {"request": {"url": "https://x.test/", "method": "GET"}},
     }
 
-    assert _filter_downstream(copy.deepcopy(event), _OWN, set()) == event
+    assert filter_downstream(copy.deepcopy(event), _OWN, set()) == event
 
 
 def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> None:
@@ -993,5 +994,5 @@ def test_auto_attach_across_the_browser_never_pauses_other_sessions_pages() -> N
     }
     on_page = {**copy.deepcopy(browser_wide), "sessionId": "page-1"}
 
-    assert _rewrite_upstream(browser_wide, _OWN, set())["params"]["waitForDebuggerOnStart"] is False
-    assert _rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True
+    assert rewrite_upstream(browser_wide, _OWN, set())["params"]["waitForDebuggerOnStart"] is False
+    assert rewrite_upstream(on_page, _OWN, set())["params"]["waitForDebuggerOnStart"] is True

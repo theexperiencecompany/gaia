@@ -160,7 +160,7 @@ class LiveBrowser:
 
     async def url(self) -> str:
         """Return the URL of the page the user sees, as the host reads it."""
-        info = await host_client.get_session(self.host.session_id, self.host.host_url)
+        info = await host_client.get_session(self.host)
         return info.url or ""
 
     async def met_user_step(self, step: UserOnlyStep, url: str) -> None:
@@ -397,7 +397,7 @@ async def _reopen(browser: LiveBrowser, paused: PausedBrowser) -> None:
     if navigated.error:
         raise BrowserUnavailableError(f"Could not reopen {paused.url}: {navigated.error}")
     fillable = [field for field in paused.fields if field.value != PASSWORD_SET]
-    await host_client.restore_fields(host.session_id, fillable, host.host_url)
+    await host_client.restore_fields(host, fillable)
     filled = "; ".join(f"{field.label} = {field.value}" for field in fillable)
     passwords = BROWSER_RESUMED_PASSWORDS if len(fillable) < len(paused.fields) else ""
     browser.resume_note = BROWSER_RESUMED.format(
@@ -525,7 +525,7 @@ async def _save(conversation_id: str, record: BrowserRecord) -> None:
     as long as the record still promises.
     """
     lifetime = await save_record(conversation_id, record)
-    await host_client.renew_session_lease(record.host.session_id, record.host.host_url, lifetime)
+    await host_client.renew_session_lease(record.host, lifetime)
 
 
 async def _hold(browser: LiveBrowser) -> None:
@@ -577,8 +577,8 @@ async def _pause(conversation_id: str, record: BrowserRecord, secrets: RunSecret
     """Release a browser that waited on the user too long, keeping what reopens it where it was."""
     host = record.host
     try:
-        info = await host_client.get_session(host.session_id, host.host_url)
-        fields = await host_client.read_fields(host.session_id, host.host_url)
+        info = await host_client.get_session(host)
+        fields = await host_client.read_fields(host)
     except Exception:
         # A page that cannot be read cannot be reopened as it was: the browser is gone.
         await _end_unattended(conversation_id, record.user_id, BrowserEnd.HOST_GONE)

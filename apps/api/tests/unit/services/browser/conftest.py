@@ -19,6 +19,7 @@ from app.constants.browser import BrowserEngine
 from app.constants.chat import ConversationSource
 from app.services.browser import cards, live as live_mod, python_cell, session as session_mod
 from app.services.browser.exceptions import BrowserHostConflict, BrowserSessionGone
+from app.services.browser.host_client import HostAddress
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.secrets import RunSecrets
 from app.services.browser.session import BrowserHostSession
@@ -64,7 +65,8 @@ class FakeHostClient:
         self.renewals: list[tuple[str, str, float]] = []
         self.probes: list[tuple[str, str, float]] = []
 
-    def _alive(self, session_id: str, host_url: str) -> None:
+    def _alive(self, host: HostAddress) -> None:
+        session_id, host_url = host.session_id, host.host_url
         if not (
             isinstance(session_id, str) and session_id and isinstance(host_url, str) and host_url
         ):
@@ -88,66 +90,68 @@ class FakeHostClient:
             engine=self.engine,
         )
 
-    async def delete_session(self, session_id: str, host_url: str) -> StorageState:
+    async def delete_session(self, host: HostAddress) -> StorageState:
+        session_id, host_url = host.session_id, host.host_url
         self.deleted.append((session_id, host_url))
         if session_id in self.delete_errors:
             raise self.delete_errors[session_id]
-        self._alive(session_id, host_url)
+        self._alive(host)
         return self._state(session_id)
 
-    async def read_storage_state(self, session_id: str, host_url: str) -> StorageState:
+    async def read_storage_state(self, host: HostAddress) -> StorageState:
+        session_id, host_url = host.session_id, host.host_url
         self.reads.append((session_id, host_url))
-        self._alive(session_id, host_url)
+        self._alive(host)
         return self._state(session_id)
 
-    async def renew_session_lease(self, session_id: str, host_url: str, seconds: float) -> None:
+    async def renew_session_lease(self, host: HostAddress, seconds: float) -> None:
+        session_id, host_url = host.session_id, host.host_url
         self.renewals.append((session_id, host_url, seconds))
         if self.renew_errors:
             raise self.renew_errors.pop(0)
-        self._alive(session_id, host_url)
+        self._alive(host)
 
-    async def get_session(
-        self, session_id: str, host_url: str, *, timeout: float = 10.0
-    ) -> SessionInfo:
+    async def get_session(self, host: HostAddress, *, timeout: float = 10.0) -> SessionInfo:
+        session_id, host_url = host.session_id, host.host_url
         self.probes.append((session_id, host_url, timeout))
-        self._alive(session_id, host_url)
+        self._alive(host)
         return SessionInfo(session_id=session_id, live=self.live, url=self.url, title=self.title)
 
-    async def read_load(self, session_id: str, host_url: str) -> PageLoad:
-        self._alive(session_id, host_url)
+    async def read_load(self, host: HostAddress) -> PageLoad:
+        self._alive(host)
         if self.loads:
             return self.loads.pop(0)
         return PageLoad(url=self.url or "", error_code="", status=200)
 
-    async def read_fields(self, session_id: str, host_url: str) -> list[FieldValue]:
-        self._alive(session_id, host_url)
+    async def read_fields(self, host: HostAddress) -> list[FieldValue]:
+        self._alive(host)
         return list(self.fields)
 
-    async def restore_fields(self, session_id: str, fields: list[FieldValue], host_url: str) -> int:
-        self._alive(session_id, host_url)
+    async def restore_fields(self, host: HostAddress, fields: list[FieldValue]) -> int:
+        self._alive(host)
         self.restored.extend(fields)
         return len(fields)
 
-    async def screenshot(self, session_id: str, host_url: str) -> bytes:
-        self._alive(session_id, host_url)
+    async def screenshot(self, host: HostAddress) -> bytes:
+        self._alive(host)
         if isinstance(self.photo, Exception):
             raise self.photo
         return self.photo
 
-    async def read_refusal(self, session_id: str, refusal_id: str, host_url: str) -> RefusalInfo:
-        self._alive(session_id, host_url)
+    async def read_refusal(self, host: HostAddress, refusal_id: str) -> RefusalInfo:
+        self._alive(host)
         if refusal_id not in self.refusals:
             raise BrowserHostConflict(ConflictReason.REFUSAL_NOT_FOUND)
         return self.refusals[refusal_id]
 
-    async def permit_refusal(self, session_id: str, refusal_id: str, host_url: str) -> None:
-        refusal = await self.read_refusal(session_id, refusal_id, host_url)
+    async def permit_refusal(self, host: HostAddress, refusal_id: str) -> None:
+        refusal = await self.read_refusal(host, refusal_id)
         if not refusal.permittable:
             raise BrowserHostConflict(ConflictReason.NOT_PERMITTABLE)
         self.permitted.append(refusal_id)
 
-    async def type_secret(self, session_id: str, text: str, site: str, host_url: str) -> str:
-        self._alive(session_id, host_url)
+    async def type_secret(self, host: HostAddress, text: str, site: str) -> str:
+        self._alive(host)
         if self.typing_refused is not None:
             raise BrowserHostConflict(self.typing_refused)
         self.typed.append((text, site))

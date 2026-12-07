@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.browser_host import host as host_mod, proxy, storage
+from app.browser_host import context_filter, host as host_mod, storage
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux, sinks_for
 from app.browser_host.engine import ChromiumBinary, Engine
 from app.browser_host.host import BrowserHost, HostSession, LaunchEngine, MemoryProbe
@@ -36,7 +36,7 @@ Sink = Callable[[dict[str, Any]], None]
 @pytest.fixture(autouse=True)
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the proxy's DNS-resolving guard so no unit test touches real DNS."""
-    monkeypatch.setattr(proxy, "assert_public_http_url", AsyncMock())
+    monkeypatch.setattr(context_filter, "assert_public_http_url", AsyncMock())
 
 
 @pytest.fixture(autouse=True)

@@ -13,9 +13,10 @@ from app.constants.execute import EXECUTE_TOOL_NAME
 from app.models.hil_models import HILPreferences
 from app.services.browser import host_client
 from app.services.browser.paused import PausedBrowser, save_paused, take_paused
+from app.services.browser.stopped import NO_LIVE_BROWSER
 from app.services.browser.store import JudgedStep, save_record
 from app.services.hil.policy import asks_every_time, resolve_policy
-from app.services.hil.stamps import NO_LIVE_BROWSER, stamped, stamped_request
+from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
 from tests.browser_factories import refusal_info
 from tests.helpers import captured_wide_event

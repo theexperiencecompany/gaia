@@ -86,9 +86,7 @@ async def engine_failure(session: BrowserHostSession) -> EngineFailure | None:
     crashed, dropped or wedged engine only as a failed cell.
     """
     try:
-        info = await host_client.get_session(
-            session.session_id, session.host_url, timeout=BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS
-        )
+        info = await host_client.get_session(session, timeout=BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS)
     except BrowserSessionGone:
         return EngineFailure.SESSION_GONE
     except BrowserUnavailableError:
@@ -142,7 +140,7 @@ async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
     if not session.login_domains:
         return
     try:
-        state = await host_client.read_storage_state(session.session_id, session.host_url)
+        state = await host_client.read_storage_state(session)
     except BrowserAutomationError as exc:
         log.warning(
             f"{LogTag.BROWSER} Signed-in state unread; it is saved when the browser closes",
@@ -156,7 +154,7 @@ async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
 async def release_host_session(session: BrowserHostSession, user_id: str) -> None:
     """Dispose the host session and save each of its login_domains its own slice of the returned state; never raises."""
     try:
-        returned_state = await host_client.delete_session(session.session_id, session.host_url)
+        returned_state = await host_client.delete_session(session)
         await _save_logins(session, user_id, returned_state)
         log.info(f"{LogTag.BROWSER} Browser session released")
     except Exception as exc:
