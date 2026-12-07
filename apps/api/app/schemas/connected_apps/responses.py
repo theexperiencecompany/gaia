@@ -22,10 +22,13 @@ class ConnectedAppIdentity(ResponseModel):
 
 
 class ConnectedAppAccessLevel(ResponseModel):
-    """What one access level lets an app use."""
+    """What one access level adds to the levels below it."""
 
     access: ConnectedAppAccess
-    allows: list[str] = Field(description="Display names of the GAIA tool categories it reaches")
+    allows: list[str] = Field(
+        description="For read, the parts of GAIA the app can see; for read_write, the parts it "
+        "can change. Each is a category of GAIA's tools, named for the person deciding"
+    )
 
 
 class ConsentPromptResponse(ResponseModel):
@@ -38,7 +41,7 @@ class ConsentPromptResponse(ResponseModel):
     )
     requires_upgrade: bool = Field(description="Whether approving needs GAIA Pro first")
     access_levels: list[ConnectedAppAccessLevel] = Field(
-        description="What each access level lets the app use, read first"
+        description="What each access level adds, read first; read_write also holds read's"
     )
 
 
