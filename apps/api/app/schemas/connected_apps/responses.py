@@ -21,6 +21,13 @@ class ConnectedAppIdentity(ResponseModel):
     redirect_host: str = Field(description="Where approving sends the browser")
 
 
+class ConnectedAppAccessLevel(ResponseModel):
+    """What one access level lets an app use."""
+
+    access: ConnectedAppAccess
+    allows: list[str] = Field(description="Display names of the GAIA tool categories it reaches")
+
+
 class ConsentPromptResponse(ResponseModel):
     """What the consent page shows for a pending request."""
 
@@ -30,6 +37,9 @@ class ConsentPromptResponse(ResponseModel):
         description="The live access this app already holds, which approving replaces"
     )
     requires_upgrade: bool = Field(description="Whether approving needs GAIA Pro first")
+    access_levels: list[ConnectedAppAccessLevel] = Field(
+        description="What each access level lets the app use, read first"
+    )
 
 
 class ConsentRedirectResponse(ResponseModel):
