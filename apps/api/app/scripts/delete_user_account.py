@@ -67,6 +67,7 @@ from workos import AsyncWorkOSClient
 from app.config.settings import settings
 from app.db.mongodb.mongodb import MONGO_DATABASE_NAME, object_id_filter
 from app.db.repositories.users import user_repository
+from app.models.connected_app import ConnectedAppGrant
 from app.models.memory_db_models import MemoryConversationChunk
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
@@ -92,6 +93,7 @@ PG_USER_TABLES = (
     "mcp_credentials",
     "bridge_device_mcp_servers",
     "bridge_devices",
+    ConnectedAppGrant.__tablename__,
     TodoEmbedding.__tablename__,
     CanvasEmbedding.__tablename__,
     DocumentEmbedding.__tablename__,

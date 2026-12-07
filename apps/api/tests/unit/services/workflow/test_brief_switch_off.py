@@ -133,6 +133,7 @@ class TestSwitchingTheDailyBriefOff:
             ),
         )
         monkeypatch.setattr(member_offboarding, "revoke_all_links_for_user", AsyncMock())
+        monkeypatch.setattr(member_offboarding, "revoke_all_for_removed_member", AsyncMock())
         monkeypatch.setattr(
             reminder_repository, "find_scheduled_for_user", AsyncMock(return_value=[])
         )
