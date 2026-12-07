@@ -26,6 +26,7 @@ from app.constants.execute import (
     UNKNOWN_CATALOG_SLUG_CACHE_MAX,
 )
 from app.constants.log_tags import LogTag
+from app.models.execute_models import ToolEffect
 from app.services.composio.composio_service import get_composio_service
 from app.services.mcp.mcp_client import mcp_tool_owner
 from app.utils.mcp_utils import canonical_tool_name_map
@@ -42,6 +43,9 @@ class ResolvedTool(NamedTuple):
     # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
     # server's shapes stay visible only to users who can resolve that integration.
     shape_scope: str = GLOBAL_SHAPE_SCOPE
+    # The registry's declared effect for an in-repo tool; None for MCP and Composio
+    # tools, whose own metadata declares it (execute/effect.py reads both).
+    declared_effect: ToolEffect | None = None
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -94,7 +98,9 @@ def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | Non
         return None
     category = registry.get_category(registry.get_category_of_tool(meta.name))
     is_integration = bool(category is not None and category.require_integration)
-    return ResolvedTool(name=meta.name, tool=meta.tool, is_integration=is_integration)
+    return ResolvedTool(
+        name=meta.name, tool=meta.tool, is_integration=is_integration, declared_effect=meta.effect
+    )
 
 
 async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:

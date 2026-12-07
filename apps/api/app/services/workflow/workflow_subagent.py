@@ -36,6 +36,12 @@ from app.agents.core.held_replies import HeldReplies
 from app.agents.core.subagents.base_subagent import SubAgentFactory, SubAgentToolConfig
 from app.agents.llm.client import init_llm
 from app.agents.prompts.subagent_prompts import WORKFLOW_AGENT_SYSTEM_PROMPT
+from app.agents.tools.core.registry import (
+    CategoryOptions,
+    CategoryRisk,
+    ToolRegistry,
+    get_tool_registry,
+)
 from app.agents.tools.workflow_shared_tools import SUBAGENT_WORKFLOW_TOOLS
 from app.constants.agents import NO_ANSWER_NOTICE
 from app.constants.llm import WORKFLOW_SUBAGENT_RECURSION_LIMIT
@@ -89,6 +95,26 @@ FALLBACK_CLARIFY_JSON = (
 # Singleton for the workflow subagent graph
 _workflow_subagent_graph: CompiledStateGraph | None = None
 
+WORKFLOW_SUBAGENT_CATEGORY = "workflow_subagent"
+#: Authoring-only discovery tools: every one of them reads, none is destructive.
+WORKFLOW_SUBAGENT_RISK = CategoryRisk(
+    read_tools=frozenset(
+        {"search_triggers", "list_workflows", "find_integrations", "search_integration_tools"}
+    ),
+    destructive_tools=set(),
+)
+
+
+def register_workflow_subagent_tools(tool_registry: ToolRegistry) -> None:
+    """Register the workflow subagent's category once; a later call leaves it as it is."""
+    if WORKFLOW_SUBAGENT_CATEGORY not in tool_registry._categories:
+        tool_registry._add_category(
+            name=WORKFLOW_SUBAGENT_CATEGORY,
+            tools=SUBAGENT_WORKFLOW_TOOLS,
+            options=CategoryOptions(space=WORKFLOW_SUBAGENT_CATEGORY),
+            risk=WORKFLOW_SUBAGENT_RISK,
+        )
+
 
 async def get_workflow_subagent() -> CompiledStateGraph:
     """
@@ -104,18 +130,7 @@ async def get_workflow_subagent() -> CompiledStateGraph:
 
     log.info(f"{LogTag.WORKFLOW} Creating workflow subagent graph")
 
-    # Register workflow tools in the registry under 'workflow_subagent' space
-    from app.agents.tools.core.registry import CategoryOptions, get_tool_registry
-
-    tool_registry = await get_tool_registry()
-
-    # Add workflow subagent tools as a separate category (if not already exists)
-    if "workflow_subagent" not in tool_registry._categories:
-        tool_registry._add_category(
-            name="workflow_subagent",
-            tools=SUBAGENT_WORKFLOW_TOOLS,
-            options=CategoryOptions(space="workflow_subagent"),
-        )
+    register_workflow_subagent_tools(await get_tool_registry())
 
     llm = init_llm()
 

@@ -10,6 +10,7 @@ from app.config.settings import settings
 from app.constants.browser import BROWSER_TOOL_CATEGORY, BrowserTool
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.models.execute_models import ToolEffect
 from app.models.oauth_models import OAuthIntegration
 from app.services.mcp.mcp_tools_service import RawToolMetadata, store_mcp_tools_batch
 from shared.py.wide_events import log
@@ -132,6 +133,7 @@ class Tool:
         name: str | None = None,
         is_core: bool = False,
         destructive: bool | None = None,
+        effect: ToolEffect | None = None,
     ):
         self.tool = tool
         self.name = name or tool.name
@@ -139,6 +141,9 @@ class Tool:
         # HIL destructive flag: None = unclassified (LLM classifier decides
         # later); True/False = reviewed (internal tools + curated slugs).
         self.destructive = destructive
+        # What the tool may do: declared by its in-repo category's read set; None
+        # for a provider tool, whose own metadata declares it (execute/effect.py).
+        self.effect = effect
 
 
 @dataclass(frozen=True)
@@ -164,13 +169,29 @@ class CategoryOptions:
 
 @dataclass(frozen=True)
 class CategoryRisk:
-    """Curated HIL classification sets for a category's tools.
+    """Curated classification sets for a category's tools (see ``ToolCategory.add_tools``).
 
-    ``destructive_tools`` is the curated risk set (see ``ToolCategory.add_tools``).
     Tools that ask in every HIL mode are ``ALWAYS_ASK_TOOLS`` (app.constants.hil).
     """
 
+    # The tools that only read. An in-repo category passes its set (frozenset() when
+    # every tool writes) and every tool outside it is WRITE; a provider category
+    # (Composio, MCP) passes None and its tools declare the effect in their metadata.
+    read_tools: frozenset[str] | None
     destructive_tools: set[str] | None = None
+
+    def check(self, category: str, tool_names: set[str]) -> None:
+        """Raise ValueError on a read tool the category does not hold, or one also destructive."""
+        if self.read_tools is None:
+            return
+        unknown = self.read_tools - tool_names
+        if unknown:
+            raise ValueError(
+                f"{category}: read_tools names no tool of the category: {sorted(unknown)}"
+            )
+        overlap = self.read_tools & (self.destructive_tools or set())
+        if overlap:
+            raise ValueError(f"{category}: read_tools overlap destructive_tools: {sorted(overlap)}")
 
 
 class ToolCategory:
@@ -202,26 +223,35 @@ class ToolCategory:
         is_core: bool = False,
         name: str | None = None,
         destructive: bool | None = None,
+        effect: ToolEffect | None = None,
     ) -> None:
         """Add a tool to this category."""
-        self.tools.append(Tool(tool=tool, name=name, is_core=is_core, destructive=destructive))
+        self.tools.append(
+            Tool(tool=tool, name=name, is_core=is_core, destructive=destructive, effect=effect)
+        )
 
     def add_tools(
         self,
         tools: Sequence[BaseTool],
         is_core: bool = False,
         destructive_tools: set[str] | None = None,
+        read_tools: frozenset[str] | None = None,
     ) -> None:
         """Add multiple tools to this category.
 
-        ``destructive_tools`` is a curated set of tool names: when provided,
-        every tool is stamped destructive by membership (so an empty set marks
-        the whole category reviewed-safe); when ``None`` the tools stay
-        unclassified and fall to the HIL LLM classifier at gate time.
+        ``destructive_tools`` and ``read_tools`` are curated sets of tool names: when
+        provided, every tool is stamped by membership (so an empty set marks the whole
+        category reviewed-safe, or all-write); when ``None`` the tools stay unclassified
+        and the HIL LLM classifier, or the tool's own metadata, decides at gate time.
         """
         for tool in tools:
             destructive = None if destructive_tools is None else (tool.name in destructive_tools)
-            self.add_tool(tool, is_core=is_core, destructive=destructive)
+            effect = (
+                None
+                if read_tools is None
+                else (ToolEffect.READ if tool.name in read_tools else ToolEffect.WRITE)
+            )
+            self.add_tool(tool, is_core=is_core, destructive=destructive, effect=effect)
 
     def get_tool_objects(self) -> list[BaseTool]:
         """Get the actual tool objects for binding."""
@@ -262,20 +292,19 @@ class ToolRegistry:
         tools: Sequence[BaseTool] | None = None,
         core_tools: Sequence[BaseTool] | None = None,
         options: CategoryOptions | None = None,
-        risk: CategoryRisk | None = None,
+        *,
+        risk: CategoryRisk,
     ) -> None:
-        """Helper to create and register a category.
+        """Create and register a category; raise ValueError when its risk sets misname a tool.
 
-        ``risk.destructive_tools`` is the curated HIL risk set for this category
-        (see ``ToolCategory.add_tools``). Every internal category MUST pass an
-        explicit set (empty if none are destructive) so in-repo tools are never
-        left unclassified; ``None`` is reserved for uncurated (custom MCP /
-        provider) tools that the HIL LLM classifier resolves at gate time.
+        ``risk`` is the category's curated classification (see ``ToolCategory.add_tools``).
+        Every in-repo category passes explicit sets (empty when none apply) so in-repo
+        tools are never left unclassified; ``None`` is reserved for provider (Composio,
+        custom MCP) tools that the HIL LLM classifier and their own metadata resolve.
         """
         options = options or CategoryOptions()
-        risk = risk or CategoryRisk()
         space = options.space
-        destructive_tools = risk.destructive_tools
+        risk.check(name, {tool.name for tool in (*(core_tools or ()), *(tools or ()))})
         replacing = name in self._categories
         prior_tools_count = len(self._categories[name].tools) if replacing else 0
         category = ToolCategory(
@@ -286,10 +315,13 @@ class ToolRegistry:
             category.add_tools(
                 core_tools,
                 is_core=True,
-                destructive_tools=destructive_tools,
+                destructive_tools=risk.destructive_tools,
+                read_tools=risk.read_tools,
             )
         if tools:
-            category.add_tools(tools, destructive_tools=destructive_tools)
+            category.add_tools(
+                tools, destructive_tools=risk.destructive_tools, read_tools=risk.read_tools
+            )
         self._categories[name] = category
         if replacing:
             # Drop the replaced category's entries so removed tools don't linger.
@@ -321,12 +353,13 @@ class ToolRegistry:
     def _initialize_categories(self) -> None:
         """Initialize core tool categories. Provider tools are loaded lazily.
 
-        HIL INVARIANT: every internal category passes an explicit
-        ``destructive_tools`` set (empty when none are destructive) so no in-repo
-        tool is ever left unclassified. The destructive built-ins are code-reviewed:
-        ``send_notification`` (external delivery) and ``execute_workflow`` (autonomous
-        run-now). Everything else is reversible / user-owned / read-only /
-        sandbox-local and therefore safe.
+        INVARIANT: every in-repo category passes an explicit ``destructive_tools``
+        set (empty when none are destructive) and an explicit ``read_tools`` set
+        (empty when every tool writes), so no in-repo tool is ever left unclassified
+        and a read-only caller is refused everything outside the read set. The
+        destructive built-ins are code-reviewed: ``send_notification`` (external
+        delivery) and ``execute_workflow`` (autonomous run-now). Everything else is
+        reversible / user-owned / read-only / sandbox-local and therefore safe.
         """
 
         # NOTE: Import tool modules lazily to avoid circular imports during app startup.
@@ -369,32 +402,52 @@ class ToolRegistry:
                 research_tool.deep_research,
                 *download_tool.tools,
             ],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"}),
+                destructive_tools=set(),
+            ),
         )
 
         self._add_category(
             "documents",
             tools=[file_tools.search_uploaded_files],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"search_uploaded_files"}), destructive_tools=set()
+            ),
         )
 
         self._add_category(
             "notifications",
             tools=[*notification_tool.tools],
-            risk=CategoryRisk(destructive_tools={"send_notification"}),
+            risk=CategoryRisk(
+                read_tools=frozenset(
+                    {
+                        "get_notifications",
+                        "get_notification_count",
+                        "get_notification_preferences",
+                        "search_notifications",
+                    }
+                ),
+                destructive_tools={"send_notification"},
+            ),
         )
         # Account-center mutations ask in every mode (ALWAYS_ASK_TOOLS); manage_linked_account
         # is argument-gated instead — see hil/policy.ARGUMENT_GATED_TOOLS.
         self._add_category(
             "account",
             tools=[*account_tools.tools],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
         self._add_category(
             "tracked_todos",
             tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
             options=CategoryOptions(space="tasks"),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset(
+                    {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
+                ),
+                destructive_tools=set(),
+            ),
         )
         self._add_category(
             "todos",
@@ -404,7 +457,23 @@ class ToolRegistry:
                 integration_name="todos",
                 space="todos",
             ),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset(
+                    {
+                        "get_all_labels",
+                        "get_today_todos",
+                        "get_todo_statistics",
+                        "get_todos_by_label",
+                        "get_todos_summary",
+                        "get_upcoming_todos",
+                        "list_projects",
+                        "list_todos",
+                        "search_todos",
+                        "semantic_search_todos",
+                    }
+                ),
+                destructive_tools=set(),
+            ),
         )
         # Reminder tools are executor-direct (no reminders subagent): a non-delegated
         # category in the general space, so the executor discovers them through
@@ -412,7 +481,12 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset(
+                    {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
+                ),
+                destructive_tools=set(),
+            ),
         )
         self._add_category(
             "skills",
@@ -422,19 +496,26 @@ class ToolRegistry:
                 integration_name="skills",
                 space="skills",
             ),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
+            ),
         )
 
         # General tools - directly accessible by executor
         self._add_category(
             "workflows",
             tools=workflow_tool.tools,
-            risk=CategoryRisk(destructive_tools={"execute_workflow"}),
+            risk=CategoryRisk(
+                read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
+                destructive_tools={"execute_workflow"},
+            ),
         )
         self._add_category(
             "playbooks",
             tools=playbook_tools.tools,
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"read_playbook", "read_run_record"}), destructive_tools=set()
+            ),
         )
         self._add_category(
             "control",
@@ -442,13 +523,13 @@ class ToolRegistry:
                 finish_task_tool.finish_task,
             ],
             options=CategoryOptions(internal=True),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )
         if settings.deployment.gaia_support:
             self._add_category(
                 "support",
                 tools=[support_tool.create_support_ticket],
-                risk=CategoryRisk(destructive_tools=set()),
+                risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
         # here is destructive — gating "show me how to upgrade" behind an
@@ -456,18 +537,36 @@ class ToolRegistry:
         self._add_category(
             "billing",
             tools=[*subscription_tool.tools],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"get_subscription_details"}), destructive_tools=set()
+            ),
         )
         self._add_category(
-            "manual", tools=[*manual_tool.tools], risk=CategoryRisk(destructive_tools=set())
+            "manual",
+            tools=[*manual_tool.tools],
+            risk=CategoryRisk(read_tools=frozenset({"read_manual"}), destructive_tools=set()),
         )
         self._add_category(
-            "memory", tools=memory_tools.tools, risk=CategoryRisk(destructive_tools=set())
+            "memory",
+            tools=memory_tools.tools,
+            risk=CategoryRisk(
+                read_tools=frozenset(
+                    {
+                        "get_journal",
+                        "read_memory_document",
+                        "search_conversations",
+                        "search_journal",
+                        "search_memory",
+                    }
+                ),
+                destructive_tools=set(),
+            ),
         )
         self._add_category(
             "integrations",
             tools=[*integration_tool.tools, *integration_account_tools.tools],
             risk=CategoryRisk(
+                read_tools=frozenset({"find_integrations", "list_devices"}),
                 # approve_device_pairing and disconnect_integration ask in every HIL mode
                 # (ALWAYS_ASK_TOOLS). A catalog connect needs no approval, since the user's
                 # own sign-in is the consent; a server_url connect always asks (policy.py).
@@ -479,7 +578,9 @@ class ToolRegistry:
             tools=[*instructions_tools.tools],
             options=CategoryOptions(internal=True),
             # Both update tools ask in every HIL mode (ALWAYS_ASK_TOOLS).
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"get_user_instructions"}), destructive_tools=set()
+            ),
         )
         from app.agents.tools import coding
 
@@ -489,7 +590,9 @@ class ToolRegistry:
             "development",
             tools=[*coding.tools],
             options=CategoryOptions(internal=True),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"read", "grep", "query_json"}), destructive_tools=set()
+            ),
         )
         from app.agents.tools.execute import execute_tool, schema_tool
 
@@ -499,7 +602,7 @@ class ToolRegistry:
             "execute",
             tools=[execute_tool.execute, schema_tool.get_tool_schema],
             options=CategoryOptions(internal=True),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset({"get_tool_schema"}), destructive_tools=set()),
         )
         self._add_category(
             "creative",
@@ -508,24 +611,27 @@ class ToolRegistry:
                 flowchart_tool.create_flowchart,
                 artifact_tool.create_artifact,
             ],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset({"create_flowchart"}), destructive_tools=set()),
         )
         self._add_category(
             "weather",
             tools=[weather_tool.get_weather],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset({"get_weather"}), destructive_tools=set()),
         )
         self._add_category(
             "context",
             tools=[context_tool.gather_context],
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(read_tools=frozenset({"gather_context"}), destructive_tools=set()),
         )
         # browser_submit is gated by HIL: the user approves each final step it takes.
         if settings.deployment.browser_automation:
             self._add_category(
                 BROWSER_TOOL_CATEGORY,
                 tools=browser_tools.tools,
-                risk=CategoryRisk(destructive_tools={BrowserTool.SUBMIT}),
+                risk=CategoryRisk(
+                    read_tools=frozenset({BrowserTool.READ, BrowserTool.SNAPSHOT}),
+                    destructive_tools={BrowserTool.SUBMIT},
+                ),
             )
         # Desktop-executed tools live in their own space so discovery can be
         # gated to conversations that originate from the desktop app. They act on
@@ -534,7 +640,9 @@ class ToolRegistry:
             DESKTOP_TOOL_CATEGORY,
             tools=[*desktop_tools.tools],
             options=CategoryOptions(space=DESKTOP_TOOL_SPACE),
-            risk=CategoryRisk(destructive_tools=set()),
+            risk=CategoryRisk(
+                read_tools=frozenset({"list_windows", "read_clipboard"}), destructive_tools=set()
+            ),
         )
 
     async def register_provider_tools(
@@ -577,7 +685,10 @@ class ToolRegistry:
                 is_delegated=True,
                 space=space_name,
             ),
-            risk=CategoryRisk(destructive_tools=integration_destructive_tools(toolkit_name)),
+            risk=CategoryRisk(
+                read_tools=None,
+                destructive_tools=integration_destructive_tools(toolkit_name),
+            ),
         )
 
         await self._index_category_tools(toolkit_name)
