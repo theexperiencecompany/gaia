@@ -1,28 +1,22 @@
 """The connected-app grant lifecycle on a real SQLite session; only PostHog capture and the retry cache are doubles."""
 
-from collections.abc import AsyncIterator, Iterator
-import contextlib
-from datetime import UTC, datetime, timedelta
+from collections.abc import Iterator
+from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
 from bson import ObjectId
-from mcp.shared.auth import OAuthClientMetadata
 import pytest
 from sqlalchemy import select, text, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.constants.connected_apps import CONNECTED_APP_GRANT_IDLE_EXPIRY
-from app.db.sql_base import Base
 from app.models.connected_app import (
-    ConnectedAppClient,
     ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
     ConnectedAppScope,
 )
-from app.services import refresh_credential
 from app.services.connected_apps import grants
 from app.services.refresh_credential import (
     CredentialRevoked,
@@ -37,7 +31,8 @@ from shared.py.analytics.catalog.connected_apps import (
     ConnectedAppRevoked,
 )
 from tests.helpers import captured_wide_event
-from tests.refresh_credential_fakes import NOON_UTC, ClockAtUtcPlusThree, RotationRetryCache
+from tests.refresh_credential_fakes import NOON_UTC, RotationRetryCache
+from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
 
@@ -64,51 +59,11 @@ READ = ConnectedAppScope.READ
 WRITE = ConnectedAppScope.WRITE
 
 
-@pytest.fixture
-async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(
-        "sqlite+aiosqlite://",
-        poolclass=StaticPool,
-        connect_args={"check_same_thread": False},
-    )
-    async with engine.begin() as conn:
-        await conn.run_sync(
-            lambda c: Base.metadata.create_all(
-                c, tables=[ConnectedAppGrant.__table__, ConnectedAppClient.__table__]
-            )
-        )
-    maker = async_sessionmaker(engine, expire_on_commit=False)
-    async with maker() as session:
-        session.add_all(_client_row(client_id) for client_id in APPS)
-        await session.commit()
-
-    @contextlib.asynccontextmanager
-    async def _session() -> AsyncIterator[AsyncSession]:
-        async with maker() as session:
-            yield session
-
-    with (
-        patch.object(grants, "get_db_session", _session),
-        patch.object(refresh_credential, "get_db_session", _session),
-    ):
-        yield maker
-    await engine.dispose()
-
-
-@pytest.fixture
-def cache() -> Iterator[RotationRetryCache]:
-    fake = RotationRetryCache()
-    with patch.object(refresh_credential, "redis_cache", fake):
-        yield fake
-
-
 @pytest.fixture(autouse=True)
-def stores(sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache) -> Iterator[None]:
-    with (
-        patch.object(grants, "datetime", ClockAtUtcPlusThree),
-        patch.object(refresh_credential, "datetime", ClockAtUtcPlusThree),
-    ):
-        yield
+async def registered_apps(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions() as session:
+        session.add_all(client_row(client_id, client_name=client_id) for client_id in APPS)
+        await session.commit()
 
 
 @pytest.fixture
@@ -117,25 +72,8 @@ def captured() -> Iterator[MagicMock]:
         yield capture
 
 
-@pytest.fixture
-def user_id() -> str:
-    return str(ObjectId())
-
-
 NOON = NOON_UTC.replace(tzinfo=None)  # SQLite stores instants without their zone
 _JUST_PAST_THE_IDLE_LIMIT = NOON - CONNECTED_APP_GRANT_IDLE_EXPIRY - timedelta(seconds=1)
-
-
-def _client_row(client_id: str) -> ConnectedAppClient:
-    now = datetime.now(UTC)
-    return ConnectedAppClient(
-        client_id=client_id,
-        client_metadata=OAuthClientMetadata(
-            redirect_uris=["https://app.example/callback"], client_name=client_id
-        ),
-        client_id_issued_at=now,
-        refreshed_at=now,
-    )
 
 
 async def _listed(user_id: str) -> list[str]:

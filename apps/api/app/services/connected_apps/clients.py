@@ -1,0 +1,269 @@
+"""The connected-app client registry: DCR registrations and cached client metadata documents."""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from urllib.parse import urlparse
+
+import httpx
+from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata
+from pydantic import ValidationError
+from sqlalchemy import delete, exists, select
+from sqlalchemy.dialects.postgresql import insert
+
+from app.constants.connected_apps import (
+    CIMD_DOCUMENT_MAX_BYTES,
+    CIMD_DOCUMENT_TTL,
+    CIMD_FETCH_TIMEOUT_SECONDS,
+    UNUSED_CLIENT_RETENTION,
+)
+from app.db.postgresql import get_db_session
+from app.models.connected_app import (
+    ConnectedAppClient,
+    ConnectedAppGrant,
+    ConnectedAppGrantStatus,
+    ConnectedAppRegistration,
+)
+from app.utils.mcp_oauth_utils import mcp_http_client
+from shared.py.wide_events import log
+
+
+class ClientMetadataUnavailable(Exception):
+    """The app's document host did not answer; a server error the app retries, never "no such client"."""
+
+
+class ClientNotRegistrable(Exception):
+    """The registration carries no client_id the library minted."""
+
+
+@dataclass(frozen=True, slots=True)
+class ClientIdentity:
+    """What every surface shows for an app: a CIMD app is vouched for by the host of its document."""
+
+    name: str
+    identity_host: str
+    verified: bool
+    logo_uri: str | None
+    redirect_host: str
+
+
+async def get_client(client_id: str) -> ConnectedAppClient | None:
+    """Look an app up by its id, fetching an https id's document when absent or past its TTL.
+
+    An invalid document is no client. An unreachable host raises ClientMetadataUnavailable,
+    unless a stored copy exists: then the stored copy is served and the failure logged.
+    """
+    if ConnectedAppRegistration.of(client_id) is ConnectedAppRegistration.DCR:
+        return await _stored(client_id)
+    fresh_after = datetime.now(UTC) - CIMD_DOCUMENT_TTL
+    stored = await _stored(client_id)
+    if stored is not None and await _is_fresh(client_id, fresh_after):
+        return stored
+    try:
+        metadata = await _fetch_document(client_id)
+    except ClientMetadataUnavailable:
+        if stored is None:
+            raise
+        log.warning(
+            "[connected_apps] client metadata document unreachable, serving the stored copy",
+            document_host=urlparse(client_id).hostname,
+        )
+        return stored
+    if metadata is None:
+        return None
+    return await _store(
+        client_id,
+        metadata,
+        client_secret=None,
+        issued_at=stored.client_id_issued_at if stored is not None else datetime.now(UTC),
+    )
+
+
+async def register_dcr_client(client: OAuthClientInformationFull) -> None:
+    """Store a registration the library validated and minted, then prune unused clients.
+
+    Pruning on the one path that grows the table bounds it by registrations themselves.
+    """
+    if client.client_id is None or client.client_id_issued_at is None:
+        raise ClientNotRegistrable("registration has no client_id or issue time")
+    if ConnectedAppRegistration.of(client.client_id) is not ConnectedAppRegistration.DCR:
+        raise ClientNotRegistrable("an https client_id is a metadata document, not a registration")
+    await _store(
+        client.client_id,
+        _as_metadata(client),
+        client_secret=client.client_secret,
+        issued_at=datetime.fromtimestamp(client.client_id_issued_at, UTC),
+    )
+    await prune_unused_clients()
+
+
+async def prune_unused_clients() -> int:
+    """Delete clients with no ACTIVE grant whose last registration or fetch is past the retention.
+
+    A pruned DCR app re-registers (invalid_client); a pruned CIMD document is fetched again on
+    its next use. Returns how many were deleted.
+    """
+    active_grant = exists().where(
+        ConnectedAppGrant.client_id == ConnectedAppClient.client_id,
+        ConnectedAppGrant.status == ConnectedAppGrantStatus.ACTIVE,
+    )
+    async with get_db_session() as session:
+        pruned = await session.execute(
+            delete(ConnectedAppClient).where(
+                ConnectedAppClient.refreshed_at < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
+                ~active_grant,
+            )
+        )
+        await session.commit()
+    if pruned.rowcount:
+        log.set(connected_app={"clients_pruned": pruned.rowcount})
+    return pruned.rowcount
+
+
+def client_identity(client: ConnectedAppClient) -> ClientIdentity:
+    """Describe an app for the consent page and Settings.
+
+    A CIMD app is verified and known by its document's host; a DCR app's name is self-asserted
+    (anyone can register "Claude"), so it is known by where approving sends the user.
+    """
+    metadata = client.client_metadata
+    redirect_host = _host_of(str(metadata.redirect_uris[0])) if metadata.redirect_uris else ""
+    verified = client.registration is ConnectedAppRegistration.CIMD
+    identity_host = _host_of(client.client_id) if verified else redirect_host
+    logo = str(metadata.logo_uri) if metadata.logo_uri is not None else None
+    return ClientIdentity(
+        name=metadata.client_name or identity_host,
+        identity_host=identity_host,
+        verified=verified,
+        logo_uri=logo if logo is not None and logo.startswith("https://") else None,
+        redirect_host=redirect_host,
+    )
+
+
+def _host_of(url: str) -> str:
+    parsed = urlparse(url)
+    return parsed.hostname or parsed.scheme
+
+
+async def _stored(client_id: str) -> ConnectedAppClient | None:
+    async with get_db_session() as session:
+        return await session.get(ConnectedAppClient, client_id)
+
+
+async def _is_fresh(client_id: str, fresh_after: datetime) -> bool:
+    # Compared in SQL: SQLite hands back naive instants, so a Python comparison would not run there.
+    async with get_db_session() as session:
+        return (
+            await session.execute(
+                select(ConnectedAppClient.client_id).where(
+                    ConnectedAppClient.client_id == client_id,
+                    ConnectedAppClient.refreshed_at > fresh_after,
+                )
+            )
+        ).scalar_one_or_none() is not None
+
+
+async def _store(
+    client_id: str, metadata: OAuthClientMetadata, *, client_secret: str | None, issued_at: datetime
+) -> ConnectedAppClient:
+    now = datetime.now(UTC)
+    insertion = insert(ConnectedAppClient).values(
+        client_id=client_id,
+        client_metadata=metadata,
+        client_secret=client_secret,
+        client_id_issued_at=issued_at,
+        refreshed_at=now,
+    )
+    # Two first fetches of one document race to the same row.
+    upsert = insertion.on_conflict_do_update(
+        index_elements=[ConnectedAppClient.client_id],
+        set_={
+            "client_metadata": insertion.excluded.client_metadata,
+            "client_secret": insertion.excluded.client_secret,
+            "refreshed_at": insertion.excluded.refreshed_at,
+        },
+    )
+    async with get_db_session() as session:
+        await session.execute(upsert)
+        await session.commit()
+        stored = await session.get(ConnectedAppClient, client_id)
+    if stored is None:
+        raise RuntimeError(f"connected app client {client_id!r} vanished after its upsert")
+    return stored
+
+
+def _as_metadata(client: OAuthClientInformationFull) -> OAuthClientMetadata:
+    return OAuthClientMetadata.model_validate(
+        client.model_dump(include=set(OAuthClientMetadata.model_fields), exclude_none=True)
+    )
+
+
+async def _fetch_document(url: str) -> OAuthClientMetadata | None:
+    """GET a client metadata document; None when it is not a valid public client for this id.
+
+    No redirects (the document lives at its client_id or nowhere), CIMD_FETCH_TIMEOUT_SECONDS,
+    at most CIMD_DOCUMENT_MAX_BYTES. The deployment's endpoint policy refuses private addresses.
+    """
+    host = urlparse(url).hostname
+    try:
+        async with (
+            mcp_http_client() as http,
+            http.stream(
+                "GET", url, follow_redirects=False, timeout=CIMD_FETCH_TIMEOUT_SECONDS
+            ) as response,
+        ):
+            if response.status_code >= 500:
+                raise ClientMetadataUnavailable(f"document host answered {response.status_code}")
+            if response.status_code != 200:
+                log.warning(
+                    "[connected_apps] client metadata document not served",
+                    document_host=host,
+                    status=response.status_code,
+                )
+                return None
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body.extend(chunk)
+                if len(body) > CIMD_DOCUMENT_MAX_BYTES:
+                    log.warning(
+                        "[connected_apps] client metadata document too large", document_host=host
+                    )
+                    return None
+    except ValueError as refused:
+        # The endpoint policy refused the address before dialing: a bad client, not an outage.
+        log.warning(
+            "[connected_apps] client metadata document address refused",
+            document_host=host,
+            reason=str(refused),
+        )
+        return None
+    except httpx.HTTPError as failure:
+        raise ClientMetadataUnavailable(str(failure)) from failure
+    return _validate_document(url, bytes(body))
+
+
+def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
+    try:
+        document = OAuthClientInformationFull.model_validate_json(body)
+    except ValidationError as invalid:
+        log.warning(
+            "[connected_apps] client metadata document malformed",
+            document_host=urlparse(url).hostname,
+            errors=invalid.error_count(),
+        )
+        return None
+    public_client = (
+        document.client_id == url
+        and document.client_secret is None
+        and document.token_endpoint_auth_method in (None, "none")
+        and bool(document.redirect_uris)
+    )
+    if not public_client:
+        log.warning(
+            "[connected_apps] client metadata document is not a public client for its URL",
+            document_host=urlparse(url).hostname,
+        )
+        return None
+    metadata = _as_metadata(document)
+    # The library's ClientAuthenticator refuses an unset method; a document app never holds a secret.
+    metadata.token_endpoint_auth_method = "none"
+    return metadata

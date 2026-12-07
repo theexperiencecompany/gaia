@@ -14,6 +14,8 @@ class ClockAtUtcPlusThree:
             return (NOON_UTC + timedelta(hours=3)).replace(tzinfo=None)
         return NOON_UTC.astimezone(tz)
 
+    fromtimestamp = datetime.fromtimestamp
+
 
 class RotationRetryCache:
     def __init__(self) -> None:
