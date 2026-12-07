@@ -43,6 +43,7 @@ from app.constants.execute import (
 )
 from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS, TOOL_TIMEOUT_EXEMPT_TOOLS
 from app.constants.log_tags import LogTag
+from app.memory.user_time import resolve_user_timezone
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import (
@@ -95,7 +96,7 @@ class _TicketData(TypedDict, total=False):
     id: object
 
 
-def dispatch_config_for(
+async def dispatch_config_for(
     user_id: str,
     run_config: RunnableConfig | None = None,
     *,
@@ -112,6 +113,7 @@ def dispatch_config_for(
     outside any graph (a sandbox script's callback) belongs to, so a workflow
     run's call lands in its record. idempotency_key is an outside app's own name for
     the call, claimed as an in-graph call's id is: a repeat answers from the first run.
+    A run config with no home timezone gets the user's from their profile.
     """
     config: RunnableConfig = run_config.copy() if run_config is not None else {}
     run = {
@@ -124,7 +126,16 @@ def dispatch_config_for(
         )
         if value
     }
-    config["configurable"] = {**config.get("configurable", {}), "user_id": user_id, **run}
+    home_timezone = (
+        read_agent_configurable(config).user_timezone
+        or (await resolve_user_timezone(user_id)).value
+    )
+    config["configurable"] = {
+        **config.get("configurable", {}),
+        "user_id": user_id,
+        "user_timezone": home_timezone,
+        **run,
+    }
     config["metadata"] = {**config.get("metadata", {}), "user_id": user_id}
     return config
 

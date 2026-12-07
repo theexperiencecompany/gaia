@@ -827,6 +827,7 @@ class TestRedeemIdentity:
                 "conversation_id": "conv-1",
                 "stream_id": "stream-1",
                 "source_category": "ui",
+                "user_timezone": "Asia/Kolkata",
             },
             "metadata": {"source": "chat"},
             "tags": ["executor"],
@@ -1668,7 +1669,10 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            new=AsyncMock(side_effect=lambda uid, _run_config: {"user": uid}),
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
