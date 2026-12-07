@@ -15,11 +15,11 @@ from sqlalchemy.pool import StaticPool
 from app.db.sql_base import Base
 from app.models.connected_app import ConnectedAppClient, ConnectedAppGrant
 from app.services import refresh_credential
-from app.services.connected_apps import clients, grants
+from app.services.connected_apps import clients, consent, grants
 from tests.refresh_credential_fakes import ClockAtUtcPlusThree, RotationRetryCache
 
 #: Every module that opens a session or reads the clock; each suite's seams, patched together.
-STORE_MODULES: tuple[ModuleType, ...] = (clients, grants, refresh_credential)
+STORE_MODULES: tuple[ModuleType, ...] = (clients, consent, grants, refresh_credential)
 
 
 def client_row(client_id: str, **metadata: object) -> ConnectedAppClient:
@@ -56,7 +56,8 @@ async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
 
     with contextlib.ExitStack() as patches:
         for module in STORE_MODULES:
-            patches.enter_context(patch.object(module, "get_db_session", _session))
+            if hasattr(module, "get_db_session"):
+                patches.enter_context(patch.object(module, "get_db_session", _session))
         yield maker
     await engine.dispose()
 
