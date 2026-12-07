@@ -1443,13 +1443,7 @@ class TestCreateEvent:
         # BUG (production ap_8ded): deliberate reversal of the old always-send-naive
         # behavior — Google 400s a naked wall time, so posting it can only fail after
         # approval. Reject with a clear error; the model adds an explicit offset.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(return_value=None),
-            ),
-        ):
+        with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
             with pytest.raises(ValueError, match="no UTC offset"):
                 self._run(
                     tools,
@@ -1459,27 +1453,6 @@ class TestCreateEvent:
                         ],
                     ),
                 )
-
-    def test_naive_start_uses_stored_timezone_when_config_has_none(self, tools, writer) -> None:
-        # Backend dispatch (ticket redeem) synthesizes a config carrying only
-        # the user id — the stored profile zone must fill the gap, or every
-        # naive approve fails despite the user having a zone.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(
-                    return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"})
-                ),
-            ),
-        ):
-            _, proxy = self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        assert proxy.call_args.args[0].body["start"]["dateTime"].endswith("+05:30")
 
     def test_naive_end_is_stamped_and_may_cross_midnight(self, tools, writer) -> None:
         with patch(
@@ -1501,20 +1474,6 @@ class TestCreateEvent:
         body = proxy.call_args.args[0].body
         assert body["start"] == {"dateTime": "2026-01-15T23:00:00+05:30"}
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
-
-    def test_the_stored_zone_is_read_for_the_calling_user(self, tools, writer) -> None:
-        lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"}))
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(f"{MODULE}.user_repository.get", new=lookup),
-        ):
-            self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        lookup.assert_awaited_once_with(AUTH["user_id"])
 
     @pytest.mark.regression
     @pytest.mark.parametrize("stored", ["Mars/Olympus", None], ids=["unrecognized", "unset"])
