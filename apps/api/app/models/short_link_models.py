@@ -248,7 +248,7 @@ class ShortLink(OwnedDocument):
 
 
 class ShortLinkUpdate(BaseModel):
-    """Typed ``$set`` fields for a short link."""
+    """Typed fields to set on a short link."""
 
     model_config = ConfigDict(extra="forbid")
 

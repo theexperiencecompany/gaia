@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from bson import ObjectId
-from gaia_db_migration.mapping.conversations import ENTRY_SPEC
+from gaia_db_migration.mapping.conversations import ENTRY_SPEC, head_back
 from gaia_db_migration.spec import Quarantined
 import pytest
 from tests.unit.services.conversation import log_helpers
@@ -47,3 +47,20 @@ def test_a_run_logged_with_the_legacy_notify_flag_moves_as_its_delivery(
     (row,) = ENTRY_SPEC.move(_stored(fired)).rows["conversation_entries"]
 
     assert row["body"]["run"]["trigger"]["workflow_delivery"] == delivery
+
+
+def test_a_head_goes_back_to_mongo_with_created_at_as_the_iso_text_the_previous_build_reads() -> (
+    None
+):
+    created = datetime(2026, 3, 7, 9, 41, 12, 334392, tzinfo=UTC)
+    row = {
+        "log_head": 3,
+        "state": None,
+        "runner_epoch": 0,
+        "runner_held_epoch": None,
+        "workflow_id": None,
+    }
+
+    stored = head_back({"conversation_id": "c-1", "createdAt": created}, row)
+
+    assert stored["createdAt"] == "2026-03-07T09:41:12.334392+00:00"

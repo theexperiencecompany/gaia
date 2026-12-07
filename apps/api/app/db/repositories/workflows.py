@@ -122,7 +122,7 @@ def _owned_by(user_id: str) -> ColumnElement[bool]:
 
 
 def _key_not_in(keys: Collection[str]) -> ColumnElement[bool]:
-    """Match a workflow under none of keys; one with no system_workflow_key matches, as $nin did."""
+    """Match a workflow under none of keys; one with no system_workflow_key matches."""
     return or_(
         WorkflowRow.system_workflow_key.is_(None),
         WorkflowRow.system_workflow_key.not_in(sorted(keys)),

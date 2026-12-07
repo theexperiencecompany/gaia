@@ -110,7 +110,7 @@ def open_or_completed_since(since: datetime) -> ColumnElement[bool]:
 
 
 def watching(*where: ColumnElement[bool]) -> ColumnElement[bool]:
-    """Whether the todo holds a watch matching where (the $elemMatch on trigger_subscriptions)."""
+    """Whether the todo holds a watch matching where (a row of its trigger subscriptions)."""
     return exists().where(Watch.todo_id == Todo.id, *where)
 
 
@@ -237,7 +237,7 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
 def raised_counters(
     map_column: QueryableAttribute[dict[str, object] | None], values: Mapping[str, int]
 ) -> ColumnElement[object]:
-    """Return map_column with each key raised to its value when higher ($max), one jsonb_set each."""
+    """Return map_column with each key raised to its value when higher, one jsonb_set each."""
     merged: ColumnElement[object] = func.coalesce(map_column, JSON_EMPTY_OBJECT)
     for key, value in values.items():
         stored = cast(map_column.op("->>")(key), BigInteger)
@@ -249,7 +249,7 @@ def raised_counters(
 def lowered_days(
     map_column: QueryableAttribute[dict[str, object] | None], values: Mapping[str, str]
 ) -> ColumnElement[object]:
-    """Return map_column with each key kept at its earliest ISO day ($min), one jsonb_set each."""
+    """Return map_column with each key kept at its earliest ISO day, one jsonb_set each."""
     merged: ColumnElement[object] = func.coalesce(map_column, JSON_EMPTY_OBJECT)
     for key, value in values.items():
         earliest = func.least(map_column.op("->>")(key), literal(value, Text))

@@ -210,7 +210,7 @@ async def update_reminder_endpoint(
         )
 
         # exclude_none keeps an omitted field out of `model_fields_set`, so the
-        # repository's `$set` only touches what the caller actually sent.
+        # repository's update only touches what the caller actually sent.
         update = ReminderUpdate(**request.model_dump(exclude_none=True))
 
         success = await reminder_scheduler.update_reminder(

@@ -444,7 +444,7 @@ class ReminderDocument(ReminderModel, StoredDocument):
 
 
 class ReminderUpdate(BaseModel):
-    """Partial ``$set`` update for a reminder — the fields the update and
+    """Partial update for a reminder — the fields the update and
     scheduler-status paths mutate. All optional, ``extra="forbid"``.
 
     ``validate_assignment`` because the reminder tool builds this by assigning

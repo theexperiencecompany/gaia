@@ -41,6 +41,6 @@ class BrowserLoginProvenance(BaseModel):
 
 
 class BrowserProfileUpdate(BaseModel):
-    """Profile writes are raw upserts ($set/$setOnInsert), never typed updates."""
+    """Profile writes are raw upserts, never typed updates."""
 
     model_config = ConfigDict(extra="forbid")

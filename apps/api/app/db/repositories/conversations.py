@@ -6,8 +6,8 @@ are conversation_entries rows, inserted only by the log's append in the transact
 log_head, so every entry at or below a head's log_head is committed. A conversation reads as
 pages of its entries (_page); only search and pins project entries into messages.
 
-Uncached. The document keeps the legacy camelCase pair: createdAt (an ISO string) reads
-created_at, and updatedAt reads activity_at, which only the writes that change what the user
+Uncached. The document keeps the camelCase pair clients read: createdAt reads created_at,
+and updatedAt reads activity_at, which only the writes that change what the user
 sees advance (updated_at, kept by the table's trigger, moves on every write).
 """
 
@@ -442,7 +442,7 @@ class ConversationRepository(
         now = datetime.now(UTC)
         values = {
             **self._dump(doc),
-            _CREATED_AT: datetime.fromisoformat(doc.createdAt) if doc.createdAt else now,
+            _CREATED_AT: doc.createdAt or now,
             _ACTIVITY_AT: doc.updatedAt or now,
             "log_head": 0,
             "artifacts_unseeded": doc.artifacts_unseeded,
@@ -608,7 +608,6 @@ class ConversationRepository(
         )
 
     def _to_model(self, row: RowMapping) -> ConversationDocument:
-        created: datetime | None = row[_CREATED_AT]
         return ConversationDocument.model_validate(
             {
                 **{
@@ -616,7 +615,7 @@ class ConversationRepository(
                     for name in ConversationDocument.model_fields
                     if name not in self.composed_fields
                 },
-                "createdAt": None if created is None else created.isoformat(),
+                "createdAt": row[_CREATED_AT],
                 "updatedAt": row[_ACTIVITY_AT],
                 _AWAITING: row[_AWAITING],
             }
@@ -707,7 +706,7 @@ class ConversationRepository(
             ConversationSummary.model_validate(
                 {
                     **{key: value for key, value in row.items() if key not in _TIMES},
-                    "createdAt": None if row[_CREATED_AT] is None else row[_CREATED_AT].isoformat(),
+                    "createdAt": row[_CREATED_AT],
                     "updatedAt": row[_ACTIVITY_AT],
                 }
             )
@@ -852,20 +851,11 @@ conversation_repository = ConversationRepository()
 
 def _changed_since(item: ConversationSyncItem) -> ColumnElement[bool]:
     """Match item's conversation when it changed after the time the client last saw, or always without one."""
-    cutoff = _parsed(item.last_updated)
+    cutoff = item.last_updated
     changed = (
         true() if cutoff is None else or_(_Head.activity_at > cutoff, _Head.activity_at.is_(None))
     )
     return and_(_Head.conversation_id == item.conversation_id, changed)
-
-
-def _parsed(last_updated: str | None) -> datetime | None:
-    if not last_updated:
-        return None
-    try:
-        return datetime.fromisoformat(last_updated)
-    except ValueError:
-        return None
 
 
 async def read_beside(

@@ -33,6 +33,6 @@ class ComposioToolkitDoc(ToolkitRecord, Document):
 
 
 class ComposioToolkitUpdate(BaseModel):
-    """Typed ``$set`` fields for a toolkit definition; definitions are insert-once, so none are settable."""
+    """Typed fields to set on a toolkit definition; definitions are insert-once, so none are settable."""
 
     model_config = ConfigDict(extra="forbid")

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from bson import ObjectId
+from gaia_db_migration.fidelity import parse
 from gaia_db_migration.mapping.automation import (
     playbook_steps_today,
     retired_trigger_to_successor,
@@ -60,6 +61,8 @@ from gaia_db_migration.normalise import (
 )
 from gaia_db_migration.spec import Quarantined
 import pytest
+
+from app.models.conversation_models import ConversationDocument
 
 T0 = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 OID = ObjectId("694d0b9fbfd9a1b7237e7e8f")
@@ -354,10 +357,22 @@ def test_snapshot_published_at_defaults_to_the_links_creation() -> None:
 # ---- conversations ----
 
 
-def test_conversation_created_at_is_the_instant_the_repository_reads_back() -> None:
+def test_conversation_created_at_is_the_instant_the_document_model_holds() -> None:
     assert conversation_created_at({"createdAt": "2026-01-02T03:04:05.000Z"})["createdAt"] == (
-        "2026-01-02T03:04:05+00:00"
+        datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
     )
+
+
+def test_a_normalised_conversation_created_at_parses_faithfully() -> None:
+    stored = {
+        "user_id": "6b1666b47d158717d2866ad2",
+        "conversation_id": "c1",
+        "description": "x",
+        "source": "web",
+        "createdAt": "2026-01-02T03:04:05.123Z",
+    }
+    parsed = parse(ConversationDocument, conversation_created_at(stored))
+    assert parsed.createdAt == datetime(2026, 1, 2, 3, 4, 5, 123000, tzinfo=UTC)
 
 
 def test_conversation_metadata_keeps_only_the_workflow_binding() -> None:

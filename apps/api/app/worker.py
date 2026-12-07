@@ -364,8 +364,8 @@ WorkerSettings.cron_jobs = [
         minute=50,
         second=0,
     ),
-    # Briefs past their year of retention, each with its edition image (a TTL index
-    # would strand the image). Daily, off the other 02:00 sweep's minute.
+    # Briefs past their year of retention, each with its edition image (a retention
+    # purge would strand the image). Daily, off the other 02:00 sweep's minute.
     cron(
         cast(WorkerCoroutine, _sweep_expired_briefings),
         hour=2,

@@ -2988,13 +2988,14 @@
           "account_created_at": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "Account creation date ISO string (null if not available)",
+            "description": "Account creation time (null if not available)",
             "title": "Account Created At"
           },
           "authenticated": {
@@ -7569,6 +7570,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7691,6 +7693,7 @@
           "last_updated": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7728,6 +7731,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -7948,6 +7952,7 @@
             "type": "string"
           },
           "createdAt": {
+            "format": "date-time",
             "title": "Createdat",
             "type": "string"
           },
@@ -15195,6 +15200,7 @@
           "createdAt": {
             "anyOf": [
               {
+                "format": "date-time",
                 "type": "string"
               },
               {
@@ -32577,6 +32583,7 @@
         "description": "One item in the ``GET /usage/history`` response list.",
         "properties": {
           "date": {
+            "format": "date-time",
             "title": "Date",
             "type": "string"
           },

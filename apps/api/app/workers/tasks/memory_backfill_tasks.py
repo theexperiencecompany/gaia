@@ -158,12 +158,7 @@ def _conversation_to_messages(conversation: StoredConversation) -> list[dict[str
 
 def _conversation_date(conversation: StoredConversation) -> datetime:
     """Best-effort original timestamp so replayed facts land on the right day."""
-    created_at = conversation.createdAt
-    try:
-        stamp = datetime.fromisoformat(created_at) if created_at else conversation.updatedAt
-    except ValueError:
-        stamp = conversation.updatedAt
-    return as_utc(stamp) or datetime.now(UTC)
+    return as_utc(conversation.createdAt or conversation.updatedAt) or datetime.now(UTC)
 
 
 async def _notify_memory_ready(user_id: str) -> None:

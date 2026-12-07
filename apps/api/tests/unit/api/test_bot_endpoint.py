@@ -721,7 +721,7 @@ class TestGetSettings:
         )
         response = await client.get(f"{BOT_BASE}/settings/discord/u1")
         assert response.status_code == 200
-        assert response.json()["account_created_at"] == "2025-01-02T03:04:05+00:00"
+        assert response.json()["account_created_at"] == "2025-01-02T03:04:05Z"
 
     @patch("app.api.v1.endpoints.bot.get_integration_details", new_callable=AsyncMock)
     @patch(

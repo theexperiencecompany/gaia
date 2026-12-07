@@ -78,7 +78,7 @@ class UsageDailyIncrement(BaseModel):
 
 
 class UsageDailyUpdate(BaseModel):
-    """Typed ``$set`` fields for a rollup row; nothing is typed-settable since rollups move via ``$inc``."""
+    """Typed fields to set on a rollup row; none are settable, since rollups only count up."""
 
     model_config = ConfigDict(extra="forbid")
 

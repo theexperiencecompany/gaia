@@ -67,9 +67,8 @@ def _unfaithful(error: UnfaithfulParseError) -> Quarantined:
 
 
 def conversation_created_at(document: RawDocument) -> RawDocument:
-    """CreatedAt is an ISO string; store the instant, in the one form the repository reads it back as."""
-    created = parse_iso(document.get("createdAt"), "createdAt")
-    return {**document, "createdAt": None if created is None else created.isoformat()}
+    """CreatedAt is an ISO string in Mongo; carry the instant the document model holds it as."""
+    return {**document, "createdAt": parse_iso(document.get("createdAt"), "createdAt")}
 
 
 def conversation_metadata(document: RawDocument) -> RawDocument:
@@ -100,9 +99,8 @@ def _head(document: RawDocument) -> StoredConversationHead:
 def head_columns(document: RawDocument) -> Row:
     """Return the log's runtime columns and the workflow binding, which ConversationDocument does not hold."""
     head = _head(document)
-    created = document.get("createdAt")
     return {
-        "created_at": None if created is None else datetime.fromisoformat(str(created)),
+        "created_at": document.get("createdAt"),
         "activity_at": document.get("updatedAt"),
         "log_head": head.log_head,
         "state": None if head.state is None else head.state.model_dump(mode="json"),
@@ -116,6 +114,10 @@ def head_columns(document: RawDocument) -> Row:
 def head_back(document: RawDocument, row: RowMapping) -> RawDocument:
     """Put the log's runtime columns and the workflow binding back into the head's Mongo shape."""
     stored = {k: v for k, v in document.items() if k != AWAITING}
+    created = stored.get("createdAt")
+    if isinstance(created, datetime):
+        # The previous build reads createdAt as ISO text, so it goes back as text.
+        stored["createdAt"] = created.isoformat()
     stored.update(log_head=row["log_head"], state=row["state"], runner_epoch=row["runner_epoch"])
     if row["runner_held_epoch"] is not None:
         stored["runner"] = {"epoch": row["runner_held_epoch"], "alive_key": row["runner_alive_key"]}

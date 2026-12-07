@@ -118,7 +118,7 @@ class BriefingModel(UserScopedDocument):
 
 
 class BriefingUpdate(BaseModel):
-    """Typed ``$set`` fields for a briefing. Every real write (payload swap,
+    """Typed fields to set on a briefing. Every real write (payload swap,
     delivered-channels list, the idempotent opened-at stamp) goes through its
     own named repository method with its own filter guard, so this exists only
     to satisfy the repository base's typed-update-model contract."""

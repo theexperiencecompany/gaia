@@ -88,7 +88,7 @@ class OpenUIArtifact(UserScopedDocument):
 
 
 class OpenUIArtifactUpdate(BaseModel):
-    """An artifact is written once: no field can be ``$set``."""
+    """An artifact is written once: no field can be updated."""
 
     model_config = ConfigDict(extra="forbid")
 

@@ -1,6 +1,6 @@
 """Fill the Postgres vectors of todos, canvases, uploaded files and published integrations under the active model.
 
-Mongo is the source of truth and nothing is copied: a source row with no vector under the
+The source tables are the source of truth and nothing is copied: a source row with no vector under the
 model is embedded with the text the write path embeds. Idempotent and resumable; a model
 change fills beside the old model's rows. Pruning the vectors of deleted sources is opt-in,
 because a vector written while the walk runs would read as an orphan.

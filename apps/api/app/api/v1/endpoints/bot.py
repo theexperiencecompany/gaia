@@ -317,13 +317,12 @@ async def get_settings(
     # keys read here before (``profile_image_url``/``avatar_url``) never
     # existed on it, so bot settings always answered with no image.
     profile_image_url = user.picture
-    account_created_at = user.created_at.isoformat() if user.created_at else None
 
     log.set(outcome="success")
     return BotSettingsResponse(
         authenticated=True,
         user_name=user_name,
-        account_created_at=account_created_at,
+        account_created_at=user.created_at,
         profile_image_url=profile_image_url,
         connected_integrations=connected_integrations_list,
     )

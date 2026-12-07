@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum, StrEnum
 
 from pydantic import BaseModel
@@ -119,7 +120,7 @@ class ConversationSyncItem(BaseModel):
     """A conversation id and its last-updated timestamp for client sync."""
 
     conversation_id: str
-    last_updated: str | None = None
+    last_updated: datetime | None = None
 
 
 class BatchSyncRequest(BaseModel):

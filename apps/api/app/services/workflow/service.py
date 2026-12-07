@@ -275,7 +275,7 @@ class WorkflowService:
                 workflow.slug = await generate_unique_workflow_slug(workflow.title)
 
             # python mode keeps datetimes native so the scheduler's
-            # `scheduled_at: {"$lte": now}` scan matches.
+            # `scheduled_at <= now` scan matches.
             await workflow_repository.create(WorkflowDocument(**workflow.model_dump()))
 
             workflow_id = workflow.id
