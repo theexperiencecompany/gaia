@@ -9,8 +9,11 @@ Covers:
 
 from collections.abc import Iterator
 from contextlib import suppress
+from pathlib import Path
+import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import certifi
 import pytest
 
 from app.constants.log_tags import LogTag
@@ -423,11 +426,11 @@ class TestAdaptUrlForAsyncpg:
     lane flagged a surviving mutant there).
     """
 
-    def test_sslmode_require_sets_ssl_true_and_is_stripped(self) -> None:
+    def test_sslmode_require_passes_through_and_is_stripped(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=require")
 
         assert url == "postgresql+asyncpg://u:p@h:5432/db"
-        assert args == {"ssl": True}
+        assert args == {"ssl": "require"}
 
     def test_sslmode_disable_sets_ssl_false(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=disable")
@@ -435,10 +438,46 @@ class TestAdaptUrlForAsyncpg:
         assert url == "postgresql+asyncpg://u:p@h:5432/db"
         assert args == {"ssl": False}
 
-    def test_sslmode_prefer_sets_ssl_true(self) -> None:
+    def test_sslmode_prefer_still_falls_back_to_plain(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?sslmode=prefer")
 
-        assert args["ssl"] is True
+        assert args["ssl"] == "prefer"
+
+    @pytest.mark.regression
+    def test_verify_full_with_the_system_store_verifies_the_server_and_its_name(self) -> None:
+        """Regression: PlanetScale's URL (sslrootcert=system) failed to connect, and verify-full never verified."""
+        url, args = _adapt_url_for_asyncpg(
+            "postgresql://u:p@h:5432/db?sslmode=verify-full&sslrootcert=system"
+        )
+
+        context = args["ssl"]
+        assert url == "postgresql+asyncpg://u:p@h:5432/db"
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode is ssl.CERT_REQUIRED
+        assert context.check_hostname is True
+
+    def test_verify_ca_checks_the_chain_but_not_the_name(self, tmp_path: Path) -> None:
+        ca = tmp_path / "ca.pem"
+        ca.write_text(Path(certifi.where()).read_text())
+
+        _, args = _adapt_url_for_asyncpg(
+            f"postgresql://u:p@h/db?sslmode=verify-ca&sslrootcert={ca}"
+        )
+
+        context = args["ssl"]
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode is ssl.CERT_REQUIRED
+        assert context.check_hostname is False
+
+    @pytest.mark.parametrize(
+        ("query", "message"),
+        [("sslmode=verify-full", "needs sslrootcert"), ("sslmode=bogus", "not a libpq sslmode")],
+    )
+    def test_a_verifying_mode_without_a_root_or_an_unknown_mode_is_refused(
+        self, query: str, message: str
+    ) -> None:
+        with pytest.raises(ValueError, match=message):
+            _adapt_url_for_asyncpg(f"postgresql://u:p@h/db?{query}")
 
     def test_no_sslmode_leaves_ssl_unset(self) -> None:
         url, args = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db")
@@ -452,7 +491,7 @@ class TestAdaptUrlForAsyncpg:
         )
 
         assert url == "postgresql+asyncpg://u:p@h:5432/db?application_name=x"
-        assert args == {"ssl": True}
+        assert args == {"ssl": "require"}
 
     def test_blank_query_values_survive(self) -> None:
         url, _ = _adapt_url_for_asyncpg("postgresql://u:p@h:5432/db?flag=&sslmode=disable")

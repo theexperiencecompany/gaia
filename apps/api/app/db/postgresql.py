@@ -6,6 +6,7 @@ This module provides SQLAlchemy setup for PostgreSQL database connection.
 
 from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
+import ssl
 from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
@@ -39,27 +40,47 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, bool]]:
-    """Translate a libpq-style URL into something asyncpg accepts.
+#: libpq sslmodes asyncpg takes as they are: each encrypts without verifying the server.
+UNVERIFIED_SSLMODES = frozenset({"allow", "prefer", "require"})
+VERIFIED_SSLMODES = frozenset({"verify-ca", "verify-full"})
+#: The sslrootcert value (libpq 16+) that names the operating system's trust store.
+SYSTEM_ROOT_CERTS = "system"
+AsyncpgSsl = bool | str | ssl.SSLContext
 
-    asyncpg rejects the sslmode= kwarg psycopg accepts natively, so strip it from the URL
-    and translate it into a connect_args ssl value instead.
+
+def _asyncpg_ssl(sslmode: str, sslrootcert: str | None) -> AsyncpgSsl:
+    """Return asyncpg's ssl argument for a libpq sslmode, verifying the server when the mode says so."""
+    if sslmode == "disable":
+        return False
+    if sslmode in UNVERIFIED_SSLMODES:
+        return sslmode
+    if sslmode not in VERIFIED_SSLMODES:
+        raise ValueError(f"sslmode={sslmode} is not a libpq sslmode")
+    if sslrootcert is None:
+        raise ValueError(f"sslmode={sslmode} needs sslrootcert: a CA file, or {SYSTEM_ROOT_CERTS}")
+    context = ssl.create_default_context(
+        cafile=None if sslrootcert == SYSTEM_ROOT_CERTS else sslrootcert
+    )
+    context.check_hostname = sslmode == "verify-full"
+    return context
+
+
+def _adapt_url_for_asyncpg(postgres_url: str) -> tuple[str, dict[str, AsyncpgSsl]]:
+    """Translate a libpq-style URL into the URL and connect args asyncpg accepts.
+
+    asyncpg takes no sslmode or sslrootcert keyword, so both leave the URL and become its ssl argument.
     """
     parts = urlsplit(postgres_url)
     query = parse_qs(parts.query, keep_blank_values=True)
-    connect_args: dict[str, bool] = {}
-
-    sslmode_values = query.pop("sslmode", None)
-    if sslmode_values:
-        sslmode = sslmode_values[0].lower()
-        # asyncpg's `ssl` kwarg accepts True/False/'require'/etc.
-        # 'disable' → no SSL; everything else → require SSL.
-        connect_args["ssl"] = sslmode != "disable"
+    sslmode = query.pop("sslmode", None)
+    sslrootcert = query.pop("sslrootcert", None)
+    connect_args: dict[str, AsyncpgSsl] = {}
+    if sslmode:
+        connect_args["ssl"] = _asyncpg_ssl(
+            sslmode[0].lower(), sslrootcert[0] if sslrootcert else None
+        )
 
     rebuilt_query = urlencode([(k, v) for k, vs in query.items() for v in vs])
-    # Replace the scheme structurally — a string replace of "postgresql://"
-    # is both fragile and (for the mutator) an equivalent-mutant generator:
-    # the count argument can never matter because the scheme appears once.
     url = urlunsplit(parts._replace(scheme="postgresql+asyncpg", query=rebuilt_query))
     return url, connect_args
 
