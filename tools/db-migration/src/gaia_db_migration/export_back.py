@@ -12,7 +12,8 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
-from pymongo import DeleteOne, MongoClient, ReplaceOne
+from pymongo import ASCENDING, DeleteOne, MongoClient, ReplaceOne
+from pymongo.collection import Collection
 from pymongo.database import Database
 from sqlalchemy import Table, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -73,6 +74,19 @@ def document_filter(parent: Table, key: DocumentKey) -> dict[str, object]:
     if columns == (ID,):
         return {"_id": mongo_id(key[0])}
     return dict(zip(columns, key, strict=True))
+
+
+def ensure_lookup_index(collection: Collection[RawDocument], parent: Table) -> None:
+    """Index the fields document_filter matches on, unless an index with that key already exists.
+
+    Without it every upsert scans the collection, so a window of n rows costs n squared reads.
+    """
+    columns = document_key(parent)
+    if columns == (ID,):
+        return
+    key = [(column, ASCENDING) for column in columns]
+    if all(index["key"] != key for index in collection.index_information().values()):
+        collection.create_index(key)
 
 
 def _child_link(child: Table, parent: Table) -> tuple[str, str]:
@@ -162,27 +176,44 @@ async def stub_changes(connection: AsyncConnection, since: datetime) -> tuple[se
     return changed | (gone & remaining) - held, gone - remaining - held
 
 
-async def export_back(target: Database[RawDocument], since: datetime) -> Counter[str]:
-    """Write every change since since into target; return how many documents each collection got."""
+async def export_back(
+    target: Database[RawDocument], since: datetime, only: frozenset[str] = frozenset()
+) -> Counter[str]:
+    """Write every change since since into target; return how many documents each collection got.
+
+    Each batch is written as it is built, so memory stays one batch whatever the window holds.
+    only names the collections to export, to resume an interrupted run.
+    """
     written: Counter[str] = Counter()
     engine = await get_postgresql_engine()
     for table, spec in sorted(exporters().items()):
+        if only and spec.collection not in only:
+            continue
         async with engine.connect() as connection:
             changed, deleted = await changed_and_deleted(connection, spec, since)
         if spec.export is None:
             raise UnexportableSpecError(f"{spec.name} cannot be exported back")
         parent = load.table(table)
-        operations: list[ReplaceOne[RawDocument] | DeleteOne] = []
+        collection = target[spec.collection]
+        ensure_lookup_index(collection, parent)
+        # A changed row exists and a deleted one does not, so no write depends on another's order.
         ids = sorted(changed)
         for start in range(0, len(ids), BATCH):
             documents = await spec.export(ids[start : start + BATCH])
-            operations += [
-                ReplaceOne(document_filter(parent, key), document, upsert=True)
-                for key, document in documents.items()
-            ]
-        operations += [DeleteOne(document_filter(parent, key)) for key in sorted(deleted)]
-        if operations:
-            target[spec.collection].bulk_write(operations, ordered=True)
+            if documents:
+                collection.bulk_write(
+                    [
+                        ReplaceOne(document_filter(parent, key), document, upsert=True)
+                        for key, document in documents.items()
+                    ],
+                    ordered=False,
+                )
+        gone = sorted(deleted)
+        for start in range(0, len(gone), BATCH):
+            collection.bulk_write(
+                [DeleteOne(document_filter(parent, key)) for key in gone[start : start + BATCH]],
+                ordered=False,
+            )
         written[f"{spec.collection} replaced"] += len(changed)
         written[f"{spec.collection} deleted"] += len(deleted)
         print(f"{table}: {len(changed)} replaced, {len(deleted)} deleted", flush=True)
@@ -210,12 +241,17 @@ def main() -> None:
     parser.add_argument("--target-uri", required=True, help="the Mongo to write back into")
     parser.add_argument("--target-db", required=True)
     parser.add_argument("--report", type=Path)
+    parser.add_argument(
+        "--collections", nargs="+", default=[], help="export only these, to resume a stopped run"
+    )
     args = parser.parse_args()
     since = parse_iso(args.since, "--since")
     if since is None:
         parser.error("--since is required")
     target: Database[RawDocument] = MongoClient(args.target_uri)[args.target_db]
-    written = asyncio.run(run_with_postgres(export_back(target, since)))
+    written = asyncio.run(
+        run_with_postgres(export_back(target, since, frozenset(args.collections)))
+    )
     for name, count in sorted(written.items()):
         print(f"  {name}: {count}")
     if args.report is not None:
