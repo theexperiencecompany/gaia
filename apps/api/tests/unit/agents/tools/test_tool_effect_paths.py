@@ -2,8 +2,8 @@
 
 The static half enumerates every dispatch_tool call in app/ and requires each to name the
 PATHS entry that proves it, or why it can never hold a READ_ONLY space; the table and the
-path list are tied by set equality, so a new caller (the MCP route) fails here until it
-adds one row and one path. The runtime half drives each real path with a probe tool that
+path list are tied by set equality, so a new caller fails here until it adds one row and
+one path. The runtime half drives each real path with a probe tool that
 declares its effect in real MCP metadata, resolved through the one seam every path shares.
 """
 
@@ -127,9 +127,7 @@ def test_every_read_only_capable_caller_has_a_contract_path() -> None:
 
 @dataclass(frozen=True)
 class Outcome:
-    #: The probe's body executed.
     ran: bool
-    #: The caller answered with the read_only refusal.
     refused_read_only: bool
 
 
@@ -292,7 +290,7 @@ async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcom
     )
 
 
-#: Every way a READ_ONLY caller reaches a tool today. MCP adds one entry.
+#: Every way a READ_ONLY caller reaches a tool today.
 PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
     "execute": _via_execute,
     "sandbox": _via_sandbox,
@@ -320,7 +318,6 @@ async def test_a_caller_reaches_only_what_its_grant_allows(
 
 @pytest.mark.usefixtures("fake_redis")
 async def test_a_read_only_caller_cannot_redeem_an_approval() -> None:
-    """Approve redeems a stored write, so a READ_ONLY space refuses it before the ledger is read."""
     call = make_tool_call(
         EXECUTE_TOOL_NAME,
         {"task_description": "redeeming", "tool_name": "approve", "data": {"id": "ap_1"}},

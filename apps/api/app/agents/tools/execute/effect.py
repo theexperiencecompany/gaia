@@ -61,8 +61,6 @@ async def tool_effect(resolved: ResolvedTool) -> ToolEffect:
     try:
         return await _judged(tool)
     except Exception as e:
-        # The one fail-closed boundary: dispatch answers a refusal instead of a 500, and
-        # nothing is cached, so the next call judges again.
         log.error(
             f"{LogTag.TOOL} tool effect judge failed; treating the tool as writing",
             tool_name=tool.name,

@@ -96,7 +96,6 @@ FALLBACK_CLARIFY_JSON = (
 _workflow_subagent_graph: CompiledStateGraph | None = None
 
 WORKFLOW_SUBAGENT_CATEGORY = "workflow_subagent"
-#: Authoring-only discovery tools: every one of them reads, none is destructive.
 WORKFLOW_SUBAGENT_RISK = CategoryRisk(
     read_tools=frozenset(
         {"search_triggers", "list_workflows", "find_integrations", "search_integration_tools"}

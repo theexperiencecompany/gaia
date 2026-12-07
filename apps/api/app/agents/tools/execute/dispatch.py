@@ -119,13 +119,13 @@ def dispatch_config_for(
 class ToolSpace:
     """What one caller may reach through the proxy, and what it may do there.
 
-    effect is the caller's grant (the run, the sandbox token, an OAuth grant); it has
-    no default, so every caller states it. integration_only is the sandbox route's
-    scope: internal tools need graph runtime the route doesn't have, and excluding
-    them narrows what a leaked token can reach. tool_names is a subagent's complete
-    legitimate space (its toolkit, its MCP tools, the internals); any resolved tool
-    outside it is refused, so a scoped subagent cannot reach another integration on
-    demand. None is the executor's space: the whole registry.
+    effect is the caller's grant (the run, the sandbox token, an OAuth grant).
+    integration_only is the sandbox route's scope: internal tools need graph runtime
+    the route doesn't have, and excluding them narrows what a leaked token can reach.
+    tool_names is a subagent's complete legitimate space (its toolkit, its MCP tools,
+    the internals); any resolved tool outside it is refused, so a scoped subagent
+    cannot reach another integration on demand. None is the executor's space: the
+    whole registry.
     """
 
     effect: AllowedEffect

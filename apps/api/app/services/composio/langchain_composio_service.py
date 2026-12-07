@@ -458,8 +458,6 @@ class LangchainProvider(
             schema=t.cast(_JsonSchema, tool.input_parameters)
         )
 
-        # Composio's tags (readOnlyHint, createHint, ...) are the tool's own effect
-        # declaration; they live only on the raw Tool, so this is the one place to keep them.
         metadata: dict[str, object] = {COMPOSIO_TAGS_METADATA_KEY: list(tool.tags)}
         # The provider's output schema feeds the Returns section of the execute
         # schema docs (schema_docs.py). A shapeless schema (no properties)
