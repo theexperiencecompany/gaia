@@ -56,8 +56,11 @@ BOOT_ENV = {
     "BROWSER_TAKEOVER_TOKEN_SECRET": "db-differential-takeover-secret-0123456789abcdef",  # pragma: allowlist secret
     "MONGO_DB": "mongodb://localhost:27017",
     "BLOB_STORE": "local",
-    "LOCAL_FILE_STORAGE_PATH": "/tmp/gaia-db-differential-files",
+    "LOCAL_FILE_STORAGE_PATH": "/Volumes/gaia-db-differential-files",
 }
+#: The local blob store refuses a directory that is not a mounted volume, so both stacks share a RAM disk.
+SCRATCH_VOLUME_NAME = Path(BOOT_ENV["LOCAL_FILE_STORAGE_PATH"]).name
+SCRATCH_VOLUME_SECTORS = 131072  # 64 MB of 512-byte sectors
 
 #: Each stack serves its own ports, so a link to the local web app differs only by its port.
 _LOCAL_ORIGIN = re.compile(r"http://localhost:\d+")
@@ -475,7 +478,18 @@ _DODO_FIELDS_KEPT = (
     "billing runs on Postgres (b78cb390b5): the subscription row keeps Dodo's period, frequency"
     " and checkout metadata, so the status response gains these optional fields (null on a dev grant)"
 )
+_EMAIL_MEMORY_FLAG_DERIVED = (
+    "users run on Postgres: email_memory_processed is derived from email_memory_processed_at, so a"
+    " user not yet processed reads false where master omitted the never-written key; no client reads it"
+)
+_FILE_ROW_ID_DROPPED = (
+    "files run on Postgres: a file row is keyed by its file_id and has no row id, so the update"
+    " response no longer carries master's Mongo _id; no client calls the update endpoint"
+)
 ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
+    ("user.me", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
+    ("user.me.after", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
+    ("files.update", "$.id"): _FILE_ROW_ID_DROPPED,
     **{
         (step, f"{prefix}.{field}"): _NOTE_FIELDS_DROPPED
         for step, prefix in (
@@ -706,6 +720,27 @@ def _ensure_baseline_checkout(directory: Path, ref: str) -> None:
         _run(["git", "checkout", "--detach", sha], directory)
 
 
+def _mount_scratch_volume() -> str:
+    """Mount a RAM disk at LOCAL_FILE_STORAGE_PATH for the stacks' files; return its device."""
+    if sys.platform != "darwin":
+        raise SystemExit(
+            "db:differential mounts its file volume with macOS's hdiutil; on Linux pass "
+            "--baseline-url and --candidate-url to stacks booted with a mounted LOCAL_FILE_STORAGE_PATH."
+        )
+    device = subprocess.run(
+        ["hdiutil", "attach", "-nomount", f"ram://{SCRATCH_VOLUME_SECTORS}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["diskutil", "erasevolume", "HFS+", SCRATCH_VOLUME_NAME, device],
+        check=True,
+        capture_output=True,
+    )
+    return device
+
+
 def _boot(checkout: Path) -> str:
     for command in (
         ["mise", "trust", "--quiet"],
@@ -806,8 +841,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     booted: list[Path] = []
+    device = None
     try:
         baseline_url = args.baseline_url
+        if baseline_url is None or args.candidate_url is None:
+            device = _mount_scratch_volume()
         if baseline_url is None:
             _ensure_baseline_checkout(args.baseline_dir, args.baseline_ref)
             baseline_url = _boot(args.baseline_dir)
@@ -822,6 +860,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not args.keep_up:
             for checkout in booted:
                 _tear_down(checkout)
+            if device is not None:
+                subprocess.run(["diskutil", "eject", "force", device], check=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(record, indent=2, sort_keys=True))
     return _summarise(record, found, args.report)
