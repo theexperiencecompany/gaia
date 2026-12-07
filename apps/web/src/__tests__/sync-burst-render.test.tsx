@@ -89,10 +89,10 @@ const ids = Array.from({ length: CONVERSATIONS }, (_, i) => `conv-${i}`);
 const row = (id: string) => ({
   conversation_id: id,
   description: `chat ${id}`,
-  starred: null,
-  is_system_generated: null,
+  starred: false,
+  is_system_generated: false,
   system_purpose: null,
-  is_unread: null,
+  is_unread: false,
   source: null,
   awaiting_approval: false,
   createdAt: AT,

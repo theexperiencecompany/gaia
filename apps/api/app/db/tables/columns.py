@@ -123,6 +123,11 @@ def user_id_column() -> MappedColumn[str]:
     return mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False)
 
 
+def created_at_column() -> MappedColumn[datetime]:
+    """Return the creation column: the inserting statement's now() unless the row brings its own."""
+    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 def updated_at_column() -> MappedColumn[datetime]:
     """Return the last-write column the touch_updated_at trigger keeps on every UPDATE."""
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

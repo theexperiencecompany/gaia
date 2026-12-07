@@ -193,9 +193,7 @@ async def _commit_decision(
     # Server-owned funnel event: exactly once per committed decision (stale-v
     # and lost-CAS returns above emit nothing). Explicit user_id: the decide
     # path resolves its user from the row, not a session.
-    card_age_seconds: float | None = None
-    if row.created_at is not None:
-        card_age_seconds = (datetime.now(UTC) - row.created_at).total_seconds()
+    card_age_seconds = (datetime.now(UTC) - row.created_at).total_seconds()
     capture(
         UserId(user_id),
         HilDecisionSubmitted(

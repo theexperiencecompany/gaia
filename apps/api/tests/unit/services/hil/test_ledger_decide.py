@@ -1679,7 +1679,7 @@ class TestDecideLedgerOutcomes:
         assert (stands.outcome, stands.feedback) == (ApprovalOutcome.APPROVED, "cc finance")
 
     async def test_a_committed_approve_is_one_exact_decision(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
+        seams.rows["ap_1"] = _doc(created_at=datetime.now(UTC) - timedelta(seconds=90))
 
         outcome = await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
 
@@ -1693,7 +1693,8 @@ class TestDecideLedgerOutcomes:
         seams.log.set.assert_any_call(
             hil={"approval_id": "ap_1", "decision": "approve", "tool": "GMAIL_SEND_EMAIL"}
         )
-        assert _decision_events(seams.capture)[-1][1].card_age_seconds is None
+        card_age = _decision_events(seams.capture)[-1][1].card_age_seconds
+        assert card_age is not None and 90 <= card_age < 150
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.feedback is None
@@ -1717,13 +1718,6 @@ class TestDecideLedgerOutcomes:
             "If it is no longer needed, say so instead of running it.",
             continues="t-asked",
         )
-
-    async def test_a_ticket_with_no_birth_time_says_so(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
-
-        await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
-
-        assert "Send it (unknown age)." in seams.deliver.await_args.args[2]
 
     @pytest.mark.parametrize(("kind", "feedback"), [("approve", None), ("deny", "use Bcc")])
     async def test_a_failed_delivery_raises_to_the_tap_and_wakes_nothing(

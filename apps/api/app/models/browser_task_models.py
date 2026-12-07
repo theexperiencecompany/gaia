@@ -1,6 +1,6 @@
 """Model for the persistent browser-task history (the ``browser_tasks`` collection)."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,7 +38,7 @@ class BrowserTaskDocument(UserScopedDocument):
     # Where the task was started from ("web", "telegram", "whatsapp", …).
     source: str = ""
     replay_url: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class BrowserTaskUpdate(BaseModel):

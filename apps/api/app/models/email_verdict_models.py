@@ -1,8 +1,8 @@
 """The email_verdicts collection: one email's JEV answers and the bucket code derived from them."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.desk_buckets import DeskBucket, Judgment
 from app.models.document_models import OwnedDocument
@@ -20,7 +20,7 @@ class EmailVerdictDocument(OwnedDocument):
     bucket: DeskBucket | None = None
     # Asked only inside quiet hours.
     urgency: Urgency | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class EmailVerdictUpdate(BaseModel):

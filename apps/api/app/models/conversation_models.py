@@ -42,7 +42,7 @@ class ConversationDocument(OwnedDocument, ConversationModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    starred: bool | None = None
+    starred: bool = False
     # Derived on read from the log's state (never stored): live work awaits the user's approval.
     awaiting_approval: bool = Field(default=False, exclude=True)
     # The tracked todo whose chat this is: its runs execute here. Such a chat is
@@ -82,10 +82,10 @@ class ConversationSummary(ResponseModel):
     conversation_id: str
     user_id: str
     description: str | None = None
-    starred: bool | None = None
-    is_system_generated: bool | None = None
+    starred: bool = False
+    is_system_generated: bool = False
     system_purpose: SystemPurpose | None = None
-    is_unread: bool | None = None
+    is_unread: bool = False
     source: ConversationSource | None = None
     # Live work in the conversation awaits the user's approval: the sidebar's dot.
     awaiting_approval: bool = False
@@ -211,10 +211,10 @@ class ConversationSyncRow(ConversationEntriesPage):
 
     conversation_id: str
     description: str
-    starred: bool | None = None
-    is_system_generated: bool | None = None
+    starred: bool = False
+    is_system_generated: bool = False
     system_purpose: SystemPurpose | None = None
-    is_unread: bool | None = None
+    is_unread: bool = False
     createdAt: str | None = None
     updatedAt: datetime | None = None
     # Mirrored verbatim from the document (see ConversationDocument.artifacts).

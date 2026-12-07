@@ -23,6 +23,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
+    created_at_column,
     members,
     object_id,
     one_of,
@@ -56,7 +57,7 @@ class ProjectRow(Base):
     description: Mapped[str | None] = mapped_column(Text)
     color: Mapped[str | None] = mapped_column(Text)
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -115,7 +116,7 @@ class TodoRow(Base):
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text)
     external_ref_account: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
     activity_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
@@ -320,7 +321,7 @@ class NoteRow(Base):
     plaintext: Mapped[str] = mapped_column(Text, nullable=False)
     auto_created: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     needs_reindex: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
     search_tsv: Mapped[str | None] = mapped_column(
         TSVECTOR, Computed("to_tsvector('english', plaintext)", persisted=True)

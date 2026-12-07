@@ -9555,12 +9555,12 @@ export interface components {
              * Is System Generated
              * @default false
              */
-            is_system_generated?: boolean | null;
+            is_system_generated?: boolean;
             /**
              * Is Unread
              * @default false
              */
-            is_unread?: boolean | null;
+            is_unread?: boolean;
             source: components["schemas"]["ConversationSource"];
             system_purpose?: components["schemas"]["SystemPurpose"] | null;
         };
@@ -9599,13 +9599,22 @@ export interface components {
             createdAt: string | null;
             /** Description */
             description: string | null;
-            /** Is System Generated */
-            is_system_generated: boolean | null;
-            /** Is Unread */
-            is_unread: boolean | null;
+            /**
+             * Is System Generated
+             * @default false
+             */
+            is_system_generated: boolean;
+            /**
+             * Is Unread
+             * @default false
+             */
+            is_unread: boolean;
             source: components["schemas"]["ConversationSource"] | null;
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Updatedat */
             updatedAt: string | null;
@@ -9654,17 +9663,26 @@ export interface components {
              * @default false
              */
             has_older: boolean;
-            /** Is System Generated */
-            is_system_generated: boolean | null;
-            /** Is Unread */
-            is_unread: boolean | null;
+            /**
+             * Is System Generated
+             * @default false
+             */
+            is_system_generated: boolean;
+            /**
+             * Is Unread
+             * @default false
+             */
+            is_unread: boolean;
             /** Items */
             items: (components["schemas"]["UserItem"] | components["schemas"]["ReplyItem"] | components["schemas"]["WorkItem"] | components["schemas"]["NoticeItem"] | components["schemas"]["WorkflowFiredItem"] | components["schemas"]["TodoWokeItem"])[];
             /** Listed */
             listed: boolean;
             source: components["schemas"]["ConversationSource"] | null;
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Todo Id */
@@ -13123,17 +13141,20 @@ export interface components {
              * Is System Generated
              * @default false
              */
-            is_system_generated: boolean | null;
+            is_system_generated: boolean;
             /**
              * Is Unread
              * @default false
              */
-            is_unread: boolean | null;
+            is_unread: boolean;
             /** Items */
             items: (components["schemas"]["UserItem"] | components["schemas"]["ReplyItem"] | components["schemas"]["WorkItem"] | components["schemas"]["NoticeItem"] | components["schemas"]["WorkflowFiredItem"] | components["schemas"]["TodoWokeItem"])[];
             source: components["schemas"]["ConversationSource"];
-            /** Starred */
-            starred: boolean | null;
+            /**
+             * Starred
+             * @default false
+             */
+            starred: boolean;
             state: components["schemas"]["StateFrame"];
             system_purpose: components["schemas"]["SystemPurpose"] | null;
             /** Todo Id */
@@ -18614,8 +18635,11 @@ export interface components {
             cancel_at_next_billing_date?: boolean | null;
             /** Cancelled At */
             cancelled_at?: string | null;
-            /** Created At */
-            created_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
             /** Currency */
             currency?: string | null;
             /** Dodo Subscription Id */

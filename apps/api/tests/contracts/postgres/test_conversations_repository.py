@@ -233,7 +233,7 @@ async def test_another_user_can_neither_read_star_nor_delete_the_conversation(
     assert await repo.set_starred(doc.conversation_id, user_id=other, starred=True) is False
     assert await repo.delete(doc.conversation_id, user_id=other) is False
     still = await repo.get(doc.conversation_id, user_id=owner)
-    assert still is not None and still.starred is None
+    assert still is not None and still.starred is False
 
 
 async def test_exists_only_for_the_owner_of_an_existing_conversation(
@@ -385,7 +385,7 @@ async def test_both_summary_lists_are_newest_first(
     base = datetime(2026, 1, 1, tzinfo=UTC)
     ids: dict[str, str] = {}
     for label, hours in (("old", 0), ("mid", 1), ("new", 2)):
-        for kind, starred in (("active", None), ("starred", True)):
+        for kind, starred in (("active", False), ("starred", True)):
             doc = _doc(
                 owner, starred=starred, createdAt=(base + timedelta(hours=hours)).isoformat()
             )

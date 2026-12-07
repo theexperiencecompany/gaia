@@ -67,7 +67,7 @@ def format_tracked_todo_full(doc: TodoDocument, now: datetime) -> str:
     """Format one tracked-todo doc as the multi-line block used by list_tracked_todos."""
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""
-    age_days = (now - (doc.created_at or now)).days
+    age_days = (now - doc.created_at).days
     last_update = (now - (doc.activity_at or now)).days
 
     parts = [

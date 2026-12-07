@@ -48,7 +48,7 @@ def _name(series_id: str, label: str, unit: str) -> SeriesName:
 
 def thread_series(threads: Sequence[TodoDocument], window: DayWindow) -> list[DataSeries]:
     """Return the threads the desk took on and closed on each day; a series with none is left out."""
-    taken = [t.created_at for t in threads if t.created_at is not None]
+    taken = [t.created_at for t in threads]
     closed = [t.completed_at for t in threads if t.completed_at is not None]
     found = (
         day_series(

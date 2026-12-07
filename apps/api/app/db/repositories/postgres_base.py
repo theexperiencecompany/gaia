@@ -219,9 +219,10 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         if (
             self.auto_stamp_timestamps
             and _CREATED_AT in self._columns
-            and values.get(_CREATED_AT) is None
+            and (values.get(_CREATED_AT) is None or _CREATED_AT not in doc.model_fields_set)
         ):
-            # The statement's now(), the same instant updated_at's default takes.
+            # The statement's now(), the same instant updated_at's default takes, unless the
+            # caller dated the row itself; a model's own default is not a caller's date.
             values[_CREATED_AT] = func.now()
         values.pop(_UPDATED_AT, None)
         return values

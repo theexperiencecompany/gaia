@@ -93,7 +93,7 @@ def _billing_day(subscription: SubscriptionDocument | None) -> int | None:
     for billed in (subscription.next_billing_date, subscription.previous_billing_date):
         if billed:
             return billed.astimezone(UTC).day
-    return subscription.created_at.day if subscription.created_at else None
+    return subscription.created_at.day
 
 
 class DodoPaymentService:

@@ -253,7 +253,7 @@ def _format_tracked_todo_line(
     questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
-    age_days = (now - (doc.created_at or now)).days
+    age_days = (now - doc.created_at).days
     last_update = (now - (doc.activity_at or now)).days
     labels = [lbl for lbl in doc.labels if lbl != GAIA_TRACKED_LABEL]
     labels_str = f" [{', '.join(labels)}]" if labels else ""

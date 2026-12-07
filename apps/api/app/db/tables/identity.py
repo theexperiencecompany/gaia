@@ -12,7 +12,6 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
-    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -24,6 +23,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    created_at_column,
     each_one_of,
     members,
     object_id,
@@ -52,9 +52,7 @@ class UserRow(Base):
     picture: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     role: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
@@ -251,7 +249,7 @@ class LocalCredentialRow(Base):
     slot: Mapped[str | None] = mapped_column(Text)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -280,7 +278,7 @@ class LocalInviteRow(Base):
         Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True
     )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

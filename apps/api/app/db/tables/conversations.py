@@ -29,6 +29,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     CONVERSATION_ID,
     OnDelete,
+    created_at_column,
     members,
     object_id,
     one_of,
@@ -73,13 +74,15 @@ class ConversationRow(Base):
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Chat")
     source: Mapped[str] = mapped_column(Text, nullable=False)
-    is_system_generated: Mapped[bool | None] = mapped_column(Boolean)
+    is_system_generated: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     system_purpose: Mapped[str | None] = mapped_column(Text)
-    is_unread: Mapped[bool | None] = mapped_column(Boolean)
+    is_unread: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_onboarding_demo: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
-    starred: Mapped[bool | None] = mapped_column(Boolean)
+    starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     todo_id: Mapped[str | None] = mapped_column(Text)
     workflow_id: Mapped[str | None] = mapped_column(Text, index=True)
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
@@ -91,7 +94,7 @@ class ConversationRow(Base):
     artifacts_unseeded: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     activity_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         comment="Last conversation activity (Mongo updatedAt); unlike updated_at, not every write",
@@ -219,7 +222,7 @@ class BotSessionRow(Base):
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
     channel_id: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     delivered_seq: Mapped[int | None] = mapped_column(Integer)
     owed_seq: Mapped[int | None] = mapped_column(Integer)
     partial_reply_id: Mapped[str | None] = mapped_column(Text)
@@ -296,7 +299,7 @@ class ApprovalLedgerRow(Base):
     decided_by: Mapped[str | None] = mapped_column(Text)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     v: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     executing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = updated_at_column()
 

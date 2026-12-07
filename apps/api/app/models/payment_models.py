@@ -2,7 +2,7 @@
 Payment and subscription related models for Dodo Payments integration.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum, StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -267,7 +267,7 @@ class SubscriptionDocument(StoredDocument):
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
 
@@ -308,7 +308,7 @@ class CheckoutSessionDocument(UserScopedDocument):
 
     session_id: str
     product_id: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class ProcessedWebhookDocument(Document):

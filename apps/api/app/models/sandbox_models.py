@@ -1,10 +1,10 @@
 """Models for per-user E2B sandbox lifecycle (the ``e2b_sandboxes`` collection)."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import StoredDocument
 
@@ -36,7 +36,7 @@ class E2bSandboxDocument(StoredDocument):
     template_id: str | None = None
     workspace_version: int = 0
     total_invocations: int = 0
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_used_at: datetime | None = None
     paused_at: datetime | None = None
     last_canary_ts: str | None = None

@@ -17,7 +17,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
-from app.db.tables.columns import members, object_id, one_of, updated_at_column, user_id_column
+from app.db.tables.columns import (
+    created_at_column,
+    members,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
 from app.models.payment_models import PlanDuration, PlanTier, SubscriptionStatus
 from app.models.webhook_models import WebhookProcessingStatus
 
@@ -77,7 +84,7 @@ class SubscriptionRow(Base):
     previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -99,7 +106,7 @@ class CheckoutSessionRow(Base):
     user_id: Mapped[str] = user_id_column()
     session_id: Mapped[str] = mapped_column(Text, nullable=False)
     product_id: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

@@ -1,8 +1,8 @@
 """Models for persistent browser login state (the ``browser_profiles`` collection)."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
 
@@ -19,7 +19,7 @@ class BrowserProfileDocument(UserScopedDocument):
 
     domain: str
     storage_state_blob: str
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     # Provenance — only set on the CLI import path; None for logins GAIA acquired
     # by browsing. ``source`` is a ``BrowserLoginSource`` value ("import").

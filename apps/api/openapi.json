@@ -7467,28 +7467,14 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is System Generated"
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is Unread"
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "source": {
             "$ref": "#/components/schemas/ConversationSource"
@@ -7591,26 +7577,14 @@
             "title": "Description"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is System Generated"
+            "default": false,
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Unread"
+            "default": false,
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "source": {
             "anyOf": [
@@ -7623,15 +7597,9 @@
             ]
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "system_purpose": {
             "anyOf": [
@@ -7759,26 +7727,14 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is System Generated"
+            "default": false,
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Unread"
+            "default": false,
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -7832,15 +7788,9 @@
             ]
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "state": {
             "$ref": "#/components/schemas/StateFrame"
@@ -15232,28 +15182,14 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is System Generated"
+            "title": "Is System Generated",
+            "type": "boolean"
           },
           "is_unread": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
             "default": false,
-            "title": "Is Unread"
+            "title": "Is Unread",
+            "type": "boolean"
           },
           "items": {
             "items": {
@@ -15296,15 +15232,9 @@
             "$ref": "#/components/schemas/ConversationSource"
           },
           "starred": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starred"
+            "default": false,
+            "title": "Starred",
+            "type": "boolean"
           },
           "state": {
             "$ref": "#/components/schemas/StateFrame"
@@ -27264,16 +27194,9 @@
             "title": "Cancelled At"
           },
           "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
           },
           "currency": {
             "anyOf": [

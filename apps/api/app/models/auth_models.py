@@ -5,7 +5,7 @@ auth_credentials (the first account administers the instance), invite links in
 auth_invites, and the session itself is an HS256 JWT in the gaia_session cookie.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
@@ -63,7 +63,7 @@ class LocalCredentialDocument(StoredDocument):
     # tokens whose ``ver`` no longer matches.
     token_version: int = 0
     disabled_at: datetime | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class LocalCredentialUpdate(BaseModel):
@@ -87,7 +87,7 @@ class LocalInviteDocument(StoredDocument):
     used_at: datetime | None = None
     used_by: str | None = None
     revoked_at: datetime | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class LocalInviteUpdate(BaseModel):

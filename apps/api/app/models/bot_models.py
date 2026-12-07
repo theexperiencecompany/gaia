@@ -3,7 +3,7 @@
 Pydantic models for bot chat, sessions, and related operations.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -339,7 +339,7 @@ class BotSessionDocument(StoredDocument):
     platform: str
     platform_user_id: str
     channel_id: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     # None until the conversation logs something its bot renders; reset when the session is repointed.
     delivery: BotDelivery | None = None

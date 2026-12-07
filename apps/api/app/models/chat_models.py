@@ -89,9 +89,9 @@ class ConversationModel(BaseModel):
 
     conversation_id: str
     description: str = "New Chat"
-    is_system_generated: bool | None = False
+    is_system_generated: bool = False
     system_purpose: SystemPurpose | None = None
-    is_unread: bool | None = False
+    is_unread: bool = False
     #: The surface the conversation lives on; it picks the prompt a reply without a newer message is written for.
     source: ConversationSource
     is_onboarding_demo: bool = False

@@ -89,10 +89,7 @@ async def deliver_signup_emails(_ctx: dict[str, Any], user_id: str) -> str:
 
     deliveries: list[Coroutine[Any, Any, None]] = []
     if user.welcome_email_sent_at is None:
-        if (
-            user.created_at is None
-            or datetime.now(UTC) - user.created_at > WELCOME_EMAIL_RESEND_WINDOW
-        ):
+        if datetime.now(UTC) - user.created_at > WELCOME_EMAIL_RESEND_WINDOW:
             log.set(welcome_email_abandoned=True)
         else:
             deliveries.append(_send_welcome(user_id, user.email, user.name))

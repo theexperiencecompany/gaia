@@ -10,6 +10,7 @@ from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
+    created_at_column,
     members,
     object_id,
     one_of,
@@ -29,7 +30,7 @@ class BrowserProfileRow(Base):
     user_id: Mapped[str] = user_id_column()
     domain: Mapped[str] = mapped_column(Text, nullable=False)
     storage_state_blob: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     source: Mapped[str | None] = mapped_column(Text)
     source_browser: Mapped[str | None] = mapped_column(Text)
     source_ip: Mapped[str | None] = mapped_column(Text)
@@ -68,7 +69,7 @@ class BrowserTaskRow(Base):
     )
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     replay_url: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -102,7 +103,7 @@ class E2bSandboxRow(Base):
     template_id: Mapped[str | None] = mapped_column(Text)
     workspace_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     total_invocations: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # An ISO string, as the model declares it.

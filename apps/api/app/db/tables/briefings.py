@@ -25,6 +25,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    created_at_column,
     each_one_of,
     literal_members,
     members,
@@ -304,7 +305,7 @@ class EmailVerdictRow(Base):
         JSONB,
         comment="How likely the email is worth waking the user for, and the urgent choice; whole",
     )
-    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

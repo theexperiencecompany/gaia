@@ -42,7 +42,6 @@ TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 UPDATED_AT = "updated_at"
 CREATED_AT = "created_at"
-CREATED_AT = "created_at"
 ID = "id"
 
 

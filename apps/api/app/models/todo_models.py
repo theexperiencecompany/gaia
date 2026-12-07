@@ -671,7 +671,7 @@ class TodoDocument(UserScopedDocument):
     source_conversation_id: str | None = None
     # Set only at insert, never updated: the unique index keys on it while the todo is open.
     external_ref: ExternalRef | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     #: When the user or GAIA last acted on it: every write but a note repair moves it.
     activity_at: datetime | None = None
@@ -728,7 +728,7 @@ class ProjectDocument(UserScopedDocument):
     description: str | None = None
     color: str | None = None
     is_default: bool = False
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
 

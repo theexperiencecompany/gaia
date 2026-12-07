@@ -194,7 +194,7 @@ class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
     decided_by: str | None = None
     decided_at: datetime | None = None
     v: int = 0
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     # When the action started executing. The lazy reconciler treats an action still
     # executing past the cutoff as crashed (unknown) — never blind-retried.
     executing_started_at: datetime | None = None

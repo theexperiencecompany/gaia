@@ -73,7 +73,7 @@ async def site_waiting_on_user(user_id: str, url: str | None, run: str | None) -
     if last is None or not last.user_step_waiting:
         return None
     saved_at = await last_login_saved_on(user_id, domain)
-    if saved_at is None or (last.created_at is not None and saved_at <= last.created_at):
+    if saved_at is None or saved_at <= last.created_at:
         return domain
     return None
 
