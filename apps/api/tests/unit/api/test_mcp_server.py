@@ -70,12 +70,19 @@ def _text(result: CallToolResult) -> str:
     return block.text
 
 
-async def test_an_app_lists_exactly_the_code_mode_tools(seams: dict[str, Any]) -> None:
+async def test_an_app_lists_exactly_the_code_mode_and_ask_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
-    assert sorted(by_name) == ["execute", "get_tool_schema", "run_code", "search_tools"]
+    assert sorted(by_name) == [
+        "ask_gaia",
+        "ask_gaia_status",
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
     assert by_name["search_tools"].annotations.readOnlyHint is True
     assert by_name["execute"].annotations is None
     assert by_name["execute"].inputSchema["required"] == ["tool_name", "data"]
