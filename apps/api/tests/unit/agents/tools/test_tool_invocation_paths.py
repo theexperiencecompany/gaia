@@ -334,6 +334,7 @@ async def test_a_directly_bound_call_is_not_recorded_as_proxied(fake_redis: Any)
     assert (call.proxied, call.account) == (False, None)
 
 
+@pytest.mark.usefixtures("no_stored_home_timezone")
 @pytest.mark.parametrize("subagent_id", [None, "playbook-agent"], ids=["executor", "subagent"])
 async def test_a_sandbox_script_calling_back_records_into_its_run(
     fake_redis: Any, monkeypatch: pytest.MonkeyPatch, subagent_id: str | None

@@ -38,6 +38,8 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -64,13 +66,6 @@ def account_record() -> Iterator[AsyncMock]:
         "app.agents.tools.execute.account_choice.get_account_record", AsyncMock(return_value=None)
     ) as lookup:
         yield lookup
-
-
-@pytest.fixture(autouse=True)
-def no_profile() -> Iterator[None]:
-    """Leave the user with no profile on record, where a dispatch config reads the home timezone."""
-    with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)):
-        yield
 
 
 RECONNECT_PROMPT = "A reconnect button has been shown to the user."

@@ -15,6 +15,12 @@ from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
+async def stored_home_timezone(user_id: str) -> Timezone | None:
+    """Return the home timezone stored on the user's profile; None when it is unset or does not parse."""
+    user = await user_repository.get(user_id)
+    return Timezone.try_parse(user.timezone if user else None)
+
+
 async def resolve_user_timezone(user_id: str) -> Timezone:
     """Return the user's home timezone from their profile; UTC when missing or invalid.
 
