@@ -65,11 +65,11 @@ class UserStep(BaseModel):
 
 
 class FinalStep(BaseModel):
-    """A final step as the host worded it: what it commits, its words, and its site."""
+    """A final step as the host worded it: what it commits, its words, and its site, None in a frame the host could not name."""
 
     final: IrreversibleKind | None
     summary: str
-    site: str
+    site: str | None
 
 
 class StoppedStep(BaseModel):
