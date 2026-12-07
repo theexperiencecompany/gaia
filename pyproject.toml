@@ -110,14 +110,11 @@ ignore_decorators = [
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",
-  "@tools.action",  # Browser-Use custom actions (@tools.action on a Tools() instance)
   "@register_before_hook",
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
-  "@app.get",       # bare-FastAPI route handlers (browser host)
-  "@app.post",      # bare-FastAPI route handlers (browser host)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to

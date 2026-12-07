@@ -164,7 +164,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(lifespan=_lifespan)
 #: Every HTTP route: the API's calls, each carrying the host key.
-_keyed = APIRouter(dependencies=[Depends(_require_host_key)])
+router = APIRouter(dependencies=[Depends(_require_host_key)])
 
 
 _GONE = (404, HostRequestFailure.SESSION_NOT_FOUND, "session not found")
@@ -213,7 +213,7 @@ async def _request_wide_event(
         return response
 
 
-@_keyed.post("/sessions")
+@router.post("/sessions")
 async def create_session(request: Request, payload: CreateSessionRequest) -> CreatedSession:
     """Create a context on the host for one session; 429 at capacity."""
     log.set(browser={"operation": "create"})
@@ -250,7 +250,7 @@ async def create_session(request: Request, payload: CreateSessionRequest) -> Cre
     )
 
 
-@_keyed.delete("/sessions/{session_id}")
+@router.delete("/sessions/{session_id}")
 async def delete_session(request: Request, session_id: str) -> StorageStateResponse:
     """Dispose the context and return the storage state to persist."""
     log.set(browser={"session_id": session_id, "operation": "delete"})
@@ -258,7 +258,7 @@ async def delete_session(request: Request, session_id: str) -> StorageStateRespo
     return StorageStateResponse(storage_state=storage_state)
 
 
-@_keyed.get("/sessions/{session_id}/storage-state")
+@router.get("/sessions/{session_id}/storage-state")
 async def read_storage_state(request: Request, session_id: str) -> StorageStateResponse:
     """Return the open context's storage state, as a sign-in the user just finished left it."""
     log.set(browser={"session_id": session_id, "operation": "read_storage_state"})
@@ -266,14 +266,14 @@ async def read_storage_state(request: Request, session_id: str) -> StorageStateR
     return StorageStateResponse(storage_state=storage_state)
 
 
-@_keyed.post("/sessions/{session_id}/lease", status_code=204)
+@router.post("/sessions/{session_id}/lease", status_code=204)
 async def renew_session_lease(session_id: str, payload: LeaseRequest) -> None:
     """Hold the session as long as the payload says; one nothing holds again is disposed when it runs out."""
     log.set(browser={"session_id": session_id, "operation": "lease"})
     _host.renew_lease(session_id, payload.seconds)
 
 
-@_keyed.get("/sessions/{session_id}")
+@router.get("/sessions/{session_id}")
 async def get_session(request: Request, session_id: str) -> SessionInfo:
     """Fetch live session info; 404 when the session is gone, 503 when its engine does not answer."""
     log.set(browser={"session_id": session_id, "operation": "get"})
@@ -289,7 +289,7 @@ def _live_session(session_id: str) -> HostSession:
 LiveSession = Annotated[HostSession, Depends(_live_session)]
 
 
-@_keyed.get("/sessions/{session_id}/refusals/{refusal_id}")
+@router.get("/sessions/{session_id}/refusals/{refusal_id}")
 async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     """Return what the CDP gate stopped, from the host's own record; 409 when this session never held it."""
     log.set(browser={"session_id": session.session_id, "operation": "read_refusal"})
@@ -299,7 +299,7 @@ async def read_refusal(session: LiveSession, refusal_id: str) -> RefusalInfo:
     return refusal.info()
 
 
-@_keyed.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
+@router.post("/sessions/{session_id}/refusals/{refusal_id}/permit", status_code=204)
 async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
     """Let the one action a refusal stopped through once; 409 when it can never be permitted."""
     log.set(browser={"session_id": session.session_id, "operation": "permit"})
@@ -311,7 +311,7 @@ async def permit_refusal(session: LiveSession, refusal_id: str) -> None:
         ) from exc
 
 
-@_keyed.post("/sessions/{session_id}/refusals/{refusal_id}/verdict", status_code=204)
+@router.post("/sessions/{session_id}/refusals/{refusal_id}/verdict", status_code=204)
 async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalVerdict) -> None:
     """Record that held page JavaScript takes a final step: it waits on the user's approval from now."""
     log.set(browser={"session_id": session.session_id, "operation": "judge"})
@@ -321,7 +321,7 @@ async def judge_refusal(session: LiveSession, refusal_id: str, payload: RefusalV
         raise HTTPException(status.HTTP_409_CONFLICT, detail=ConflictReason.NOT_JUDGEABLE) from exc
 
 
-@_keyed.post("/sessions/{session_id}/type")
+@router.post("/sessions/{session_id}/type")
 async def type_secret(
     request: Request, session: LiveSession, payload: TypeSecretRequest
 ) -> TypedSecret:
@@ -342,14 +342,14 @@ async def type_secret(
     return TypedSecret(host=host)
 
 
-@_keyed.get("/sessions/{session_id}/fields")
+@router.get("/sessions/{session_id}/fields")
 async def read_session_fields(request: Request, session: LiveSession) -> FieldValues:
     """Read what the focused page's visible fields hold, a password only as set."""
     log.set(browser={"session_id": session.session_id, "operation": "read_fields"})
     return FieldValues(fields=await _within_deadline(request, partial(read_fields, _host, session)))
 
 
-@_keyed.post("/sessions/{session_id}/fields")
+@router.post("/sessions/{session_id}/fields")
 async def restore_session_fields(
     request: Request, session: LiveSession, payload: FieldValues
 ) -> RestoredFields:
@@ -361,14 +361,14 @@ async def restore_session_fields(
     return RestoredFields(restored=restored)
 
 
-@_keyed.get("/sessions/{session_id}/load")
+@router.get("/sessions/{session_id}/load")
 async def read_session_load(request: Request, session: LiveSession) -> PageLoad:
     """Read how the focused page's last load went: the browser's error page or a server error shows here."""
     log.set(browser={"session_id": session.session_id, "operation": "read_load"})
     return await _within_deadline(request, partial(read_load, _host, session))
 
 
-@_keyed.get("/sessions/{session_id}/screenshot")
+@router.get("/sessions/{session_id}/screenshot")
 async def screenshot(request: Request, session: LiveSession) -> Response:
     """Photograph the focused page's visible area as a JPEG step photo."""
     log.set(browser={"session_id": session.session_id, "operation": "screenshot"})
@@ -376,7 +376,7 @@ async def screenshot(request: Request, session: LiveSession) -> Response:
     return Response(content=shot, media_type="image/jpeg")
 
 
-@_keyed.get("/healthz")
+@router.get("/healthz")
 async def healthz(response: Response) -> HealthResponse:
     """Report 503 when CDP is unresponsive so the orchestrator restarts the host."""
     health = await _host.healthz()
@@ -386,7 +386,7 @@ async def healthz(response: Response) -> HealthResponse:
     return health
 
 
-app.include_router(_keyed)
+app.include_router(router)
 
 
 def _ws_wide_event(operation: str, session_id: str) -> AbstractAsyncContextManager[object]:
