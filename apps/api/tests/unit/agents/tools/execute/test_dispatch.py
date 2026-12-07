@@ -1499,3 +1499,19 @@ class TestDispatchConfigTimezone:
 
         assert home_timezone_from_config(config).value == "America/New_York"
         profile.assert_not_awaited()
+
+    @pytest.mark.parametrize("stored", ["Mars/Olympus", None])
+    async def test_a_profile_zone_that_does_not_parse_is_left_out_not_stamped_utc(
+        self, stored: str | None
+    ) -> None:
+        user = MagicMock(timezone=stored)
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = await dispatch_config_for(USER_ID)
+
+        assert "user_timezone" not in config["configurable"]
+
+    async def test_a_failed_profile_read_fails_the_dispatch(self) -> None:
+        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
+        with patch("app.memory.user_time.user_repository.get", new=lookup):
+            with pytest.raises(ConnectionError, match="mongo down"):
+                await dispatch_config_for(USER_ID)
