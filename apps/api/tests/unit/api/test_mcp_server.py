@@ -274,6 +274,7 @@ async def test_run_code_runs_the_script_in_the_users_sandbox_with_a_write_token(
     claims = verify_execute_token(run.kwargs["envs"]["GAIA_EXECUTE_TOKEN"])
     assert claims.user_id == USER_ID
     assert claims.effect is AllowedEffect.READ_WRITE
+    assert claims.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
     assert not result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["exit_code"] == 0
