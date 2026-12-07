@@ -44,7 +44,7 @@ SURVIVOR_LOG = FIXTURES / "mutation_shard_survivors.txt"
 BOT_MODULE = "app/api/v1/endpoints/bot.py"
 #: mutation.py names a module's record and its sidecar after the module path, ".py" kept.
 BOT_SLUG = BOT_MODULE.replace("/", "_")
-BOT_RECORD = f"{BOT_SLUG}.verdict.json"
+BOT_RECORD = report_lib.record_name(BOT_MODULE)
 BOT_PREFIX = "app.api.v1.endpoints.bot.x__may_mint_bot_upgrade_link__mutmut_"
 BOT_SOURCE = '''def _may_mint_bot_upgrade_link(user_id: str) -> bool:
     """Claim the once-a-day window."""
@@ -319,9 +319,11 @@ def test_survivors_reads_the_record_directory_mutation_one_writes(tmp_path: Path
 
 
 def test_survivors_reads_the_record_of_a_module_named_like_a_sidecar(tmp_path: Path) -> None:
-    """A module named cache.durations.py still writes a .verdict.json record, never a sidecar name."""
+    """A shard names a cache.durations.py record so the sidecar filter cannot drop it."""
     records = _record_dir(tmp_path, [(f"{BOT_PREFIX}3", f"CHANGED:{BOT_ARGS_LINE}")])
-    (records / BOT_RECORD).rename(records / "app_services_cache.durations.py.verdict.json")
+    (records / BOT_RECORD).rename(
+        records / report_lib.record_name("app/services/cache.durations.py")
+    )
 
     result = _run(["survivors", str(records)])
 

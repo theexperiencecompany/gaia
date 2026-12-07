@@ -836,7 +836,7 @@ def cmd_shard(_args: list[str]) -> int:
 
     verdicts = []
     for run in runs:
-        record = record_dir / f"{report.module_slug(run.module)}.json"
+        record = record_dir / report.record_name(run.module)
         if run.not_started:
             verdicts.append(
                 report.ModuleVerdict(
@@ -1607,7 +1607,7 @@ def _record(request: ModuleRequest, outcome: Outcome, directory: Path) -> None:
         outcome.classified,
         outcome.diffs,
     )
-    report.write_record(directory / f"{report.module_slug(request.module)}.json", verdict)
+    report.write_record(directory / report.record_name(request.module), verdict)
     if verdict.survivors:
         print(report.render_report(verdict), flush=True)
 

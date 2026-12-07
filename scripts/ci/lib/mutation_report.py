@@ -149,9 +149,12 @@ class ModuleVerdict:
         }
 
 
-def module_slug(module: str) -> str:
-    """`app/services/x.py` -> `app_services_x`, the verdict file's name."""
-    return module.removesuffix(".py").replace("/", "_")
+def record_name(module: str) -> str:
+    """`app/services/x.py` -> `app_services_x.py.verdict.json`, a module record's file name.
+
+    Always .verdict.json, so no module name can make its record read as a timing sidecar.
+    """
+    return f"{module.replace('/', '_')}.verdict.json"
 
 
 def qualified_function(mutant_name: str) -> str:
