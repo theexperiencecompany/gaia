@@ -49,7 +49,7 @@ def captured() -> Iterator[MagicMock]:
 
 
 @pytest.fixture(autouse=True)
-async def registered_apps() -> None:
+async def registered_apps(pg_engine: AsyncEngine) -> None:
     """Register the apps a grant lists against; rows outlive the test, so the insert tolerates them."""
     now = datetime.now(UTC)
     async with get_db_session() as session:

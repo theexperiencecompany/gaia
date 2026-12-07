@@ -1,0 +1,106 @@
+"""The root OAuth routes on the real app: metadata, resource metadata, and how a failure answers."""
+
+from unittest.mock import AsyncMock, patch
+
+from httpx import AsyncClient
+from pydantic import AnyUrl
+import pytest
+
+from app.api import authorization_server
+from app.api.authorization_server import authorization_server_routes
+from app.config.connected_apps import AuthorizationServerAddresses
+from app.config.settings import settings
+from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
+from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.services.connected_apps import clients, grants
+from app.services.refresh_credential import RetryRecordNotStored
+from tests.unit.services.connected_apps.conftest import client_row
+
+pytestmark = pytest.mark.unit
+
+HOST = settings.HOST
+ADDRESSES = AuthorizationServerAddresses(
+    issuer=AnyUrl("https://api.example"),
+    resource=AnyUrl("https://api.example/mcp"),
+    resource_metadata=AnyUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
+    consent_page="https://app.example/connected-apps/consent",
+)
+CLIENT = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"
+
+
+class TestMetadata:
+    async def test_the_server_describes_itself_with_public_clients_and_metadata_documents(
+        self, client: AsyncClient
+    ) -> None:
+        response = await client.get("/.well-known/oauth-authorization-server")
+
+        assert response.status_code == 200
+        metadata = response.json()
+        assert metadata["issuer"] == f"{HOST}/"
+        assert metadata["authorization_endpoint"] == f"{HOST}/authorize"
+        assert metadata["token_endpoint"] == f"{HOST}/token"
+        assert metadata["registration_endpoint"] == f"{HOST}/register"
+        assert metadata["revocation_endpoint"] == f"{HOST}/revoke"
+        assert metadata["scopes_supported"] == ["gaia:read", "gaia:write"]
+        assert metadata["code_challenge_methods_supported"] == ["S256"]
+        assert metadata["client_id_metadata_document_supported"] is True
+        assert "none" in metadata["token_endpoint_auth_methods_supported"]
+        assert "none" in metadata["revocation_endpoint_auth_methods_supported"]
+
+    async def test_the_resource_names_this_server_as_its_authorization_server(
+        self, client: AsyncClient
+    ) -> None:
+        response = await client.get("/.well-known/oauth-protected-resource/mcp")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "resource": f"{HOST}/mcp",
+            "authorization_servers": [f"{HOST}/"],
+            "scopes_supported": ["gaia:read", "gaia:write"],
+            "bearer_methods_supported": ["header"],
+            "resource_name": "GAIA",
+        }
+
+    def test_the_routes_are_exactly_the_paths_auth_and_the_paywall_exempt(self) -> None:
+        routes = authorization_server_routes(ADDRESSES)
+
+        assert {route.path for route in routes} == AUTHORIZATION_SERVER_PATHS
+
+    def test_a_library_that_moves_a_path_fails_the_boot_instead_of_escaping_the_exemptions(
+        self,
+    ) -> None:
+        with (
+            patch.object(
+                authorization_server, "AUTHORIZATION_SERVER_PATHS", frozenset({"/authorize"})
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            authorization_server_routes(ADDRESSES)
+
+
+class TestTokenEndpointFailures:
+    async def test_a_rotation_whose_retry_record_was_not_stored_is_a_server_error_not_invalid_grant(
+        self, client: AsyncClient
+    ) -> None:
+        """An invalid_grant would make the app discard a refresh token that still works."""
+        grant = ConnectedAppGrant(
+            id="grant-1",
+            user_id="507f1f77bcf86cd799439011",
+            client_id=CLIENT,
+            scopes=[ConnectedAppScope.READ],
+            refresh_token_hash="h",
+        )
+        row = client_row(CLIENT, token_endpoint_auth_method="none", scope="gaia:read")
+        with (
+            patch.object(clients, "get_client", AsyncMock(return_value=row)),
+            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=grant)),
+            patch.object(grants, "rotate", AsyncMock(side_effect=RetryRecordNotStored)),
+            patch.object(grants, "revoke_grant_by_app", AsyncMock()) as revoke,
+        ):
+            response = await client.post(
+                "/token",
+                data={"grant_type": "refresh_token", "refresh_token": "r", "client_id": CLIENT},
+            )
+
+        assert response.status_code == 500
+        revoke.assert_not_awaited()

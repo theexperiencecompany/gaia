@@ -15,11 +15,11 @@ from sqlalchemy.pool import StaticPool
 from app.db.sql_base import Base
 from app.models.connected_app import ConnectedAppClient, ConnectedAppGrant
 from app.services import refresh_credential
-from app.services.connected_apps import clients, consent, grants
+from app.services.connected_apps import access, clients, consent, grants
 from tests.refresh_credential_fakes import ClockAtUtcPlusThree, RotationRetryCache
 
 #: Every module that opens a session or reads the clock; each suite's seams, patched together.
-STORE_MODULES: tuple[ModuleType, ...] = (clients, consent, grants, refresh_credential)
+STORE_MODULES: tuple[ModuleType, ...] = (access, clients, consent, grants, refresh_credential)
 
 
 def client_row(client_id: str, **metadata: object) -> ConnectedAppClient:
@@ -47,7 +47,9 @@ async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
                 c, tables=[ConnectedAppGrant.__table__, ConnectedAppClient.__table__]
             )
         )
-    maker = async_sessionmaker(engine, expire_on_commit=False)
+    # The default expire_on_commit, as production's AsyncSession(engine): a row read after its
+    # commit must be refreshed inside the session or it detaches.
+    maker = async_sessionmaker(engine)
 
     @contextlib.asynccontextmanager
     async def _session() -> AsyncIterator[AsyncSession]:

@@ -1,0 +1,381 @@
+"""The library's provider contract on the real grants, consent and token modules."""
+
+from collections.abc import Iterator
+from unittest.mock import AsyncMock, MagicMock, patch
+from urllib.parse import parse_qs, urlsplit
+
+from mcp.server.auth.provider import (
+    AccessToken,
+    AuthorizationParams,
+    AuthorizeError,
+    RegistrationError,
+    TokenError,
+)
+from mcp.shared.auth import OAuthClientInformationFull
+from pydantic import AnyUrl
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config.connected_apps import AuthorizationServerAddresses
+from app.constants.connected_apps import CONSENT_REQUEST_PARAM
+from app.models.connected_app import (
+    ConnectedAppAccess,
+    ConnectedAppGrantStatus,
+    ConnectedAppRevokeReason,
+    ConnectedAppScope,
+)
+from app.services.connected_apps import access, consent, grants
+from app.services.connected_apps.provider import GaiaAuthorizationServerProvider, GrantRefreshToken
+from app.services.refresh_credential import RetryRecordNotStored
+from tests.helpers import users_get
+from tests.refresh_credential_fakes import RotationRetryCache
+from tests.unit.services.connected_apps.conftest import client_row
+
+pytestmark = pytest.mark.unit
+
+DCR_CLIENT = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"
+CIMD_CLIENT = "https://claude.ai/.well-known/oauth-client"
+REDIRECT = "https://claude.ai/api/mcp/auth_callback"
+CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+ADDRESSES = AuthorizationServerAddresses(
+    issuer=AnyUrl("https://api.example"),
+    resource=AnyUrl("https://api.example/mcp"),
+    resource_metadata=AnyUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
+    consent_page="https://app.example/connected-apps/consent",
+)
+
+
+@pytest.fixture
+def provider() -> GaiaAuthorizationServerProvider:
+    return GaiaAuthorizationServerProvider(ADDRESSES)
+
+
+@pytest.fixture(autouse=True)
+async def registered_apps(sessions: async_sessionmaker[AsyncSession]) -> None:
+    async with sessions() as session:
+        session.add_all(
+            [
+                client_row(
+                    DCR_CLIENT,
+                    client_name="Cursor",
+                    token_endpoint_auth_method="client_secret_post",
+                    scope="gaia:read",
+                ),
+                client_row(
+                    CIMD_CLIENT, redirect_uris=[REDIRECT], token_endpoint_auth_method="none"
+                ),
+            ]
+        )
+        await session.commit()
+
+
+@pytest.fixture(autouse=True)
+def users() -> Iterator[None]:
+    with patch.object(access.user_repository, "get", AsyncMock(side_effect=users_get)):
+        yield
+
+
+@pytest.fixture
+def captured() -> Iterator[MagicMock]:
+    with patch.object(grants, "capture") as capture:
+        yield capture
+
+
+def _params(scopes: list[str] | None, resource: str | None = None) -> AuthorizationParams:
+    return AuthorizationParams(
+        state="s",
+        scopes=scopes,
+        code_challenge=CHALLENGE,
+        redirect_uri=AnyUrl(REDIRECT),
+        redirect_uri_provided_explicitly=True,
+        resource=resource,
+    )
+
+
+async def _client(provider: GaiaAuthorizationServerProvider) -> OAuthClientInformationFull:
+    client = await provider.get_client(CIMD_CLIENT)
+    assert client is not None
+    return client
+
+
+async def _code(
+    provider: GaiaAuthorizationServerProvider, user_id: str, access_level: ConnectedAppAccess
+) -> str:
+    location = await provider.authorize(await _client(provider), _params(None))
+    request_id = parse_qs(urlsplit(location).query)[CONSENT_REQUEST_PARAM][0]
+    redirect = await consent.approve(request_id, user_id, access_level)
+    return parse_qs(urlsplit(redirect).query)["code"][0]
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestClients:
+    async def test_a_registered_app_is_handed_to_the_library_whole(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        client = await provider.get_client(DCR_CLIENT)
+
+        assert client is not None
+        assert client.client_id == DCR_CLIENT
+        assert client.client_name == "Cursor"
+        assert client.token_endpoint_auth_method == "client_secret_post"
+        assert client.scope == "gaia:read"
+
+    async def test_a_document_app_without_a_scope_may_ask_for_every_scope(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        client = await _client(provider)
+
+        assert client.scope == "gaia:read gaia:write"
+        assert client.client_secret is None
+
+    async def test_an_unknown_id_is_no_client(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        assert await provider.get_client("7b4f2d3e-0000-4c5d-8e9f-0a1b2c3d4e5f") is None
+
+    async def test_registering_an_https_id_is_invalid_metadata(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        with pytest.raises(RegistrationError) as refused:
+            await provider.register_client(
+                OAuthClientInformationFull(
+                    client_id=CIMD_CLIENT, client_id_issued_at=1, redirect_uris=[REDIRECT]
+                )
+            )
+
+        assert refused.value.error == "invalid_client_metadata"
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestAuthorize:
+    async def test_it_parks_the_request_and_sends_the_browser_to_the_consent_page(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        location = await provider.authorize(await _client(provider), _params(["gaia:read"]))
+
+        assert location.startswith(f"{ADDRESSES.consent_page}?{CONSENT_REQUEST_PARAM}=")
+        request_id = parse_qs(urlsplit(location).query)[CONSENT_REQUEST_PARAM][0]
+        prompt = await consent.consent_prompt(request_id, user_id)
+        assert prompt.offered is ConnectedAppAccess.READ
+
+    async def test_an_app_that_names_no_scope_is_offered_read_and_write(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        location = await provider.authorize(await _client(provider), _params(None))
+
+        request_id = parse_qs(urlsplit(location).query)[CONSENT_REQUEST_PARAM][0]
+        assert (
+            await consent.consent_prompt(request_id, user_id)
+        ).offered is ConnectedAppAccess.READ_WRITE
+
+    async def test_a_token_for_another_resource_is_refused(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        with pytest.raises(AuthorizeError) as refused:
+            await provider.authorize(
+                await _client(provider), _params(None, "https://other.example/mcp")
+            )
+
+        assert refused.value.error == "invalid_request"
+
+    async def test_naming_this_resource_is_fine(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        location = await provider.authorize(
+            await _client(provider), _params(None, str(ADDRESSES.resource))
+        )
+
+        assert CONSENT_REQUEST_PARAM in location
+
+
+@pytest.mark.usefixtures("fake_redis", "captured")
+class TestCodeExchange:
+    async def test_a_code_loads_once_as_the_users_authorization(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        client = await _client(provider)
+        code = await _code(provider, user_id, ConnectedAppAccess.READ)
+
+        loaded = await provider.load_authorization_code(client, code)
+
+        assert loaded is not None
+        assert loaded.subject == user_id
+        assert loaded.client_id == CIMD_CLIENT
+        assert loaded.scopes == ["gaia:read"]
+        assert loaded.code_challenge == CHALLENGE
+        assert str(loaded.redirect_uri) == REDIRECT
+        assert loaded.resource == str(ADDRESSES.resource)
+        assert await provider.load_authorization_code(client, code) is None
+
+    async def test_exchanging_the_code_is_when_the_grant_is_born(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        client = await _client(provider)
+        code = await _code(provider, user_id, ConnectedAppAccess.READ_WRITE)
+        assert await grants.live_grant_for_app(user_id, CIMD_CLIENT) is None
+        loaded = await provider.load_authorization_code(client, code)
+        assert loaded is not None
+
+        tokens = await provider.exchange_authorization_code(client, loaded)
+
+        grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+        assert grant is not None and grant.scopes == [
+            ConnectedAppScope.READ,
+            ConnectedAppScope.WRITE,
+        ]
+        assert tokens.token_type == "Bearer"
+        assert tokens.scope == "gaia:read gaia:write"
+        assert tokens.expires_in == 3600
+        assert tokens.refresh_token is not None
+        caller = await access.resolve_access(tokens.access_token)
+        assert caller is not None and caller.principal.grant_id == grant.id
+        assert (await grants.rotate(tokens.refresh_token)).credential_id == grant.id
+
+
+@pytest.fixture
+async def connected(
+    provider: GaiaAuthorizationServerProvider, user_id: str, fake_redis: object, captured: MagicMock
+) -> tuple[OAuthClientInformationFull, str, str]:
+    """Connect an app through the code exchange; yields (client, grant_id, refresh_token)."""
+    client = await _client(provider)
+    code = await _code(provider, user_id, ConnectedAppAccess.READ_WRITE)
+    loaded = await provider.load_authorization_code(client, code)
+    assert loaded is not None
+    tokens = await provider.exchange_authorization_code(client, loaded)
+    grant = await grants.live_grant_for_app(user_id, CIMD_CLIENT)
+    assert grant is not None and tokens.refresh_token is not None
+    return client, grant.id, tokens.refresh_token
+
+
+class TestRefresh:
+    async def test_a_refresh_token_loads_as_its_grant(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+        user_id: str,
+    ) -> None:
+        client, grant_id, refresh_token = connected
+
+        loaded = await provider.load_refresh_token(client, refresh_token)
+
+        assert loaded == GrantRefreshToken(
+            token=refresh_token,
+            client_id=CIMD_CLIENT,
+            scopes=["gaia:read", "gaia:write"],
+            subject=user_id,
+            resource=str(ADDRESSES.resource),
+            grant_id=grant_id,
+        )
+        assert await provider.load_refresh_token(client, "made-up") is None
+
+    async def test_exchanging_rotates_the_refresh_token_and_mints_a_token_within_the_asked_scopes(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+    ) -> None:
+        client, grant_id, refresh_token = connected
+        loaded = await provider.load_refresh_token(client, refresh_token)
+        assert loaded is not None
+
+        tokens = await provider.exchange_refresh_token(client, loaded, ["gaia:read"])
+
+        assert tokens.refresh_token not in (None, refresh_token)
+        assert tokens.scope == "gaia:read"
+        caller = await access.resolve_access(tokens.access_token)
+        assert caller is not None and caller.principal.scopes == frozenset({ConnectedAppScope.READ})
+
+    async def test_a_replayed_refresh_token_still_loads_so_its_exchange_revokes_the_grant(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+        cache: RotationRetryCache,
+    ) -> None:
+        client, grant_id, old_token = connected
+        loaded_old = await provider.load_refresh_token(client, old_token)
+        assert loaded_old is not None
+        await provider.exchange_refresh_token(client, loaded_old, loaded_old.scopes)
+        cache.store.clear()
+
+        replayed = await provider.load_refresh_token(client, old_token)
+        assert replayed is not None, "a load that drops the old token never reaches rotate()"
+        with pytest.raises(TokenError) as refused:
+            await provider.exchange_refresh_token(client, replayed, replayed.scopes)
+
+        assert refused.value.error == "invalid_grant"
+        assert await grants.get_active_grant(grant_id) is None
+
+    async def test_a_revoked_grants_token_is_an_invalid_grant(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+        user_id: str,
+    ) -> None:
+        client, grant_id, refresh_token = connected
+        loaded = await provider.load_refresh_token(client, refresh_token)
+        assert loaded is not None
+        await grants.revoke_grant(user_id, grant_id)
+
+        with pytest.raises(TokenError) as refused:
+            await provider.exchange_refresh_token(client, loaded, loaded.scopes)
+
+        assert refused.value.error == "invalid_grant"
+
+    async def test_a_rotation_whose_retry_record_was_not_stored_is_a_server_error_and_keeps_the_grant(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+        sessions: async_sessionmaker[AsyncSession],
+        cache: RotationRetryCache,
+    ) -> None:
+        client, grant_id, refresh_token = connected
+        loaded = await provider.load_refresh_token(client, refresh_token)
+        assert loaded is not None
+
+        with (
+            patch.object(cache, "set", AsyncMock(return_value=False)),
+            pytest.raises(RetryRecordNotStored),
+        ):
+            await provider.exchange_refresh_token(client, loaded, loaded.scopes)
+
+        grant = await grants.get_active_grant(grant_id)
+        assert grant is not None and grant.status == ConnectedAppGrantStatus.ACTIVE
+        assert (await grants.rotate(refresh_token)).credential_id == grant_id
+
+
+class TestRevocation:
+    async def test_revoking_the_refresh_token_ends_the_whole_connection_as_the_apps_doing(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+        sessions: async_sessionmaker[AsyncSession],
+    ) -> None:
+        client, grant_id, refresh_token = connected
+        loaded = await provider.load_refresh_token(client, refresh_token)
+        assert loaded is not None
+
+        await provider.revoke_token(loaded)
+
+        assert await grants.get_active_grant(grant_id) is None
+        async with sessions() as session:
+            row = await session.get(grants.ConnectedAppGrant, grant_id)
+        assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
+
+    async def test_revoking_an_access_token_forgets_that_token_alone(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+    ) -> None:
+        client, grant_id, _ = connected
+        minted = await access.mint_access_token(
+            grant_id, CIMD_CLIENT, ConnectedAppAccess.READ_WRITE
+        )
+        token = minted.token.get_secret_value()
+        loaded = await provider.load_access_token(token)
+        assert isinstance(loaded, AccessToken)
+        assert loaded.scopes == ["gaia:read", "gaia:write"]
+        assert loaded.resource == str(ADDRESSES.resource)
+
+        await provider.revoke_token(loaded)
+
+        assert await provider.load_access_token(token) is None
+        assert await grants.get_active_grant(grant_id) is not None
