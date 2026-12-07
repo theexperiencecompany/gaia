@@ -118,6 +118,7 @@ def make_state(**overrides) -> dict:
 def make_composio_tool(
     slug: str = "GMAIL_FETCH_MESSAGES",
     output_parameters: dict | None = None,
+    tags: list[str] | None = None,
 ) -> Tool:
     """Build the minimum Composio tool descriptor wrap_tool needs."""
     return Tool(
@@ -130,7 +131,7 @@ def make_composio_tool(
         output_parameters=output_parameters
         or {"type": "object", "title": "GmailFetchMessagesResponse", "properties": {}},
         toolkit=ItemToolkit(slug="gmail", name="Gmail", logo=""),
-        tags=[],
+        tags=tags or [],
         scopes=[],
         version="latest",
         available_versions=["latest"],
