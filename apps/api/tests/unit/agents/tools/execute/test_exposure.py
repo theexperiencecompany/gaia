@@ -611,9 +611,13 @@ class TestDeclaration:
             ToolRegistry()._add_category(
                 "probe",
                 tools=[ping],
-                options=CategoryOptions(external_tools=frozenset({"pong"})),
+                options=CategoryOptions(external_tools=frozenset({"pong"}), consent_label="Probe"),
                 risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
             )
+
+    def test_a_category_open_to_outside_apps_must_name_itself_for_consent(self) -> None:
+        with pytest.raises(ValueError, match="consent_label"):
+            CategoryOptions(external_tools=WholeCategory.EXPOSED)
 
     def test_a_new_category_exposes_nothing_by_default(self) -> None:
         @tool
@@ -642,7 +646,9 @@ class TestAccessLevelCategories:
         ):
             return await access_level_categories()
 
-    async def test_each_level_names_the_categories_its_exposed_tools_reach(self) -> None:
+    async def test_read_names_what_the_app_can_see_and_read_write_what_it_can_change(
+        self,
+    ) -> None:
         @tool
         def peek() -> str:
             """Look."""
@@ -659,6 +665,11 @@ class TestAccessLevelCategories:
             return "done"
 
         @tool
+        def glance() -> str:
+            """Look."""
+            return "seen"
+
+        @tool
         def hidden_peek() -> str:
             """Look."""
             return "seen"
@@ -667,14 +678,20 @@ class TestAccessLevelCategories:
         registry._add_category(
             "notes_box",
             tools=[peek, poke],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Notes"),
             risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
         )
         registry._add_category(
             "stamps",
             tools=[stamp],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Stamps"),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
+        registry._add_category(
+            "almanac",
+            tools=[glance],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Almanac"),
+            risk=CategoryRisk(read_tools=frozenset({"glance"}), destructive_tools=set()),
         )
         registry._add_category(
             "private_box",
@@ -683,11 +700,11 @@ class TestAccessLevelCategories:
         )
 
         assert await self._levels(registry) == {
-            ConnectedAppAccess.READ: ["Notes Box"],
-            ConnectedAppAccess.READ_WRITE: ["Notes Box", "Stamps"],
+            ConnectedAppAccess.READ: ["Notes", "Almanac"],
+            ConnectedAppAccess.READ_WRITE: ["Notes", "Stamps"],
         }
 
-    async def test_a_read_tool_left_unexposed_does_not_list_its_category_under_read(self) -> None:
+    async def test_an_unexposed_read_tool_does_not_list_its_category_under_read(self) -> None:
         @tool
         def peek() -> str:
             """Look."""
@@ -702,13 +719,13 @@ class TestAccessLevelCategories:
         registry._add_category(
             "notes_box",
             tools=[peek, poke],
-            options=CategoryOptions(external_tools=frozenset({"poke"})),
+            options=CategoryOptions(external_tools=frozenset({"poke"}), consent_label="Notes"),
             risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
         )
 
         assert await self._levels(registry) == {
             ConnectedAppAccess.READ: [],
-            ConnectedAppAccess.READ_WRITE: ["Notes Box"],
+            ConnectedAppAccess.READ_WRITE: ["Notes"],
         }
 
     async def test_an_integration_toolkit_is_left_out(self) -> None:
@@ -730,11 +747,13 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ_WRITE: [],
         }
 
-    async def test_the_real_registry_offers_todos_to_read_and_never_gaias_plumbing(
+    async def test_the_real_registry_shows_the_plan_but_never_offers_to_change_it(
         self, registry: ToolRegistry
     ) -> None:
         levels = await self._levels(registry)
 
-        assert "Todos" in levels[ConnectedAppAccess.READ]
-        assert set(levels[ConnectedAppAccess.READ]) <= set(levels[ConnectedAppAccess.READ_WRITE])
-        assert "Control" not in levels[ConnectedAppAccess.READ_WRITE]
+        assert "Your todos" in levels[ConnectedAppAccess.READ]
+        assert "Your todos" in levels[ConnectedAppAccess.READ_WRITE]
+        assert "Your GAIA plan" in levels[ConnectedAppAccess.READ]
+        assert "Your GAIA plan" not in levels[ConnectedAppAccess.READ_WRITE]
+        assert "Your GAIA settings" not in levels[ConnectedAppAccess.READ]
