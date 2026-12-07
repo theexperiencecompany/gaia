@@ -18,6 +18,7 @@ import type {
   DesktopShortcutUpdateResult,
   DesktopToolRequest,
   DesktopToolResult,
+  DesktopUpdateState,
   FolderAccessResult,
   ProtectedFolder,
 } from "@shared/desktop-tools";
@@ -53,12 +54,19 @@ export interface ElectronAPI {
   ) => Promise<DesktopShortcutUpdateResult>;
   setAppIcon: (id: string) => Promise<boolean>;
   /** Validate a self-hosted server; on success the app relaunches against it.
-   * The desktop app accepts this only from its bundled web app. */
+   * The desktop app accepts this only from GAIA Cloud's web app. */
   connectSelfHostServer: (
     address: string,
   ) => Promise<DesktopServerConnectResult>;
   /** Forget the self-hosted server and relaunch against GAIA Cloud. */
   switchToGaiaCloud: () => void;
+  /** Update methods; optional because desktop builds before 0.10 lack them
+   * and still load this web app. */
+  getUpdateState?: () => Promise<DesktopUpdateState>;
+  onUpdateStateChanged?: (
+    callback: (state: DesktopUpdateState) => void,
+  ) => () => void;
+  restartToUpdate?: () => Promise<void>;
   /** Device bridge control surface (pair, tunnel run/stop, MCP servers). Every
    * call resolves to a {@link BridgeInvokeResult} envelope; the device refresh
    * token never crosses this boundary. */

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+  <title>GAIA</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #111111; color: #e1e7ef;
+      font: 15px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; -webkit-app-region: drag; }
+    main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+    h1 { font-size: 20px; font-weight: 600; margin: 0; }
+    p { color: #a1a1aa; margin: 0 0 16px; }
+    button { -webkit-app-region: no-drag; background: #00bbff; color: #000; border: 0; border-radius: 999px;
+      padding: 8px 20px; font: inherit; font-weight: 500; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Can't reach GAIA</h1>
+    <p>Check your internet connection. GAIA will reconnect on its own.</p>
+    <button id="retry" type="button">Try again</button>
+  </main>
+  <script>
+    const target = new URLSearchParams(location.search).get("retry");
+    const retry = () => { if (target) location.replace(target); };
+    document.getElementById("retry").addEventListener("click", retry);
+    window.addEventListener("online", retry);
+    window.api?.signalReady();
+  </script>
+</body>
+</html>

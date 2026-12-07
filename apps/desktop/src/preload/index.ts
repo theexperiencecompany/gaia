@@ -28,6 +28,7 @@ import type {
   DesktopShortcutUpdateResult,
   DesktopToolRequest,
   DesktopToolResult,
+  DesktopUpdateState,
   FolderAccessResult,
   ProtectedFolder,
 } from "@gaia/shared/desktop-tools";
@@ -88,6 +89,25 @@ const api = {
    * @param callback - Handler invoked when redirection is imminent.
    * @returns A cleanup function that removes the listener.
    */
+  /** The downloaded update waiting for a restart, if any. */
+  getUpdateState: (): Promise<DesktopUpdateState> =>
+    ipcRenderer.invoke(IPC.updateGetState),
+
+  /** Subscribe to update-state changes; returns an unsubscribe function. */
+  onUpdateStateChanged: (
+    callback: (state: DesktopUpdateState) => void,
+  ): (() => void) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      state: DesktopUpdateState,
+    ) => callback(state);
+    ipcRenderer.on(IPC.updateStateChanged, handler);
+    return () => ipcRenderer.removeListener(IPC.updateStateChanged, handler);
+  },
+
+  /** Quit, install the downloaded update and reopen on the current page. */
+  restartToUpdate: (): Promise<void> => ipcRenderer.invoke(IPC.updateRestart),
+
   onAuthRedirecting: (callback: () => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent) => callback();
     ipcRenderer.on(IPC.authRedirecting, handler);
@@ -313,23 +333,6 @@ const api = {
   },
 };
 
-/*
- * Expose APIs to the renderer.
- *
- * When context isolation is enabled (the default), we use
- * `contextBridge` for a secure handoff. Otherwise we fall
- * back to direct `window` assignment (non-isolated legacy mode).
- */
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld("electron", electronAPI);
-    contextBridge.exposeInMainWorld("api", api);
-  } catch (error) {
-    console.error(error);
-  }
-} else {
-  // @ts-expect-error (define in dts)
-  window.electron = electronAPI;
-  // @ts-expect-error (define in dts)
-  window.api = api;
-}
+// Every window runs with contextIsolation, so the bridge is the only handoff.
+contextBridge.exposeInMainWorld("electron", electronAPI);
+contextBridge.exposeInMainWorld("api", api);

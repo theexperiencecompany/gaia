@@ -6,17 +6,14 @@
  * only shown once the renderer signals readiness via IPC,
  * ensuring a smooth transition from the splash screen.
  *
- * In production the window polls for the embedded Next.js
- * server to become available; in development it polls for
- * the external dev server on `localhost:3000`.
- *
  * @module windows/main
  */
 
 import { join } from "node:path";
-import { app, BrowserWindow, type Event, screen, shell } from "electron";
+import { BrowserWindow, type Event, screen, shell } from "electron";
 import { getApiOrigin } from "../api-origin";
-import { getServerUrl } from "../server";
+import { resourcePath } from "../resources";
+import { getAppOrigin, getCloudOrigin } from "../server-config";
 import { loadServerForm } from "../server-switch";
 import { getDesktopSettings } from "../settings";
 import { loadAppRoute } from "./load-url";
@@ -34,10 +31,11 @@ const ERR_ABORTED = -3;
  * known-good origins (web server + API origin).
  */
 function guardNavigation(event: Event, url: string): void {
-  // Only the bundled web server and the API origin (a self-hosted server's own
-  // origin) may drive the window; the loader's helpers keep these in sync.
+  // The app's web origin, its API origin, and GAIA Cloud (which serves the
+  // server form for a self-hosted setup) may drive the window.
   const allowedOrigins = new Set([
-    new URL(getServerUrl()).origin,
+    getAppOrigin(),
+    getCloudOrigin(),
     new URL(getApiOrigin()).origin,
   ]);
 
@@ -51,6 +49,18 @@ function guardNavigation(event: Event, url: string): void {
       console.error("[Main] Failed to open external URL:", err);
     });
   }
+}
+
+/** Argument the updater relaunches with, so the app reopens where it was. */
+export const OPEN_PATH_ARG = "--open-path=";
+
+/** The first route to load: the pre-update page after an update, else the login gate. */
+function initialRoute(): string {
+  const arg = process.argv.find((a) => a.startsWith(OPEN_PATH_ARG));
+  const path = arg?.slice(OPEN_PATH_ARG.length);
+  return path?.startsWith("/") && !path.startsWith("//")
+    ? path
+    : "/desktop-login";
 }
 
 /** Reference to the current main window (if any). */
@@ -102,14 +112,11 @@ export function consumePendingDeepLink(): string | null {
 }
 
 /**
- * Create the main application window. Created **hidden** (`show: false`) and
- * polls for the appropriate server (prod or dev, `serverReady` ignored in dev)
- * in the background; once it responds and the page loads, the renderer sends
- * `window-ready`, which triggers {@link showMainWindow}.
+ * Create the main application window, **hidden** (`show: false`), and load
+ * the app; once the page loads, the renderer sends `window-ready`, which
+ * triggers {@link showMainWindow}.
  */
-export async function createMainWindow(
-  serverReady: () => boolean,
-): Promise<void> {
+export async function createMainWindow(): Promise<void> {
   // Start at the splash loader's centered bounds so the reveal is a
   // scale-up from exactly where the loader was (see showMainWindow).
   const { x, y, width, height } = getLoaderBounds();
@@ -126,11 +133,9 @@ export async function createMainWindow(
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: "#000000",
-    icon: app.isPackaged
-      ? join(process.resourcesPath, "icons/256x256.png")
-      : join(__dirname, "../../resources/icons/256x256.png"),
+    icon: resourcePath("icons/256x256.png"),
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: join(import.meta.dirname, "../preload/index.js"),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
@@ -163,24 +168,32 @@ export async function createMainWindow(
     event.preventDefault();
   });
 
-  // A self-hosted server that is down would leave a blank window; show the
-  // bundled server form instead so the user can retry or switch servers.
+  // A failed page load would leave a blank window. A self-hosted server that
+  // is down gets the server form (on GAIA Cloud) so the user can switch;
+  // anything else, GAIA Cloud included, gets the bundled offline page.
   const win = mainWindow;
   win.webContents.on(
     "did-fail-load",
     (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-      const { selfHostOrigin } = getDesktopSettings();
-      if (!isMainFrame || !selfHostOrigin || errorCode === ERR_ABORTED) return;
-      if (!validatedURL.startsWith(`${selfHostOrigin}/`)) return;
+      if (!isMainFrame || errorCode === ERR_ABORTED) return;
       console.error(
-        `[Main] Self-hosted server failed to load (${errorDescription}):`,
+        `[Main] Page failed to load (${errorDescription}):`,
         validatedURL,
       );
-      loadServerForm(win, "unreachable", serverReady).catch(console.error);
+      const { selfHostOrigin } = getDesktopSettings();
+      if (selfHostOrigin && validatedURL.startsWith(`${selfHostOrigin}/`)) {
+        loadServerForm(win, "unreachable").catch(console.error);
+        return;
+      }
+      win
+        .loadFile(resourcePath("offline.html"), {
+          query: { retry: validatedURL },
+        })
+        .catch(console.error);
     },
   );
 
-  loadAppRoute(mainWindow, "/desktop-login", serverReady).catch(console.error);
+  loadAppRoute(mainWindow, initialRoute()).catch(console.error);
 }
 
 /**

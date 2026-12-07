@@ -3256,6 +3256,24 @@
       }
     },
     {
+      "event": "desktop_update:restarted",
+      "class": "DesktopUpdateRestarted",
+      "owner": "web",
+      "domain": "desktop_update",
+      "description": "The user restarted the desktop app to install a downloaded update.",
+      "previous_names": [],
+      "budget_per_user_day": 10,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user restarted the desktop app to install a downloaded update.",
+        "properties": {},
+        "title": "DesktopUpdateRestarted",
+        "type": "object"
+      }
+    },
+    {
       "event": "device:approved",
       "class": "DeviceApproved",
       "owner": "server",

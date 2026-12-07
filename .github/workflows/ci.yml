@@ -803,8 +803,6 @@ jobs:
     uses: ./.github/workflows/desktop-pr-build.yml
     permissions:
       contents: read
-    secrets:
-      INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
 
   # ── selfhost-e2e: gaia up + the Playwright self-host journey ─────────────
   # Merge queue and dispatch only (cli:selfhost-e2e's metadata.ci.events).

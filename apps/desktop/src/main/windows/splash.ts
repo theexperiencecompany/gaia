@@ -16,8 +16,8 @@
  * @module windows/splash
  */
 
-import { join } from "node:path";
-import { app, BrowserWindow, screen } from "electron";
+import { BrowserWindow, screen } from "electron";
+import { resourcePath } from "../resources";
 import { resolveLoaderSize } from "./loader-geometry";
 
 /** Solid backdrop under the skeleton — matches the main window's
@@ -81,11 +81,7 @@ export function createSplashWindow(): void {
     },
   });
 
-  const splashPath = app.isPackaged
-    ? join(process.resourcesPath, "splash.html")
-    : join(__dirname, "../../resources/splash.html");
-
-  splashWindow.loadFile(splashPath);
+  splashWindow.loadFile(resourcePath("splash.html"));
 }
 
 /**

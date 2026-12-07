@@ -195,6 +195,7 @@ export type WebEventName =
   | "cta:get_started_clicked"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
+  | "desktop_update:restarted"
   | "error:occurred"
   | "error:route_error_shown"
   | "feature:discovered"
@@ -736,6 +737,7 @@ export interface EventProperties {
   "desktop_popup:opened": {
     "triggered_by_wake_word": boolean;
   };
+  "desktop_update:restarted": Record<string, never>;
   "device:approved": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";

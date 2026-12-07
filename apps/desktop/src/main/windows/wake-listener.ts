@@ -42,12 +42,8 @@ function requestMicrophoneAccess(): void {
 /**
  * Create the hidden wake-word listener window and start loading the
  * `/wake-listener` route in the background.
- *
- * @param serverReady - Returns `true` once the production server is up.
  */
-export async function createWakeListenerWindow(
-  serverReady: () => boolean,
-): Promise<void> {
+export async function createWakeListenerWindow(): Promise<void> {
   requestMicrophoneAccess();
 
   listenerWindow = new BrowserWindow({
@@ -56,7 +52,7 @@ export async function createWakeListenerWindow(
     show: false,
     skipTaskbar: true,
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      preload: join(import.meta.dirname, "../preload/index.js"),
       sandbox: false,
       contextIsolation: true,
       nodeIntegration: false,
@@ -69,7 +65,7 @@ export async function createWakeListenerWindow(
     listenerWindow = null;
   });
 
-  await loadAppRoute(listenerWindow, "/wake-listener", serverReady);
+  await loadAppRoute(listenerWindow, "/wake-listener");
 }
 
 /** Destroy the listener window (app shutdown). */

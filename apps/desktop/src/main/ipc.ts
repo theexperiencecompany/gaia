@@ -25,7 +25,7 @@ import { IPC } from "../ipc-channels";
 import { listAppIcons, setAppIcon } from "./app-icon";
 import { registerBridgeIpcHandlers } from "./bridge/ipc";
 import { updatePopupShortcut } from "./popup-shortcut";
-import { getServerUrl } from "./server";
+import { getCloudOrigin } from "./server-config";
 import { connectSelfHostServer, switchToGaiaCloud } from "./server-switch";
 import { getDesktopSettings } from "./settings";
 import { dispatchDesktopTool } from "./tools";
@@ -42,8 +42,8 @@ import {
 } from "./windows/assistant-popup";
 import { getMainWindow } from "./windows/main";
 
-function isBundledAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
-  return event.senderFrame?.origin === new URL(getServerUrl()).origin;
+function isCloudAppSender(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  return event.senderFrame?.origin === getCloudOrigin();
 }
 
 /**
@@ -137,17 +137,17 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
     setAppIcon(String(id)),
   );
 
-  // Only the bundled web app may change servers, so a page served by a
+  // Only GAIA Cloud's web app may change servers, so a page served by a
   // self-hosted server can never repoint the app somewhere else.
   ipcMain.handle(IPC.desktopServerConnect, (event, address: unknown) => {
-    if (!isBundledAppSender(event)) {
+    if (!isCloudAppSender(event)) {
       throw new Error("Servers can only be changed from the desktop app");
     }
     return connectSelfHostServer(String(address));
   });
 
   ipcMain.on(IPC.desktopServerUseCloud, (event) => {
-    if (!isBundledAppSender(event)) return;
+    if (!isCloudAppSender(event)) return;
     switchToGaiaCloud();
   });
 

@@ -118,6 +118,12 @@ export interface DesktopAppIconOption {
   preview: string;
 }
 
+/** The desktop app's update, as the sidebar shows it: the version that is
+ * downloaded and installs on restart, or null when there is none. */
+export interface DesktopUpdateState {
+  readyVersion: string | null;
+}
+
 /** Everything the desktop settings UI needs in one round trip. */
 export interface DesktopSettingsSnapshot {
   settings: DesktopSettings;

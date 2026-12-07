@@ -52,7 +52,7 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 // The Cloudflare Image Resizing loader (/cdn-cgi/image/) is only valid served
 // through the Cloudflare edge (see cf:build/deploy/preview in package.json);
-// every other build (Docker, Electron) leaves it unset and falls back to Next's built-in optimizer, else images 404 off-edge.
+// every other build (Docker) leaves it unset and falls back to Next's built-in optimizer, else images 404 off-edge.
 const useCloudflareImageLoader = process.env.IMAGE_LOADER === "cloudflare";
 
 // PostHog proxies through /ingest to stay first-party and survive ad blockers,
@@ -84,7 +84,7 @@ const nextConfig = {
   staticPageGenerationTimeout: STATIC_PAGE_GENERATION_TIMEOUT_SECONDS,
   // OpenNext file-traces every public/*.wasm into the Worker (even in unrelated
   // routes' .nft.json), collecting the desktop-only ~12MiB wake-word WASM past
-  // Cloudflare's 10MiB limit. Exclude it on the Cloudflare build; Electron's standalone build copies public/ wholesale, unaffected.
+  // Cloudflare's 10MiB limit. Exclude it from the Worker; it is still served as a static asset.
   ...(useCloudflareImageLoader
     ? { outputFileTracingExcludes: { "*": ["**/public/wake-word/**"] } }
     : {}),

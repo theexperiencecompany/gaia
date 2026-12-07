@@ -3,7 +3,6 @@
 // tunnel and toggle launch-at-login, opens the main window on demand, and quits
 // the app (stopping the tunnel first). It is the only UI in `--hidden` launches.
 
-import { join } from "node:path";
 import type { BridgeStatus } from "@gaia/shared/bridge-core";
 import {
   app,
@@ -12,6 +11,7 @@ import {
   nativeImage,
   Tray,
 } from "electron";
+import { resourcePath } from "../resources";
 import { getDesktopSettings, updateDesktopSettings } from "../settings";
 import { getBridgeHost } from "./host";
 import { applyLaunchAtLogin } from "./launch-at-login";
@@ -21,11 +21,7 @@ import { applyLaunchAtLogin } from "./launch-at-login";
 let tray: Tray | null = null;
 
 function trayImage(): Electron.NativeImage {
-  const relative = "icons/24x24.png";
-  const path = app.isPackaged
-    ? join(process.resourcesPath, relative)
-    : join(__dirname, "../../resources", relative);
-  return nativeImage.createFromPath(path);
+  return nativeImage.createFromPath(resourcePath("icons/24x24.png"));
 }
 
 const DEVICE_LABEL =

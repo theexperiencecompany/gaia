@@ -9,8 +9,12 @@
 // closed fires no cookie "changed" event on the next launch, so start()'s guard
 // alone would miss it until the tunnel is next started.
 
+import {
+  LOCAL_SESSION_COOKIE,
+  WOS_SESSION_COOKIE,
+} from "@gaia/shared/utils/sessionCookies";
 import { session } from "electron";
-import { getSessionCookieName } from "../session";
+import { getDesktopSettings } from "../settings";
 import { getBridgeHost } from "./host";
 
 /** Cookie-change causes that are NOT a sign-out: an "overwrite" (and its
@@ -21,7 +25,9 @@ const ROTATION_CAUSES = new Set(["overwrite", "expired-overwrite"]);
 
 export function registerBridgeLogoutHook(): void {
   const host = getBridgeHost();
-  const sessionCookie = getSessionCookieName();
+  const sessionCookie = getDesktopSettings().selfHostOrigin
+    ? LOCAL_SESSION_COOKIE
+    : WOS_SESSION_COOKIE;
 
   session.defaultSession.cookies.on(
     "changed",
