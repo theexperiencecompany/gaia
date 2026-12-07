@@ -10334,6 +10334,7 @@
           "invalid_args",
           "internal_tool",
           "out_of_scope",
+          "read_only",
           "unknown_account",
           "account_expired",
           "timeout",
