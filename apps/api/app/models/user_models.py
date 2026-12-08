@@ -451,7 +451,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     # Email-to-memory processing markers (helpers/agents).
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
+    gmail_scanned_at: datetime | None = None
 
     @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
     @property
@@ -559,7 +559,7 @@ class AuthenticatedUser(BaseModel):
     email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
+    gmail_scanned_at: datetime | None = None
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None
@@ -662,7 +662,6 @@ class AuthenticatedUserResponse(BaseModel):
     email_memory_processed: bool | None = None
     email_memory_processed_at: datetime | None = None
     email_memory_count: int | None = None
-    integration_scan_states: dict[str, Any] | None = None
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
     inactive_email_count: int | None = None

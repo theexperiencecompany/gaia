@@ -357,7 +357,7 @@ def upgrade() -> None:
     sa.Column('selected_voice_id', sa.Text(), nullable=True),
     sa.Column('email_memory_processed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('email_memory_count', sa.Integer(), nullable=True),
-    sa.Column('integration_scan_states', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Per-integration memory scan progress, read and written whole'),
+    sa.Column('gmail_scanned_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('memory_backfilled', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_inactive_email_sent', sa.DateTime(timezone=True), nullable=True),
     sa.Column('inactive_email_count', sa.Integer(), server_default='0', nullable=False),

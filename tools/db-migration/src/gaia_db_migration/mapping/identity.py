@@ -77,6 +77,7 @@ ONBOARDING_CONVERSATIONS = (
 CLEANED_PREFERENCES = ("profession", "other_need", "language", "response_style")
 
 EMAIL_MEMORY_PROCESSED = "email_memory_processed"
+SCAN_STATES = "integration_scan_states"
 
 
 def canonical_user_email(document: RawDocument) -> RawDocument:
@@ -128,6 +129,18 @@ def unprocessed_email_memory(document: RawDocument) -> RawDocument:
     if document.get(EMAIL_MEMORY_PROCESSED) is None:
         return {**document, EMAIL_MEMORY_PROCESSED: False}
     return document
+
+
+def gmail_scan_as_column(document: RawDocument) -> RawDocument:
+    """Move the one scan state ever written, Gmail's last scan time, into gmail_scanned_at."""
+    rest = {key: value for key, value in document.items() if key != SCAN_STATES}
+    states = document.get(SCAN_STATES)
+    if states is None:
+        return rest
+    gmail = states.get("gmail") if isinstance(states, Mapping) else None
+    if not isinstance(gmail, Mapping) or set(states) != {"gmail"}:
+        raise ValueError(f"user {document.get('_id')}: unexpected {SCAN_STATES} shape")
+    return {**rest, "gmail_scanned_at": gmail.get("last_scan_timestamp")}
 
 
 def _enum_or_none(value: object, members: frozenset[str]) -> object:
@@ -301,6 +314,7 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
                 retired_feature_flags,
                 onboarding_today,
                 unprocessed_email_memory,
+                gmail_scan_as_column,
                 inactive_email_count_from_sends,
             ),
             context=admin_role_from_credentials,

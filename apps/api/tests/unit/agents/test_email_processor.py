@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 import itertools
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from pydantic import ValidationError
 import pytest
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
@@ -25,7 +24,6 @@ from app.agents.memory.email_processor import (
     _discover_and_store_linked_profiles,
     _extract_linked_profile_links,
     _extract_profiles_from_parallel_searches,
-    _latest_gmail_scan_timestamp,
     _mark_processing_complete,
     _process_single_platform,
     _search_platform_emails,
@@ -491,7 +489,7 @@ class TestProcessGmailToMemory:
                 id=USER_ID,
                 name="Test",
                 email="t@t.com",
-                integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
+                gmail_scanned_at=ts,
             )
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()
@@ -895,31 +893,6 @@ class TestFetchEmailsForOnboardingSentLabelSurvives:
 # ---------------------------------------------------------------------------
 
 
-class TestLatestGmailScanTimestamp:
-    def test_none_user_returns_none(self) -> None:
-        assert _latest_gmail_scan_timestamp(None) is None
-
-    def test_user_without_scan_states_returns_none(self) -> None:
-        user = UserDocument(email="user@example.com", id=USER_ID)
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_non_dict_gmail_state_is_refused(self) -> None:
-        user = UserDocument(
-            email="user@example.com", id=USER_ID, integration_scan_states={"gmail": "nope"}
-        )
-        with pytest.raises(ValidationError):
-            _latest_gmail_scan_timestamp(user)
-
-    def test_returns_the_stored_timestamp(self) -> None:
-        ts = datetime(2025, 6, 1, tzinfo=UTC)
-        user = UserDocument(
-            email="user@example.com",
-            id=USER_ID,
-            integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
-        )
-        assert _latest_gmail_scan_timestamp(user) == ts
-
-
 class TestFetchEmailsForOnboardingPins:
     @patch(_PATCH_SEARCH, new_callable=AsyncMock)
     async def test_search_receives_exact_kwargs(self, mock_search: AsyncMock) -> None:
@@ -1297,37 +1270,6 @@ class TestMarkProcessingCompletePins:
         assert error_logs[0].kwargs["error_type"] == "RuntimeError"
 
 
-class TestLatestGmailScanTimestampEdges:
-    def test_non_dict_scan_states_are_refused(self) -> None:
-        user = UserDocument(email="user@example.com", id=USER_ID)
-        object.__setattr__(user, "integration_scan_states", "not-a-dict")
-        with pytest.raises(ValidationError):
-            _latest_gmail_scan_timestamp(user)
-
-    def test_missing_gmail_state_returns_none(self) -> None:
-        user = UserDocument(
-            email="user@example.com",
-            id=USER_ID,
-            integration_scan_states={"other": {"last_scan_timestamp": "x"}},
-        )
-        assert _latest_gmail_scan_timestamp(user) is None
-
-    def test_non_datetime_timestamp_is_refused(self) -> None:
-        user = UserDocument(
-            email="user@example.com",
-            id=USER_ID,
-            integration_scan_states={"gmail": {"last_scan_timestamp": "not-a-date"}},
-        )
-        with pytest.raises(ValidationError):
-            _latest_gmail_scan_timestamp(user)
-
-    def test_missing_last_scan_key_returns_none(self) -> None:
-        user = UserDocument(
-            email="user@example.com", id=USER_ID, integration_scan_states={"gmail": {"other": 1}}
-        )
-        assert _latest_gmail_scan_timestamp(user) is None
-
-
 class TestProcessGmailToMemoryReturnShape:
     @patch(_PATCH_USERS)
     async def test_already_processed_return_dict_is_exact(self, mock_users: MagicMock) -> None:
@@ -1366,7 +1308,7 @@ class TestProcessGmailToMemoryReturnShape:
                 email="user@example.com",
                 id=USER_ID,
                 name="T",
-                integration_scan_states={"gmail": {"last_scan_timestamp": ts}},
+                gmail_scanned_at=ts,
             )
         )
         mock_users.set_gmail_scan_timestamp = AsyncMock()

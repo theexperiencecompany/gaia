@@ -7060,10 +7060,6 @@ export interface components {
             impersonator?: components["schemas"]["Impersonator"] | null;
             /** Inactive Email Count */
             inactive_email_count?: number | null;
-            /** Integration Scan States */
-            integration_scan_states?: {
-                [key: string]: unknown;
-            } | null;
             /** Last Active At */
             last_active_at?: string | null;
             /** Last Inactive Email Sent */

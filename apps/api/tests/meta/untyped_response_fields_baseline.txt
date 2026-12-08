@@ -10,7 +10,6 @@
 ActionExecutionResponse.data	deferred-until=2026-12-15; whatever the matched ActionHandler returned (ActionResult.data), open by design (decided 2026-09-16)
 ApiCallConfig.payload	deferred-until=2026-12-15; request body of the API call a notification action fires, authored per notification (decided 2026-09-16)
 AuthenticatedUserResponse.hil_preferences	deferred-until=2026-12-15; mirrors the stored UserDocument blob; HILPreferences lives under app/models/hil_models.py, which pulls the agents package into this module (decided 2026-09-16)
-AuthenticatedUserResponse.integration_scan_states	deferred-until=2026-12-15; per-integration scan bookkeeping written key by key by the repository, no model yet (decided 2026-09-16)
 ChannelConfig.config	deferred-until=2026-12-15; per-channel delivery options, different keys per channel (decided 2026-09-16)
 FileDocument.page_wise_summary	deferred-until=2026-12-15; PageWiseSummary is whatever the extractor produced for that file type (decided 2026-09-16)
 MCPProxyPromptsListResponse.prompts	deferred-until=2026-12-15; MCP SDK payload forwarded verbatim to the MCP App iframe (decided 2026-09-16)

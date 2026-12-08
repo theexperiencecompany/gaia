@@ -1724,18 +1724,6 @@
             ],
             "title": "Inactive Email Count"
           },
-          "integration_scan_states": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Integration Scan States"
-          },
           "last_active_at": {
             "anyOf": [
               {

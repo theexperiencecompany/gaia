@@ -32,6 +32,7 @@ from gaia_db_migration.mapping.conversations import (
 from gaia_db_migration.mapping.identity import (
     canonical_user_email,
     global_instructions,
+    gmail_scan_as_column,
     inactive_email_count_from_sends,
     onboarding_today,
     platform_link_times,
@@ -101,6 +102,17 @@ def test_a_send_recorded_before_the_counter_counts_as_one() -> None:
         )["inactive_email_count"]
         == 2
     )
+
+
+def test_the_gmail_scan_state_becomes_its_column() -> None:
+    stored = {"integration_scan_states": {"gmail": {"last_scan_timestamp": T0}}}
+    assert gmail_scan_as_column(stored) == {"gmail_scanned_at": T0}
+    assert gmail_scan_as_column({"integration_scan_states": None}) == {}
+
+
+def test_a_scan_state_for_another_integration_is_refused() -> None:
+    with pytest.raises(ValueError, match="integration_scan_states"):
+        gmail_scan_as_column({"integration_scan_states": {"outlook": {}}})
 
 
 def test_backfill_updated_at_refuses_an_undatable_document() -> None:

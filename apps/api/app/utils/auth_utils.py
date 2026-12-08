@@ -203,7 +203,7 @@ def build_user_context(
         email_memory_processed=user_doc.email_memory_processed,
         email_memory_processed_at=user_doc.email_memory_processed_at,
         email_memory_count=user_doc.email_memory_count,
-        integration_scan_states=user_doc.integration_scan_states,
+        gmail_scanned_at=user_doc.gmail_scanned_at,
         role=user_doc.role,
         memory_backfilled=user_doc.memory_backfilled,
         last_inactive_email_sent=user_doc.last_inactive_email_sent,

@@ -11,7 +11,7 @@ exception is set_last_active, which fires on every active minute and so skips th
 is read through get_activity_dates instead.
 
 A JSONB value changed key by key (hil_preferences, nurture, notification_channel_prefs,
-feature_flags, integration_scan_states) is read under FOR UPDATE and written whole in one unit,
+feature_flags) is read under FOR UPDATE and written whole in one unit,
 so two concurrent changes to different keys both land.
 """
 
@@ -88,8 +88,6 @@ _ONBOARDING_STEPS = "onboarding_steps"
 _PLATFORM_LINKS = "platform_links"
 _STANDING_PERMISSIONS = "standing_permissions"
 _TOOL_OVERRIDES = "tool_overrides"
-_GMAIL = "gmail"
-_LAST_SCAN_TIMESTAMP = "last_scan_timestamp"
 _COMPLETED_STEPS = "completed_steps"
 _HISTORY = "history"
 #: Onboarding columns that are not OnboardingSubdocument fields of the same name.
@@ -976,13 +974,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     async def set_gmail_scan_timestamp(self, user_id: str, timestamp: datetime) -> None:
         """Record the last Gmail scan time so the next scan only fetches newer mail."""
-
-        def stamp(states: dict[str, object]) -> dict[str, object]:
-            gmail = states.get(_GMAIL)
-            held = dict(gmail) if isinstance(gmail, Mapping) else {}
-            return {**states, _GMAIL: {**held, _LAST_SCAN_TIMESTAMP: timestamp.isoformat()}}
-
-        await self._change_json(user_id, "integration_scan_states", stamp)
+        await self._set(user_id, {"gmail_scanned_at": timestamp})
 
     # ------------------------------------------------------- platform linking
 

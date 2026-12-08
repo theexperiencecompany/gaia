@@ -71,9 +71,7 @@ class UserRow(Base):
     selected_voice_id: Mapped[str | None] = mapped_column(Text)
     email_memory_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_memory_count: Mapped[int | None] = mapped_column(Integer)
-    integration_scan_states: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="Per-integration memory scan progress, read and written whole"
-    )
+    gmail_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     memory_backfilled: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_inactive_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")

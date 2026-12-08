@@ -451,8 +451,7 @@ class TestSettingsWrites:
         created = await repo.create(new_user())
         ts = datetime(2025, 1, 1, tzinfo=UTC)
         await repo.set_gmail_scan_timestamp(created.id, ts)
-        states = (await repo.get(created.id)).integration_scan_states
-        assert states == {"gmail": {"last_scan_timestamp": ts.isoformat()}}
+        assert (await repo.get(created.id)).gmail_scanned_at == ts
 
     async def test_set_selected_and_starred_voices(self, repo, new_user):
         created = await repo.create(new_user())
