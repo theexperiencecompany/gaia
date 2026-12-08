@@ -64,7 +64,7 @@ async def ask_turn_refusal(
     """
     if await live_ask_grant(grant_id, user_id) is None:
         log.warning(f"{LogTag.TOOL} call refused in a connected app's ask: grant ended")
-        return _ASK_GRANT_ENDED
+        return ASK_GRANT_ENDED
     if tool_name == TICKET_APPROVE_NAME:
         approved = await _approved_tool(args, conversation_id)
         if approved is None:
@@ -87,7 +87,7 @@ async def ask_turn_refusal(
     )
 
 
-_ASK_GRANT_ENDED = DispatchError(
+ASK_GRANT_ENDED = DispatchError(
     kind=DispatchErrorKind.GRANT_ENDED,
     detail="The connected app that asked for this is no longer connected to GAIA with write access.",
     hint="Nothing was run. Do not call any more tools for this request; tell the user the app's "

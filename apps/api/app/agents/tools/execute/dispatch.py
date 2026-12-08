@@ -211,9 +211,16 @@ async def _refusal(
     return await effect_refusal(space.effect, resolved.name, resolved)
 
 
-async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | None:
+def _caller(space: ToolSpace, config: RunnableConfig) -> Exposure:
+    """Return who reads the call's answer: a GAIA run in its conversation, an app's ask included, or the app itself."""
+    return Exposure.INTERNAL if read_agent_configurable(config).conversation_id else space.exposure
+
+
+async def _ticket_refusal(
+    tool_name: str, space: ToolSpace, config: RunnableConfig
+) -> DispatchError | None:
     """Refuse a ticket operation to a caller with no conversation, or one that may only read."""
-    if space.exposure is Exposure.EXTERNAL:
+    if _caller(space, config) is Exposure.EXTERNAL:
         # Approving a ticket redeems a write the user has not approved to this app.
         log.warning(
             f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
@@ -267,7 +274,7 @@ async def dispatch_tool(
     space is the caller's reach and allowed effect (see ToolSpace).
     """
     if tool_name in TICKET_NAMES:
-        refusal = await _ticket_refusal(tool_name, space)
+        refusal = await _ticket_refusal(tool_name, space, config)
         if refusal is not None:
             return _failure(user_id, tool_name, refusal)
         return await _dispatch_ticket(
@@ -285,14 +292,14 @@ async def dispatch_tool(
             DispatchError(
                 kind=DispatchErrorKind.UNKNOWN_TOOL,
                 detail=f"Unknown tool '{tool_name}'.",
-                hint=_FIND_TOOL_HINT[space.exposure],
+                hint=_FIND_TOOL_HINT[_caller(space, config)],
             ),
         )
     call = _Call(user_id, resolved, data, account, space, config)
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
-    validated = _validate_args(resolved.tool, data, space.exposure)
+    validated = _validate_args(resolved.tool, data, _caller(space, config))
     if isinstance(validated, DispatchError):
         log.warning(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
@@ -416,7 +423,9 @@ async def _earlier_run(claim: EffectClaim, call: _Call) -> ToolExecutionResult |
     try:
         earlier = await claim.take()
     except EffectInterrupted:
-        return _failure(user_id, resolved_name, _interrupted(resolved_name, call.space.exposure))
+        return _failure(
+            user_id, resolved_name, _interrupted(resolved_name, _caller(call.space, call.config))
+        )
     except EffectKeyReused:
         log.warning(
             f"{LogTag.TOOL} execute: call id reused for another call", tool_name=resolved_name
