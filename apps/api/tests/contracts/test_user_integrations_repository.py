@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.agents.tools.integration_account_tools import rename_integration_account
-from app.db.repositories.user_integrations import UserIntegrationsRepository
+from app.db.repositories.user_integrations import ConnectTransition, UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
 
@@ -269,6 +269,59 @@ class TestConcurrentAccountWrites:
         assert await repo.set_account_nickname(OWNER_ID, "gmail", "ca_gone", "X") is None
         assert await repo.set_account_nickname("stranger", "gmail", "ca_1", "X") is None
         assert (await repo.get_for_user(OWNER_ID, "gmail")).accounts[0].nickname is None
+
+
+class TestConcurrentConnects:
+    """Callbacks landing together connect once, so only one of them queues a learner run.
+
+    The unique index is what decides it: the loser's upsert becomes a duplicate-key
+    insert, which the repository reports as a re-auth. Every other test here runs on a
+    bare collection, so this class creates the index production has.
+    """
+
+    CALLBACKS = 8
+
+    @pytest.fixture
+    async def indexed(self, raw_collection):
+        await raw_collection.create_index(
+            [("user_id", 1), ("integration_id", 1)],
+            unique=True,
+            name="user_integration_unique",
+        )
+        return raw_collection
+
+    async def test_callbacks_on_a_created_record_produce_one_connect(self, repo, indexed) -> None:
+        await repo.create(_ui(OWNER_ID, "gmail", status="created"))
+
+        transitions = await asyncio.gather(
+            *(repo.mark_connected(OWNER_ID, "gmail") for _ in range(self.CALLBACKS))
+        )
+
+        assert [t.newly_connected for t in transitions].count(True) == 1
+        assert [t.reconnected for t in transitions].count(True) == self.CALLBACKS - 1
+        stored = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert len(stored) == 1
+        assert stored[0]["status"] == "connected"
+
+    async def test_callbacks_with_no_record_at_all_produce_one_connect(self, repo, indexed) -> None:
+        transitions = await asyncio.gather(
+            *(repo.mark_connected(OWNER_ID, "gmail") for _ in range(self.CALLBACKS))
+        )
+
+        assert [t.newly_connected for t in transitions].count(True) == 1
+        # The first connect of a brand-new record is not a reconnection.
+        assert [t.reconnected for t in transitions] == [False] + [True] * (self.CALLBACKS - 1)
+        stored = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert len(stored) == 1
+
+    async def test_a_later_connect_reports_a_reconnection_not_a_new_one(
+        self, repo, indexed
+    ) -> None:
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        assert await repo.mark_connected(OWNER_ID, "gmail") == ConnectTransition(
+            newly_connected=False, reconnected=True
+        )
 
 
 class TestTheReadCache:
