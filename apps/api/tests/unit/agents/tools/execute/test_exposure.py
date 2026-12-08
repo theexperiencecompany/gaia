@@ -1,6 +1,7 @@
 """What an outside app (Connected apps) can reach through dispatch, and what GAIA's own callers keep."""
 
 from collections.abc import AsyncIterator, Iterator
+from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,11 +19,16 @@ from app.agents.tools.core.registry import (
 )
 from app.agents.tools.execute import resolver
 from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
-from app.agents.tools.execute.exposure import access_level_categories, needs_graph_state
+from app.agents.tools.execute.exposure import (
+    access_level_categories,
+    exposed_tool_contract,
+    needs_graph_state,
+)
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.config.settings import settings
-from app.constants.execute import TICKET_APPROVE_NAME
+from app.constants.execute import TICKET_APPROVE_NAME, TICKET_REVOKE_NAME
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
@@ -498,6 +504,105 @@ class TestWithheldProviderTool:
         assert refused.error.kind is DispatchErrorKind.NOT_EXPOSED
         refused_run.assert_not_awaited()
         assert allowed.ok is True
+
+
+class TestSchemaRead:
+    async def test_returns_the_contract_of_an_exposed_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        with patch(
+            "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+            AsyncMock(return_value=None),
+        ):
+            contract = await exposed_tool_contract(USER_ID, "list_todos")
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == "list_todos"
+
+    async def test_refuses_an_unexposed_tool(self, connected: dict[str, bool]) -> None:
+        contract = await exposed_tool_contract(USER_ID, "finish_task")
+
+        assert isinstance(contract, DispatchError)
+        assert contract.kind is DispatchErrorKind.NOT_EXPOSED
+
+    async def test_refuses_an_unconnected_integration_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        gmail = _gmail_tool()
+        resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+        with patch(
+            "app.agents.tools.execute.exposure.resolve_tool", AsyncMock(return_value=resolved)
+        ):
+            contract = await exposed_tool_contract(USER_ID, gmail.name)
+
+        assert isinstance(contract, DispatchError)
+        assert contract.kind is DispatchErrorKind.NOT_CONNECTED
+
+    async def test_returns_the_contract_of_a_connected_integration_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        connected["gmail"] = True
+        gmail = _gmail_tool()
+        resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+        with (
+            patch(
+                "app.agents.tools.execute.exposure.resolve_tool",
+                AsyncMock(return_value=resolved),
+            ),
+            patch(
+                "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+                AsyncMock(return_value=None),
+            ),
+        ):
+            contract = await exposed_tool_contract(USER_ID, gmail.name)
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == gmail.name
+
+    async def test_returns_the_contract_of_the_users_own_mcp_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        notes = _mcp_tool()
+        owner = SimpleNamespace(
+            integration_id="notes-mcp",
+            client=SimpleNamespace(ensure_connected=AsyncMock(return_value=[notes])),
+        )
+
+        with (
+            patch(
+                "app.agents.tools.execute.resolver.mcp_tool_owner",
+                AsyncMock(side_effect=lambda user_id, _: owner if user_id == USER_ID else None),
+            ),
+            patch(
+                "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+                AsyncMock(return_value=None),
+            ),
+        ):
+            contract = await exposed_tool_contract(USER_ID, notes.name)
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == notes.name
+
+    @pytest.mark.parametrize("ticket", [TICKET_APPROVE_NAME, TICKET_REVOKE_NAME])
+    async def test_refuses_a_ticket_as_dispatch_does(self, ticket: str) -> None:
+        contract = await exposed_tool_contract(USER_ID, ticket)
+
+        assert contract == DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{ticket}' is a GAIA conversation ticket, not a tool.",
+            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
+        )
+
+    async def test_names_an_unknown_tool(self) -> None:
+        contract = await exposed_tool_contract(USER_ID, "no_such_tool_anywhere")
+
+        assert contract == DispatchError(
+            kind=DispatchErrorKind.UNKNOWN_TOOL,
+            detail="Unknown tool 'no_such_tool_anywhere'.",
+            hint="Use a name exactly as search_tools returned it.",
+        )
 
 
 def _mcp_tool() -> BaseTool:
