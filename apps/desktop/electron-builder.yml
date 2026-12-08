@@ -27,8 +27,9 @@ directories:
   buildResources: resources
 
 # macOS afterSign: ad-hoc signs when real signing is disabled (an unsigned
-# bundle seal gets the app killed by RunningBoard on macOS 26), else notarizes
-# the Developer-ID-signed app when Apple credentials are present (see script).
+# bundle seal gets the app killed by RunningBoard on macOS 26). Release builds
+# are Developer ID signed (CSC_LINK) and notarized by electron-builder from the
+# APPLE_API_KEY / APPLE_API_KEY_ID / APPLE_API_ISSUER env vars.
 afterSign: scripts/mac-sign.cjs
 
 files:

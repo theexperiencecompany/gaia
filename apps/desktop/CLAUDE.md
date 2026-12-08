@@ -57,6 +57,7 @@ nx type-check desktop
 - Desktop-facing web features (`window.api` in `apps/web/src/lib/electron/api.ts`) ship with the web deploy, while the preload ships with a desktop release. Make new `window.api` methods optional and feature-detect them, since older installs load the newest web app
 - Runtime deps are bundled by electron-vite (they are `devDependencies`); only native modules stay in `dependencies`. Use `import.meta.dirname`, not `__dirname` (the main bundle is ESM)
 - Electron's `fs` treats `app.asar` as a folder; delete or move app bundles with `original-fs`
+- macOS releases are Developer ID signed and notarized in `desktop-release.yml` (secrets `MAC_DEVELOPER_ID_P12_BASE64`, `MAC_DEVELOPER_ID_P12_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`); a missing secret fails the release. PR and local builds stay ad-hoc signed (`CSC_IDENTITY_AUTO_DISCOVERY=false`, `scripts/mac-sign.cjs`)
 - The API origin is `https://api.heygaia.io` in a packaged build and `http://localhost:8000` in dev; `NEXT_PUBLIC_API_BASE_URL` in the main process environment overrides both (`api-origin.ts`)
 - Path alias `@/*` maps to `./src/*`
 - Output dirs: `out/` (electron-vite build), `release/<version>/` (electron-builder packages)
