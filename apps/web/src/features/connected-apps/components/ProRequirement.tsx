@@ -1,6 +1,7 @@
 "use client";
 
 import { GaiaButton } from "@/components/shared/GaiaButton";
+import { useDeployment } from "@/features/settings/hooks/useSetupStatus";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 
 interface ProRequirementProps {
@@ -9,8 +10,10 @@ interface ProRequirementProps {
 
 export function ProRequirement({ requiresUpgrade }: ProRequirementProps) {
   const openUpgradeModal = useUpgradeModalStore((s) => s.openModal);
+  const { bills } = useDeployment();
 
   if (!requiresUpgrade) {
+    if (!bills) return null;
     return (
       <p className="text-xs text-zinc-500">
         Connected apps are part of GAIA Pro.

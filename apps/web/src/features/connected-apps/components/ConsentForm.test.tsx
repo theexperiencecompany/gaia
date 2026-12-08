@@ -3,8 +3,8 @@ import { ApiError } from "@shared/api";
 import type { ConsentPromptResponse } from "@shared/api/generated";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { redirect } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { api } from "@/lib/api/typed";
 import { ConsentForm } from "./ConsentForm";
 
@@ -12,8 +12,33 @@ vi.mock("@/lib/api/typed", () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }));
 
+const session = vi.hoisted(() => ({
+  isAuthenticated: true,
+  isSignedOut: false,
+  isPaid: true,
+  bills: true,
+}));
+
 vi.mock("@/features/auth/hooks/useAuth", () => ({
-  useAuth: () => ({ isAuthenticated: true }),
+  useAuth: () => ({ isAuthenticated: session.isAuthenticated }),
+}));
+
+vi.mock("@/features/auth/hooks/useCurrentUser", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useIsSignedOut: () => session.isSignedOut,
+}));
+
+vi.mock("@/features/settings/hooks/useSetupStatus", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useDeployment: () => ({ bills: session.bills, mcp_server_url: null }),
+}));
+
+vi.mock("@/features/pricing/hooks/useIsPaid", () => ({
+  useIsPaid: () => ({
+    isPaid: session.isPaid,
+    isUnknown: false,
+    hasEverSubscribed: session.isPaid,
+  }),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -48,14 +73,23 @@ function renderWith(prompt: ConsentPromptResponse | Error) {
     prompt instanceof Error ? Promise.reject(prompt) : Promise.resolve(prompt),
   );
   const client = new QueryClient();
-  render(
+  const tree = () => (
     <QueryClientProvider client={client}>
       <ConsentForm />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const { rerender } = render(tree());
+  return { rerender: () => rerender(tree()) };
 }
 
 beforeEach(() => {
+  Object.assign(session, {
+    isAuthenticated: true,
+    isSignedOut: false,
+    isPaid: true,
+    bills: true,
+  });
+  vi.mocked(redirect).mockReset();
   vi.mocked(api.get).mockReset();
   vi.mocked(api.post).mockReset().mockResolvedValue(REDIRECT);
   assign.mockReset();
@@ -71,10 +105,12 @@ describe("ConsentForm", () => {
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith(REDIRECT.redirect_url),
     );
-    expect(api.post).toHaveBeenCalledWith("/api/v1/connected-apps/approve", {
-      body: { request_id: "req_1", access: "read_write" },
-      errorMessage: expect.any(String),
-    });
+    expect(api.post).toHaveBeenCalledWith(
+      "/api/v1/connected-apps/approve",
+      expect.objectContaining({
+        body: { request_id: "req_1", access: "read_write" },
+      }),
+    );
   });
 
   it("lists what the app can see, and separately what it can change", async () => {
@@ -167,5 +203,87 @@ describe("ConsentForm", () => {
 
     expect(await screen.findByRole("button", { name: "Retry" })).toBeTruthy();
     expect(screen.queryByText("This request has expired")).toBeNull();
+  });
+
+  it("waits for the session check instead of sending a signed-in person to login", async () => {
+    session.isAuthenticated = false;
+    renderWith(CLAUDE_PROMPT);
+
+    await waitFor(() => expect(api.get).not.toHaveBeenCalled());
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-out visitor to login, and back to this request", () => {
+    Object.assign(session, { isAuthenticated: false, isSignedOut: true });
+    renderWith(CLAUDE_PROMPT);
+
+    expect(redirect).toHaveBeenCalledWith(
+      "/login?return_url=%2Fconnected-apps%2Fconsent%3Frequest%3Dreq_1",
+      "replace",
+    );
+  });
+
+  it("shows the expired state when the request expires before Allow", async () => {
+    renderWith(CLAUDE_PROMPT);
+    vi.mocked(api.post).mockRejectedValue(
+      new ApiError("This connection request has expired", 410),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    expect(await screen.findByText("This request has expired")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+  });
+
+  it("never sends the browser to a script URL", async () => {
+    renderWith(CLAUDE_PROMPT);
+    vi.mocked(api.post).mockResolvedValue({
+      redirect_url: "javascript:alert(document.domain)//?error=access_denied",
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deny" }));
+
+    expect(await screen.findByText(/return address isn.t safe/)).toBeTruthy();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("tells the person to go back to the app once it has the answer", async () => {
+    renderWith(CLAUDE_PROMPT);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Allow" }));
+
+    expect(await screen.findByText(/go back to Claude/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+  });
+
+  it("asks again whether an upgrade is needed once the plan turns Pro", async () => {
+    session.isPaid = false;
+    const { rerender } = renderWith({
+      ...CLAUDE_PROMPT,
+      requires_upgrade: true,
+    });
+    await screen.findByRole("button", { name: "Upgrade" });
+    vi.mocked(api.get).mockResolvedValue(CLAUDE_PROMPT);
+
+    session.isPaid = true;
+    rerender();
+
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull(),
+    );
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("says connected apps are Pro only where GAIA bills", async () => {
+    renderWith(CLAUDE_PROMPT);
+    expect(await screen.findByText(/part of GAIA Pro/)).toBeTruthy();
+  });
+
+  it("does not mention Pro on an instance that does not bill", async () => {
+    session.bills = false;
+    renderWith(CLAUDE_PROMPT);
+
+    await screen.findByRole("button", { name: "Allow" });
+    expect(screen.queryByText(/part of GAIA Pro/)).toBeNull();
   });
 });

@@ -70,8 +70,7 @@ export function ConnectedAppsList() {
   if (apps.length === 0) {
     return (
       <div className="rounded-2xl bg-zinc-800 p-6 text-center text-sm text-zinc-400">
-        No apps connected yet. Add GAIA as a connector in Claude, ChatGPT or
-        Cursor to see it here.
+        No apps connected yet. Apps you connect show up here.
       </div>
     );
   }

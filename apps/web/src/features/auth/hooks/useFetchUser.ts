@@ -1,7 +1,6 @@
 "use client";
 
 import { parseUserId } from "@gaia/shared/analytics/identity";
-import { ApiError } from "@shared/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RedirectType, redirect, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -9,19 +8,16 @@ import { PUBLIC_PAGES, SESSION_RESUMED_KEY } from "@/features/auth/constants";
 import {
   clearCurrentUser,
   currentUserQueryOptions,
+  isUnauthorized,
   useMayHaveSession,
 } from "@/features/auth/hooks/useCurrentUser";
 import { usePendingCheckout } from "@/features/pricing/hooks/usePendingCheckout";
 import { usePathname } from "@/i18n/navigation";
 import { identifyUser, resetUser, track } from "@/lib/analytics";
-import { HTTP_UNAUTHORIZED } from "@/lib/api/outcome";
 
 // Exactly-once guard for the OAuth login analytics event — module scope so it
 // can be flipped during the render-phase redirect without writing a ref.
 let hasTrackedOAuthLogin = false;
-
-const isUnauthorized = (error: Error | null): boolean =>
-  error instanceof ApiError && error.status === HTTP_UNAUTHORIZED;
 
 /** Drive the current-user query; OAuth tokens in the URL always ask /me. */
 const useFetchUser = () => {

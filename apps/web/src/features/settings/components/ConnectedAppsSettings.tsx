@@ -1,6 +1,7 @@
 "use client";
 
 import { ConnectedAppsList } from "@/features/connected-apps/components/ConnectedAppsList";
+import { McpServerUrl } from "@/features/connected-apps/components/McpServerUrl";
 import { SettingsPage } from "@/features/settings/components/ui/SettingsPage";
 
 export default function ConnectedAppsSettings() {
@@ -13,6 +14,7 @@ export default function ConnectedAppsSettings() {
           Disconnect an app to cut its access right away.
         </p>
       </div>
+      <McpServerUrl />
       <ConnectedAppsList />
     </SettingsPage>
   );

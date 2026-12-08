@@ -12,13 +12,11 @@ export const connectedAppsApi = {
   approve: (requestId: string, access: ConnectedAppAccess) =>
     api.post("/api/v1/connected-apps/approve", {
       body: { request_id: requestId, access },
-      errorMessage: "Could not connect this app",
     }),
 
   decline: (requestId: string) =>
     api.post("/api/v1/connected-apps/consent/{request_id}/decline", {
       path: { request_id: requestId },
-      errorMessage: "Could not decline this request",
     }),
 
   list: () => api.get("/api/v1/connected-apps/grants"),
