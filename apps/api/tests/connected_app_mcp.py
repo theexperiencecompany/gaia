@@ -20,7 +20,11 @@ from app.api.v1.endpoints.sandbox_execute import (
     SandboxExecuteResponse,
     sandbox_execute,
 )
-from app.api.v1.middleware.auth import SANDBOX_CALLBACK_PATHS, request_analytics_context
+from app.api.v1.middleware.auth import (
+    SANDBOX_CALLBACK_PATHS,
+    PostHogRequestContextMiddleware,
+    request_analytics_context,
+)
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
 from app.models.user_models import AuthenticatedUser
@@ -32,7 +36,7 @@ MCP_TEST_ORIGIN = "https://api.gaia.test"
 
 
 def mcp_test_app(principal: ConnectedAppPrincipal) -> FastAPI:
-    """Mount the real MCP server behind a stand-in for the auth middleware's /mcp sign-in."""
+    """Mount the real MCP server behind a stand-in for the auth middleware's /mcp sign-in and its real attribution."""
     app = FastAPI()
 
     class _SignIn(BaseHTTPMiddleware):
@@ -41,6 +45,7 @@ def mcp_test_app(principal: ConnectedAppPrincipal) -> FastAPI:
             request.state.user = AuthenticatedUser(user_id=principal.user_id)
             return await call_next(request)
 
+    app.add_middleware(PostHogRequestContextMiddleware)
     app.add_middleware(_SignIn)
     mount_mcp_server(
         app,
