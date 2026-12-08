@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.28.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.27.0...api-v0.28.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **browser:** drive the browser with browser-use 1.0 from the user's sandbox ([#2183](https://github.com/theexperiencecompany/gaia/issues/2183))
+
+### Features
+
+* **browser:** drive the browser with browser-use 1.0 from the user's sandbox ([#2183](https://github.com/theexperiencecompany/gaia/issues/2183)) ([0d689c4](https://github.com/theexperiencecompany/gaia/commit/0d689c4ca4c4b8224270570e44e0dcce41ad1a0e))
+* **desktop:** load heygaia.io instead of a bundled web app; working restart-to-update ([#2184](https://github.com/theexperiencecompany/gaia/issues/2184)) ([8dc6b7c](https://github.com/theexperiencecompany/gaia/commit/8dc6b7ccc14934bba3d55b812cb7d41ac18f259c))
+
+
+### Bug Fixes
+
+* **browser:** refuse to boot when the retired BROWSER_FALLBACK_HOST_URL is set ([#2170](https://github.com/theexperiencecompany/gaia/issues/2170)) ([57ae8f1](https://github.com/theexperiencecompany/gaia/commit/57ae8f16d9591f86cc4543e2708b25114508b353))
+
 ## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.26.0...api-v0.27.0) (2026-12-06)
 
 
