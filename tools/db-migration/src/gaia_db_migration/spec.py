@@ -44,6 +44,14 @@ class KeySet:
 
 
 @dataclass(frozen=True)
+class When:
+    """A condition on a document: the value at a dotted path equals this."""
+
+    path: str
+    value: str
+
+
+@dataclass(frozen=True)
 class Reference:
     """A document field naming a row of another table, and what a dangling one does.
 
@@ -57,10 +65,13 @@ class Reference:
     deferred: str | None = None
     #: The table the deferred column is on, when it is a child table's.
     deferred_table: str | None = None
+    #: The reference applies only to documents that satisfy this.
+    when: When | None = None
 
     @property
     def name(self) -> str:
-        return f"{self.on_missing.value} {'+'.join(self.paths)} -> {self.target.table}"
+        name = f"{self.on_missing.value} {'+'.join(self.paths)} -> {self.target.table}"
+        return f"{name} when {self.when.path}={self.when.value}" if self.when else name
 
 
 class Superseded(Exception):

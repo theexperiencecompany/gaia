@@ -2,10 +2,21 @@ from datetime import UTC, date, datetime
 
 from gaia_db_migration.build import plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, parse
+from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.mapping.keys import (
+    ARTIFACT_OWNERS,
+    BRIEFING_OWNERS,
+    CONVERSATION_OWNERS,
+    TODO_OWNERS,
+    USERS as ALL_USERS,
+    WORKFLOW_RUN_OWNERS,
+)
 from gaia_db_migration.references import KeyIndex, apply_references
-from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
+from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference, When
 from pydantic import BaseModel, Field, computed_field
 import pytest
+
+from app.models.short_link_models import DeletedTarget, ShortLink
 
 USERS = KeySet("users", ("id",))
 PAIRS = KeySet("conversations", ("conversation_id", "user_id"))
@@ -87,9 +98,9 @@ def test_a_dangling_cascade_reference_quarantines_the_document() -> None:
 
 def test_a_dangling_set_null_reference_becomes_null_and_is_counted() -> None:
     known = index(users={("u1",)})
-    reference = Reference(("owner.id",), USERS, OnMissing.NULL)
-    resolved = apply_references({"owner": {"id": "gone"}}, [reference], known)
-    assert resolved == {"owner": {"id": None}}
+    reference = Reference(("owner_id",), USERS, OnMissing.NULL)
+    resolved = apply_references({"owner_id": "gone"}, [reference], known)
+    assert resolved == {"owner_id": None}
     assert known.resolved[reference.name] == 1
 
 
@@ -203,3 +214,120 @@ def test_a_day_is_written_back_to_mongo_as_its_iso_text() -> None:
         "day": "2026-12-06",
         "at": datetime(2026, 12, 6, tzinfo=UTC),
     }
+
+
+SHORT_LINKS = next(spec for spec in SPECS if spec.collection == "short_links")
+OWNED_KEYS = (
+    TODO_OWNERS,
+    BRIEFING_OWNERS,
+    WORKFLOW_RUN_OWNERS,
+    ARTIFACT_OWNERS,
+    CONVERSATION_OWNERS,
+)
+
+
+def link(target: dict[str, object]) -> dict[str, object]:
+    return {"slug": "s1", "user_id": "u1", "target": target}
+
+
+def short_link_index(**held: set[tuple[str, ...]]) -> KeyIndex:
+    """Every key set the short_links spec names, empty unless held (by table name)."""
+    known = KeyIndex()
+    known.add(ALL_USERS, {("u1",)})
+    for keys in OWNED_KEYS:
+        known.add(keys, held.get(keys.table, set()))
+    return known
+
+
+def test_a_when_reference_ignores_a_document_of_another_kind() -> None:
+    known = short_link_index(briefings={("b1", "u1")})
+    reference = Reference(
+        ("target.id", "user_id"),
+        TODO_OWNERS,
+        OnMissing.NULL,
+        when=When("target.type", "todo_deliverable"),
+    )
+    document = link({"type": "briefing", "id": "b1"})
+
+    assert apply_references(document, [reference], known) == link({"type": "briefing", "id": "b1"})
+    assert not known.resolved
+
+
+def test_a_when_reference_applies_to_a_document_of_its_kind() -> None:
+    known = short_link_index()
+    reference = Reference(
+        ("target.id", "user_id"),
+        TODO_OWNERS,
+        OnMissing.NULL,
+        when=When("target.type", "todo_deliverable"),
+    )
+
+    apply_references(link({"type": "todo_deliverable", "id": "t1"}), [reference], known)
+
+    assert known.resolved[reference.name] == 1
+    assert "todo_deliverable" in reference.name
+
+
+def test_a_dangling_record_target_is_cleared_to_its_kind_and_keeps_the_owner() -> None:
+    known = short_link_index()
+    for kind in ("todo_deliverable", "briefing", "workflow_run", "openui_artifact"):
+        document = link({"type": kind, "id": "gone"})
+
+        resolved = apply_references(document, SHORT_LINKS.references, known)
+
+        assert resolved == link({"type": kind})
+        assert isinstance(ShortLink.model_validate(resolved).target, DeletedTarget)
+
+
+def test_a_dangling_workspace_file_target_is_cleared_to_its_kind_and_path() -> None:
+    document = link({"type": "workspace_file", "conversation_id": "c1", "path": "a/b.md"})
+
+    resolved = apply_references(document, SHORT_LINKS.references, short_link_index())
+
+    assert resolved == link({"type": "workspace_file", "path": "a/b.md"})
+    assert ShortLink.model_validate(resolved).target == DeletedTarget(
+        type="workspace_file", path="a/b.md"
+    )
+
+
+def test_a_cleared_short_link_moves_with_a_null_target_key_and_its_owner() -> None:
+    document = apply_references(
+        link({"type": "briefing", "id": "gone"}), SHORT_LINKS.references, short_link_index()
+    )
+
+    moved = SHORT_LINKS.move({**document, "created_at": datetime(2026, 1, 1, tzinfo=UTC)})
+
+    (row,) = moved.rows["short_links"]
+    assert row["user_id"] == "u1"
+    assert row["target_briefing_id"] is None
+
+
+def test_a_live_short_link_target_is_kept() -> None:
+    known = short_link_index(
+        todos={("t1", "u1")}, briefings={("b1", "u1")}, conversations={("c1", "u1")}
+    )
+    for target in (
+        {"type": "todo_deliverable", "id": "t1"},
+        {"type": "briefing", "id": "b1"},
+        {"type": "workspace_file", "conversation_id": "c1", "path": "a.md"},
+    ):
+        assert apply_references(link(target), SHORT_LINKS.references, known) == link(target)
+    assert not known.resolved
+
+
+def test_another_owners_target_is_not_live() -> None:
+    known = short_link_index(todos={("t1", "u2")})
+
+    resolved = apply_references(
+        link({"type": "todo_deliverable", "id": "t1"}), SHORT_LINKS.references, known
+    )
+
+    assert resolved == link({"type": "todo_deliverable"})
+
+
+def test_a_nested_notification_reference_clears_by_removing_its_key() -> None:
+    known = short_link_index()
+    reference = Reference(("original_request.conversation_id",), ALL_USERS, OnMissing.NULL)
+    document = {"original_request": {"conversation_id": "gone", "text": "x"}}
+
+    assert apply_references(document, [reference], known) == {"original_request": {"text": "x"}}

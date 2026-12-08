@@ -53,6 +53,18 @@ def set_path(document: RawDocument, path: str, value: object) -> None:
     node[last] = value
 
 
+def clear_path(document: RawDocument, path: str) -> None:
+    """Null a top-level path; remove a nested one, whose sub-document's model has no null for it."""
+    if "." not in path:
+        set_path(document, path, None)
+        return
+    *parents, last = path.split(".")
+    node = document
+    for part in parents:
+        node = node[part]
+    del node[last]
+
+
 def apply_references(
     document: RawDocument,
     references: Iterable[Reference],
@@ -74,6 +86,8 @@ def apply_references(
 
 def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> None:
     """Resolve one reference in place."""
+    if reference.when and get_path(document, reference.when.path) != reference.when.value:
+        return
     if reference.on_missing is OnMissing.PRUNE:
         (path,) = reference.paths
         ids = get_path(document, path)
@@ -99,7 +113,7 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
     owner_kept = OWNER if len(reference.paths) > 1 else None
     for path in reference.paths:
         if path != owner_kept:
-            set_path(document, path, None)
+            clear_path(document, path)
 
 
 def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyIndex) -> None:

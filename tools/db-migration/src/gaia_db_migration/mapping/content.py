@@ -13,11 +13,29 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
+from app.models.short_link_models import ShortLinkTargetType
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, USERS
+from gaia_db_migration.mapping.keys import (
+    ARTIFACT_OWNERS,
+    BRIEFING_OWNERS,
+    CONVERSATION_OWNERS,
+    CONVERSATIONS,
+    TODO_OWNERS,
+    USERS,
+    WORKFLOW_RUN_OWNERS,
+)
 from gaia_db_migration.normalise import drop_fields
 from gaia_db_migration.source import RawDocument
-from gaia_db_migration.spec import CollectionSpec, OnMissing, Quarantined, Reference, Row, TableRows
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    KeySet,
+    OnMissing,
+    Quarantined,
+    Reference,
+    Row,
+    TableRows,
+    When,
+)
 
 REQUEST = "original_request"
 METADATA = "metadata"
@@ -169,6 +187,14 @@ def snapshot_published_at(document: RawDocument) -> RawDocument:
     return {**document, "snapshot": {**snapshot, "published_at": document.get("created_at")}}
 
 
+#: The table key each record target kind's id names.
+LINK_TARGET_KEYS: dict[ShortLinkTargetType, KeySet] = {
+    ShortLinkTargetType.TODO_DELIVERABLE: TODO_OWNERS,
+    ShortLinkTargetType.BRIEFING: BRIEFING_OWNERS,
+    ShortLinkTargetType.WORKFLOW_RUN: WORKFLOW_RUN_OWNERS,
+    ShortLinkTargetType.OPENUI_ARTIFACT: ARTIFACT_OWNERS,
+}
+
 CONTENT_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "notifications",
@@ -196,7 +222,21 @@ CONTENT_SPECS: tuple[CollectionSpec, ...] = (
         short_link_repository,
         Rules(
             normalisers=(snapshot_published_at,),
-            references=(Reference(("user_id",), USERS, OnMissing.DROP),),
+            references=(
+                Reference(("user_id",), USERS, OnMissing.DROP),
+                *(
+                    Reference(
+                        ("target.id", "user_id"),
+                        keys,
+                        OnMissing.NULL,
+                        when=When("target.type", kind.value),
+                    )
+                    for kind, keys in LINK_TARGET_KEYS.items()
+                ),
+                Reference(
+                    ("target.conversation_id", "user_id"), CONVERSATION_OWNERS, OnMissing.NULL
+                ),
+            ),
         ),
         # Generated from revoked_reason, so a link revoked without a reason reads as live.
         Shape(not_compared=frozenset({"revoked"})),
