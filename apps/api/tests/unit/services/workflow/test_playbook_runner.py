@@ -3347,7 +3347,7 @@ class TestReplayCalls:
 
         with (
             patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=_FakeRegistry(tools))),
-            patch("app.agents.tools.execute.resolver.resolve_tool", AsyncMock(side_effect=resolve)),
+            patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
             _gate_policy("allow"),
         ):
             return await replay_calls(

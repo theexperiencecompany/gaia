@@ -23,9 +23,10 @@ READ_ONLY_RUN: AgentConfigurable = {
     "conversation_id": CONVERSATION_ID,
     "read_only": True,
 }
-# The one seam every resolution shares (find_tool wraps it), so neither test passes by
-# accident through the real registry or an unconnected MCP client.
-RESOLVE_TOOL = "app.agents.tools.execute.resolver.resolve_tool"
+# Where the gate and the policy resolve a call's tool, so neither test passes by accident
+# through the real registry or an unconnected MCP client.
+GATE_RESOLVE_TOOL = "app.services.hil.gate.resolve_tool"
+POLICY_RESOLVE_TOOL = "app.services.hil.policy.resolve_tool"
 #: Nothing asks, so the only refusal left is the effect check's.
 ALWAYS_ALLOW = AsyncMock(return_value=HILPreferences(mode="always_allow"))
 
@@ -58,7 +59,8 @@ async def test_a_read_only_run_may_run_a_read_tool_through_execute() -> None:
         configurable=READ_ONLY_RUN,
     )
     with (
-        patch(RESOLVE_TOOL, _resolving(tool)),
+        patch(GATE_RESOLVE_TOOL, _resolving(tool)),
+        patch(POLICY_RESOLVE_TOOL, _resolving(tool)),
         patch("app.services.hil.policy.get_hil_preferences", ALWAYS_ALLOW),
         patch("app.services.hil.gate.get_hil_preferences", ALWAYS_ALLOW),
     ):
@@ -73,7 +75,7 @@ async def test_a_read_only_run_is_still_refused_a_write_tool_bound_directly() ->
     tool = make_tool(name="send_message", description="Send a message.")
     request = make_request(name=tool.name, args={}, tool=tool, configurable=READ_ONLY_RUN)
 
-    with patch(RESOLVE_TOOL, _resolving(tool)):
+    with patch(GATE_RESOLVE_TOOL, _resolving(tool)):
         verdict = await decide_tool_call(request)
 
     assert verdict is not None

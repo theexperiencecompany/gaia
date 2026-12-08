@@ -16,7 +16,7 @@ from typing import Final, Literal
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.execute.resolver import find_tool
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
 from app.models.hil_models import HILPreferences
@@ -94,7 +94,7 @@ async def gated_tool_object(
     """
     if not is_proxied(request):
         return tool_of(request)
-    resolved = await find_tool(user_id, tool_name)
+    resolved = await resolve_tool(user_id, tool_name)
     return resolved.tool if resolved else None
 
 
@@ -106,7 +106,7 @@ async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str)
 
 async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
     """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
-    resolved = await find_tool(user_id, tool_name)
+    resolved = await resolve_tool(user_id, tool_name)
     return hil_call_key(tool_name, mcp_tool_identity(resolved.tool if resolved else None), args)
 
 

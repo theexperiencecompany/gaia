@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.execute.effect import effect_refusal, run_effect
-from app.agents.tools.execute.resolver import find_tool
+from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
@@ -174,7 +174,16 @@ async def _read_only_refusal(
     allowed = run_effect(configurable)
     if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
         return None
-    resolved = await find_tool(configurable.get("user_id"), call.name)
+    try:
+        resolved = await resolve_tool(configurable.get("user_id"), call.name)
+    except Exception as e:  # an approval gate must fail closed
+        log.error(
+            f"{LogTag.HIL} Read-only check could not resolve the tool; denying",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return _gate_error_message(call)
     # pragma: no mutate start — only READ_ONLY reaches here, and None refuses just as it does
     refusal = await effect_refusal(allowed, call.name, resolved)
     # pragma: no mutate end

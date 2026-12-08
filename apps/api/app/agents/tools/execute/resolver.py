@@ -91,7 +91,12 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
 
 
 async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
-    """Resolve for a caller that goes on without the tool: a resolver failure is logged and reads as None."""
+    """Resolve for a caller whose work goes on without the tool; a resolver failure is logged and reads as None.
+
+    Only for opportunistic reads (retrieval, the loop guard's reuse): an escaped error once
+    retry-looped select_tools to its recursion limit. A caller whose answer depends on the
+    tool's identity, like an approval key, calls resolve_tool and lets the failure surface.
+    """
     try:
         return await resolve_tool(user_id, tool_name)
     except Exception as e:
