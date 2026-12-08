@@ -203,6 +203,16 @@ async def test_an_ask_over_the_users_limit_is_a_tool_error_naming_it(
     assert "internal error" not in _text(result)
 
 
+async def test_an_ask_longer_than_a_chat_message_is_refused_naming_the_limit(chat: _Chat) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("ask_gaia", {"message": "x" * 32769})
+
+    assert result.isError
+    assert "32768" in _text(result)
+    assert "internal error" not in _text(result)
+    assert chat.sent == []
+
+
 async def test_an_ask_that_outlives_its_wait_is_pending_and_the_status_call_reads_the_reply(
     chat: _Chat,
 ) -> None:
