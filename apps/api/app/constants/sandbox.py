@@ -75,6 +75,12 @@ LOCAL_SANDBOX_IMAGE_REPOSITORY = "gaia-local-sandbox"
 
 # Per-user containers are named ``<prefix><sanitized user_id>``.
 LOCAL_SANDBOX_CONTAINER_PREFIX = "gaia-sandbox-"
+# Throwaway containers (acquire_ephemeral_sandbox) are ``<prefix><uuid hex>``, apart from any user's.
+LOCAL_EPHEMERAL_SANDBOX_CONTAINER_PREFIX = "gaia-run-sandbox-"
+
+# How long a throwaway sandbox outlives the command it was made for: room for its
+# create and client seed, and the backstop that ends one whose removal failed.
+EPHEMERAL_SANDBOX_GRACE_SECONDS = 120
 
 # The self-host workspace volume (users/<uid>, skills/<uid>, _system). The API
 # mounts it whole at JUICEFS_HOST_MOUNT_PATH; a local sandbox container mounts

@@ -1,4 +1,4 @@
-"""script_run: one foreground script in the user's sandbox, with code mode's client armed."""
+"""script_run: an app's foreground script in a sandbox of its own, with code mode's client armed."""
 
 from __future__ import annotations
 
@@ -6,15 +6,19 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from e2b import CommandExitException, TimeoutException
+from e2b import AsyncSandbox, CommandExitException, TimeoutException
 from prometheus_client import REGISTRY
 import pytest
 
-from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
-from app.constants.execute import SANDBOX_CLIENT_DIR
-from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
+from app.constants.sandbox import (
+    BASH_DEFAULT_TIMEOUT_SECONDS,
+    BASH_MAX_COMMAND_LENGTH,
+    EPHEMERAL_SANDBOX_GRACE_SECONDS,
+)
+from app.services.sandbox import lifecycle
+from app.services.sandbox.execute_client import APP_RUN_LAYOUT
 from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
@@ -50,7 +54,7 @@ async def _run(
 ) -> tuple[object, AsyncMock, MagicMock]:
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
-    with patch(f"{MODULE}.acquire_sandbox", new=acquire):
+    with patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire):
         result = await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
     return result, sbx, acquire
 
@@ -72,20 +76,27 @@ class TestRunScript:
         assert claims.sandbox_id == FAKE_SANDBOX_ID
         assert claims.scoped_tool_names is None
 
-    async def test_the_client_is_seeded_and_the_script_runs_at_the_workspace_root(self) -> None:
+    async def test_the_script_runs_in_a_sandbox_of_its_own_with_nothing_under_workspace(
+        self,
+    ) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         result, sbx, acquire = await _run(run)
-        acquire.assert_called_once_with(USER_ID)
-        assert sbx.files.write.await_args_list[0].args[0] == f"{SANDBOX_CLIENT_DIR}/gaia.py"
+        acquire.assert_called_once_with(
+            USER_ID, lifetime_seconds=BASH_DEFAULT_TIMEOUT_SECONDS + EPHEMERAL_SANDBOX_GRACE_SECONDS
+        )
+        written = [call.args[0] for call in sbx.files.write.await_args_list]
+        assert written[0] == f"{APP_RUN_LAYOUT.client_dir}/gaia.py"
+        assert not any(path.startswith("/workspace") for path in written)
         assert run.await_args.args == ("python job.py",)
-        assert run.await_args.kwargs["cwd"] == WORKSPACE_ROOT
+        assert run.await_args.kwargs["cwd"] == APP_RUN_LAYOUT.workdir
+        assert run.await_args.kwargs["envs"]["PYTHONPATH"] == APP_RUN_LAYOUT.client_dir
         assert run.await_args.kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
         assert result == ScriptExited(
             exit_code=0,
             stdout="ok",
             stderr="",
             truncated=False,
-            log_path=f"{runs_log_dir()}/run-1.log",
+            log_path=f"{APP_RUN_LAYOUT.runs_dir}/run-1.log",
         )
 
     async def test_a_non_zero_exit_is_a_result(self) -> None:
@@ -102,8 +113,23 @@ class TestRunScript:
     ) -> None:
         result, _, acquire = await _run(AsyncMock(side_effect=error))
         assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
-        # The failure crosses acquire_sandbox, so its liveness probe can evict a dead sandbox.
         assert acquire.return_value.__aexit__.await_args.args[0] is not None
+
+    async def test_a_timed_out_scripts_sandbox_is_still_removed(self) -> None:
+        sbx = fake_sandbox(AsyncMock(side_effect=TimeoutException("deadline")))
+        with (
+            patch.object(lifecycle, "use_local_sandbox", AsyncMock(return_value=False)),
+            patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="key")),
+            patch.object(settings, "E2B_TEMPLATE_ID", "tmpl"),
+            patch.object(AsyncSandbox, "create", AsyncMock(return_value=sbx)),
+            patch.object(lifecycle, "enforce_rate_limit", AsyncMock(return_value={})),
+            patch.object(lifecycle, "enforce_cost_budget", AsyncMock()),
+        ):
+            result = await run_script(
+                user_id=USER_ID, script="sleep 999", run_id="run-1", grant_id=GRANT_ID
+            )
+        assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
+        sbx.kill.assert_awaited_once()
 
     async def test_long_output_comes_back_capped_and_the_log_keeps_all_of_it(self) -> None:
         stdout = "x" * 2 * (DEFAULT_HEAD_BYTES + DEFAULT_TAIL_BYTES)
@@ -133,7 +159,7 @@ class TestRunScript:
     async def test_a_script_past_the_limits_runs_nothing(self, script: str, reason: str) -> None:
         acquire = acquire_yielding(fake_sandbox(AsyncMock()))
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=acquire),
+            patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire),
             pytest.raises(InvalidScriptError) as refused,
         ):
             await run_script(
@@ -163,7 +189,7 @@ class TestRunScript:
         charge.assert_not_awaited()
 
     async def test_a_failed_log_write_still_returns_the_scripts_output(self) -> None:
-        log_path = f"{runs_log_dir()}/run-1.log"
+        log_path = f"{APP_RUN_LAYOUT.runs_dir}/run-1.log"
 
         async def write(path: str, _body: str) -> None:
             if path == log_path:
@@ -172,7 +198,7 @@ class TestRunScript:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         sbx = fake_sandbox(run)
         sbx.files.write.side_effect = write
-        with patch(f"{MODULE}.acquire_sandbox", new=acquire_yielding(sbx)):
+        with patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire_yielding(sbx)):
             result = await run_script(
                 user_id=USER_ID,
                 script="python job.py",
@@ -236,7 +262,7 @@ class TestCodeModeOff:
     async def _refused(self) -> CodeModeDisabledError:
         acquire = acquire_yielding(fake_sandbox(AsyncMock()))
         with (
-            patch(f"{MODULE}.acquire_sandbox", new=acquire),
+            patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire),
             pytest.raises(CodeModeDisabledError) as refused,
         ):
             await run_script(

@@ -106,6 +106,9 @@ TOOL_SHAPE_MAX_CHARS = 20000
 # docs move to a shared _system overlay once the E2B/JuiceFS mount is reliable.
 SANDBOX_TOOL_DOCS_DIR = f"{SANDBOX_CLIENT_DIR}/tools"
 SANDBOX_SCHEMA_CACHE_TTL_SECONDS = 900
+# An outside app's run_code script runs in a sandbox of its own, deleted after the call;
+# its client, schema cache, workdir and log live here, writable on both backends.
+APP_RUN_DIR = "/tmp/gaia-run"
 
 # Exactly-once proxied calls (agents/tools/execute/effect_claims.py): a call is claimed
 # per (thread, tool call id) before it runs and its result kept under the claim, so a
