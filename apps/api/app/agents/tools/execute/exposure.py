@@ -15,11 +15,15 @@ from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.execute.tool_info import ToolContract, tool_contract
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
-from app.constants.connected_apps import CONNECTED_INTEGRATIONS_CONSENT_PREFIX
+from app.constants.chat import ConversationSource
+from app.constants.connected_apps import ASK_TURN_TOOLS, CONNECTED_INTEGRATIONS_CONSENT_PREFIX
+from app.constants.log_tags import LogTag
+from app.models.agent_models import AgentConfigurable
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.integrations.user_integrations import ConnectedIntegration, name_integrations
+from shared.py.wide_events import log
 
 
 def needs_graph_state(tool: BaseTool) -> bool:
@@ -38,6 +42,29 @@ def needs_graph_state(tool: BaseTool) -> bool:
     ):
         return False
     return bool(set(input_schema.model_fields) - set(call_schema.model_fields))
+
+
+def is_ask_turn(configurable: AgentConfigurable) -> bool:
+    """Whether the run answers a connected app's ask_gaia: its message came in over MCP."""
+    return configurable.get("conversation_source") == ConversationSource.MCP
+
+
+async def ask_turn_refusal(user_id: str | None, tool_name: str) -> DispatchError | None:
+    """Refuse a tool GAIA's agent may not run for a connected app's ask: one not exposed to apps."""
+    if tool_name in ASK_TURN_TOOLS:
+        return None
+    resolved = await resolve_tool(user_id, tool_name)
+    if resolved is not None and resolved.exposed:
+        return None
+    log.warning(f"{LogTag.TOOL} tool refused in a connected app's ask", tool_name=tool_name)
+    return DispatchError(
+        kind=DispatchErrorKind.NOT_EXPOSED,
+        detail=f"'{tool_name}' is not open to a request a connected app sent GAIA.",
+        hint=(
+            "Nothing was run. Do not retry it. Tell the user this needs them in GAIA itself, "
+            "and carry on with the rest of the request."
+        ),
+    )
 
 
 async def exposure_refusal(user_id: str | None, resolved: ResolvedTool) -> DispatchError | None:
