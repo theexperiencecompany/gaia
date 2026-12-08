@@ -67,6 +67,10 @@ NEVER_EXPOSED = [
     "take_screenshot",
     "write_clipboard",
     "open_app",
+    # their result reaches the user only as a chat card, which an outside app never sees
+    "generate_image",
+    "create_workflow",
+    "create_support_ticket",
 ]
 
 
