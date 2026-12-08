@@ -377,6 +377,30 @@ class TestLedgerAutoParity:
         ledger.register.assert_not_awaited()
         pub.assert_not_awaited()
 
+    async def test_auto_mode_asks_for_a_call_in_a_connected_apps_conversation_whatever_the_judge_says(
+        self,
+    ) -> None:
+        """An app's text reads as the user's own words to the judge, so it never authorizes a call."""
+        ledger = _ledger()
+        judge = AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked"))
+        with (
+            patch(
+                "app.services.hil.policy.get_hil_preferences",
+                new=AsyncMock(return_value=hil_models.HILPreferences(mode="auto")),
+            ),
+            patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)),
+            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}._judge", new=judge),
+            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+        ):
+            result = await gate.decide_tool_call(_gated_request(connected_app_grant_id="grant-1"))
+
+        assert result is not None
+        assert "PENDING ap_abc1234567" in str(result.content)
+        ledger.register.assert_awaited_once()
+        judge.assert_not_awaited()
+
     async def test_auto_misaligned_call_still_registers(self) -> None:
         ledger = _ledger()
         with (
