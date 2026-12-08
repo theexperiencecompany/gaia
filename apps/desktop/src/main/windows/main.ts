@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { BrowserWindow, type Event, screen, session, shell } from "electron";
 import { getApiOrigin } from "../api-origin";
 import { resourcePath } from "../resources";
+import { takeResumeRoute } from "../resume-route";
 import {
   getAppOrigin,
   getCloudOrigin,
@@ -54,15 +55,18 @@ function guardNavigation(event: Event, url: string): void {
 }
 
 /**
- * The first route to load: straight to chat when a session cookie is stored
- * (skipping the login gate's page load and session check), else the login gate.
+ * The first route to load. With a stored session cookie: the page open before
+ * "Restart to update", else chat (skipping the login gate's page load and
+ * session check). Without one: the login gate.
  */
 async function initialRoute(): Promise<string> {
+  const resumeRoute = takeResumeRoute();
   const cookies = await session.defaultSession.cookies.get({
     url: getApiOrigin(),
     name: getSessionCookieName(),
   });
-  return cookies.length > 0 ? "/c" : "/desktop-login";
+  if (cookies.length === 0) return "/desktop-login";
+  return resumeRoute ?? "/c";
 }
 
 /** Reference to the current main window (if any). */

@@ -125,6 +125,8 @@ export interface DesktopAppIconOption {
  * downloaded and installs on restart, or null when there is none. */
 export interface DesktopUpdateState {
   readyVersion: string | null;
+  /** "Restart to update" was chosen and the app is quitting to install. */
+  installing: boolean;
 }
 
 /** Everything the desktop settings UI needs in one round trip. */

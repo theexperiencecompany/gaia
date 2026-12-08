@@ -11,8 +11,10 @@ import {
   nativeImage,
   Tray,
 } from "electron";
+import { restartToUpdateItems } from "../app-menu";
 import { resourcePath } from "../resources";
 import { getDesktopSettings, updateDesktopSettings } from "../settings";
+import { getUpdateState, onUpdateStateChange } from "../updater";
 import { getBridgeHost } from "./host";
 import { applyLaunchAtLogin } from "./launch-at-login";
 
@@ -67,6 +69,7 @@ function buildMenu(status: BridgeStatus, actions: TrayActions): Menu {
     toggleItem,
     { type: "separator" },
     { label: "Open GAIA", click: actions.onOpen },
+    ...restartToUpdateItems(getUpdateState()),
     { type: "separator" },
     { label: serverLabel(selfHostOrigin), enabled: false },
     { label: "Change Server…", click: actions.onChangeServer },
@@ -109,4 +112,5 @@ export function createBridgeTray(actions: TrayActions): void {
 
   render(host.status());
   host.onStatusChange(render);
+  onUpdateStateChange(() => render(host.status()));
 }

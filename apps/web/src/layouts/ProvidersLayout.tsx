@@ -18,6 +18,7 @@ import { useTodoWorkflowGlobalListener } from "@/features/todo/hooks/useTodoWork
 import useAxiosInterceptor from "@/hooks/api/useAxiosInterceptor";
 import GlobalAuth from "@/hooks/providers/GlobalAuth";
 import GlobalInterceptor from "@/hooks/providers/GlobalInterceptor";
+import { useDesktopUpdatedToast } from "@/hooks/useDesktopUpdatedToast";
 import { useWebSocketConnection } from "@/lib/websocket/useWebSocketConnection";
 
 const GlobalIntegrationModal = dynamic(
@@ -64,6 +65,9 @@ export default function ProvidersLayout({ children }: { children: ReactNode }) {
   // App-shell-only API error handling. Surfaces toasts for 5xx/429/403
   // and auto-opens the login modal on 401. Landing pages mount neither.
   useAxiosInterceptor();
+
+  // In the desktop app, say so once after it updates itself.
+  useDesktopUpdatedToast();
 
   return (
     <>

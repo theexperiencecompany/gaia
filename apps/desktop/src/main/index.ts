@@ -22,6 +22,7 @@ import { electronApp, optimizer } from "@electron-toolkit/utils";
 import { app, autoUpdater, globalShortcut, session } from "electron";
 import { getApiOrigin } from "./api-origin";
 import { applyPersistedAppIcon } from "./app-icon";
+import { setupAppMenu } from "./app-menu";
 import { getBridgeHost } from "./bridge/host";
 import { applyLaunchAtLogin, launchedHidden } from "./bridge/launch-at-login";
 import { registerBridgeLogoutHook } from "./bridge/logout-hook";
@@ -252,6 +253,7 @@ if (!gotTheLock) {
 
     // Non-blocking setup (runs in every launch mode, hidden included).
     setupUpdater();
+    setupAppMenu();
 
     app.on("browser-window-created", (_, window) => {
       optimizer.watchWindowShortcuts(window);
