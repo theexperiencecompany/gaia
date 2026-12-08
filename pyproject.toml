@@ -24,8 +24,7 @@ exclude-dependencies = ["patchright", "unclecode-litellm"]
 # which never touch its PIL image path, so lift the cap rather than ship them.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
 # (unbounded tracestate parsing) is fixed only in 1.45.1 and CVE-2026-126360
-# only in 1.45.2, and 1.8.7+ needs openai>=3, which browser-use 0.11.13 rules
-# out. livekit uses only the stable tracer/exporter API, so lift the cap; drop
+# only in 1.45.2, and 1.8.7+ needs openai>=3, an upgrade of its own. livekit uses only the stable tracer/exporter API, so lift the cap; drop
 # these once livekit allows 1.45.
 override-dependencies = [
   "pillow>=13.0.0",
@@ -111,14 +110,11 @@ ignore_decorators = [
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",
-  "@tools.action",  # Browser-Use custom actions (@tools.action on a Tools() instance)
   "@register_before_hook",
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
-  "@app.get",       # bare-FastAPI route handlers (browser host)
-  "@app.post",      # bare-FastAPI route handlers (browser host)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to

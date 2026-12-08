@@ -11,6 +11,7 @@ from typing import Annotated, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
+import httpx
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -43,6 +44,9 @@ class BrowserHostSettings(BaseSettings):
     # Concurrent sessions one browser host accepts before it answers 429.
     BROWSER_HOST_MAX_SESSIONS: int = 200
     BROWSER_HOST_URL: str = "http://browser-host:8930"  # NOSONAR python:S5332 — internal docker service, plain HTTP on the private network by design (TLS terminates at the edge)
+    # Where the user's sandbox reaches this host's token-gated /cdp route, from outside the
+    # private network; unset when the sandbox shares it, and BROWSER_HOST_URL serves.
+    BROWSER_HOST_SANDBOX_URL: str | None = None
     # Shared secret the API/worker must present to every host endpoint. Required
     # in production: the host renders attacker-controlled pages in the SAME
     # container, so a page could otherwise reach the control plane on localhost.
@@ -100,6 +104,16 @@ class BrowserHostSettings(BaseSettings):
     def _blank_key_is_unset(cls, v: str | None) -> str | None:
         # Compose spells an unset key ${BROWSER_HOST_KEY:-}, an empty string: that is no key.
         return v or None
+
+    @field_validator("BROWSER_HOST_SANDBOX_URL", mode="before")
+    @classmethod
+    def _sandbox_url_over_https(cls, v: str | None) -> str | None:
+        """Blank is unset; a set one is dialed over the internet with a session's token, so https only."""
+        if not v:
+            return None
+        if httpx.URL(v).scheme != "https":
+            raise ValueError(f"BROWSER_HOST_SANDBOX_URL must be an https URL, got {v!r}")
+        return v
 
     @field_validator("FORTRESS_TIMEZONE", mode="before")
     @classmethod

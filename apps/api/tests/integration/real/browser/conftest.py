@@ -27,6 +27,7 @@ import pytest_asyncio
 
 from tests.integration.real.browser._stack import eval_index
 from tests.integration.real.browser._stack.progress import Progress
+from tests.integration.real.browser._stack.sandbox import install_browser_use
 from tests.integration.real.browser._stack.scenario import (
     SCENARIO_MARK,
     Play,
@@ -35,13 +36,12 @@ from tests.integration.real.browser._stack.scenario import (
 from tests.integration.real.browser._stack.stack import BROWSER_EVAL_OUT, BrowserStack
 
 #: The model credentials a real-model run may keep past the hermetic fence: the dev
-#: lane (OpenCode), the providers, Jev's and Gemini's embeddings.
+#: lane (OpenCode), the providers, Gemini's embeddings.
 _REAL_MODEL_KEYS = (
     "DEV_LLM_API_KEY",
     "OPENROUTER_API_KEY",
     "OPENAI_API_KEY",
     "GOOGLE_API_KEY",
-    "BROWSER_JEV_VERCEL_API_KEY",
 )
 if real_models():
     # Read by the root conftest's session fence, which runs after this module is imported.
@@ -69,9 +69,20 @@ def progress(pytestconfig: pytest.Config) -> Progress:
     return Progress(pytestconfig)
 
 
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def sandbox_venv(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Install the pinned browser-use once per worker, for every stack's users' sandboxes."""
+    venv = tmp_path_factory.getbasetemp() / "browser-use-venv"
+    await install_browser_use(venv)
+    return venv
+
+
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def stack(
-    tmp_path_factory: pytest.TempPathFactory, progress: Progress, request: pytest.FixtureRequest
+    tmp_path_factory: pytest.TempPathFactory,
+    progress: Progress,
+    request: pytest.FixtureRequest,
+    sandbox_venv: Path,
 ) -> AsyncIterator[BrowserStack]:
     """Boot the whole browser stack once for the module, and tear every process down after it.
 
@@ -90,6 +101,7 @@ async def stack(
     browser_stack = BrowserStack(
         log_dir,
         progress,
+        sandbox_venv=sandbox_venv,
         real_models=real_models(),
         run_cap_seconds=None if real_models() else cap,
     )

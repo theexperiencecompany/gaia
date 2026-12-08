@@ -132,6 +132,9 @@ async def run_live_view(host: BrowserHost, session: HostSession, client_ws: WebS
                 await _close_stream(mux, stream)
             if not stream.retargeted:
                 break
+    except CdpConnectionClosed:
+        # The session was torn down under the view: nothing is left to show.
+        log.set(browser={"live_view_end": "session_closed"})
     finally:
         for task in background:
             task.cancel()

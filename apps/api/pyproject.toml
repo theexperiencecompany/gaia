@@ -207,16 +207,9 @@ backend = [
   "litellm>=1.103.1,<1.104",
   "prometheus-fastapi-instrumentator>=7.0.0",
   "prometheus-client>=0.20.0",
-  # Browser automation: the Browser-Use session, DOM and actions the executor's
-  # browser drives over gaia-browser-host (services/browser/driver/).
-  # Pinned to 0.11.13 — later releases exact-pin openai==2.16, which conflicts
-  # with litellm's openai>=2.20 requirement.
-  "browser-use==0.11.13",
-  # Pinned beside browser-use, which patches here reach into: run_lock rebinds
-  # bubus's event-bus lock, and the stalled-load watcher registers cdp-use events.
-  "bubus==1.5.6",
-  "cdp-use==1.4.5",
   "slack-sdk>=3.36.0",
+  # Reads a rendered edition PDF back (services/render/pdf.py); held on the 6.x line it shipped on.
+  "pypdf>=6.21.4,<7",
   "segno>=1.6.6",
   "python-barcode>=0.16.1",
   "pdf417gen>=0.8.1",
@@ -327,6 +320,15 @@ ignore_imports = [
   "app.config.oauth_config -> app.agents.prompts.memory_prompts",
   "app.config.oauth_config -> app.agents.prompts.subagent_prompts",
 ]
+
+[[tool.importlinter.contracts]]
+# The browser host is its own deployable: the CDP gate and its rules run there,
+# and the API reads them through the host's HTTP routes and the sandbox wire.
+# app.services has no __init__.py, so grimp sees none of it until it gets one.
+name = "app.browser_host never reaches the API's layers"
+type = "forbidden"
+source_modules = ["app.browser_host"]
+forbidden_modules = ["app.agents", "app.api", "app.db", "app.services"]
 
 [[tool.importlinter.contracts]]
 name = "app.utils never pulls the model stack"
