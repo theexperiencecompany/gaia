@@ -109,7 +109,7 @@ async def sandbox_execute(
     authorization: Annotated[str, Header()] = "",  # pragma: no mutate — no scheme, same 401
 ) -> SandboxExecuteResponse:
     log.set(sandbox_execute={"tool_name": payload.tool_name})
-    claims = claims_from_authorization(authorization)
+    claims = claims_from_authorization(authorization, SandboxExecuteClaims)
     log.set(user={"id": claims.user_id}, sandbox_execute={"run_id": claims.run_id})
     if payload.idempotency_key is not None and claims.app is None:
         raise AppError(
@@ -175,7 +175,7 @@ async def sandbox_tool_schema(
     token cannot use it as an unmetered probe of the catalog.
     """
     log.set(sandbox_tool_schema={"tool_name": payload.tool_name})
-    claims = claims_from_authorization(authorization)
+    claims = claims_from_authorization(authorization, SandboxExecuteClaims)
     log.set(user={"id": claims.user_id}, sandbox_tool_schema={"run_id": claims.run_id})
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 

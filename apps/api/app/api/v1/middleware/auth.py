@@ -31,7 +31,7 @@ from app.constants.auth import (
 from app.constants.connected_apps import (
     AUTHORIZATION_SERVER_PATHS,
     CONNECTED_APP_AUTH_PROVIDER,
-    MCP_RESOURCE_PATH,
+    is_mcp_path,
 )
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
@@ -72,11 +72,6 @@ def get_connected_app(request: Request) -> ConnectedAppPrincipal | None:
     """Return the connected app calling /mcp on the user's behalf, or None; the tool track's one import."""
     principal = getattr(request.state, "connected_app", None)
     return principal if isinstance(principal, ConnectedAppPrincipal) else None
-
-
-def is_mcp_path(path: str) -> bool:
-    """Whether path is the MCP resource; /api/v1/mcp is a different surface and never matches."""
-    return path == MCP_RESOURCE_PATH or path.startswith(f"{MCP_RESOURCE_PATH}/")
 
 
 def _bearer_challenge(

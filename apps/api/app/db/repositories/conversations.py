@@ -85,6 +85,7 @@ from app.models.conversation_models import (
     LogPage,
     StoredConversation,
     StoredEntry,
+    _ConnectedAppGrantRow,
     _ConversationIdRow,
     _ConversationOwnerRow,
     _SourceRow,
@@ -338,6 +339,15 @@ class ConversationRepository(UserScopedRepository[ConversationDocument, Conversa
             _SourceRow,
         )
         return None if row is None else row.source
+
+    async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
+        """Return the grant of the connected app that opened the conversation; None when none did or it doesn't exist."""
+        row = await self._find_one_projected(
+            {"conversation_id": conversation_id, "user_id": user_id},
+            {"_id": 0, "connected_app_grant_id": 1},
+            _ConnectedAppGrantRow,
+        )
+        return None if row is None else row.connected_app_grant_id
 
     async def list_bot_replies_since(
         self, user_id: str, since: datetime, *, limit: int

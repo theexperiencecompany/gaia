@@ -1539,27 +1539,22 @@ async def search_exposed_tools(
     only when exposure_refusal admits it, the rule dispatch applies to the same app.
     """
     tool_registry = await get_tool_registry()
-    user_namespaces, _ = await _get_user_context(user_id, "general", include_subagents=False)
+    user_namespaces = (await get_user_available_tool_namespaces(user_id)).namespaces
     exposed_spaces = {
         category.space
         for category in tool_registry.get_all_category_objects().values()
         if category.external_tools
     }
     namespaces = sorted((user_namespaces | exposed_spaces) - {SUBAGENTS_NAMESPACE})
-    scope = _RetrievalScope(user_id=user_id, tool_space="general", include_subagents=False)
-    results = await _run_searches(
-        await get_catalog_store(),
-        [_search_op(namespace, query, limit) for namespace in namespaces],
-        query,
-        scope,
+    store = await get_catalog_store()
+    hit_lists = cast(
+        list[list[SearchItem]],
+        await store.abatch([_search_op(namespace, query, limit) for namespace in namespaces]),
     )
-    _raise_if_every_search_failed(results)
     hits = [
-        ScoredToolHit(id=str(item.key), score=item.score)
-        for items in _catalog_hit_lists(results)
-        for item in items
+        ScoredToolHit(id=str(item.key), score=item.score) for items in hit_lists for item in items
     ]
-    ranked = _deduplicate_and_sort(hits, len(hits))
+    ranked = _deduplicate_and_sort(hits, len(hits))  # pragma: no mutate -- None keeps all
     listed = await asyncio.gather(*(_exposed_tool(user_id, name) for name in ranked))
     return [tool for tool in listed if tool is not None][:limit]
 
@@ -1568,7 +1563,7 @@ async def _exposed_tool(user_id: str, name: str) -> ExposedTool | None:
     resolved = await _resolve_for_retrieval(user_id, name)
     if resolved is None or await exposure_refusal(user_id, resolved) is not None:
         return None
-    first_line = resolved.tool.description.strip().split("\n", 1)[0]
+    first_line = resolved.tool.description.strip().partition("\n")[0]
     return ExposedTool(
         name=resolved.name,
         description=textwrap.shorten(first_line, EXPOSED_TOOL_DESCRIPTION_MAX_CHARS),

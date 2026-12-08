@@ -4,9 +4,9 @@ from collections.abc import Iterator
 
 import pytest
 
-from app.config import connected_apps
 from app.config.connected_apps import authorization_server_addresses
 from app.config.settings import settings
+from shared.py.wide_events import log
 
 pytestmark = pytest.mark.unit
 
@@ -62,9 +62,7 @@ class TestAuthorizationServerAddresses:
     def test_the_refusal_names_the_fix_once(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _host(monkeypatch, "http://gaia.lan")
         warnings: list[str] = []
-        monkeypatch.setattr(
-            connected_apps.log, "warning", lambda message, **fields: warnings.append(message)
-        )
+        monkeypatch.setattr(log, "warning", lambda message, **fields: warnings.append(message))
 
         authorization_server_addresses()
         authorization_server_addresses()

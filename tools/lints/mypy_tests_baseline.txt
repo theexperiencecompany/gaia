@@ -83,7 +83,6 @@ apps/api/tests/unit/evals/test_token_attribution.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_any_of_gate.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_args_gate.py	arg-type
 apps/api/tests/unit/helpers/test_email_helpers.py	call-arg
-apps/api/tests/unit/memory/test_user_time.py	attr-defined
 apps/api/tests/unit/middleware/test_unhandled_exception_middleware.py	arg-type
 apps/api/tests/unit/models/composio_schemas/test_github_tools.py	arg-type
 apps/api/tests/unit/models/composio_schemas/test_github_tools.py	call-arg
@@ -124,13 +123,9 @@ apps/api/tests/unit/services/delivery_alerts/test_incidents.py	arg-type
 apps/api/tests/unit/services/photon/test_photon_client.py	arg-type
 apps/api/tests/unit/services/photon/test_photon_client.py	attr-defined
 apps/api/tests/unit/services/photon/test_photon_client.py	index
-apps/api/tests/unit/services/sandbox/test_execute_client.py	arg-type
-apps/api/tests/unit/services/sandbox/test_execute_client.py	attr-defined
 apps/api/tests/unit/services/test_billing_visible_output.py	arg-type
 apps/api/tests/unit/services/test_billing_visible_output.py	attr-defined
 apps/api/tests/unit/services/test_desktop_releases.py	attr-defined
-apps/api/tests/unit/services/test_lab_hooks.py	attr-defined
-apps/api/tests/unit/services/test_lab_hooks.py	list-item
 apps/api/tests/unit/services/test_marketplace_service.py	arg-type
 apps/api/tests/unit/services/test_marketplace_service.py	call-arg
 apps/api/tests/unit/services/test_payment_service_dodo_reconciliation.py	attr-defined
@@ -161,8 +156,6 @@ apps/api/tests/unit/storage/test_vfs_common.py	typeddict-item
 apps/api/tests/unit/storage/test_vfs_common.py	typeddict-unknown-key
 apps/api/tests/unit/test_wide_event_isolation.py	attr-defined
 apps/api/tests/unit/tools/coding/test_account_write_refusal.py	arg-type
-apps/api/tests/unit/tools/coding/test_bash_exit.py	attr-defined
-apps/api/tests/unit/tools/coding/test_bash_lab_run.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	index
 apps/api/tests/unit/tools/coding/test_read_fallback.py	arg-type

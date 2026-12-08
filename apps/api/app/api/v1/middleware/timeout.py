@@ -13,16 +13,13 @@ import anyio
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.v1.middleware.asgi_scope import AsgiMessage, AsgiScope
-from app.constants.connected_apps import MCP_RESOURCE_PATH
+from app.constants.connected_apps import is_mcp_path
 from app.constants.http import RETRY_AFTER_HEADER
 from app.constants.log_tags import LogTag
 from app.schemas.errors import ErrorEnvelope, error_response
 from shared.py.wide_events import log
 
-#: /mcp streams one tool call each, and a tool exempt from the tool bound (deep_research) outlives this one.
-TIMEOUT_EXCLUDED_PATHS = re.compile(
-    rf"/api/v1/(ws/|sse/|conversations/[^/]+/events$)|{re.escape(MCP_RESOURCE_PATH)}$"
-)
+TIMEOUT_EXCLUDED_PATHS = re.compile(r"/api/v1/(ws/|sse/|conversations/[^/]+/events$)")
 
 DEFAULT_TIMEOUT_SECONDS: float = 300.0  # 5 minutes — enough for long agent runs
 
@@ -55,7 +52,8 @@ class RequestTimeoutMiddleware:
             return
 
         path = parsed.path
-        if TIMEOUT_EXCLUDED_PATHS.match(path):
+        # /mcp streams one tool call each, and a tool exempt from the tool bound (deep_research) outlives this one.
+        if TIMEOUT_EXCLUDED_PATHS.match(path) or is_mcp_path(path):
             await self.app(scope, receive, send)
             return
 

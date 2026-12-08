@@ -57,6 +57,8 @@ class GaiaAuthorizationServerProvider(
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         try:
             await clients.register_dcr_client(client_info)
+        except clients.RedirectUriRefused as refused:
+            raise RegistrationError("invalid_redirect_uri", str(refused)) from refused
         except clients.ClientNotRegistrable as refused:
             raise RegistrationError("invalid_client_metadata", str(refused)) from refused
 
@@ -138,7 +140,7 @@ class GaiaAuthorizationServerProvider(
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> GrantRefreshToken | None:
         grant = await grants.grant_for_refresh_token(refresh_token)
-        if grant is None:
+        if grant is None or grant.client_id != client.client_id:
             return None
         return GrantRefreshToken(
             token=refresh_token,
@@ -199,9 +201,20 @@ class GaiaAuthorizationServerProvider(
             await access.forget_access_token(token.token)
 
 
+class _ClientInformation(OAuthClientInformationFull):
+    """An app's registration as the library reads it, matching a loopback redirect at any port."""
+
+    def validate_redirect_uri(self, redirect_uri: AnyUrl | None) -> AnyUrl:
+        if redirect_uri is not None and clients.loopback_redirect_registered(
+            str(redirect_uri), (str(uri) for uri in self.redirect_uris or [])
+        ):
+            return redirect_uri
+        return super().validate_redirect_uri(redirect_uri)
+
+
 def _client_information(stored: ConnectedAppClient) -> OAuthClientInformationFull:
     metadata = stored.client_metadata
-    return OAuthClientInformationFull(
+    return _ClientInformation(
         **metadata.model_dump(exclude={"scope"}),
         scope=metadata.scope or _EVERY_SCOPE,
         client_id=stored.client_id,

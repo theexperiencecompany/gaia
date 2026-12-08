@@ -22,6 +22,7 @@ class TestDeviceTokenExchangeFailures:
             response = await client.post(_TOKEN_URL, json={"refresh_token": "t"})
 
         assert response.status_code == 503
+        assert response.json()["message"] == "Token exchange is temporarily unavailable, retry"
 
     async def test_a_rejected_token_is_a_401_that_tells_the_daemon_to_re_pair(
         self, client: AsyncClient

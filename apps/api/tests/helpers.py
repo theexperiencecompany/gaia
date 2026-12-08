@@ -82,6 +82,7 @@ from app.services.conversation.screen import project_screen
 from app.services.hil.jev_client import decisions_url
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.services.runtime.secrets_store import fernet_key_from
+from app.services.sandbox import execute_token
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.auth_utils import session_hint_cookie_domain
 from app.utils.file_links import FileLinks
@@ -949,6 +950,12 @@ def tamper_signature(token: str) -> str:
     return f"{head}.{replacement}{signature[1:]}"
 
 
+def signed_sandbox_token(claims: Mapping[str, object]) -> str:
+    """Sign a hand-built sandbox token payload, as a forged or older-shaped token carries it."""
+    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
+    return f"{payload}.{execute_token._sign(payload.encode())}"
+
+
 CREDENTIAL_STORE_SECRET = "unit-test-instance-secret"
 
 
@@ -1039,6 +1046,28 @@ def tool_call_request(
             store=None,
         ),
     )
+
+
+FAKE_SANDBOX_ID = "sbx-9"
+
+
+def fake_sandbox(run: AsyncMock | None = None) -> AsyncMock:
+    """Build a sandbox whose commands.run is run (default: exit 0, "ok") and whose file calls are awaitable."""
+    sbx = AsyncMock()
+    sbx.sandbox_id = FAKE_SANDBOX_ID
+    sbx.commands = SimpleNamespace(
+        run=run or AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+    )
+    sbx.files = AsyncMock()
+    return sbx
+
+
+def acquire_yielding(sbx: object) -> MagicMock:
+    """Stand in for acquire_sandbox: every call opens a context that yields sbx."""
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=sbx)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    return MagicMock(return_value=manager)
 
 
 # ---------------------------------------------------------------------------

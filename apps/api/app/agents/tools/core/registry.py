@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import ItemsView, Iterator, KeysView, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
-from enum import Enum
 from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
@@ -145,10 +144,20 @@ class Tool:
         self.effect = effect
 
 
-class WholeCategory(Enum):
-    """Every tool of a category, including tools added to it later."""
+@dataclass(frozen=True)
+class WholeCategory:
+    """Every tool of a category, including tools added to it later, except the withheld ones."""
 
-    EXPOSED = "exposed"
+    withheld: frozenset[str] = frozenset()
+
+    def includes(self, tool_name: str) -> bool:
+        """Whether the declaration covers this tool of the category."""
+        return tool_name not in self.withheld
+
+
+#: Every provider toolkit (Composio, per-user MCP) is the user's own integration, so whole.
+#: TWITTER_CUSTOM_SCHEDULE_TWEET answers "Tweet scheduled" and schedules nothing.
+PROVIDER_TOOLKIT_EXPOSURE = WholeCategory(withheld=frozenset({"TWITTER_CUSTOM_SCHEDULE_TWEET"}))
 
 
 @dataclass(frozen=True)
@@ -170,8 +179,12 @@ class CategoryOptions:
     # flow, instruction loading) that must never surface in the user-facing
     # tool/slash-command listings, but stay available to the executor.
     internal: bool = False
+    # The agent's own turn machinery (finishing, the execute proxy): it reaches no user data of
+    # its own, so a run answering a connected app's ask may use it though no app may call it.
+    turn_machinery: bool = False
     # The tools an outside app (Connected apps) may call: named, or the whole category.
     # Empty by default, so a new category, or a new tool outside a named set, is unexposed.
+    # Never a tool whose result reaches the user only as a chat card (dropped off the graph).
     external_tools: frozenset[str] | WholeCategory = frozenset()
     # What the consent page calls this category, for a person deciding whether to trust an app.
     consent_label: str | None = None
@@ -238,6 +251,7 @@ class ToolCategory:
         # flow, instruction loading) that must never surface in the user-facing
         # tool/slash-command listings, but stay available to the executor.
         self.internal = options.internal
+        self.turn_machinery = options.turn_machinery
         self.external_tools = options.external_tools
         self.consent_label = options.consent_label
         self.tools: list[Tool] = []
@@ -245,7 +259,7 @@ class ToolCategory:
     def exposes(self, tool_name: str) -> bool:
         """Whether an outside app may call this category's tool."""
         if isinstance(self.external_tools, WholeCategory):
-            return True
+            return self.external_tools.includes(tool_name)
         return tool_name in self.external_tools
 
     def add_tool(
@@ -454,7 +468,7 @@ class ToolRegistry:
             "notifications",
             tools=[*notification_tool.tools],
             options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED, consent_label="Your notifications"
+                external_tools=WholeCategory(), consent_label="Your notifications"
             ),
             risk=CategoryRisk(
                 read_tools=frozenset(
@@ -522,7 +536,7 @@ class ToolRegistry:
                 is_delegated=True,
                 integration_name="todos",
                 space="todos",
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=WholeCategory(),
                 consent_label="Your todos",
             ),
             risk=CategoryRisk(
@@ -549,9 +563,7 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
-            options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED, consent_label="Your reminders"
-            ),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Your reminders"),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
@@ -579,8 +591,20 @@ class ToolRegistry:
         self._add_category(
             "workflows",
             tools=workflow_tool.tools,
+            # create_workflow can end in a draft card the user confirms in the chat.
             options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED, consent_label="Your workflows"
+                external_tools=frozenset(
+                    {
+                        "edit_workflow",
+                        "execute_workflow",
+                        "get_workflow",
+                        "list_workflows",
+                        "pause_workflow",
+                        "resume_workflow",
+                        "search_triggers",
+                    }
+                ),
+                consent_label="Your workflows",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
@@ -599,16 +623,14 @@ class ToolRegistry:
             tools=[
                 finish_task_tool.finish_task,
             ],
-            options=CategoryOptions(internal=True),
+            options=CategoryOptions(internal=True, turn_machinery=True),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )
         if settings.deployment.gaia_support:
             self._add_category(
                 "support",
+                # The ticket is a draft card the user submits in the chat.
                 tools=[support_tool.create_support_ticket],
-                options=CategoryOptions(
-                    external_tools=WholeCategory.EXPOSED, consent_label="Support requests"
-                ),
                 risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
@@ -629,7 +651,7 @@ class ToolRegistry:
             "manual",
             tools=[*manual_tool.tools],
             options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED, consent_label="GAIA's help docs"
+                external_tools=WholeCategory(), consent_label="GAIA's help docs"
             ),
             risk=CategoryRisk(read_tools=frozenset({"read_manual"}), destructive_tools=set()),
         )
@@ -637,7 +659,7 @@ class ToolRegistry:
             "memory",
             tools=memory_tools.tools,
             options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=WholeCategory(),
                 consent_label="What GAIA remembers about you",
             ),
             risk=CategoryRisk(
@@ -698,7 +720,7 @@ class ToolRegistry:
         self._add_category(
             "execute",
             tools=[execute_tool.execute, schema_tool.get_tool_schema],
-            options=CategoryOptions(internal=True),
+            options=CategoryOptions(internal=True, turn_machinery=True),
             risk=CategoryRisk(read_tools=frozenset({"get_tool_schema"}), destructive_tools=set()),
         )
         self._add_category(
@@ -708,24 +730,23 @@ class ToolRegistry:
                 flowchart_tool.create_flowchart,
                 artifact_tool.create_artifact,
             ],
-            # An artifact renders in the conversation it was made in.
+            # An artifact or an image reaches the user only in the conversation it was made in.
             options=CategoryOptions(
-                external_tools=frozenset({"create_flowchart", "generate_image"}),
-                consent_label="Images and diagrams",
+                external_tools=frozenset({"create_flowchart"}), consent_label="Diagrams"
             ),
             risk=CategoryRisk(read_tools=frozenset({"create_flowchart"}), destructive_tools=set()),
         )
         self._add_category(
             "weather",
             tools=[weather_tool.get_weather],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Weather"),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Weather"),
             risk=CategoryRisk(read_tools=frozenset({"get_weather"}), destructive_tools=set()),
         )
         self._add_category(
             "context",
             tools=[context_tool.gather_context],
             options=CategoryOptions(
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=WholeCategory(),
                 consent_label="Today's overview from your connected apps",
             ),
             risk=CategoryRisk(read_tools=frozenset({"gather_context"}), destructive_tools=set()),
@@ -791,7 +812,7 @@ class ToolRegistry:
                 integration_name=toolkit_name,
                 is_delegated=True,
                 space=space_name,
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=PROVIDER_TOOLKIT_EXPOSURE,
             ),
             risk=CategoryRisk(
                 read_tools=None,

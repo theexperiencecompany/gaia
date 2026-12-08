@@ -17,7 +17,11 @@ from typing import NamedTuple
 
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
+from app.agents.tools.core.registry import (
+    PROVIDER_TOOLKIT_EXPOSURE,
+    ToolRegistry,
+    get_tool_registry,
+)
 from app.constants.execute import (
     COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS,
     GLOBAL_SHAPE_SCOPE,
@@ -45,8 +49,10 @@ class ResolvedTool(NamedTuple):
     shape_scope: str = GLOBAL_SHAPE_SCOPE
     declared_effect: ToolEffect | None = None
     # Whether an outside app may call it: its registry category's declaration, and
-    # always for a per-user MCP or on-demand Composio tool (the user's own integrations).
+    # PROVIDER_TOOLKIT_EXPOSURE for a per-user MCP or on-demand Composio tool.
     exposed: bool = False
+    # Whether it is the agent's own turn machinery: its registry category's declaration.
+    turn_machinery: bool = False
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -119,6 +125,7 @@ def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | Non
         is_integration=is_integration,
         declared_effect=meta.effect,
         exposed=category is not None and category.exposes(meta.name),
+        turn_machinery=category is not None and category.turn_machinery,
     )
 
 
@@ -135,7 +142,7 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
                 tool=tool,
                 is_integration=True,
                 shape_scope=f"{MCP_SHAPE_SCOPE_PREFIX}{owner.integration_id}",
-                exposed=True,
+                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
             )
     return None
 
@@ -144,7 +151,12 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
     """Materialize one catalog tool by slug, without registering its whole toolkit."""
     cached = _materialized_composio_tools.get(tool_name)
     if cached is not None:
-        return ResolvedTool(name=tool_name, tool=cached, is_integration=True, exposed=True)
+        return ResolvedTool(
+            name=tool_name,
+            tool=cached,
+            is_integration=True,
+            exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool_name),
+        )
     # Anything else cannot be a Composio slug, and asking Composio for it
     # costs a network round-trip per model typo.
     if not is_catalog_slug(tool_name) or tool_name in _unknown_composio_slugs:
@@ -158,7 +170,12 @@ async def _materialize_composio_tool(tool_name: str) -> ResolvedTool | None:
                 f"{LogTag.TOOL} execute resolver: materialized catalog tool on demand",
                 tool_name=tool_name,
             )
-            return ResolvedTool(name=tool.name, tool=tool, is_integration=True, exposed=True)
+            return ResolvedTool(
+                name=tool.name,
+                tool=tool,
+                is_integration=True,
+                exposed=PROVIDER_TOOLKIT_EXPOSURE.includes(tool.name),
+            )
     if len(_unknown_composio_slugs) >= UNKNOWN_CATALOG_SLUG_CACHE_MAX:
         _unknown_composio_slugs.clear()
     _unknown_composio_slugs.add(tool_name)

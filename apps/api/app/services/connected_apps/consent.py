@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
-import secrets
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict
@@ -13,17 +12,17 @@ from app.constants.connected_apps import (
     CONNECTED_APP_CODE_TTL,
     CONNECTED_APP_PENDING_PREFIX,
     CONNECTED_APP_PENDING_TTL,
-    CONNECTED_APP_SECRET_BYTES,
 )
 from app.db.redis import redis_cache
 from app.decorators.entitlements import is_paid
 from app.models.connected_app import (
     ConnectedAppAccess,
-    ConnectedAppClient,
     ConnectedAppRegistration,
 )
 from app.services.analytics_service import capture
 from app.services.connected_apps import clients, grants
+from app.services.connected_apps.access import new_secret
+from app.services.connected_apps.clients import ClientIdentity
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.connected_apps import ConnectedAppConsentDeclined
 from shared.py.wide_events import log
@@ -60,7 +59,8 @@ class IssuedCode(BaseModel):
 class ConsentPrompt:
     """What the consent page shows: the app, what it asked for, and what approving would replace."""
 
-    client: ConnectedAppClient
+    client_id: str
+    identity: ClientIdentity
     offered: ConnectedAppAccess
     current_access: ConnectedAppAccess | None
     requires_upgrade: bool
@@ -76,7 +76,7 @@ class AccessNotOffered(Exception):
 
 async def open_consent(pending: PendingAuthorization) -> str:
     """Hold an app's request under a fresh unguessable id for CONNECTED_APP_PENDING_TTL; return the id."""
-    request_id = secrets.token_urlsafe(CONNECTED_APP_SECRET_BYTES)
+    request_id = new_secret()
     await redis_cache.client.setex(
         _pending_key(request_id),
         int(CONNECTED_APP_PENDING_TTL.total_seconds()),
@@ -97,7 +97,8 @@ async def consent_prompt(request_id: str, user_id: str) -> ConsentPrompt:
         raise ConsentRequestExpired
     current = await grants.live_grant_for_app(user_id, pending.client_id)
     return ConsentPrompt(
-        client=client,
+        client_id=client.client_id,
+        identity=clients.client_identity(client, pending.redirect_uri),
         offered=pending.offered,
         current_access=None if current is None else ConnectedAppAccess.of(current.scopes),
         requires_upgrade=not await is_paid(user_id),
@@ -114,7 +115,7 @@ async def approve(request_id: str, user_id: str, access: ConnectedAppAccess) -> 
     if access.can_write and not (await _pending(request_id)).offered.can_write:
         raise AccessNotOffered
     pending = await _consume(request_id)
-    code = secrets.token_urlsafe(CONNECTED_APP_SECRET_BYTES)
+    code = new_secret()
     issued = IssuedCode(
         user_id=user_id,
         client_id=pending.client_id,

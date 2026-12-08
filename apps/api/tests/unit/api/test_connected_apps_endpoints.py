@@ -7,6 +7,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
+from app.services.connected_apps.clients import client_identity
 from app.services.connected_apps.consent import (
     AccessNotOffered,
     ConsentPrompt,
@@ -14,6 +15,7 @@ from app.services.connected_apps.consent import (
 )
 from app.services.connected_apps.grants import GrantedApp
 from tests.conftest import FAKE_USER
+from tests.helpers import captured_wide_event
 from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
@@ -29,6 +31,7 @@ CLAUDE = client_row(
     logo_uri="https://claude.ai/logo.png",
     redirect_uris=["https://claude.ai/api/mcp/auth_callback"],
 )
+USER = {"id": FAKE_USER.user_id}
 CLAUDE_IDENTITY = {
     "name": "Claude",
     "identity_host": "claude.ai",
@@ -54,7 +57,8 @@ def _grant(scopes: list[ConnectedAppScope]) -> GrantedApp:
 class TestConsentPrompt:
     async def test_it_describes_the_app_and_the_request(self, client: AsyncClient) -> None:
         prompt = ConsentPrompt(
-            client=CLAUDE,
+            client_id=CLAUDE.client_id,
+            identity=client_identity(CLAUDE),
             offered=ConnectedAppAccess.READ_WRITE,
             current_access=ConnectedAppAccess.READ,
             requires_upgrade=False,
@@ -65,9 +69,13 @@ class TestConsentPrompt:
         }
         with (
             patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read,
-            patch(f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)),
+            patch(
+                f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)
+            ) as categories,
         ):
-            response = await client.get(f"{BASE}/consent/req-1")
+            async with captured_wide_event() as live:
+                response = await client.get(f"{BASE}/consent/req-1")
+                event = dict(live)
 
         assert response.status_code == 200
         assert response.json() == {
@@ -81,6 +89,9 @@ class TestConsentPrompt:
             ],
         }
         read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+        categories.assert_awaited_once_with(FAKE_USER.user_id)
+        assert event["connected_app"] == {"operation": "consent_prompt", "client_id": CIMD_CLIENT}
+        assert event["user"] == USER
 
     async def test_an_expired_request_is_gone(self, client: AsyncClient) -> None:
         with patch(
@@ -89,7 +100,10 @@ class TestConsentPrompt:
             response = await client.get(f"{BASE}/consent/req-1")
 
         assert response.status_code == 410
-        assert response.json()["code"] == "consent_request_expired"
+        body = response.json()
+        assert body["code"] == "consent_request_expired"
+        assert body["message"] == "This connection request has expired"
+        assert body["fix"] == "Go back to the app and connect again"
 
     async def test_a_visitor_with_no_session_is_refused(self, unauthed_client: AsyncClient) -> None:
         response = await unauthed_client.get(f"{BASE}/consent/req-1")
@@ -103,23 +117,31 @@ class TestDecisions:
             f"{_ENDPOINT}.consent.decline",
             AsyncMock(return_value="https://claude.ai/cb?error=access_denied"),
         ) as decline:
-            response = await client.post(f"{BASE}/consent/req-1/decline")
+            async with captured_wide_event() as live:
+                response = await client.post(f"{BASE}/consent/req-1/decline")
+                event = dict(live)
 
         assert response.status_code == 200
         assert response.json() == {"redirect_url": "https://claude.ai/cb?error=access_denied"}
         decline.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+        assert event["connected_app"] == {"operation": "consent_decline"}
+        assert event["user"] == USER
 
     async def test_approving_hands_back_the_apps_redirect(self, client: AsyncClient) -> None:
         with patch(
             f"{_ENDPOINT}.consent.approve", AsyncMock(return_value="https://claude.ai/cb?code=c")
         ) as approve:
-            response = await client.post(
-                f"{BASE}/approve", json={"request_id": "req-1", "access": "read"}
-            )
+            async with captured_wide_event() as live:
+                response = await client.post(
+                    f"{BASE}/approve", json={"request_id": "req-1", "access": "read"}
+                )
+                event = dict(live)
 
         assert response.status_code == 200
         assert response.json() == {"redirect_url": "https://claude.ai/cb?code=c"}
         approve.assert_awaited_once_with("req-1", FAKE_USER.user_id, ConnectedAppAccess.READ)
+        assert event["connected_app"] == {"operation": "consent_approve", "access": "read"}
+        assert event["user"] == USER
 
     async def test_approving_more_than_the_app_asked_for_is_refused(
         self, client: AsyncClient
@@ -131,6 +153,7 @@ class TestDecisions:
 
         assert response.status_code == 422
         assert response.json()["code"] == "access_not_offered"
+        assert response.json()["message"] == "The app did not ask for that much access"
 
     async def test_an_unknown_access_value_never_reaches_the_service(
         self, client: AsyncClient
@@ -149,8 +172,12 @@ class TestGrants:
         self, client: AsyncClient
     ) -> None:
         listed = [_grant([ConnectedAppScope.READ, ConnectedAppScope.WRITE])]
-        with patch(f"{_ENDPOINT}.grants.list_connected_apps", AsyncMock(return_value=listed)):
-            response = await client.get(f"{BASE}/grants")
+        with patch(
+            f"{_ENDPOINT}.grants.list_connected_apps", AsyncMock(return_value=listed)
+        ) as list_apps:
+            async with captured_wide_event() as live:
+                response = await client.get(f"{BASE}/grants")
+                event = dict(live)
 
         assert response.status_code == 200
         assert response.json() == {
@@ -164,17 +191,28 @@ class TestGrants:
                 }
             ]
         }
+        list_apps.assert_awaited_once_with(FAKE_USER.user_id)
+        assert event["connected_app"] == {"operation": "list", "count": 1}
+        assert event["user"] == USER
 
     async def test_narrowing_returns_the_read_only_app(self, client: AsyncClient) -> None:
         with patch(
             f"{_ENDPOINT}.grants.narrow_to_read",
             AsyncMock(return_value=_grant([ConnectedAppScope.READ])),
         ) as narrow:
-            response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read"})
+            async with captured_wide_event() as live:
+                response = await client.patch(f"{BASE}/grants/grant-1", json={"access": "read"})
+                event = dict(live)
 
         assert response.status_code == 200
         assert response.json()["access"] == "read"
         narrow.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
+        assert event["connected_app"] == {
+            "operation": "narrow",
+            "grant_id": "grant-1",
+            "access": "read",
+        }
+        assert event["user"] == USER
 
     async def test_widening_is_not_a_request_the_api_accepts(self, client: AsyncClient) -> None:
         with patch(f"{_ENDPOINT}.grants.narrow_to_read", AsyncMock()) as narrow:
@@ -191,14 +229,19 @@ class TestGrants:
 
         assert response.status_code == 404
         assert response.json()["code"] == "connected_app_not_found"
+        assert response.json()["message"] == "No such connected app"
 
     async def test_disconnecting_answers_with_nothing(self, client: AsyncClient) -> None:
         with patch(f"{_ENDPOINT}.grants.revoke_grant", AsyncMock(return_value=True)) as revoke:
-            response = await client.delete(f"{BASE}/grants/grant-1")
+            async with captured_wide_event() as live:
+                response = await client.delete(f"{BASE}/grants/grant-1")
+                event = dict(live)
 
         assert response.status_code == 204
         assert response.content == b""
         revoke.assert_awaited_once_with(FAKE_USER.user_id, "grant-1")
+        assert event["connected_app"] == {"operation": "disconnect", "grant_id": "grant-1"}
+        assert event["user"] == USER
 
     async def test_disconnecting_a_grant_that_is_not_live_is_not_found(
         self, client: AsyncClient

@@ -54,7 +54,9 @@ from app.services.sandbox.script_run import (
     ScriptTimedOut,
     run_script,
 )
+from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.catalog.properties import Identifier
+from shared.py.analytics.context import analytics_context, current_analytics_context
 from shared.py.wide_events import log
 
 _P = ParamSpec("_P")
@@ -65,6 +67,8 @@ _INSTRUCTIONS = (
     "get_tool_schema, then run it with execute. For open-ended work that needs GAIA's own "
     "judgement, ask GAIA in plain words with ask_gaia. A tool error says what to do next."
 )
+#: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
+_UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
 
 _ASK_NEEDS_WRITE = DispatchError(
     kind=DispatchErrorKind.READ_ONLY,
@@ -74,7 +78,7 @@ _ASK_NEEDS_WRITE = DispatchError(
 )
 _ASK_REFUSALS: dict[AskRefusal, tuple[str, str]] = {
     AskRefusal.UNKNOWN_CONVERSATION: (
-        "No conversation with that id belongs to this user.",
+        "No conversation with that id was started by this app.",
         "Leave conversation_id out to start a new conversation.",
     ),
     AskRefusal.UNKNOWN_MESSAGE: (
@@ -132,7 +136,6 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
         stateless_http=True,
         streamable_http_path=MCP_RESOURCE_PATH,
         transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=True,
             allowed_hosts=[resource.netloc],
             allowed_origins=[f"{resource.scheme}://{resource.netloc}"],
         ),
@@ -150,12 +153,12 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
 def _failures_logged(
     tool: Callable[_P, Awaitable[CallToolResult]],
 ) -> Callable[_P, Awaitable[CallToolResult]]:
-    """Log a tool's unexpected failure on the request's event; the library hands the app only its text."""
+    """Log a tool's unexpected failure on the request's event and answer the app with a fixed tool error."""
 
     @functools.wraps(tool)
     async def run(*args: _P.args, **kwargs: _P.kwargs) -> CallToolResult:
         try:
-            return await tool(*args, **kwargs)
+            return await tool(*args, **kwargs)  # pragma: no mutate — FastMCP passes keywords only
         except Exception as e:
             log.error(
                 f"{LogTag.API} connected app MCP tool failed",
@@ -163,7 +166,9 @@ def _failures_logged(
                 error_type=type(e).__name__,
                 exc_info=True,
             )
-            raise
+            return CallToolResult(
+                isError=True, content=[TextContent(type="text", text=_UNEXPECTED_FAILURE)]
+            )
 
     return run
 
@@ -284,7 +289,12 @@ async def ask_gaia(
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
-    return _answered(await ask(_user(ctx), message, conversation_id, ASK_GAIA_WAIT_SECONDS))
+    # The message is the user's, typed into their app; the turn it starts acts as the agent.
+    with analytics_context(current_analytics_context().acting_as(Actor.USER)):
+        answer = await ask(
+            _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
+        )
+    return _answered(answer)
 
 
 async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallToolResult:
@@ -293,7 +303,7 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
     answer = await read_answer(
-        principal.user_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
+        principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
 
@@ -303,7 +313,9 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
     request = ctx.request_context.request
     principal = get_connected_app(request) if isinstance(request, Request) else None
     if principal is None:
-        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+        raise RuntimeError(  # pragma: no mutate
+            "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
+        )
     return principal
 
 
@@ -320,14 +332,16 @@ async def _connected_app(principal: ConnectedAppPrincipal) -> ConnectedApp:
     """Return the app by its grant and the name the user knows it by, as consent and Settings show it."""
     client = await get_client(principal.client_id)
     if client is None:
-        raise RuntimeError(f"connected app {principal.client_id} has an active grant but no client")
+        raise RuntimeError(  # pragma: no mutate
+            f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
+        )
     return ConnectedApp(grant_id=principal.grant_id, name=client_identity(client).name)
 
 
 def _ok(payload: BaseModel) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=payload.model_dump_json())],
-        structuredContent=payload.model_dump(mode="json"),
+        structuredContent=payload.model_dump(),
     )
 
 
@@ -362,8 +376,9 @@ def _answer_text(answer: AskAnswer) -> str:
         return answer.reply
     if isinstance(answer, AskPending):
         waiting = (
-            "GAIA is waiting for the user to approve an action in GAIA."
-            if answer.awaiting_approval
+            "GAIA is waiting for the user to approve an action in GAIA at "
+            f"{answer.approvals[0].url}."
+            if answer.approvals
             else "GAIA is still working on this."
         )
         text = (

@@ -178,7 +178,9 @@ async def _read_only_refusal(
     if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
         return None
     resolved = await find_tool(configurable.get("user_id"), call.name)
+    # pragma: no mutate start — only READ_ONLY reaches here, and None refuses just as it does
     refusal = await effect_refusal(allowed, call.name, resolved)
+    # pragma: no mutate end
     if refusal is None:
         return None
     return _tool_message(call, f"{refusal.detail} {refusal.hint}", "denied")
@@ -319,11 +321,11 @@ async def _decide_ledger(
             owner_run_type=context.owner_run_type,
             owner_id=context.owner_id,
             approved_draft_digest=approved_draft_digest,
-            task_id=task_id,
         )
         asked = await ask_on_ledger(
             Ask(
                 proposal=proposal,
+                task_id=task_id,
                 call=call,
                 description=description,
                 integration_name=integration_name,
@@ -332,9 +334,9 @@ async def _decide_ledger(
                 auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
             )
         )
-        if asked.winner is not None:
-            return _live_envelope_message(call, context, asked.winner)
-        ap_id = asked.approval_id
+        if isinstance(asked, ApprovalLedgerDocument):
+            return _live_envelope_message(call, context, asked)
+        ap_id = asked
         # "allow" returned before this branch, so the only policies left are
         # the two that explain WHY this call is gated — the model deserves
         # that reason instead of a bare "do not retry".
@@ -811,6 +813,8 @@ class Ask:
     """One gated call to ask the user about, as its card and its ledger row will hold it."""
 
     proposal: ApprovalProposal
+    #: The logged live work the approval holds; the ledger row takes it from here.
+    task_id: str
     call: GatedCall
     description: ApprovalDescription
     integration_name: str | None
@@ -821,17 +825,10 @@ class Ask:
     auto_reason: str | None = None
 
 
-@dataclass(frozen=True)
-class Asked:
-    """The approval that stands for an ask: its own, or the live one a concurrent identical ask registered first."""
-
-    approval_id: str
-    winner: ApprovalLedgerDocument | None = None
-
-
-async def ask_on_ledger(ask: Ask) -> Asked:
+async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
     """Ask in the log first, then register the row: a row exists only for a request the log holds.
 
+    Return the new approval's id, or the live row a concurrent identical ask registered first.
     A request whose row never landed is one the sweeper withdraws.
     """
     proposal = ask.proposal
@@ -841,7 +838,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         proposal.user_id,
         ApprovalRequested(
             id=f"approval:{ap_id}",
-            task_id=proposal.task_id or "",
+            task_id=ask.task_id,
             approval_id=ap_id,
             description=ask.description,
             expires_at=datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
@@ -853,7 +850,9 @@ async def ask_on_ledger(ask: Ask) -> Asked:
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),
     )
-    registered = await approval_ledger_repository.register(proposal, ap_id)
+    registered = await approval_ledger_repository.register(
+        proposal.model_copy(update={"task_id": ask.task_id}), ap_id
+    )
     if registered != ap_id:
         await record_approval_decided(
             proposal.conversation_id, proposal.user_id, ap_id, ApprovalOutcome.WITHDRAWN, None
@@ -861,7 +860,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         winner = await approval_ledger_repository.get_by_approval_id(registered)
         if winner is None:
             raise ApprovalRequestNotFoundError()
-        return Asked(approval_id=registered, winner=winner)
+        return winner
     log.info(
         f"{LogTag.HIL} Ledger registered gated call", approval_id=ap_id, tool_name=ask.call.name
     )
@@ -878,7 +877,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         ),
         background=ask.background,
     )
-    return Asked(approval_id=ap_id)
+    return ap_id
 
 
 def call_preview(args: dict[str, object]) -> str:

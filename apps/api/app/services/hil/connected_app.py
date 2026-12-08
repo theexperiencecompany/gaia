@@ -97,7 +97,9 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
     conversation_id = await get_or_create_system_conversation(
         call.user_id, CONNECTED_APPS_CONVERSATION_TITLE, SystemPurpose.CONNECTED_APPS
     )
-    fingerprint = approval_fingerprint(name, call.args, call.account, draft_hash=digest)
+    fingerprint = approval_fingerprint(
+        name, call.args, call.account, draft_hash=digest, grant=call.app.grant_id
+    )
     latest = await approval_ledger_repository.find_latest(fingerprint, conversation_id)
     if latest is not None and (answer := await _answer_from(latest, call)) is not None:
         return answer
@@ -124,13 +126,13 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
                 account=call.account,
                 summary=description.headline,
                 preview=call_preview(call.args),
-                owner_agent=CONNECTED_APP_OWNER,
+                owner_agent=call.app.grant_id,
                 proposing_run_id=task_id,
                 owner_run_type=CONNECTED_APP_OWNER,
                 owner_id=call.app.grant_id,
                 approved_draft_digest=digest,
-                task_id=task_id,
             ),
+            task_id=task_id,
             call=GatedCall(name=name, id=task_id, args=call.args, account=call.account),
             description=description,
             integration_name=integration_name,
@@ -146,9 +148,9 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
         WorkOutcome.DONE,
         WorkReport(text="", nothing_for_user=True),
     )
-    if asked.winner is not None:
-        return await _answer_from(asked.winner, call) or _pending(asked.winner, name)
-    return _pending_of(asked.approval_id, description.headline, conversation_id, name)
+    if isinstance(asked, ApprovalLedgerDocument):
+        return await _answer_from(asked, call) or _pending(asked, name)
+    return _pending_of(asked, description.headline, conversation_id, name)
 
 
 async def _start_ask(call: AppCall, conversation_id: str, task_id: str, headline: str) -> None:
@@ -198,7 +200,7 @@ async def _redeem(row: ApprovalLedgerDocument, call: AppCall) -> AppVerdict:
         row.approval_id,
         user_id=row.user_id,
         conversation_id=row.conversation_id,
-        caller=CONNECTED_APP_OWNER,
+        caller=call.app.grant_id,
         run_config=call.config,
     )
     if redeemed.result is not None:
@@ -214,8 +216,9 @@ def _ended_at(row: ApprovalLedgerDocument) -> datetime:
     """Return when a declined or expired ask ended: its decision, else its lapse."""
     if row.decided_at is not None:
         return row.decided_at
-    asked = row.created_at or datetime.now(UTC)
-    return asked + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+    if row.created_at is None:
+        raise ValueError(f"approval {row.approval_id} has no created_at, so its lapse is unknown")
+    return row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
 
 
 def _still_answers(row: ApprovalLedgerDocument) -> bool:
@@ -250,10 +253,16 @@ def _pending(row: ApprovalLedgerDocument, name: str) -> AppPending:
     return _pending_of(row.approval_id, row.summary, row.conversation_id, name)
 
 
+def approval_link(approval_id: str, conversation_id: str) -> ApprovalLink:
+    """Return where the user decides an approval an outside app waits on: its conversation in GAIA."""
+    return ApprovalLink(approval_id=approval_id, url=FILE_LINKS.conversation_page(conversation_id))
+
+
 def _pending_of(approval_id: str, summary: str, conversation_id: str, name: str) -> AppPending:
-    url = FILE_LINKS.conversation_page(conversation_id)
+    link = approval_link(approval_id, conversation_id)
+    url = link.url
     return AppPending(
-        link=ApprovalLink(approval_id=approval_id, url=url),
+        link=link,
         error=DispatchError(
             kind=DispatchErrorKind.APPROVAL_PENDING,
             detail=f"'{name}' needs the user's approval in GAIA before it runs: {summary}.",

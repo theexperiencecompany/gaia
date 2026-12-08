@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 import json
+import time
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -31,7 +32,7 @@ from app.services.sandbox.local_sandbox import LocalDockerSandbox
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosTriggerFired
-from tests.helpers import captured_wide_event
+from tests.helpers import captured_wide_event, signed_sandbox_token
 
 # A real ObjectId: analytics refuses anything that is not a GAIA user id.
 USER_ID = "507f1f77bcf86cd799439011"
@@ -182,6 +183,28 @@ class TestLabEventsAuth:
 
 @pytest.mark.unit
 class TestLabEventsIdentityFromToken:
+    async def test_a_hooks_token_minted_before_the_effect_claim_still_lands(self) -> None:
+        """A CLI launched before a deploy keeps its hooks token for its whole run."""
+        token = signed_sandbox_token(
+            {
+                "user_id": USER_ID,
+                "run_id": "run-1",
+                "stream_id": None,
+                "workflow_id": None,
+                "subagent_id": None,
+                "sandbox_id": None,
+                "scoped_tool_names": [],
+                "exp": int(time.time()) + SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS,
+            }
+        )
+        with (
+            patch(f"{MODULE}.record_lab_event", _receipt()) as record,
+            patch(f"{BUDGET}.redis_cache", _redis()),
+        ):
+            await report_lab_event(_request({"kind": "idle"}), authorization=f"Bearer {token}")
+        assert record.await_args.args[0] == "run-1"
+        assert record.await_args.kwargs["user_id"] == USER_ID
+
     async def test_claude_hook_with_its_own_session_id_is_accepted_for_the_token_run(
         self,
     ) -> None:

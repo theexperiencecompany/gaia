@@ -4,8 +4,6 @@ A forgeable/eternal token would let arbitrary sandbox code run any tool as any
 user, so tamper, expiry and unconfigured-secret all fail loud.
 """
 
-import base64
-import json
 from unittest.mock import patch
 
 import pytest
@@ -16,10 +14,12 @@ from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import (
     ExecuteGrant,
+    SandboxExecuteClaims,
     mint_execute_token,
-    verify_execute_token,
+    verify_sandbox_token,
 )
 from app.utils.errors import AppError
+from tests.helpers import signed_sandbox_token
 
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 
@@ -45,7 +45,7 @@ class TestExecuteToken:
             ),
             ttl_seconds=60,
         )
-        claims = verify_execute_token(token)
+        claims = verify_sandbox_token(token, SandboxExecuteClaims)
         assert claims.user_id == "u1"
         assert claims.run_id == "run-9"
         assert claims.stream_id == "s7"
@@ -65,7 +65,7 @@ class TestExecuteToken:
         payload, _, signature = token.partition(".")
         flipped = ("0" if signature[0] != "0" else "1") + signature[1:]
         with pytest.raises(AppError) as err:
-            verify_execute_token(f"{payload}.{flipped}")
+            verify_sandbox_token(f"{payload}.{flipped}", SandboxExecuteClaims)
         assert err.value.status_code == 401
         # The sandbox client relays this envelope to the agent as the reason and the remedy.
         assert (err.value.message, err.value.why, err.value.fix) == (
@@ -97,7 +97,7 @@ class TestExecuteToken:
         )
         spliced = other.partition(".")[0] + "." + token.partition(".")[2]
         with pytest.raises(AppError):
-            verify_execute_token(spliced)
+            verify_sandbox_token(spliced, SandboxExecuteClaims)
 
     def test_expired_token_is_rejected(self) -> None:
         token = mint_execute_token(
@@ -111,7 +111,7 @@ class TestExecuteToken:
             ttl_seconds=-1,
         )
         with pytest.raises(AppError) as err:
-            verify_execute_token(token)
+            verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
 
     def test_a_token_is_valid_through_its_expiry_second_and_not_after(self) -> None:
@@ -127,17 +127,17 @@ class TestExecuteToken:
                 ttl_seconds=60,
             )
         with patch.object(execute_token, "_epoch_now", return_value=1_060):
-            assert verify_execute_token(token).exp == 1_060
+            assert verify_sandbox_token(token, SandboxExecuteClaims).exp == 1_060
         with (
             patch.object(execute_token, "_epoch_now", return_value=1_061),
             pytest.raises(AppError) as err,
         ):
-            verify_execute_token(token)
+            verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
 
     def test_garbage_is_rejected(self) -> None:
         with pytest.raises(AppError):
-            verify_execute_token("not-a-token")
+            verify_sandbox_token("not-a-token", SandboxExecuteClaims)
 
     def test_unset_secret_refuses_to_mint(self) -> None:
         with (
@@ -163,12 +163,6 @@ class TestExecuteToken:
         )
 
 
-def _signed(claims: dict[str, object]) -> str:
-    """Sign a hand-built payload the way a forged or pre-claim token would carry it."""
-    payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode()
-    return f"{payload}.{execute_token._sign(payload.encode())}"
-
-
 _FAR_FUTURE = 4_102_444_800
 
 
@@ -185,11 +179,11 @@ class TestEffectClaim:
             ),
             ttl_seconds=60,
         )
-        assert verify_execute_token(token).effect is AllowedEffect.READ_ONLY
+        assert verify_sandbox_token(token, SandboxExecuteClaims).effect is AllowedEffect.READ_ONLY
 
     def test_a_signed_payload_without_an_effect_is_rejected(self) -> None:
         """A token minted before the claim existed must never read as read-write."""
-        token = _signed(
+        token = signed_sandbox_token(
             {
                 "user_id": "u1",
                 "run_id": "run-9",
@@ -199,11 +193,11 @@ class TestEffectClaim:
             }
         )
         with pytest.raises(AppError) as err:
-            verify_execute_token(token)
+            verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
 
     def test_a_signed_payload_with_an_unknown_claim_is_rejected(self) -> None:
-        token = _signed(
+        token = signed_sandbox_token(
             {
                 "user_id": "u1",
                 "run_id": "run-9",
@@ -215,7 +209,7 @@ class TestEffectClaim:
             }
         )
         with pytest.raises(AppError) as err:
-            verify_execute_token(token)
+            verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401
 
 
@@ -233,11 +227,11 @@ class TestAppClaim:
             ),
             ttl_seconds=60,
         )
-        assert verify_execute_token(token).app == app
+        assert verify_sandbox_token(token, SandboxExecuteClaims).app == app
 
     def test_a_signed_payload_without_an_app_claim_is_rejected(self) -> None:
         """An app's token must never read as GAIA's own."""
-        token = _signed(
+        token = signed_sandbox_token(
             {
                 "user_id": "u1",
                 "run_id": "run-9",
@@ -247,5 +241,5 @@ class TestAppClaim:
             }
         )
         with pytest.raises(AppError) as err:
-            verify_execute_token(token)
+            verify_sandbox_token(token, SandboxExecuteClaims)
         assert err.value.status_code == 401

@@ -1,5 +1,6 @@
 """Opaque access tokens on fakeredis, resolved against grants on SQLite and a stubbed user read."""
 
+import base64
 from collections.abc import Iterator
 import hashlib
 from unittest.mock import AsyncMock, patch
@@ -16,6 +17,7 @@ from app.constants.connected_apps import (
     CONNECTED_APP_GRANT_IDLE_EXPIRY,
 )
 from app.db.redis import redis_cache
+from app.db.repositories.users import user_repository
 from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
 from app.services.connected_apps import access, grants
 from app.services.connected_apps.access import AccessTokenRecord, ConnectedAppPrincipal
@@ -40,7 +42,7 @@ async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
 
 @pytest.fixture(autouse=True)
 def users() -> Iterator[None]:
-    with patch.object(access.user_repository, "get", AsyncMock(side_effect=users_get)):
+    with patch.object(user_repository, "get", AsyncMock(side_effect=users_get)):
         yield
 
 
@@ -156,3 +158,10 @@ class TestResolveAccess:
             pytest.raises(RedisConnectionError),
         ):
             await access.resolve_access("any")
+
+
+def test_every_credential_carries_the_configured_entropy() -> None:
+    with patch.object(access, "CONNECTED_APP_SECRET_BYTES", 9):
+        secret = access.new_secret()
+
+    assert len(base64.urlsafe_b64decode(secret + "=" * (-len(secret) % 4))) == 9

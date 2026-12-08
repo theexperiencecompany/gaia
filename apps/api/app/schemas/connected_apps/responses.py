@@ -27,7 +27,8 @@ class ConnectedAppAccessLevel(ResponseModel):
     access: ConnectedAppAccess
     allows: list[str] = Field(
         description="For read, the parts of GAIA the app can see; for read_write, the parts it "
-        "can change. Each is a category of GAIA's tools, named for the person deciding"
+        "can change. Each is a category of GAIA's tools, named for the person deciding, and the "
+        "last, when the user has any, names their connected apps, whose tools the app reaches too"
     )
 
 
