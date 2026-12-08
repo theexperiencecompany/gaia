@@ -116,6 +116,8 @@ ignore_decorators = [
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
+  "@on_grant_ended",    # connected-app grant hooks, run by grants.py when a revoke commits
+  "@on_grant_narrowed", # connected-app grant hooks, run by grants.narrow_to_read
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
   "@app.get",       # bare-FastAPI route handlers (browser host)
   "@app.post",      # bare-FastAPI route handlers (browser host)

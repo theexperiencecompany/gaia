@@ -15,7 +15,7 @@ from app.models.brief_view_models import BriefCard
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.conversation_models import ConversationDocument, SystemConversationCreated
-from app.services.briefing import conversation
+from app.services import conversation_service
 from app.services.briefing.conversation import post_brief_message
 from app.services.conversation.runtime import install_runtime_ports
 from shared.py.conversation_wire import ToolDataEntry
@@ -73,7 +73,7 @@ def create() -> Iterator[AsyncMock]:
         detail="System conversation created successfully",
     )
     with patch.object(
-        conversation, "create_system_conversation", AsyncMock(return_value=created)
+        conversation_service, "create_system_conversation", AsyncMock(return_value=created)
     ) as create:
         yield create
 

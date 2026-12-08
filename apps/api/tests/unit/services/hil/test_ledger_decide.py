@@ -15,17 +15,29 @@ import time_machine
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
 from app.agents.core.outcome_review import finish_gate
-from app.agents.tools.execute.dispatch import ToolSpace
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.hil import DECISION_HANDOFF_LEASE, STAMPS_CHANGED, ApprovalDecision
+from app.constants.hil import (
+    CONNECTED_APP_OWNER,
+    DECISION_HANDOFF_LEASE,
+    STAMPS_CHANGED,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind
+from app.models.execute_models import (
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+    ToolEffect,
+)
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -1395,6 +1407,90 @@ class TestApproveWithAChange:
         deliver.assert_awaited_once()
 
 
+def _app_ask(**overrides: Any) -> MagicMock:
+    """Build an outside app's ask: owned by its grant, in the user's Connected apps chat."""
+    return _row(
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+        **overrides,
+    )
+
+
+@pytest.mark.unit
+class TestAnAppsAskAfterItsAccessEnded:
+    """An app whose grant was revoked can never redeem its ask, so the ask reads withdrawn."""
+
+    @pytest.mark.parametrize("kind", ["approve", "deny"])
+    async def test_deciding_an_ask_of_a_revoked_app_withdraws_it(
+        self, logged_decisions: dict[str, ApprovalDecided], kind: ApprovalDecision
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind=kind, via="card")
+
+        assert (decision.committed, decision.outcome) == (False, ApprovalOutcome.WITHDRAWN)
+        stands = logged_decisions["ap_abc"]
+        assert (stands.outcome, stands.decider) == (ApprovalOutcome.WITHDRAWN, None)
+
+    async def test_approving_an_ask_of_a_live_app_commits(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(
+                ledger_decide, "get_active_grant", new=AsyncMock(return_value=MagicMock())
+            ) as grant,
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_awaited_once_with("grant-claude")
+        assert (decision.committed, decision.outcome) == (True, ApprovalOutcome.APPROVED)
+
+    async def test_an_approved_ask_of_a_revoked_app_never_runs(self) -> None:
+        repo = _repo(_app_ask(outcome=ApprovalOutcome.APPROVED))
+        repo.claim_executing = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            redeemed = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="grant-claude",
+                run_config=RUN_CONFIG,
+            )
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        assert redeemed == RedeemResult(
+            ok=False,
+            approval_id="ap_abc",
+            action=None,
+            detail=(
+                "The app's access to GAIA was revoked after this was asked, so it was not run. "
+                "Report that and do not retry."
+            ),
+        )
+
+    async def test_gaias_own_asks_never_read_a_grant(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock()) as grant,
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_not_awaited()
+        assert decision.committed is True
+
+
 @pytest.mark.unit
 class TestTicketCarriesAge:
     async def test_old_approve_commits_and_task_names_age(self) -> None:
@@ -1941,7 +2037,8 @@ class TestRedeemOutcomes:
 
     async def test_the_proposing_worker_may_redeem_its_own_ticket(self, seams: LedgerSeams) -> None:
         seams.rows["ap_1"] = _doc(outcome=ApprovalOutcome.APPROVED, action=None)
-        seams.dispatch.return_value = MagicMock(ok=True, output="sent", error=None)
+        ran = ToolExecutionResult(ok=True, resolved_name="GMAIL_SEND_EMAIL", output="sent")
+        seams.dispatch.return_value = ran
 
         result = await self._redeem(caller="gmail_conv-1")
 
@@ -1950,6 +2047,7 @@ class TestRedeemOutcomes:
             approval_id="ap_1",
             action=ActionResult.EXECUTED,
             detail="sent",
+            result=ran,
         )
         seams.repo.claim_executing.assert_awaited_once_with("ap_1")
         seams.dispatch.assert_awaited_once_with(
@@ -1958,7 +2056,7 @@ class TestRedeemOutcomes:
             data={"to": "b@x"},
             account=None,
             config={"user": USER_ID},
-            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
         )
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
@@ -2705,3 +2803,77 @@ class TestDraftSendVerificationAtRedeem:
         assert "LookupError" in res.detail
         dispatch.assert_not_awaited()
         repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+
+
+def _app_doc(approval_id: str, tool_name: str) -> ApprovalLedgerDocument:
+    """Build an outside app's pending ask of tool_name, owned by its grant."""
+    return _doc(
+        approval_id=approval_id,
+        tool_name=tool_name,
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+    )
+
+
+def _resolving(effects: Mapping[str, ToolEffect]) -> AsyncMock:
+    """Resolve each tool name to a tool declaring its effect; any other name is no tool."""
+
+    async def _resolve(_user_id: str | None, tool_name: str) -> ResolvedTool | None:
+        effect = effects.get(tool_name)
+        if effect is None:
+            return None
+        return ResolvedTool(tool_name, MagicMock(), is_integration=True, declared_effect=effect)
+
+    return AsyncMock(side_effect=_resolve)
+
+
+def _withdrawn(seams: LedgerSeams) -> dict[str, ApprovalOutcome]:
+    return {approval_id: stands.outcome for approval_id, stands in seams.decisions.items()}
+
+
+@pytest.mark.unit
+class TestAnAppsAsksWhenItsGrantChanges:
+    """A revoke or a narrowing of an app's grant withdraws the asks the app can no longer redeem."""
+
+    async def test_an_ended_grant_withdraws_every_ask_it_still_has_waiting(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [_app_doc("ap_send", "GMAIL_SEND_EMAIL"), _app_doc("ap_list", "GMAIL_LIST")]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+
+        await ledger_decide.withdraw_asks_of_ended_grant("grant-claude", USER_ID)
+
+        seams.repo.list_pending_for_owner.assert_awaited_once_with(
+            USER_ID, CONNECTED_APP_OWNER, "grant-claude"
+        )
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_list": ApprovalOutcome.WITHDRAWN,
+        }
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [(e.approval_id, e.revoker) for e in events if isinstance(e, HilRevoked)] == [
+            ("ap_send", "app-access-ended"),
+            ("ap_list", "app-access-ended"),
+        ]
+
+    async def test_a_narrowed_grant_withdraws_only_the_asks_whose_tool_writes(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [
+            _app_doc("ap_send", "GMAIL_SEND_EMAIL"),
+            _app_doc("ap_list", "GMAIL_LIST"),
+            _app_doc("ap_gone", "TOOL_NO_LONGER_THERE"),
+        ]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+        effects = {"GMAIL_SEND_EMAIL": ToolEffect.WRITE, "GMAIL_LIST": ToolEffect.READ}
+
+        with patch.object(ledger_decide, "resolve_tool", new=_resolving(effects)):
+            await ledger_decide.withdraw_write_asks_of_narrowed_grant("grant-claude", USER_ID)
+
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_gone": ApprovalOutcome.WITHDRAWN,
+        }
