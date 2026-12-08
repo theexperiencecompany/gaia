@@ -99,7 +99,13 @@ async def test_a_request_inside_its_budget_is_untouched() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/v1/conversations/conv-1/events", "/api/v1/ws/connect", "/api/v1/sse/thing", "/mcp"],
+    [
+        "/api/v1/conversations/conv-1/events",
+        "/api/v1/ws/connect",
+        "/api/v1/sse/thing",
+        "/mcp",
+        "/mcp/",
+    ],
 )
 async def test_a_long_lived_path_is_never_cut_off(path: str) -> None:
     """Events, SSE, websocket and /mcp (deep_research outlives the budget) are long-lived; a timeout would close the stream."""
@@ -108,6 +114,13 @@ async def test_a_long_lived_path_is_never_cut_off(path: str) -> None:
             await client.get(path)
 
     assert scope.cancelled_caught, "an excluded path must outlive the budget, not 504"
+
+
+async def test_the_api_mcp_surface_is_not_the_mcp_resource_and_keeps_the_budget() -> None:
+    async with _client(_slow_app, timeout=0.01) as client:
+        response = await client.get("/api/v1/mcp")
+
+    assert response.status_code == 504
 
 
 async def test_a_conversation_route_that_is_not_its_events_keeps_the_budget() -> None:
