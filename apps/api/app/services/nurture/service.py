@@ -175,8 +175,7 @@ async def run_nurture_sequence() -> str:
     max_window_days = (
         max(step.day_offset for step in NURTURE_STEPS if step.enabled) + NURTURE_BACKFILL_GRACE_DAYS
     )
-    # Naive cutoff: created_at is stored naive-UTC by signup (see check_inactive_users).
-    cutoff = (now - timedelta(days=max_window_days + 1)).replace(tzinfo=None)
+    cutoff = now - timedelta(days=max_window_days + 1)
 
     sent = 0
     checked = 0

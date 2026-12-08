@@ -353,5 +353,25 @@ class TestRunNurtureSequence:
         assert result == "nurture: sent 1 of 2 candidates"
         mock_find.assert_awaited_once()
 
+    async def test_candidate_cutoff_is_timezone_aware(self) -> None:
+        with (
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as mock_find,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            await run_nurture_sequence()
+
+        [cutoff] = mock_find.await_args.args
+        assert cutoff.utcoffset() == timedelta(0)
+
     def _user(self, user_id: str) -> UserDocument:
         return UserDocument(id=user_id, email=f"{user_id}@example.com")
