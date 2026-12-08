@@ -12,7 +12,7 @@ from enum import StrEnum
 import secrets
 from typing import Literal, TypedDict, cast
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import (
@@ -23,6 +23,7 @@ from app.constants.integrations import (
 )
 from app.helpers.slug_helpers import generate_integration_slug
 from app.models.document_models import Document, OwnedDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.models.mcp_config import AuthType, MCPConfig
 from app.models.oauth_models import (
     ConnectionAuth,
@@ -45,7 +46,7 @@ class IntegrationAccount(BaseModel):
 
     id: str = Field(min_length=1)
     # The provider's handle for the account (a Composio connected account); only provider calls use it.
-    connected_account_id: str
+    connected_account_id: NonBlankStr
     # Who the account is on the provider (email, handle, workspace), from the
     # integration's metadata_config; empty when the provider exposes none.
     identity: dict[str, str] = Field(default_factory=dict)
@@ -70,7 +71,7 @@ class IntegrationAccount(BaseModel):
 class StoredIntegrationTool(BaseModel):
     """Tool metadata for frontend display (not used by LLM)."""
 
-    name: str
+    name: NonBlankStr
     description: str | None = None
 
 
@@ -151,7 +152,7 @@ class Integration(ConnectionAuth, Document):
     Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.
     """
 
-    integration_id: str = Field(..., description="Unique identifier for the integration")
+    integration_id: NonBlankStr = Field(..., description="Unique identifier for the integration")
     name: str = Field(..., description="Display name")
     description: str = Field(..., description="User-facing description")
     category: str = Field(..., description="e.g., productivity, communication, developer")
@@ -187,7 +188,7 @@ class Integration(ConnectionAuth, Document):
     icon_url: str | None = Field(
         default=None, description="Favicon URL fetched from MCP server subdomain"
     )
-    display_priority: int = Field(default=0, description="Higher priority shows first")
+    display_priority: Int32 = Field(default=0, description="Higher priority shows first")
     is_featured: bool = Field(default=False, description="Show in featured section")
 
     # LLM-generated marketplace detail content (use cases, how-it-works, FAQs).
@@ -199,6 +200,13 @@ class Integration(ConnectionAuth, Document):
     updated_at: datetime | None = None
 
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
+
+    @model_validator(mode="after")
+    def _tools_are_named_once(self) -> "Integration":
+        names = [tool.name for tool in self.tools]
+        if len(names) != len(set(names)):
+            raise ValueError("an integration lists each tool once, by name")
+        return self
 
 
 class IntegrationUpdate(BaseModel):
@@ -296,7 +304,7 @@ class UserIntegrationDocument(OwnedDocument):
     ``(user_id, integration_id)`` (unique index). The row id is
     incidental; access is always by the business pair."""
 
-    integration_id: str
+    integration_id: NonBlankStr
     status: IntegrationStatus = IntegrationStatus.CREATED
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     connected_at: datetime | None = None
@@ -308,6 +316,14 @@ class UserIntegrationDocument(OwnedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
+
+    @model_validator(mode="after")
+    def _accounts_are_distinct(self) -> "UserIntegrationDocument":
+        ids = [account.id for account in self.accounts]
+        provider_ids = [account.connected_account_id for account in self.accounts]
+        if len(ids) != len(set(ids)) or len(provider_ids) != len(set(provider_ids)):
+            raise ValueError("an account appears once, by its id and by the provider's")
+        return self
 
     def find_account(self, account_id: str) -> IntegrationAccount | None:
         """The account GAIA knows by account_id."""

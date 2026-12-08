@@ -153,7 +153,6 @@ def _make_workflow(
         activated=activated,
         trigger_config=TriggerConfig(
             type=trigger_type,
-            enabled=True,
             trigger_name=trigger_name,
             composio_trigger_ids=composio_trigger_ids or [],
             trigger_data=trigger_data,
@@ -170,7 +169,6 @@ def _make_trigger_config(
     """Build a TriggerConfig for testing."""
     return TriggerConfig(
         type=trigger_type,
-        enabled=True,
         trigger_name=trigger_name,
         trigger_data=trigger_data,
         composio_trigger_ids=composio_trigger_ids,

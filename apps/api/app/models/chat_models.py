@@ -6,6 +6,7 @@ from pydantic import BaseModel
 # app.constants.outbound can derive the outbound queue set without the model
 # stack. Re-exported here because this is the import site consumers use.
 from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
+from app.models.field_types import NonBlankStr
 from shared.py.conversation_wire import ImageData
 
 __all__ = [
@@ -87,7 +88,7 @@ class SystemPurpose(str, Enum):
 class ConversationModel(BaseModel):
     """A conversation to create: its id and the display/system metadata it starts with."""
 
-    conversation_id: str
+    conversation_id: NonBlankStr
     description: str = "New Chat"
     is_system_generated: bool = False
     system_purpose: SystemPurpose | None = None

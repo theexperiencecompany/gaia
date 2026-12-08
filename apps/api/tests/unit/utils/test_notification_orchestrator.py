@@ -478,7 +478,6 @@ class TestArchiveNotification:
         call_args = storage.update_notification.call_args
         update = call_args[0][1]
         assert update.status == NotificationStatus.ARCHIVED
-        assert update.archived_at is not None
 
     async def test_returns_false_when_not_found(self) -> None:
         """Returns False when the notification does not exist."""

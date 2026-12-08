@@ -51,7 +51,6 @@ def _make_real_workflow() -> WorkflowWithIntegrations:
         steps=[],
         trigger_config=TriggerConfig(
             type=TriggerType.SCHEDULE,
-            enabled=True,
             cron_expression="0 16 * * *",
             timezone="Asia/Kolkata",
             next_run=datetime.now(UTC) + timedelta(hours=5),

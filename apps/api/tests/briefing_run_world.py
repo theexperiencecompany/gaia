@@ -475,7 +475,7 @@ def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) 
             title="CRM sync",
             prompt="Sync the CRM",
             steps=[],
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         )
     )
 

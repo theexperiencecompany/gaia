@@ -1,0 +1,68 @@
+"""Field types that spell a stored column's CHECK, so the model refuses what the table would.
+
+The shapes live here and the table helpers in app/db/tables/columns.py read them, so a model and
+its column cannot drift apart.
+"""
+
+from datetime import date, datetime
+from typing import Annotated
+
+from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
+
+from app.utils.email_utils import canonical_email
+from shared.py.ids import OBJECT_ID_PATTERN
+
+#: An address with one @ and no whitespace; the app stores it lowercased (canonical_email).
+EMAIL_SHAPE = "^[^@[:space:]]+@[^@[:space:]]+$"
+#: "<provider>:<model>:<prompt sha256>", the name of what judges a tool.
+CLASSIFIER_FINGERPRINT_SHAPE = "^[^:]+:.+:[0-9a-f]{64}$"
+#: A media type (RFC 6838 type/subtype), lowercased and without parameters.
+MEDIA_TYPE_SHAPE = "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+#: An ISO 4217 currency code as the currency CHECK spells it.
+CURRENCY_SHAPE = "^[A-Z]{3}$"
+
+#: Text a column keeps only when it is not "": absent is None, never "".
+NonBlankStr = Annotated[str, StringConstraints(min_length=1)]
+#: An id in ObjectId format.
+ObjectIdStr = Annotated[str, StringConstraints(pattern=OBJECT_ID_PATTERN.pattern)]
+#: An ObjectId-format id, or "" while the repository has yet to assign one.
+UnassignedObjectIdStr = Annotated[
+    str, StringConstraints(pattern=f"^(?:{OBJECT_ID_PATTERN.pattern[1:-1]})?$")
+]
+CurrencyCode = Annotated[str, StringConstraints(pattern=CURRENCY_SHAPE)]
+
+
+def _canonical_if_text(value: object) -> object:
+    return canonical_email(value) if isinstance(value, str) else value
+
+
+#: An address in the one form the app stores and compares: trimmed, lowercased, one @.
+StoredEmail = Annotated[
+    str, BeforeValidator(_canonical_if_text), StringConstraints(pattern=EMAIL_SHAPE)
+]
+ClassifierFingerprint = Annotated[str, StringConstraints(pattern=CLASSIFIER_FINGERPRINT_SHAPE)]
+#: A float JSON can carry: Postgres refuses NaN and infinity in a JSONB value.
+FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+#: An integer a Postgres integer column holds.
+Int32 = Annotated[int, Field(ge=-(2**31), le=2**31 - 1)]
+MediaType = Annotated[str, StringConstraints(pattern=MEDIA_TYPE_SHAPE)]
+#: An integer a Postgres bigint column holds.
+Int64 = Annotated[int, Field(ge=-(2**63), le=2**63 - 1)]
+
+
+def is_iso_day(value: str) -> str:
+    """Return value when it is an ISO calendar day."""
+    date.fromisoformat(value)
+    return value
+
+
+def is_iso_datetime(value: str) -> str:
+    """Return value when it is an ISO date and time."""
+    datetime.fromisoformat(value)
+    return value
+
+
+#: A calendar day as an ISO string (2026-12-09), which a date column reads.
+IsoDay = Annotated[str, AfterValidator(is_iso_day)]
+#: A date and time as an ISO string, which a timestamp column reads.
+IsoDateTime = Annotated[str, AfterValidator(is_iso_datetime)]

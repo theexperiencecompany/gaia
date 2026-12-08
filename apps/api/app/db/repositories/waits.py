@@ -65,6 +65,13 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             ),
         ]
 
+    def _row_values(self, doc: WaitDocument) -> dict[str, object]:
+        return {
+            **super()._row_values(doc),
+            WAIT_SUBJECT_COLUMNS[doc.condition]: doc.subject_id,
+            WAITER_COLUMNS[doc.waiter]: doc.waiter_id,
+        }
+
     def _to_model(self, row: RowMapping) -> WaitDocument:
         return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 

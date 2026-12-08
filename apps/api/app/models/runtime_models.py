@@ -13,10 +13,11 @@ configuration:
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.constants.providers import CredentialProviderName
 from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 
 
 class InstanceSettingsDocument(Document):
@@ -24,8 +25,8 @@ class InstanceSettingsDocument(Document):
 
     model_config = ConfigDict(extra="ignore")
 
-    key: str
-    value: dict[str, object] = Field(default_factory=dict)
+    key: NonBlankStr
+    value: dict[str, JsonValue] = Field(default_factory=dict)
 
 
 class InstanceSettingsUpdate(BaseModel):

@@ -14,13 +14,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, NonBlankStr
 
 
 class ToolOutputShapeDocument(StoredDocument):
-    tool_name: str
+    tool_name: NonBlankStr
     integration_id: str | None = None
     output_schema: dict[str, Any]
-    call_count: int = 0
+    call_count: Int32 = 0
     last_seen: datetime
 
 
@@ -28,5 +29,5 @@ class ToolOutputShapeUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     output_schema: dict[str, Any] | None = None
-    call_count: int | None = None
+    call_count: Int32 | None = None
     last_seen: datetime | None = None

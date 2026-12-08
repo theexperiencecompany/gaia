@@ -30,6 +30,7 @@ from app.models.chat_models import ConversationModel, ConversationSource, System
 from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_screen_models import ScreenItem, TextItem
 from app.models.document_models import OwnedDocument
+from app.models.field_types import IsoDateTime
 from app.schemas.common import ResponseModel
 from app.utils.artifact_utils import FILE_LINKS
 
@@ -53,7 +54,7 @@ class ConversationDocument(OwnedDocument, ConversationModel):
     # A recreated doc whose registry could not be read from disk yet: the next finished
     # work records the files on disk instead of carding them. Never reaches a client.
     artifacts_unseeded: bool = Field(default=False, exclude=True)
-    createdAt: str | None = None
+    createdAt: IsoDateTime | None = None
     updatedAt: datetime | None = None
 
     @property

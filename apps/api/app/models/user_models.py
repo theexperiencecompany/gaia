@@ -6,7 +6,6 @@ import re
 from typing import Annotated, Any, NotRequired, TypedDict
 
 from pydantic import (
-    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -19,14 +18,15 @@ from workos.types.user_management.authentication_response import AuthenticationM
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
+from app.models.chat_channel_models import ChatChannel
 from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, StoredEmail
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences
 from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
 from app.schemas.usage import BadgeTier
-from app.utils.email_utils import canonical_email
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics.catalog.onboarding import (
     HeardFrom,
@@ -433,7 +433,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     platform_links_connected_at from child tables (see repositories/users.py).
     """
 
-    email: Annotated[str, AfterValidator(canonical_email)]
+    email: StoredEmail
     name: str | None = None
     picture: str | None = None
     timezone: str | None = None
@@ -451,12 +451,12 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     platform_links_connected_at: dict[str, datetime] | None = None
     # Order in which a proactive message picks its ONE chat platform; unset
     # means DEFAULT_CHAT_CHANNEL_PRIORITY.
-    chat_channel_priority: list[str] | None = None
+    chat_channel_priority: list[ChatChannel] | None = None
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
     # Email-to-memory processing markers (helpers/agents).
     email_memory_processed_at: datetime | None = None
-    email_memory_count: int | None = None
+    email_memory_count: Int32 | None = None
     gmail_scanned_at: datetime | None = None
 
     @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
@@ -468,7 +468,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     # Lifecycle / re-engagement markers (workers).
     memory_backfilled: datetime | None = None
     last_inactive_email_sent: datetime | None = None
-    inactive_email_count: int = 0
+    inactive_email_count: Int32 = 0
     # Usage-limit upsell email dedupe (1/week — see send_limit_reached_email).
     last_limit_email_sent: datetime | None = None
     # Best activity-badge tier ever reached (monotonic; drives first-time
@@ -558,7 +558,7 @@ class AuthenticatedUser(BaseModel):
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
-    chat_channel_priority: list[str] | None = None
+    chat_channel_priority: list[ChatChannel] | None = None
     starred_voice_ids: list[str] | None = None
     selected_voice_id: str | None = None
     email_memory_processed: bool | None = None

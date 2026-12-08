@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
 from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 from app.models.notes_models import NoteSearchHit
 from app.models.web_search_models import WebSearchResult
 
@@ -61,7 +62,7 @@ class SearchUrlDocument(Document):
     repository). Same shape as :class:`URLResponse`, which is the API projection.
     """
 
-    url: str
+    url: NonBlankStr
     title: str | None = None
     description: str | None = None
     favicon: str | None = None

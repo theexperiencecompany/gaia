@@ -5,11 +5,13 @@ from enum import StrEnum
 import json
 from typing import Any, Literal, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY, TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
+from app.models.workflow_models import TriggerType
 from app.schemas.common import ResponseModel
 
 #: How much of a tool's result is kept on the record. Enough to tell the next run
@@ -385,7 +387,7 @@ class RecordedCall(BaseModel):
 class WorkflowExecution(ResponseModel):
     """A single workflow execution record."""
 
-    execution_id: str = Field(description="Unique execution identifier")
+    execution_id: NonBlankStr = Field(description="Unique execution identifier")
     workflow_id: str = Field(description="ID of the workflow that was executed")
     user_id: str = Field(description="ID of the user who owns the workflow")
     status: WorkflowExecutionStatus = Field(
@@ -403,9 +405,9 @@ class WorkflowExecution(ResponseModel):
         default=None, description="Brief summary of what the execution accomplished"
     )
     error_message: str | None = Field(default=None, description="Error message if execution failed")
-    trigger_type: str = Field(
-        default="manual",
-        description="What triggered the execution: manual, schedule, or integration name",
+    trigger_type: TriggerType = Field(
+        default=TriggerType.MANUAL,
+        description="What triggered the execution: manual, schedule, integration, or a tracked todo",
     )
     end_reason: RunEndReason | None = Field(
         default=None,
@@ -451,6 +453,20 @@ class WorkflowExecutionDocument(WorkflowExecution, Document):
     Identity is the business key ``execution_id``; the inherited ``id`` is unused. Being a subclass of
     ``WorkflowExecution`` it doubles as the API/read model directly.
     """
+
+    @model_validator(mode="after")
+    def _status_agrees_with_its_time_and_reason(self) -> "WorkflowExecutionDocument":
+        if (self.status == "running") != (self.completed_at is None):
+            raise ValueError("a run has no completed_at exactly while it is running")
+        if (self.status in ("running", "success")) != (self.end_reason is None):
+            raise ValueError("a run has an end_reason exactly when it neither runs nor succeeded")
+        if self.end_reason is not None and (self.status == "skipped") != (
+            self.end_reason in SKIP_END_REASONS
+        ):
+            raise ValueError("a skip reason belongs to a skipped run, and only to one")
+        if self.status == "skipped" and self.completed_at != self.started_at:
+            raise ValueError("a skipped run never ran, so it ends when it started")
+        return self
 
 
 @dataclass(frozen=True)

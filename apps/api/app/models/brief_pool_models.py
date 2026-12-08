@@ -8,6 +8,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.field_types import FiniteFloat
+
 
 class SeriesShape(StrEnum):
     """How a series' points are laid out, which decides the charts that can draw it."""
@@ -24,7 +26,7 @@ class SeriesPoint(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     x: str = Field(min_length=1)
-    y: float
+    y: FiniteFloat
 
 
 class DataSeries(BaseModel):

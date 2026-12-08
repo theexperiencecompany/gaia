@@ -525,10 +525,6 @@ class TestCollectFeatureUsage:
         self.redis = AsyncMock()
         self.limiter.redis = self.redis
 
-    @patch(
-        "app.api.v1.middleware.tiered_rate_limiter.get_feature_info",
-        return_value=FeatureInfo(title="Chat", description="Chat messages"),
-    )
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")
     @patch(
         "app.api.v1.middleware.tiered_rate_limiter.FEATURE_LIMITS",

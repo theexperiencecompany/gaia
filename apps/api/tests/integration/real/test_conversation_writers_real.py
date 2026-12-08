@@ -412,7 +412,7 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
         description="Mail the agenda",
         prompt="Mail me today's agenda",
         steps=[WorkflowStep(id="s1", title="Read", description="Read it", category="calendar")],
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
     )
     playbook = PlaybookDocument(
         playbook_id="pb_1",

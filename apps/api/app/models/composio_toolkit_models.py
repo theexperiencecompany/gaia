@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 
 # Composio's own category for toolkits it files under none.
 UNCATEGORISED_TOOLKIT_CATEGORY = "other"
@@ -13,7 +14,7 @@ UNCATEGORISED_TOOLKIT_CATEGORY = "other"
 class ToolkitRecord(BaseModel):
     """What the instance keeps about one toolkit; an admin-enabled one keeps its auth config id in the auth config store."""
 
-    slug: str
+    slug: NonBlankStr
     name: str
     description: str
     logo: str | None = None

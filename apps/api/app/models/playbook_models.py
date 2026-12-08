@@ -44,6 +44,7 @@ from pydantic import (
 )
 
 from app.models.document_models import Document
+from app.models.field_types import Int32, NonBlankStr
 from app.services.workflow.playbook.placeholders import PLACEHOLDER_TOKEN
 
 #: The key marking an argument value as a replay-time slot, not data. A `$`
@@ -565,7 +566,7 @@ class PlaybookDocument(PlaybookBody, Document):
     drift out of sync with the steps that actually replay.
     """
 
-    playbook_id: str = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
+    playbook_id: NonBlankStr = Field(default_factory=lambda: f"pb_{uuid.uuid4().hex[:12]}")
     workflow_id: str
     user_id: str
     #: Hash of the workflow's prompt + steps at authoring time. A mismatch means
@@ -579,13 +580,13 @@ class PlaybookDocument(PlaybookBody, Document):
     #: Why the last run failed or was not trusted; None after a success.
     last_run_reason: str | None = None
     #: Consecutive suspect replays; the worker disables the playbook past a limit.
-    suspect_streak: int = 0
+    suspect_streak: Int32 = 0
     #: Heal runs spent on the current body. A rewrite resets it; the worker
     #: deletes the playbook past ``PLAYBOOK_HEAL_ATTEMPT_LIMIT``.
-    heal_attempts: int = 0
+    heal_attempts: Int32 = 0
     #: Bumped on every write. ``playbook_id`` survives a rewrite, so this is what
     #: tells a replay's outcome that the body it ran is the body still stored.
-    revision: int = 0
+    revision: Int32 = 0
     created_at: datetime
     updated_at: datetime
 
@@ -607,6 +608,6 @@ class PlaybookUpdate(BaseModel):
     authored_run: str | None = None
     last_run_status: PlaybookRunStatus | None = None
     last_run_reason: str | None = None
-    suspect_streak: int | None = None
-    heal_attempts: int | None = None
+    suspect_streak: Int32 | None = None
+    heal_attempts: Int32 | None = None
     updated_at: datetime | None = None

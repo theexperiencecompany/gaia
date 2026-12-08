@@ -137,9 +137,7 @@ def _no_run_link() -> Iterator[None]:
         yield
 
 
-_EVERY_FIVE_MINUTES = TriggerConfig(
-    type=TriggerType.SCHEDULE, enabled=True, cron_expression="*/5 * * * *"
-)
+_EVERY_FIVE_MINUTES = TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="*/5 * * * *")
 
 
 def _workflow() -> Workflow:
@@ -158,7 +156,7 @@ def _workflow() -> Workflow:
                 category="calendar",
             )
         ],
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
     )
 
 

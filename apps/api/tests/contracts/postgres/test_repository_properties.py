@@ -11,15 +11,18 @@ and CHECKs, not which parent rows exist. The owner is seeded as a real users row
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from functools import partial
 import importlib
 import pkgutil
 import re
-from typing import Annotated, Any, get_args
+from types import UnionType
+from typing import Annotated, Any, Union, cast, get_args, get_origin
 
 from hypothesis import HealthCheck, assume, given, settings, strategies as st
-from pydantic import BaseModel, ValidationError
+from pydantic import AfterValidator, BaseModel, JsonValue, ValidationError
 from pydantic.fields import FieldInfo
 import pytest
 from redis.asyncio import Redis
@@ -29,9 +32,8 @@ from sqlalchemy import (
     Integer,
     Numeric,
     Text,
-    delete,
     event,
-    table as sql_table,
+    text,
 )
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
@@ -43,7 +45,7 @@ from tests.helpers import (
 )
 
 import app.db.postgresql as postgresql_module
-from app.db.postgresql import Base
+from app.db.postgresql import NUL_STAND_IN, Base
 from app.db.redis import redis_cache
 import app.db.repositories as repositories_package
 from app.db.repositories.errors import RepositoryError
@@ -52,12 +54,13 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
+from app.models.field_types import EMAIL_SHAPE, is_iso_datetime, is_iso_day
 from shared.py.ids import new_object_id
 
 #: The users row every owned document belongs to.
 OWNER = new_object_id()
 #: Columns the database stamps, so a document read back differs from the one written.
-_DATABASE_STAMPED = frozenset({"updated_at"})
+_DATABASE_STAMPED = frozenset({"updated_at", "activity_at", "paused_at", "createdAt", "updatedAt"})
 #: Where a CHECKed column is pushed to: values a CHECK is likely to refuse, by column type.
 _TEXT_CANDIDATES = ("", " ", "\x00", "no such member", " ")
 _NUMBER_CANDIDATES = (-1, 0, 2**31, 2**63 - 1, float("nan"), float("inf"), -1.5)
@@ -129,23 +132,115 @@ def _register_nested(annotation: Any) -> None:
             and candidate not in _REGISTERED
         ):
             _REGISTERED.add(candidate)
-            st.register_type_strategy(
-                candidate, st.deferred(lambda model=candidate: _model_strategy(model))
-            )
+            st.register_type_strategy(candidate, st.deferred(partial(_model_strategy, candidate)))
             for info in candidate.model_fields.values():
                 _register_nested(info.annotation)
 
 
-def _field_strategy(info: FieldInfo) -> st.SearchStrategy[Any]:
-    _register_nested(info.annotation)
-    annotation = Annotated[(info.annotation, *info.metadata)] if info.metadata else info.annotation
+#: Shapes Hypothesis cannot read: Postgres spells them with POSIX classes Python's re lacks.
+_UNREADABLE_SHAPES: dict[str, st.SearchStrategy[str]] = {
+    EMAIL_SHAPE: st.emails().map(str.lower),
+}
+
+# Stored timestamps carry a zone; the range keeps a zone offset from leaving datetime's calendar.
+st.register_type_strategy(
+    datetime,
+    st.datetimes(
+        min_value=datetime(1900, 1, 1), max_value=datetime(2200, 1, 1), timezones=st.just(UTC)
+    ),
+)
+
+
+# A field typed Any holds JSON: no NaN or infinity, keys are text, and JSONB keeps a number as a
+# decimal, so a float beyond 1e15 would not read back as itself.
+_JSON_FLOATS = st.floats(min_value=-1e15, max_value=1e15)
+_JSON_LEAVES = st.none() | st.booleans() | st.integers(-(2**53), 2**53) | _JSON_FLOATS | st.text()
+_JSON = st.recursive(
+    _JSON_LEAVES,
+    lambda children: st.lists(children, max_size=3)
+    | st.dictionaries(st.text(), children, max_size=3),
+    max_leaves=6,
+)
+
+
+#: What a value that validation alone shapes is built from, which Hypothesis cannot read off a validator.
+_VALIDATED_SHAPES: dict[Callable[[str], str], st.SearchStrategy[str]] = {
+    is_iso_day: st.dates().map(date.isoformat),
+    is_iso_datetime: st.datetimes(timezones=st.just(UTC)).map(datetime.isoformat),
+}
+
+
+def _forbids_inf_nan(metadata: Any) -> bool:
+    inner = metadata.metadata if isinstance(metadata, FieldInfo) else [metadata]
+    return any(getattr(item, "allow_inf_nan", True) is False for item in inner)
+
+
+def _strategy_for(annotation: Any) -> st.SearchStrategy[Any]:
+    """Build a strategy for an annotation, reading Any as JSON, which Hypothesis cannot resolve."""
+    if annotation is Any or annotation is JsonValue:
+        return _JSON
+    origin, arguments = get_origin(annotation), get_args(annotation)
+    holds_json = any(a is Any or a is JsonValue for a in _types_in(annotation))
+    if origin is dict and holds_json:
+        return st.dictionaries(_strategy_for(arguments[0]), _strategy_for(arguments[1]), max_size=3)
+    if origin is list and holds_json:
+        return st.lists(_strategy_for(arguments[0]), max_size=3)
+    if origin in (Union, UnionType):
+        return st.one_of(*(_strategy_for(a) for a in arguments))
+    if origin is Annotated:
+        if arguments[0] is float and any(_forbids_inf_nan(m) for m in arguments[1:]):
+            return _JSON_FLOATS
+        for metadata in arguments[1:]:
+            validated = (
+                _VALIDATED_SHAPES.get(cast(Callable[[str], str], metadata.func))
+                if isinstance(metadata, AfterValidator)
+                else None
+            )
+            if validated is not None:
+                return validated
+        pattern = next((m.pattern for m in arguments[1:] if hasattr(m, "pattern")), None)
+        if pattern is not None:
+            return _UNREADABLE_SHAPES.get(pattern) or st.from_regex(pattern, fullmatch=True)
     return st.from_type(annotation)
 
 
-def _model_strategy(model: type[BaseModel]) -> st.SearchStrategy[BaseModel]:
-    return st.fixed_dictionaries(
-        {name: _field_strategy(info) for name, info in model.model_fields.items()}
-    ).map(lambda values: _validated(model, values))
+def _pattern_of(info: FieldInfo) -> str | None:
+    return next((m.pattern for m in info.metadata if hasattr(m, "pattern")), None)
+
+
+def _field_strategy(info: FieldInfo) -> st.SearchStrategy[Any]:
+    _register_nested(info.annotation)
+    if (pattern := _pattern_of(info)) is not None:
+        if pattern in _UNREADABLE_SHAPES:
+            return _UNREADABLE_SHAPES[pattern]
+        return st.from_regex(pattern, fullmatch=True)
+    if not info.metadata:
+        return _strategy_for(info.annotation)
+    arms = get_args(info.annotation) if get_origin(info.annotation) in (Union, UnionType) else ()
+    if arms and type(None) in arms:
+        # Hypothesis would apply a length bound to the None arm too.
+        return st.one_of(
+            st.none(),
+            *(
+                _strategy_for(Annotated[(arm, *info.metadata)])
+                for arm in arms
+                if arm is not type(None)
+            ),
+        )
+    return _strategy_for(Annotated[(info.annotation, *info.metadata)])
+
+
+def _model_strategy(
+    model: type[BaseModel],
+    prepare: Callable[[dict[str, Any]], dict[str, Any]] = lambda values: values,
+) -> st.SearchStrategy[BaseModel]:
+    return (
+        st.fixed_dictionaries(
+            {name: _field_strategy(info) for name, info in model.model_fields.items()}
+        )
+        .map(prepare)
+        .map(lambda values: _validated(model, values))
+    )
 
 
 def _validated(model: type[BaseModel], values: dict[str, Any]) -> BaseModel:
@@ -162,9 +257,50 @@ def _owned_by_owner(case: Case, document: BaseModel) -> BaseModel:
     return document
 
 
+def _pinned(**pinned: Any) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    return lambda values: {**values, **pinned}
+
+
+def _as_a_new_user(values: dict[str, Any]) -> dict[str, Any]:
+    preferences = values["hil_preferences"]
+    if preferences is not None:
+        preferences = preferences.model_copy(
+            update={"tool_overrides": {}, "standing_permissions": []}
+        )
+    return {
+        **values,
+        "onboarding": None,
+        "platform_links": None,
+        "platform_links_connected_at": None,
+        "nurture": None,
+        "hil_preferences": preferences,
+    }
+
+
+def _as_one_request(values: dict[str, Any]) -> dict[str, Any]:
+    """Return a notification whose request is the one it stores: the record's id, owner and time."""
+    request = values["original_request"].model_copy(
+        update={"id": values["id"], "user_id": OWNER, "created_at": values["created_at"]}
+    )
+    return {**values, "user_id": OWNER, "original_request": request}
+
+
+#: What a document holds that create alone does not write: fields the repository writes through
+#: its own methods, derives from other rows, or fills from rows the test does not seed.
+_PREPARE: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    "bot_sessions": _pinned(delivery=None),
+    "briefing_state": _pinned(wind_down=None, shuffle_bags={}),
+    "llm_calls": _pinned(conversation_id=None, workflow_id=None, workflow_execution_id=None),
+    "notifications": _as_one_request,
+    "scout_recipes": _pinned(failed_user_ids=set()),
+    "users": _as_a_new_user,
+    "workflows": _pinned(total_executions=0, successful_executions=0, last_executed_at=None),
+}
+
+
 def documents(case: Case) -> st.SearchStrategy[BaseModel]:
     """Return documents the repository's model accepts, owned by the seeded user."""
-    return _model_strategy(case.repository.document_model).map(
+    return _model_strategy(case.repository.document_model, _PREPARE.get(case.table, _pinned())).map(
         lambda document: _owned_by_owner(case, document)
     )
 
@@ -188,7 +324,7 @@ class Database:
     async def reset(self, table: str) -> None:
         """Empty the table and seed the owner."""
         async with self.engine.begin() as connection:
-            await connection.execute(delete(sql_table(table)))
+            await connection.execute(text(f'TRUNCATE TABLE "{table}" CASCADE'))
         await ensure_postgres_user(self.engine, OWNER)
 
 
@@ -229,24 +365,53 @@ async def _create(case: Case, document: BaseModel) -> Any:
     return await case.repository().create(document)
 
 
+def _create_in_empty_table(case: Case, document: BaseModel, database: Database) -> Any:
+    database.run(database.reset(case.table))
+    try:
+        return database.run(_create(case, document))
+    except RepositoryError as error:
+        raise AssertionError(
+            f"{case.table} refused a {type(document).__name__} the model accepts: {error}"
+        ) from error
+
+
 async def _read(case: Case, created: BaseModel) -> Any:
     repository = case.repository()
-    identity = getattr(created, repository.identity_field)
+    identity = _identity_of(repository, created)
     if issubclass(case.repository, UserScopedPostgresRepository):
-        return await repository.get(identity, user_id=created.user_id)
-    assert issubclass(case.repository, PostgresRepository)
+        assert isinstance(repository, UserScopedPostgresRepository)
+        return await repository.get(identity, user_id=created.model_dump()["user_id"])
+    assert isinstance(repository, PostgresRepository)
     return await repository.get(identity)
+
+
+def _identity_of(repository: _PostgresBase[Any, Any], document: BaseModel) -> Any:
+    """Return the document's business key; a model may call it id while the column names it."""
+    field = repository.identity_field
+    return getattr(document, field if field in type(document).model_fields else "id")
 
 
 def _comparable(case: Case, document: BaseModel, *, written: bool) -> dict[str, Any]:
     """Return a document's stored fields: what the database stamps is left out, a blank that is NULL reads None."""
     skip = _DATABASE_STAMPED | case.repository._generated_columns
-    values = document.model_dump(exclude=skip)
+    values = document.model_dump(exclude=dict.fromkeys(skip, True))
     if written:
         for name in case.repository.blank_is_null:
             if values.get(name) == "":
                 values[name] = None
+        values = _with_nul_stand_ins(values)
     return values
+
+
+def _with_nul_stand_ins(value: Any) -> Any:
+    """Return value as storage keeps it: Postgres refuses U+0000, so each NUL is written as NUL_STAND_IN."""
+    if isinstance(value, str):
+        return value.replace("\x00", NUL_STAND_IN)
+    if isinstance(value, list | tuple):
+        return type(value)(_with_nul_stand_ins(item) for item in value)
+    if isinstance(value, dict):
+        return {_with_nul_stand_ins(key): _with_nul_stand_ins(item) for key, item in value.items()}
+    return value
 
 
 def _case_id(case: Case) -> str:
@@ -263,13 +428,7 @@ def test_the_table_accepts_every_document_the_model_accepts(case: Case, database
     @given(document=documents(case))
     @_SETTINGS
     def check(document: BaseModel) -> None:
-        database.run(database.reset(case.table))
-        try:
-            database.run(_create(case, document))
-        except RepositoryError as error:
-            raise AssertionError(
-                f"{case.table} refused a {type(document).__name__} the model accepts: {error}"
-            ) from error
+        _create_in_empty_table(case, document, database)
 
     check()
 
@@ -279,25 +438,51 @@ def test_create_then_get_returns_an_equal_model(case: Case, database: Database) 
     @given(document=documents(case))
     @_SETTINGS
     def check(document: BaseModel) -> None:
-        database.run(database.reset(case.table))
-        created = database.run(_create(case, document))
+        created = _create_in_empty_table(case, document, database)
         stored = database.run(_read(case, created))
-        assert stored == created
-        assert _comparable(case, created, written=False) == _comparable(
-            case, document, written=True
-        ) or _identity_was_generated(case, document, created)
+        assert stored == created, (
+            f"{case.table}: {_differences(created.model_dump(), stored.model_dump())}"
+        )
+        written = _comparable(case, document, written=True)
+        read_back = {
+            name: value
+            for name, value in _comparable(case, created, written=False).items()
+            if name in written
+        }
+        assert read_back == written or _identity_was_generated(case, document, created), (
+            f"{case.table}: {_differences(written, read_back)}"
+        )
 
     check()
 
 
+def _differences(written: Any, read: Any, path: str = "") -> str:
+    """Return where two dumped documents differ, one path per line."""
+    if isinstance(written, dict) and isinstance(read, dict):
+        keys = written.keys() | read.keys()
+        return "\n".join(
+            line
+            for key in sorted(keys, key=str)
+            if (line := _differences(written.get(key), read.get(key), f"{path}.{key}"))
+        )
+    if isinstance(written, list) and isinstance(read, list) and len(written) == len(read):
+        return "\n".join(
+            line
+            for index, (left, right) in enumerate(zip(written, read, strict=True))
+            if (line := _differences(left, right, f"{path}[{index}]"))
+        )
+    return "" if written == read else f"{path}: wrote {written!r}, read {read!r}"
+
+
 def _identity_was_generated(case: Case, document: BaseModel, created: BaseModel) -> bool:
-    """Whether the only difference is the identity the repository minted for a document that had none."""
-    field = case.repository.identity_field
-    if getattr(document, field) not in ("", None):
-        return False
-    return _comparable(case, created, written=False) | {field: None} == _comparable(
-        case, document, written=True
-    ) | {field: None}
+    """Whether the only difference is an identity the repository minted for a document that had none."""
+    names = {case.repository.identity_field, "id"}
+    minted = {name: None for name in names if getattr(document, name, "set") in ("", None)}
+    return (
+        bool(minted)
+        and _comparable(case, created, written=False) | minted
+        == _comparable(case, document, written=True) | minted
+    )
 
 
 def _checked_columns(case: Case) -> list[tuple[str, type]]:

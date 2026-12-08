@@ -11,6 +11,7 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveResponse
 import fakeredis.aioredis
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.oauth_config import (
@@ -163,14 +164,14 @@ RETRIEVED = {
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         if key not in self.values:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 

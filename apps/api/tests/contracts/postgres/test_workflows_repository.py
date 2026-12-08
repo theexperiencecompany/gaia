@@ -838,14 +838,16 @@ class TestTriggersAndSystem:
 
 
 class TestTriggerLastEvent:
-    async def _stamps(self, engine: AsyncEngine, *workflow_ids: str) -> list[object]:
+    async def _stamps(self, engine: AsyncEngine, *workflow_ids: str) -> list[datetime]:
         rows = await _sql(
             engine,
             "SELECT id, trigger_last_event_at FROM workflows WHERE id = ANY(:ids)",
             ids=list(workflow_ids),
         )
-        stamps = dict(rows)
-        return [stamps[workflow_id] for workflow_id in workflow_ids]
+        stamps = {row[0]: row[1] for row in rows}
+        found = [stamps[workflow_id] for workflow_id in workflow_ids]
+        assert all(isinstance(stamp, datetime) for stamp in found)
+        return [stamp for stamp in found if isinstance(stamp, datetime)]
 
     async def test_a_matched_event_stamps_its_workflows_and_no_other(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine

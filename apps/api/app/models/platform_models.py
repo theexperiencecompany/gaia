@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.platform_links import Platform
 from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.schemas.common import ResponseModel
 
 
@@ -140,7 +141,7 @@ class PendingPlatformRegistrationDocument(StoredDocument):
 
     user_id: str
     platform: Platform
-    platform_user_id: str
+    platform_user_id: NonBlankStr
     created_at: datetime
 
 

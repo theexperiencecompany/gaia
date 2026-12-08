@@ -17,10 +17,13 @@ from pydantic import (
     Field,
     JsonValue,
     StringConstraints,
+    model_validator,
 )
 
 from app.constants.scouts import SCOUT_CRITERION_MAX_CHARS
+from app.models.brief_item_models import ItemState
 from app.models.document_models import StoredDocument, UserScopedDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.models.playbook_models import MAX_FOR_EACH_ITEMS, ForEachStep, PlaybookBody, ToolStep
 
 
@@ -251,7 +254,7 @@ class ScoutRecipeDocument(StoredDocument):
     """
 
     integration_id: str
-    tool_fingerprint: str
+    tool_fingerprint: NonBlankStr
     user_id: str | None = None
     watch: ScoutWatch | None = None
     learned_at: datetime
@@ -280,9 +283,9 @@ class ScoutDocument(UserScopedDocument):
     tool_fingerprint: str
     recipe_id: str | None = None
     learned_at: datetime
-    failed_learns: int = 0
+    failed_learns: Int32 = 0
     next_learn_at: datetime | None = None
-    failed_replays: int = 0
+    failed_replays: Int32 = 0
 
 
 class ScoutUpdate(BaseModel):
@@ -348,13 +351,23 @@ class SignalMemoryDocument(UserScopedDocument):
 
     #: None for GAIA's own items (todos, workflow runs), which no integration owns.
     integration_id: str | None
-    external_id: str
+    external_id: NonBlankStr
     first_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: The latest brief that saw it; a memory not seen for SIGNAL_MEMORY_RETENTION expires.
     last_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    times_shown: int = 0
+    times_shown: Int32 = 0
     last_shown: datetime | None = None
     last_state: str | None = None
+
+    @model_validator(mode="after")
+    def _gaias_own_item_holds_an_item_state(self) -> "SignalMemoryDocument":
+        if (
+            self.integration_id is None
+            and self.last_state is not None
+            and self.last_state not in set(ItemState)
+        ):
+            raise ValueError("an item no integration owns holds an ItemState")
+        return self
 
 
 class Sighted(Protocol):

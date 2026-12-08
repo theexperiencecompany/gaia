@@ -26,6 +26,7 @@ from app.db.postgresql import (
     get_postgresql_engine,
     init_postgresql_engine,
     postgres_json,
+    without_nul,
 )
 from app.db.schema_migrations import upgrade_to_head
 
@@ -268,8 +269,11 @@ class TestInitPostgresqlEngine:
 
     @pytest.fixture(autouse=True)
     def instrument(self) -> Iterator[MagicMock]:
-        """Stub the store-timing hook: these engines are mocks SQLAlchemy cannot attach events to."""
-        with patch("app.db.postgresql.instrument_postgres") as instrument:
+        """Stub the event hooks: these engines are mocks SQLAlchemy cannot attach events to."""
+        with (
+            patch("app.db.postgresql.instrument_postgres") as instrument,
+            patch("app.db.postgresql.event.listen"),
+        ):
             yield instrument
 
     async def test_the_engine_it_builds_is_instrumented_for_turn_timings(
@@ -521,3 +525,18 @@ class TestPostgresJson:
         value = {"a": [1, "é", None]}
 
         assert postgres_json(value) == json.dumps(value)
+
+
+class TestWithoutNul:
+    """A text column refuses U+0000 as JSONB does, so bound text carries the stand-in instead."""
+
+    def test_every_text_a_statement_binds_is_cleaned_wherever_it_nests(self) -> None:
+        bound = ("a\x00b", 7, ["x\x00", ("y\x00",)], {"k": "v\x00"}, None)
+
+        assert without_nul(bound) == (
+            "a\ufffdb",
+            7,
+            ["x\ufffd", ("y\ufffd",)],
+            {"k": "v\ufffd"},
+            None,
+        )

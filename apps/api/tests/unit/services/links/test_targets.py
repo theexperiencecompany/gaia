@@ -78,8 +78,8 @@ async def _project(
     target_id: str,
     viewer: LinkViewerKind = LinkViewerKind.RECIPIENT,
 ) -> object:
-    link = _link(RecordTarget(type=target_type, id=target_id), owner_id)
-    return await REGISTRY[target_type].project(link, link.target, viewer)
+    target = RecordTarget(type=target_type, id=target_id)
+    return await REGISTRY[target_type].project(_link(target, owner_id), target, viewer)
 
 
 CANVAS = (
@@ -513,8 +513,9 @@ class TestWorkspaceFileProjection:
         monkeypatch.setattr(settings, "LINK_CONTENT_SIGNING_KEY", "k" * 32)
 
     async def _view(self, snapshot: LinkSnapshot | None) -> PublicWorkspaceFile | None:
-        link = _link(_file("notes.md"), "owner", snapshot)
-        view = await REGISTRY[FILE].project(link, link.target, LinkViewerKind.RECIPIENT)
+        target = _file("notes.md")
+        link = _link(target, "owner", snapshot)
+        view = await REGISTRY[FILE].project(link, target, LinkViewerKind.RECIPIENT)
         assert view is None or isinstance(view, PublicWorkspaceFile)
         return view
 

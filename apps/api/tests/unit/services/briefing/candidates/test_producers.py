@@ -1045,7 +1045,7 @@ def _workflow(workflow_id: str, title: str) -> WorkflowDocument:
         title=title,
         prompt="-",
         steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
     )
 
 

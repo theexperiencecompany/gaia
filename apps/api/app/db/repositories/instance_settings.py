@@ -6,6 +6,8 @@ its UNIQUE key and written as upserts. No cache: reads are rare and must observe
 committed value.
 """
 
+from pydantic import JsonValue
+
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.identity import InstanceSettingRow
 from app.models.runtime_models import InstanceSettingsDocument, InstanceSettingsUpdate
@@ -28,7 +30,7 @@ class InstanceSettingsRepository(
         """Insert or replace the value stored under key in one statement."""
         await self.upsert(key, InstanceSettingsUpdate(value=value))
 
-    async def set_if_absent(self, key: str, value: dict[str, object]) -> bool:
+    async def set_if_absent(self, key: str, value: dict[str, JsonValue]) -> bool:
         """Insert value only when key does not exist yet; True when this call stored it.
 
         INSERT ... ON CONFLICT DO NOTHING: a loser leaves the winner's value untouched, and

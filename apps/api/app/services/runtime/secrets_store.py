@@ -7,6 +7,7 @@ alone decrypts them. Rotating it invalidates every stored credential and session
 """
 
 from base64 import urlsafe_b64encode
+from collections.abc import Mapping
 from hashlib import sha256
 import secrets
 
@@ -83,7 +84,7 @@ async def get_instance_secret() -> str:
     return winner_secret
 
 
-def _secret_value(value: dict[str, object]) -> str | None:
+def _secret_value(value: Mapping[str, object]) -> str | None:
     """Return the instance secret out of a settings-doc value dict, or None when absent/blank."""
     candidate = value.get(_INSTANCE_SECRET_FIELD)
     if isinstance(candidate, str) and candidate:

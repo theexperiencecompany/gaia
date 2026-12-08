@@ -132,7 +132,6 @@ class TestQueueOneWorkflowDispatch:
             activated=True,
             trigger_config=TriggerConfig(
                 type=TriggerType.INTEGRATION,
-                enabled=True,
                 trigger_name=trigger_name,
                 trigger_data=trigger_data,
             ),
@@ -275,7 +274,7 @@ class TestTodoDispatchHandoff:
             prompt="p",
             steps=[WorkflowStep(title="s", description="d")],
             activated=True,
-            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION),
         )
 
     async def _process(self, *, workflows, enqueue):

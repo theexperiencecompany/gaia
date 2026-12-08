@@ -12,7 +12,7 @@ import ssl
 from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
-from sqlalchemy import MetaData
+from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -105,10 +105,34 @@ def postgres_json(value: object) -> str:
     return _NUL_ESCAPE.sub(rf"\1\\u{ord(NUL_STAND_IN):04x}", json.dumps(value))
 
 
+def without_nul(value: object) -> object:
+    """Return value with each NUL in its text written as NUL_STAND_IN: a text column refuses U+0000, as JSONB does."""
+    if isinstance(value, str):
+        return value.replace("\x00", NUL_STAND_IN)
+    if isinstance(value, tuple):
+        return tuple(without_nul(item) for item in value)
+    if isinstance(value, list):
+        return [without_nul(item) for item in value]
+    if isinstance(value, dict):
+        return {key: without_nul(item) for key, item in value.items()}
+    return value
+
+
+def _bind_text_without_nul(
+    _connection: object,
+    _cursor: object,
+    statement: str,
+    parameters: object,
+    _context: object,
+    _executemany: bool,
+) -> tuple[str, object]:
+    return statement, without_nul(parameters)
+
+
 def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
-    """Build an engine on a libpq-style URL, with the SSL mapping and JSON codec every writer shares."""
+    """Build an engine on a libpq-style URL, with the SSL mapping, JSON codec and NUL handling every writer shares."""
     adapted, connect_args = _adapt_url_for_asyncpg(url)
-    return create_async_engine(
+    engine = create_async_engine(
         adapted,
         connect_args=connect_args,
         json_serializer=postgres_json,
@@ -116,6 +140,8 @@ def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
         hide_parameters=True,
         **options,
     )
+    event.listen(engine.sync_engine, "before_cursor_execute", _bind_text_without_nul, retval=True)
+    return engine
 
 
 @lazy_provider(

@@ -132,6 +132,7 @@ def make_composio_tool(
         or {"type": "object", "title": "GmailFetchMessagesResponse", "properties": {}},
         toolkit=ItemToolkit(slug="gmail", name="Gmail", logo=""),
         tags=[],
+        scopes=[],
         version="latest",
         available_versions=["latest"],
         # Mixed casing is the SDK's, not a typo: `displayName` is aliased while its
@@ -298,7 +299,12 @@ def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> 
     }
 
 
-def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> dict[str, object]:
+class RunOutcome(TypedDict, total=False):
+    completed_at: datetime
+    end_reason: RunEndReason | None
+
+
+def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> RunOutcome:
     """Return the closing fields a stored run of this status carries: when it ended, and why."""
     if status == "running":
         return {}

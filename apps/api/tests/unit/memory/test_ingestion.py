@@ -1750,7 +1750,6 @@ class TestShelfLifeRouting:
         ]
         row = boundaries.inserted_records[0]
         assert row.category_path == AGENDA_CATEGORY_PATH
-        assert row.source_id == "conv-7"
         assert row.forget_after is not None
 
     async def test_a_resolved_agenda_update_forgets_its_open_row(

@@ -322,7 +322,6 @@ def _make_skill() -> Skill:
         user_id=UID,
         name="my-skill",
         description="A test skill",
-        target="executor",
         body_content="# My Skill",
         vfs_path="/skills/my-skill",
         enabled=True,

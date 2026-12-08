@@ -3,12 +3,13 @@
 from pydantic import BaseModel, ConfigDict
 
 from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 
 
 class DeployStepDocument(Document):
     """A release step that ran to completion; a step with no row is pending."""
 
-    name: str
+    name: NonBlankStr
 
 
 class DeployStepUpdate(BaseModel):

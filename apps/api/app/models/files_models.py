@@ -4,6 +4,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import OwnedDocument
+from app.models.field_types import Int64, MediaType, NonBlankStr
 
 
 class DocumentPageModel(BaseModel):
@@ -39,12 +40,12 @@ class FileDocument(OwnedDocument):
     row. The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
-    file_id: str
+    file_id: NonBlankStr
     filename: str
-    type: str
-    size: int
+    type: MediaType
+    size: Int64
     url: str
-    public_id: str | None = None
+    public_id: NonBlankStr | None = None
     description: str | None = None
     page_wise_summary: PageWiseSummary = None
     sandbox_path: str | None = None

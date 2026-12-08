@@ -49,6 +49,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.models.field_types import CLASSIFIER_FINGERPRINT_SHAPE
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
@@ -570,7 +571,9 @@ class ToolReadOnlyVerdictRow(Base):
 
     __table_args__ = (
         object_id(),
-        CheckConstraint("classifier ~ '^[^:]+:.+:[0-9a-f]{64}$'", name="classifier_fingerprint"),
+        CheckConstraint(
+            f"classifier ~ '{CLASSIFIER_FINGERPRINT_SHAPE}'", name="classifier_fingerprint"
+        ),
         UniqueConstraint("tool_hash", "classifier"),
         Index("ix_tool_read_only_verdicts_classified_at", "classified_at"),
     )

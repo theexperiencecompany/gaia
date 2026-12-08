@@ -12,6 +12,7 @@ from app.constants.hil import (
     PermissionScope,
 )
 from app.models.document_models import StoredDocument
+from app.models.field_types import ClassifierFingerprint, Int32, NonBlankStr
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 # The three global approval modes. The default applies at read time to every user
@@ -79,8 +80,8 @@ class HILToolRiskRecord(StoredDocument):
     the tool registry's ``destructive`` flag.
     """
 
-    tool_name: str
-    description_hash: str
+    tool_name: NonBlankStr
+    description_hash: NonBlankStr
     is_destructive: bool
     rationale: str = ""
     classified_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -93,8 +94,8 @@ class ToolReadOnlyVerdict(StoredDocument):
     and prompt) that judged it: a change to either re-classifies.
     """
 
-    tool_hash: str
-    classifier: str
+    tool_hash: NonBlankStr
+    classifier: ClassifierFingerprint
     tool_name: str
     read_only: bool
     rationale: str = ""
@@ -187,7 +188,7 @@ class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
     decision the conversation log took: the user's, the agent's revoke, a stop, or expiry.
     """
 
-    approval_id: str
+    approval_id: NonBlankStr
     # Set while a decision is being written and handed to the work, cleared once it was;
     # one older than the lease is a hand-off that failed, and the sweeper carries it out.
     delivering_since: datetime | None = None
@@ -198,7 +199,7 @@ class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
     feedback: str | None = None
     decided_by: str | None = None
     decided_at: datetime | None = None
-    v: int = 0
+    v: Int32 = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     # When the action started executing. The lazy reconciler treats an action still
     # executing past the cutoff as crashed (unknown) — never blind-retried.
@@ -215,6 +216,12 @@ class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
         return self.outcome is None or (
             self.outcome is ApprovalOutcome.APPROVED and self.action is None
         )
+
+    @model_validator(mode="after")
+    def _an_owner_is_a_run_type_and_an_id(self) -> "ApprovalLedgerDocument":
+        if (self.owner_run_type is None) != (self.owner_id is None):
+            raise ValueError("owner_run_type and owner_id are set together")
+        return self
 
 
 # What a bot user's chat reply to pending approvals resolves to (services/hil/conversational.py).

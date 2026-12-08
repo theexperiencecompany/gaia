@@ -45,6 +45,7 @@ DEFAULT_WAITER = {
 }
 CONNECTED = WaitCondition.INTEGRATION_CONNECTED
 CONFIGURED = WaitCondition.WORKFLOW_TRIGGER_CONFIGURED
+DRAFT_CONFIGURED = WaitCondition.DRAFT_TRIGGER_CONFIGURED
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -100,6 +101,25 @@ async def _keep(
     repo: WaitsRepository, key: WaitKey | None = None, stream_id: str = "stream-1"
 ) -> None:
     await repo.keep(key or _key(), WaitUpdate(subject_name="Gmail", stream_id=stream_id))
+
+
+async def test_a_wait_made_by_create_is_stored_under_its_subject_and_waiter(
+    repo: WaitsRepository,
+) -> None:
+    made = WaitDocument(
+        user_id=USER,
+        condition=CONNECTED,
+        subject_id="gmail",
+        subject_name="Gmail",
+        waiter=WaiterKind.TODO,
+        waiter_id=TODO_1,
+        created_at=datetime.now(UTC),
+    )
+
+    created = await repo.create(made)
+
+    assert (created.subject_id, created.waiter_id) == ("gmail", TODO_1)
+    assert [w.id for w in await repo.find_met(USER, CONNECTED, "gmail")] == [created.id]
 
 
 async def _take_all(repo: WaitsRepository, user_id: str = USER) -> list[WaitDocument]:
@@ -436,14 +456,14 @@ class TestASubjectIsStoredInTheColumnOfItsKind:
     ) -> None:
         draft = str(uuid.uuid4())
         await _keep(repo, _key(condition=CONFIGURED, subject_id=WF_1))
-        await _keep(repo, _key(condition=CONFIGURED, subject_id=draft))
+        await _keep(repo, _key(condition=DRAFT_CONFIGURED, subject_id=draft))
 
         assert await _sql(
             pg_engine,
             "SELECT subject_workflow_id, subject_draft_id FROM waits ORDER BY subject_draft_id NULLS FIRST",
         ) == [(WF_1, None), (None, draft)]
         [on_workflow] = await repo.find_met(USER, CONFIGURED, WF_1)
-        [on_draft] = await repo.find_met(USER, CONFIGURED, draft)
+        [on_draft] = await repo.find_met(USER, DRAFT_CONFIGURED, draft)
         assert (on_workflow.subject_id, on_draft.subject_id) == (WF_1, draft)
 
     async def test_each_kind_of_subject_and_waiter_comes_back_as_the_id_it_was_kept_under(
@@ -665,7 +685,7 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
     ) -> None:
         await _insert_wait(
             pg_engine,
-            condition=CONFIGURED.value,
+            condition=DRAFT_CONFIGURED.value,
             subject_integration_id=None,
             subject_draft_id=str(uuid.uuid4()),
         )

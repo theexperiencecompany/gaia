@@ -190,7 +190,7 @@ class TestWorkflowPaidOnlyGate:
         ) as mock_regen:
             response = await gated_client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 402
@@ -819,7 +819,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 200
@@ -835,7 +835,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Change tools"},
+                json={"reason": "Change tools"},
             )
 
         assert response.status_code == 404
@@ -854,7 +854,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -884,7 +884,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -899,13 +899,6 @@ class TestRegenerateSteps:
             },
         )
 
-    async def test_regenerate_steps_missing_instruction_returns_422(self, client: AsyncClient):
-        response = await client.post(
-            f"{BASE_URL}/wf_abc123/regenerate-steps",
-            json={},
-        )
-        assert response.status_code == 422
-
     async def test_regenerate_steps_service_error_returns_500(self, client: AsyncClient):
         with patch(
             f"{_WF_SERVICE}.regenerate_workflow_steps",
@@ -914,7 +907,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 500

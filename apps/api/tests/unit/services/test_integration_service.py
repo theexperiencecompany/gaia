@@ -1285,7 +1285,6 @@ class TestCapabilitiesPayloadAndArguments:
         ):
             result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == ["GitHub"]
         assert "github" in result.capabilities
 
 
@@ -1333,7 +1332,6 @@ class TestGetUserIntegrationCapabilities:
 
         assert "web_search" in result.tool_names
         assert "create_issue" in result.tool_names
-        assert "GitHub" in result.integration_names
         assert "github" in result.capabilities
 
     @patch(
@@ -1360,7 +1358,6 @@ class TestGetUserIntegrationCapabilities:
 
         result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == []
         assert result.capabilities == {}
 
     @patch(
@@ -1383,7 +1380,6 @@ class TestGetUserIntegrationCapabilities:
 
         result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == []
         assert result.tool_names == []
         assert result.capabilities == {}
 

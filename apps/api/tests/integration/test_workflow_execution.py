@@ -88,7 +88,7 @@ def _owners_are_users():
 
 def _make_trigger_config(trigger_type: TriggerType = TriggerType.MANUAL, **kwargs) -> TriggerConfig:
     """Build a TriggerConfig with sensible defaults."""
-    return TriggerConfig(type=trigger_type, enabled=True, **kwargs)
+    return TriggerConfig(type=trigger_type, **kwargs)
 
 
 def _make_workflow_steps(count: int = 2) -> list[WorkflowStep]:

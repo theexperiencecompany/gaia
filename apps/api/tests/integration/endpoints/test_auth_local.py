@@ -22,6 +22,7 @@ import bcrypt as bcrypt_lib
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.settings import settings
@@ -264,7 +265,7 @@ class SettingsStore:
     """In-memory instance_settings keyed by business key."""
 
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)

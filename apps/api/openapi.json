@@ -1938,7 +1938,8 @@
           },
           "skipped_count": {
             "default": 0,
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Skipped Count",
             "type": "integer"
           }
@@ -7474,6 +7475,7 @@
         "description": "A conversation to create: its id and the display/system metadata it starts with.",
         "properties": {
           "conversation_id": {
+            "minLength": 1,
             "title": "Conversation Id",
             "type": "string"
           },
@@ -11669,6 +11671,7 @@
             "title": "Description"
           },
           "file_id": {
+            "minLength": 1,
             "title": "File Id",
             "type": "string"
           },
@@ -11701,6 +11704,7 @@
           "public_id": {
             "anyOf": [
               {
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -11721,10 +11725,13 @@
             "title": "Sandbox Path"
           },
           "size": {
+            "maximum": 9.223372036854776e+18,
+            "minimum": -9.223372036854776e+18,
             "title": "Size",
             "type": "integer"
           },
           "type": {
+            "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$",
             "title": "Type",
             "type": "string"
           },
@@ -12191,11 +12198,6 @@
             "title": "Id",
             "type": "string"
           },
-          "isThread": {
-            "default": false,
-            "title": "Isthread",
-            "type": "boolean"
-          },
           "is_unread": {
             "default": false,
             "title": "Is Unread",
@@ -12250,7 +12252,6 @@
           "time",
           "snippet",
           "body",
-          "isThread",
           "is_unread",
           "labelIds"
         ],
@@ -13946,10 +13947,6 @@
       "IntegrationListCard": {
         "description": "The integration_list_data card: the marketplace integrations a list search suggested.",
         "properties": {
-          "hasSuggestions": {
-            "title": "Hassuggestions",
-            "type": "boolean"
-          },
           "suggested": {
             "items": {
               "$ref": "#/components/schemas/SuggestedIntegrationCard"
@@ -13959,7 +13956,6 @@
           }
         },
         "required": [
-          "hasSuggestions",
           "suggested"
         ],
         "title": "IntegrationListCard",
@@ -15157,6 +15153,7 @@
             "type": "array"
           },
           "conversation_id": {
+            "minLength": 1,
             "title": "Conversation Id",
             "type": "string"
           },
@@ -16646,7 +16643,7 @@
             "description": "First memory in the chain",
             "title": "Root Id"
           },
-          "source_id": {
+          "source_conversation_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -16655,8 +16652,8 @@
                 "type": "null"
               }
             ],
-            "description": "Source identifier (conversation ID, email ID, ...)",
-            "title": "Source Id"
+            "description": "The conversation this memory was learned from, while it exists",
+            "title": "Source Conversation Id"
           },
           "source_type": {
             "$ref": "#/components/schemas/MemorySourceType",
@@ -16701,7 +16698,7 @@
           "forget_after",
           "forget_reason",
           "source_type",
-          "source_id",
+          "source_conversation_id",
           "created_at",
           "updated_at",
           "relevance_score",
@@ -17917,11 +17914,6 @@
       },
       "NoteResponse": {
         "properties": {
-          "auto_created": {
-            "default": false,
-            "title": "Auto Created",
-            "type": "boolean"
-          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -18437,18 +18429,6 @@
       "NotificationRecord": {
         "description": "Persisted notification with its original request and per-channel statuses.\n\nIdentity is the UUID ``id``, stored in the ``notification_id`` column; the notification\nrepository sets ``identity_field = \"notification_id\"``.",
         "properties": {
-          "archived_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archived At"
-          },
           "channels": {
             "items": {
               "$ref": "#/components/schemas/ChannelDeliveryStatus"
@@ -18474,6 +18454,7 @@
             "title": "Delivered At"
           },
           "id": {
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -23614,12 +23595,6 @@
             "title": "Force Different Tools",
             "type": "boolean"
           },
-          "instruction": {
-            "description": "Instruction for how to modify the workflow",
-            "minLength": 1,
-            "title": "Instruction",
-            "type": "string"
-          },
           "integration_ids": {
             "anyOf": [
               {
@@ -23648,9 +23623,6 @@
             "title": "Reason"
           }
         },
-        "required": [
-          "instruction"
-        ],
         "title": "RegenerateStepsRequest",
         "type": "object"
       },
@@ -24322,6 +24294,54 @@
         ],
         "title": "RetryMessageRequest",
         "type": "object"
+      },
+      "RunEndReason": {
+        "description": "Why a run that did not succeed ended; a successful or running one has none.",
+        "enum": [
+          "overlapped",
+          "unpaid",
+          "owner_dormant",
+          "onboarding_incomplete",
+          "awaiting_answer",
+          "not_connected",
+          "quota_exhausted",
+          "cost_budget",
+          "timed_out",
+          "interrupted",
+          "agent_error",
+          "playbook_fallback_failed"
+        ],
+        "title": "RunEndReason",
+        "type": "string"
+      },
+      "RunMode": {
+        "description": "Which path carried a run: the agent, a playbook replay, or a system pipeline.",
+        "enum": [
+          "replay",
+          "agent",
+          "heal",
+          "replay_fallback",
+          "system"
+        ],
+        "title": "RunMode",
+        "type": "string"
+      },
+      "RunPathReason": {
+        "description": "Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.",
+        "enum": [
+          "wait_met",
+          "lookup_failed",
+          "no_playbook",
+          "stale_workflow_hash",
+          "heal_attempts_exhausted",
+          "heal",
+          "stopped_by_user",
+          "workflow_hash_match",
+          "replay_stopped",
+          "replay_suspect"
+        ],
+        "title": "RunPathReason",
+        "type": "string"
       },
       "SandboxExecuteRequest": {
         "properties": {
@@ -26164,7 +26184,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill has no owner. The id is a UUID, not an ObjectId.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",
@@ -26220,13 +26240,25 @@
             "type": "array"
           },
           "id": {
-            "default": "",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
           "installed_at": {
             "title": "Installed At",
             "type": "string"
+          },
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The integration whose agent runs this skill; None for the executor",
+            "title": "Integration Id"
           },
           "license": {
             "anyOf": [
@@ -26251,6 +26283,7 @@
           "name": {
             "description": "Skill identifier. Lowercase, hyphens, no consecutive hyphens.",
             "maxLength": 64,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -26271,8 +26304,8 @@
             "title": "Source Url"
           },
           "target": {
-            "default": "executor",
             "description": "Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)",
+            "readOnly": true,
             "title": "Target",
             "type": "string"
           },
@@ -26281,9 +26314,16 @@
             "type": "string"
           },
           "user_id": {
-            "description": "User who installed this skill, or SYSTEM_USER_ID for a system skill",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who installed this skill; None for a system skill",
+            "title": "User Id"
           },
           "vfs_path": {
             "description": "Logical storage path for this skill",
@@ -26296,7 +26336,7 @@
           "user_id",
           "name",
           "description",
-          "target",
+          "integration_id",
           "license",
           "compatibility",
           "metadata",
@@ -26308,7 +26348,8 @@
           "source_url",
           "installed_at",
           "updated_at",
-          "files"
+          "files",
+          "target"
         ],
         "title": "Skill",
         "type": "object"
@@ -26888,6 +26929,7 @@
             "title": "Description"
           },
           "name": {
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           }
@@ -26912,8 +26954,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
             "description": "Unique identifier for the subtask",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -26943,8 +26985,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
             "description": "Unique identifier for the subtask",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -27230,6 +27272,7 @@
           "currency": {
             "anyOf": [
               {
+                "pattern": "^[A-Z]{3}$",
                 "type": "string"
               },
               {
@@ -27250,11 +27293,13 @@
             "title": "Discount Id"
           },
           "dodo_subscription_id": {
+            "minLength": 1,
             "title": "Dodo Subscription Id",
             "type": "string"
           },
           "id": {
             "default": "",
+            "pattern": "^(?:[0-9a-f]{24})?$",
             "title": "Id",
             "type": "string"
           },
@@ -27285,6 +27330,8 @@
           "payment_frequency_count": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -27330,6 +27377,8 @@
           "quantity": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -27341,6 +27390,8 @@
           "recurring_pre_tax_amount": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -27356,6 +27407,8 @@
           "subscription_period_count": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -28098,7 +28151,8 @@
           },
           "skipped_count": {
             "default": 0,
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Skipped Count",
             "type": "integer"
           }
@@ -30638,12 +30692,6 @@
             "description": "Cron expression for scheduled workflows",
             "title": "Cron Expression"
           },
-          "enabled": {
-            "default": true,
-            "description": "Whether the trigger is enabled",
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "next_run": {
             "anyOf": [
               {
@@ -30790,6 +30838,7 @@
           "trigger_name": {
             "anyOf": [
               {
+                "pattern": "^(?:calendar_event_created|calendar_event_starting_soon|gmail_new_message|gmail_email_sent|gmail_poll_inbox|github_commit_event|github_pr_event|github_star_added|github_issue_added|google_docs_new_document|google_docs_document_deleted|google_docs_document_updated|google_sheets_new_row|google_sheets_new_sheet|linear_issue_created|linear_issue_updated|linear_comment_added|notion_new_page_in_db|notion_page_updated|notion_all_page_events|notion_page_content_updated|slack_new_message|slack_channel_created|todoist_new_task_created|asana_task_trigger)$",
                 "type": "string"
               },
               {
@@ -31001,7 +31050,8 @@
           "cooldown_seconds": {
             "default": 900,
             "description": "Minimum gap between two fires of this subscription",
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Cooldown Seconds",
             "type": "integer"
           },
@@ -31026,7 +31076,8 @@
           "fire_count": {
             "default": 0,
             "description": "Fires so far; written only by the atomic fire claim",
-            "minimum": 0.0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Fire Count",
             "type": "integer"
           },
@@ -31057,6 +31108,7 @@
             "title": "Gate"
           },
           "id": {
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -31068,6 +31120,7 @@
           "max_fires": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -31092,6 +31145,7 @@
             "type": "object"
           },
           "trigger_name": {
+            "pattern": "^(?:calendar_event_created|calendar_event_starting_soon|gmail_new_message|gmail_email_sent|gmail_poll_inbox|github_commit_event|github_pr_event|github_star_added|github_issue_added|google_docs_new_document|google_docs_document_deleted|google_docs_document_updated|google_sheets_new_row|google_sheets_new_sheet|linear_issue_created|linear_issue_updated|linear_comment_added|notion_new_page_in_db|notion_page_updated|notion_all_page_events|notion_page_content_updated|slack_new_message|slack_channel_created|todoist_new_task_created|asana_task_trigger)$",
             "title": "Trigger Name",
             "type": "string"
           }
@@ -33960,10 +34014,6 @@
             ],
             "title": "Cron Expression"
           },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "timezone": {
             "anyOf": [
               {
@@ -33994,7 +34044,6 @@
           "type",
           "cron_expression",
           "trigger_name",
-          "enabled",
           "timezone"
         ],
         "title": "WorkflowCreatedTriggerConfig",
@@ -34224,6 +34273,17 @@
             "description": "Conversation containing the full execution",
             "title": "Conversation Id"
           },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the result reached the user; None when nothing was delivered"
+          },
           "duration_seconds": {
             "anyOf": [
               {
@@ -34235,6 +34295,17 @@
             ],
             "description": "Execution duration in seconds",
             "title": "Duration Seconds"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run failed or was skipped; None while it runs or succeeded"
           },
           "error_message": {
             "anyOf": [
@@ -34250,8 +34321,62 @@
           },
           "execution_id": {
             "description": "Unique execution identifier",
+            "minLength": 1,
             "title": "Execution Id",
             "type": "string"
+          },
+          "notification_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The notification that carried the result",
+            "title": "Notification Id"
+          },
+          "playbook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The playbook the run replayed or healed",
+            "title": "Playbook Id"
+          },
+          "playbook_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunPathReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run took its path, as the playbook check decided"
+          },
+          "run_mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": "agent",
+            "description": "Which path carried the run; agent until one is chosen"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schedule occurrence the run fired for",
+            "title": "Scheduled For"
           },
           "started_at": {
             "description": "When the execution started",
@@ -34291,10 +34416,9 @@
             "type": "array"
           },
           "trigger_type": {
+            "$ref": "#/components/schemas/TriggerType",
             "default": "manual",
-            "description": "What triggered the execution: manual, schedule, or integration name",
-            "title": "Trigger Type",
-            "type": "string"
+            "description": "What triggered the execution: manual, schedule, integration, or a tracked todo"
           },
           "user_id": {
             "description": "ID of the user who owns the workflow",
@@ -34319,6 +34443,13 @@
           "summary",
           "error_message",
           "trigger_type",
+          "end_reason",
+          "run_mode",
+          "playbook_id",
+          "playbook_reason",
+          "scheduled_for",
+          "delivery",
+          "notification_id",
           "trace"
         ],
         "title": "WorkflowExecution",
@@ -34889,6 +35020,8 @@
           "max_occurrences": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -34916,6 +35049,8 @@
           "occurrence_count": {
             "default": 0,
             "description": "Number of times this task has been executed",
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Occurrence Count",
             "type": "integer"
           },
@@ -35049,9 +35184,16 @@
             "title": "Updated At"
           },
           "user_id": {
-            "description": "User ID who owns this workflow",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who owns this workflow; None for a GAIA template",
+            "title": "User Id"
           }
         },
         "required": [

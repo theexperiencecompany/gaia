@@ -87,7 +87,6 @@ GMAIL_CONFIG = OAuthIntegration(
     description="Email",
     category="productivity",
     provider="google",
-    scopes=[],
     managed_by="composio",
     composio_config=ComposioConfig(auth_config_id="ac_gmail", toolkit="GMAIL"),
 )

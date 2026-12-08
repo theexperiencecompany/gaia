@@ -7,6 +7,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, NonBlankStr
 
 
 class E2bSandboxState(str, Enum):
@@ -30,12 +31,12 @@ class E2bSandboxDocument(StoredDocument):
     """
 
     user_id: str
-    shard_id: int
+    shard_id: Int32
     state: E2bSandboxState
-    sandbox_id: str | None = None
+    sandbox_id: NonBlankStr | None = None
     template_id: str | None = None
-    workspace_version: int = 0
-    total_invocations: int = 0
+    workspace_version: Int32 = 0
+    total_invocations: Int32 = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_used_at: datetime | None = None
     paused_at: datetime | None = None
@@ -47,7 +48,7 @@ class SandboxAcquisition:
     """What one acquire learned about the user's live sandbox, written in one upsert."""
 
     user_id: str
-    sandbox_id: str | None
+    sandbox_id: NonBlankStr | None
     template_id: str | None
     shard_id: int
     workspace_version: int

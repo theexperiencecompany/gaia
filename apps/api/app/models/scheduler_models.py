@@ -10,6 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_serializer, field_validator
 
+from app.models.field_types import Int32
 from app.utils.schedule import RecurringSchedule
 
 
@@ -80,10 +81,10 @@ class BaseScheduledTask(BaseModel):
     status: ScheduledTaskStatus = Field(
         default=ScheduledTaskStatus.SCHEDULED, description="Current status"
     )
-    occurrence_count: int = Field(
+    occurrence_count: Int32 = Field(
         default=0, description="Number of times this task has been executed"
     )
-    max_occurrences: int | None = Field(
+    max_occurrences: Int32 | None = Field(
         default=None, description="Maximum number of executions (optional)"
     )
     stop_after: datetime | None = Field(

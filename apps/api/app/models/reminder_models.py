@@ -17,6 +17,7 @@ from pydantic import (
 from app.constants.reminders import REMINDER_DEFAULT_LIFETIME
 from app.constants.scheduling import ScheduleRejection
 from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, UnassignedObjectIdStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
@@ -86,6 +87,12 @@ class ReminderModel(BaseScheduledTask):
     paused_at: datetime | None = Field(
         default=None, description="When the reminder was paused; None while it is not."
     )
+
+    @model_validator(mode="after")
+    def _paused_at_only_while_paused(self) -> "ReminderModel":
+        if self.paused_at is not None and self.status != ScheduledTaskStatus.PAUSED:
+            raise ValueError("paused_at is set only while the reminder is paused")
+        return self
 
     @property
     def recurrence(self) -> str | None:
@@ -449,7 +456,7 @@ class ReminderDocument(ReminderModel, StoredDocument):
 
     # Resolve the ReminderModel.id (str | None) vs StoredDocument.id (str) diamond:
     # a stored reminder always carries its id.
-    id: str = ""
+    id: UnassignedObjectIdStr = ""
 
 
 class ReminderUpdate(BaseModel):
@@ -468,9 +475,9 @@ class ReminderUpdate(BaseModel):
     repeat: RecurringSchedule | None = None
     scheduled_at: datetime | None = None
     status: ReminderStatus | None = None
-    max_occurrences: int | None = None
+    max_occurrences: Int32 | None = None
     stop_after: datetime | None = None
     payload: StaticReminderPayload | None = None
-    occurrence_count: int | None = None
+    occurrence_count: Int32 | None = None
     timezone: str | None = None
     pause_reason: DeactivationReason | None = None

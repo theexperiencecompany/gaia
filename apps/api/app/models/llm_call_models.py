@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
 from app.constants.llm import CostChannel
 from app.models.document_models import StoredDocument
+from app.models.field_types import FiniteFloat, Int32
 
 CostSource = Literal["provider", "table"]
 CallStatus = Literal["ok", "error"]
@@ -66,13 +67,13 @@ class LLMCallDocument(StoredDocument):
     provider: str | None = None
 
     # --- what it cost ---
-    input_tokens: int = 0
-    cached_tokens: int = 0
-    output_tokens: int = 0
-    reasoning_tokens: int = 0
+    input_tokens: Int32 = 0
+    cached_tokens: Int32 = 0
+    output_tokens: Int32 = 0
+    reasoning_tokens: Int32 = 0
     #: Seconds of audio an audio model billed; 0 for every token-priced call.
-    audio_seconds: float = 0.0
-    cost_usd: float = 0.0
+    audio_seconds: FiniteFloat = 0.0
+    cost_usd: FiniteFloat = 0.0
     #: Whether ``cost_usd`` is what the provider charged or what our price table
     #: guessed. The two disagree by more than 10x per upstream, so coverage of
     #: the reported price has to be measurable per call.
@@ -103,7 +104,7 @@ class LLMCallDocument(StoredDocument):
     task_name: str | None = None
     #: The conversation log seq whose inputs this call answers (the chat step's
     #: ``cause_through``); ``None`` outside a chat step.
-    cause_seq: int | None = None
+    cause_seq: Int32 | None = None
     #: The originating surface ("web", "discord", "telegram", "whatsapp", "slack",
     #: "voice"), or a BackgroundCostChannel for a run no surface started; threaded
     #: from the request, never inferred from agent name (comms serves every surface).
@@ -112,7 +113,7 @@ class LLMCallDocument(StoredDocument):
     # --- how long it took ---
     #: Wall time of the provider call. ``None`` where the seam cannot measure it
     #: (a message metered after the fact, not around its own invocation).
-    duration_ms: int | None = None
+    duration_ms: Int32 | None = None
 
     #: Identity of the log event a backfilled row was rebuilt from, so ``--apply`` re-runs as a
     #: no-op; present only on rebuilt rows, so analysis can exclude them.

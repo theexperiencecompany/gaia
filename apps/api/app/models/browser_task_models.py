@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.constants.browser import BrowserEnd, BrowserSessionStatus
 from app.constants.chat import ConversationSource
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import Int32
 
 
 class BrowserTaskDocument(UserScopedDocument):
@@ -27,10 +28,10 @@ class BrowserTaskDocument(UserScopedDocument):
     #: Released while that step still waited on the user (paused unanswered): the site is held.
     user_step_waiting: bool = False
     session_id: str
-    steps: int = 0
+    steps: Int32 = 0
     #: Browser actions executed, Jev's and the agent's: the work the run did. A step
     #: is one card, and one Jev burst of many actions is one step.
-    actions: int = 0
+    actions: Int32 = 0
     step_goals: list[str] = Field(default_factory=list)
     # The screenshots that actually reached R2, in step order. Recorded rather
     # than derived: an upload can fail, and a guessed URL renders as a broken

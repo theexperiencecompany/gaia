@@ -726,10 +726,12 @@ class TestUpdateSettings:
 
 class TestDeletedTargets:
     async def test_each_live_link_dies_as_target_deleted_and_drops_its_bytes(self, store: Store):
+        page_target = FILE_T.model_copy(update={"path": "a.md"})
+        raced_target = FILE_T.model_copy(update={"path": "b.png"})
         pinned = _link("file", target=FILE_T, snapshot=OLD)
-        page = _link("page", target=FILE_T.model_copy(update={"path": "a.md"}))
-        raced = _link("raced", target=FILE_T.model_copy(update={"path": "b.png"}), snapshot=FRESH)
-        targets: list[LinkTarget] = [pinned.target, page.target, raced.target]
+        page = _link("page", target=page_target)
+        raced = _link("raced", target=raced_target, snapshot=FRESH)
+        targets: list[LinkTarget] = [FILE_T, page_target, raced_target]
         store.links.live_for_targets = AsyncMock(return_value=[pinned, page, raced])
         # "raced" died between the read and the revoke: its bytes are someone else's to drop.
         store.links.revoke = AsyncMock(
