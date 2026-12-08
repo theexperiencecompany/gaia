@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -212,6 +213,22 @@ class TestExitCodeMetric:
             await _run(AsyncMock(side_effect=asyncio.CancelledError()))
         assert _exit_code_count("timeout") == before + 1
 
+    @pytest.mark.parametrize(
+        "run",
+        [
+            AsyncMock(return_value=SimpleNamespace(exit_code=3, stdout="", stderr="")),
+            AsyncMock(side_effect=RuntimeError("sandbox gone")),
+        ],
+        ids=["exited", "sandbox_fault"],
+    )
+    async def test_a_script_that_did_not_time_out_is_recorded_as_not_timed_out(
+        self, run: AsyncMock
+    ) -> None:
+        with patch(f"{MODULE}._record_exit_code") as record, contextlib.suppress(RuntimeError):
+            await _run(run)
+        record.assert_called_once()
+        assert record.call_args.kwargs["timed_out"] is False
+
     async def test_a_sandbox_fault_is_counted_as_catch_all_and_raised(self) -> None:
         before_catch_all = _exit_code_count("255")
         before_timeout = _exit_code_count("timeout")
@@ -249,9 +266,15 @@ class TestCodeModeOff:
         monkeypatch.setattr(settings, unset, None)
         refused = await self._refused()
         assert refused.status_code == 503
-        assert unset in refused.why
-        assert "SANDBOX_EXECUTE_TOKEN_SECRET" in refused.fix
-        assert "SANDBOX_EXECUTE_CALLBACK_URL" in refused.fix
+        assert refused.message.startswith("Code mode is off")
+        assert refused.message.endswith("Nothing ran.")
+        assert (
+            refused.why == "SANDBOX_EXECUTE_TOKEN_SECRET or SANDBOX_EXECUTE_CALLBACK_URL is unset"
+        )
+        assert (
+            refused.fix
+            == "Set SANDBOX_EXECUTE_TOKEN_SECRET and SANDBOX_EXECUTE_CALLBACK_URL on the API"
+        )
 
     async def test_a_user_without_the_flag_is_refused(
         self, monkeypatch: pytest.MonkeyPatch
@@ -263,5 +286,7 @@ class TestCodeModeOff:
         refused = await self._refused()
         flag.assert_awaited_once_with(USER_ID)
         assert refused.status_code == 403
-        assert "CODE_MODE" in refused.why
-        assert "CODE_MODE" in refused.fix
+        assert refused.message.startswith("Code mode is off")
+        assert refused.message.endswith("Nothing ran.")
+        assert refused.why == "the CODE_MODE feature flag is off for this user"
+        assert refused.fix == "Turn on the CODE_MODE feature flag for this user"

@@ -540,7 +540,10 @@ async def _run_foreground(
     result = await run_foreground(
         sbx,
         ScriptCommand(
-            run_id=run.run_id, script=run.command, cwd=run.cwd, timeout_seconds=run.timeout
+            run_id=run.run_id,
+            script=run.command,
+            cwd=run.cwd or WORKSPACE_ROOT,
+            timeout_seconds=run.timeout,
         ),
         envs,
         on_stdout=_on_stdout,

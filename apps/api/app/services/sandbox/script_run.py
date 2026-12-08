@@ -214,7 +214,7 @@ async def run_foreground(
         # coroutine, not the remote command.
         result = await sbx.commands.run(  # NOSONAR python:S7483
             command.script,
-            cwd=command.cwd or WORKSPACE_ROOT,
+            cwd=command.cwd,
             envs=envs or {},
             on_stdout=on_stdout,
             on_stderr=on_stderr,
