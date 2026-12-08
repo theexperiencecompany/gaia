@@ -29,6 +29,8 @@ from app.models.scout_models import Signal
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 START = datetime(2026, 10, 20, 7, 0, tzinfo=UTC)
+CLASSIFIER = f"openai:gpt-test:{'a' * 64}"
+OTHER_CLASSIFIER = f"openai:gpt-test:{'b' * 64}"
 SCHEMA_V1 = {"type": "object", "properties": {"a": {"type": "string"}}}
 SCHEMA_V2 = {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "integer"}}}
 
@@ -69,50 +71,55 @@ class TestHilCaches:
     async def test_a_read_only_verdict_is_keyed_by_tool_hash_and_classifier(self, pg_engine):
         repo = ToolReadOnlyVerdictRepository()
         await repo.upsert_verdict(
-            ToolReadOnlyVerdict(tool_hash="h1", classifier="c1", tool_name="t", read_only=True)
+            ToolReadOnlyVerdict(
+                tool_hash="h1", classifier=CLASSIFIER, tool_name="t", read_only=True
+            )
         )
         await asyncio.gather(
             *(
                 repo.upsert_verdict(
                     ToolReadOnlyVerdict(
-                        tool_hash="h1", classifier="c1", tool_name="t", read_only=False
+                        tool_hash="h1", classifier=CLASSIFIER, tool_name="t", read_only=False
                     )
                 )
                 for _ in range(4)
             )
         )
 
-        got = await repo.find_verdict("h1", "c1")
+        got = await repo.find_verdict("h1", CLASSIFIER)
 
         assert got is not None and got.read_only is False
-        assert await repo.find_verdict("h1", "c2") is None
+        assert await repo.find_verdict("h1", OTHER_CLASSIFIER) is None
         assert await _count(pg_engine, ToolReadOnlyVerdictRow) == 1
 
 
 class TestToolShapes:
     async def test_each_observation_replaces_the_schema_and_counts_once(self, pg_engine):
         repo = ToolShapesRepository()
-        await repo.record("global", "TOOL_A", SCHEMA_V1)
-        await asyncio.gather(*(repo.record("global", "TOOL_A", SCHEMA_V2) for _ in range(4)))
+        await repo.record(None, "TOOL_A", SCHEMA_V1)
+        await asyncio.gather(*(repo.record(None, "TOOL_A", SCHEMA_V2) for _ in range(4)))
 
-        shape = await repo.get_shape("global", "TOOL_A")
+        shape = await repo.get_shape(None, "TOOL_A")
 
         assert shape is not None
         assert (shape.output_schema, shape.call_count) == (SCHEMA_V2, 5)
         assert shape.last_seen.tzinfo is not None
         assert await _count(pg_engine, ToolOutputShapeRow) == 1
 
-    async def test_scopes_are_isolated_for_one_tool_name(self):
+    async def test_an_integrations_shape_is_kept_apart_from_the_catalog_tool_of_one_name(
+        self, make_integration
+    ):
+        mine, other = await make_integration("mcp-one"), await make_integration("mcp-two")
         repo = ToolShapesRepository()
-        await repo.record("global", "TOOL_A", SCHEMA_V1)
-        await repo.record("mcp:int-1", "TOOL_A", SCHEMA_V2)
+        await repo.record(None, "TOOL_A", SCHEMA_V1)
+        await repo.record(mine, "TOOL_A", SCHEMA_V2)
 
-        global_shape = await repo.get_shape("global", "TOOL_A")
-        private_shape = await repo.get_shape("mcp:int-1", "TOOL_A")
+        catalog_shape = await repo.get_shape(None, "TOOL_A")
+        private_shape = await repo.get_shape(mine, "TOOL_A")
 
-        assert global_shape is not None and global_shape.output_schema == SCHEMA_V1
+        assert catalog_shape is not None and catalog_shape.output_schema == SCHEMA_V1
         assert private_shape is not None and private_shape.output_schema == SCHEMA_V2
-        assert await repo.get_shape("mcp:int-2", "TOOL_A") is None
+        assert await repo.get_shape(other, "TOOL_A") is None
 
 
 def _verdict(
