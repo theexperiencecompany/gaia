@@ -41,7 +41,6 @@ from app.agents.skills.registry import (
 from app.agents.skills.utils import GITHUB_API_BASE
 from app.config.settings import settings
 from app.constants.cache import USER_SKILLS_CACHE_KEY
-from app.constants.vfs import SYSTEM_USER_ID
 from app.services.storage import JuiceFSUnavailable
 from app.utils.errors import AppError
 
@@ -65,7 +64,7 @@ class _FakeSkillsRepository:
     """In-memory stand-in for SkillsRepository.
 
     Mirrors the real query semantics that the lifecycle depends on: for_agent
-    filters on enabled + target + (owner or system), set_enabled reports
+    filters on enabled + integration + (owner or system), set_enabled reports
     False for a no-op flip (the real guard on the enabled column), and every read hands back
     a copy so a test cannot mutate stored state through a returned model.
     """
@@ -77,15 +76,10 @@ class _FakeSkillsRepository:
         self.docs[skill.id] = skill.model_copy(deep=True)
         return skill
 
-    async def find_by_name(
-        self, user_id: str, name: str, target: str | None = None
-    ) -> Skill | None:
+    async def find_by_name(self, user_id: str, name: str) -> Skill | None:
         for doc in self.docs.values():
-            if doc.user_id != user_id or doc.name != name:
-                continue
-            if target is not None and doc.target != target:
-                continue
-            return doc.model_copy(deep=True)
+            if doc.user_id == user_id and doc.name == name:
+                return doc.model_copy(deep=True)
         return None
 
     async def get_for_user(self, skill_id: str, user_id: str) -> Skill | None:
@@ -101,22 +95,29 @@ class _FakeSkillsRepository:
         del self.docs[skill_id]
         return True
 
-    async def list_for_user(
-        self, user_id: str, *, target: str | None = None, enabled_only: bool = False
-    ) -> list[Skill]:
+    async def list_for_user(self, user_id: str, *, enabled_only: bool = False) -> list[Skill]:
         return [
             doc.model_copy(deep=True)
             for doc in self.docs.values()
-            if doc.user_id == user_id
-            and (target is None or doc.target == target)
-            and (not enabled_only or doc.enabled)
+            if doc.user_id == user_id and (not enabled_only or doc.enabled)
         ]
 
-    async def for_agent(self, user_id: str, agent_name: str) -> list[Skill]:
+    async def list_on(
+        self, user_id: str, integration_id: str | None, *, enabled_only: bool = False
+    ) -> list[Skill]:
+        return [
+            doc
+            for doc in await self.list_for_user(user_id, enabled_only=enabled_only)
+            if doc.integration_id == integration_id
+        ]
+
+    async def for_agent(self, user_id: str, integration_id: str | None) -> list[Skill]:
         return [
             doc.model_copy(deep=True)
             for doc in self.docs.values()
-            if doc.enabled and doc.target == agent_name and doc.user_id in (user_id, SYSTEM_USER_ID)
+            if doc.enabled
+            and doc.integration_id == integration_id
+            and doc.user_id in (user_id, None)
         ]
 
     async def set_enabled(self, user_id: str, skill_id: str, enabled: bool) -> bool:
@@ -491,31 +492,6 @@ class TestUpdate:
 
         assert "quarterly-report" not in await _listing(EXECUTOR)
         assert "quarterly-report" in await _listing(GMAIL)
-
-    async def test_retargeting_onto_an_occupied_name_is_rejected(self, stack):
-        """Same-named skills on two targets predate per-user names; retargeting one onto the other's target must still be refused."""
-        _, skills_repo, _ = stack
-        keeper = await _install()
-        legacy = keeper.model_copy(update={"id": "legacy-gmail-copy", "target": GMAIL})
-        await skills_repo.create(legacy)
-
-        with pytest.raises(ValueError, match="already targets"):
-            await update_skill_inline(USER, keeper.id, target=GMAIL, author=SkillAuthor.USER)
-
-        stored = await get_skill(USER, keeper.id)
-        assert stored is not None
-        assert stored.target == EXECUTOR
-
-    async def test_re_saving_a_skill_with_its_current_target_is_not_a_clash(self, stack):
-        """Two independent guards (a target-changed gate, an exclude-self term) each prevent a re-save colliding with itself; this only goes red if both are removed."""
-        skill = await _install()
-
-        updated = await update_skill_inline(
-            USER, skill.id, target=EXECUTOR, author=SkillAuthor.USER
-        )
-
-        assert updated is not None
-        assert updated.target == EXECUTOR
 
     async def test_an_invalid_edit_leaves_disk_and_registry_untouched(self, stack):
         """Validation runs on the regenerated SKILL.md before any write, so a partial edit (file changed, Postgres not, or the reverse) can't happen."""

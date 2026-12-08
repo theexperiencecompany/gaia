@@ -1237,7 +1237,7 @@ class TestReplayCompletionNotification:
         assert (
             item.user_id,
             item.source,
-            item.source_id,
+            item.workflow_id,
             item.source_title,
             item.conversation_id,
             item.text,

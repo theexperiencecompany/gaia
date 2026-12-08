@@ -14,7 +14,7 @@ from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
 )
 from app.db.vector import memory_vectors
-from app.db.vector.memory_vectors import ChunkHit, ConversationChunk, EpisodeHit
+from app.db.vector.memory_vectors import ChunkHit, EpisodeHit
 from tests._harness.pg_session import compiled, executed, new_session, patched_session, rows, scalar
 
 _SESSION = "app.db.vector.memory_vectors.memory_session"
@@ -252,48 +252,6 @@ class TestUpsertConversationChunks:
 
         factory.assert_not_called()
 
-    async def test_chunks_are_stored_whole_and_a_re_sent_one_replaces_its_text_and_vector(
-        self,
-    ) -> None:
-        day = date(2026, 12, 1)
-        chunks = [
-            ConversationChunk("c0", "conv-1", day, "user: hi", (0.5,)),
-            ConversationChunk("c1", "conv-1", day, "user: bye", [0.25]),
-        ]
-        session = new_session(MagicMock())
-        with patched_session(_SESSION, session):
-            await memory_vectors.upsert_conversation_chunks(USER, MODEL, chunks)
-
-        (statement,) = executed(session)
-        sql, params = _sql(statement)
-        assert sql == (
-            "INSERT INTO memory_conversation_chunks "
-            "(id, model, user_id, source_id, date, content, embedding) VALUES "
-            "(%(id_m0)s, %(model_m0)s, %(user_id_m0)s, %(source_id_m0)s, %(date_m0)s, "
-            "%(content_m0)s, %(embedding_m0)s), "
-            "(%(id_m1)s, %(model_m1)s, %(user_id_m1)s, %(source_id_m1)s, %(date_m1)s, "
-            "%(content_m1)s, %(embedding_m1)s) "
-            "ON CONFLICT (id, model) DO UPDATE SET content = excluded.content, "
-            "embedding = excluded.embedding"
-        )
-        assert params == {
-            "id_m0": "c0",
-            "model_m0": MODEL,
-            "user_id_m0": USER,
-            "source_id_m0": "conv-1",
-            "date_m0": day,
-            "content_m0": "user: hi",
-            "embedding_m0": [0.5],
-            "id_m1": "c1",
-            "model_m1": MODEL,
-            "user_id_m1": USER,
-            "source_id_m1": "conv-1",
-            "date_m1": day,
-            "content_m1": "user: bye",
-            "embedding_m1": [0.25],
-        }
-        session.commit.assert_awaited_once()
-
 
 class TestNearestConversationChunks:
     async def test_searches_the_users_chunks_under_the_model(self) -> None:
@@ -336,9 +294,9 @@ class TestDeletes:
         assert sql == (
             "DELETE FROM memory_conversation_chunks "
             "WHERE memory_conversation_chunks.user_id = %(user_id_1)s "
-            "AND memory_conversation_chunks.source_id = %(source_id_1)s"
+            "AND memory_conversation_chunks.conversation_id = %(conversation_id_1)s"
         )
-        assert params == {"user_id_1": USER, "source_id_1": "conv-1"}
+        assert params == {"user_id_1": USER, "conversation_id_1": "conv-1"}
         session.commit.assert_awaited_once()
 
     async def test_a_user_loses_every_kind_of_vector_in_one_commit(self) -> None:

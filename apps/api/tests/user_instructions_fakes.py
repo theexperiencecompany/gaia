@@ -11,21 +11,30 @@ from datetime import UTC, datetime
 import pytest
 
 from app.db.repositories.user_instructions import user_instructions_repository
-from app.models.user_instructions_models import InstructionsEditor, UserInstructionsDocument
+from app.models.user_instructions_models import (
+    InstructionsEditor,
+    UserInstructionsDocument,
+    scope_integration_id,
+)
 from shared.py.ids import new_object_id
 
 Row = dict[str, object]
 
 
 class FakeInstructionsStore:
-    """Holds one row per (user_id, scope) and applies the repository's revision guard."""
+    """Holds one row per (user_id, integration_id) and applies the repository's revision guard."""
 
     def __init__(self) -> None:
         self.docs: list[Row] = []
 
     def _row(self, user_id: str, scope: str) -> Row | None:
         return next(
-            (row for row in self.docs if row["user_id"] == user_id and row["scope"] == scope),
+            (
+                row
+                for row in self.docs
+                if row["user_id"] == user_id
+                and row["integration_id"] == scope_integration_id(scope)
+            ),
             None,
         )
 
@@ -63,7 +72,12 @@ class FakeInstructionsStore:
         if row is None:
             if expected_revision is not None and expected_revision > 0:
                 return None
-            row = {"id": new_object_id(), "user_id": user_id, "scope": scope, "revision": 1}
+            row = {
+                "id": new_object_id(),
+                "user_id": user_id,
+                "integration_id": scope_integration_id(scope),
+                "revision": 1,
+            }
             row.update(written)
             self.docs.append(row)
             return UserInstructionsDocument.model_validate(row)

@@ -150,9 +150,7 @@ def sources():
         get=AsyncMock(return_value=_user(preferences={"response_style": "brief"}))
     )
     instructions = AsyncMock(
-        return_value=UserInstructionsDocument(
-            user_id="user-42", scope=GLOBAL_INSTRUCTIONS_SCOPE, content="Be terse.", revision=1
-        )
+        return_value=UserInstructionsDocument(user_id="user-42", content="Be terse.", revision=1)
     )
     voices = AsyncMock(return_value=catalog)
     linked_platforms = AsyncMock(return_value=linked)

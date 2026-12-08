@@ -67,6 +67,12 @@ class SpecCounts:
 
 
 #: Vectors of the rows the transfer replaces: cleared with them, rebuilt by the vector catch-up.
+#: (table, column) for each key of a table older than the copy whose rows may name a conversation
+#: that did not move (an email's key, a deleted chat), settled as its ON DELETE would have.
+PREDATING_REFERENCES = (
+    ("memories", "source_conversation_id"),
+    ("memory_conversation_chunks", "conversation_id"),
+)
 DERIVED_TABLES = (
     TodoEmbedding.__tablename__,
     CanvasEmbedding.__tablename__,
@@ -91,6 +97,8 @@ class Run:
     )
     counts: dict[str, SpecCounts] = field(default_factory=lambda: defaultdict(SpecCounts))
     changed: Counter[str] = field(default_factory=Counter)
+    #: "table.column" -> rows of an older table deleted or cleared for naming a parent not moved.
+    settled: dict[str, int] = field(default_factory=dict)
     timings: dict[str, TableTiming] = field(default_factory=lambda: defaultdict(TableTiming))
     seconds: float = 0.0
 
@@ -353,6 +361,7 @@ async def transfer(
             f"{len(unaccepted)} quarantined documents are not in the accept file; see {report}"
         )
     async with engine.begin() as connection:
+        run.settled = await load.settle(connection, PREDATING_REFERENCES)
         await connection.run_sync(validate_constraints)
         await load.reset_sequences(connection, list(writers))
     run.seconds = time.perf_counter() - started
@@ -366,6 +375,7 @@ def summary(run: Run) -> dict[str, object]:
         "tables": {name: t.__dict__ for name, t in sorted(run.timings.items())},
         "references_resolved": dict(sorted(run.index.resolved.items())),
         "normalisers_changed": dict(sorted(run.changed.items())),
+        "predating_rows_settled": dict(sorted(run.settled.items())),
     }
 
 

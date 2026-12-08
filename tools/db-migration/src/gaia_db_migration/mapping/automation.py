@@ -6,7 +6,8 @@ import re
 from pymongo.database import Database
 from sqlalchemy.engine import RowMapping
 
-from app.constants.vfs import SYSTEM_USER_ID
+from app.agents.skills.target_integration import target_integration_id
+from app.constants.skills import EXECUTOR_SUBAGENT_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.gate_skips import WORKFLOW_SKIPS
 from app.db.repositories.playbooks import playbook_repository
@@ -21,7 +22,7 @@ from app.models.workflow_models import TriggerType, WorkflowDocument, WorkflowOr
 from app.services.system_workflows.runs import SYSTEM_RUNS
 from app.services.workflow.execution_service import WorkflowFireInterrupted
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, TODOS, USERS, WORKFLOWS
+from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, TODOS, USERS, WORKFLOWS
 from gaia_db_migration.mapping.productivity import asana_project_gid
 from gaia_db_migration.normalise import drop_fields, iso_dates, parse_iso
 from gaia_db_migration.source import RawDocument
@@ -29,6 +30,7 @@ from gaia_db_migration.spec import (
     CollectionSpec,
     Normaliser,
     OnMissing,
+    Quarantined,
     Reference,
     Row,
     Superseded,
@@ -53,6 +55,17 @@ RETIRED_TRIGGER_SUCCESSORS: dict[str, GmailNewMessageConfig | CalendarEventCreat
     "email": GmailNewMessageConfig(),
     "calendar": CalendarEventCreatedConfig(),
 }
+
+
+#: How Mongo spelled the owner of GAIA's own templates and skills.
+MONGO_SYSTEM_OWNER = "system"
+
+
+def system_owned_by_no_user(document: RawDocument) -> RawDocument:
+    """Store GAIA's own templates and skills under no owner."""
+    if document.get("user_id") != MONGO_SYSTEM_OWNER:
+        return document
+    return {**document, "user_id": None}
 
 
 def workflow_trigger_today(document: RawDocument) -> RawDocument:
@@ -314,6 +327,16 @@ def playbook_steps_today(document: RawDocument) -> RawDocument:
     return {**document, "steps": _strip_legacy_call_defaults(steps)}
 
 
+def skill_target_as_integration(document: RawDocument) -> RawDocument:
+    """Key a skill by the integration whose agent runs it; the executor's by none."""
+    keyed = {key: value for key, value in document.items() if key != "target"}
+    target = str(document.get("target") or EXECUTOR_SUBAGENT_ID)
+    try:
+        return {**keyed, "integration_id": target_integration_id(target)}
+    except ValueError as unknown:
+        raise Quarantined("target: no integration's agent runs under it") from unknown
+
+
 def skill_updated_at(document: RawDocument) -> RawDocument:
     """Date a never-edited skill's updated_at by when it was installed."""
     if document.get("updated_at") is not None:
@@ -328,6 +351,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
         Rules(
             normalisers=(
                 drop_fields("selected_integrations"),
+                system_owned_by_no_user,
                 explore_templates_inactive,
                 disabled_integration_trigger_stays_off,
                 workflow_origin,
@@ -339,7 +363,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
                 workflow_steps_today,
             ),
             references=(
-                Reference(("user_id",), USERS, OnMissing.DROP, exempt=frozenset({SYSTEM_USER_ID})),
+                Reference(("user_id",), USERS, OnMissing.DROP),
                 Reference(("created_by",), USERS, OnMissing.NULL),
                 Reference(("source_todo_id",), TODOS, OnMissing.DROP, deferred="source_todo_id"),
             ),
@@ -396,9 +420,15 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
         "skills",
         skill_repository,
         Rules(
-            normalisers=(iso_dates("installed_at", "updated_at"), skill_updated_at),
+            normalisers=(
+                iso_dates("installed_at", "updated_at"),
+                skill_updated_at,
+                system_owned_by_no_user,
+                skill_target_as_integration,
+            ),
             references=(
-                Reference(("user_id",), USERS, OnMissing.DROP, exempt=frozenset({SYSTEM_USER_ID})),
+                Reference(("user_id",), USERS, OnMissing.DROP),
+                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
             ),
         ),
     ),

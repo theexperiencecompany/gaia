@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.db.repositories.user_instructions import UserInstructionsRepository
 from app.models.user_instructions_models import InstructionsEditor
@@ -134,3 +134,22 @@ class TestUserInstructionsRepository:
 
         records = await repo.all_nonempty(user)
         assert {(r.scope, r.content) for r in records} == {("global", "keep")}
+
+    async def test_an_integrations_instructions_are_deleted_with_it(
+        self, repo, make_integration: MakeIntegration, pg_engine: AsyncEngine
+    ):
+        await make_integration("crm-123")
+        await repo.write(
+            OWNER,
+            "crm-123",
+            content="x",
+            updated_by=InstructionsEditor.USER,
+            expected_revision=None,
+        )
+
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("DELETE FROM integrations WHERE integration_id = 'crm-123'")
+            )
+
+        assert await repo.get_record(OWNER, "crm-123") is None

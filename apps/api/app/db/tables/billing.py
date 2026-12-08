@@ -19,9 +19,11 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id, provider_vocabulary
 from app.db.tables.columns import (
     USERS_ID,
     created_at_column,
+    iso_currency,
     members,
     not_blank,
     object_id,
@@ -39,7 +41,7 @@ class SubscriptionPlanRow(Base):
     __tablename__ = "subscription_plans"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    dodo_product_id: Mapped[str | None] = mapped_column(Text)
+    dodo_product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     name: Mapped[str] = mapped_column(Text, nullable=False)
     plan_type: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -55,6 +57,7 @@ class SubscriptionPlanRow(Base):
     __table_args__ = (
         not_blank("dodo_product_id"),
         object_id(),
+        iso_currency(),
         one_of("plan_type", members(PlanTier)),
         one_of("duration", members(PlanDuration)),
         Index("ix_subscription_plans_is_active_amount", "is_active", "amount"),
@@ -73,15 +76,21 @@ class SubscriptionRow(Base):
     __tablename__ = "subscriptions"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    dodo_subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
+    dodo_subscription_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.DODO)
+    )
     user_id: Mapped[str] = user_id_column()
-    product_id: Mapped[str | None] = mapped_column(Text)
+    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     quantity: Mapped[int | None] = mapped_column(Integer)
     currency: Mapped[str | None] = mapped_column(Text)
-    payment_frequency_interval: Mapped[str | None] = mapped_column(Text)
+    payment_frequency_interval: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.DODO)
+    )
     payment_frequency_count: Mapped[int | None] = mapped_column(Integer)
-    subscription_period_interval: Mapped[str | None] = mapped_column(Text)
+    subscription_period_interval: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.DODO)
+    )
     subscription_period_count: Mapped[int | None] = mapped_column(Integer)
     recurring_pre_tax_amount: Mapped[int | None] = mapped_column(Integer)
     cancel_at_next_billing_date: Mapped[bool] = mapped_column(
@@ -91,12 +100,13 @@ class SubscriptionRow(Base):
     previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    discount_id: Mapped[str | None] = mapped_column(Text)
+    discount_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
+        iso_currency(),
         one_of("status", members(SubscriptionStatus)),
         UniqueConstraint("dodo_subscription_id"),
         Index("ix_subscriptions_user_id_status", "user_id", "status"),
@@ -112,8 +122,8 @@ class CheckoutSessionRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    session_id: Mapped[str] = mapped_column(Text, nullable=False)
-    product_id: Mapped[str | None] = mapped_column(Text)
+    session_id: Mapped[str] = mapped_column(Text, nullable=False, **external_id(IdIssuer.DODO))
+    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -130,11 +140,11 @@ class ProcessedWebhookRow(Base):
     __tablename__ = "processed_webhooks"
 
     webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
-    event_type: Mapped[str | None] = mapped_column(Text)
+    event_type: Mapped[str | None] = mapped_column(Text, **provider_vocabulary(IdIssuer.DODO))
     status: Mapped[str | None] = mapped_column(Text)
     message: Mapped[str | None] = mapped_column(Text)
-    payment_id: Mapped[str | None] = mapped_column(Text)
-    subscription_id: Mapped[str | None] = mapped_column(Text)
+    payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
@@ -146,6 +156,7 @@ class ProcessedWebhookRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("webhook_id"),
+        iso_currency(),
         one_of("status", [CLAIMED_STATUS, *members(WebhookProcessingStatus)]),
         Index("ix_processed_webhooks_user_id_occurred_at", "user_id", text("occurred_at DESC")),
         Index("ix_processed_webhooks_processed_at", "processed_at"),

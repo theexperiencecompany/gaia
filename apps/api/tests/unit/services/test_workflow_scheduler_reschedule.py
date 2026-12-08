@@ -164,9 +164,9 @@ def _gate_claim(workflow: MagicMock, calls: list[tuple[str, datetime | None]]):
 
 
 @pytest.mark.unit
-@pytest.mark.usefixtures("fake_redis")  # the fire's admission key, on this test's own loop
+# fake_redis: the fire's admission key, on this test's own loop.
+@pytest.mark.usefixtures("fake_redis", "run_ledger")
 class TestWorkerRejectsStaleFire:
-    @staticmethod
     @staticmethod
     def _scheduled_workflow(next_run: datetime) -> MagicMock:
         workflow = MagicMock()

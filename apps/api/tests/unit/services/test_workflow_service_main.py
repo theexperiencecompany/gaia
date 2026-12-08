@@ -11,7 +11,6 @@ import pytest
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.public_pages import PUBLIC_LIST_CACHE_PREFIXES, PublicPageDomain
 from app.constants.trigger_gates import GateAuthor
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
@@ -71,6 +70,9 @@ from tests.helpers import UNKNOWN_USER_ID, users_get
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
 # ---------------------------------------------------------------------------
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 WORKFLOW_ID = "wf_test_abc12345"
 USER_ID = "64abc123def4567890abcde4"
@@ -323,7 +325,7 @@ class TestCreateWorkflow:
             yield
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("owner", [SYSTEM_USER_ID, UNKNOWN_USER_ID])
+    @pytest.mark.parametrize("owner", [NOT_A_USER_ID, UNKNOWN_USER_ID])
     @patch(f"{_REPO}.create", new_callable=_stores)
     async def test_an_owner_that_is_not_a_user_is_refused_before_the_write(
         self, mock_create, owner

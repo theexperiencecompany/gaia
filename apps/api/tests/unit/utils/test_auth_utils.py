@@ -18,7 +18,6 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
 )
 from app.constants.http import INTERNAL_CALLER_HEADER
-from app.constants.vfs import SYSTEM_USER_ID
 from app.models.hil_models import HILPreferences
 from app.models.user_models import (
     Impersonator,
@@ -49,6 +48,9 @@ from tests.user_document_factories import user_document_sample_values
 # ---------------------------------------------------------------------------
 # Patch targets
 # ---------------------------------------------------------------------------
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 _PATCH_SETTINGS = "app.utils.auth_utils.settings"
 _PATCH_USER_REPO = "app.utils.auth_utils.user_repository"
@@ -981,7 +983,7 @@ class TestLoadUserContext:
             assert await load_user_context(new_object_id()) is None
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("user_id", [SYSTEM_USER_ID, "", "user-1"])
+    @pytest.mark.parametrize("user_id", [NOT_A_USER_ID, "", "user-1"])
     async def test_an_id_that_is_not_an_object_id_is_no_user(self, user_id: str) -> None:
         """Regression: "system" leaked an invalid ObjectId error, and a background run swallowed it."""
         with patch(f"{_PATCH_USER_REPO}.get", new=users_get):
@@ -996,7 +998,7 @@ class TestRequireOwner:
             patch(f"{_PATCH_USER_REPO}.get", new=users_get),
             pytest.raises(auth_utils.OwnerNotFoundError) as refused,
         ):
-            await auth_utils.require_owner(SYSTEM_USER_ID)
+            await auth_utils.require_owner(NOT_A_USER_ID)
 
         assert refused.value.status_code == HTTPStatus.FORBIDDEN
         assert refused.value.to_dict() == {
@@ -1004,7 +1006,7 @@ class TestRequireOwner:
             "why": "only a user may own a todo or workflow or have an agent act for them; "
             "the template owner owns templates and never acts",
             "code": "owner_not_a_user",
-            "owner_id": SYSTEM_USER_ID,
+            "owner_id": NOT_A_USER_ID,
         }
 
     async def test_an_object_id_with_no_user_row_is_refused(self) -> None:

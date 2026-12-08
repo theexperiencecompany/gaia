@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -18,13 +19,22 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.chat import ConversationSource
 from app.constants.llm import BackgroundCostChannel
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import (
+    IdIssuer,
+    Process,
+    external_id,
+    process_id,
+    provider_vocabulary,
+)
 from app.db.tables.columns import (
     USERS_ID,
+    OnDelete,
     created_at_column,
     literal_members,
     members,
     object_id,
     one_of,
+    owned_reference,
     updated_at_column,
     user_id_column,
 )
@@ -45,7 +55,9 @@ class LLMCallRow(Base):
     charge_to_budget: Mapped[bool] = mapped_column(Boolean, nullable=False)
     model_requested: Mapped[str] = mapped_column(Text, nullable=False)
     model_served: Mapped[str | None] = mapped_column(Text)
-    provider: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.MODEL_PROVIDER)
+    )
     input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
@@ -58,16 +70,17 @@ class LLMCallRow(Base):
         Numeric(asdecimal=False), nullable=False, server_default="0"
     )
     cost_source: Mapped[str] = mapped_column(Text, nullable=False)
-    generation_id: Mapped[str | None] = mapped_column(Text)
-    finish_reason: Mapped[str | None] = mapped_column(Text)
+    generation_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.MODEL_PROVIDER))
+    finish_reason: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.MODEL_PROVIDER)
+    )
     error_family: Mapped[str | None] = mapped_column(Text)
-    # No FKs on the run ids below: the ledger outlives deleted conversations and runs.
     conversation_id: Mapped[str | None] = mapped_column(Text)
     lane_thread: Mapped[str | None] = mapped_column(Text)
-    root_request_id: Mapped[str | None] = mapped_column(Text)
+    root_request_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.HTTP_REQUEST))
     workflow_id: Mapped[str | None] = mapped_column(Text)
     workflow_execution_id: Mapped[str | None] = mapped_column(Text)
-    job_id: Mapped[str | None] = mapped_column(Text)
+    job_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.ARQ_JOB))
     task_name: Mapped[str | None] = mapped_column(Text)
     cause_seq: Mapped[int | None] = mapped_column(Integer)
     channel: Mapped[str | None] = mapped_column(Text)
@@ -78,6 +91,22 @@ class LLMCallRow(Base):
 
     __table_args__ = (
         object_id(),
+        # The ledger outlives the conversations and runs it names: deleting one clears the id.
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.SET_NULL, parent_key="conversation_id"
+        ),
+        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
+        owned_reference(
+            "workflow_execution_id",
+            "workflow_executions",
+            OnDelete.SET_NULL,
+            parent_key="execution_id",
+        ),
+        # A key with a NULL user_id goes unchecked, and an ownerless call runs in no one's chat.
+        CheckConstraint(
+            "user_id IS NOT NULL OR num_nulls(conversation_id, workflow_id, workflow_execution_id) = 3",
+            name="run_ids_need_owner",
+        ),
         one_of("cost_source", literal_members(LLMCallDocument, "cost_source")),
         one_of("error_family", literal_members(LLMCallDocument, "error_family")),
         one_of("channel", (*members(ConversationSource), *members(BackgroundCostChannel))),
@@ -102,8 +131,15 @@ class LLMCallRow(Base):
             postgresql_where=text("charge_to_budget"),
         ),
         Index(
-            "ix_llm_calls_workflow_execution_id",
+            "ix_llm_calls_workflow_id_user_id",
+            "workflow_id",
+            "user_id",
+            postgresql_where=text("workflow_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_llm_calls_workflow_execution_id_user_id",
             "workflow_execution_id",
+            "user_id",
             postgresql_where=text("workflow_execution_id IS NOT NULL"),
         ),
         Index(
@@ -113,7 +149,12 @@ class LLMCallRow(Base):
             postgresql_where=text("backfill_key IS NOT NULL"),
         ),
         Index("ix_llm_calls_created_at", "created_at"),
-        Index("ix_llm_calls_conversation_id_cause_seq", "conversation_id", "cause_seq"),
+        Index(
+            "ix_llm_calls_conversation_id_user_id_cause_seq",
+            "conversation_id",
+            "user_id",
+            "cause_seq",
+        ),
     )
 
 

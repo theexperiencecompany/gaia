@@ -1,19 +1,30 @@
-"""ShortLinksRepository on real Postgres: one live link per owner and target, by partial unique indexes."""
+"""ShortLinksRepository on real Postgres: one live link per target, each kind keyed to its table."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+import datetime as dt
 from datetime import UTC, datetime
+import hashlib
 import uuid
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.briefing_factories import make_briefing_payload
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
 
-from app.db.repositories.errors import AlreadyExistsError
+from app.constants.briefing import BriefingKind
+from app.db.repositories.briefings import briefing_repository
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.repositories.openui_artifacts import OpenUIArtifactsRepository
 from app.db.repositories.short_links import ShortLinksRepository
+from app.models.brief_document_models import BriefingModel
+from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkSnapshot,
     RecordTarget,
@@ -42,8 +53,16 @@ def _slug() -> str:
     return uuid.uuid4().hex[:8]
 
 
-def _todo(todo_id: str) -> RecordTarget:
-    return RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id)
+#: The todos each user owns, by name; a link names its own owner's todo.
+TODO_NAMES = ("todo-1", "t1", "t2", "t3", "1", "2", "3", "4", "5", "a", "b", "c1", "conv-1")
+
+
+def _todo_id(name: str, owner: str) -> str:
+    return hashlib.sha256(f"{owner}:{name}".encode()).hexdigest()[:24]
+
+
+def _todo(name: str, owner: str = USER) -> RecordTarget:
+    return RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=_todo_id(name, owner))
 
 
 def _file(conversation_id: str, path: str) -> WorkspaceFileTarget:
@@ -63,24 +82,104 @@ CONVERSATION_OWNERS = {
 }
 
 
+USERS = (USER, OWNER, OWNER_A, OWNER_B, U, SOMEONE_ELSE, OTHER)
+WORKFLOW = "6812f0b3c9a14e2b7d5a9f05"
+DAY = dt.date(2026, 12, 1)
+
+
+async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(text(sql), params)
+
+
+async def _brief(_engine: AsyncEngine) -> str:
+    """Store a brief of USER's and return its id."""
+    stored = await briefing_repository.upsert_briefing(
+        BriefingModel(
+            id=await briefing_repository.briefing_id_for(USER, DAY, BriefingKind.DAILY),
+            user_id=USER,
+            date=DAY,
+            kind=BriefingKind.DAILY,
+            payload=make_briefing_payload(date=DAY),
+        )
+    )
+    return stored.id
+
+
+async def _run(engine: AsyncEngine) -> str:
+    """Store a run of a workflow of USER's and return its execution id."""
+    await _execute(
+        engine,
+        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery)"
+        " VALUES (:workflow, :user, 'w', 'manual', 'silent')",
+        workflow=WORKFLOW,
+        user=USER,
+    )
+    await _execute(
+        engine,
+        "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, started_at)"
+        " VALUES ('exec_1', :workflow, :user, now())",
+        workflow=WORKFLOW,
+        user=USER,
+    )
+    return "exec_1"
+
+
+async def _artifact(_engine: AsyncEngine) -> str:
+    """Store an artifact of USER's and return its id."""
+    artifact = await OpenUIArtifactsRepository().create(
+        OpenUIArtifact(
+            user_id=USER,
+            kind=ArtifactKind.REPORT,
+            title="Q3",
+            program="root = Report()",
+            brief_hash="b",
+            model="m",
+        )
+    )
+    return artifact.id
+
+
+async def _seeded_todo(_engine: AsyncEngine) -> str:
+    return _todo_id("t1", USER)
+
+
+#: Each record kind: how to store one of USER's targets, and the statement deleting it by :id.
+RECORD_KINDS: dict[ShortLinkTargetType, tuple[Callable[[AsyncEngine], Awaitable[str]], str]] = {
+    ShortLinkTargetType.TODO_DELIVERABLE: (_seeded_todo, "DELETE FROM todos WHERE id = :id"),
+    ShortLinkTargetType.BRIEFING: (_brief, "DELETE FROM briefings WHERE id = :id"),
+    ShortLinkTargetType.WORKFLOW_RUN: (
+        _run,
+        "DELETE FROM workflow_executions WHERE execution_id = :id",
+    ),
+    ShortLinkTargetType.OPENUI_ARTIFACT: (_artifact, "DELETE FROM artifacts WHERE id = :id"),
+}
+
+
 @pytest.fixture
 async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> ShortLinksRepository:
-    for user in (USER, OWNER, OWNER_A, OWNER_B, U, SOMEONE_ELSE, OTHER):
+    for user in USERS:
         await make_user(user)
     for conversation_id, owner in CONVERSATION_OWNERS.items():
         await ensure_postgres_conversation(pg_engine, conversation_id, owner)
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO todos (id, user_id, title) VALUES (:id, :user_id, 't')"),
+            [
+                {"id": _todo_id(name, user), "user_id": user}
+                for user in USERS
+                for name in TODO_NAMES
+            ],
+        )
     return ShortLinksRepository()
 
 
 @pytest.fixture
 def make_doc() -> Callable[..., ShortLink]:
     def _make(**overrides: object) -> ShortLink:
-        data: dict[str, object] = {
-            "slug": _slug(),
-            "user_id": USER,
-            "target": _todo("todo-1"),
-        }
+        data: dict[str, object] = {"slug": _slug(), "user_id": USER}
         data.update(overrides)
+        data.setdefault("target", _todo("todo-1", str(data["user_id"])))
         return ShortLink.model_validate(data)
 
     return _make
@@ -94,15 +193,13 @@ class TestShortLinksLiveTargetUniqueness:
     """
 
     async def test_a_second_live_link_for_one_target_is_rejected(self, repo, make_doc):
-        await repo.create(make_doc(user_id=U, target=_todo("t1")))
+        await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
         with pytest.raises(AlreadyExistsError):
-            await repo.create(make_doc(user_id=U, target=_todo("t1")))
+            await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
 
-    async def test_two_owners_sharing_a_target_each_hold_their_own_live_link(self, repo, make_doc):
-        """A target is only unique per owner: one user's link never blocks another's mint."""
-        await repo.create(make_doc(user_id=OWNER_A, target=_todo("shared")))
-        theirs = await repo.create(make_doc(user_id=OWNER_B, target=_todo("shared")))
-        assert await repo.get_by_slug(theirs.slug) is not None
+    async def test_a_link_never_names_another_users_target(self, repo, make_doc):
+        with pytest.raises(RepositoryError, match="target_todo_id_user_id_fkey"):
+            await repo.create(make_doc(user_id=OWNER_A, target=_todo("t1", OWNER_B)))
 
     async def test_a_second_live_link_to_one_workspace_file_is_rejected(self, repo, make_doc):
         await repo.create(make_doc(target=_file("conv-1", "r.html")))
@@ -121,9 +218,11 @@ class TestShortLinksLiveTargetUniqueness:
 
     async def test_a_revoked_link_does_not_block_a_fresh_mint(self, repo, make_doc):
         await repo.create(
-            make_doc(user_id=U, target=_todo("t1"), revoked=True, revoked_reason=RevokeReason.OWNER)
+            make_doc(
+                user_id=U, target=_todo("t1", U), revoked=True, revoked_reason=RevokeReason.OWNER
+            )
         )
-        fresh = await repo.create(make_doc(user_id=U, target=_todo("t1")))
+        fresh = await repo.create(make_doc(user_id=U, target=_todo("t1", U)))
         assert await repo.get_by_slug(fresh.slug) is not None
 
 
@@ -139,7 +238,7 @@ class TestShortLinksCore:
         assert await repo.get(created.slug, user_id=OWNER) is not None
 
     async def test_update_partial_and_delete(self, repo, make_doc):
-        created = await repo.create(make_doc(user_id=OWNER, target=_todo("t1")))
+        created = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
         updated = await repo.update(
             created.slug,
             user_id=OWNER,
@@ -147,7 +246,7 @@ class TestShortLinksCore:
         )
         assert updated is not None
         assert updated.expires_at == datetime(2030, 1, 1, tzinfo=UTC)
-        assert updated.target == _todo("t1")  # untouched
+        assert updated.target == _todo("t1", OWNER)  # untouched
         assert await repo.delete(created.slug, user_id=OWNER) is True
         assert await repo.get(created.slug, user_id=OWNER) is None
 
@@ -179,12 +278,12 @@ class TestShortLinksMintingIdempotency:
         assert result is None  # revoked link is dead — caller mints a fresh one
 
     async def test_get_live_for_target_never_returns_another_owners_link(self, repo, make_doc):
-        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_todo("t1")))
-        assert await repo.get_live_for_target(USER, _todo("t1")) is None
+        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_todo("t1", SOMEONE_ELSE)))
+        assert await repo.get_live_for_target(USER, _todo("t1", SOMEONE_ELSE)) is None
 
-    async def test_target_types_do_not_share_a_live_link(self, repo, make_doc):
-        await repo.create(make_doc(target=_todo("same-id")))
-        brief = RecordTarget(type=ShortLinkTargetType.BRIEFING, id="same-id")
+    async def test_target_types_do_not_share_a_live_link(self, repo, make_doc, pg_engine):
+        await repo.create(make_doc(target=_todo("t1")))
+        brief = RecordTarget(type=ShortLinkTargetType.BRIEFING, id=await _brief(pg_engine))
         other = await repo.create(make_doc(target=brief))
         found = await repo.get_live_for_target(USER, brief)
         assert found is not None and found.slug == other.slug
@@ -218,12 +317,12 @@ class TestShortLinksLatestForTarget:
         await repo.create(
             make_doc(
                 user_id=SOMEONE_ELSE,
-                target=_todo("t1"),
+                target=_todo("t1", SOMEONE_ELSE),
                 revoked=True,
                 revoked_reason=RevokeReason.OWNER,
             )
         )
-        assert await repo.get_latest_for_target(USER, _todo("t1")) is None
+        assert await repo.get_latest_for_target(USER, _todo("t1", SOMEONE_ELSE)) is None
 
 
 class TestShortLinksRevoke:
@@ -254,24 +353,77 @@ class TestShortLinksDeletedTargets:
     async def test_live_links_to_the_named_targets_are_found_for_their_owner_only(
         self, repo, make_doc
     ):
-        wanted = await repo.create(make_doc(user_id=OWNER, target=_todo("t1")))
-        await repo.create(make_doc(user_id=OWNER, target=_todo("t2")))
-        await repo.create(make_doc(user_id=OTHER, target=_todo("t1")))
-        dead = await repo.create(make_doc(user_id=OWNER, target=_todo("t3")))
+        wanted = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
+        await repo.create(make_doc(user_id=OWNER, target=_todo("t2", OWNER)))
+        await repo.create(make_doc(user_id=OTHER, target=_todo("t1", OTHER)))
+        dead = await repo.create(make_doc(user_id=OWNER, target=_todo("t3", OWNER)))
         await repo.revoke(OWNER, dead.slug, RevokeReason.OWNER)
 
-        found = await repo.live_for_targets(OWNER, [_todo("t1"), _todo("t3")])
+        found = await repo.live_for_targets(OWNER, [_todo("t1", OWNER), _todo("t3", OWNER)])
 
         assert [link.slug for link in found] == [wanted.slug]
 
     async def test_live_links_to_files_and_records_are_found_together(self, repo, make_doc):
         report = await repo.create(make_doc(user_id=OWNER, target=_file("c1", "r.html")))
-        todo = await repo.create(make_doc(user_id=OWNER, target=_todo("t1")))
+        todo = await repo.create(make_doc(user_id=OWNER, target=_todo("t1", OWNER)))
         await repo.create(make_doc(user_id=OWNER, target=_file("c2", "r.html")))
 
-        found = await repo.live_for_targets(OWNER, [_file("c1", "r.html"), _todo("t1")])
+        found = await repo.live_for_targets(OWNER, [_file("c1", "r.html"), _todo("t1", OWNER)])
 
         assert sorted(link.slug for link in found) == sorted([report.slug, todo.slug])
+
+
+class TestATargetsDeletion:
+    """Deleting a target clears its key; the link stays to answer target_deleted."""
+
+    @pytest.mark.parametrize("kind", list(RECORD_KINDS))
+    async def test_a_deleted_record_leaves_its_link_naming_a_deleted_target(
+        self, repo, make_doc, pg_engine, kind
+    ):
+        store, delete = RECORD_KINDS[kind]
+        record_id = await store(pg_engine)
+        target = RecordTarget.model_validate({"type": kind, "id": record_id})
+        link = await repo.create(make_doc(target=target))
+        assert (await repo.get_by_slug(link.slug)).target == target
+
+        await _execute(pg_engine, delete, id=record_id)
+
+        found = await repo.get_by_slug(link.slug)
+        assert found is not None and not found.revoked
+        assert found.target == DeletedTarget(type=kind)
+
+    async def test_a_deleted_chat_leaves_its_file_links_with_their_paths(
+        self, repo, make_doc, pg_engine
+    ):
+        link = await repo.create(make_doc(target=_file("conv-1", "r.html")))
+
+        await _execute(pg_engine, "DELETE FROM conversations WHERE conversation_id = 'conv-1'")
+
+        found = await repo.get_by_slug(link.slug)
+        assert found is not None
+        assert found.target == DeletedTarget(type=ShortLinkTargetType.WORKSPACE_FILE, path="r.html")
+
+    async def test_live_links_to_several_deleted_targets_all_stay(self, repo, make_doc, pg_engine):
+        links = [await repo.create(make_doc(target=_todo(name))) for name in ("t1", "t2")]
+
+        await _execute(
+            pg_engine,
+            "DELETE FROM todos WHERE id = ANY(:ids)",
+            ids=[_todo_id(name, USER) for name in ("t1", "t2")],
+        )
+
+        gone = DeletedTarget(type=ShortLinkTargetType.TODO_DELIVERABLE)
+        assert [(await repo.get_by_slug(link.slug)).target for link in links] == [gone, gone]
+
+    async def test_a_link_holds_only_its_own_kinds_key(self, repo, pg_engine):
+        with pytest.raises(IntegrityError, match="target_shape"):
+            await _execute(
+                pg_engine,
+                "INSERT INTO short_links (user_id, slug, target_type, target_todo_id)"
+                " VALUES (:user, 'mixed', 'briefing', :todo)",
+                user=USER,
+                todo=_todo_id("t1", USER),
+            )
 
 
 class TestShortLinksWorkspaceFilesInAConversation:
@@ -280,7 +432,7 @@ class TestShortLinksWorkspaceFilesInAConversation:
             await repo.create(make_doc(user_id=OWNER, target=_file(conversation_id, path)))
         await repo.create(make_doc(user_id=OWNER, target=_file("c10", "a.png")))
         await repo.create(make_doc(user_id=OTHER, target=_file("o1", "z.png")))
-        await repo.create(make_doc(user_id=OWNER, target=_todo("c1")))
+        await repo.create(make_doc(user_id=OWNER, target=_todo("c1", OWNER)))
         dead = await repo.create(make_doc(user_id=OWNER, target=_file("c1", "d.md")))
         await repo.revoke(OWNER, dead.slug, RevokeReason.OWNER)
 
@@ -359,7 +511,9 @@ class TestShortLinksSnapshots:
         unpublished = self._snapshot("e" * 26, 999).model_copy(update={"content_id": None})
         await repo.create(make_doc(snapshot=unpublished, target=_todo("4")))
         await repo.create(
-            make_doc(user_id=OTHER, snapshot=self._snapshot("f" * 26, 1000), target=_todo("5"))
+            make_doc(
+                user_id=OTHER, snapshot=self._snapshot("f" * 26, 1000), target=_todo("5", OTHER)
+            )
         )
 
         assert await repo.stored_snapshot_bytes(USER) == 150

@@ -184,7 +184,6 @@ async def store_single_profile(
             user_id,
             [{"role": "user", "content": memory_content}],
             source_type=MemorySourceType.EMAIL,
-            source_id=profile_url,
             extraction_hints=(
                 f"This is the user's own {platform} profile, discovered during email "
                 "onboarding. Extract durable facts about the user: their handle, bio, "

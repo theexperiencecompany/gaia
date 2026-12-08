@@ -6,7 +6,6 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
 import importlib
-from pathlib import Path
 import pkgutil
 import types
 from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
@@ -20,7 +19,6 @@ from app.db.tables import metadata
 
 _COLLECTIONS = (list, tuple, set, frozenset)
 _UNION = (Union, types.UnionType)
-VERDICTS = Path(__file__).parent
 
 
 @dataclass(frozen=True)
@@ -86,15 +84,3 @@ def columns() -> Iterator[tuple[Table, Column[object]]]:
     for table in metadata.sorted_tables:
         for column in table.columns:
             yield table, column
-
-
-def read_verdicts(name: str) -> dict[str, str]:
-    """Parse a verdict file: one "table.column: reason" per line; comments and blanks are ignored."""
-    verdicts: dict[str, str] = {}
-    for line in (VERDICTS / name).read_text().splitlines():
-        if line.strip() and not line.startswith("#"):
-            key, _, reason = line.partition(":")
-            if not reason.strip():
-                raise ValueError(f"{name}: {key!r} has no reason")
-            verdicts[key.strip()] = reason.strip()
-    return verdicts

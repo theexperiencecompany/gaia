@@ -33,7 +33,8 @@ def _dead() -> LinkPreviewMeta:
 async def preview_meta(link: ShortLink | None) -> LinkPreviewMeta:
     """Build the preview a link shows anyone, signed in or not."""
     now = datetime.now(UTC)
-    if link is None or dead_state(link, now) is not None:
+    target = None if link is None else link.live_target
+    if link is None or target is None or dead_state(link, now) is not None:
         return _dead()
     spec = REGISTRY[link.target.type]
     if not is_open(link.access):
@@ -46,7 +47,7 @@ async def preview_meta(link: ShortLink | None) -> LinkPreviewMeta:
             description=GATED_DESCRIPTION,
             image_url=None,
         )
-    facts = await spec.preview(link.user_id, link.target, servable_content(link, now))
+    facts = await spec.preview(link.user_id, target, servable_content(link, now))
     if facts is None:
         return _dead()
     return LinkPreviewMeta(

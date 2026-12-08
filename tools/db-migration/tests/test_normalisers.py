@@ -46,6 +46,7 @@ from gaia_db_migration.mapping.identity import (
     onboarding_today,
     platform_link_times,
     platform_links_as_records,
+    scope_as_integration,
     user_children,
     without_children,
 )
@@ -56,7 +57,10 @@ from gaia_db_migration.mapping.integrations import (
 from gaia_db_migration.mapping.leaf import (
     LEAF_SPECS,
     file_type_from_content_type,
+    held_source_by_kind,
     llm_call_without_usage_failed,
+    ownerless_call_names_no_run,
+    shape_scope_as_integration,
 )
 from gaia_db_migration.mapping.productivity import (
     asana_project_gid,
@@ -246,8 +250,29 @@ def test_global_instructions_carries_the_trimmed_text_at_revision_one() -> None:
         }
     )
     assert record["user_id"] == str(OID)
-    assert (record["scope"], record["content"], record["revision"]) == ("global", "be brief", 1)
+    assert (record["integration_id"], record["content"], record["revision"]) == (
+        None,
+        "be brief",
+        1,
+    )
     assert record["updated_at"] == T0
+
+
+@pytest.mark.parametrize(("scope", "integration_id"), [("global", None), ("slack", "slack")])
+def test_instructions_scope_becomes_its_integration(scope: str, integration_id: str | None) -> None:
+    record = scope_as_integration({"user_id": "u", "scope": scope, "content": "x"})
+    assert record == {"user_id": "u", "integration_id": integration_id, "content": "x"}
+
+
+@pytest.mark.parametrize(("scope", "integration_id"), [("global", None), ("mcp:crm-1", "crm-1")])
+def test_tool_shape_scope_becomes_its_integration(scope: str, integration_id: str | None) -> None:
+    record = shape_scope_as_integration({"tool_name": "t", "scope": scope})
+    assert record == {"tool_name": "t", "integration_id": integration_id}
+
+
+def test_a_tool_shape_under_an_unknown_scope_is_quarantined() -> None:
+    with pytest.raises(Quarantined):
+        shape_scope_as_integration({"tool_name": "t", "scope": "user:abc"})
 
 
 # ---- support requests ----
@@ -795,3 +820,32 @@ def test_the_users_row_keeps_the_mode_and_drops_what_has_a_table() -> None:
     assert (row.hil_preferences.mode, row.hil_preferences.never_auto_tools) == ("auto", ["wipe"])
     assert row.hil_preferences.tool_overrides == {}
     assert row.hil_preferences.standing_permissions == []
+
+
+def test_an_ownerless_call_names_no_run() -> None:
+    call = {"user_id": None, "agent_name": "hil_tool_classification", "workflow_execution_id": "e1"}
+    assert ownerless_call_names_no_run(call) == {
+        "user_id": None,
+        "agent_name": "hil_tool_classification",
+        "conversation_id": None,
+        "workflow_id": None,
+        "workflow_execution_id": None,
+    }
+
+
+def test_a_users_call_keeps_its_runs() -> None:
+    call = {"user_id": "u1", "conversation_id": "c1", "workflow_execution_id": "e1"}
+    assert ownerless_call_names_no_run(call) == call
+
+
+@pytest.mark.parametrize(
+    ("source", "workflow_id", "todo_id"), [("workflow", "w1", None), ("todo", None, "w1")]
+)
+def test_a_held_item_is_keyed_by_the_column_its_kind_names(
+    source: str, workflow_id: str | None, todo_id: str | None
+) -> None:
+    assert held_source_by_kind({"source": source, "source_id": "w1"}) == {
+        "source": source,
+        "workflow_id": workflow_id,
+        "todo_id": todo_id,
+    }

@@ -115,16 +115,15 @@ async def create_artifact(
         )
         raise
     batcher.flush()
-    link = await attach_link(
-        request.user_id, RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id=artifact.id)
-    )
+    shared = RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id=artifact.id)
+    link = await attach_link(request.user_id, shared)
     _write_card(
         writer,
         ArtifactCard(
             **header.model_dump(mode="json"), status=ArtifactStatus.READY, artifact_id=artifact.id
         ),
     )
-    link_line = f" {LINK_NOTE} Its link: {link_placeholder(link.target)}" if link else ""
+    link_line = f" {LINK_NOTE} Its link: {link_placeholder(shared)}" if link else ""
     return (
         f'Created the {kind.value} "{title}". The user sees it as a card in chat and can '
         f"open it there; do not repeat its contents in your reply.{link_line}"

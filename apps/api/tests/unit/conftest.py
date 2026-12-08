@@ -19,6 +19,7 @@ from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, U
 from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
+from app.core.lazy_loader import providers
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
@@ -33,6 +34,7 @@ from tests.helpers import (
     create_fake_llm_with_tool_calls,
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
+from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 
 @pytest.fixture
@@ -49,6 +51,26 @@ def recorded_activity() -> Iterator[AsyncMock]:
     """Stand in for the activity middleware's write, which needs the database; for tests that drive the full app."""
     with patch("app.api.v1.middleware.activity.mark_user_seen", new_callable=AsyncMock) as record:
         yield record
+
+
+@pytest.fixture
+def run_ledger() -> Iterator[RunLedger]:
+    """Stand in for a workflow fire's ledger writes, which need Postgres; for tests that run a fire."""
+    with stubbed_run_ledger() as ledger:
+        yield ledger
+
+
+@pytest.fixture(autouse=True)
+def _isolate_provider_registry() -> Iterator[None]:
+    """Restore the provider registry after each test; one that boots the process registers every real provider."""
+    # In place and without monkeypatch: requesting it here would reorder every test's teardown.
+    registered = dict(providers._providers)
+    auto_init = set(providers._auto_init_providers)
+    yield
+    providers._providers.clear()
+    providers._providers.update(registered)
+    providers._auto_init_providers.clear()
+    providers._auto_init_providers.update(auto_init)
 
 
 @pytest.fixture(autouse=True)

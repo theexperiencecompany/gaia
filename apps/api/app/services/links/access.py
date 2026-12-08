@@ -93,9 +93,11 @@ def is_unfurl_bot(user_agent: str) -> bool:
 
 
 def link_state(link: ShortLink, now: datetime) -> LinkState:
-    """Where link stands now; the one reading of revoked, revoked_reason, suspended and expiry."""
+    """Where link stands now; the one reading of its revocation, target, suspension and expiry."""
     if link.revoked_reason is not None:
         return _REVOKED_STATE[link.revoked_reason]
+    if link.live_target is None:
+        return LinkState.TARGET_DELETED
     if link.suspended:
         return LinkState.SUSPENDED
     if link.expires_at is not None and link.expires_at <= now:

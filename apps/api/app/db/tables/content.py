@@ -20,11 +20,13 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import own_handle
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
     canonical_email,
     created_at_column,
+    media_type,
     members,
     not_blank,
     object_id,
@@ -52,6 +54,18 @@ from app.models.support_models import (
 #: The live-link predicate the unique live-target indexes are partial on.
 _LIVE = "NOT revoked"
 _WORKSPACE_FILE = f"target_type = '{ShortLinkTargetType.WORKSPACE_FILE.value}'"
+#: The column each record target's id is stored in: a key to its kind's table.
+RECORD_TARGET_COLUMNS: dict[ShortLinkTargetType, str] = {
+    ShortLinkTargetType.TODO_DELIVERABLE: "target_todo_id",
+    ShortLinkTargetType.BRIEFING: "target_briefing_id",
+    ShortLinkTargetType.WORKFLOW_RUN: "target_execution_id",
+    ShortLinkTargetType.OPENUI_ARTIFACT: "target_artifact_id",
+}
+#: The key column of every target kind; only its own kind's may be set.
+_TARGET_KEYS = {
+    **RECORD_TARGET_COLUMNS,
+    ShortLinkTargetType.WORKSPACE_FILE: "target_conversation_id",
+}
 #: The snapshot fields LinkSnapshot requires, set together exactly when a link pins a file.
 _SNAPSHOT_REQUIRED = (
     "snapshot_filename",
@@ -81,7 +95,7 @@ class FileRow(Base):
     type: Mapped[str] = mapped_column(Text, nullable=False)
     size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     url: Mapped[str] = mapped_column(Text, nullable=False)
-    public_id: Mapped[str | None] = mapped_column(Text)
+    public_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     description: Mapped[str | None] = mapped_column(Text)
     page_wise_summary: Mapped[dict[str, object] | list[dict[str, object]] | str | None] = (
         mapped_column(
@@ -97,6 +111,7 @@ class FileRow(Base):
 
     __table_args__ = (
         not_blank("description"),
+        media_type("type"),
         UniqueConstraint("public_id"),
         owner_key("file_id"),
         owned_reference(
@@ -131,6 +146,7 @@ class ArtifactRow(Base):
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
         object_id(),
+        owner_key(),
         one_of("kind", members(ArtifactKind)),
         Index("ix_artifacts_user_id_created_at", "user_id", "created_at"),
     )
@@ -143,12 +159,14 @@ class ShortLinkRow(Base):
 
     user_id: Mapped[str] = user_id_column()
     slug: Mapped[str] = mapped_column(Text, nullable=False)
-    # The target is polymorphic and outlives what it names (a gone target is the
-    # target_deleted state), so none of its ids is a FK.
     target_type: Mapped[str] = mapped_column(Text, nullable=False)
-    target_id: Mapped[str | None] = mapped_column(Text)
-    # No foreign key: a link outlives its chat as the tombstone that answers 410 for it.
+    # Deleting a target clears its key: the link stays, the tombstone that answers 410 for it.
+    target_todo_id: Mapped[str | None] = mapped_column(Text)
+    target_briefing_id: Mapped[str | None] = mapped_column(Text)
+    target_execution_id: Mapped[str | None] = mapped_column(Text)
+    target_artifact_id: Mapped[str | None] = mapped_column(Text)
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
+    #: A workspace file's path in its chat's workspace, kept when the chat goes.
     target_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     revoked: Mapped[bool] = mapped_column(
@@ -162,7 +180,7 @@ class ShortLinkRow(Base):
     snapshot_mime: Mapped[str | None] = mapped_column(Text)
     snapshot_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
     snapshot_render: Mapped[str | None] = mapped_column(Text)
-    snapshot_content_id: Mapped[str | None] = mapped_column(Text)
+    snapshot_content_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     snapshot_digest: Mapped[str | None] = mapped_column(Text)
     snapshot_has_thumbnail: Mapped[bool | None] = mapped_column(Boolean)
     snapshot_rejected: Mapped[str | None] = mapped_column(Text)
@@ -180,12 +198,28 @@ class ShortLinkRow(Base):
         one_of("snapshot_rejected", members(PublishRejection)),
         one_of("snapshot_max_access", members(LinkAccess)),
         one_of("snapshot_restricted_by", members(ContentRestriction)),
+        owned_reference("target_todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("target_briefing_id", "briefings", OnDelete.SET_NULL),
+        owned_reference(
+            "target_execution_id",
+            "workflow_executions",
+            OnDelete.SET_NULL,
+            parent_key="execution_id",
+        ),
+        owned_reference("target_artifact_id", "artifacts", OnDelete.SET_NULL),
+        owned_reference(
+            "target_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
         CheckConstraint(
-            f"CASE WHEN {_WORKSPACE_FILE}"
-            " THEN target_id IS NULL AND target_conversation_id IS NOT NULL"
-            " AND target_path IS NOT NULL"
-            " ELSE target_id IS NOT NULL AND target_conversation_id IS NULL"
-            " AND target_path IS NULL END",
+            " AND ".join(
+                f"(target_type = '{kind}' OR {column} IS NULL)"
+                for kind, column in _TARGET_KEYS.items()
+            )
+            + f" AND ({_WORKSPACE_FILE} OR target_path IS NULL)"
+            " AND (target_conversation_id IS NULL OR target_path IS NOT NULL)",
             name="target_shape",
         ),
         CheckConstraint(
@@ -194,13 +228,26 @@ class ShortLinkRow(Base):
             name="snapshot_whole",
         ),
         PrimaryKeyConstraint("slug"),
-        Index(
-            "ix_short_links_user_id_target_type_target_id",
-            "user_id",
-            "target_type",
-            "target_id",
-            unique=True,
-            postgresql_where=text(f"{_LIVE} AND NOT {_WORKSPACE_FILE}"),
+        # One live link per target, and each target's links newest first.
+        *(
+            index
+            for column in RECORD_TARGET_COLUMNS.values()
+            for index in (
+                Index(
+                    f"ix_short_links_user_id_{column}",
+                    "user_id",
+                    column,
+                    unique=True,
+                    postgresql_where=text(_LIVE),
+                ),
+                Index(
+                    f"ix_short_links_user_id_{column}_created_at",
+                    "user_id",
+                    column,
+                    "created_at",
+                    postgresql_where=text(f"{column} IS NOT NULL"),
+                ),
+            )
         ),
         Index(
             "ix_short_links_user_id_target_conversation_id_target_path",
@@ -208,16 +255,15 @@ class ShortLinkRow(Base):
             "target_conversation_id",
             "target_path",
             unique=True,
-            postgresql_where=text(f"{_LIVE} AND {_WORKSPACE_FILE}"),
+            postgresql_where=text(_LIVE),
         ),
         Index(
-            "ix_short_links_target_history",
+            "ix_short_links_file_history",
             "user_id",
-            "target_type",
-            "target_id",
             "target_conversation_id",
             "target_path",
             "created_at",
+            postgresql_where=text("target_conversation_id IS NOT NULL"),
         ),
         Index(
             "ix_short_links_snapshot_content_id",
@@ -277,7 +323,7 @@ class SupportRequestRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
-    ticket_id: Mapped[str] = mapped_column(Text, nullable=False)
+    ticket_id: Mapped[str] = mapped_column(Text, nullable=False, **own_handle())
     user_email: Mapped[str] = mapped_column(Text, nullable=False)
     user_name: Mapped[str | None] = mapped_column(Text)
     type: Mapped[str] = mapped_column(Text, nullable=False)

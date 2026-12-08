@@ -30,6 +30,7 @@ from app.constants.briefing import (
 from app.constants.desk_buckets import DeskBucket
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -42,10 +43,12 @@ from app.db.tables.columns import (
     object_id,
     one_of,
     owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
 from app.models.brief_document_models import BriefDelivery, DeliveryStep
+from app.models.brief_item_models import ItemState
 from app.models.scout_models import ScoutStatus
 
 #: The delivery plan's members the model always fills: all NULL exactly when a brief has no plan.
@@ -127,6 +130,7 @@ class BriefingRow(Base):
             name="delivery_whole",
         ),
         UniqueConstraint("user_id", "date", "kind"),
+        owner_key(),
         Index("ix_briefings_edition_key", "edition_key", unique=True),
         Index("ix_briefings_created_at", "created_at"),
     )
@@ -194,7 +198,9 @@ class PendingBriefItemRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     source: Mapped[str] = mapped_column(Text, nullable=False)
-    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The workflow or todo whose run held the item; NULL once deleted, its title still shown.
+    workflow_id: Mapped[str | None] = mapped_column(Text)
+    todo_id: Mapped[str | None] = mapped_column(Text)
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
@@ -205,8 +211,29 @@ class PendingBriefItemRow(Base):
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
+        owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
+        owned_reference("todo_id", "todos", OnDelete.SET_NULL),
         object_id(),
         one_of("source", members(BriefItemSource)),
+        CheckConstraint(
+            f"source = '{BriefItemSource.WORKFLOW}' OR workflow_id IS NULL",
+            name="workflow_id_only_from_a_workflow",
+        ),
+        CheckConstraint(
+            f"source = '{BriefItemSource.TODO}' OR todo_id IS NULL", name="todo_id_only_from_a_todo"
+        ),
+        Index(
+            "ix_pending_brief_items_workflow_id_user_id",
+            "workflow_id",
+            "user_id",
+            postgresql_where=text("workflow_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_pending_brief_items_todo_id_user_id",
+            "todo_id",
+            "user_id",
+            postgresql_where=text("todo_id IS NOT NULL"),
+        ),
         Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),
         Index("ix_pending_brief_items_created_at", "created_at"),
     )
@@ -297,16 +324,22 @@ class SignalMemoryRow(Base):
     integration_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
     )
-    external_id: Mapped[str] = mapped_column(Text, nullable=False)
+    external_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.INTEGRATION)
+    )
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     times_shown: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     last_shown: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_state: Mapped[str | None] = mapped_column(Text)
+    last_state: Mapped[str | None] = mapped_column(
+        Text,
+        comment="GAIA's own item holds an ItemState; an integration's item, the status its app shows",
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
+        one_of("last_state", members(ItemState), open_when="integration_id IS NOT NULL"),
         UniqueConstraint(
             "user_id", "integration_id", "external_id", postgresql_nulls_not_distinct=True
         ),

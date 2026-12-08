@@ -5,12 +5,14 @@ Purely storage: no LLM calls, no embedding calls. Lineage rules live here
 filter); everything semantic happens upstream in the engine.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import uuid
 
 from sqlalchemy import ARRAY, ColumnElement, Select, cast, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID, array as pg_array
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
@@ -18,6 +20,8 @@ from app.constants.memory import (
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
+from app.db.live_parents import live_parents
+from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import MemoryEntityLink, MemoryRecord
 from app.memory.pg_store._session import (
     LIKE_ESCAPE_CHAR,
@@ -48,11 +52,29 @@ def _active_memories_query(user_id: str) -> Select[tuple[MemoryRecord]]:
     )
 
 
+async def _clear_gone_sources(session: AsyncSession, records: Sequence[MemoryRecord]) -> None:
+    """Empty the source of each record whose conversation the user deleted while it was learned."""
+    named: dict[str, set[str]] = {}
+    for record in records:
+        if record.source_conversation_id is not None:
+            named.setdefault(record.user_id, set()).add(record.source_conversation_id)
+    live: set[tuple[str, str]] = set()
+    for user_id, conversation_ids in named.items():
+        statement = live_parents(
+            ConversationRow.conversation_id, ConversationRow.user_id, user_id, conversation_ids
+        )
+        live.update((user_id, found) for found in await session.scalars(statement))
+    for record in records:
+        if (record.user_id, record.source_conversation_id) not in live:
+            record.source_conversation_id = None
+
+
 async def insert_memories(records: list[MemoryRecord]) -> list[MemoryRecord]:
     """Bulk-insert new memory rows and return them with ids populated."""
     if not records:
         return []
     async with memory_session() as session:
+        await _clear_gone_sources(session, records)
         session.add_all(records)
         await session.commit()
     return records
@@ -151,6 +173,7 @@ async def supersede_memory(
         new_record.parent_id = old_uuid
         new_record.root_id = retired.root_id or old_uuid
         new_record.relation_type = relation_type.value
+        await _clear_gone_sources(session, [new_record])
         session.add(new_record)
         await session.commit()
     return new_record

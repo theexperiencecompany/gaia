@@ -7,6 +7,7 @@ activity heatmap, the percentile badge) as an aggregate over its rows. No prompt
 text is stored. Rows never expire: they are the durable spend and usage history.
 """
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date as calendar_date, datetime, time
 import re
@@ -25,11 +26,16 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.constants.general import EXECUTOR_THREAD_PREFIX, SPAWN_THREAD_PREFIX
 from app.constants.llm import UNATTENDED_CHANNELS
+from app.db.live_parents import live_parents
 from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow
+from app.db.tables.conversations import ConversationRow
 from app.db.tables.usage import LLMCallRow
+from app.db.unit_of_work import unit_of_work
 from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate
 
 # EXECUTOR_THREAD_PREFIX puts the conversation uuid at the TAIL, SPAWN_THREAD_PREFIX
@@ -40,6 +46,16 @@ _EXECUTOR_THREAD_RE = re.compile(
 )
 _SPAWN_THREAD_RE = re.compile(
     rf"^{re.escape(SPAWN_THREAD_PREFIX)}(?P<conversation_id>[^_\s]+)_\S+$"
+)
+
+
+_Owner = InstrumentedAttribute[str] | InstrumentedAttribute[str | None]
+
+#: Each run id a call can name, with the key and owner of the row it names.
+_RUN_PARENTS: tuple[tuple[str, InstrumentedAttribute[str], _Owner], ...] = (
+    ("conversation_id", ConversationRow.conversation_id, ConversationRow.user_id),
+    ("workflow_id", WorkflowRow.id, WorkflowRow.user_id),
+    ("workflow_execution_id", WorkflowExecutionRow.execution_id, WorkflowExecutionRow.user_id),
 )
 
 
@@ -100,6 +116,12 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
     update_model = LLMCallUpdate
     uses_object_id = True
 
+    async def create(self, doc: LLMCallDocument) -> LLMCallDocument:
+        """Insert one call; a run id naming no live row of the call's user is stored as NULL."""
+        async with unit_of_work():
+            [kept] = await self._clear_gone_runs([doc])
+            return await self._insert(kept)
+
     async def insert_backfilled(self, docs: Sequence[LLMCallDocument]) -> int:
         """Insert reconstructed rows, skipping any whose backfill_key is already stored; returns how many landed.
 
@@ -108,16 +130,40 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         """
         if not docs:
             return 0
-        statement = (
-            pg_insert(LLMCallRow)
-            .values([self._insert_values(doc) for doc in docs])
-            .on_conflict_do_nothing(
-                index_elements=[LLMCallRow.backfill_key],
-                index_where=LLMCallRow.backfill_key.is_not(None),
+        async with unit_of_work():
+            statement = (
+                pg_insert(LLMCallRow)
+                .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
+                .on_conflict_do_nothing(
+                    index_elements=[LLMCallRow.backfill_key],
+                    index_where=LLMCallRow.backfill_key.is_not(None),
+                )
+                .returning(LLMCallRow.id)
             )
-            .returning(LLMCallRow.id)
-        )
-        return len(await self._scalars(statement))
+            return len(await self._scalars(statement))
+
+    async def _clear_gone_runs(self, docs: Sequence[LLMCallDocument]) -> list[LLMCallDocument]:
+        """Clear each run id naming no live row of its call's user; the live ones stay locked until commit.
+
+        A chat deleted while its call ran is gone, and a brief scout's thread was never a conversation.
+        """
+        cleared: list[dict[str, None]] = [{} for _ in docs]
+        for field, key, owner in _RUN_PARENTS:
+            named: defaultdict[str, set[str]] = defaultdict(set)
+            for doc in docs:
+                run_id = getattr(doc, field)
+                if run_id is not None and doc.user_id is not None:
+                    named[doc.user_id].add(run_id)
+            live = {
+                (user_id, found)
+                for user_id, run_ids in named.items()
+                for found in await self._scalars(live_parents(key, owner, user_id, run_ids))
+            }
+            for doc, gone in zip(docs, cleared, strict=True):
+                run_id = getattr(doc, field)
+                if run_id is not None and (doc.user_id, run_id) not in live:
+                    gone[field] = None
+        return [doc.model_copy(update=gone) for doc, gone in zip(docs, cleared, strict=True)]
 
     async def cost_since(self, user_id: str, since: datetime) -> float:
         """Return what one user's calls since since cost, charged and background alike."""

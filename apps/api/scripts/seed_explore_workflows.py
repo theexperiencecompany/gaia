@@ -27,7 +27,6 @@ from typing import Any
 backend_dir = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_dir))
 
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import run_with_postgres
 from app.db.repositories.workflows import workflow_repository
@@ -1054,7 +1053,6 @@ def create_explore_template(config: dict[str, Any]) -> ExploreTemplate:
     """Build one system-owned explore template from its curated config."""
     trigger_config = TriggerConfig(
         type=TriggerType(config["trigger_config"]["type"]),
-        enabled=config["trigger_config"].get("enabled", True),
         cron_expression=config["trigger_config"].get("cron_expression"),
         timezone=config["trigger_config"].get("timezone", "UTC"),
         trigger_name=config["trigger_config"].get("trigger_name"),
@@ -1064,22 +1062,21 @@ def create_explore_template(config: dict[str, Any]) -> ExploreTemplate:
         trigger_config.update_next_run()
 
     workflow = WorkflowDocument(
-        user_id=SYSTEM_USER_ID,
+        user_id=None,
         title=config["title"],
         description=config["description"],
         icon=config["icon"],
         icon_color=config["icon_color"],
+        source_integration=config.get("source_integration"),
         # Set only on the built-in cards (see get_system_workflows). Carrying the
         # key through the explore payload is what lets "add this" resolve to the
         # workflow the user was already provisioned instead of duplicating it.
-        is_system_workflow=config.get("is_system_workflow", False),
-        source_integration=config.get("source_integration"),
         system_workflow_key=config.get("system_workflow_key"),
         prompt=config.get("prompt", ""),
         slug=slugify(config["title"]),
         steps=[WorkflowStep(**step) for step in config["steps"]],
         trigger_config=trigger_config,
-        activated=True,
+        activated=False,
         # A template never runs for anyone; a user who adds it picks their own
         # delivery when they save their copy.
         delivery=WorkflowDelivery.NOW,

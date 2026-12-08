@@ -834,7 +834,7 @@ class TestABriefTodoFeedsTheMorningBrief:
             "3 product updates · Linear, Vercel pricing, Notion AI",
         ]
         assert {
-            (item.user_id, item.source, item.source_id, item.source_title, item.conversation_id)
+            (item.user_id, item.source, item.todo_id, item.source_title, item.conversation_id)
             for item in held
         } == {(USER_ID, BriefItemSource.TODO, "todo-1", "Inbox desk", "run-conv")}
         assert seams.event().outcome == "held_for_brief"

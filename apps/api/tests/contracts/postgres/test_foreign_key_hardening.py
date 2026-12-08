@@ -219,8 +219,8 @@ class TestGeneratedFlags:
         self, pg_engine: AsyncEngine
     ) -> None:
         insert = (
-            "INSERT INTO short_links (user_id, slug, target_type, target_id, created_at, revoked_reason)"
-            " VALUES (:user, :slug, 'todo_deliverable', 'c1', now(), :reason)"
+            "INSERT INTO short_links (user_id, slug, target_type, created_at, revoked_reason)"
+            " VALUES (:user, :slug, 'todo_deliverable', now(), :reason)"
         )
         await _execute(pg_engine, insert, user=USER, slug="live", reason=None)
         await _execute(pg_engine, insert, user=USER, slug="gone", reason="takedown")

@@ -83,6 +83,16 @@ class WorkspaceFileTarget(BaseModel):
 LinkTarget = Annotated[RecordTarget | WorkspaceFileTarget, Field(discriminator="type")]
 
 
+class DeletedTarget(BaseModel):
+    """What a link points at once its owner deleted the target: its kind, the key cleared."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: ShortLinkTargetType
+    #: A deleted chat's file keeps its path; only the chat's key is cleared.
+    path: str | None = None
+
+
 class LinkViewerKind(StrEnum):
     """Who opened a link, as far as counting opens is concerned."""
 
@@ -226,7 +236,8 @@ class ShortLink(OwnedDocument):
     model_config = ConfigDict(extra="ignore", from_attributes=True)
 
     slug: str
-    target: LinkTarget
+    #: A deleted target leaves the link in place, answering target_deleted.
+    target: LinkTarget | DeletedTarget
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     #: The live/dead switch the unique live-target index is partial on.
@@ -239,6 +250,11 @@ class ShortLink(OwnedDocument):
     snapshot: LinkSnapshot | None = None
     #: Reports crossed the threshold; the link shows "removed" until an admin restores it.
     suspended: bool = False
+
+    @property
+    def live_target(self) -> LinkTarget | None:
+        """Return the target while it exists; None once its owner deleted it."""
+        return None if isinstance(self.target, DeletedTarget) else self.target
 
     @model_validator(mode="after")
     def _revoked_says_why(self) -> Self:

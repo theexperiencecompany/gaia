@@ -1,14 +1,18 @@
 """Unit tests for app.utils.creator."""
 
-from app.constants.vfs import SYSTEM_USER_ID
 from app.models.workflow_models import PublicWorkflowRow, WorkflowCreatorInfo
-from app.utils.creator import SYSTEM_CREATOR_NAME, UNKNOWN_CREATOR_NAME, format_creator
+from app.utils.creator import (
+    SYSTEM_CREATOR_ID,
+    SYSTEM_CREATOR_NAME,
+    UNKNOWN_CREATOR_NAME,
+    format_creator,
+)
 
 _A_USER = "64abc123def4567890abcdef"
 
 
 def _row(
-    user_id: str, created_by: str | None, creator_info: WorkflowCreatorInfo | None = None
+    user_id: str | None, created_by: str | None, creator_info: WorkflowCreatorInfo | None = None
 ) -> PublicWorkflowRow:
     return PublicWorkflowRow.model_validate(
         {
@@ -25,10 +29,10 @@ def _row(
     )
 
 
-def test_a_system_owned_template_is_gaias_whoever_is_recorded_as_creator() -> None:
+def test_a_template_with_no_owner_is_gaias_whoever_is_recorded_as_creator() -> None:
     """A template stores no creator; the card names GAIA under the id the web app recognises."""
-    assert format_creator(_row(SYSTEM_USER_ID, None)) == {
-        "id": SYSTEM_USER_ID,
+    assert format_creator(_row(None, None)) == {
+        "id": SYSTEM_CREATOR_ID,
         "name": SYSTEM_CREATOR_NAME,
         "avatar": None,
     }

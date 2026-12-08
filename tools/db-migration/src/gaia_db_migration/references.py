@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
+from app.db.tables.columns import OWNER
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference
 
@@ -89,13 +90,16 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
     if any(value is None for value in values):
         return
     key = tuple(str(value) for value in values)
-    if key[0] in reference.exempt or index.holds(reference.target, key):
+    if index.holds(reference.target, key):
         return
     if reference.on_missing is OnMissing.DROP:
         raise Quarantined(f"orphan: {reference.name} names no row")
     index.resolved[reference.name] += 1
+    # An owned key's SET NULL (column) clears the id and keeps the row's owner.
+    owner_kept = OWNER if len(reference.paths) > 1 else None
     for path in reference.paths:
-        set_path(document, path, None)
+        if path != owner_kept:
+            set_path(document, path, None)
 
 
 def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyIndex) -> None:

@@ -284,11 +284,11 @@ async def forget_memory(user_id: str, memory_id: str, reason: str) -> bool:
     if was_live:
         await cap_counter.adjust_live_count(user_id, -1)
     if before is not None:
-        if before.source_id:
+        if before.source_conversation_id:
             # Forgetting a fact forfeits verbatim recall of the conversation
             # that produced it: leaving the raw chunks searchable would keep
             # the forgotten sentence quotable via search_conversations forever.
-            await memory_vectors.delete_conversation_chunks(user_id, before.source_id)
+            await memory_vectors.delete_conversation_chunks(user_id, before.source_conversation_id)
         await _reconsolidate_documents(user_id, before)
     await invalidate_user_memory_caches(user_id)
     schedule_memory_vfs_sync(user_id)

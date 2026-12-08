@@ -138,7 +138,7 @@ class TestSourcesReachTheBrief:
         world.todos.add(tracked("desk-1", "Inbox desk", external_ref=INBOX_DESK_REF))
         world.held = [
             held("h1", "Inbox desk", "Stripe payout of 2,400 dollars landed").model_copy(
-                update={"source": BriefItemSource.TODO, "source_id": "desk-1"}
+                update={"source": BriefItemSource.TODO, "workflow_id": None, "todo_id": "desk-1"}
             )
         ]
         pending = [

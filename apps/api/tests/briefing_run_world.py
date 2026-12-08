@@ -388,7 +388,7 @@ def held(item_id: str, title: str, text: str) -> PendingBriefItemDocument:
         id=item_id,
         user_id=USER,
         source=BriefItemSource.WORKFLOW,
-        source_id=f"wf-{item_id}",
+        workflow_id=f"wf-{item_id}",
         source_title=title,
         conversation_id=f"conv-{item_id}",
         text=text,

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.link_reports import LinkReportsRepository
@@ -16,20 +18,27 @@ from app.models.short_link_models import (
 )
 
 OWNER = "6812f0b3c9a14e2b7d5a91cc"
+#: Each link's slug and the id of the owner's todo it shares.
+LINKS = {"s1": "6812f0b3c9a14e2b7d5a9101", "s2": "6812f0b3c9a14e2b7d5a9102"}
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 
 @pytest.fixture
-async def repo(make_user: MakeUser) -> LinkReportsRepository:
+async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> LinkReportsRepository:
     """Return the repository with links s1 and s2 to report."""
     await make_user(OWNER)
-    for slug in ("s1", "s2"):
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            text("INSERT INTO todos (id, user_id, title) VALUES (:id, :user_id, 't')"),
+            [{"id": todo_id, "user_id": OWNER} for todo_id in LINKS.values()],
+        )
+    for slug, todo_id in LINKS.items():
         await short_link_repository.create(
             ShortLink(
                 slug=slug,
                 user_id=OWNER,
-                target=RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=slug),
+                target=RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id=todo_id),
             )
         )
     return LinkReportsRepository()

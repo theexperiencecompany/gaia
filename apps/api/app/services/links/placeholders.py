@@ -84,8 +84,9 @@ async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
     if user_id is None or not tokens:
         return text
     live = {
-        _short_id(link.target): build_url(link.slug)
+        _short_id(target): build_url(link.slug)
         for link in await short_link_repository.live_for_owner(user_id)
+        if (target := link.live_target) is not None
     }
     urls: dict[str, str | None] = {}
     for token in sorted(tokens):

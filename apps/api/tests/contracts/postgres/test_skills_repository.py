@@ -8,10 +8,9 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.agents.skills.models import Skill, SkillSource, SkillUpdate
-from app.constants.vfs import SYSTEM_USER_ID
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.skills import SkillsRepository
 
@@ -34,7 +33,6 @@ def _skill(**overrides: object) -> Skill:
         "user_id": USER,
         "name": f"skill-{uuid.uuid4().hex[:8]}",
         "description": "does a thing",
-        "target": "executor",
         "vfs_path": "/skills/u1/x",
         "source": SkillSource.INLINE,
         "installed_at": datetime.now(UTC),
@@ -57,6 +55,7 @@ class TestSkillsRepository:
         skill = _skill(
             id=sid,
             name="alpha",
+            integration_id="gmail",
             license="MIT",
             compatibility="python 3.12",
             metadata={"author": "me"},
@@ -74,8 +73,9 @@ class TestSkillsRepository:
         )
         assert await repo.get_for_user(sid, USER) == created
         assert await _sql(
-            pg_engine, "SELECT user_id, metadata, allowed_tools, files, source FROM skills"
-        ) == [(USER, {"author": "me"}, ["gmail_send"], ["SKILL.md", "run.py"], "inline")]
+            pg_engine,
+            "SELECT user_id, integration_id, metadata, allowed_tools, files, source FROM skills",
+        ) == [(USER, "gmail", {"author": "me"}, ["gmail_send"], ["SKILL.md", "run.py"], "inline")]
 
     async def test_timestamps_are_datetimes_and_serialize_as_iso_strings(self, repo):
         created = await repo.create(_skill())
@@ -86,47 +86,67 @@ class TestSkillsRepository:
         assert dumped["installed_at"] == created.installed_at.isoformat()
         assert dumped["updated_at"] == created.updated_at.isoformat()
 
-    async def test_a_system_skill_is_stored_with_no_owner_and_read_as_the_system_user(
-        self, repo, pg_engine
-    ):
+    async def test_a_system_skill_is_stored_and_read_with_no_owner(self, repo, pg_engine):
         sid = str(uuid.uuid4())
-        await repo.create(_skill(id=sid, user_id=SYSTEM_USER_ID, name="sys"))
+        await repo.create(_skill(id=sid, user_id=None, name="sys"))
 
         assert await _sql(pg_engine, "SELECT user_id FROM skills") == [(None,)]
-        system = await repo.get_for_user(sid, SYSTEM_USER_ID)
-        assert system is not None and system.user_id == SYSTEM_USER_ID
-        assert await repo.find_by_name(SYSTEM_USER_ID, "sys") == system
+        system = await repo.get(sid)
+        assert system is not None and system.user_id is None
         assert await repo.get_for_user(sid, USER) is None
 
-    async def test_one_name_per_owner_and_target_counts_system_skills_too(self, repo):
-        await repo.create(_skill(user_id=SYSTEM_USER_ID, name="dup"))
+    async def test_one_name_per_owner_counts_system_skills_too(self, repo):
+        await repo.create(_skill(user_id=None, name="dup"))
 
         with pytest.raises(AlreadyExistsError):
-            await repo.create(_skill(user_id=SYSTEM_USER_ID, name="dup"))
+            await repo.create(_skill(user_id=None, name="dup"))
         await repo.create(_skill(user_id=USER, name="dup"))
 
-    async def test_find_by_name_and_target(self, repo):
-        await repo.create(_skill(name="dup", target="executor"))
-        assert await repo.find_by_name(USER, "dup") is not None
-        assert await repo.find_by_name(USER, "dup", "gmail_agent") is None
+    async def test_a_name_is_the_users_whichever_agent_runs_it(self, repo):
+        """SKILL.md lives at /skills/<user>/<name>: a second agent's skill of one name would overwrite the first's file."""
+        await repo.create(_skill(name="dup"))
+
+        with pytest.raises(AlreadyExistsError):
+            await repo.create(_skill(name="dup", integration_id="gmail"))
+
+    async def test_find_by_name_is_scoped_to_its_owner(self, repo):
+        await repo.create(_skill(name="dup", integration_id="gmail"))
+        found = await repo.find_by_name(USER, "dup")
+        assert found is not None and found.target == "gmail_agent"
         assert await repo.find_by_name(OTHER, "dup") is None
 
     async def test_for_agent_includes_system_and_excludes_disabled_newest_first(self, repo):
         now = datetime.now(UTC)
         mine = await repo.create(
-            _skill(target="gmail_agent", name="mine", installed_at=now - timedelta(hours=1))
+            _skill(integration_id="gmail", name="mine", installed_at=now - timedelta(hours=1))
         )
         system = await repo.create(
-            _skill(user_id=SYSTEM_USER_ID, target="gmail_agent", name="sys", installed_at=now)
+            _skill(user_id=None, integration_id="gmail", name="sys", installed_at=now)
         )
-        await repo.create(_skill(target="gmail_agent", enabled=False, name="off"))
-        await repo.create(_skill(user_id=OTHER, target="gmail_agent", name="theirs"))
-        await repo.create(_skill(target="executor", name="elsewhere"))
+        await repo.create(_skill(integration_id="gmail", enabled=False, name="off"))
+        await repo.create(_skill(user_id=OTHER, integration_id="gmail", name="theirs"))
+        await repo.create(_skill(name="elsewhere"))
 
-        found = await repo.for_agent(USER, "gmail_agent")
+        found = await repo.for_agent(USER, "gmail")
 
         assert [s.id for s in found] == [system.id, mine.id]
-        assert found[0].user_id == SYSTEM_USER_ID
+        assert found[0].user_id is None
+
+    async def test_the_executors_skills_are_those_under_no_integration(self, repo):
+        executor = await repo.create(_skill(name="executor-skill"))
+        await repo.create(_skill(integration_id="gmail", name="gmail-skill"))
+
+        assert [s.id for s in await repo.for_agent(USER, None)] == [executor.id]
+
+    async def test_an_integrations_skills_are_deleted_with_it(
+        self, repo, make_integration: MakeIntegration, pg_engine
+    ):
+        crm = await make_integration("crm-123")
+        await repo.create(_skill(integration_id=crm, name="crm-skill"))
+
+        await _sql(pg_engine, "DELETE FROM integrations WHERE integration_id = :id", id=crm)
+
+        assert await _sql(pg_engine, "SELECT id FROM skills") == []
 
     async def test_set_enabled_reports_change_and_noop(self, repo):
         sid = str(uuid.uuid4())
@@ -144,7 +164,7 @@ class TestSkillsRepository:
         updated = await repo.patch(
             USER,
             sid,
-            update=SkillUpdate(description="new", target="gmail_agent", metadata={"b": "2"}),
+            update=SkillUpdate(description="new", integration_id="gmail", metadata={"b": "2"}),
         )
 
         assert updated is not None
@@ -178,12 +198,13 @@ class TestSkillsRepository:
     async def test_list_for_user_is_scoped_filtered_and_newest_first(self, repo):
         now = datetime.now(UTC)
         older = await repo.create(_skill(installed_at=now - timedelta(hours=1)))
-        newer = await repo.create(_skill(installed_at=now, target="gmail_agent"))
+        newer = await repo.create(_skill(installed_at=now, integration_id="gmail"))
         off = await repo.create(_skill(installed_at=now - timedelta(hours=2), enabled=False))
         theirs = await repo.create(_skill(user_id=OTHER))
 
         assert [s.id for s in await repo.list_for_user(USER)] == [newer.id, older.id, off.id]
-        assert [s.id for s in await repo.list_for_user(USER, target="gmail_agent")] == [newer.id]
+        assert [s.id for s in await repo.list_on(USER, "gmail")] == [newer.id]
+        assert [s.id for s in await repo.list_on(USER, None)] == [older.id, off.id]
         assert [s.id for s in await repo.list_for_user(USER, enabled_only=True)] == [
             newer.id,
             older.id,

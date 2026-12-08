@@ -23,7 +23,9 @@ from app.constants.auth import InstanceRole
 from app.constants.hil import PermissionScope
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
+    INTEGRATIONS_ID,
     USERS_ID,
     OnDelete,
     canonical_email,
@@ -85,7 +87,9 @@ class UserRow(Base):
     )
     chat_channel_priority: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     starred_voice_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
-    selected_voice_id: Mapped[str | None] = mapped_column(Text)
+    selected_voice_id: Mapped[str | None] = mapped_column(
+        Text, **external_id(IdIssuer.VOICE_PROVIDER)
+    )
     email_memory_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_memory_count: Mapped[int | None] = mapped_column(Integer)
     gmail_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -318,7 +322,9 @@ class UserPlatformLinkRow(Base):
 
     user_id: Mapped[str] = user_id_column()
     platform: Mapped[str] = mapped_column(Text, nullable=False)
-    platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    platform_user_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.CHAT_PLATFORM)
+    )
     username: Mapped[str | None] = mapped_column(Text)
     display_name: Mapped[str | None] = mapped_column(Text)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -389,7 +395,9 @@ class PendingPlatformRegistrationRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     platform: Mapped[str] = mapped_column(Text, nullable=False)
-    platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    platform_user_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.CHAT_PLATFORM)
+    )
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -410,7 +418,7 @@ class DeviceTokenRow(Base):
     user_id: Mapped[str] = user_id_column()
     token: Mapped[str] = mapped_column(Text, nullable=False)
     platform: Mapped[str] = mapped_column(Text, nullable=False)
-    device_id: Mapped[str | None] = mapped_column(Text)
+    device_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.CLIENT_DEVICE))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
@@ -429,7 +437,10 @@ class UserInstructionsRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The integration the instructions are for; NULL for the global scope, every conversation.
+    integration_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
+    )
     content: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     updated_by: Mapped[str] = mapped_column(Text, nullable=False)
@@ -438,7 +449,7 @@ class UserInstructionsRow(Base):
     __table_args__ = (
         object_id(),
         one_of("updated_by", members(InstructionsEditor)),
-        UniqueConstraint("user_id", "scope"),
+        UniqueConstraint("user_id", "integration_id", postgresql_nulls_not_distinct=True),
     )
 
 

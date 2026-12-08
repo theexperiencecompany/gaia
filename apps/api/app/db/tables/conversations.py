@@ -29,6 +29,7 @@ from app.constants.chat import ConversationSource
 from app.constants.hil import BackgroundOwner
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
 from app.db.tables.columns import (
     CONVERSATION_ID,
     OnDelete,
@@ -168,15 +169,15 @@ class ConversationEntryRow(Base):
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    entry_id: Mapped[str] = mapped_column(Text, nullable=False)
+    entry_id: Mapped[str] = mapped_column(Text, nullable=False, **own_handle())
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revision: Mapped[int | None] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     text: Mapped[str | None] = mapped_column(Text)
-    reply_id: Mapped[str | None] = mapped_column(Text)
-    task_id: Mapped[str | None] = mapped_column(Text)
+    reply_id: Mapped[str | None] = mapped_column(Text, **own_handle())
+    task_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORK_ITEM))
     # No foreign key: the log is history, and names an approval the ledger may since have dropped.
-    approval_id: Mapped[str | None] = mapped_column(Text)
+    approval_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     tool_data: Mapped[list[dict[str, object]] | None] = mapped_column(
         JSONB,
@@ -238,12 +239,16 @@ class BotSessionRow(Base):
         Text, ForeignKey(CONVERSATION_ID, ondelete="CASCADE"), nullable=False
     )
     platform: Mapped[str] = mapped_column(Text, nullable=False)
-    platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
-    channel_id: Mapped[str | None] = mapped_column(Text)
+    platform_user_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.CHAT_PLATFORM)
+    )
+    channel_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.CHAT_PLATFORM))
     created_at: Mapped[datetime] = created_at_column()
     delivered_seq: Mapped[int | None] = mapped_column(Integer)
     owed_seq: Mapped[int | None] = mapped_column(Integer)
-    partial_reply_id: Mapped[str | None] = mapped_column(Text)
+    partial_reply_id: Mapped[str | None] = mapped_column(
+        Text, **process_id(Process.STREAMING_REPLY)
+    )
     partial_reply_bubbles: Mapped[int | None] = mapped_column(Integer)
     partial_reply_open_message_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     updated_at: Mapped[datetime] = updated_at_column()
@@ -290,7 +295,7 @@ class ApprovalLedgerRow(Base):
     __tablename__ = "approval_ledger"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    approval_id: Mapped[str] = mapped_column(Text, nullable=False)
+    approval_id: Mapped[str] = mapped_column(Text, nullable=False, **own_handle())
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
@@ -307,10 +312,10 @@ class ApprovalLedgerRow(Base):
     preview: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_agent: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     owner_run_type: Mapped[str | None] = mapped_column(Text)
-    owner_id: Mapped[str | None] = mapped_column(Text)
-    proposing_run_id: Mapped[str | None] = mapped_column(Text)
+    owner_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
+    proposing_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)
-    task_id: Mapped[str | None] = mapped_column(Text)
+    task_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORK_ITEM))
     delivering_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     outcome: Mapped[str | None] = mapped_column(Text)
     action: Mapped[str | None] = mapped_column(Text)

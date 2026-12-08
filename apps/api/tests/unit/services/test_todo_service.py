@@ -24,7 +24,6 @@ from app.constants.todos import (
     TodoCompleter,
 )
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.vector.todo_vectors import TodoSearchFilters
@@ -98,6 +97,9 @@ from shared.py.analytics.catalog.todos import (
 )
 from shared.py.ids import new_object_id
 from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 FAKE_TODO_ID = new_object_id()
@@ -366,7 +368,7 @@ class TestCreateTodo:
         assert result.sub_todo_count == 0
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("owner", [SYSTEM_USER_ID, UNKNOWN_USER_ID])
+    @pytest.mark.parametrize("owner", [NOT_A_USER_ID, UNKNOWN_USER_ID])
     async def test_an_owner_that_is_not_a_user_is_refused_before_the_write(
         self, owner, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):

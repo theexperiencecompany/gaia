@@ -93,11 +93,11 @@ def test_a_dangling_set_null_reference_becomes_null_and_is_counted() -> None:
     assert known.resolved[reference.name] == 1
 
 
-def test_a_live_or_exempt_reference_is_kept() -> None:
+def test_a_live_or_absent_reference_is_kept() -> None:
     known = index(users={("u1",)})
-    reference = Reference(("user_id",), USERS, OnMissing.DROP, exempt=frozenset({"system"}))
+    reference = Reference(("user_id",), USERS, OnMissing.DROP)
     assert apply_references({"user_id": "u1"}, [reference], known) == {"user_id": "u1"}
-    assert apply_references({"user_id": "system"}, [reference], known) == {"user_id": "system"}
+    assert apply_references({"user_id": None}, [reference], known) == {"user_id": None}
 
 
 def test_prune_removes_only_the_dangling_ids() -> None:
@@ -132,6 +132,15 @@ def test_a_composite_reference_must_match_every_column() -> None:
     assert apply_references({"conversation_id": "c1", "user_id": "u1"}, [reference], known)
     with pytest.raises(Quarantined):
         apply_references({"conversation_id": "c1", "user_id": "u2"}, [reference], known)
+
+
+def test_a_dangling_owned_set_null_reference_clears_the_id_and_keeps_the_owner() -> None:
+    known = index(conversations={("c1", "u1")})
+    reference = Reference(("conversation_id", "user_id"), PAIRS, OnMissing.NULL)
+    assert apply_references({"conversation_id": "c1", "user_id": "u2"}, [reference], known) == {
+        "conversation_id": None,
+        "user_id": "u2",
+    }
 
 
 def test_a_deferred_reference_waits_for_the_link_pass_unless_asked() -> None:

@@ -3,7 +3,7 @@ Skill Registry - repository-backed CRUD for installed skills.
 
 Tracks which skills are installed per user, their VFS paths, and whether they're
 enabled/disabled. The actual skill content lives in VFS; the skills table
-stores the index (see SkillsRepository). System skills carry SYSTEM_USER_ID.
+stores the index (see SkillsRepository). System skills have no owner.
 
 Caching: get_skills_for_agent is cached in Redis (12h TTL). Write operations
 (install/uninstall/enable/disable) invalidate both the per-agent user skills cache
@@ -15,11 +15,16 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.agents.skills.models import Skill, SkillSource, SkillUpdate
+from app.agents.skills.target_integration import (
+    subagent_integration_id,
+    target_integration_id,
+)
 from app.constants.cache import (
     USER_SKILLS_CACHE_KEY,
     USER_SKILLS_CACHE_TTL,
 )
 from app.constants.log_tags import LogTag
+from app.constants.skills import EXECUTOR_SUBAGENT_ID
 from app.db.repositories.skills import skill_repository
 from app.decorators.caching import Cacheable, CacheInvalidator
 from app.utils.errors import AppError
@@ -38,7 +43,8 @@ class SkillInstallRequest:
     user_id: str
     name: str
     description: str
-    target: str
+    #: The integration whose agent runs the skill; None for the executor.
+    integration_id: str | None
     vfs_path: str
     source: SkillSource
     source_url: str | None = None
@@ -89,7 +95,7 @@ async def install_skill(request: SkillInstallRequest) -> Skill:
         user_id=request.user_id,
         name=request.name,
         description=request.description,
-        target=request.target,
+        integration_id=request.integration_id,
         license=request.license_name,
         compatibility=request.compatibility,
         metadata=request.metadata or {},
@@ -109,7 +115,7 @@ async def install_skill(request: SkillInstallRequest) -> Skill:
         f"{LogTag.SKILLS} Installed skill for user",
         skill_name=request.name,
         user_id=request.user_id,
-        target=request.target,
+        target=skill.target,
         source=request.source.value,
     )
     return skill
@@ -131,11 +137,9 @@ async def get_skill(user_id: str, skill_id: str) -> Skill | None:
     return await skill_repository.get_for_user(skill_id, user_id)
 
 
-async def get_skill_by_name(
-    user_id: str, skill_name: str, target: str | None = None
-) -> Skill | None:
-    """Get an installed skill by name (and optionally target)."""
-    return await skill_repository.find_by_name(user_id, skill_name, target)
+async def get_skill_by_name(user_id: str, skill_name: str) -> Skill | None:
+    """Get an installed skill by name; a name is unique per user."""
+    return await skill_repository.find_by_name(user_id, skill_name)
 
 
 async def list_skills(
@@ -144,19 +148,28 @@ async def list_skills(
     enabled_only: bool = False,
 ) -> list[Skill]:
     """List installed skills for a user (optionally by target / enabled-only)."""
-    return await skill_repository.list_for_user(user_id, target=target, enabled_only=enabled_only)
+    if target is None:
+        return await skill_repository.list_for_user(user_id, enabled_only=enabled_only)
+    return await skill_repository.list_on(
+        user_id, target_integration_id(target), enabled_only=enabled_only
+    )
 
 
 @Cacheable(key_pattern=USER_SKILLS_CACHE_KEY, ttl=USER_SKILLS_CACHE_TTL)
 async def get_skills_for_agent(user_id: str, agent_name: str) -> list[Skill]:
     """Get all enabled skills available to a specific agent.
 
-    Returns skills where target matches the agent_name exactly. Includes both
-    user skills and system skills. Cached in Redis (12h TTL),
+    Returns skills run under the integration whose agent agent_name is, or the executor's.
+    Includes both user skills and system skills. Cached in Redis (12h TTL),
     invalidated on install/uninstall/enable/disable.
     """
     log.set(user_id=user_id, agent_name=agent_name, skill=SkillContext(operation="get"))
-    skills = await skill_repository.for_agent(user_id, agent_name)
+    integration_id = subagent_integration_id(agent_name)
+    if integration_id is None and agent_name != EXECUTOR_SUBAGENT_ID:
+        # A built-in or custom MCP agent: skills are scoped to the executor or an integration.
+        log.set_ns("skill", result_count=0)
+        return []
+    skills = await skill_repository.for_agent(user_id, integration_id)
     log.set_ns("skill", result_count=len(skills))
     return skills
 

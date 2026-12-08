@@ -1,6 +1,5 @@
 """Shared fixtures for the worker task suites."""
 
-from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -8,14 +7,13 @@ import pytest
 from app.constants.user_activity import ActivityStatus
 from app.models.user_models import AuthenticatedUser
 from tests.unit.services.conversation.log_helpers import EMPTY
-from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
+from tests.workflow_run_ledger import RunLedger
 
 
 @pytest.fixture(autouse=True)
-def run_ledger() -> Iterator[RunLedger]:
-    """Stand in for a fire's ledger writes, which need Postgres."""
-    with stubbed_run_ledger() as ledger:
-        yield ledger
+def _fires_write_no_ledger(run_ledger: RunLedger) -> RunLedger:
+    """Every worker suite runs fires, so each test gets the ledger stand-in."""
+    return run_ledger
 
 
 @pytest.fixture(autouse=True)

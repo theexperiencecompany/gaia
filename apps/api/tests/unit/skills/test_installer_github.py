@@ -127,7 +127,7 @@ class TestInstallFromGithubSuccess:
         install_mock.assert_awaited_once()
         request = install_mock.await_args.args[0]
         assert request.name == "my-skill"
-        assert request.target == "executor"
+        assert request.integration_id is None
         # Body-only (frontmatter stripped) must reach VFS, not the raw SKILL.md.
         write_call = write_mock.await_args_list[0]
         assert write_call.args[2] == "SKILL.md"
@@ -259,7 +259,7 @@ class TestInstallFromGithubValidation:
                 author=SkillAuthor.USER,
             )
 
-        assert install_mock.await_args.args[0].target == "gmail_agent"
+        assert install_mock.await_args.args[0].integration_id == "gmail"
 
     async def test_no_skill_path_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError, match="Provide a path"):
@@ -343,7 +343,7 @@ class TestInstallFromGithubRequestShape:
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "A rich skill from GitHub"
-        assert request.target == "executor"
+        assert request.integration_id is None
         assert request.vfs_path == f"/skills/{_UID}/my-skill"
         assert request.source is SkillSource.GITHUB
         assert request.source_url == "https://github.com/org/repo/tree/main/skills/my-skill"
@@ -375,7 +375,7 @@ class TestInstallFromInline:
         assert request.user_id == _UID
         assert request.name == "my-skill"
         assert request.description == "An inline skill"
-        assert request.target == "gmail_agent"
+        assert request.integration_id == "gmail"
         assert request.vfs_path == f"/skills/{_UID}/my-skill"
         assert request.source is SkillSource.INLINE
         assert request.source_url is None
@@ -398,7 +398,7 @@ class TestInstallFromInline:
             ),
             author=SkillAuthor.USER,
         )
-        assert install_mock.await_args.args[0].target == "executor"
+        assert install_mock.await_args.args[0].integration_id is None
 
     async def test_invalid_name_raises_value_error(self, storage_seams):
         with pytest.raises(ValueError):
@@ -513,7 +513,6 @@ class TestSkillEventsComeFromTheInstaller:
             user_id=_UID,
             name="my-skill",
             description="An inline skill",
-            target="executor",
             vfs_path=f"/skills/{_UID}/my-skill",
             source=SkillSource.INLINE,
             body_content="Old steps.",
@@ -578,7 +577,6 @@ class TestSkillEventsAndContext:
             user_id=_UID,
             name="my-skill",
             description="An inline skill",
-            target="executor",
             vfs_path=f"/skills/{_UID}/my-skill",
             source=SkillSource.INLINE,
             body_content="Old steps.",
@@ -600,6 +598,8 @@ class TestSkillEventsAndContext:
             _UID,
             "sk-1",
             SkillUpdate(
-                description="A sharper description", target="executor", body_content="New steps."
+                description="A sharper description",
+                integration_id=None,
+                body_content="New steps.",
             ),
         )

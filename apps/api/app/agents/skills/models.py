@@ -13,8 +13,16 @@ from datetime import UTC, datetime
 from enum import Enum, StrEnum
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_serializer,
+    field_validator,
+)
 
+from app.agents.skills.target_integration import integration_target
 from app.models.document_models import StoredDocument
 from app.schemas.common import ResponseModel
 
@@ -117,12 +125,12 @@ class SkillMetadata(BaseModel):
 class Skill(StoredDocument, ResponseModel):
     """An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
 
-    A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.
+    A system skill has no owner. id (a UUID) is inherited from StoredDocument.
     """
 
     # Ownership
-    user_id: str = Field(
-        ..., description="User who installed this skill, or SYSTEM_USER_ID for a system skill"
+    user_id: str | None = Field(
+        ..., description="The user who installed this skill; None for a system skill"
     )
 
     # Skill identity (from frontmatter, now top-level)
@@ -136,11 +144,9 @@ class Skill(StoredDocument, ResponseModel):
         max_length=1024,
         description="What the skill does and when to use it.",
     )
-    target: str = Field(
-        default="executor",
-        description=(
-            "Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"
-        ),
+    integration_id: str | None = Field(
+        default=None,
+        description="The integration whose agent runs this skill; None for the executor",
     )
 
     # Optional metadata (from frontmatter, now top-level)
@@ -190,6 +196,14 @@ class Skill(StoredDocument, ResponseModel):
     def validate_description(cls, v: str) -> str:
         return _validate_skill_description(v)
 
+    @computed_field(  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+        description="Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"
+    )
+    @property
+    def target(self) -> str:
+        """Return the agent_name this skill runs under."""
+        return integration_target(self.integration_id)
+
     @field_serializer("installed_at", "updated_at", when_used="json")
     def serialize_datetime(self, value: datetime) -> str:
         return value.isoformat()
@@ -197,12 +211,13 @@ class Skill(StoredDocument, ResponseModel):
 
 class SkillUpdate(BaseModel):
     """Editable fields of a stored skill (metadata patch). ``updated_at`` is
-    stamped by the repository, not passed here."""
+    stamped by the repository, not passed here. Only the fields set are written, so
+    integration_id=None retargets to the executor."""
 
     model_config = ConfigDict(extra="forbid")
 
     description: str | None = None
-    target: str | None = None
+    integration_id: str | None = None
     body_content: str | None = None
     source_url: str | None = None
     license: str | None = None

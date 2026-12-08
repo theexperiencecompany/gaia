@@ -9,9 +9,9 @@ The classification that matters is record vs map: a record's keys ARE its schema
 a map's keys are data. A dict is a map when it is wide or a key is not identifier-
 shaped; its values store as additionalProperties, its keys never store. Value
 homogeneity is NOT a map signal — a small dict of identifier-shaped keys stays a
-record even when values repeat, so a genuine record is never destroyed. Records
-are scoped (ResolvedTool.shape_scope): global for catalog, per-integration for
-MCP. Concurrent read-merge-write may drop one observation; the schema converges
+record even when values repeat, so a genuine record is never destroyed. A catalog
+tool's record is shared; an MCP tool's is kept under its integration
+(ResolvedTool.mcp_integration_id). Concurrent read-merge-write may drop one observation; the schema converges
 over later calls, so no lock is warranted.
 """
 
@@ -48,13 +48,15 @@ def _is_field_name(key: str) -> bool:
     return bool(_FIELD_NAME_KEY.match(key)) and not _ID_LIKE_KEY.search(key)
 
 
-async def record_observed_shape(tool_name: str, output: object, *, scope: str) -> None:
+async def record_observed_shape(
+    tool_name: str, output: object, *, integration_id: str | None
+) -> None:
     """Merge one real output's structure into the tool's stored shape."""
     if not isinstance(output, dict):
         # Plain-string/None outputs teach nothing a script needs.
         return
     builder = SchemaBuilder()
-    existing = await tool_shapes_repository.get_shape(scope, tool_name)
+    existing = await tool_shapes_repository.get_shape(integration_id, tool_name)
     if existing is not None:
         builder.add_schema(_additional_to_sentinel(existing.output_schema))
     builder.add_object(_sample(output))
@@ -67,7 +69,7 @@ async def record_observed_shape(tool_name: str, output: object, *, scope: str) -
             tool_name=tool_name,
         )
         return
-    await tool_shapes_repository.record(scope, tool_name, schema)
+    await tool_shapes_repository.record(integration_id, tool_name, schema)
 
 
 def _sample(node: object) -> object:

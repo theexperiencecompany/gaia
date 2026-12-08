@@ -110,7 +110,7 @@ async def backfill_user_memories(ctx: Mapping[str, object], user_id: str) -> str
             user_id,
             messages,
             source_type=MemorySourceType.CONVERSATION,
-            source_id=conversation.conversation_id,
+            conversation_id=conversation.conversation_id,
             user_name=user_name,
             now=_conversation_date(conversation),
         )

@@ -52,8 +52,8 @@ async def _seed_rows_naming(engine: AsyncEngine, conversation_id: str) -> str:
     )
     await _execute(
         engine,
-        "INSERT INTO pending_brief_items (id, user_id, source, source_id, source_title,"
-        " conversation_id, text, created_at) VALUES (:id, :u, 'todo', 's', 't', :c, 'x', :at)",
+        "INSERT INTO pending_brief_items (id, user_id, source, source_title,"
+        " conversation_id, text, created_at) VALUES (:id, :u, 'todo', 't', :c, 'x', :at)",
         id=new_object_id(),
         u=UID,
         c=conversation_id,

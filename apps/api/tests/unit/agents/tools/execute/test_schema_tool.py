@@ -158,7 +158,7 @@ class TestFullToolInfo:
         compact: str,
     ) -> None:
         resolved = ResolvedTool(
-            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, shape_scope="mcp:gmail"
+            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, mcp_integration_id="gmail"
         )
         get_shape = AsyncMock(return_value=observed)
         with (
@@ -167,7 +167,7 @@ class TestFullToolInfo:
         ):
             contract = await full_tool_info("u1", "GMAIL_FETCH_EMAILS")
         resolve.assert_awaited_once_with("u1", "GMAIL_FETCH_EMAILS")
-        get_shape.assert_awaited_once_with("mcp:gmail", "GMAIL_FETCH_EMAILS")
+        get_shape.assert_awaited_once_with("gmail", "GMAIL_FETCH_EMAILS")
         assert contract == ToolContract(
             tool_name="GMAIL_FETCH_EMAILS",
             description="Fetch emails.",

@@ -16,7 +16,6 @@ from tests.helpers import ensure_postgres_conversation
 from app.constants.briefing import BRIEFING_RHYTHM_WORKFLOW_KEYS
 from app.constants.trigger_gates import SystemGatePreset
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
@@ -184,16 +183,16 @@ class TestRoundTrip:
         assert unset.trigger_config.composio_trigger_ids is None
         assert empty.trigger_config.composio_trigger_ids == []
 
-    async def test_a_system_owned_template_is_stored_with_no_owner_and_reads_as_system(
+    async def test_a_gaia_template_is_stored_and_read_with_no_owner(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
-        template = await repo.create(_workflow(user_id=SYSTEM_USER_ID, is_explore=True))
+        template = await repo.create(_workflow(user_id=None, is_explore=True))
 
         assert await _sql(
             pg_engine, "SELECT user_id FROM workflows WHERE id = :id", id=template.id
         ) == [(None,)]
-        assert template.user_id == SYSTEM_USER_ID
-        assert await repo.get_for_user(template.id, SYSTEM_USER_ID) == template
+        assert template.user_id is None
+        assert await repo.get(template.id) == template
         assert await repo.get_for_user(template.id, OWNER) is None
 
     async def test_get_of_a_missing_workflow_is_none(self, repo: WorkflowsRepository) -> None:
@@ -587,7 +586,7 @@ class TestListing:
         await repo.create(_workflow())
         await repo.create(_workflow())
         await repo.create(_workflow(user_id=OTHER, activated=False))
-        await repo.create(_workflow(user_id=SYSTEM_USER_ID, is_explore=True))
+        await repo.create(_workflow(user_id=None, is_explore=True))
 
         assert await repo.distinct_users_with_activated_workflows() == [OWNER]
 
@@ -778,14 +777,13 @@ class TestTriggersAndSystem:
                 _workflow(
                     user_id=user,
                     system_workflow_key="k",
-                    is_explore=user == SYSTEM_USER_ID,
+                    is_explore=user is None,
                 )
             )
-            for user in (OWNER, OTHER, SYSTEM_USER_ID)
+            for user in (OWNER, OTHER, None)
         ]
         await repo.create(_workflow(system_workflow_key="k2"))
         await repo.deactivate(paused.id, OTHER, reason=DeactivationReason.USER_DORMANT)
-        await repo.deactivate(switched_off.id, SYSTEM_USER_ID)
 
         assert {w.id for w in await repo.find_live_system_workflows("k")} == {running.id, paused.id}
 
@@ -905,7 +903,7 @@ class TestUniqueKeys:
         self, repo: WorkflowsRepository
     ) -> None:
         """NULLS NOT DISTINCT keeps GAIA's own keys unique, as the "system" owner value did."""
-        template = {"user_id": SYSTEM_USER_ID, "system_workflow_key": "k", "is_explore": True}
+        template = {"user_id": None, "system_workflow_key": "k", "is_explore": True}
         await repo.create(_workflow(**template))
         with pytest.raises(AlreadyExistsError):
             await repo.create(_workflow(**template))
@@ -1014,7 +1012,7 @@ class TestMarketplace:
     ) -> None:
         templates = [
             ExploreTemplate(
-                workflow=_workflow(user_id=SYSTEM_USER_ID, is_explore=True, slug=slug),
+                workflow=_workflow(user_id=None, is_explore=True, slug=slug),
                 categories=categories,
             )
             for slug, categories in (("cold", ["ops"]), ("hot", ["email", "ops"]))
@@ -1045,7 +1043,7 @@ class TestMarketplace:
     ) -> None:
         def template(slug: str, title: str) -> ExploreTemplate:
             return ExploreTemplate(
-                workflow=_workflow(user_id=SYSTEM_USER_ID, is_explore=True, slug=slug, title=title),
+                workflow=_workflow(user_id=None, is_explore=True, slug=slug, title=title),
                 categories=["featured"],
             )
 
@@ -1059,8 +1057,8 @@ class TestMarketplace:
         rows = await repo.find_explore(limit=0, offset=0)
         assert pruned == 1
         assert sorted((r.slug, r.title, r.user_id) for r in rows) == [
-            ("a", "Second a", SYSTEM_USER_ID),
-            ("b", "B", SYSTEM_USER_ID),
+            ("a", "Second a", None),
+            ("b", "B", None),
         ]
         assert all(r.steps == [_STEP] for r in rows)
 

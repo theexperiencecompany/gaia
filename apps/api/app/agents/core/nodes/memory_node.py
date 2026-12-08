@@ -257,7 +257,7 @@ async def _store_user_memory_background(
                 user_id,
                 formatted,
                 source_type=MemorySourceType.CONVERSATION,
-                source_id=session_id,
+                conversation_id=conversation_id,
                 extraction_hints=extraction_prompt,
                 user_name=user_name,
             )

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.todos import InboxDeskAsk, TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     OnDelete,
     created_at_column,
@@ -118,7 +119,7 @@ class TodoRow(Base):
     log_content: Mapped[str | None] = mapped_column(Text)
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
     external_ref_source: Mapped[str | None] = mapped_column(Text)
-    external_ref_id: Mapped[str | None] = mapped_column(Text)
+    external_ref_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.INTEGRATION))
     external_ref_account: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

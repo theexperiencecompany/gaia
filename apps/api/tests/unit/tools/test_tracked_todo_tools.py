@@ -52,7 +52,6 @@ from app.agents.tools.tracked_todo_tools import (
 )
 from app.constants import todos as todo_constants
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.models import agent_models
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
@@ -77,6 +76,9 @@ from shared.py.wide_events import spawn_logged_task
 from tests.helpers import users_get
 from tests.integration_account_factories import make_integration_account, make_integration_record
 from tests.tool_helpers import tool_coroutine
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 _FUTURE = (datetime.now(UTC) + timedelta(days=7)).replace(microsecond=0)
 _FUTURE_ISO = _FUTURE.isoformat()
@@ -690,7 +692,7 @@ class TestCreateTrackedTodoValidation:
             pytest.raises(auth_utils.OwnerNotFoundError),
         ):
             await create_tracked_todo.coroutine(
-                config=_config(SYSTEM_USER_ID),
+                config=_config(NOT_A_USER_ID),
                 title="Hourly Review Queue Alert",
                 waiting_on=WaitingOn.TIME,
                 scheduled_at="4h",

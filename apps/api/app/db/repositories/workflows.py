@@ -5,8 +5,8 @@ marketplace reads are public, and provisioning runs per user with no request in 
 is the string business key id (wf_...). Owned reads and writes are *_for_user methods that add the
 owner guard. A workflow is read in one statement: its columns, its trigger_* columns composed back
 into one TriggerConfig, and its steps in order as a JSON subquery. Replacing steps rewrites every
-row of the workflow in the same unit as the workflow's own write. A system-owned workflow has a
-NULL owner row; this repository is the one place that maps NULL to and from SYSTEM_USER_ID.
+row of the workflow in the same unit as the workflow's own write. GAIA's own templates have no
+owner.
 
 No cache: workflows are written on nearly every scheduler tick, and the cross-user scan and
 routing reads are not keyed by id.
@@ -37,7 +37,6 @@ from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import WORKFLOW_LIMIT_NOTICE_PREFIX, WORKFLOW_LIMIT_NOTICE_TTL
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
 from app.db.repositories.errors import RepositoryError
@@ -120,8 +119,9 @@ def _liveness(activated: bool) -> dict[str, object]:
     return {"activated": activated, "deactivated_at": went_off}
 
 
-def _owned_by(user_id: str) -> ColumnElement[bool]:
-    if user_id == SYSTEM_USER_ID:
+def _owned_by(user_id: str | None) -> ColumnElement[bool]:
+    """Match the workflows of user_id; None matches GAIA's templates."""
+    if user_id is None:
         return WorkflowRow.user_id.is_(None)
     return WorkflowRow.user_id == user_id
 
@@ -262,8 +262,6 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             for name in WorkflowDocument.model_fields
             if name not in self.composed_fields
         }
-        if fields["user_id"] is None:
-            fields["user_id"] = SYSTEM_USER_ID
         fields[_STEPS] = row[_STEPS] or []
         fields.update(
             {
@@ -285,8 +283,6 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             "gate": stored_gate(doc.gate),
             "gate_skipped_count": 0 if doc.gate is None else doc.gate.skipped_count,
         }
-        if doc.user_id == SYSTEM_USER_ID:
-            values["user_id"] = None
         return values
 
     def _public_select(self) -> Select[tuple[object, ...]]:

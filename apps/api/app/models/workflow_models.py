@@ -212,7 +212,9 @@ class Workflow(BaseScheduledTask, ResponseModel):
         description="Unique identifier",
     )
 
-    user_id: str = Field(..., description="User ID who owns this workflow")
+    user_id: str | None = Field(
+        ..., description="The user who owns this workflow; None for a GAIA template"
+    )
 
     title: str = Field(min_length=1, description="Title of the workflow")
     description: str = Field(

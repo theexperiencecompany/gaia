@@ -21,6 +21,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import (
+    Author,
+    IdIssuer,
+    external_id,
+    free_label,
+    provider_vocabulary,
+)
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -57,7 +64,9 @@ class IntegrationRow(Base):
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(
+        Text, nullable=False, **free_label(Author.INTEGRATION_CREATOR)
+    )
     managed_by: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(Text, nullable=False, server_default="custom")
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -70,7 +79,7 @@ class IntegrationRow(Base):
     mcp_requires_auth: Mapped[bool | None] = mapped_column(Boolean)
     mcp_auth_type: Mapped[str | None] = mapped_column(Text)
     mcp_transport: Mapped[str | None] = mapped_column(Text)
-    mcp_client_id: Mapped[str | None] = mapped_column(Text)
+    mcp_client_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.MCP_SERVER))
     mcp_client_secret: Mapped[str | None] = mapped_column(Text)
     mcp_client_id_env: Mapped[str | None] = mapped_column(Text)
     mcp_client_secret_env: Mapped[str | None] = mapped_column(Text)
@@ -78,7 +87,9 @@ class IntegrationRow(Base):
     mcp_oauth_metadata: Mapped[dict[str, str] | None] = mapped_column(
         JSONB, comment="The MCP server's OAuth metadata endpoints by name, read and written whole"
     )
-    composio_auth_config_id: Mapped[str | None] = mapped_column(Text)
+    composio_auth_config_id: Mapped[str | None] = mapped_column(
+        Text, **external_id(IdIssuer.COMPOSIO)
+    )
     composio_toolkit: Mapped[str | None] = mapped_column(Text)
     icon_url: Mapped[str | None] = mapped_column(Text)
     display_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
@@ -162,7 +173,9 @@ class UserIntegrationRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    expired_reason: Mapped[str | None] = mapped_column(Text)
+    expired_reason: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.COMPOSIO)
+    )
     tools_setup: Mapped[str | None] = mapped_column(Text)
     primary_account_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
@@ -201,7 +214,9 @@ class UserIntegrationAccountRow(Base):
     integration_id: Mapped[str] = mapped_column(Text, nullable=False)
     id: Mapped[str] = mapped_column(Text, nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
-    connected_account_id: Mapped[str] = mapped_column(Text, nullable=False)
+    connected_account_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.COMPOSIO)
+    )
     identity: Mapped[dict[str, str]] = mapped_column(
         JSONB,
         nullable=False,
@@ -212,7 +227,9 @@ class UserIntegrationAccountRow(Base):
     nickname: Mapped[str | None] = mapped_column(Text)
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    expired_reason: Mapped[str | None] = mapped_column(Text)
+    expired_reason: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.COMPOSIO)
+    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -257,10 +274,17 @@ class ComposioToolkitRow(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     logo: Mapped[str | None] = mapped_column(Text)
     category: Mapped[str] = mapped_column(
-        Text, nullable=False, server_default=UNCATEGORISED_TOOLKIT_CATEGORY
+        Text,
+        nullable=False,
+        server_default=UNCATEGORISED_TOOLKIT_CATEGORY,
+        **provider_vocabulary(IdIssuer.COMPOSIO),
     )
-    auth_scheme: Mapped[str] = mapped_column(Text, nullable=False)
-    auth_config_id: Mapped[str] = mapped_column(Text, nullable=False)
+    auth_scheme: Mapped[str] = mapped_column(
+        Text, nullable=False, **provider_vocabulary(IdIssuer.COMPOSIO)
+    )
+    auth_config_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.COMPOSIO)
+    )
     # The definition is the instance's, not its adder's: it outlives the account.
     created_by: Mapped[str | None] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True

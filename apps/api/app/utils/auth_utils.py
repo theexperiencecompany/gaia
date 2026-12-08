@@ -245,7 +245,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
     auth_provider is None; the document fields match an interactive turn so the
     agent sees the same timezone and onboarding. None when no such user, including
-    an id that is not an ObjectId (SYSTEM_USER_ID among them).
+    an id that is not an ObjectId.
     """
     user_doc = await user_repository.get(user_id)
     if user_doc is None:
@@ -254,10 +254,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
 
 async def require_owner(user_id: str) -> AuthenticatedUser:
-    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id.
-
-    SYSTEM_USER_ID is refused here like any id with no users row: it owns templates only.
-    """
+    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id."""
     owner = await load_user_context(user_id)
     if owner is None:
         raise OwnerNotFoundError(user_id)

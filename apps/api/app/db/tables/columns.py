@@ -109,11 +109,15 @@ class ClosedSet:
 _CLOSED_SET = "closed_set"
 
 
-def one_of(column: str, values: Iterable[str]) -> CheckConstraint:
-    """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule."""
+def one_of(column: str, values: Iterable[str], *, open_when: str | None = None) -> CheckConstraint:
+    """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule.
+
+    open_when is the SQL condition under which the row holds another system's vocabulary instead.
+    """
     admitted = frozenset(values)
+    closed = f"{_identifier(column)} IN ({_sql_list(admitted)})"
     return CheckConstraint(
-        f"{_identifier(column)} IN ({_sql_list(admitted)})",
+        closed if open_when is None else f"{open_when} OR {closed}",
         name=column,
         info={_CLOSED_SET: ClosedSet(column, admitted)},
     )
@@ -146,6 +150,24 @@ def canonical_email(column: str) -> CheckConstraint:
     """CHECK that column holds an address in the one form the app stores and compares."""
     name = _identifier(column)
     return CheckConstraint(f"{name} = lower({name}) AND {name} ~ '{EMAIL_SHAPE}'", name=column)
+
+
+#: An ISO 4217 currency code, as the payment provider sends it.
+CURRENCY_SHAPE = "^[A-Z]{3}$"
+#: A media type (RFC 6838 type/subtype), lowercased and without parameters.
+MEDIA_TYPE_SHAPE = "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
+
+
+def iso_currency(column: str = "currency") -> CheckConstraint:
+    """CHECK that column holds an ISO 4217 currency code."""
+    return CheckConstraint(f"{_identifier(column)} ~ '{CURRENCY_SHAPE}'", name=f"{column}_iso_4217")
+
+
+def media_type(column: str) -> CheckConstraint:
+    """CHECK that column holds a media type in the one form uploads store (validate_content_type)."""
+    return CheckConstraint(
+        f"{_identifier(column)} ~ '{MEDIA_TYPE_SHAPE}'", name=f"{column}_media_type"
+    )
 
 
 def not_blank(column: str) -> CheckConstraint:

@@ -19,7 +19,7 @@ from app.db.repositories.users import user_repository
 from app.models.auth_models import ADMIN_CREDENTIAL_SLOT
 from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
 from app.models.nurture_models import NurtureStepStatus
-from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
+from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE, scope_integration_id
 from app.models.user_models import (
     BioStatus,
     OnboardingNeed,
@@ -30,7 +30,8 @@ from app.models.user_models import (
 )
 from app.utils.email_utils import canonical_email
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, USERS
+from gaia_db_migration.mapping.integrations import current_spelling
+from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, USERS
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
@@ -358,6 +359,15 @@ def unless_recorded_in_user_instructions(source: Database[RawDocument]) -> Norma
     return unless_recorded
 
 
+def scope_as_integration(document: RawDocument) -> RawDocument:
+    """Key a scope's instructions by its integration's current id; the global scope by none."""
+    keyed = {key: value for key, value in document.items() if key != "scope"}
+    integration_id = scope_integration_id(str(document["scope"]))
+    if integration_id is None:
+        return {**keyed, "integration_id": None}
+    return current_spelling({**keyed, "integration_id": integration_id})
+
+
 def global_instructions(document: RawDocument) -> RawDocument:
     """Turn a user's onboarding custom_instructions into their global user_instructions record."""
     content = str(document[ONBOARDING][PREFERENCES]["custom_instructions"]).strip()
@@ -367,7 +377,7 @@ def global_instructions(document: RawDocument) -> RawDocument:
     return {
         "_id": document["_id"],
         "user_id": str(document["_id"]),
-        "scope": GLOBAL_INSTRUCTIONS_SCOPE,
+        "integration_id": None,
         "content": content,
         "revision": 1,
         "updated_by": "user",
@@ -421,7 +431,13 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "user_instructions",
         user_instructions_repository,
-        Rules(references=(Reference(("user_id",), USERS, OnMissing.DROP),)),
+        Rules(
+            normalisers=(scope_as_integration,),
+            references=(
+                Reference(("user_id",), USERS, OnMissing.DROP),
+                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
+            ),
+        ),
     ),
     collection(
         "users",

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.browser import BrowserEnd, BrowserLoginSource, BrowserSessionStatus
 from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     OnDelete,
     created_at_column,
@@ -66,7 +67,9 @@ class BrowserTaskRow(Base):
     handoff_domain: Mapped[str | None] = mapped_column(Text)
     #: Released while that step still waited on the user: the site is held.
     user_step_waiting: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    session_id: Mapped[str] = mapped_column(Text, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.BROWSER_HOST)
+    )
     steps: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     actions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     step_goals: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
@@ -104,10 +107,10 @@ class E2bSandboxRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    shard_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    shard_id: Mapped[int] = mapped_column(Integer, nullable=False, **external_id(IdIssuer.E2B))
     state: Mapped[str] = mapped_column(Text, nullable=False)
-    sandbox_id: Mapped[str | None] = mapped_column(Text)
-    template_id: Mapped[str | None] = mapped_column(Text)
+    sandbox_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.E2B))
+    template_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.E2B))
     workspace_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     total_invocations: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()

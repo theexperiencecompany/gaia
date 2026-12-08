@@ -35,6 +35,7 @@ from app.models.short_link_models import (
     RevokeReason,
     ShortLink,
     ShortLinkResponse,
+    ShortLinkTargetType,
     ShortLinkUpdate,
 )
 from app.services.analytics_service import analytics_day_start, capture
@@ -55,6 +56,7 @@ from app.services.links.content import (
 from app.services.links.errors import LinkDeniedError, LinkTargetNotFoundError
 from app.services.links.metrics import LINK_MINT_TOTAL, LinkMintOutcome
 from app.services.links.registry import REGISTRY
+from app.services.links.spec import ExportedFile
 from app.services.links.urls import build_url
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_link_viewer, hash_short_link_slug
@@ -139,8 +141,10 @@ async def _insert(link_fields: ShortLink) -> ShortLink | None:
             link_fields.model_copy(update={"slug": _random_slug()})
         )
         if minted is None:
-            if await short_link_repository.get_live_for_target(
-                link_fields.user_id, link_fields.target
+            # A deleted target's cleared key never conflicts, so its conflict was the slug.
+            target = link_fields.live_target
+            if target is not None and await short_link_repository.get_live_for_target(
+                link_fields.user_id, target
             ):
                 return None
             continue
@@ -217,10 +221,10 @@ async def live_share_link(user_id: str, target: LinkTarget) -> ShortLink | None:
 
 async def _refresh_snapshot(link: ShortLink) -> None:
     """Point a live file link at the file as it is now, when its bytes changed."""
-    spec = REGISTRY[link.target.type]
-    if spec.source is None:
+    spec, target = REGISTRY[link.target.type], link.live_target
+    if spec.source is None or target is None:
         return
-    source = await spec.source(link.user_id, link.target)
+    source = await spec.source(link.user_id, target)
     if source is None or unchanged(link.snapshot, source):
         return
     fresh = await publish(link.user_id, link.target.type, source)
@@ -344,13 +348,13 @@ async def stop_sharing(user_id: str, target: LinkTarget) -> bool:
         return False
     await _release_snapshot(user_id, live.snapshot)
     log.set(short_link={"slug_hash": hash_short_link_slug(live.slug)})
-    _announce_revoked(user_id, target, RevokeReason.OWNER)
+    _announce_revoked(user_id, target.type, RevokeReason.OWNER)
     return True
 
 
-def _announce_revoked(user_id: str, target: LinkTarget, reason: RevokeReason) -> None:
+def _announce_revoked(user_id: str, target_type: ShortLinkTargetType, reason: RevokeReason) -> None:
     """Capture a link turned off by its owner or with their account: the one place short_link:revoked is built."""
-    capture(UserId(user_id), ShortLinkRevoked(target_type=target.type.value, reason=reason.value))
+    capture(UserId(user_id), ShortLinkRevoked(target_type=target_type.value, reason=reason.value))
 
 
 async def revoke_deleted_targets(user_id: str, targets: list[LinkTarget]) -> int:
@@ -376,7 +380,7 @@ async def revoke_all_links_for_user(user_id: str) -> int:
     for link in await short_link_repository.live_for_owner(user_id):
         if await short_link_repository.revoke(user_id, link.slug, RevokeReason.ACCOUNT_REMOVED):
             await _release_snapshot(user_id, link.snapshot)
-            _announce_revoked(user_id, link.target, RevokeReason.ACCOUNT_REMOVED)
+            _announce_revoked(user_id, link.target.type, RevokeReason.ACCOUNT_REMOVED)
             revoked += 1
     log.set(short_link={"revoked_for_account": revoked})
     return revoked
@@ -426,6 +430,7 @@ async def get_link(slug: str) -> ShortLink | None:
 @dataclass(frozen=True, slots=True)
 class _GrantedView:
     link: ShortLink
+    target: LinkTarget
     viewer_kind: LinkViewerKind
     view: PublicShortLinkView
 
@@ -437,11 +442,14 @@ async def _decide(link: ShortLink | None, viewer: LinkViewer) -> _GrantedView | 
     decision = evaluate(link, viewer, _now())
     if isinstance(decision, Denied):
         return decision.denial
+    target = link.live_target
+    if target is None:
+        return LinkDenial.TARGET_DELETED
     served = _served(link)
-    view = await REGISTRY[link.target.type].project(served, served.target, decision.viewer_kind)
+    view = await REGISTRY[target.type].project(served, target, decision.viewer_kind)
     if view is None:
         return LinkDenial.TARGET_DELETED
-    return _GrantedView(served, decision.viewer_kind, view)
+    return _GrantedView(served, target, decision.viewer_kind, view)
 
 
 async def _granted_view(link: ShortLink | None, viewer: LinkViewer) -> _GrantedView:
@@ -469,7 +477,7 @@ def _envelope(granted: _GrantedView) -> LinkEnvelope:
         content=framed_content(link, now),
         downloadable=servable_content(link, now) is not None,
         is_owner=kind is LinkViewerKind.OWNER,
-        owner_target=link.target if kind is LinkViewerKind.OWNER else None,
+        owner_target=granted.target if kind is LinkViewerKind.OWNER else None,
     )
 
 
@@ -530,3 +538,14 @@ async def record_open(link: ShortLink | None, viewer: LinkViewer) -> LinkEnvelop
 async def openable_link(link: ShortLink | None, viewer: LinkViewer) -> ShortLink:
     """Return the link when viewer may open it; raise the denial they see otherwise."""
     return (await _granted_view(link, viewer)).link
+
+
+async def export_target(link: ShortLink) -> ExportedFile:
+    """Return what an opened link points at as a file to save; NOT_FOUND when its kind prints none."""
+    target = link.live_target
+    if target is None:
+        raise LinkDeniedError.for_denial(LinkDenial.TARGET_DELETED)
+    export = REGISTRY[target.type].export
+    if export is None:
+        raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
+    return await export(link.user_id, target)

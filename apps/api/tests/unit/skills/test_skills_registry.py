@@ -35,7 +35,6 @@ def sample_skill():
         user_id="user_123",
         name="my-skill",
         description="A test skill",
-        target="executor",
         vfs_path="/skills/my-skill",
         source=SkillSource.GITHUB,
         enabled=True,
@@ -50,7 +49,6 @@ def sample_doc():
         "user_id": "user_123",
         "name": "my-skill",
         "description": "A test skill",
-        "target": "executor",
         "vfs_path": "/skills/my-skill",
         "source": "github",
         "enabled": True,
@@ -134,6 +132,18 @@ class TestSkillModel:
         )
         assert s.target == "executor"
 
+    def test_a_skill_under_an_integration_runs_on_its_agent(self):
+        s = Skill(
+            user_id="u1",
+            name="test",
+            description="Test",
+            integration_id="gmail",
+            vfs_path="/skills/test",
+            source=SkillSource.INLINE,
+        )
+        assert s.target == "gmail_agent"
+        assert s.model_dump(mode="json")["target"] == "gmail_agent"
+
     def test_default_fields(self):
         s = Skill(
             user_id="u1",
@@ -204,7 +214,6 @@ def _skill(**overrides: object) -> Skill:
         user_id="u1",
         name="test",
         description="Test skill",
-        target="executor",
         vfs_path="/skills/test",
         source=SkillSource.GITHUB,
         enabled=True,
@@ -219,7 +228,7 @@ def _request(**overrides: object) -> SkillInstallRequest:
         user_id="u1",
         name="my-skill",
         description="Does something useful",
-        target="executor",
+        integration_id=None,
         vfs_path="/skills/my-skill",
         source=SkillSource.INLINE,
     )
@@ -275,23 +284,20 @@ class TestSkillRegistryCRUD:
         skills = await list_skills("u1")
         assert len(skills) == 3 and all(isinstance(s, Skill) for s in skills)
 
-    async def test_list_skills_with_filters(self, mock_skill_repo):
-        mock_skill_repo.list_for_user = AsyncMock(return_value=[])
+    async def test_list_skills_on_an_agent_reads_its_integration(self, mock_skill_repo):
+        mock_skill_repo.list_on = AsyncMock(return_value=[])
         await list_skills("u1", target="gmail_agent", enabled_only=True)
-        call = mock_skill_repo.list_for_user.await_args
-        assert call.args[0] == "u1"
-        assert call.kwargs["target"] == "gmail_agent"
-        assert call.kwargs["enabled_only"] is True
+        mock_skill_repo.list_on.assert_awaited_once_with("u1", "gmail", enabled_only=True)
+
+    async def test_list_skills_on_the_executor_reads_no_integration(self, mock_skill_repo):
+        mock_skill_repo.list_on = AsyncMock(return_value=[])
+        await list_skills("u1", target="executor")
+        mock_skill_repo.list_on.assert_awaited_once_with("u1", None, enabled_only=False)
 
     async def test_get_skill_by_name(self, mock_skill_repo):
         mock_skill_repo.find_by_name = AsyncMock(return_value=_skill(name="my-skill"))
         skill = await get_skill_by_name("u1", "my-skill")
         assert skill is not None and skill.name == "my-skill"
-
-    async def test_get_skill_by_name_with_target(self, mock_skill_repo):
-        mock_skill_repo.find_by_name = AsyncMock(return_value=None)
-        await get_skill_by_name("u1", "my-skill", target="gmail_agent")
-        mock_skill_repo.find_by_name.assert_awaited_once_with("u1", "my-skill", "gmail_agent")
 
 
 class TestGetSkillsForAgent:
@@ -305,14 +311,24 @@ class TestGetSkillsForAgent:
         ):
             yield
 
-    async def test_delegates_to_repo_for_agent(self, mock_skill_repo):
+    async def test_the_executor_reads_the_skills_run_under_no_integration(self, mock_skill_repo):
         mock_skill_repo.for_agent = AsyncMock(return_value=[])
         await get_skills_for_agent(user_id="u1", agent_name="executor")
-        mock_skill_repo.for_agent.assert_awaited_once_with("u1", "executor")
+        mock_skill_repo.for_agent.assert_awaited_once_with("u1", None)
+
+    async def test_an_integration_agent_reads_its_integrations_skills(self, mock_skill_repo):
+        mock_skill_repo.for_agent = AsyncMock(return_value=[])
+        await get_skills_for_agent(user_id="u1", agent_name="gmail_agent")
+        mock_skill_repo.for_agent.assert_awaited_once_with("u1", "gmail")
+
+    async def test_an_agent_no_integration_runs_has_no_skills(self, mock_skill_repo):
+        mock_skill_repo.for_agent = AsyncMock()
+        assert await get_skills_for_agent(user_id="u1", agent_name="mcp_custom_agent") == []
+        mock_skill_repo.for_agent.assert_not_awaited()
 
     async def test_returns_repo_skills(self, mock_skill_repo):
         mock_skill_repo.for_agent = AsyncMock(
-            return_value=[_skill(id="s1"), _skill(id="s2", user_id="system")]
+            return_value=[_skill(id="s1"), _skill(id="s2", user_id=None)]
         )
         skills = await get_skills_for_agent(user_id="u1", agent_name="executor")
         assert len(skills) == 2 and all(isinstance(s, Skill) for s in skills)
@@ -373,7 +389,7 @@ class TestInstallSkill:
                 user_id="u1",
                 name="my-skill",
                 description="Does something useful",
-                target="executor",
+                integration_id=None,
                 vfs_path="/skills/my-skill",
                 source=SkillSource.INLINE,
             )
@@ -392,14 +408,7 @@ class TestEnsureSkillNameAvailable:
 
     async def test_a_name_taken_on_another_target_is_refused(self, mock_skill_repo):
         """SKILL.md lives at /skills/<user>/<name>, so a same-named skill on a second target would overwrite the first one's file."""
-        existing = _skill(name="triage", target="executor")
-
-        async def find_by_name(user_id: str, name: str, target: str | None = None) -> Skill | None:
-            if name == existing.name and target in (None, existing.target):
-                return existing
-            return None
-
-        mock_skill_repo.find_by_name = AsyncMock(side_effect=find_by_name)
+        mock_skill_repo.find_by_name = AsyncMock(return_value=_skill(name="triage"))
         with pytest.raises(AppError) as exc_info:
             await ensure_skill_name_available("u1", "triage")
         assert exc_info.value.status_code == 409

@@ -13,7 +13,6 @@ from datetime import UTC, date as date_type, datetime, timedelta
 from difflib import SequenceMatcher
 import time
 from typing import TypedDict, Unpack, cast
-import uuid
 
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
@@ -269,9 +268,14 @@ async def _close_resolved_agenda_items(user_id: str, items: list[str]) -> int:
 
 
 class RetainOptions(TypedDict, total=False):
-    """Optional retain() inputs; now defaults to the current UTC time."""
+    """Optional retain() inputs; now defaults to the current UTC time.
 
-    source_id: str | None
+    conversation_id names the conversation the transcript is from: its facts point at it, and
+    its verbatim chunks are stored under it. A transcript from no conversation (an email) keeps
+    no verbatim chunks.
+    """
+
+    conversation_id: str | None
     extraction_hints: str | None
     user_name: str | None
     now: datetime | None
@@ -348,7 +352,7 @@ async def retain(
     timings: dict[str, int] = {}
     started = time.perf_counter()
     now = options.get("now") or datetime.now(UTC)
-    source_id = options.get("source_id")
+    conversation_id = options.get("conversation_id")
 
     # Set operation context up front so a mid-ingest failure still attributes
     # the wide event to a retain (the completion set below replaces this).
@@ -409,7 +413,11 @@ async def retain(
 
     stage = time.perf_counter()
     applied = await _apply_reconciled(
-        user_id, reconciled, source_type=source_type, source_id=source_id, mentioned_at=now
+        user_id,
+        reconciled,
+        source_type=source_type,
+        conversation_id=conversation_id,
+        mentioned_at=now,
     )
     result = RetainResult(
         facts_extracted=result.facts_extracted,
@@ -429,16 +437,17 @@ async def retain(
     await _summarize_rolled_over_days(user_id, today=local_now.date())
     timings["episodes_ms"] = _elapsed_ms(stage)
 
-    stage = time.perf_counter()
-    await _store_conversation_chunks(
-        # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
-        # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
-        user_id,
-        cast(list[TranscriptTurn], messages),
-        source_id=source_id,
-        local_now=local_now,
-    )
-    timings["chunks_ms"] = _elapsed_ms(stage)
+    if conversation_id is not None:
+        stage = time.perf_counter()
+        await _store_conversation_chunks(
+            # ``retain``'s signature stays ``list[dict[str, str]]`` because the same
+            # list goes to the extractor; the turns are exactly ``TranscriptTurn``.
+            user_id,
+            cast(list[TranscriptTurn], messages),
+            conversation_id=conversation_id,
+            local_now=local_now,
+        )
+        timings["chunks_ms"] = _elapsed_ms(stage)
 
     stage = time.perf_counter()
     await _refresh_agenda(user_id, resolved_agenda, applied)
@@ -497,7 +506,9 @@ async def retain_single(
         if remaining is not None and remaining <= 0:
             raise MemoryLimitReachedError(FREE_MEMORY_FACT_LIMIT)
 
-    applied = await _apply_reconciled(user_id, reconciled, source_type=source_type, source_id=None)
+    applied = await _apply_reconciled(
+        user_id, reconciled, source_type=source_type, conversation_id=None
+    )
     await invalidate_user_memory_caches(user_id)
     await _schedule_post_ingest(
         user_id, inserted_facts=[inserted_fact for _, inserted_fact in applied.inserted]
@@ -594,7 +605,7 @@ async def _apply_reconciled(
     reconciled: list[ReconciledFact],
     *,
     source_type: MemorySourceType,
-    source_id: str | None,
+    conversation_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> _ApplyResult:
     """Write reconciled facts to Postgres and wire up the graph.
@@ -615,7 +626,7 @@ async def _apply_reconciled(
             item.fact,
             user_id=user_id,
             source_type=source_type,
-            source_id=source_id,
+            conversation_id=conversation_id,
             mentioned_at=mentioned_at,
         )
         relation = _SUPERSESSION_RELATION.get(item.outcome)
@@ -703,7 +714,7 @@ async def _store_conversation_chunks(
     user_id: str,
     messages: list[TranscriptTurn],
     *,
-    source_id: str | None,
+    conversation_id: str,
     local_now: datetime,
 ) -> None:
     """Embed the raw transcript in chunks (verbatim retention tier).
@@ -746,14 +757,13 @@ async def _store_conversation_chunks(
         return
 
     embeddings = await embed_batch(chunks)
-    session_key = source_id or uuid.uuid4().hex[:12]
     await memory_vectors.upsert_conversation_chunks(
         user_id,
         active_model().name,
         [
             ConversationChunk(
-                id=f"{user_id}:{session_key}:{index}",
-                source_id=session_key,
+                id=f"{user_id}:{conversation_id}:{index}",
+                conversation_id=conversation_id,
                 date=local_now.date(),
                 content=chunk,
                 embedding=embedding,
@@ -876,7 +886,7 @@ def _build_record(
     *,
     user_id: str,
     source_type: MemorySourceType,
-    source_id: str | None,
+    conversation_id: str | None,
     mentioned_at: datetime | None = None,
 ) -> MemoryRecord:
     """Map an extracted fact onto an unsaved ORM row (no lineage fields).
@@ -895,7 +905,7 @@ def _build_record(
         "forget_after": _forget_after(fact.shelf_life, mentioned_at),
         "importance": fact.importance,
         "source_type": source_type.value,
-        "source_id": source_id,
+        "source_conversation_id": conversation_id,
     }
     if mentioned_at is not None:
         values["mentioned_at"] = mentioned_at

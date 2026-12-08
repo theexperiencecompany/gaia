@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from scripts.seed_explore_workflows import get_all_workflows, seed_explore_workflows
 
-from app.constants.vfs import SYSTEM_USER_ID
 from app.db.repositories.workflows import workflow_repository
 from app.utils.creator import SYSTEM_CREATOR_NAME, format_creator
 from shared.py.utils.slugify import slugify
@@ -23,7 +22,7 @@ async def test_every_template_is_seeded_system_owned_and_reads_as_gaias() -> Non
         slugify(config["title"]) for config in curated
     )
     assert {(row.user_id, row.created_by, row.is_explore, row.is_public) for row in rows} == {
-        (SYSTEM_USER_ID, None, True, True)
+        (None, None, True, True)
     }
     assert {format_creator(row)["name"] for row in rows} == {SYSTEM_CREATOR_NAME}
     assert all(row.steps for row in rows)

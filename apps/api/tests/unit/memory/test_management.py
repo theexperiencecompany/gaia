@@ -48,7 +48,7 @@ def make_row(
         content=content,
         category_path=category_path,
         source_type=MemorySourceType.CONVERSATION.value,
-        source_id=None,
+        source_conversation_id=None,
         importance=0.5,
         forget_after=None,
     )
@@ -346,7 +346,7 @@ class TestForgetMemoryDeletesConversationChunks:
         self, boundaries: Boundaries
     ) -> None:
         row = make_row()
-        row.source_id = "conv-42"
+        row.source_conversation_id = "conv-42"
         boundaries.get_memory.return_value = row
 
         assert await forget_memory(USER, str(row.id), "user asked") is True
@@ -365,7 +365,7 @@ class TestForgetMemoryDeletesConversationChunks:
 
     async def test_a_failed_forget_deletes_no_chunks(self, boundaries: Boundaries) -> None:
         sourced = make_row()
-        sourced.source_id = "conv-42"
+        sourced.source_conversation_id = "conv-42"
         boundaries.get_memory.return_value = sourced
         boundaries.mark_forgotten.return_value = False
 

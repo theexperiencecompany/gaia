@@ -12,6 +12,7 @@ from sqlalchemy import DateTime, Index, PrimaryKeyConstraint, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import own_handle
 
 LOG_DELETE = "rollback_log_delete"
 
@@ -40,7 +41,7 @@ class RowTombstoneRow(Base):
     table_name: Mapped[str] = mapped_column(Text, nullable=False)
     id: Mapped[str] = mapped_column(Text, nullable=False)
     #: The deleted row's owner, where it has one: with id, the key of a document keyed per user.
-    user_id: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     deleted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

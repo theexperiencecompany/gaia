@@ -22,7 +22,9 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.memory import HNSW_EF_SEARCH, HNSW_ITERATIVE_SCAN
+from app.db.live_parents import live_parents
 from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
+from app.db.tables.conversations import ConversationRow
 from app.db.tables.memory import (
     MemoryConversationChunk,
     MemoryEmbedding,
@@ -38,7 +40,7 @@ class ConversationChunk:
     """A verbatim window of one conversation, ready to store."""
 
     id: str
-    source_id: str
+    conversation_id: str
     date: date
     content: str
     embedding: Sequence[float]
@@ -198,33 +200,48 @@ async def nearest_episodes(
 async def upsert_conversation_chunks(
     user_id: str, model: str, chunks: Sequence[ConversationChunk]
 ) -> None:
-    """Store conversation chunks under model, replacing any earlier copy of the same chunk."""
+    """Store conversation chunks under model, replacing any earlier copy of the same chunk.
+
+    A chunk of a conversation the user deleted while it was being embedded is not stored.
+    """
     if not chunks:
         return
-    statement = pg_insert(MemoryConversationChunk).values(
-        [
-            {
-                "id": chunk.id,
-                "model": model,
-                "user_id": user_id,
-                "source_id": chunk.source_id,
-                "date": chunk.date,
-                "content": chunk.content,
-                "embedding": list(chunk.embedding),
-            }
-            for chunk in chunks
-        ]
-    )
     async with memory_session() as session:
-        await session.execute(
-            statement.on_conflict_do_update(
-                index_elements=[MemoryConversationChunk.id, MemoryConversationChunk.model],
-                set_={
-                    "content": statement.excluded.content,
-                    "embedding": statement.excluded.embedding,
-                },
+        live = set(
+            await session.scalars(
+                live_parents(
+                    ConversationRow.conversation_id,
+                    ConversationRow.user_id,
+                    user_id,
+                    {chunk.conversation_id for chunk in chunks},
+                )
             )
         )
+        kept = [chunk for chunk in chunks if chunk.conversation_id in live]
+        if kept:
+            statement = pg_insert(MemoryConversationChunk).values(
+                [
+                    {
+                        "id": chunk.id,
+                        "model": model,
+                        "user_id": user_id,
+                        "conversation_id": chunk.conversation_id,
+                        "date": chunk.date,
+                        "content": chunk.content,
+                        "embedding": list(chunk.embedding),
+                    }
+                    for chunk in kept
+                ]
+            )
+            await session.execute(
+                statement.on_conflict_do_update(
+                    index_elements=[MemoryConversationChunk.id, MemoryConversationChunk.model],
+                    set_={
+                        "content": statement.excluded.content,
+                        "embedding": statement.excluded.embedding,
+                    },
+                )
+            )
         await session.commit()
 
 
@@ -246,13 +263,13 @@ async def nearest_conversation_chunks(
     ]
 
 
-async def delete_conversation_chunks(user_id: str, source_id: str) -> None:
+async def delete_conversation_chunks(user_id: str, conversation_id: str) -> None:
     """Hard-delete the verbatim chunks of one conversation under every model."""
     async with memory_session() as session:
         await session.execute(
             delete(MemoryConversationChunk).where(
                 MemoryConversationChunk.user_id == user_id,
-                MemoryConversationChunk.source_id == source_id,
+                MemoryConversationChunk.conversation_id == conversation_id,
             )
         )
         await session.commit()

@@ -51,7 +51,7 @@ def row_to_entry(
         forget_after=row.forget_after,
         forget_reason=row.forget_reason,
         source_type=MemorySourceType(row.source_type),
-        source_id=row.source_id,
+        source_conversation_id=row.source_conversation_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
         relevance_score=relevance_score,

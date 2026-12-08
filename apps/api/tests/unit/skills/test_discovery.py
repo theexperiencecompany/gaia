@@ -85,7 +85,6 @@ class TestSuccessfulMerge:
             user_id=user_id,
             name="my-installed-skill",
             description="installed by the user",
-            target="executor",
             license=None,
             compatibility=None,
             metadata={},

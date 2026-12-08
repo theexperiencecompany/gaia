@@ -54,7 +54,6 @@ class Reference:
     paths: tuple[str, ...]
     target: KeySet
     on_missing: OnMissing
-    exempt: frozenset[str] = frozenset()
     deferred: str | None = None
     #: The table the deferred column is on, when it is a child table's.
     deferred_table: str | None = None

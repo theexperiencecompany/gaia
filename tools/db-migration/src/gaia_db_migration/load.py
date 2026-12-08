@@ -1,4 +1,4 @@
-"""Write rows into the target Postgres: clear, COPY, link, validate, and reset sequences.
+"""Write rows into the target Postgres: clear, COPY, link, settle, validate, and reset sequences.
 
 The target must already be at the Alembic head this build ships; the tool never migrates it.
 Rows go in with COPY, one transaction per collection (its table and its child tables), so a
@@ -15,7 +15,9 @@ from sqlalchemy import (
     Column,
     MetaData,
     Table,
+    and_,
     cast,
+    delete,
     exists,
     func,
     literal,
@@ -26,6 +28,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, REGCLASS, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.sql.dml import Delete, Update
 from sqlalchemy.sql.elements import Null
 from sqlalchemy.types import DateTime, Text
 
@@ -295,3 +298,34 @@ async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) ->
         )
         reset.append(str(sequence))
     return reset
+
+
+def _settling(target: Table, column: str) -> Delete | Update:
+    """Return the statement doing what column's ON DELETE does to rows naming a parent not there."""
+    (key,) = [fk for fk in target.foreign_key_constraints if column in fk.column_keys]
+    parent = key.referred_table.alias("referred")
+    gone = and_(
+        target.c[column].is_not(None),
+        ~exists().where(
+            and_(*(element.parent == parent.c[element.column.name] for element in key.elements))
+        ),
+    )
+    if key.ondelete == "CASCADE":
+        return delete(target).where(gone)
+    if key.ondelete is not None and key.ondelete.startswith("SET NULL"):
+        return update(target).where(gone).values({column: None})
+    raise ValueError(f"{target.name}.{column}: a NO ACTION key cannot be settled")
+
+
+async def settle(
+    connection: AsyncConnection, references: Sequence[tuple[str, str]]
+) -> dict[str, int]:
+    """Apply each (table, column) key's ON DELETE to its rows naming a parent the copy did not move.
+
+    Return how many rows each key deleted or cleared.
+    """
+    settled: dict[str, int] = {}
+    for name, column in references:
+        result = await connection.execute(_settling(table(name), column))
+        settled[f"{name}.{column}"] = result.rowcount
+    return settled

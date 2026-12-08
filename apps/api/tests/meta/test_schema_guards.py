@@ -1,8 +1,7 @@
 """One walk of every table per defect class, so a current or future instance fails mechanically.
 
-Each verdict file (foreign_key_verdicts.txt, nullability_verdicts.txt, open_text_verdicts.txt)
-names a column the rule does not apply to and why. An entry the rule no longer needs is itself
-a failure, so the files only shrink.
+A column a rule does not fit declares why in its own definition (app/db/tables/column_kinds.py);
+there is no exception list.
 """
 
 from __future__ import annotations
@@ -12,22 +11,22 @@ import re
 from sqlalchemy import CheckConstraint, Column, DateTime, Text
 
 from app.db.tables import metadata
+from app.db.tables.column_kinds import DECLARED, ColumnKind, DeclaredKind
 from tests.meta.schema_models import (
     Field,
     columns,
     is_closed,
     is_optional,
-    read_verdicts,
     repository_classes,
     repository_fields,
     row_fields,
 )
 
-_CHECKED_COLUMN = re.compile(r'"?(\w+)"?\s+(?:IN\b|<@)')
+_CHECKED_COLUMN = re.compile(r'"?(\w+)"?\s+(?:IN\b|<@|~)')
 _CLOSED_NAME = re.compile(
     r"(^|_)(status|type|kind|mode|state|role|platform|channel|provider|house|priority|outcome"
     r"|scope|target|frequency|interval|classifier|scheme|category|currency|trigger_name"
-    r"|channel_priority)$"
+    r"|channel_priority|reason)$"
 )
 _REFERENCE_NAME = re.compile(r"(_id|^created_by)$")
 
@@ -50,8 +49,17 @@ def _checked_columns() -> set[str]:
     return checked
 
 
-def _stale(verdicts: dict[str, str], needed: set[str]) -> list[str]:
-    return sorted(set(verdicts) - needed)
+#: The kinds that say a closed-set-looking text column stays open.
+_OPEN_KINDS = frozenset({ColumnKind.PROVIDER_VOCABULARY, ColumnKind.FREE_LABEL})
+#: The kinds that say an id column references no row of ours.
+_UNREFERENCED_KINDS = frozenset(
+    {ColumnKind.EXTERNAL_ID, ColumnKind.OWN_HANDLE, ColumnKind.PROCESS_ID}
+)
+
+
+def _declared(column: Column[object]) -> ColumnKind | None:
+    declared: DeclaredKind | None = column.info.get(DECLARED)
+    return None if declared is None else declared.kind
 
 
 def test_a_field_typed_as_a_closed_set_has_a_check_on_its_column() -> None:
@@ -66,31 +74,41 @@ def test_a_field_typed_as_a_closed_set_has_a_check_on_its_column() -> None:
     assert sorted(unchecked) == []
 
 
-def test_a_text_column_named_for_a_closed_set_has_a_check_or_a_reason() -> None:
+def test_a_text_column_named_for_a_closed_set_has_a_check_or_declares_it_open() -> None:
     checked = _checked_columns()
-    verdicts = read_verdicts("open_text_verdicts.txt")
     unchecked = {
         f"{table.name}.{column.name}"
         for table, column in columns()
         if _is_text(column)
         and _CLOSED_NAME.search(column.name)
         and f"{table.name}.{column.name}" not in checked
+        and _declared(column) not in _OPEN_KINDS
     }
-    assert sorted(unchecked - set(verdicts)) == []
-    assert _stale(verdicts, unchecked) == []
+    assert sorted(unchecked) == []
 
 
-def test_an_id_column_is_a_foreign_key_or_names_why_not() -> None:
-    verdicts = read_verdicts("foreign_key_verdicts.txt")
+def test_an_id_column_is_a_foreign_key_or_declares_what_it_names() -> None:
     loose = {
         f"{table.name}.{column.name}"
         for table, column in columns()
         if _REFERENCE_NAME.search(column.name)
         and not column.foreign_keys
         and not column.primary_key
+        and _declared(column) not in _UNREFERENCED_KINDS
     }
-    assert sorted(loose - set(verdicts)) == []
-    assert _stale(verdicts, loose) == []
+    assert sorted(loose) == []
+
+
+def test_a_declared_column_is_neither_a_foreign_key_nor_checked() -> None:
+    """A kind explains a missing constraint, so one on a constrained column is stale."""
+    checked = _checked_columns()
+    stale = {
+        f"{table.name}.{column.name}"
+        for table, column in columns()
+        if _declared(column) is not None
+        and (column.foreign_keys or f"{table.name}.{column.name}" in checked)
+    }
+    assert sorted(stale) == []
 
 
 def _null_disagreements() -> set[str]:
@@ -114,10 +132,7 @@ def _null_disagreements() -> set[str]:
 
 
 def test_a_model_field_and_its_column_agree_on_null() -> None:
-    verdicts = read_verdicts("nullability_verdicts.txt")
-    disagreements = _null_disagreements()
-    assert sorted(disagreements - set(verdicts)) == []
-    assert _stale(verdicts, disagreements) == []
+    assert sorted(_null_disagreements()) == []
 
 
 def test_every_created_at_is_the_shared_column() -> None:

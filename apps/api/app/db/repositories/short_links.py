@@ -7,8 +7,9 @@ target's live link and revoking are owner-scoped: a target is only unique per ow
 file is a conversation id and a path), so a link one user mints can never be handed to, or block,
 another.
 
-The target is the target_* columns and the pinned snapshot the snapshot_* columns, composed back
-into the document here. Two partial unique indexes hold one live link per owner and target.
+The target is the target_* columns, one key per kind, and the pinned snapshot the snapshot_*
+columns, composed back into the document here. A target's deletion clears its key, which reads
+as a DeletedTarget. Partial unique indexes hold one live link per owner and target.
 """
 
 from collections.abc import Sequence
@@ -19,10 +20,12 @@ from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
-from app.db.tables.content import ShortLinkRow
+from app.db.tables.content import RECORD_TARGET_COLUMNS, ShortLinkRow
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkSnapshot,
     LinkTarget,
+    RecordTarget,
     RevokeReason,
     ShortLink,
     ShortLinkTargetType,
@@ -36,23 +39,40 @@ _LIVE = ShortLinkRow.revoked.is_(False)
 _PINS_CONTENT = ShortLinkRow.snapshot_content_id.is_not(None)
 #: Each LinkSnapshot field's column.
 _SNAPSHOT_COLUMNS = {field: f"snapshot_{field}" for field in LinkSnapshot.model_fields}
-_TARGET_COLUMNS = ("target_type", "target_id", "target_conversation_id", "target_path")
+_TARGET_COLUMNS = (
+    "target_type",
+    *RECORD_TARGET_COLUMNS.values(),
+    "target_conversation_id",
+    "target_path",
+)
 
 
-def _target_columns(target: LinkTarget) -> dict[str, object]:
-    if isinstance(target, WorkspaceFileTarget):
-        return {
-            "target_type": target.type.value,
-            "target_id": None,
-            "target_conversation_id": target.conversation_id,
-            "target_path": target.path,
-        }
-    return {
-        "target_type": target.type.value,
-        "target_id": target.id,
-        "target_conversation_id": None,
-        "target_path": None,
-    }
+def _target_columns(target: LinkTarget | DeletedTarget) -> dict[str, object]:
+    values: dict[str, object] = dict.fromkeys(_TARGET_COLUMNS)
+    values["target_type"] = target.type.value
+    match target:
+        case RecordTarget():
+            values[RECORD_TARGET_COLUMNS[target.type]] = target.id
+        case WorkspaceFileTarget():
+            values.update(target_conversation_id=target.conversation_id, target_path=target.path)
+        case DeletedTarget():
+            values["target_path"] = target.path
+    return values
+
+
+def _target_of(row: RowMapping) -> LinkTarget | DeletedTarget:
+    """Compose a row's target from the key its kind names; a cleared key is a deleted target."""
+    kind = ShortLinkTargetType(row["target_type"])
+    if kind is ShortLinkTargetType.WORKSPACE_FILE:
+        if row["target_conversation_id"] is None:
+            return DeletedTarget(type=kind, path=row["target_path"])
+        return WorkspaceFileTarget(
+            type=kind, conversation_id=row["target_conversation_id"], path=row["target_path"]
+        )
+    record_id = row[RECORD_TARGET_COLUMNS[kind]]
+    if record_id is None:
+        return DeletedTarget(type=kind)
+    return RecordTarget.model_validate({"type": kind, "id": record_id})
 
 
 def _snapshot_columns(snapshot: LinkSnapshot | None) -> dict[str, object]:
@@ -104,12 +124,7 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         fields: dict[str, object] = {
             name: row[name] for name in ShortLink.model_fields if name not in self.composed_fields
         }
-        target: dict[str, object] = {"type": row["target_type"]}
-        if row["target_type"] == ShortLinkTargetType.WORKSPACE_FILE.value:
-            target.update(conversation_id=row["target_conversation_id"], path=row["target_path"])
-        else:
-            target["id"] = row["target_id"]
-        fields.update(target=target, snapshot=_snapshot_of(row))
+        fields.update(target=_target_of(row), snapshot=_snapshot_of(row))
         return ShortLink.model_validate(fields)
 
     def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
@@ -165,7 +180,6 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         rows = await self._rows(
             select(ShortLinkRow.target_conversation_id, ShortLinkRow.target_path).where(
                 ShortLinkRow.user_id == user_id,
-                ShortLinkRow.target_type == ShortLinkTargetType.WORKSPACE_FILE.value,
                 ShortLinkRow.target_conversation_id == conversation_id,
                 _LIVE,
             )

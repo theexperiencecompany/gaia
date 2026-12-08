@@ -22,6 +22,7 @@ from app.config.settings import settings
 from app.db.repositories.errors import RepositoryError
 from app.models.short_link_models import (
     ContentRestriction,
+    DeletedTarget,
     LinkAccess,
     LinkContent,
     LinkEnvelope,
@@ -890,6 +891,22 @@ class TestResolve:
             await resolve(link, viewer)
 
         assert raised.value.public == {"signed_in_as": "eve@x.com"}
+
+    async def test_the_owner_opening_a_turned_off_link_to_a_deleted_target_is_told_it_is_deleted(
+        self, specs: Specs, frozen: None
+    ) -> None:
+        link = _link(
+            "s1",
+            target=DeletedTarget(type=TODO),
+            revoked=True,
+            revoked_reason=RevokeReason.OWNER,
+        )
+
+        with pytest.raises(LinkDeniedError) as raised:
+            await resolve(link, AS_OWNER)
+
+        assert raised.value.code == "link_target_deleted"
+        specs.todo_project.assert_not_awaited()
 
     async def test_a_browser_open_of_a_deleted_target_is_denied_and_counted(
         self, specs: Specs, frozen: None

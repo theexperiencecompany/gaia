@@ -42,6 +42,7 @@ from app.constants.memory import (
     MemorySourceType,
 )
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import Author, free_label
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
@@ -105,9 +106,10 @@ class MemoryRecord(Base):
     relation_type: Mapped[str | None] = mapped_column(Text, nullable=True)  # MemoryRelationType
     is_forgotten: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     forget_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    forget_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    forget_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.MODEL))
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
-    source_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The conversation the memory was learned from, while it exists.
+    source_conversation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     importance: Mapped[float] = mapped_column(
         Float, default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
     )
@@ -123,6 +125,12 @@ class MemoryRecord(Base):
         owner_key(),
         owned_reference("parent_id", "memories", OnDelete.SET_NULL),
         owned_reference("root_id", "memories", OnDelete.SET_NULL),
+        owned_reference(
+            "source_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
         Index("ix_memories_user_latest", "user_id", "is_latest"),
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),
@@ -326,13 +334,13 @@ class MemoryConversationChunk(Base):
 
     __tablename__ = "memory_conversation_chunks"
 
-    #: {user_id}:{source_id}:{index}, the id ingestion has always given a chunk.
+    #: {user_id}:{conversation_id}:{index}, the id ingestion has always given a chunk.
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     model: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     #: The user's local date the conversation happened.
     date: Mapped[date] = mapped_column(Date, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -340,8 +348,11 @@ class MemoryConversationChunk(Base):
     created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
         Index("ix_memory_conversation_chunks_user_model", "user_id", "model"),
-        Index("ix_memory_conversation_chunks_user_source", "user_id", "source_id"),
+        Index("ix_memory_conversation_chunks_user_conversation", "user_id", "conversation_id"),
     )
 
 

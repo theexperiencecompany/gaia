@@ -13,6 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import IdIssuer, provider_vocabulary
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -44,7 +45,9 @@ class Device(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
-    platform: Mapped[str | None] = mapped_column(Text, nullable=True)
+    platform: Mapped[str | None] = mapped_column(
+        Text, nullable=True, **provider_vocabulary(IdIssuer.CONNECT_DAEMON)
+    )
     daemon_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Which host paired the device: "desktop" (in-app self-pair) or "cli" (the
     # gaia bridge daemon). NULL for devices paired before the column existed.
@@ -86,7 +89,13 @@ class DeviceMCPServer(Base):
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
     # The daemon's ServerConfig.type (stdio | url | filesystem). Plain text,
     # not SQLEnum, to avoid a Postgres enum ALTER when a new kind appears.
-    kind: Mapped[str] = mapped_column(Text, nullable=False, default="stdio", server_default="stdio")
+    kind: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="stdio",
+        server_default="stdio",
+        **provider_vocabulary(IdIssuer.CONNECT_DAEMON),
+    )
     status: Mapped[DeviceServerStatus] = mapped_column(
         EnumText(DeviceServerStatus), nullable=False, default=DeviceServerStatus.CONNECTED
     )

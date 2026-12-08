@@ -1,6 +1,6 @@
 """The leaf collections: one table each, rows straight from the repository's own mapping."""
 
-from app.constants.briefing import GAIA_SOURCE
+from app.constants.briefing import GAIA_SOURCE, BriefItemSource
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.checkout_sessions import checkout_session_repository
@@ -26,12 +26,24 @@ from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.models.llm_call_models import carries_usage
 from gaia_db_migration.build import Rules, collection
 from gaia_db_migration.mapping.integrations import current_spelling
-from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, SHORT_LINKS, USERS
+from gaia_db_migration.mapping.keys import (
+    CONVERSATION_OWNERS,
+    CONVERSATIONS,
+    INTEGRATIONS,
+    SHORT_LINKS,
+    TODO_OWNERS,
+    USERS,
+    WORKFLOW_OWNERS,
+    WORKFLOW_RUN_OWNERS,
+)
 from gaia_db_migration.normalise import default_fields, drop_fields, iso_dates, null_empty
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Quarantined, Reference
 
 OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
+#: How Mongo spelled a tool shape's scope: one shared scope, or one per MCP integration.
+GLOBAL_SHAPE_SCOPE = "global"
+MCP_SHAPE_SCOPE_PREFIX = "mcp:"
 OK = "ok"
 ERROR = "error"
 NO_USAGE = "no_usage"
@@ -43,6 +55,17 @@ def own_items_under_no_integration(document: RawDocument) -> RawDocument:
     if document["integration_id"] == GAIA_SOURCE:
         return {**document, "integration_id": None}
     return current_spelling(document)
+
+
+def shape_scope_as_integration(document: RawDocument) -> RawDocument:
+    """Key a shared tool's shape by no integration and an MCP tool's by its integration."""
+    scope = str(document["scope"])
+    keyed = {key: value for key, value in document.items() if key != "scope"}
+    if scope == GLOBAL_SHAPE_SCOPE:
+        return {**keyed, "integration_id": None}
+    if not scope.startswith(MCP_SHAPE_SCOPE_PREFIX):
+        raise Quarantined("scope: neither the global scope nor an MCP integration's")
+    return {**keyed, "integration_id": scope.removeprefix(MCP_SHAPE_SCOPE_PREFIX)}
 
 
 def file_type_from_content_type(document: RawDocument) -> RawDocument:
@@ -68,6 +91,28 @@ def llm_call_without_usage_failed(document: RawDocument) -> RawDocument:
     ):
         return document
     return {**document, "status": ERROR, "error_family": NO_USAGE}
+
+
+#: The run ids a call names; an ownerless call names none, as the ledger's writer now stores it.
+LLM_CALL_RUN_IDS = ("conversation_id", "workflow_id", "workflow_execution_id")
+
+
+def ownerless_call_names_no_run(document: RawDocument) -> RawDocument:
+    """Clear the run ids of a call no user made: the shared tool classifier picked them up from context."""
+    if document.get("user_id") is not None:
+        return document
+    return {**document, **dict.fromkeys(LLM_CALL_RUN_IDS)}
+
+
+def held_source_by_kind(document: RawDocument) -> RawDocument:
+    """Key a held brief item by the workflow or todo that held it, in the column its kind names."""
+    kept = {key: value for key, value in document.items() if key != "source_id"}
+    held_by = document.get("source_id")
+    return {
+        **kept,
+        "workflow_id": held_by if document.get("source") == BriefItemSource.WORKFLOW else None,
+        "todo_id": held_by if document.get("source") == BriefItemSource.TODO else None,
+    }
 
 
 def finished_step(document: RawDocument) -> RawDocument:
@@ -113,7 +158,17 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "llm_calls",
         llm_calls_repository,
-        Rules(normalisers=(llm_call_without_usage_failed,), references=(OWNED,)),
+        Rules(
+            normalisers=(llm_call_without_usage_failed, ownerless_call_names_no_run),
+            references=(
+                OWNED,
+                Reference(("conversation_id", "user_id"), CONVERSATION_OWNERS, OnMissing.NULL),
+                Reference(("workflow_id", "user_id"), WORKFLOW_OWNERS, OnMissing.NULL),
+                Reference(
+                    ("workflow_execution_id", "user_id"), WORKFLOW_RUN_OWNERS, OnMissing.NULL
+                ),
+            ),
+        ),
     ),
     collection("usage_snapshots", usage_snapshot_repository, Rules(references=(OWNED,))),
     collection(
@@ -150,7 +205,14 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         Rules(dedupe=Dedupe(keys=("tool_name", "description_hash"), newest_by="classified_at")),
     ),
     collection("tool_read_only_verdicts", tool_read_only_verdict_repository),
-    collection("tool_output_shapes", tool_shapes_repository),
+    collection(
+        "tool_output_shapes",
+        tool_shapes_repository,
+        Rules(
+            normalisers=(shape_scope_as_integration,),
+            references=(Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),),
+        ),
+    ),
     collection("email_verdicts", email_verdict_repository, Rules(references=(OWNED,))),
     collection(
         "signal_memory",
@@ -176,7 +238,15 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "pending_brief_items",
         pending_brief_items_repository,
-        Rules(references=(OWNED, OF_CONVERSATION)),
+        Rules(
+            normalisers=(held_source_by_kind,),
+            references=(
+                OWNED,
+                OF_CONVERSATION,
+                Reference(("workflow_id", "user_id"), WORKFLOW_OWNERS, OnMissing.NULL),
+                Reference(("todo_id", "user_id"), TODO_OWNERS, OnMissing.NULL),
+            ),
+        ),
     ),
     collection(
         "composio_toolkits",

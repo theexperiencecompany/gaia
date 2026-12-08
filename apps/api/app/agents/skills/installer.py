@@ -31,11 +31,11 @@ from app.agents.skills.registry import (
     SkillInstallRequest,
     ensure_skill_name_available,
     get_skill,
-    get_skill_by_name,
     install_skill,
     uninstall_skill,
     update_skill,
 )
+from app.agents.skills.target_integration import target_integration_id
 from app.agents.skills.utils import (
     GITHUB_API_BASE,
     GitHubContentEntry,
@@ -207,6 +207,7 @@ async def install_from_github(
                 f"Target '{target}' is not available. "
                 "Connect the integration before installing a skill scoped to it."
             )
+        integration_id = target_integration_id(target)
 
         await ensure_skill_name_available(user_id, metadata.name)
 
@@ -239,7 +240,7 @@ async def install_from_github(
                 user_id=user_id,
                 name=metadata.name,
                 description=metadata.description,
-                target=target,
+                integration_id=integration_id,
                 vfs_path=storage_path,
                 source=SkillSource.GITHUB,
                 source_url=source_url,
@@ -343,6 +344,7 @@ async def install_from_inline(
 
     # Parse back to get validated metadata + body
     metadata, body = parse_skill_md(skill_md_content)
+    integration_id = target_integration_id(metadata.target)
 
     await ensure_skill_name_available(user_id, metadata.name)
 
@@ -361,7 +363,7 @@ async def install_from_inline(
                 user_id=user_id,
                 name=metadata.name,
                 description=metadata.description,
-                target=metadata.target,
+                integration_id=integration_id,
                 vfs_path=storage_path,
                 source=SkillSource.INLINE,
                 body_content=body,
@@ -402,8 +404,7 @@ async def update_skill_inline(
 
     Only provided fields change. The skill name is immutable, so the storage path never
     moves; VFS SKILL.md is rewritten only when the body changes. Returns None if the skill
-    does not exist for this user. Raises ValueError if the new values are invalid, or if
-    retargeting would collide with an existing skill of the same name on that target.
+    does not exist for this user. Raises ValueError if the new values are invalid.
     """
     skill = await get_skill(user_id, skill_id)
     if not skill:
@@ -427,15 +428,6 @@ async def update_skill_inline(
         raise ValueError(f"Invalid skill: {'; '.join(errors)}")
     metadata, body = parse_skill_md(skill_md_content)
 
-    # Retargeting must respect the (user_id, name, target) uniqueness invariant.
-    if metadata.target != skill.target:
-        clash = await get_skill_by_name(user_id, skill.name, metadata.target)
-        if clash and clash.id != skill.id:
-            raise ValueError(
-                f"A skill named '{skill.name}' already targets '{metadata.target}'. "
-                "Rename or remove it first."
-            )
-
     # Persist the body to VFS only when it changed — description/target are
     # metadata-only and never touch the filesystem.
     if body != (skill.body_content or ""):
@@ -450,7 +442,9 @@ async def update_skill_inline(
             user_id,
             skill_id,
             SkillUpdate(
-                description=metadata.description, target=metadata.target, body_content=body
+                description=metadata.description,
+                integration_id=target_integration_id(metadata.target),
+                body_content=body,
             ),
         ),
     )

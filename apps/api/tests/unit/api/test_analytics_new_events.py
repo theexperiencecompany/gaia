@@ -1192,7 +1192,6 @@ class TestInstructionsUpdate:
     ) -> None:
         saved = UserInstructionsDocument(
             user_id=UID,
-            scope=GLOBAL_INSTRUCTIONS_SCOPE,
             content="Be brief",
             revision=1,
             updated_by=InstructionsEditor.USER,

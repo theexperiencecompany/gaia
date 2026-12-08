@@ -1316,24 +1316,20 @@ def _derive_trigger_type(stamp: _FireStamp) -> str:
 
 
 async def _claim_scheduled_fire(
-    scheduler: WorkflowScheduler, workflow_id: str, scheduled_for: object
+    scheduler: WorkflowScheduler, workflow_id: str, occurrence: datetime | None
 ) -> bool:
-    # Pins the occurrence via scheduled_for: ARQ can't cancel a rescheduled
+    # Pins the occurrence the fire was stamped with: ARQ can't cancel a rescheduled
     # job, so this rejects it via the trigger_config.next_run mismatch.
     # Pre-stamp jobs are ungated, so a deploy never strands a schedule.
-    expected_next_run = parse_occurrence_stamp(scheduled_for, workflow_id)
-    claimed = await scheduler.claim_task_for_execution(
-        workflow_id, expected_occurrence=expected_next_run
-    )
+    claimed = await scheduler.claim_task_for_execution(workflow_id, expected_occurrence=occurrence)
     if not claimed:
         log.warning(
             f"{LogTag.WORKER} Workflow not in scheduled state "
             "(already claimed, running, deactivated, or rescheduled away); "
             "skipping stale scheduled fire",
             workflow_id=workflow_id,
-            # The raw stamp (epoch seconds) reads better in Loki than a datetime
-            # repr, and is exactly what the enqueue carried.
-            scheduled_for=scheduled_for,
+            # Epoch seconds, as the enqueue stamped it: reads better in Loki than a datetime.
+            scheduled_for=None if occurrence is None else int(occurrence.timestamp()),
         )
     return claimed
 
@@ -1342,7 +1338,7 @@ async def _admit_fire(
     workflow: Workflow,
     workflow_id: str,
     trigger_type: str,
-    scheduled_for: object,
+    occurrence: datetime | None,
     actual_fire_utc: datetime,
 ) -> _Refusal | None:
     """Gate a fire before any work; return why it was refused, or None."""
@@ -1350,7 +1346,7 @@ async def _admit_fire(
     # executing) so a concurrent recovery scan can't double-execute; manual and
     # integration "run now" fires skip the scan and must not be status-gated.
     if trigger_type == TriggerType.SCHEDULE.value and not await _claim_scheduled_fire(
-        workflow_scheduler, workflow_id, scheduled_for
+        workflow_scheduler, workflow_id, occurrence
     ):
         return _Refusal(f"Workflow {workflow_id} already claimed; skipped duplicate scheduled fire")
 
@@ -2044,7 +2040,7 @@ async def _execute_workflow_fire(
             await _skip_unpaid_fire(scheduler, workflow, workflow_id)
             or await _skip_dormant_owner_fire(scheduler, workflow, workflow_id)
             or await _admit_fire(
-                workflow, workflow_id, trigger_type, stamp.scheduled_for, actual_fire_utc
+                workflow, workflow_id, trigger_type, attempt.scheduled_for, actual_fire_utc
             )
             or await _skip_asking_fire(workflow, workflow_id, trigger_type)
         )

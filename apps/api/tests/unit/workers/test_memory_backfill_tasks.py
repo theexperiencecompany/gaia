@@ -295,7 +295,7 @@ class TestBackfillUserMemories:
         ]
         retain_kwargs = mocks["retain"].await_args.kwargs
         assert retain_kwargs["source_type"] == MemorySourceType.CONVERSATION
-        assert retain_kwargs["source_id"] == "conv-1"
+        assert retain_kwargs["conversation_id"] == "conv-1"
         assert retain_kwargs["user_name"] == "Alice"
         assert retain_kwargs["now"].tzinfo is not None
         # The debounced consolidation is cancelled and run inline once.

@@ -20,7 +20,6 @@ from app.constants.briefing import BriefItemSource
 from app.constants.cache import BACKGROUND_EXECUTOR_WAIT_TIMEOUT
 from app.constants.log_tags import LogTag
 from app.constants.notifications import NotificationChannel, NotificationKind, ProactiveMessageClass
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -108,6 +107,9 @@ from shared.py.ids import new_object_id
 from shared.py.wide_events import WorkflowContext
 from tests.helpers import UNKNOWN_USER_ID, users_get
 from tests.unit.workers.conftest import RunLedger
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -614,7 +616,7 @@ class TestAWorkflowWhoseOwnerIsNotAUser:
     """Regression: a workflow owned by "system" fired as a user fabricated from the bare id."""
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("owner", [SYSTEM_USER_ID, UNKNOWN_USER_ID])
+    @pytest.mark.parametrize("owner", [NOT_A_USER_ID, UNKNOWN_USER_ID])
     async def test_it_is_deactivated_and_never_run(
         self, owner: str, _no_real_analytics: MagicMock
     ) -> None:

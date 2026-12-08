@@ -97,7 +97,6 @@ from app.constants.todos import (
 )
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
 from app.constants.user_activity import ActivityStatus
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.waits import (
     QUESTION_ANSWERED_TRIGGER,
     QUESTION_TTL,
@@ -196,6 +195,9 @@ from tests.helpers import (
 )
 from tests.integration_account_factories import make_integration_account, make_integration_record
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 # Analytics attributes a todo run to its owner, so the owner is a real user id.
 OWNER_ID = "6812f0b3c9a14e2b7d5a91cf"
@@ -1846,7 +1848,7 @@ class TestATodoWhoseOwnerIsNotAUser:
         return result, repo, pool, executor, archive, log_mock
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("owner", [SYSTEM_USER_ID, "", UNKNOWN_USER_ID])
+    @pytest.mark.parametrize("owner", [NOT_A_USER_ID, "", UNKNOWN_USER_ID])
     async def test_it_is_archived_and_never_run(self, owner: str, activity):
         result, repo, pool, executor, archive, log_mock = await self._run(
             _doc(user_id=owner, recurrence="every_1h")
@@ -1871,7 +1873,7 @@ class TestATodoWhoseOwnerIsNotAUser:
         """No owner means no plan either; pausing it would keep a fabricated owner's todo for a resume that never comes."""
         account.paid.return_value = False
         result, repo, _pool_, executor, archive, _log = await self._run(
-            _doc(user_id=SYSTEM_USER_ID, recurrence="every_1h")
+            _doc(user_id=NOT_A_USER_ID, recurrence="every_1h")
         )
 
         assert result == "no_owner:todo-1"
@@ -1880,7 +1882,7 @@ class TestATodoWhoseOwnerIsNotAUser:
         account.paid.assert_not_awaited()
 
     async def test_a_failed_archive_raises_and_keeps_the_schedule_for_a_retry(self):
-        doc = _doc(user_id=SYSTEM_USER_ID, recurrence="every_1h")
+        doc = _doc(user_id=NOT_A_USER_ID, recurrence="every_1h")
         repo = self._repo(doc)
         with pytest.raises(RuntimeError, match="Could not archive todo todo-1"):
             await self._run(doc, archived=False, repo=repo)
@@ -4968,9 +4970,9 @@ class TestResumeTrackedTodo:
         run.pool.delete.assert_awaited_once_with("gaia_todo_exec:todo-1")
 
     async def test_an_ownerless_todo_is_retired_and_releases_the_lock(self) -> None:
-        doc = _doc(user_id=SYSTEM_USER_ID)
+        doc = _doc(user_id=NOT_A_USER_ID)
         run = self._build(doc=doc)
-        run.load_user.side_effect = auth_utils.OwnerNotFoundError(SYSTEM_USER_ID)
+        run.load_user.side_effect = auth_utils.OwnerNotFoundError(NOT_A_USER_ID)
         run.repo.update = AsyncMock()
         archive = AsyncMock(return_value=True)
         with (
@@ -4981,12 +4983,12 @@ class TestResumeTrackedTodo:
 
         assert run.result == "no_owner:todo-1"
         archive.assert_awaited_once_with(
-            "todo-1", SYSTEM_USER_ID, reason="its owner is not a GAIA user"
+            "todo-1", NOT_A_USER_ID, reason="its owner is not a GAIA user"
         )
         run.log.error.assert_called_once_with(
             "tracked_todo.owner_not_a_user",
             todo_id="todo-1",
-            user_id=SYSTEM_USER_ID,
+            user_id=NOT_A_USER_ID,
             error="The owner is not a GAIA user",
         )
         run.agent.assert_not_called()

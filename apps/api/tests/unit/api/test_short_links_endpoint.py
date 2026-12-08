@@ -23,6 +23,7 @@ from app.constants.http import INTERNAL_CALLER_HEADER, VIEWER_IP_HEADER
 from app.constants.short_links import DOWNLOAD_RATE_LIMIT, PDF_EXPORT_RATE_LIMIT
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkDenial,
     LinkEnvelope,
@@ -521,6 +522,21 @@ class TestShortLinkPdf:
             response = await unauthed_client.get(f"{BASE}/{SLUG}/pdf")
 
         assert (response.status_code, response.json()["code"]) == (404, "link_not_found")
+
+    async def test_an_artifact_deleted_since_the_link_opened_has_no_pdf(
+        self, unauthed_client: AsyncClient, known_slug: AsyncMock
+    ) -> None:
+        gone = _LINK.model_copy(
+            update={"target": DeletedTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT)}
+        )
+        with (
+            patch(f"{_ENDPOINT}.openable_link", AsyncMock(return_value=gone)),
+            patch(f"{_OPENUI_TARGET}.owner_artifact_pdf", AsyncMock()) as export,
+        ):
+            response = await unauthed_client.get(f"{BASE}/{SLUG}/pdf")
+
+        assert (response.status_code, response.json()["code"]) == (410, "link_target_deleted")
+        export.assert_not_awaited()
 
     async def test_a_signed_in_viewer_is_checked_as_themself(
         self, client: AsyncClient, test_app: FastAPI, known_slug: AsyncMock

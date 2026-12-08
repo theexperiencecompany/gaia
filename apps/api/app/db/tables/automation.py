@@ -26,7 +26,9 @@ from app.agents.skills.models import SkillSource
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import Author, Process, free_label, process_id
 from app.db.tables.columns import (
+    INTEGRATIONS_ID,
     USERS_ID,
     OnDelete,
     created_at_column,
@@ -66,7 +68,7 @@ def _system_owned_user_id() -> MappedColumn[str | None]:
     return mapped_column(
         Text,
         ForeignKey(USERS_ID, ondelete="CASCADE"),
-        comment="The owning user; NULL for a system-owned row (SYSTEM_USER_ID in app code)",
+        comment="The owning user; NULL for a row GAIA itself owns",
     )
 
 
@@ -221,7 +223,9 @@ class WorkflowStepRow(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     id: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
-    category: Mapped[str] = mapped_column(Text, nullable=False, server_default="general")
+    category: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="general", **free_label(Author.MODEL)
+    )
     description: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -314,6 +318,7 @@ class WorkflowExecutionRow(Base):
             "status <> 'skipped' OR completed_at = started_at", name="skipped_never_ran"
         ),
         PrimaryKeyConstraint("execution_id"),
+        owner_key("execution_id"),
         Index(
             "ix_workflow_executions_workflow_id_user_id_started_at",
             "workflow_id",
@@ -356,7 +361,7 @@ class PlaybookRow(Base):
     workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
     authored_run: Mapped[str | None] = mapped_column(Text)
     last_run_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="not_run")
-    last_run_reason: Mapped[str | None] = mapped_column(Text)
+    last_run_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.RUN_CHECK))
     suspect_streak: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     heal_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
@@ -385,7 +390,7 @@ class WaitRow(Base):
     subject_name: Mapped[str] = mapped_column(Text, nullable=False)
     waiter: Mapped[str] = mapped_column(Text, nullable=False)
     waiter_id: Mapped[str] = mapped_column(Text, nullable=False)
-    stream_id: Mapped[str | None] = mapped_column(Text)
+    stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     #: A question's short number, which a reply names when several are open.
     number: Mapped[int | None] = mapped_column(Integer)
     #: The bot chat a question was sent to, where a reply answers it.
@@ -414,7 +419,10 @@ class SkillRow(Base):
     user_id: Mapped[str | None] = _system_owned_user_id()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
-    target: Mapped[str] = mapped_column(Text, nullable=False, server_default="executor")
+    #: The integration whose agent runs the skill; NULL for the executor.
+    integration_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
+    )
     license: Mapped[str | None] = mapped_column(Text)
     compatibility: Mapped[str | None] = mapped_column(Text)
     metadata_: Mapped[dict[str, str]] = mapped_column(
@@ -438,8 +446,9 @@ class SkillRow(Base):
 
     __table_args__ = (
         one_of("source", members(SkillSource)),
-        UniqueConstraint("user_id", "name", "target", postgresql_nulls_not_distinct=True),
-        Index("ix_skills_target_enabled_user_id", "target", "enabled", "user_id"),
+        # SKILL.md lives at /skills/<user>/<name>, so a name is the user's whatever agent runs it.
+        UniqueConstraint("user_id", "name", postgresql_nulls_not_distinct=True),
+        Index("ix_skills_integration_id_enabled_user_id", "integration_id", "enabled", "user_id"),
         Index("ix_skills_user_id_installed_at", "user_id", text("installed_at DESC")),
     )
 
@@ -467,6 +476,7 @@ class ToolReadOnlyVerdictRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     tool_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    #: "<provider>:<model>:<prompt sha256>", from read_only.classifier_fingerprint.
     classifier: Mapped[str] = mapped_column(Text, nullable=False)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
     read_only: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -476,19 +486,23 @@ class ToolReadOnlyVerdictRow(Base):
 
     __table_args__ = (
         object_id(),
+        CheckConstraint("classifier ~ '^[^:]+:.+:[0-9a-f]{64}$'", name="classifier_fingerprint"),
         UniqueConstraint("tool_hash", "classifier"),
         Index("ix_tool_read_only_verdicts_classified_at", "classified_at"),
     )
 
 
 class ToolOutputShapeRow(Base):
-    """The observed output schema of one tool in one scope, and how often it was seen."""
+    """The observed output schema of one tool, and how often it was seen."""
 
     __tablename__ = "tool_output_shapes"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
-    scope: Mapped[str] = mapped_column(Text, nullable=False, server_default="global")
+    #: The MCP integration whose server returned it; NULL for a catalog tool, shared by everyone.
+    integration_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
+    )
     output_schema: Mapped[dict[str, object]] = mapped_column(
         JSONB,
         nullable=False,
@@ -498,4 +512,7 @@ class ToolOutputShapeRow(Base):
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (object_id(), UniqueConstraint("scope", "tool_name"))
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("integration_id", "tool_name", postgresql_nulls_not_distinct=True),
+    )
