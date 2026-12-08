@@ -22,6 +22,7 @@ from tests.helpers import search_store, searched_namespaces
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TODOS_QUERY = "list my todos"
 NOTES_QUERY = "find my notes"
+WEB_QUERY = "search the web"
 NOTES_SPACE = "notes_example_com"
 
 #: What the catalog ranks per query and namespace, plumbing included.
@@ -40,6 +41,14 @@ HITS: dict[str, dict[str, list[tuple[str, float]]]] = {
         NOTES_SPACE: [("notes_search", 0.9)],
         "gmail": [("GMAIL_FETCH_EMAILS", 0.6)],
     },
+    WEB_QUERY: {
+        "general": [
+            ("finish_task", 0.95),
+            ("bash", 0.9),
+            ("set_approval_rule", 0.85),
+            ("web_search_tool", 0.8),
+        ],
+    },
 }
 
 
@@ -54,7 +63,7 @@ def _answer(op: SearchOp) -> list[SearchItem]:
             updated_at=now,
             score=score,
         )
-        for key, score in HITS.get(op.query or "", {}).get(op.namespace_prefix[0], [])
+        for key, score in HITS.get(op.query or "", {}).get(op.namespace_prefix[0], [])[: op.limit]
     ]
 
 
@@ -164,6 +173,14 @@ async def test_the_limit_counts_only_tools_the_app_may_call(store: MagicMock) ->
     found = await retrieval.search_exposed_tools(USER_ID, TODOS_QUERY, limit=2)
 
     assert [tool.name for tool in found] == ["list_todos", "list_tracked_todos"]
+
+
+async def test_plumbing_ranked_above_an_exposed_tool_does_not_crowd_it_out(
+    store: MagicMock,
+) -> None:
+    found = await retrieval.search_exposed_tools(USER_ID, WEB_QUERY, limit=3)
+
+    assert [tool.name for tool in found] == ["web_search_tool"]
 
 
 async def test_the_users_own_mcp_and_connected_integration_tools_are_found(
