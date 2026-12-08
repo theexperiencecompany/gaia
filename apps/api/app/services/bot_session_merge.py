@@ -20,6 +20,7 @@ from enum import StrEnum
 
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.unit_of_work import unit_of_work
 from app.models.bot_models import BotSessionDocument
 
 #: The recency of a session that was never stamped: older than any real use.
@@ -118,14 +119,15 @@ async def apply_merge(merge: SessionMerge) -> bool:
             )
         except AlreadyExistsError:
             return False
-    if (
-        merge.action is MergeAction.REPOINT
-        and not await bot_session_repository.repoint_conversation(
-            session_key=merge.canonical_key,
-            conversation_id=merge.surviving_conversation_id,
-        )
-    ):
-        # Deleting the legacy row now would strand its (newer) conversation
-        # with no session pointing at it.
-        return False
-    return await bot_session_repository.delete_by_session_key(merge.legacy_key) > 0
+    async with unit_of_work():
+        if (
+            merge.action is MergeAction.REPOINT
+            and not await bot_session_repository.repoint_conversation(
+                session_key=merge.canonical_key,
+                conversation_id=merge.surviving_conversation_id,
+            )
+        ):
+            # Deleting the legacy row now would strand its (newer) conversation
+            # with no session pointing at it.
+            return False
+        return await bot_session_repository.delete_by_session_key(merge.legacy_key) > 0

@@ -178,14 +178,15 @@ class BotService:
         is_dm: bool = False,
     ) -> str:
         """Delete the session and return a freshly created conversation id."""
-        if is_dm:
-            # The channel-keyed legacy row IS this DM: left in place, the next
-            # inbound merge would resurrect the conversation the user just reset.
-            legacy_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-            await bot_session_repository.delete_by_session_key(legacy_key)
-            channel_id = None
-        session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-        await bot_session_repository.delete_by_session_key(session_key)
+        async with unit_of_work():
+            if is_dm:
+                # The channel-keyed legacy row IS this DM: left in place, the next
+                # inbound merge would resurrect the conversation the user just reset.
+                legacy_key = BotService.build_session_key(platform, platform_user_id, channel_id)
+                await bot_session_repository.delete_by_session_key(legacy_key)
+                channel_id = None
+            session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
+            await bot_session_repository.delete_by_session_key(session_key)
 
         return await BotService.get_or_create_session(platform, platform_user_id, channel_id, user)
 

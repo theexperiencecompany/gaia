@@ -910,17 +910,17 @@ class ProjectService:
             user_id=user_id,
             project_name=project.name,
         )
-        await project_repository.get_or_create_inbox(user_id)  # ensure inbox exists
-
-        created = await project_repository.create(
-            ProjectDocument(
-                user_id=user_id,
-                name=project.name,
-                description=project.description,
-                color=project.color,
-                is_default=False,
+        async with unit_of_work():
+            await project_repository.get_or_create_inbox(user_id)
+            created = await project_repository.create(
+                ProjectDocument(
+                    user_id=user_id,
+                    name=project.name,
+                    description=project.description,
+                    color=project.color,
+                    is_default=False,
+                )
             )
-        )
         todo_count = await todo_repository.count_in_project(user_id, created.id)
         return ProjectResponse.from_document(created, todo_count=todo_count)
 

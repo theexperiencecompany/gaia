@@ -28,6 +28,7 @@ from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
 from app.constants.log_tags import LogTag
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.agent_models import get_user_id
 from app.models.playbook_models import (
     BLOCKED_DECLINE_KINDS,
@@ -273,24 +274,25 @@ async def write_playbook(
         body = built.body
 
         now = datetime.now(UTC)
-        stored = await playbook_repository.upsert_for_workflow(
-            PlaybookDocument(
-                workflow_id=workflow_id,
-                user_id=user_id,
-                workflow_hash=current_hash,
-                authored_run=get_stream_id(config),
-                created_at=now,
-                updated_at=now,
-                description=body.description,
-                steps=body.steps,
-                result_brief=body.result_brief,
+        async with unit_of_work():
+            stored = await playbook_repository.upsert_for_workflow(
+                PlaybookDocument(
+                    workflow_id=workflow_id,
+                    user_id=user_id,
+                    workflow_hash=current_hash,
+                    authored_run=get_stream_id(config),
+                    created_at=now,
+                    updated_at=now,
+                    description=body.description,
+                    steps=body.steps,
+                    result_brief=body.result_brief,
+                )
             )
-        )
-        # A written playbook supersedes the discard that recorded why the last one
-        # was thrown away.
-        await workflow_repository.update_for_user(
-            workflow_id, user_id, WorkflowUpdate(last_playbook_discard=None)
-        )
+            # A written playbook supersedes the discard that recorded why the last one
+            # was thrown away.
+            await workflow_repository.update_for_user(
+                workflow_id, user_id, WorkflowUpdate(last_playbook_discard=None)
+            )
         log.set_ns("playbook", id=stored.playbook_id, steps=len(stored.steps))
         record_write(PlaybookDecisionOutcome.ACCEPTED)
         return success_response(

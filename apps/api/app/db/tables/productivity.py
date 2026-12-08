@@ -69,7 +69,13 @@ class ProjectRow(Base):
         owner_key(),
         object_id(),
         Index("ix_projects_user_id_created_at", "user_id", text("created_at DESC")),
-        Index("ix_projects_user_id_is_default", "user_id", "is_default"),
+        # One Inbox per user: Mongo never held it, and 40 accounts ended up with two or more.
+        Index(
+            "uq_projects_user_id_inbox",
+            "user_id",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
         Index("ix_projects_user_id_name", "user_id", "name"),
     )
 

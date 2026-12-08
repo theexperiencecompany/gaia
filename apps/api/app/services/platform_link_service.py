@@ -28,6 +28,7 @@ from app.db.repositories.pending_platform_registrations import (
     pending_platform_registration_repository,
 )
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_rate_limit
 from app.models.payment_models import PlanType
 from app.models.platform_models import (
@@ -614,17 +615,17 @@ class PlatformLinkService:
         # A session outlives nothing but its link: left in place, the next GAIA user this
         # account links to continues this user's conversation and agent thread. Ended before
         # the $unset, because the link is the only record of which sessions are this user's.
-        if entry is not None:
-            await bot_session_repository.delete_for_platform_user(
-                platform=platform, platform_user_id=entry["platformUserId"]
-            )
-
-        result = await user_repository.unlink_platform(user_id, platform)
-        if result is None:
-            raise ValueError("User not found")
+        async with unit_of_work():
+            if entry is not None:
+                await bot_session_repository.delete_for_platform_user(
+                    platform=platform, platform_user_id=entry["platformUserId"]
+                )
+            if await user_repository.unlink_platform(user_id, platform) is None:
+                raise ValueError("User not found")
+            if platform != Platform.IMESSAGE.value:
+                await pending_platform_registration_repository.delete_for_user(user_id, platform)
 
         if platform != Platform.IMESSAGE.value:
-            await pending_platform_registration_repository.delete_for_user(user_id, platform)
             return DisconnectPlatformResponse(status="disconnected", platform=platform)
 
         # Every number with a Photon seat, not just the linked one — a second

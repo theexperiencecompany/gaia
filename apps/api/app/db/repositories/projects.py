@@ -1,11 +1,13 @@
 """Repository for the projects table: a user's todo projects, cached per user; the default one is the Inbox."""
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 
 from app.constants.cache import PROJECT_CACHE_PREFIX
 from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
 from app.db.tables.productivity import ProjectRow, TodoRow
+from app.db.unit_of_work import unit_of_work
 from app.models.todo_models import ProjectDocument, ProjectUpdate, ProjectWithCount
 
 _TODO_COUNT = "todo_count"
@@ -29,19 +31,29 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
         return await self._delete_where(ProjectRow.user_id == user_id)
 
     async def get_or_create_inbox(self, user_id: str) -> ProjectDocument:
-        """Return the user's Inbox project, creating it on first access."""
-        existing = await self.get_default_inbox(user_id)
-        if existing is not None:
-            return existing
-        return await self.create(
-            ProjectDocument(
-                user_id=user_id,
-                name="Inbox",
-                description="Default project for new todos",
-                color="#6B7280",
-                is_default=True,
-            )
+        """Return the user's Inbox project, creating it on first access; one Inbox per user, however many ask."""
+        inbox = ProjectDocument(
+            user_id=user_id,
+            name="Inbox",
+            description="Default project for new todos",
+            color="#6B7280",
+            is_default=True,
         )
+        async with unit_of_work():
+            created = await self._one(
+                self._insert_statement(inbox)
+                .on_conflict_do_nothing(
+                    index_elements=[ProjectRow.user_id], index_where=ProjectRow.is_default == true()
+                )
+                .returning(*self._document_columns())
+            )
+            if created is not None:
+                await self._after_write([created], [])
+                return created
+        existing = await self.get_default_inbox(user_id)
+        if existing is None:
+            raise RepositoryError("projects: the inbox insert conflicted, yet no inbox exists")
+        return existing
 
     @cached_query(list[ProjectWithCount])
     async def list_with_counts(self, *, user_id: str) -> list[ProjectWithCount]:

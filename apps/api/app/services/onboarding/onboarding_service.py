@@ -7,6 +7,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.memory.engine import memory_engine
 from app.models.onboarding_models import OnboardingResetCounts
 from app.models.user_models import (
@@ -395,48 +396,20 @@ async def reset_onboarding(
                 user_id=user_id,
             )
 
-    todos_deleted = 0
-    try:
-        todos_deleted = await todo_repository.delete_onboarding_todos(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
-    conversation_deleted = 0
-    for conversation_id in seeded_conversation_ids:
-        try:
-            deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
-            conversation_deleted += int(deleted)
-        except Exception as e:
-            log.warning(
-                f"{LogTag.ONBOARDING} reset_onboarding failed to delete conversation",
-                conversation_id=conversation_id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-
-    demo_conversations_deleted = 0
-    try:
-        demo_conversations_deleted = await conversation_repository.delete_onboarding_demos(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete demo conversations",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
     integrations_disconnected = (
         0 if keep_connections else await _disconnect_user_integrations(user_id)
     )
     memories_cleared = 0 if keep_connections else await _clear_user_memories(user_id)
 
-    await user_repository.reset_onboarding(user_id)
+    async with unit_of_work():
+        todos_deleted = await todo_repository.delete_onboarding_todos(user_id)
+        conversation_deleted = 0
+        for conversation_id in seeded_conversation_ids:
+            conversation_deleted += int(
+                await conversation_repository.delete(conversation_id, user_id=user_id)
+            )
+        demo_conversations_deleted = await conversation_repository.delete_onboarding_demos(user_id)
+        await user_repository.reset_onboarding(user_id)
 
     counts = OnboardingResetCounts(
         workflows_deleted=workflows_deleted,

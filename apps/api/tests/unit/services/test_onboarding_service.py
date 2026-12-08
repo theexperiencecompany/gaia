@@ -891,29 +891,22 @@ class TestResetOnboarding:
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
 
-    async def test_a_failed_todo_delete_is_reported_with_its_cause(
+    @pytest.mark.regression
+    async def test_a_failed_todo_delete_fails_the_reset_and_leaves_onboarding_done(
         self,
         mock_repo: MagicMock,
         deleted_conversations: list[str],
         sample_user_id: str,
     ) -> None:
-        """Counted as zero and reported as success, so without this warning the todos silently survive."""
+        """A failed delete once counted as zero and reported success, so the seeded todos outlived the reset."""
         mock_repo.get.return_value = _completed_user(sample_user_id)
 
-        with (
-            patch(f"{SERVICE}.todo_repository") as todos,
-            patch(f"{SERVICE}.log") as log,
-        ):
+        with patch(f"{SERVICE}.todo_repository") as todos:
             todos.delete_onboarding_todos = AsyncMock(side_effect=RuntimeError("db down"))
-            counts = await reset_onboarding(sample_user_id)
+            with pytest.raises(RuntimeError, match="db down"):
+                await reset_onboarding(sample_user_id)
 
-        assert counts.todos_deleted == 0
-        log.warning.assert_called_once_with(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error="db down",
-            error_type="RuntimeError",
-            user_id=sample_user_id,
-        )
+        mock_repo.reset_onboarding.assert_not_awaited()
 
     async def test_a_failed_abort_is_reported_with_its_cause(
         self,

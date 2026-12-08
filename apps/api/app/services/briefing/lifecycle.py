@@ -3,6 +3,7 @@
 from app.constants.briefing import BriefingKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.brief_document_models import BriefSettlement
 from app.models.briefing_state_models import BriefingStateDocument, BriefingWindDown
 from app.services.briefing import wind_down
@@ -12,10 +13,12 @@ from shared.py.wide_events import log
 
 async def settle_brief(user_id: str, settlement: BriefSettlement) -> None:
     """Settle the reader's state for a brief that went out: its goal question and goodbye."""
-    if settlement.asked_goal:
-        await briefing_state_repository.record_goal_question(user_id)
+    async with unit_of_work():
+        if settlement.asked_goal:
+            await briefing_state_repository.record_goal_question(user_id)
+        if settlement.winds_down:
+            await briefing_state_repository.enter_wind_down(user_id)
     if settlement.winds_down:
-        await briefing_state_repository.enter_wind_down(user_id)
         log.info("briefing.wind_down_entered", user_id=user_id)
 
 

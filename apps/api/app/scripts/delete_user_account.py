@@ -68,6 +68,7 @@ from app.db.repositories.link_reports import link_report_repository
 from app.db.repositories.short_links import short_link_repository
 from app.db.repositories.support_requests import support_request_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.platform_models import PlatformLinkEntry
 from app.models.short_link_models import LinkSnapshot
 from app.models.user_models import UserDocument
@@ -219,28 +220,14 @@ async def _delete_link_content(d: _Footprint) -> None:
 
 
 async def _delete_postgres_data(d: _Footprint) -> None:
-    """Delete the linked accounts' bot sessions, the checkpoint threads, then the users row.
+    """Delete the checkpoint threads, then in one unit the linked bot sessions, the reports and the users row.
 
-    The users row goes last, so a partial failure leaves the account findable; its delete
-    cascades to every row it owns. Checkpoint threads match conversation_id-based thread ids
-    (the base thread plus derived executor/workflow threads that embed it), the contract of
-    conversation_service._delete_checkpoint_threads.
+    The users row's delete cascades to every row it owns. Checkpoint threads match
+    conversation_id-based thread ids (the base thread plus derived executor/workflow threads
+    that embed it), the contract of conversation_service._delete_checkpoint_threads; they live
+    on the script's own connection, so they commit first and a rerun finds nothing left there.
     """
     try:
-        for platform, entry in d.platform_links.items():
-            n = await bot_session_repository.delete_for_platform_user(
-                platform=platform, platform_user_id=entry["platformUserId"]
-            )
-            if n:
-                _step("postgres", f"bot_sessions[{platform}]: deleted {n}")
-        requests = await support_request_repository.delete_for_requester(
-            user_id=d.uid, email=d.email
-        )
-        if requests:
-            _step("postgres", f"support_requests[user or email]: deleted {requests}")
-        reports = await link_report_repository.delete_by_reporter(d.uid)
-        if reports:
-            _step("postgres", f"link_reports[reporter]: deleted {reports}")
         with d.pg.cursor() as cur:
             for conversation_id in d.conversation_ids:
                 pattern = f"%{_like_escape(conversation_id)}%"
@@ -254,12 +241,30 @@ async def _delete_postgres_data(d: _Footprint) -> None:
                     if cur.rowcount:
                         _step("postgres", f"{table}[{conversation_id}]: deleted {cur.rowcount}")
         d.pg.commit()
-        cascaded = await _pg_inventory(d.uid)
-        deleted = await user_repository.delete(d.uid)
-        _step("postgres", f"users: deleted {int(deleted)}, cascading to {cascaded}")
+        sessions: dict[str, int] = {}
+        async with unit_of_work():
+            for platform, entry in d.platform_links.items():
+                sessions[platform] = await bot_session_repository.delete_for_platform_user(
+                    platform=platform, platform_user_id=entry["platformUserId"]
+                )
+            requests = await support_request_repository.delete_for_requester(
+                user_id=d.uid, email=d.email
+            )
+            reports = await link_report_repository.delete_by_reporter(d.uid)
+            cascaded = await _pg_inventory(d.uid)
+            deleted = await user_repository.delete(d.uid)
     except Exception as e:
         d.pg.rollback()
         _fail("postgres", e)
+        return
+    for platform, n in sessions.items():
+        if n:
+            _step("postgres", f"bot_sessions[{platform}]: deleted {n}")
+    if requests:
+        _step("postgres", f"support_requests[user or email]: deleted {requests}")
+    if reports:
+        _step("postgres", f"link_reports[reporter]: deleted {reports}")
+    _step("postgres", f"users: deleted {int(deleted)}, cascading to {cascaded}")
 
 
 def _delete_local_stores(d: _Footprint) -> None:

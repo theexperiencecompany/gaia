@@ -53,6 +53,7 @@ import sql_boundary
 import sql_reserved_words
 import table_registry
 import tool_dump_boundary
+import unit_required
 import wide_events_logging
 
 RULES = (
@@ -69,6 +70,7 @@ RULES = (
     docstring_slop,
     comment_slop,
     mutation_pragmas,
+    unit_required,
 )
 
 

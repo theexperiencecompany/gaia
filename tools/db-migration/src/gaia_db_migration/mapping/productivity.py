@@ -1,8 +1,9 @@
 """Productivity: projects, todos (with subtasks and watches), notes, reminders, calendar, waits."""
 
-from collections.abc import Mapping
-from datetime import date
+from collections.abc import Iterable, Mapping
+from datetime import UTC, date, datetime
 
+from pymongo.database import Database
 from sqlalchemy.engine import RowMapping
 
 from app.constants.workflows import WorkflowDelivery
@@ -18,7 +19,15 @@ from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, PROJECTS, TODOS, USERS, WORKFLOWS
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
-from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    Normaliser,
+    OnMissing,
+    Reference,
+    Row,
+    Superseded,
+    TableRows,
+)
 
 OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
 ASANA_TRIGGER = "asana_task_trigger"
@@ -113,6 +122,52 @@ def todo_children(doc: TodoDocument, row: Row) -> TableRows:
     }
 
 
+def surplus_inboxes(inboxes: Iterable[RawDocument]) -> dict[str, str]:
+    """Map each Inbox past a user's first to that first one; Mongo never held a user to one Inbox."""
+    first: dict[object, tuple[datetime, str]] = {}
+    surplus: dict[str, object] = {}
+    for doc in inboxes:
+        created = doc.get("created_at") or datetime.min.replace(tzinfo=UTC)
+        mine = (created, str(doc["_id"]))
+        owner = doc.get("user_id")
+        if owner in first and first[owner] <= mine:
+            surplus[mine[1]] = owner
+            continue
+        if owner in first:
+            surplus[first[owner][1]] = owner
+        first[owner] = mine
+    return {inbox: first[owner][1] for inbox, owner in surplus.items()}
+
+
+def _surplus_in(source: Database[RawDocument]) -> dict[str, str]:
+    return surplus_inboxes(
+        source["projects"].find({"is_default": True}, {"user_id": 1, "created_at": 1})
+    )
+
+
+def one_inbox_per_user(source: Database[RawDocument]) -> Normaliser:
+    """Drop every Inbox past a user's first; their todos move to it (into_first_inbox)."""
+    surplus = _surplus_in(source)
+
+    def first_inbox_only(document: RawDocument) -> RawDocument:
+        if str(document["_id"]) in surplus:
+            raise Superseded("projects: the user's first Inbox holds this one's todos")
+        return document
+
+    return first_inbox_only
+
+
+def into_first_inbox(source: Database[RawDocument]) -> Normaliser:
+    """Move a todo from a user's surplus Inbox to their first one."""
+    surplus = _surplus_in(source)
+
+    def todo_in_first_inbox(document: RawDocument) -> RawDocument:
+        first = surplus.get(str(document.get("project_id")))
+        return document if first is None else {**document, "project_id": first}
+
+    return todo_in_first_inbox
+
+
 def waits_lease(document: RawDocument) -> Row:
     """Carry the resume lease, which WaitsRepository keeps in columns no model declares."""
     return {
@@ -132,7 +187,11 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "projects",
         project_repository,
-        Rules(normalisers=(null_empty("description"),), references=(OWNED,)),
+        Rules(
+            normalisers=(null_empty("description"),),
+            references=(OWNED,),
+            context=one_inbox_per_user,
+        ),
     ),
     collection("calendar", calendar_repository, Rules(references=(OWNED,))),
     collection(
@@ -176,6 +235,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
                 Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
             ),
+            context=into_first_inbox,
         ),
         Shape(
             children=todo_children,

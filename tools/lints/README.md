@@ -185,6 +185,19 @@ helpers already do), which quotes a name exactly where Postgres needs it.
 
 ---
 
+## unit-required
+
+**Rule:** a function outside `app/db/` that makes two or more repository writes on one
+path makes them inside `async with unit_of_work():`. Outside a unit each write commits on
+its own, so a crash between them leaves half an operation (a todo unpaused but not
+re-armed, an account unlinked with its sessions kept). A write is a public method of a
+class in `app/db/repositories/` that builds an INSERT, UPDATE or DELETE, directly or through
+its own methods; the rule reads the repositories from disk. Only one arm of an `if` or
+`match` runs, a `return`/`raise`/`continue` ends a path, and a loop counts one item.
+
+A function whose writes are deliberately separate commits goes in `PHASED` with the
+design that makes it safe, never because it is not fixed yet.
+
 ## repository-boundaries
 
 **Rule:** the repository layer is the only path to the database. Two checks

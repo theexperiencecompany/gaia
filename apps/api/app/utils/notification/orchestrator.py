@@ -16,6 +16,7 @@ from app.constants.notifications import (
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import BOT_CONVERSATION_SOURCES, ConversationSource
 from app.models.notification.notification_models import (
     ActionResult,
@@ -145,21 +146,22 @@ class NotificationOrchestrator:
         before its send, so a retried producer resumes only the channels never started.
         """
         log.set(notification=NotificationContext(operation="send", notification_id=request.id))
-        await notification_repository.insert_if_absent(
-            NotificationRecord(
-                id=request.id,
-                user_id=request.user_id,
-                status=NotificationStatus.PENDING,
-                created_at=request.created_at,
-                original_request=request,
-            )
-        )
         channels, target = await self._route(request)
-        claimed = [
-            channel
-            for channel in channels
-            if await notification_repository.claim_channel(request.id, channel)
-        ]
+        async with unit_of_work():
+            await notification_repository.insert_if_absent(
+                NotificationRecord(
+                    id=request.id,
+                    user_id=request.user_id,
+                    status=NotificationStatus.PENDING,
+                    created_at=request.created_at,
+                    original_request=request,
+                )
+            )
+            claimed = [
+                channel
+                for channel in channels
+                if await notification_repository.claim_channel(request.id, channel)
+            ]
         outcomes = await asyncio.gather(
             *(
                 self._deliver_via_channel(request, self.channel_adapters[channel])

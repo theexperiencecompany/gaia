@@ -785,7 +785,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('id', 'user_id', name=op.f('projects_id_user_id_key')),
     )
     op.create_index('ix_projects_user_id_created_at', 'projects', ['user_id', sa.literal_column('created_at DESC')], unique=False)
-    op.create_index('ix_projects_user_id_is_default', 'projects', ['user_id', 'is_default'], unique=False)
+    op.create_index('uq_projects_user_id_inbox', 'projects', ['user_id'], unique=True, postgresql_where=sa.text('is_default'))
     op.create_index('ix_projects_user_id_name', 'projects', ['user_id', 'name'], unique=False)
     op.create_table('scout_recipes',
     sa.Column('id', sa.Text(), nullable=False),
@@ -1967,7 +1967,7 @@ def downgrade() -> None:
     op.drop_index('ix_scout_recipes_user_id', table_name='scout_recipes', postgresql_where=sa.text('user_id IS NOT NULL'))
     op.drop_table('scout_recipes')
     op.drop_index('ix_projects_user_id_name', table_name='projects')
-    op.drop_index('ix_projects_user_id_is_default', table_name='projects')
+    op.drop_index('uq_projects_user_id_inbox', table_name='projects', postgresql_where=sa.text('is_default'))
     op.drop_index('ix_projects_user_id_created_at', table_name='projects')
     op.drop_table('projects')
     op.drop_index('ix_pending_platform_registrations_user_id_platform', table_name='pending_platform_registrations')

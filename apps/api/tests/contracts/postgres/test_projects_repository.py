@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 import pytest
@@ -96,6 +97,14 @@ class TestInbox:
 
         assert second.id == first.id
         assert others.id != first.id
+        assert await repo.count_for_user(OWNER) == 1
+
+    @pytest.mark.regression
+    async def test_concurrent_first_asks_share_one_inbox(self, repo):
+        """40 prod accounts held two or more Inboxes: first asks racing past the read each created one."""
+        inboxes = await asyncio.gather(*(repo.get_or_create_inbox(OWNER) for _ in range(6)))
+
+        assert {inbox.id for inbox in inboxes} == {inboxes[0].id}
         assert await repo.count_for_user(OWNER) == 1
 
     async def test_a_plain_project_is_not_the_inbox(self, repo):
