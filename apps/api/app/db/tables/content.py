@@ -16,7 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
@@ -45,7 +45,6 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
 )
 from app.models.support_models import (
-    SupportRequestPriority,
     SupportRequestStatus,
     SupportRequestType,
 )
@@ -285,10 +284,7 @@ class SupportRequestRow(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
-    priority: Mapped[str] = mapped_column(Text, nullable=False, server_default="medium")
     created_at: Mapped[datetime] = created_at_column()
-    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     attachments: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -308,7 +304,6 @@ class SupportRequestRow(Base):
         canonical_email("user_email"),
         one_of("type", members(SupportRequestType)),
         one_of("status", members(SupportRequestStatus)),
-        one_of("priority", members(SupportRequestPriority)),
         UniqueConstraint("ticket_id"),
         Index("ix_support_requests_user_id_created_at", "user_id", "created_at"),
     )

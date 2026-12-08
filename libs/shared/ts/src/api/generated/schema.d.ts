@@ -18939,12 +18939,6 @@ export interface components {
             total: number;
         };
         /**
-         * SupportRequestPriority
-         * @description Priority levels for support requests.
-         * @enum {string}
-         */
-        SupportRequestPriority: "low" | "medium" | "high" | "urgent";
-        /**
          * SupportRequestResponse
          * @description Response model for support requests.
          */
@@ -18978,25 +18972,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @description Priority level
-             * @default medium
-             */
-            priority?: components["schemas"]["SupportRequestPriority"];
-            /**
-             * Resolved At
-             * @description Resolution timestamp
-             */
-            resolved_at?: string | null;
-            /**
              * @description Current status
              * @default open
              */
             status?: components["schemas"]["SupportRequestStatus"];
-            /**
-             * Tags
-             * @description Tags for categorization
-             */
-            tags?: string[];
             /**
              * Ticket Id
              * @description Human-readable ticket ID
@@ -22866,7 +22845,6 @@ export type SupportRateLimitWindow = components['schemas']['SupportRateLimitWind
 export type SupportRequestCreate = components['schemas']['SupportRequestCreate'];
 export type SupportRequestListResponse = components['schemas']['SupportRequestListResponse'];
 export type SupportRequestPagination = components['schemas']['SupportRequestPagination'];
-export type SupportRequestPriority = components['schemas']['SupportRequestPriority'];
 export type SupportRequestResponse = components['schemas']['SupportRequestResponse'];
 export type SupportRequestStatus = components['schemas']['SupportRequestStatus'];
 export type SupportRequestSubmissionResponse = components['schemas']['SupportRequestSubmissionResponse'];

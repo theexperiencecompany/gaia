@@ -2,22 +2,20 @@
 
 from datetime import UTC, datetime
 import re
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from fastapi import HTTPException, UploadFile
 import pytest
 
 from app.constants.files import BlobKind
+from app.db.unit_of_work import AfterCommitError
 from app.models.support_models import (
     SupportAttachment,
-    SupportEmailNotification,
     SupportRequestCreate,
     SupportRequestDocument,
-    SupportRequestPriority,
     SupportRequestResponse,
+    SupportRequestSource,
     SupportRequestStatus,
-    SupportRequestSubmissionResponse,
     SupportRequestType,
 )
 from app.services.support_service import (
@@ -25,8 +23,6 @@ from app.services.support_service import (
     SUPPORT_EMAILS,
     _delete_uploaded_files,
     _process_attachments,
-    _rollback_created_request,
-    _send_support_email_notifications,
     _upload_single_attachment,
     create_support_request,
     create_support_request_with_attachments,
@@ -82,30 +78,6 @@ def mock_blob_store():
     store.delete = AsyncMock()
     with patch("app.services.support_service.blob_store", return_value=store):
         yield store
-
-
-@pytest.fixture
-def mock_send_team_notification():
-    with patch(
-        "app.services.support_service.send_support_team_notification",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        yield mock_fn
-
-
-@pytest.fixture
-def mock_send_user_email():
-    with patch(
-        "app.services.support_service.send_support_to_user_email",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        yield mock_fn
-
-
-@pytest.fixture
-def mock_email_notifications(mock_send_team_notification, mock_send_user_email):
-    """Patch both email functions."""
-    return mock_send_team_notification, mock_send_user_email
 
 
 @pytest.fixture
@@ -394,12 +366,66 @@ def _assert_utc_ticket_id(ticket_id: str) -> None:
     assert date_segment == "20260615", f"ticket id must carry the UTC date, got {ticket_id!r}"
 
 
+@pytest.fixture
+def mock_enqueue():
+    """Fake the email-job enqueue the unit runs after commit."""
+    with patch(
+        "app.services.support_service.enqueue_support_emails", new_callable=AsyncMock
+    ) as enqueue:
+        yield enqueue
+
+
 class TestCreateSupportRequest:
-    async def test_a_filed_request_is_captured_once_after_its_emails_went_out(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
+    async def test_the_request_is_stored_as_filed_and_its_emails_are_queued_once(
+        self, mock_support_repo, mock_enqueue, sample_request_data
+    ):
+        result = await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
+
+        [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
+        assert (stored.user_id, stored.user_email, stored.user_name) == (
+            USER_ID,
+            USER_EMAIL,
+            USER_NAME,
+        )
+        assert (stored.type, stored.title, stored.description, stored.status) == (
+            sample_request_data.type,
+            sample_request_data.title,
+            sample_request_data.description,
+            SupportRequestStatus.OPEN,
+        )
+        assert stored.metadata == {"source": "web_form", "user_agent": None}
+        assert result.success is True
+        assert result.ticket_id == stored.ticket_id
+        assert result.support_request is not None and result.support_request.id == stored.id
+        mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
+
+    async def test_a_failed_save_queues_no_emails_and_captures_nothing(
+        self, mock_support_repo, mock_enqueue, sample_request_data
+    ):
+        mock_support_repo.create.side_effect = RuntimeError("write failed")
+
+        with patch("app.services.support_service.capture") as capture:
+            with pytest.raises(RuntimeError, match="write failed"):
+                await create_support_request(sample_request_data, USER_ID, USER_EMAIL)
+
+        mock_enqueue.assert_not_awaited()
+        capture.assert_not_called()
+
+    async def test_a_request_whose_emails_could_not_be_queued_stays_stored_and_is_not_captured(
+        self, mock_support_repo, mock_enqueue, sample_request_data
+    ):
+        mock_enqueue.side_effect = ConnectionError("redis down")
+
+        with patch("app.services.support_service.capture") as capture:
+            with pytest.raises(AfterCommitError):
+                await create_support_request(sample_request_data, USER_ID, USER_EMAIL)
+
+        mock_support_repo.create.assert_awaited_once()
+        mock_support_repo.delete.assert_not_awaited()
+        capture.assert_not_called()
+
+    async def test_a_filed_request_is_captured_once(
+        self, mock_support_repo, mock_enqueue, sample_request_data
     ):
         with patch("app.services.support_service.capture") as capture:
             await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
@@ -415,932 +441,123 @@ class TestCreateSupportRequest:
         )
 
     async def test_a_visitor_request_is_filed_without_a_capture(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
+        self, mock_support_repo, mock_enqueue, sample_request_data
     ):
         with patch("app.services.support_service.capture") as capture:
             await create_support_request(sample_request_data, None, USER_EMAIL, USER_NAME)
 
         capture.assert_not_called()
+        [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
+        assert stored.user_id is None
 
-    async def test_a_request_rolled_back_on_an_email_failure_is_not_captured(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        sample_request_data,
+    async def test_the_source_form_is_recorded(
+        self, mock_support_repo, mock_enqueue, sample_request_data
     ):
-        mock_send_team_notification.side_effect = RuntimeError("smtp down")
-        with (
-            patch("app.services.support_service.capture") as capture,
-            pytest.raises(HTTPException),
-        ):
-            await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
+        await create_support_request(
+            sample_request_data,
+            None,
+            USER_EMAIL,
+            source=SupportRequestSource.PUBLIC_CONTACT_FORM,
+        )
 
-        capture.assert_not_called()
-
-    async def test_success(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
-    ):
-        """Happy path: repository stores the request, emails succeed, response returned."""
-        with patch("app.services.support_service.log"):
-            result = await create_support_request(
-                request_data=sample_request_data,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=USER_NAME,
-            )
-
-        assert isinstance(result, SupportRequestSubmissionResponse)
-        assert result.success is True
-        assert result.ticket_id is not None
-        _assert_ticket_id_shape(result.ticket_id)
-        assert result.support_request is not None
-        assert result.support_request.user_id == USER_ID
-        assert result.support_request.status == SupportRequestStatus.OPEN
-        assert result.support_request.priority == SupportRequestPriority.MEDIUM
-        mock_support_repo.create.assert_awaited_once()
+        [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
+        assert stored.metadata["source"] == "public_contact_form"
 
     async def test_the_ticket_id_date_segment_is_read_against_utc(
-        self,
-        monkeypatch,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
+        self, mock_support_repo, mock_enqueue, sample_request_data
     ):
-        """A local-time read would stamp the wrong day for part of the world."""
-        monkeypatch.setattr("app.services.support_service.datetime", _LocalTimeDiffersFromUTC)
+        with patch("app.services.support_service.datetime", _LocalTimeDiffersFromUTC):
+            result = await create_support_request(sample_request_data, USER_ID, USER_EMAIL)
 
-        with patch("app.services.support_service.log"):
-            result = await create_support_request(
-                request_data=sample_request_data,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=USER_NAME,
-            )
-
+        assert result.ticket_id is not None
         _assert_utc_ticket_id(result.ticket_id)
-
-    async def test_create_failure_rolls_back_and_raises_500(
-        self,
-        mock_support_repo,
-        sample_request_data,
-    ):
-        """When the repository create fails, the request is rolled back and 500 raised."""
-        mock_support_repo.create.side_effect = RuntimeError("write failed")
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request(
-                    request_data=sample_request_data,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 500
-        assert "Failed to create" in exc_info.value.detail
-        mock_support_repo.delete.assert_awaited_once()
-
-    async def test_email_failure_triggers_rollback_and_raises_500(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        sample_request_data,
-    ):
-        """Email failure causes a repository delete (rollback) and raises 500."""
-        mock_send_team_notification.side_effect = Exception("SMTP error")
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request(
-                    request_data=sample_request_data,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 500
-        assert "email" in exc_info.value.detail.lower()
-        created = mock_support_repo.create.await_args.args[0]
-        assert created.id is not None
-        mock_support_repo.delete.assert_awaited_once_with(created.id)
-
-    async def test_email_failure_rollback_fails_still_raises_500(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        sample_request_data,
-    ):
-        """Even if rollback itself fails, the 500 is still raised."""
-        mock_support_repo.delete.side_effect = Exception("DB unreachable")
-        mock_send_team_notification.side_effect = Exception("SMTP error")
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request(
-                    request_data=sample_request_data,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 500
-
-    async def test_email_failure_rollback_not_deleted_logs_error(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        sample_request_data,
-    ):
-        """When rollback delete finds nothing to delete, an error is logged."""
-        mock_support_repo.delete.return_value = False
-        mock_send_team_notification.side_effect = Exception("SMTP error")
-
-        with patch("app.services.support_service.log") as mock_log:
-            with pytest.raises(HTTPException):
-                await create_support_request(
-                    request_data=sample_request_data,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-            # Verify that an error about failed rollback was logged
-            error_calls = [str(c) for c in mock_log.error.call_args_list]
-            assert any("Failed to rollback" in call for call in error_calls)
-
-    async def test_unexpected_error_with_rollback(
-        self,
-        mock_support_repo,
-        sample_request_data,
-    ):
-        """Unexpected exception after request_id is set triggers rollback."""
-        # Emails succeed, but response construction fails with a non-HTTP error.
-        with patch(
-            "app.services.support_service._send_support_email_notifications",
-            new_callable=AsyncMock,
-        ):
-            with patch(
-                "app.services.support_service.SupportRequestResponse.model_validate",
-                side_effect=RuntimeError("unexpected"),
-            ):
-                with patch("app.services.support_service.log"):
-                    with pytest.raises(HTTPException) as exc_info:
-                        await create_support_request(
-                            request_data=sample_request_data,
-                            user_id=USER_ID,
-                            user_email=USER_EMAIL,
-                        )
-
-        assert exc_info.value.status_code == 500
-        created = mock_support_repo.create.await_args.args[0]
-        mock_support_repo.delete.assert_awaited_once_with(created.id)
-
-    async def test_unexpected_error_rollback_failure_still_raises_500(
-        self,
-        mock_support_repo,
-        sample_request_data,
-    ):
-        """When both the main operation and rollback fail, 500 is still raised."""
-        mock_support_repo.delete.side_effect = Exception("rollback failed")
-
-        with patch(
-            "app.services.support_service._send_support_email_notifications",
-            new_callable=AsyncMock,
-        ):
-            with patch(
-                "app.services.support_service.SupportRequestResponse.model_validate",
-                side_effect=RuntimeError("unexpected"),
-            ):
-                with patch("app.services.support_service.log"):
-                    with pytest.raises(HTTPException) as exc_info:
-                        await create_support_request(
-                            request_data=sample_request_data,
-                            user_id=USER_ID,
-                            user_email=USER_EMAIL,
-                        )
-
-        assert exc_info.value.status_code == 500
-
-    async def test_user_name_defaults_to_user_in_email(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        sample_request_data,
-    ):
-        """When user_name is None, 'User' is used in email notifications."""
-        with patch("app.services.support_service.log"):
-            result = await create_support_request(
-                request_data=sample_request_data,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=None,
-            )
-
-        assert result.success is True
-        # The email notification should have been called with user_name="User"
-        mock_send_team_notification.assert_awaited_once()
-
-
-# ===========================================================================
-# create_support_request_with_attachments
-# ===========================================================================
 
 
 class TestCreateSupportRequestWithAttachments:
-    async def test_a_filed_request_is_captured_once_with_its_attachment_count(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
+    async def test_the_images_upload_before_the_row_that_owns_them_is_stored(
+        self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
     ):
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data1"),
-            _make_upload_file("img2.jpg", "image/jpeg", b"data2"),
-        ]
-        with patch("app.services.support_service.capture") as capture:
-            await create_support_request_with_attachments(
-                sample_request_data, attachments, USER_ID, USER_EMAIL, USER_NAME
-            )
+        attachments = [_make_upload_file("a.png"), _make_upload_file("b.png")]
 
-        capture.assert_called_once_with(
-            UserId(USER_ID),
-            SupportFormSubmitted(
-                request_type=sample_request_data.type.value,
-                title_length=len(sample_request_data.title),
-                description_length=len(sample_request_data.description),
-                attachment_count=2,
-            ),
+        result = await create_support_request_with_attachments(
+            sample_request_data, attachments, USER_ID, USER_EMAIL, USER_NAME
         )
 
-    async def test_success_with_attachments(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """Happy path: files uploaded, request stored, emails sent."""
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data1"),
-            _make_upload_file("img2.jpg", "image/jpeg", b"data2"),
-        ]
-
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=attachments,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=USER_NAME,
-            )
-
-        assert isinstance(result, SupportRequestSubmissionResponse)
-        assert result.success is True
-        assert result.ticket_id is not None
-        assert "images" in result.message.lower()
-        mock_support_repo.create.assert_awaited_once()
-        stored = mock_support_repo.create.await_args.args[0]
-        assert len(stored.attachments) == 2  # both uploads recorded on the document
-
-    async def test_ticket_id_matches_gaia_format(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """Ticket id is GAIA-<YYYYMMDD>-<8 uppercase hex>."""
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        assert re.fullmatch(r"GAIA-\d{8}-[0-9A-F]{8}", result.ticket_id)
-
-    async def test_log_context_and_success_logs_are_exact(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """The wide-event context and the success log lines carry exact values."""
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data1"),
-            _make_upload_file("img2.jpg", "image/jpeg", b"data2"),
-        ]
-
-        with patch("app.services.support_service.log") as mock_log:
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=attachments,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=USER_NAME,
-            )
-
-        mock_log.set.assert_called_once_with(
-            component="support_service",
-            user_id=USER_ID,
-            attachment_count=2,
-        )
-        db_log = next(
-            call for call in mock_log.info.call_args_list if "created in database" in call.args[0]
-        )
-        assert (
-            db_log.args[0] == "Support request with attachments created in database"
-            and db_log.kwargs["ticket_id"] == result.ticket_id
-        )
-        done_log = next(
-            call for call in mock_log.info.call_args_list if "created successfully" in call.args[0]
-        )
-        assert done_log.args[0] == "Support request with images created successfully: for user"
-        assert done_log.kwargs["processed_attachments_count"] == 2
-        assert done_log.kwargs["ticket_id"] == result.ticket_id
-        assert done_log.kwargs["user_id"] == USER_ID
-
-    async def test_stored_document_fields_are_exact(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """The stored document carries the with-images source, image count, priority."""
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data1"),
-            _make_upload_file("img2.jpg", "image/jpeg", b"data2"),
-        ]
-
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=attachments,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=USER_NAME,
-            )
-
-        stored = mock_support_repo.create.await_args.args[0]
+        [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
+        assert [a.filename for a in stored.attachments] == ["a.png", "b.png"]
         assert stored.metadata == {
             "source": "web_form_with_images",
             "user_agent": None,
             "image_count": 2,
         }
-        assert stored.priority is SupportRequestPriority.MEDIUM
-        assert stored.type is SupportRequestType.SUPPORT
-        assert stored.title == sample_request_data.title
-        assert stored.description == sample_request_data.description
-        assert [a.filename for a in stored.attachments] == ["img1.png", "img2.jpg"]
-        # The response message names the with-images path exactly.
-        assert (
-            result.message
-            == "Support request with images submitted successfully. You will receive an email confirmation shortly."
-        )
-        assert result.success is True
+        assert mock_blob_store.put.await_count == 2
+        mock_blob_store.delete.assert_not_awaited()
+        mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
+        assert result.ticket_id == stored.ticket_id
 
-    async def test_disallowed_content_type_rejected_with_exact_detail(
-        self,
-        mock_support_repo,
-        sample_request_data,
+    async def test_a_filed_request_is_captured_once_with_its_attachment_count(
+        self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
     ):
-        """A non-image attachment is rejected before any upload happens."""
-        attachments = [_make_upload_file("doc.gif", "image/gif", b"gif")]
+        with patch("app.services.support_service.capture") as capture:
+            await create_support_request_with_attachments(
+                sample_request_data, [_make_upload_file("a.png")], USER_ID, USER_EMAIL
+            )
 
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request_with_attachments(
-                    request_data=sample_request_data,
-                    attachments=attachments,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
+        capture.assert_called_once()
+        assert capture.call_args.args[1].attachment_count == 1
 
-        assert exc_info.value.status_code == 400
-        assert exc_info.value.detail == (
-            "Only image files are supported. File type image/gif not allowed. "
-            "Please use JPG, PNG, or WebP."
-        )
+    async def test_a_rejected_image_stores_nothing_and_queues_no_emails(
+        self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
+    ):
+        bad = _make_upload_file("a.gif", "image/gif")
+
+        with pytest.raises(HTTPException) as raised:
+            await create_support_request_with_attachments(
+                sample_request_data, [bad], USER_ID, USER_EMAIL
+            )
+
+        assert raised.value.status_code == 400
         mock_support_repo.create.assert_not_awaited()
+        mock_enqueue.assert_not_awaited()
 
-    async def test_max_attachments_detail_is_exact(self, mock_support_repo, sample_request_data):
-        """More than 5 attachments raises 400 with the exact limit message."""
-        attachments = [_make_upload_file(f"img{i}.png", "image/png", b"data") for i in range(6)]
+    async def test_more_than_the_maximum_images_is_refused(self, sample_request_data):
+        attachments = [_make_upload_file(f"img{i}.png") for i in range(MAX_ATTACHMENTS + 1)]
 
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request_with_attachments(
-                    request_data=sample_request_data,
-                    attachments=attachments,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 400
-        assert exc_info.value.detail == "Maximum 5 images allowed"
-        mock_support_repo.create.assert_not_awaited()
-
-    async def test_email_notification_payload_is_exact(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """Team notification receives the full payload incl. uploaded metadata."""
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data1"),
-            _make_upload_file("img2.jpg", "image/jpeg", b"data2"),
-        ]
-
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=attachments,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-                user_name=None,  # exercises the "User" fallback in the email
+        with pytest.raises(HTTPException) as raised:
+            await create_support_request_with_attachments(
+                sample_request_data, attachments, USER_ID, USER_EMAIL
             )
 
-        (notification,) = mock_send_team_notification.await_args.args
-        assert notification.user_name == "User"
-        assert notification.user_email == USER_EMAIL
-        assert notification.ticket_id == result.ticket_id
-        assert notification.type is SupportRequestType.SUPPORT
-        assert notification.title == sample_request_data.title
-        assert notification.description == sample_request_data.description
-        assert notification.support_emails == SUPPORT_EMAILS
-        assert [a.filename for a in notification.attachments] == ["img1.png", "img2.jpg"]
-        mock_send_user_email.assert_awaited_once_with(notification)
+        assert raised.value.status_code == 400
+        assert str(MAX_ATTACHMENTS) in raised.value.detail
 
-    async def test_success_with_empty_attachments(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
+    async def test_a_failed_save_deletes_the_uploaded_images_and_queues_no_emails(
+        self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
     ):
-        """No attachments provided still creates the request."""
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        assert result.success is True
-
-    async def test_the_ticket_id_date_segment_is_read_against_utc(
-        self,
-        monkeypatch,
-        mock_support_repo,
-        mock_email_notifications,
-        sample_request_data,
-    ):
-        """Same UTC contract as the plain create — pinned on both entry points."""
-        monkeypatch.setattr("app.services.support_service.datetime", _LocalTimeDiffersFromUTC)
-
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        _assert_utc_ticket_id(result.ticket_id)
-
-    async def test_too_many_attachments_raises_400(self, sample_request_data):
-        """More than 5 attachments raises 400."""
-        attachments = [_make_upload_file(f"img{i}.png", "image/png", b"data") for i in range(6)]
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request_with_attachments(
-                    request_data=sample_request_data,
-                    attachments=attachments,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 400
-        assert "5" in exc_info.value.detail
-
-    async def test_exactly_five_attachments_succeeds(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """Exactly 5 attachments should be accepted."""
-        attachments = [_make_upload_file(f"img{i}.png", "image/png", b"data") for i in range(5)]
-
-        with patch("app.services.support_service.log"):
-            result = await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=attachments,
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        assert result.success is True
-
-    async def test_upload_failure_cleans_up_partial_uploads(
-        self,
-        sample_request_data,
-    ):
-        """If upload fails, already-uploaded files are cleaned up."""
-        # We need to test that _delete_uploaded_files is called when
-        # asyncio.gather fails. Since gather runs all tasks, we simulate
-        # a failure by making _upload_single_attachment raise.
-        with patch(
-            "app.services.support_service._upload_single_attachment",
-            new_callable=AsyncMock,
-            side_effect=HTTPException(status_code=400, detail="bad file"),
-        ):
-            with patch(
-                "app.services.support_service._delete_uploaded_files",
-                new_callable=AsyncMock,
-            ):
-                with patch("app.services.support_service.log"):
-                    attachments = [
-                        _make_upload_file("img1.png", "image/png", b"data"),
-                    ]
-
-                    with pytest.raises(HTTPException) as exc_info:
-                        await create_support_request_with_attachments(
-                            request_data=sample_request_data,
-                            attachments=attachments,
-                            user_id=USER_ID,
-                            user_email=USER_EMAIL,
-                        )
-
-                    assert exc_info.value.status_code == 400
-
-    async def test_db_failure_cleans_up_uploaded_files(
-        self,
-        mock_support_repo,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """When the repository create fails, uploaded files are cleaned up."""
         mock_support_repo.create.side_effect = RuntimeError("write failed")
 
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
+        with pytest.raises(RuntimeError, match="write failed"):
+            await create_support_request_with_attachments(
+                sample_request_data, [_make_upload_file("a.png")], USER_ID, USER_EMAIL
+            )
 
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request_with_attachments(
-                    request_data=sample_request_data,
-                    attachments=attachments,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 500
         [(uploaded_owner, uploaded_id, *_)] = [c.args for c in mock_blob_store.put.await_args_list]
         assert mock_blob_store.delete.await_args_list == [call(uploaded_owner, uploaded_id)]
         assert uploaded_owner == USER_ID
+        mock_enqueue.assert_not_awaited()
 
-    async def test_email_failure_cleans_up_files_and_db(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        mock_blob_store,
-        sample_request_data,
+    async def test_a_stored_request_keeps_its_images_when_its_emails_could_not_be_queued(
+        self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
     ):
-        """Email failure triggers cleanup of both files and DB entry."""
-        mock_send_team_notification.side_effect = Exception("SMTP fail")
+        mock_enqueue.side_effect = ConnectionError("redis down")
 
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(HTTPException) as exc_info:
-                await create_support_request_with_attachments(
-                    request_data=sample_request_data,
-                    attachments=attachments,
-                    user_id=USER_ID,
-                    user_email=USER_EMAIL,
-                )
-
-        assert exc_info.value.status_code == 500
-        # Files are deleted under the owner they were uploaded for.
-        [(uploaded_owner, uploaded_id, *_)] = [c.args for c in mock_blob_store.put.await_args_list]
-        assert mock_blob_store.delete.await_args_list == [call(uploaded_owner, uploaded_id)]
-        assert uploaded_owner == USER_ID
-        # DB entry should be rolled back
-        mock_support_repo.delete.assert_awaited_once()
-
-    async def test_email_failure_file_cleanup_error_still_rolls_back_db(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """If file cleanup fails during email rollback, DB rollback still happens."""
-        mock_send_team_notification.side_effect = Exception("SMTP fail")
-
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
-
-        with patch(
-            "app.services.support_service._delete_uploaded_files",
-            new_callable=AsyncMock,
-            side_effect=Exception("cleanup failed"),
-        ):
-            with patch("app.services.support_service.log"):
-                with pytest.raises(HTTPException):
-                    await create_support_request_with_attachments(
-                        request_data=sample_request_data,
-                        attachments=attachments,
-                        user_id=USER_ID,
-                        user_email=USER_EMAIL,
-                    )
-
-        # DB rollback should still be attempted
-        mock_support_repo.delete.assert_awaited_once()
-
-    async def test_email_failure_db_rollback_not_deleted(
-        self,
-        mock_support_repo,
-        mock_send_team_notification,
-        mock_send_user_email,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """When DB rollback finds nothing to delete, an error is logged."""
-        mock_support_repo.delete.return_value = False
-        mock_send_team_notification.side_effect = Exception("SMTP fail")
-
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
-
-        with patch(
-            "app.services.support_service._delete_uploaded_files",
-            new_callable=AsyncMock,
-        ):
-            with patch("app.services.support_service.log") as mock_log:
-                with pytest.raises(HTTPException):
-                    await create_support_request_with_attachments(
-                        request_data=sample_request_data,
-                        attachments=attachments,
-                        user_id=USER_ID,
-                        user_email=USER_EMAIL,
-                    )
-
-                error_calls = [str(c) for c in mock_log.error.call_args_list]
-                assert any("Failed to rollback" in call for call in error_calls)
-
-    async def test_unexpected_error_cleans_up_everything(
-        self,
-        mock_support_repo,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """An unexpected (non-HTTP) error triggers full cleanup of files and DB."""
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
-
-        # Make email notification succeed, but the response construction fail
-        with patch(
-            "app.services.support_service._send_support_email_notifications",
-            new_callable=AsyncMock,
-        ):
-            with patch(
-                "app.services.support_service.SupportRequestResponse.model_validate",
-                side_effect=RuntimeError("unexpected model error"),
-            ):
-                with patch(
-                    "app.services.support_service._delete_uploaded_files",
-                    new_callable=AsyncMock,
-                ) as mock_delete_files:
-                    with patch("app.services.support_service.log"):
-                        with pytest.raises(HTTPException) as exc_info:
-                            await create_support_request_with_attachments(
-                                request_data=sample_request_data,
-                                attachments=attachments,
-                                user_id=USER_ID,
-                                user_email=USER_EMAIL,
-                            )
-
-        assert exc_info.value.status_code == 500
-        mock_delete_files.assert_awaited_once()
-        created = mock_support_repo.create.await_args.args[0]
-        mock_support_repo.delete.assert_awaited_once_with(created.id)
-
-    async def test_unexpected_error_cleanup_failures_still_raises_500(
-        self,
-        mock_support_repo,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        """Even when both file cleanup and DB rollback fail, 500 is raised."""
-        mock_support_repo.delete.side_effect = Exception("DB gone")
-
-        attachments = [
-            _make_upload_file("img1.png", "image/png", b"data"),
-        ]
-
-        with patch(
-            "app.services.support_service._send_support_email_notifications",
-            new_callable=AsyncMock,
-        ):
-            with patch(
-                "app.services.support_service.SupportRequestResponse.model_validate",
-                side_effect=RuntimeError("unexpected"),
-            ):
-                with patch(
-                    "app.services.support_service._delete_uploaded_files",
-                    new_callable=AsyncMock,
-                    side_effect=Exception("cleanup gone"),
-                ):
-                    with patch("app.services.support_service.log"):
-                        with pytest.raises(HTTPException) as exc_info:
-                            await create_support_request_with_attachments(
-                                request_data=sample_request_data,
-                                attachments=attachments,
-                                user_id=USER_ID,
-                                user_email=USER_EMAIL,
-                            )
-
-        assert exc_info.value.status_code == 500
-
-    async def test_attachment_processing_receives_the_generated_ticket(
-        self, mock_support_repo, mock_email_notifications, sample_request_data
-    ):
-        """Uploads are keyed by the ticket id generated inside this call — a None ticket would misname every Cloudinary object."""
-        with (
-            patch(
-                "app.services.support_service._process_attachments",
-                new_callable=AsyncMock,
-                return_value=([], []),
-            ) as process,
-            patch("app.services.support_service.log"),
-        ):
+        with pytest.raises(AfterCommitError):
             await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[_make_upload_file("img1.png", "image/png", b"data")],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
+                sample_request_data, [_make_upload_file("a.png")], USER_ID, USER_EMAIL
             )
 
-        stored = mock_support_repo.create.await_args.args[0]
-        assert process.await_args.args[1] == stored.ticket_id
-
-    async def test_email_failure_rolls_back_with_the_generated_ids_and_error(
-        self,
-        mock_support_repo,
-        mock_email_notifications,
-        mock_blob_store,
-        sample_request_data,
-    ):
-        err = RuntimeError("smtp refused")
-
-        def _fail_team(_notification: Any) -> None:
-            raise err
-
-        with (
-            patch(
-                "app.services.support_service._send_support_email_notifications",
-                side_effect=_fail_team,
-            ),
-            patch(
-                "app.services.support_service._rollback_created_request",
-                new_callable=AsyncMock,
-            ) as rollback,
-            patch(
-                "app.services.support_service._delete_uploaded_files",
-                new_callable=AsyncMock,
-            ),
-            patch("app.services.support_service.log"),
-            pytest.raises(HTTPException),
-        ):
-            await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[_make_upload_file("img1.png", "image/png", b"data")],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        stored = mock_support_repo.create.await_args.args[0]
-        assert rollback.await_count == 1
-        args = rollback.await_args.args
-        assert args[0] == stored.ticket_id
-        assert args[1] == stored.id
-        assert args[2] == USER_ID
-        assert args[3] is err
-
-    async def test_unexpected_error_detail_names_the_cause(
-        self, mock_support_repo, sample_request_data
-    ):
-        """The catch-all handler's detail carries the underlying error text."""
-        with (
-            patch(
-                "app.services.support_service._send_support_email_notifications",
-                new_callable=AsyncMock,
-            ),
-            patch(
-                "app.services.support_service.SupportRequestResponse.model_validate",
-                side_effect=RuntimeError("unexpected model error"),
-            ),
-            patch("app.services.support_service.log"),
-            pytest.raises(HTTPException) as exc_info,
-        ):
-            await create_support_request_with_attachments(
-                request_data=sample_request_data,
-                attachments=[],
-                user_id=USER_ID,
-                user_email=USER_EMAIL,
-            )
-
-        assert exc_info.value.detail == ("Failed to create support request: unexpected model error")
-
-
-# ===========================================================================
-# _send_support_email_notifications
-# ===========================================================================
-
-
-class TestSendSupportEmailNotifications:
-    @pytest.fixture
-    def notification_data(self):
-        return SupportEmailNotification(
-            user_name=USER_NAME,
-            user_email=USER_EMAIL,
-            ticket_id=TICKET_ID,
-            type=SupportRequestType.SUPPORT,
-            title="Test Ticket",
-            description="A description for the test ticket.",
-            created_at=datetime.now(UTC),
-            support_emails=SUPPORT_EMAILS,
-            attachments=[],
-        )
-
-    async def test_success_sends_team_and_user_emails(
-        self,
-        mock_send_team_notification,
-        mock_send_user_email,
-        notification_data,
-    ):
-        """Both team and user emails are sent on success."""
-        await _send_support_email_notifications(notification_data)
-
-        mock_send_team_notification.assert_awaited_once_with(notification_data)
-        mock_send_user_email.assert_awaited_once_with(notification_data)
-
-    async def test_team_email_failure_stops_user_email(
-        self,
-        mock_send_team_notification,
-        mock_send_user_email,
-        notification_data,
-    ):
-        """When team email fails, user email is never attempted."""
-        mock_send_team_notification.side_effect = Exception("SMTP error")
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(Exception, match="SMTP error"):
-                await _send_support_email_notifications(notification_data)
-
-        mock_send_user_email.assert_not_awaited()
-
-    async def test_user_email_failure_re_raises(
-        self,
-        mock_send_team_notification,
-        mock_send_user_email,
-        notification_data,
-    ):
-        """When user email fails (team succeeded), the exception propagates."""
-        mock_send_user_email.side_effect = Exception("user SMTP error")
-
-        with patch("app.services.support_service.log"):
-            with pytest.raises(Exception, match="user SMTP error"):
-                await _send_support_email_notifications(notification_data)
-
-        # Team email was still sent
-        mock_send_team_notification.assert_awaited_once()
+        mock_support_repo.create.assert_awaited_once()
+        mock_blob_store.delete.assert_not_awaited()
 
 
 # ===========================================================================
@@ -1513,59 +730,6 @@ _COMPENSATION_FAILED_DETAIL = (
 )
 
 
-class TestRollbackCreatedRequest:
-    async def test_delete_success_logs_info_with_exact_args(self, mock_support_repo):
-        mock_support_repo.delete.return_value = True
-        with patch("app.services.support_service.log") as log:
-            await _rollback_created_request("GAIA-1", "req-1", USER_ID, RuntimeError("boom"))
-
-        mock_support_repo.delete.assert_awaited_once_with("req-1")
-        log.info.assert_called_once_with(
-            "Successfully rolled back support request from database", ticket_id="GAIA-1"
-        )
-        log.error.assert_not_called()
-
-    async def test_delete_false_logs_error_and_raises_compensation_failure(self, mock_support_repo):
-        mock_support_repo.delete.return_value = False
-        err = ValueError("smtp down")
-        with patch("app.services.support_service.log") as log:
-            with pytest.raises(HTTPException) as exc_info:
-                await _rollback_created_request("GAIA-2", "req-2", USER_ID, err)
-
-        assert exc_info.value.status_code == 500
-        # Exact: this is the message a stranded user reads — any rewording or
-        # case change is a different contract.
-        assert exc_info.value.detail == _COMPENSATION_FAILED_DETAIL
-        assert isinstance(exc_info.value.__cause__, ValueError)
-        log.error.assert_called_once_with(
-            "Failed to rollback support request from database",
-            ticket_id="GAIA-2",
-            error="smtp down",
-            error_type="ValueError",
-            user_id=USER_ID,
-        )
-        log.info.assert_not_called()
-
-    async def test_delete_raising_logs_error_and_raises_compensation_failure(
-        self, mock_support_repo
-    ):
-        mock_support_repo.delete.side_effect = RuntimeError("db write failed")
-        with patch("app.services.support_service.log") as log:
-            with pytest.raises(HTTPException) as exc_info:
-                await _rollback_created_request("GAIA-3", "req-3", USER_ID, ValueError("email"))
-
-        assert exc_info.value.status_code == 500
-        assert exc_info.value.detail == _COMPENSATION_FAILED_DETAIL
-        assert isinstance(exc_info.value.__cause__, RuntimeError)
-        log.error.assert_called_once_with(
-            "Error during rollback for ticket",
-            ticket_id="GAIA-3",
-            error="db write failed",
-            error_type="RuntimeError",
-            user_id=USER_ID,
-        )
-
-
 class TestProcessAttachmentsPins:
     async def test_empty_attachment_list_returns_two_empty_lists(self):
         assert await _process_attachments([], "GAIA-1", datetime.now(UTC), USER_ID) == ([], [])
@@ -1666,86 +830,3 @@ class TestProcessAttachmentsPins:
         assert isinstance(exc_info.value.__cause__, RuntimeError)
         assert str(exc_info.value.__cause__) == "cloudinary down"
         assert deleted == [["support/GAIA-2_a.png"]]
-
-
-class TestCreateSupportRequestLogPins:
-    async def test_entry_context_is_exact(
-        self, mock_support_repo, sample_request_data, mock_email_notifications
-    ):
-        """The wide-event context names the component and the requesting user."""
-        with patch("app.services.support_service.log") as log:
-            await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
-
-        log.set.assert_called_once_with(component="support_service", user_id=USER_ID)
-
-    async def test_email_failure_rolls_back_with_the_generated_ids_and_error(
-        self, mock_support_repo, sample_request_data, mock_email_notifications
-    ):
-        """The rollback must receive exactly what was created — ticket id, request id, user, and the actual email error."""
-        team_fn, _ = mock_email_notifications
-        err = RuntimeError("smtp refused")
-        team_fn.side_effect = err
-        with (
-            patch(
-                "app.services.support_service._rollback_created_request",
-                new_callable=AsyncMock,
-            ) as rollback,
-            patch("app.services.support_service.log"),
-            pytest.raises(HTTPException),
-        ):
-            await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
-
-        stored = mock_support_repo.create.await_args.args[0]
-        assert rollback.await_count == 1
-        args = rollback.await_args.args
-        assert args[0] == stored.ticket_id
-        assert args[1] == stored.id
-        assert args[2] == USER_ID
-        assert args[3] is err
-
-    async def test_email_failure_rolls_back_with_exact_args_and_raises_exact_detail(
-        self, mock_support_repo, sample_request_data, mock_email_notifications
-    ):
-        team_fn, _ = mock_email_notifications
-        team_fn.side_effect = RuntimeError("smtp refused")
-        with patch("app.services.support_service.log") as log:
-            with pytest.raises(HTTPException) as exc:
-                await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
-
-        assert exc.value.status_code == 500
-        assert exc.value.detail == (
-            "Failed to send email notifications. Support request was not created. Please try again."
-        )
-        assert isinstance(exc.value.__cause__, RuntimeError)
-        # The rollback helper received the generated ticket/request ids.
-        mock_support_repo.delete.assert_awaited_once()
-        delete_args = mock_support_repo.delete.await_args
-        assert delete_args.kwargs == {}
-        # _send_support_email_notifications logs its own failure first; find
-        # the support-service-level call by name rather than assuming index 0.
-        ticket_id = next(
-            c.kwargs["ticket_id"]
-            for c in log.error.call_args_list
-            if c.args[0] == "Email sending failed for ticket"
-        )
-        log.error.assert_any_call(
-            "Email sending failed for ticket",
-            ticket_id=ticket_id,
-            error="smtp refused",
-            error_type="RuntimeError",
-            user_id=USER_ID,
-        )
-
-    async def test_success_response_shape_is_exact(
-        self, mock_support_repo, sample_request_data, mock_email_notifications
-    ):
-        response = await create_support_request(sample_request_data, USER_ID, USER_EMAIL, USER_NAME)
-        assert response.success is True
-        assert response.message == (
-            "Support request submitted successfully. You will receive an email confirmation "
-            "shortly."
-        )
-        assert re.match(r"^GAIA-\d{8}-[0-9A-F]{8}$", response.ticket_id)
-        assert response.support_request.user_email == USER_EMAIL
-        assert response.support_request.priority == SupportRequestPriority.MEDIUM
-        mock_support_repo.delete.assert_not_awaited()

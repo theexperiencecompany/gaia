@@ -35,15 +35,6 @@ class SupportRequestStatus(str, Enum):
     CLOSED = "closed"
 
 
-class SupportRequestPriority(str, Enum):
-    """Priority levels for support requests."""
-
-    LOW = "low"
-    MEDIUM = "medium"
-    HIGH = "high"
-    URGENT = "urgent"
-
-
 class SupportAttachment(BaseModel):
     """Model for support request attachments."""
 
@@ -95,13 +86,8 @@ class SupportRequestResponse(BaseModel):
     status: SupportRequestStatus = Field(
         default=SupportRequestStatus.OPEN, description="Current status"
     )
-    priority: SupportRequestPriority = Field(
-        default=SupportRequestPriority.MEDIUM, description="Priority level"
-    )
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
-    resolved_at: datetime | None = Field(None, description="Resolution timestamp")
-    tags: list[str] = Field(default_factory=list, description="Tags for categorization")
     metadata: dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
     attachments: list[SupportAttachment] = Field(
         default_factory=list, description="File attachments"
@@ -176,7 +162,6 @@ class SupportEmailNotification(BaseModel):
     title: str
     description: str
     created_at: datetime
-    support_emails: list[EmailStr]
     attachments: list[SupportAttachment] = []
 
 
@@ -197,11 +182,8 @@ class SupportRequestDocument(StoredDocument):
     title: str
     description: str
     status: SupportRequestStatus = SupportRequestStatus.OPEN
-    priority: SupportRequestPriority = SupportRequestPriority.MEDIUM
     created_at: datetime
     updated_at: datetime | None = None
-    resolved_at: datetime | None = None
-    tags: list[str] = Field(default_factory=list)
     attachments: list[SupportAttachment] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -212,5 +194,3 @@ class SupportRequestUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: SupportRequestStatus | None = None
-    priority: SupportRequestPriority | None = None
-    resolved_at: datetime | None = None

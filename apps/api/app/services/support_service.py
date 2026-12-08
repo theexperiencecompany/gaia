@@ -2,20 +2,20 @@
 
 import asyncio
 from datetime import UTC, datetime
+from functools import partial
 import uuid
 
 from fastapi import HTTPException, UploadFile
 
 from app.constants.files import BlobKind
 from app.db.repositories.support_requests import support_request_repository
+from app.db.unit_of_work import AfterCommitError, unit_of_work
 from app.models.support_models import (
     SupportAttachment,
-    SupportEmailNotification,
     SupportRequestCreate,
     SupportRequestDocument,
     SupportRequestListResponse,
     SupportRequestPagination,
-    SupportRequestPriority,
     SupportRequestResponse,
     SupportRequestSource,
     SupportRequestStatus,
@@ -23,10 +23,7 @@ from app.models.support_models import (
 )
 from app.services.analytics_service import capture
 from app.services.blob_store import blob_store
-from app.services.email import (
-    send_support_team_notification,
-    send_support_to_user_email,
-)
+from app.services.email.support_delivery import enqueue_support_emails
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
 from shared.py.wide_events import log
@@ -116,58 +113,6 @@ async def _upload_single_attachment(
         ) from e
 
 
-async def _rollback_created_request(
-    ticket_id: str | None,
-    request_id: str,
-    user_id: str | None,
-    email_error: Exception,
-) -> None:
-    """Best-effort deletion of the stored request after email sending failed.
-
-    Raises on failure — the caller must not report the request as uncreated
-    when compensation itself failed (the request would remain stored and a
-    blind retry would duplicate it).
-    """
-    try:
-        if await support_request_repository.delete(request_id):
-            log.info(
-                "Successfully rolled back support request from database",
-                ticket_id=ticket_id,
-            )
-            return
-        log.error(
-            "Failed to rollback support request from database",
-            ticket_id=ticket_id,
-            error=str(email_error),
-            error_type=type(email_error).__name__,
-            user_id=user_id,
-        )
-    except Exception as rollback_error:
-        log.error(
-            "Error during rollback for ticket",
-            ticket_id=ticket_id,
-            error=str(rollback_error),
-            error_type=type(rollback_error).__name__,
-            user_id=user_id,
-        )
-        raise HTTPException(
-            status_code=500,
-            detail=(
-                "Email sending failed and automatic cleanup of the support "
-                "request also failed. The request may still be stored — "
-                "please contact support instead of retrying."
-            ),
-        ) from rollback_error
-    raise HTTPException(
-        status_code=500,
-        detail=(
-            "Email sending failed and automatic cleanup of the support "
-            "request also failed. The request may still be stored — "
-            "please contact support instead of retrying."
-        ),
-    ) from email_error
-
-
 async def _process_attachments(
     attachments: list[UploadFile],
     ticket_id: str,
@@ -242,6 +187,23 @@ async def _process_attachments(
     return attachment_ids, processed_attachments
 
 
+def _new_ticket_id() -> str:
+    return f"GAIA-{datetime.now(UTC).strftime('%Y%m%d')}-{str(uuid.uuid4())[:8].upper()}"
+
+
+async def _save_request(support_request: SupportRequestDocument) -> SupportRequestDocument:
+    """Store a request and queue its emails once the row has committed.
+
+    A failed email never touches the stored row: the jobs retry on their own.
+    """
+    async with unit_of_work() as uow:
+        created = await support_request_repository.create(support_request)
+        uow.after_commit(
+            partial(enqueue_support_emails, created.id, created.ticket_id, SUPPORT_EMAILS)
+        )
+    return created
+
+
 async def create_support_request(
     request_data: SupportRequestCreate,
     user_id: str | None,
@@ -249,23 +211,15 @@ async def create_support_request(
     user_name: str | None = None,
     source: SupportRequestSource = SupportRequestSource.WEB_FORM,
 ) -> SupportRequestSubmissionResponse:
-    """Create a new support request and send email notifications.
+    """Store a new support request and queue its email notifications.
 
-    user_id is None for a visitor without an account. Atomic: if email
-    sending fails, the support request is deleted.
+    user_id is None for a visitor without an account.
     """
     log.set(component="support_service", user_id=user_id)
-    request_id = None
-    try:
-        # Generate unique IDs
-        request_id = str(uuid.uuid4())
-        ticket_id = f"GAIA-{datetime.now(UTC).strftime('%Y%m%d')}-{str(uuid.uuid4())[:8].upper()}"
-
-        current_time = datetime.now(UTC)
-
-        # Create support request document
-        support_request = SupportRequestDocument(
-            id=request_id,
+    ticket_id = _new_ticket_id()
+    created = await _save_request(
+        SupportRequestDocument(
+            id=str(uuid.uuid4()),
             ticket_id=ticket_id,
             user_id=user_id,
             user_email=user_email,
@@ -273,98 +227,18 @@ async def create_support_request(
             type=request_data.type,
             title=request_data.title,
             description=request_data.description,
-            priority=SupportRequestPriority.MEDIUM,
-            created_at=current_time,
-            metadata={
-                "source": source.value,
-                "user_agent": None,  # Could be added from request headers
-            },
+            created_at=datetime.now(UTC),
+            metadata={"source": source.value, "user_agent": None},
         )
-
-        # Store in database first
-        created = await support_request_repository.create(support_request)
-
-        log.info("Support request created in database", ticket_id=ticket_id)
-
-        # Try to send email notifications
-        try:
-            await _send_support_email_notifications(
-                SupportEmailNotification(
-                    user_name=user_name or "User",
-                    user_email=user_email,
-                    ticket_id=ticket_id,
-                    type=request_data.type,
-                    title=request_data.title,
-                    description=request_data.description,
-                    created_at=current_time,
-                    support_emails=SUPPORT_EMAILS,
-                    attachments=[],
-                )
-            )
-            log.info("Email notifications sent successfully for ticket", ticket_id=ticket_id)
-        except Exception as email_error:
-            # Email sending failed - rollback the database transaction
-            log.error(
-                "Email sending failed for ticket",
-                ticket_id=ticket_id,
-                error=str(email_error),
-                error_type=type(email_error).__name__,
-                user_id=user_id,
-            )
-
-            await _rollback_created_request(ticket_id, request_id, user_id, email_error)
-
-            # Raise the original email error
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to send email notifications. Support request was not created. Please try again.",
-            ) from email_error
-
-        # Create response object
-        support_request_response = SupportRequestResponse.model_validate(created.model_dump())
-
-        log.info(
-            "Support request created successfully: for user", ticket_id=ticket_id, user_id=user_id
-        )
-
-        response = SupportRequestSubmissionResponse(
-            success=True,
-            message="Support request submitted successfully. You will receive an email confirmation shortly.",
-            ticket_id=ticket_id,
-            support_request=support_request_response,
-        )
-
-    except HTTPException:
-        # Re-raise HTTP exceptions without wrapping
-        raise
-    except Exception as e:
-        # For any other unexpected errors, also try to rollback if request was created
-        if request_id:
-            try:
-                await support_request_repository.delete(request_id)
-                log.info(
-                    "Rolled back support request due to unexpected error", request_id=request_id
-                )
-            except Exception as rollback_error:
-                log.error(
-                    "Error during rollback for request",
-                    request_id=request_id,
-                    error=str(rollback_error),
-                    error_type=type(rollback_error).__name__,
-                    user_id=user_id,
-                )
-
-        log.error(
-            "Unexpected error creating support request",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-        raise HTTPException(
-            status_code=500, detail=f"Failed to create support request: {e!s}"
-        ) from e
+    )
+    log.info("Support request created", ticket_id=ticket_id, user_id=user_id)
     _capture_submitted(user_id, request_data, attachment_count=0)
-    return response
+    return SupportRequestSubmissionResponse(
+        success=True,
+        message="Support request submitted successfully. You will receive an email confirmation shortly.",
+        ticket_id=ticket_id,
+        support_request=SupportRequestResponse.model_validate(created.model_dump()),
+    )
 
 
 async def create_support_request_with_attachments(
@@ -374,175 +248,60 @@ async def create_support_request_with_attachments(
     user_email: str,
     user_name: str | None = None,
 ) -> SupportRequestSubmissionResponse:
-    """Create a new support request with file attachments and send email notifications.
+    """Store a new support request with image attachments and queue its email notifications.
 
-    Atomic: if email sending fails, the support request and uploaded files are deleted.
+    The images upload first, so a failed upload stores nothing; if the save then fails the
+    uploaded images are deleted. Once the row has committed it owns them.
     """
     log.set(
         component="support_service",
         user_id=user_id,
         attachment_count=len(attachments),
     )
-    request_id = None
-    attachment_ids: list[str] = []  # pragma: no mutate — only read for truthiness
-    ticket_id = None
-
+    ticket_id = _new_ticket_id()
+    current_time = datetime.now(UTC)
+    attachment_ids, processed_attachments = await _process_attachments(
+        attachments, ticket_id, current_time, user_id
+    )
     try:
-        # Generate unique IDs
-        request_id = str(uuid.uuid4())
-        ticket_id = f"GAIA-{datetime.now(UTC).strftime('%Y%m%d')}-{str(uuid.uuid4())[:8].upper()}"
-
-        current_time = datetime.now(UTC)
-
-        # Process attachments (helper cleans up partial uploads before re-raising)
-        attachment_ids, processed_attachments = await _process_attachments(
-            attachments, ticket_id, current_time, user_id
-        )
-
-        # Create support request document
-        support_request = SupportRequestDocument(
-            id=request_id,
-            ticket_id=ticket_id,
-            user_id=user_id,
-            user_email=user_email,
-            user_name=user_name,
-            type=request_data.type,
-            title=request_data.title,
-            description=request_data.description,
-            priority=SupportRequestPriority.MEDIUM,
-            created_at=current_time,
-            attachments=processed_attachments,
-            metadata={
-                "source": SupportRequestSource.WEB_FORM_WITH_IMAGES.value,
-                "user_agent": None,
-                "image_count": len(processed_attachments),
-            },
-        )
-
-        # Store in database first
-        created = await support_request_repository.create(support_request)
-
-        log.info("Support request with attachments created in database", ticket_id=ticket_id)
-
-        # Try to send email notifications
-        try:
-            notification_data = SupportEmailNotification(
-                user_name=user_name or "User",
-                user_email=user_email,
+        created = await _save_request(
+            SupportRequestDocument(
+                id=str(uuid.uuid4()),
                 ticket_id=ticket_id,
+                user_id=user_id,
+                user_email=user_email,
+                user_name=user_name,
                 type=request_data.type,
                 title=request_data.title,
                 description=request_data.description,
                 created_at=current_time,
-                support_emails=SUPPORT_EMAILS,
                 attachments=processed_attachments,
+                metadata={
+                    "source": SupportRequestSource.WEB_FORM_WITH_IMAGES.value,
+                    "user_agent": None,
+                    "image_count": len(processed_attachments),
+                },
             )
-
-            await _send_support_email_notifications(notification_data)
-            log.info("Email notifications sent successfully for ticket", ticket_id=ticket_id)
-        except Exception as email_error:
-            # Email sending failed - rollback everything
-            log.error(
-                "Email sending failed for ticket",
-                ticket_id=ticket_id,
-                error=str(email_error),
-                error_type=type(email_error).__name__,
-                user_id=user_id,
-            )
-
-            # Rollback: Delete uploaded files
-            if attachment_ids:
-                try:
-                    await _delete_uploaded_files(user_id, attachment_ids)
-                    log.info(
-                        "Successfully cleaned up uploaded files for ticket",
-                        attachment_count=len(attachment_ids),
-                        ticket_id=ticket_id,
-                    )
-                except Exception as cleanup_error:
-                    log.error(
-                        "Error cleaning up uploaded files for ticket",
-                        ticket_id=ticket_id,
-                        error=str(cleanup_error),
-                        error_type=type(cleanup_error).__name__,
-                        user_id=user_id,
-                    )
-
-            # Rollback: Delete the support request from database
-            await _rollback_created_request(ticket_id, request_id, user_id, email_error)
-
-            # Raise the original email error
-            raise HTTPException(
-                status_code=500,
-                detail="Failed to send email notifications. Support request was not created. Please try again.",
-            ) from email_error
-
-        # Create response object
-        support_request_response = SupportRequestResponse.model_validate(created.model_dump())
-
-        log.info(
-            "Support request with images created successfully: for user",
-            processed_attachments_count=len(processed_attachments),
-            ticket_id=ticket_id,
-            user_id=user_id,
         )
-
-        response = SupportRequestSubmissionResponse(
-            success=True,
-            message="Support request with images submitted successfully. You will receive an email confirmation shortly.",
-            ticket_id=ticket_id,
-            support_request=support_request_response,
-        )
-
-    except HTTPException:
-        # Re-raise HTTP exceptions without additional cleanup (already handled above)
+    except AfterCommitError:
+        # The row committed and owns the images; only its email jobs failed to queue.
         raise
-    except Exception as e:
-        # For any other unexpected errors, also try to rollback everything
-        log.error(
-            "Unexpected error creating support request with images",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
-        # Clean up uploaded files
-        if attachment_ids:
-            try:
-                await _delete_uploaded_files(user_id, attachment_ids)
-                log.info(
-                    "Cleaned up uploaded files due to unexpected error",
-                    attachment_count=len(attachment_ids),
-                )
-            except Exception as cleanup_error:
-                log.error(
-                    "Error cleaning up uploaded files",
-                    error=str(cleanup_error),
-                    error_type=type(cleanup_error).__name__,
-                    user_id=user_id,
-                )
-
-        # Clean up database entry
-        if request_id:
-            try:
-                await support_request_repository.delete(request_id)
-                log.info(
-                    "Rolled back support request due to unexpected error", request_id=request_id
-                )
-            except Exception as rollback_error:
-                log.error(
-                    "Error during rollback for request",
-                    request_id=request_id,
-                    error=str(rollback_error),
-                    error_type=type(rollback_error).__name__,
-                    user_id=user_id,
-                )
-
-        raise HTTPException(
-            status_code=500, detail=f"Failed to create support request: {e!s}"
-        ) from e
+    except Exception:
+        await _delete_uploaded_files(user_id, attachment_ids)
+        raise
+    log.info(
+        "Support request with images created",
+        processed_attachments_count=len(processed_attachments),
+        ticket_id=ticket_id,
+        user_id=user_id,
+    )
     _capture_submitted(user_id, request_data, attachment_count=len(attachments))
-    return response
+    return SupportRequestSubmissionResponse(
+        success=True,
+        message="Support request with images submitted successfully. You will receive an email confirmation shortly.",
+        ticket_id=ticket_id,
+        support_request=SupportRequestResponse.model_validate(created.model_dump()),
+    )
 
 
 def _capture_submitted(
@@ -559,23 +318,6 @@ def _capture_submitted(
                 attachment_count=attachment_count,
             ),
         )
-
-
-async def _send_support_email_notifications(
-    notification_data: SupportEmailNotification,
-) -> None:
-    """Send email notifications to the support team and the user.
-
-    Raises on failure so the caller can roll back the transaction.
-    """
-    try:
-        await send_support_team_notification(notification_data)
-        await send_support_to_user_email(notification_data)
-
-    except Exception as e:
-        log.error("Error sending email notifications", error=str(e), error_type=type(e).__name__)
-        # Re-raise to trigger transaction rollback
-        raise
 
 
 async def get_user_support_requests(
