@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, get_args
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import ColumnElement, false, null, or_
 from sqlalchemy.engine import RowMapping
 
@@ -103,16 +103,20 @@ def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
     kind = str(row["kind"])
     model = _MODELS.get(kind)
     body = row["body"]
+    unreadable = ConversationStoreError(
+        message="a stored conversation entry is not a log entry this build reads",
+        meta={"seq": str(row["seq"]), "kind": kind},
+    )
     if model is None or not isinstance(body, dict):
-        raise ConversationStoreError(
-            message="a stored conversation entry is not a log entry this build reads",
-            meta={"seq": str(row["seq"]), "kind": kind},
-        )
+        raise unreadable
     fields: dict[str, object] = {**body, "id": row["entry_id"], "kind": kind}
     for name in (*_COLUMN_FIELDS, _TOOL_DATA):
         if name in model.model_fields and row[name] is not None:
             fields[name] = row[name]
-    return LoggedEntry.model_validate({"seq": row["seq"], "at": row["at"], "entry": fields})
+    try:
+        return LoggedEntry.model_validate({"seq": row["seq"], "at": row["at"], "entry": fields})
+    except ValidationError as error:
+        raise unreadable from error
 
 
 def openers_outside(

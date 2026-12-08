@@ -7,6 +7,7 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import local_timezone, shown_items
@@ -734,7 +735,26 @@ async def test_a_hit_shows_the_message_its_settle_quotes(
     assert (hit.item.quote.id, hit.item.quote.content) == ("m1", "the question")
 
 
-async def test_an_entry_without_a_commit_time_is_refused_as_corrupt(
+async def test_an_entry_without_a_commit_time_is_refused_by_the_table(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+
+    with pytest.raises(
+        IntegrityError, match='null value in column "at" of relation "conversation_entries"'
+    ):
+        await _execute(
+            pg_engine,
+            "INSERT INTO conversation_entries (id, conversation_id, user_id, seq, entry_id, kind,"
+            " pinned) VALUES (:id, :c, :u, 1, 'm1', 'user_message', true)",
+            id=new_object_id(),
+            c=doc.conversation_id,
+            u=owner,
+        )
+
+
+async def test_an_entry_whose_body_this_build_cannot_read_is_refused_as_corrupt(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
     doc = _doc(owner)
@@ -742,7 +762,8 @@ async def test_an_entry_without_a_commit_time_is_refused_as_corrupt(
     await _execute(
         pg_engine,
         "INSERT INTO conversation_entries (id, conversation_id, user_id, seq, entry_id, kind,"
-        " pinned) VALUES (:id, :c, :u, 1, 'm1', 'user_message', true)",
+        " pinned, at, body) VALUES (:id, :c, :u, 1, 'm1', 'user_message', true, now(),"
+        " '{\"not_a_field\": 1}')",
         id=new_object_id(),
         c=doc.conversation_id,
         u=owner,
