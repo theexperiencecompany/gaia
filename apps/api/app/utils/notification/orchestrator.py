@@ -169,20 +169,21 @@ class NotificationOrchestrator:
                 if channel != NotificationChannel.INAPP
             )
         )
-        for outcome in outcomes:
-            await notification_repository.record_channel(request.id, outcome)
-        announce = NotificationChannel.INAPP in claimed
-        if announce:
-            # The stored record is the in-app delivery; the one event below announces it.
-            await notification_repository.record_channel(
-                request.id,
-                ChannelDeliveryStatus(
-                    channel_type=NotificationChannel.INAPP,
-                    status=NotificationStatus.DELIVERED,
-                    delivered_at=datetime.now(UTC),
-                ),
-            )
-        record = await self._settle(request)
+        async with unit_of_work():
+            for outcome in outcomes:
+                await notification_repository.record_channel(request.id, outcome)
+            announce = NotificationChannel.INAPP in claimed
+            if announce:
+                # The stored record is the in-app delivery; the one event below announces it.
+                await notification_repository.record_channel(
+                    request.id,
+                    ChannelDeliveryStatus(
+                        channel_type=NotificationChannel.INAPP,
+                        status=NotificationStatus.DELIVERED,
+                        delivered_at=datetime.now(UTC),
+                    ),
+                )
+            record = await self._settle(request)
         if announce:
             await websocket_manager.broadcast_to_user(
                 request.user_id,

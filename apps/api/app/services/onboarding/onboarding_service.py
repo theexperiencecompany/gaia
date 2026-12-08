@@ -286,9 +286,11 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         language=answers.language,
         **heard_from,
     )
-    updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
-    if updated_user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+    async with unit_of_work():
+        updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
+        if updated_user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
 
     # Detached on purpose: the wizard's next screens are the latency budget for
     # the model call the seeded conversation needs; a miss only costs the chips.
@@ -298,7 +300,6 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         ),
         name=f"prewarm_first_question:{user_id}",
     )
-    await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
     # On the person, so every later event and cohort can be cut by acquisition source.
     if answers.heard_from is not None:
         identify_user(UserId(user_id), {"heard_from": answers.heard_from.value})

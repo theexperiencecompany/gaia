@@ -37,6 +37,7 @@ from app.constants.hil import (
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
@@ -647,20 +648,24 @@ async def _carry_out(
 
     The ledger follows the log: a row holding another outcome has drifted from it, a bug said loudly.
     """
-    if leased.outcome is None:
-        decided_by = leased.user_id if stands.decider is ApprovalDecider.USER else None
-        if not await approval_ledger_repository.settle(
-            leased.approval_id, stands.outcome, decided_by=decided_by, feedback=stands.feedback
-        ):
-            raise LedgerDriftError(leased.approval_id, stands.outcome)
-        leased.outcome, leased.feedback = stands.outcome, stands.feedback
-    elif leased.outcome is not stands.outcome:
-        raise LedgerDriftError(leased.approval_id, stands.outcome)
     # A Stop logged after the decision ended the work it would carry on.
-    if stands.action is None and not await stopped_since_decided(
+    due = stands.action is None and not await stopped_since_decided(
         leased.conversation_id, leased.user_id, leased.approval_id
-    ):
-        await _hand_off(leased, stands)
+    )
+    async with unit_of_work():
+        if leased.outcome is None:
+            decided_by = leased.user_id if stands.decider is ApprovalDecider.USER else None
+            if not await approval_ledger_repository.settle(
+                leased.approval_id, stands.outcome, decided_by=decided_by, feedback=stands.feedback
+            ):
+                raise LedgerDriftError(leased.approval_id, stands.outcome)
+            leased.outcome, leased.feedback = stands.outcome, stands.feedback
+        elif leased.outcome is not stands.outcome:
+            raise LedgerDriftError(leased.approval_id, stands.outcome)
+        if not due:
+            await approval_ledger_repository.finish_delivery(leased.approval_id, since)
+            return
+    await _hand_off(leased, stands)
     await approval_ledger_repository.finish_delivery(leased.approval_id, since)
 
 
@@ -693,15 +698,16 @@ async def hand_off_stale_decision(row: ApprovalLedgerDocument, now: datetime) ->
 
     A lease with no decision in the log is a decide whose log write failed: nothing was decided.
     """
-    leased = await approval_ledger_repository.claim_delivery(
-        row.approval_id, now, DECISION_HANDOFF_LEASE
-    )
-    if leased is None:
-        return False
-    stands = await logged_decision(leased.conversation_id, leased.user_id, leased.approval_id)
-    if stands is None:
-        await approval_ledger_repository.finish_delivery(leased.approval_id, now)
-        return False
+    async with unit_of_work():
+        leased = await approval_ledger_repository.claim_delivery(
+            row.approval_id, now, DECISION_HANDOFF_LEASE
+        )
+        if leased is None:
+            return False
+        stands = await logged_decision(leased.conversation_id, leased.user_id, leased.approval_id)
+        if stands is None:
+            await approval_ledger_repository.finish_delivery(leased.approval_id, now)
+            return False
     await _carry_out(leased, stands, now)
     return True
 

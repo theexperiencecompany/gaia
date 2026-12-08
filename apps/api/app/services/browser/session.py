@@ -17,6 +17,7 @@ from app.constants.browser import (
     EngineFailure,
 )
 from app.constants.log_tags import LogTag
+from app.db.unit_of_work import unit_of_work
 from app.services.browser import host_client
 from app.services.browser.exceptions import (
     BrowserAutomationError,
@@ -131,10 +132,13 @@ async def _save_logins(session: BrowserHostSession, user_id: str, state: Storage
     """Save each of the session's login and seeded domains its own slice of state."""
     # Saving every run turned the login store into an invisible preference
     # cache: one task's Deutsch cookie answered the next task in German.
-    for login_domain in session.login_domains:
-        await save_storage_state(user_id, login_domain, storage_state_for_host(state, login_domain))
-    for seeded in session.seeded_domains - session.login_domains:
-        await refresh_storage_state(user_id, seeded, storage_state_for_host(state, seeded))
+    async with unit_of_work():
+        for login_domain in session.login_domains:
+            await save_storage_state(
+                user_id, login_domain, storage_state_for_host(state, login_domain)
+            )
+        for seeded in session.seeded_domains - session.login_domains:
+            await refresh_storage_state(user_id, seeded, storage_state_for_host(state, seeded))
 
 
 async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
