@@ -223,6 +223,7 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.WEB),
         world.user,
         artifacts_unseeded=True,
+        connected_app_grant_id=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
     # Once on the send that found no conversation, once on the retry after opening it.
@@ -288,6 +289,7 @@ async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spok
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.DESKTOP),
         world.user,
         artifacts_unseeded=True,
+        connected_app_grant_id=None,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
 
