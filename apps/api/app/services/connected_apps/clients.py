@@ -17,6 +17,7 @@ from app.constants.connected_apps import (
     CIMD_DOCUMENT_MAX_BYTES,
     CIMD_DOCUMENT_TTL,
     CIMD_FETCH_TIMEOUT_SECONDS,
+    PUBLIC_CLIENT_AUTH_METHOD,
     REFUSED_REDIRECT_SCHEMES,
     UNUSED_CLIENT_RETENTION,
 )
@@ -286,7 +287,7 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
     public_client = (
         document.client_id == url
         and document.client_secret is None
-        and document.token_endpoint_auth_method in (None, "none")
+        and document.token_endpoint_auth_method in (None, PUBLIC_CLIENT_AUTH_METHOD)
         and _redirect_uris_allowed(document)
     )
     if not public_client:
@@ -297,7 +298,7 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
         return None
     metadata = _as_metadata(document)
     # The library's ClientAuthenticator refuses an unset method; a document app never holds a secret.
-    metadata.token_endpoint_auth_method = "none"
+    metadata.token_endpoint_auth_method = PUBLIC_CLIENT_AUTH_METHOD
     if metadata.scope is not None:
         granted = [scope for scope in metadata.scope.split() if scope in _GRANTED_SCOPES]
         metadata.scope = " ".join(granted) or None
