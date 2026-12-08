@@ -7,7 +7,7 @@ expires (app/db/retention.py).
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, tuple_, update as sql_update
+from sqlalchemy import ColumnElement, and_, or_, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -17,8 +17,17 @@ from shared.py.ids import new_object_id
 
 
 def _one_of(signals: Sequence[Sighted]) -> ColumnElement[bool]:
-    return tuple_(SignalMemoryRow.integration_id, SignalMemoryRow.external_id).in_(
-        [(signal.integration_id, signal.external_id) for signal in signals]
+    external_ids: dict[str | None, list[str]] = {}
+    for signal in signals:
+        external_ids.setdefault(signal.integration_id, []).append(signal.external_id)
+    return or_(
+        *(
+            and_(
+                SignalMemoryRow.integration_id.is_not_distinct_from(integration_id),
+                SignalMemoryRow.external_id.in_(ids),
+            )
+            for integration_id, ids in external_ids.items()
+        )
     )
 
 

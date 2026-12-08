@@ -1787,46 +1787,6 @@ class TestRegenerateWorkflowSteps:
 
 
 # ===========================================================================
-# WorkflowService.increment_execution_count tests
-# ===========================================================================
-
-
-class TestIncrementExecutionCount:
-    """Tests for WorkflowService.increment_execution_count."""
-
-    @patch(f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True)
-    async def test_increment_success(self, mock_record):
-        result = await WorkflowService.increment_execution_count(
-            WORKFLOW_ID, USER_ID, is_successful=True
-        )
-        assert result is True
-
-        # A successful run records against both counters (the repo owns the increment).
-        mock_record.assert_awaited_once_with(WORKFLOW_ID, USER_ID, successful=True)
-
-    @patch(f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True)
-    async def test_increment_failure_only_total(self, mock_record):
-        result = await WorkflowService.increment_execution_count(
-            WORKFLOW_ID, USER_ID, is_successful=False
-        )
-        assert result is True
-
-        mock_record.assert_awaited_once_with(WORKFLOW_ID, USER_ID, successful=False)
-
-    @patch(f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=False)
-    async def test_increment_workflow_not_found(self, _mock_record):
-        result = await WorkflowService.increment_execution_count("nonexistent", USER_ID)
-        assert result is False
-
-    @patch(f"{_REPO}.record_execution", new_callable=AsyncMock)
-    async def test_increment_db_error_returns_false(self, mock_record):
-        mock_record.side_effect = Exception("DB error")
-
-        result = await WorkflowService.increment_execution_count(WORKFLOW_ID, USER_ID)
-        assert result is False
-
-
-# ===========================================================================
 # WorkflowService._generate_workflow_steps tests
 # ===========================================================================
 

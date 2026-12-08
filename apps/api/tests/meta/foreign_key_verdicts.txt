@@ -55,11 +55,3 @@ llm_calls.conversation_id: a metered call outlives its conversation; the ledger 
 llm_calls.workflow_id: a metered call outlives its workflow; the ledger is history
 llm_calls.workflow_execution_id: a metered call outlives its run; the ledger is history
 row_tombstones.user_id: a tombstone outlives the user it records the deletion for
-
-# Not yet decided: a reference whose parent and lifecycle still need a verdict, or that another slice owns.
-bridge_device_mcp_servers.integration_id: names the device's integration row; FK needs the row created first (pre-Alembic table)
-scouts.integration_id: foreign-key slice (integrations registry)
-scout_recipes.integration_id: foreign-key slice (integrations registry)
-signal_memory.integration_id: foreign-key slice (integrations registry)
-memories.parent_id: foreign-key slice (memories self reference)
-memories.root_id: foreign-key slice (memories self reference)

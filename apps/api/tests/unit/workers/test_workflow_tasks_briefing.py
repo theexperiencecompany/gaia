@@ -140,7 +140,6 @@ class _FireHarness:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.chat = AsyncMock(return_value=("conv_1", []))
-        self.increment = AsyncMock()
 
     def patches(self) -> list:
         return [
@@ -148,7 +147,6 @@ class _FireHarness:
             patch(f"{MODULE}.enforce_cost_budget", AsyncMock()),
             patch(f"{MODULE}.create_execution", AsyncMock(return_value=self.execution)),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
-            patch(f"{MODULE}.WorkflowService", MagicMock(increment_execution_count=self.increment)),
             patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.capture", MagicMock()),

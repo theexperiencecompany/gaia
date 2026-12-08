@@ -192,8 +192,8 @@ class TestSourcesReachTheBrief:
             call(
                 USER,
                 [
-                    Sighting("gaia", "approval:ap_1", "you"),
-                    Sighting("gaia", "workflow:wf-sync", "failed"),
+                    Sighting(None, "approval:ap_1", "you"),
+                    Sighting(None, "workflow:wf-sync", "failed"),
                     Sighting("linear", LOGIN.external_id, LOGIN.state),
                 ],
                 NOW,
@@ -306,7 +306,7 @@ class TestAnOverdueItemRests:
         world.memory = [
             SignalMemoryDocument(
                 user_id=USER,
-                integration_id="gaia",
+                integration_id=None,
                 external_id="todo:grant",
                 first_seen=NOW - timedelta(days=5),
                 times_shown=0 if last_shown is None else 1,

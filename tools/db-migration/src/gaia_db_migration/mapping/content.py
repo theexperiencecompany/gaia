@@ -198,5 +198,7 @@ CONTENT_SPECS: tuple[CollectionSpec, ...] = (
             normalisers=(snapshot_published_at,),
             references=(Reference(("user_id",), USERS, OnMissing.DROP),),
         ),
+        # Generated from revoked_reason, so a link revoked without a reason reads as live.
+        Shape(not_compared=frozenset({"revoked"})),
     ),
 )

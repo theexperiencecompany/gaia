@@ -178,25 +178,16 @@ class TestConversationDeletionCleanup:
         conv_id = str(uuid4())
         mock_delete = AsyncMock(return_value=True)
         revoke_links = AsyncMock()
-        delete_artifacts = AsyncMock()
 
         with (
             patch("app.services.conversation_service.conversation_repository.delete", mock_delete),
             patch("app.services.conversation_service.revoke_conversation_links", revoke_links),
-            patch(
-                "app.services.conversation_service.openui_artifact_repository.delete_for_conversation",
-                delete_artifacts,
-            ),
             patch(
                 "app.services.conversation_service.delete_session_dir",
                 AsyncMock(),
             ),
             patch(
                 "app.services.conversation_service._cleanup_checkpoint_threads",
-                AsyncMock(),
-            ),
-            patch(
-                "app.services.conversation_service.bot_session_repository.forget_delivery",
                 AsyncMock(),
             ),
         ):
@@ -206,7 +197,6 @@ class TestConversationDeletionCleanup:
         assert mock_delete.await_args.args[0] == conv_id
         assert mock_delete.await_args.kwargs["user_id"] == USER_ID
         revoke_links.assert_awaited_once_with(USER_ID, conv_id)
-        delete_artifacts.assert_awaited_once_with(USER_ID, conv_id)
         dropped_questions.assert_awaited_once_with(
             USER_ID, WaitCondition.QUESTION_ANSWERED, conv_id
         )
@@ -232,7 +222,6 @@ class TestConversationDeletionCleanup:
         conv_ids = [str(uuid4()) for _ in range(5)]
         mock_delete_all = AsyncMock(return_value=conv_ids)
         revoke_links = AsyncMock()
-        delete_artifacts = AsyncMock()
 
         with (
             patch(
@@ -245,15 +234,7 @@ class TestConversationDeletionCleanup:
             ),
             patch("app.services.conversation_service.revoke_conversation_links", revoke_links),
             patch(
-                "app.services.conversation_service.openui_artifact_repository.delete_for_conversation",
-                delete_artifacts,
-            ),
-            patch(
                 "app.services.conversation_service._cleanup_checkpoint_threads",
-                AsyncMock(),
-            ),
-            patch(
-                "app.services.conversation_service.bot_session_repository.forget_delivery",
                 AsyncMock(),
             ),
         ):
@@ -263,7 +244,6 @@ class TestConversationDeletionCleanup:
         assert mock_delete_all.await_args.args[0] == USER_ID
         expected = [((USER_ID, conv_id),) for conv_id in conv_ids]
         assert [(c.args,) for c in revoke_links.await_args_list] == expected
-        assert [(c.args,) for c in delete_artifacts.await_args_list] == expected
         assert [c.args for c in dropped_questions.await_args_list] == [
             (USER_ID, WaitCondition.QUESTION_ANSWERED, conv_id) for conv_id in conv_ids
         ]

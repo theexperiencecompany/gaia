@@ -181,7 +181,6 @@ class WorkflowService:
         request: CreateWorkflowRequest,
         user_id: str,
         user_timezone: str | None = None,
-        is_todo_workflow: bool = False,
         source_todo_id: str | None = None,
     ) -> Workflow:
         """Create a new workflow with automatic timezone population.
@@ -264,7 +263,6 @@ class WorkflowService:
                 activated=False,  # Start in pending state
                 delivery=request.delivery,
                 user_id=user_id,
-                is_todo_workflow=is_todo_workflow,
                 source_todo_id=source_todo_id,
                 source_integration=request.source_integration,
                 system_workflow_key=request.system_workflow_key,
@@ -890,12 +888,10 @@ class WorkflowService:
             return WorkflowStatusResponse(
                 workflow_id=workflow_id,
                 activated=workflow.activated,
-                current_step_index=workflow.current_step_index,
                 total_steps=total_steps,
                 progress_percentage=progress_percentage,
                 last_updated=workflow.updated_at,
                 error_message=workflow.error_message,
-                logs=workflow.execution_logs,
             )
 
         except Exception as e:
@@ -1180,40 +1176,6 @@ class WorkflowService:
                 user_id=user_id,
             )
             raise
-
-    @staticmethod
-    async def increment_execution_count(
-        workflow_id: str, user_id: str, is_successful: bool = False
-    ) -> bool:
-        """Increment workflow execution statistics."""
-        try:
-            success = await workflow_repository.record_execution(
-                workflow_id, user_id, successful=is_successful
-            )
-            if success:
-                log.debug(
-                    f"{LogTag.WORKFLOW} Updated execution count for workflow",
-                    workflow_id=workflow_id,
-                    successful_increment=1 if is_successful else 0,
-                )
-            else:
-                log.warning(
-                    f"{LogTag.WORKFLOW} Failed to update execution count - workflow not found",
-                    workflow_id=workflow_id,
-                    user_id=user_id,
-                )
-
-            return success
-
-        except Exception as e:
-            log.error(
-                f"{LogTag.WORKFLOW} Error updating execution count for workflow",
-                workflow_id=workflow_id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-            return False
 
     @staticmethod
     @Cacheable(

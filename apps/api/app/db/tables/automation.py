@@ -95,19 +95,14 @@ class WorkflowRow(Base):
     activated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     deactivated_reason: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False)
-    last_executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     slug: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
-    current_step_index: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    execution_logs: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
-    )
     error_message: Mapped[str | None] = mapped_column(Text)
-    total_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    successful_executions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    is_todo_workflow: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    is_todo_workflow: Mapped[bool] = mapped_column(
+        Boolean, Computed("source_todo_id IS NOT NULL", persisted=True), nullable=False
+    )
     source_todo_id: Mapped[str | None] = mapped_column(Text)
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
@@ -127,7 +122,7 @@ class WorkflowRow(Base):
 
     __table_args__ = (
         owner_key(),
-        owned_reference("source_todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
+        owned_reference("source_todo_id", "todos", OnDelete.CASCADE, use_alter=True),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("trigger_type", members(TriggerType)),
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
@@ -155,9 +150,6 @@ class WorkflowRow(Base):
             "trigger_enabled",
             "trigger_next_run",
         ),
-        Index("ix_workflows_user_id_last_executed_at", "user_id", "last_executed_at"),
-        Index("ix_workflows_user_id_total_executions", "user_id", "total_executions"),
-        Index("ix_workflows_user_id_successful_executions", "user_id", "successful_executions"),
         Index("ix_workflows_is_public_created_at", "is_public", text("created_at DESC")),
         Index(
             "ix_workflows_trigger_composio_trigger_ids",

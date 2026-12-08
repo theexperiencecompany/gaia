@@ -11,10 +11,8 @@ from app.constants.chat import ConversationSource
 from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
-from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.repositories.openui_artifacts import openui_artifact_repository
 from app.db.repositories.waits import wait_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import (
@@ -292,13 +290,11 @@ async def delete_conversation(
 
 
 async def _cleanup_conversation_storage(user_id: str, conversation_id: str) -> None:
-    """Delete what outlives a deleted conversation's document.
+    """Delete what outlives a deleted conversation's rows (its artifacts and bot sessions went with them).
 
-    The links and artifacts are Postgres rows and fail loud; the files and checkpoints are
+    The question waits are Postgres rows and fail loud; the files and checkpoints are
     best-effort, with the ARQ prune task and the nightly checkpoint sweep as backstops."""
     await wait_repository.drop_subject(user_id, WaitCondition.QUESTION_ANSWERED, conversation_id)
-    await bot_session_repository.forget_delivery(conversation_id)
-    await openui_artifact_repository.delete_for_conversation(user_id, conversation_id)
     if user_id:
         try:
             await delete_session_dir(user_id, conversation_id)

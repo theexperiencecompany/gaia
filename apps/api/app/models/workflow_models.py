@@ -276,8 +276,6 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
 
     # Execution tracking
-    current_step_index: int = Field(default=0, description="Index of currently executing step")
-    execution_logs: list[str] = Field(default_factory=list, description="Execution logs")
     error_message: str | None = Field(default=None, description="Error message if workflow failed")
 
     # Statistics
@@ -547,12 +545,10 @@ class WorkflowStatusResponse(BaseModel):
 
     workflow_id: str
     activated: bool
-    current_step_index: int
     total_steps: int
     progress_percentage: float
     last_updated: datetime
     error_message: str | None = Field(default=None)
-    logs: list[str] = Field(default_factory=list)
 
 
 class RegenerateStepsRequest(BaseModel):
@@ -848,7 +844,6 @@ class WorkflowUpdate(BaseModel):
     scheduled_at: datetime | None = None
     repeat: str | None = None
     error_message: str | None = None
-    current_step_index: int | None = None
     is_public: bool | None = None
     slug: str | None = None
     created_by: str | None = None

@@ -78,7 +78,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)
@@ -295,7 +294,6 @@ class TestEachNoticeHasTheOneIdItsFactHas:
     async def test_closing_out_a_failed_run_notifies_under_that_run(self) -> None:
         with (
             patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-            patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
             patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify,
         ):
             await _record_execution_failure(RuntimeError("boom"), _workflow(), "wf-1", "exec_9")

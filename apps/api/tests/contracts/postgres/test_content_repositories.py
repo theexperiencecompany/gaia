@@ -172,16 +172,15 @@ async def _artifact(
     return artifact.id
 
 
-async def test_a_conversations_artifacts_are_found_and_deleted_for_their_owner_only(pg_engine):
+async def test_a_conversations_artifacts_are_found_for_their_owner_only(pg_engine):
     repo = OpenUIArtifactsRepository()
     mine = [await _artifact(repo, USER, "conv-1"), await _artifact(repo, USER, "conv-1")]
     for user_id, conversation_id in ((USER, "conv-2"), (USER, None), (OTHER, OTHER_CONVERSATION)):
         await _artifact(repo, user_id, conversation_id)
 
     assert sorted(await repo.ids_in_conversation(USER, "conv-1")) == sorted(mine)
-    assert await repo.delete_for_conversation(USER, "conv-1") == 2
-    assert await repo.ids_in_conversation(USER, "conv-1") == []
-    assert await _scalar(pg_engine, "SELECT count(*) FROM artifacts") == 3
+    assert await repo.ids_in_conversation(OTHER, "conv-1") == []
+    assert await _scalar(pg_engine, "SELECT count(*) FROM artifacts") == 5
 
 
 def _request(**overrides: object) -> SupportRequestDocument:

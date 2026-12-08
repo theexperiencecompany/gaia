@@ -131,7 +131,7 @@ class ConversationRow(Base):
 
     __table_args__ = (
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL, use_alter=True),
-        owned_reference("todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
+        owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
         CheckConstraint(

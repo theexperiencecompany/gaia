@@ -649,12 +649,10 @@ class TestGetWorkflowStatus:
         mock_status = WorkflowStatusResponse(
             workflow_id="wf_abc123",
             activated=True,
-            current_step_index=0,
             total_steps=3,
             progress_percentage=0.0,
             last_updated=datetime(2025, 1, 1, tzinfo=UTC),
             error_message=None,
-            logs=[],
         )
         with (
             patch(

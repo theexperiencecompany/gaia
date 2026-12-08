@@ -34633,10 +34633,6 @@
             "title": "Activated",
             "type": "boolean"
           },
-          "current_step_index": {
-            "title": "Current Step Index",
-            "type": "integer"
-          },
           "error_message": {
             "anyOf": [
               {
@@ -34652,13 +34648,6 @@
             "format": "date-time",
             "title": "Last Updated",
             "type": "string"
-          },
-          "logs": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Logs",
-            "type": "array"
           },
           "progress_percentage": {
             "title": "Progress Percentage",
@@ -34676,7 +34665,6 @@
         "required": [
           "workflow_id",
           "activated",
-          "current_step_index",
           "total_steps",
           "progress_percentage",
           "last_updated"
@@ -34843,12 +34831,6 @@
             ],
             "description": "Creator info hydrated for public workflow lookups."
           },
-          "current_step_index": {
-            "default": 0,
-            "description": "Index of currently executing step",
-            "title": "Current Step Index",
-            "type": "integer"
-          },
           "deactivated_reason": {
             "anyOf": [
               {
@@ -34881,14 +34863,6 @@
             ],
             "description": "Error message if workflow failed",
             "title": "Error Message"
-          },
-          "execution_logs": {
-            "description": "Execution logs",
-            "items": {
-              "type": "string"
-            },
-            "title": "Execution Logs",
-            "type": "array"
           },
           "gate": {
             "anyOf": [
@@ -35209,8 +35183,6 @@
           "is_explore",
           "slug",
           "created_by",
-          "current_step_index",
-          "execution_logs",
           "error_message",
           "total_executions",
           "successful_executions",

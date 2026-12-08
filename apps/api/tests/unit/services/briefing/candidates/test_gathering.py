@@ -260,7 +260,7 @@ def _tracked(todo_id: str, title: str, label: str) -> TodoDocument:
 def _shown(external_id: str, state: str, times: int) -> SignalMemoryDocument:
     return SignalMemoryDocument(
         user_id=USER_ID,
-        integration_id="gaia",
+        integration_id=None,
         external_id=external_id,
         first_seen=datetime(2026, 11, 8, 2, 30, tzinfo=UTC),
         times_shown=times,
@@ -280,7 +280,7 @@ class TestHowMemoryKeysACandidate:
             seen_as=GaiaRef(kind=GaiaRefKind.APPROVAL, id="ap_1"),
         )
 
-        assert sighting(approval) == Sighting("gaia", "approval:ap_1", "you")
+        assert sighting(approval) == Sighting(None, "approval:ap_1", "you")
 
     def test_an_app_signal_is_kept_under_its_apps_own_id_and_state(self) -> None:
         signal = _gmail_signal("t-maya", "Term sheet").signal.model_copy(
@@ -323,9 +323,9 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         (candidate,) = gathered.pool.values()
         assert candidate.is_repeat
         assert not gathered.has_news
-        memory["find_for"].assert_awaited_once_with(USER_ID, [Sighting("gaia", "todo:t1", "you")])
+        memory["find_for"].assert_awaited_once_with(USER_ID, [Sighting(None, "todo:t1", "you")])
         memory["record_seen"].assert_awaited_once_with(
-            USER_ID, [Sighting("gaia", "todo:t1", "you")], NOW
+            USER_ID, [Sighting(None, "todo:t1", "you")], NOW
         )
 
     async def test_a_thing_that_moved_since_is_news_again(

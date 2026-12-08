@@ -521,14 +521,6 @@ class TestWorkflowExecutionFailurePropagation:
         records = _StoredRuns(owner.id)
         await ensure_postgres_conversation(pg_engine, "conv-workflow-1", owner.id)
 
-        recorded_stats: list[bool] = []
-
-        async def _record_execution(_workflow_id, _user_id, *, successful):
-            recorded_stats.append(successful)
-            return True
-
-        monkeypatch.setattr(workflow_repository, "record_execution", _record_execution)
-
         notifications: list[object] = []
 
         async def _create_notification(request: NotificationRequest) -> Notified:
@@ -602,7 +594,6 @@ class TestWorkflowExecutionFailurePropagation:
         yield {
             "owner_id": owner.id,
             "records": records,
-            "recorded_stats": recorded_stats,
             "notifications": notifications,
             "serve": serve,
         }
@@ -698,11 +689,6 @@ class TestWorkflowExecutionFailurePropagation:
         assert execution.summary is None, "A failed run must not carry a success summary"
         assert execution.completed_at is not None and execution.duration_seconds is not None
 
-        assert workflow_execution_env["recorded_stats"] == [False], (
-            "The run must be counted as an unsuccessful execution exactly once, got "
-            f"{workflow_execution_env['recorded_stats']!r}"
-        )
-
         notifications = workflow_execution_env["notifications"]
         assert len(notifications) == 1, f"Expected one failure notification, got {notifications!r}"
         assert notifications[0].user_id == workflow.user_id
@@ -740,7 +726,6 @@ class TestWorkflowExecutionFailurePropagation:
             "instead of replaying the conversation's checkpoints"
         )
         assert execution.trace[0].args == {"step_id": "s1"}
-        assert workflow_execution_env["recorded_stats"] == [True]
         sources = [n.source for n in workflow_execution_env["notifications"]]
         assert sources == [NotificationSourceEnum.WORKFLOW_COMPLETED], (
             "A successful run raises its completion heads-up, never a failure notification"
@@ -768,7 +753,6 @@ class TestWorkflowExecutionFailurePropagation:
         execution = await workflow_execution_env["records"].only(workflow.id)
         assert execution.status == "failed"
         assert "Post to Slack" in (execution.error_message or "")
-        assert workflow_execution_env["recorded_stats"] == [False]
 
     async def test_missing_workflow_creates_no_execution_record(
         self, monkeypatch, workflow_execution_env
@@ -783,5 +767,4 @@ class TestWorkflowExecutionFailurePropagation:
         assert await workflow_execution_env["records"].of("wf_deleted") == [], (
             "No execution record may be created for a workflow that no longer exists"
         )
-        assert workflow_execution_env["recorded_stats"] == []
         assert workflow_execution_env["notifications"] == []

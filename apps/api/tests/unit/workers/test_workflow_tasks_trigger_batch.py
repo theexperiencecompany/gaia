@@ -79,7 +79,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ) as run_chat,
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         workflow = _workflow()
@@ -191,9 +190,6 @@ class TestRefillOnEveryExit:
                     return_value=("conv-1", []),
                 ),
                 patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-                patch(
-                    f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock
-                ),
                 patch(f"{MODULE}.capture"),
                 patch(f"{MODULE}.log") as log_mock,
             ):
@@ -321,7 +317,6 @@ def _live_stack(workflow: Workflow, runs: list[tuple[datetime, int]]) -> Iterato
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(side_effect=run_chat)),
         patch(f"{MODULE}.complete_execution", AsyncMock()),
         patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", AsyncMock()),
         patch(f"{MODULE}.capture"),
     ):
         gate.jev.mock(return_value=httpx.Response(200, json=_CAN_WAIT))

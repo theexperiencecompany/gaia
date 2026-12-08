@@ -324,18 +324,6 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         )
         return len(set(dropped))
 
-    async def forget_delivery(self, conversation_id: str) -> None:
-        """Drop the bot's cursor on a deleted conversation: nothing in it is owed any more."""
-        async with unit_of_work():
-            await self._rowcount(
-                delete(_Reaction).where(
-                    _Reaction.session_id.in_(
-                        select(BotSessionRow.id).where(_sessions_of(conversation_id))
-                    )
-                )
-            )
-            await self._set_where(dict(_NO_DELIVERY), _sessions_of(conversation_id))
-
     async def list_owed(self, platform: str, limit: int) -> list[BotSessionDocument]:
         """Return the platform's sessions whose bot has not delivered everything logged for it."""
         return await self._find(

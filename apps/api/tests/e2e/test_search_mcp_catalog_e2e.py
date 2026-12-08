@@ -252,7 +252,6 @@ class TestMarketplaceCatalog:
             is_public=True,
             created_by=None,
             published_at=None,
-            clone_count=0,
             icon_url=None,
             display_priority=0,
             is_featured=False,

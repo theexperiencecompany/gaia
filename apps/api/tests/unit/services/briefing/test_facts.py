@@ -616,7 +616,7 @@ class TestTheAppsBlock:
 class TestARepeatIsSaidAsStillOpen:
     _SHOWN = SignalMemoryDocument(
         user_id=make_user_id(),
-        integration_id="gaia",
+        integration_id=None,
         external_id="todo:t1",
         first_seen=datetime(2026, 11, 8, 3, tzinfo=UTC),
         times_shown=3,
