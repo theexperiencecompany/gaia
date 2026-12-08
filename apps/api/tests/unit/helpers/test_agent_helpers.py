@@ -1219,10 +1219,15 @@ class TestBuildAgentConfigAskTurnInheritance:
     ) -> None:
         config = await build_agent_config(
             identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name=agent_name),
-            thread=AgentThread(base_configurable={"conversation_source": "web", "ask_turn": True}),
+            thread=AgentThread(
+                base_configurable={
+                    "conversation_source": "web",
+                    "connected_app_grant_id": "grant-1",
+                }
+            ),
         )
 
-        assert config["configurable"]["ask_turn"] is True
+        assert config["configurable"]["connected_app_grant_id"] == "grant-1"
 
     async def test_a_run_the_users_own_turn_starts_is_not_held(self) -> None:
         config = await build_agent_config(
@@ -1230,7 +1235,7 @@ class TestBuildAgentConfigAskTurnInheritance:
             thread=AgentThread(base_configurable={"conversation_source": "web"}),
         )
 
-        assert "ask_turn" not in config["configurable"]
+        assert "connected_app_grant_id" not in config["configurable"]
 
 
 class TestBuildAgentConfigPresence:

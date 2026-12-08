@@ -538,7 +538,7 @@ class TestProductionStackFailsClosed:
 
 
 #: A run answering a connected app's ask_gaia: its batch held a message that came in over MCP.
-_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "ask_turn": True}
+_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "connected_app_grant_id": "grant-1"}
 _APP_ASK: RunnableConfig = {"configurable": dict(_APP_ASK_CONFIGURABLE)}
 
 
