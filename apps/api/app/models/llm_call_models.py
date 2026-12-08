@@ -109,7 +109,7 @@ class LLMCallDocument(StoredDocument):
     # --- how long it took ---
     #: Wall time of the provider call. ``None`` where the seam cannot measure it
     #: (a message metered after the fact, not around its own invocation).
-    duration_ms: float | None = None
+    duration_ms: int | None = None
 
     #: Deterministic identity derived from the log event a backfilled row was
     #: rebuilt from, making ``--apply`` re-runnable: a unique index turns a

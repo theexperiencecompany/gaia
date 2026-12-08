@@ -20,6 +20,7 @@ from app.db.tables import (
     usage,
     vectors,
 )
+from app.db.tables.schema_rules import apply_schema_rules
 
 TABLE_MODULES = (
     oauth,
@@ -41,3 +42,4 @@ TABLE_MODULES = (
     vectors,
 )
 metadata = Base.metadata
+apply_schema_rules(Base, metadata)

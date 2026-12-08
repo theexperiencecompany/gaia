@@ -131,7 +131,7 @@ class TodoRow(Base):
         ),
         owned_reference("parent_todo_id", "todos", OnDelete.CASCADE),
         owned_reference("workflow_id", "workflows", OnDelete.SET_NULL),
-        owned_reference("project_id", "projects", OnDelete.NO_ACTION),
+        owned_reference("project_id", "projects", OnDelete.SET_NULL),
         object_id(),
         one_of("priority", members(Priority)),
         one_of("delivery", members(WorkflowDelivery)),

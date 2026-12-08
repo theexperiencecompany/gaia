@@ -18,11 +18,12 @@ import json
 from pathlib import Path
 
 from pymongo.database import Database
-from sqlalchemy import and_, exists, func, select, text
+from sqlalchemy import and_, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config.settings import settings
 from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_with_postgres
+from app.db.schema_migrations import not_valid_constraints
 from gaia_db_migration import load
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
@@ -37,9 +38,6 @@ from gaia_db_migration.spec import CollectionSpec, Quarantined, Superseded
 from gaia_db_migration.transfer import DEFAULT_REPORT, target_keys
 
 DEFAULT_VERIFY_REPORT = Path(".agents/db-migration/verify-report.json")
-NOT_VALID_CONSTRAINTS = text(
-    "SELECT conrelid::regclass::text, conname FROM pg_constraint WHERE NOT convalidated"
-)
 
 
 @dataclass
@@ -196,7 +194,8 @@ async def foreign_keys(connection: AsyncConnection, verdict: Verdict) -> None:
                     f"{table.name} -> {parent.name}: {orphans} rows name no row"
                 )
     verdict.not_valid = [
-        f"{t}.{c}: NOT VALID" for t, c in await connection.execute(NOT_VALID_CONSTRAINTS)
+        f"{table}.{name}: NOT VALID"
+        for table, name in await connection.run_sync(not_valid_constraints)
     ]
 
 

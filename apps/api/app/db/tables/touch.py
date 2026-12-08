@@ -6,7 +6,8 @@ sets it on purpose (a backfill, a test backdating a row) keeps its own value.
 
 TOUCH_UPDATED_AT = "touch_updated_at"
 
-CREATE_TOUCH_FUNCTION = f"""
+CREATE_TOUCH_FUNCTIONS: tuple[str, ...] = (
+    f"""
 CREATE OR REPLACE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN
@@ -15,7 +16,10 @@ BEGIN
     RETURN NEW;
 END
 $$
-"""
+""",
+    "COMMENT ON FUNCTION touch_updated_at() IS "
+    "'Stamps updated_at with now() on every UPDATE that did not set it itself'",
+)
 DROP_TOUCH_FUNCTION = f"DROP FUNCTION {TOUCH_UPDATED_AT}()"
 
 

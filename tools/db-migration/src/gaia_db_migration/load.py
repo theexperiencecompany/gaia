@@ -40,10 +40,6 @@ EXTERNAL_REFERENCES = text(
     "AND NOT (conrelid::regclass::text = ANY(:owned)) "
     "AND NOT (conrelid::regclass::text = ANY(:derived))"
 )
-NOT_VALID = text(
-    "SELECT conrelid::regclass::text, conname FROM pg_constraint "
-    "WHERE contype = 'f' AND NOT convalidated ORDER BY 1, 2"
-)
 OWNED_SEQUENCES = text(
     "SELECT c.relname, a.attname, pg_get_serial_sequence(c.relname, a.attname) "
     "FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid "
@@ -281,14 +277,6 @@ async def link(
         update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
     )
     await _without_update_stamp(connection, name, enable=True)
-
-
-async def not_valid_constraints(connection: AsyncConnection) -> list[tuple[str, str]]:
-    return [(str(t), str(c)) for t, c in await connection.execute(NOT_VALID)]
-
-
-async def validate(connection: AsyncConnection, name: str, constraint: str) -> None:
-    await connection.execute(text(f"ALTER TABLE {name} VALIDATE CONSTRAINT {constraint}"))
 
 
 async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) -> list[str]:

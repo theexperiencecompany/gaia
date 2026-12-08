@@ -154,9 +154,9 @@ class UserOnboardingRow(Base):
         comment="The clarifying questions' answers as asked, read whole",
     )
     # Onboarding outlives the chats it started: a deleted one is forgotten, not the onboarding.
-    first_message_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
-    getting_started_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
-    holo_conversation_id: Mapped[str | None] = mapped_column(Text, index=True)
+    first_message_conversation_id: Mapped[str | None] = mapped_column(Text)
+    getting_started_conversation_id: Mapped[str | None] = mapped_column(Text)
+    holo_conversation_id: Mapped[str | None] = mapped_column(Text)
     starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
     starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     first_message: Mapped[str | None] = mapped_column(Text)

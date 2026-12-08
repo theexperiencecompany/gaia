@@ -162,7 +162,7 @@ class LLMCallContext:
     thread_id: str | None = None
     workflow_id: str | None = None
     #: Wall time of the provider call, where the seam wraps the invocation.
-    duration_ms: float | None = None
+    duration_ms: int | None = None
     #: Why the provider stopped generating (``extract_finish_reason``).
     finish_reason: str | None = None
     #: The surface this call originated from. Threaded from the request or bot

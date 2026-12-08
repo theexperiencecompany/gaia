@@ -49,7 +49,7 @@ CATALOG_QUERIES: dict[str, str] = {
     "column": """
         SELECT table_name, column_name,
                concat_ws(' ', data_type, character_maximum_length, is_nullable,
-                         column_default, generation_expression)
+                         column_default, generation_expression, identity_generation)
         FROM information_schema.columns WHERE table_schema = 'public'""",
     "comment": """
         SELECT c.relname, a.attname, col_description(c.oid, a.attnum)
@@ -57,6 +57,11 @@ CATALOG_QUERIES: dict[str, str] = {
         JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r' AND a.attnum > 0
           AND col_description(c.oid, a.attnum) IS NOT NULL""",
+    "table comment": """
+        SELECT c.relname, c.relname, obj_description(c.oid, 'pg_class')
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
+          AND obj_description(c.oid, 'pg_class') IS NOT NULL""",
 }
 
 #: Keys the migrations add unvalidated; the transfer validates them once their rows are loaded.

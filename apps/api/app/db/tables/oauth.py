@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Identity,
     Integer,
     Text,
     UniqueConstraint,
@@ -29,9 +30,9 @@ class MCPCredential(Base):
 
     __tablename__ = "mcp_credentials"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     integration_id: Mapped[str] = mapped_column(
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False, index=True

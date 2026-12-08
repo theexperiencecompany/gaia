@@ -1235,7 +1235,7 @@ class TestAinvokeLlm:
         assert context.workflow_id == "wf-1"
 
     async def test_an_auxiliary_calls_wall_time_is_reported_in_milliseconds(self) -> None:
-        """Measured around the whole retry/fallback chain with a pinned clock: 50.1234 ms survives rounding to 2dp, exposing a scale or precision bug."""
+        """Measured around the whole retry/fallback chain with a pinned clock: 50.1234 ms survives rounding to whole milliseconds, exposing a scale or precision bug."""
         primary = self._runnable(result=AIMessage(content="ok"))
         clock = iter([100.0])
 
@@ -1250,7 +1250,7 @@ class TestAinvokeLlm:
         ):
             await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
 
-        assert record.await_args.kwargs["context"].duration_ms == 50.12
+        assert record.await_args.kwargs["context"].duration_ms == 50
 
     async def test_an_auxiliary_call_with_a_bare_config_attributes_nothing_it_lacks(self) -> None:
         """Most one-shots run outside any conversation; their ledger rows say so rather than inheriting whichever ids happened to be around."""
@@ -2379,12 +2379,12 @@ class TestRecordAuxiliaryUsage:
                 handler,
                 "memory_extraction",
                 USER_ID,
-                context=replace(_AUX_CONTEXT, duration_ms=812.34),
+                context=replace(_AUX_CONTEXT, duration_ms=812),
                 facts=ResponseFacts(),
             )
 
         (line,) = _llm_call_lines(records)
-        assert line["duration_ms"] == 812.34
+        assert line["duration_ms"] == 812
 
     async def test_a_missing_count_books_zero_beside_a_present_one(self) -> None:
         """One absent token key must book 0, not a placeholder — a stand-in charges tokens that never existed."""
@@ -4453,7 +4453,7 @@ class TestFailedCallsReachTheLedger:
         assert isinstance(failed.await_args.kwargs["error"], TimeoutError)
         # Whose call failed — an error rate with no user cannot be triaged.
         assert failed.await_args.kwargs["user_id"] == "u-7"
-        assert failed.await_args.kwargs["context"].duration_ms == 50.12
+        assert failed.await_args.kwargs["context"].duration_ms == 50
 
     async def test_a_failure_with_no_user_records_none_rather_than_a_string(self) -> None:
         """System lanes fail too. "None" would look like a real user id."""

@@ -79,8 +79,58 @@ GLOBAL_TABLES = frozenset(
 FLOAT_COLUMNS = frozenset({"memories.importance"})
 
 PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
-#: pg-index-health findings that are deliberate, each as it prints, with the reason.
-PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {}
+#: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
+#: index size), with the reason.
+PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_push": (
+        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
+    ),
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_asked_goal": (
+        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
+    ),
+    "columns_with_nullable_boolean: briefings | False | boolean | delivery_settlement_winds_down": (
+        "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
+    ),
+    "columns_with_nullable_boolean: integrations | False | boolean | mcp_requires_auth": (
+        "NULL is an integration with no MCP server, and the mcp_server_url CHECK ties the two"
+    ),
+    "columns_with_nullable_boolean: short_links | False | boolean | snapshot_has_thumbnail": (
+        "NULL is a link that pins no file; the snapshot_whole CHECK sets every snapshot field or none"
+    ),
+    "columns_with_nullable_boolean: users | False | boolean | first_steps_collapsed": (
+        "NULL is a user who never touched the checklist, and the user document then has no first_steps"
+    ),
+    "columns_with_nullable_boolean: users | False | boolean | quiet_hours_enabled": (
+        "NULL is a user with no quiet hours configured; a CHECK ties it to the start and end hours"
+    ),
+    "unique_indexes_with_nullable_columns: briefings | ix_briefings_edition_key": (
+        "A brief with no edition (a quiet day's note) has a NULL key, and two of them must not collide"
+    ),
+    "unique_indexes_with_nullable_columns: e2b_sandboxes | e2b_sandboxes_sandbox_id_key": (
+        "NULL until E2B has created the sandbox, so pending rows must not collide"
+    ),
+    "unique_indexes_with_nullable_columns: files | files_public_id_key": (
+        "Most files have no public id, and two NULLs must not collide"
+    ),
+    "unique_indexes_with_nullable_columns: integrations | "
+    "ix_integrations_created_by_mcp_server_url_normalized": (
+        "created_by is NULL once its creator's account is deleted; orphaned integrations must not collide"
+    ),
+    "unique_indexes_with_nullable_columns: short_links | "
+    "ix_short_links_user_id_target_conversation_id_target_path": (
+        "The partial index's rows are workspace-file links, where the target_shape CHECK sets both columns"
+    ),
+    "unique_indexes_with_nullable_columns: short_links | "
+    "ix_short_links_user_id_target_type_target_id": (
+        "The partial index's rows are not workspace-file links, where the target_shape CHECK sets target_id"
+    ),
+    "unique_indexes_with_nullable_columns: todos | ix_todos_user_id_external_ref_open": (
+        "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"
+    ),
+    "unique_indexes_with_nullable_columns: workflows | workflows_id_user_id_key": (
+        "id is the primary key, so the pair is unique whatever user_id holds; it only gives owned references a target"
+    ),
+}
 # Each rule is one query whose rows are violations, and the message each row prints with.
 RULES: tuple[tuple[str, str], ...] = (
     (
@@ -186,7 +236,7 @@ def fresh(server_url: str) -> str:
         # Under the suite's hermetic settings, so no deployment secret is needed to migrate.
         [sys.executable, "scripts/alembic_offline.py", "upgrade", "head"],
         cwd=API_DIR,
-        env={**os.environ, "POSTGRES_URL": scratch},
+        env={**os.environ, "POSTGRES_URL": scratch, "DATABASE_URL": scratch},
         check=True,
         stdout=sys.stderr,
     )
@@ -203,7 +253,10 @@ def pg_index_health(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
             if row[0] == "alembic_version":
                 continue
             finding = f"{path.stem}: {' | '.join(str(field) for field in row)}"
-            if finding not in PG_INDEX_HEALTH_EXEMPT:
+            if not any(
+                finding == exempt or finding.startswith(f"{exempt} | ")
+                for exempt in PG_INDEX_HEALTH_EXEMPT
+            ):
                 problems.append(finding)
     return problems
 

@@ -260,7 +260,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
         _row(
             provider="anthropic",
             finish_reason="length",
-            duration_ms=812.5,
+            duration_ms=812,
             conversation_id="conv-9",
             workflow_id="wf-3",
         )
@@ -272,7 +272,7 @@ def test_the_rows_upstream_timing_and_context_ids_reach_the_event(posthog: Any) 
     } == {
         "provider": "anthropic",
         "finish_reason": "length",
-        "duration_ms": 812.5,
+        "duration_ms": 812,
         "conversation_id": "conv-9",
         "workflow_id": "wf-3",
     }

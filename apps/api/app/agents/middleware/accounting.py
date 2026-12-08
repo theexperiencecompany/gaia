@@ -15,7 +15,7 @@ Runs as a LangChain AgentMiddleware via create_agent(middleware=...).
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 import time
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from langchain.agents.middleware.types import (
     AgentMiddleware,
@@ -75,6 +75,8 @@ from app.services.usage_heads_up import notify_monthly_heads_up_once
 from app.utils.background_tasks import spawn_background_task
 from shared.py.analytics import UserId
 from shared.py.wide_events import ModelContext, log
+
+_Stamp = TypeVar("_Stamp", int, float)
 
 
 class SpendLedger(Protocol):
@@ -138,7 +140,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         # Wall time of each provider call, measured in ``awrap_model_call``
         # (``_start_ts`` spans before/after_model, carrying other middleware
         # too). Consumed (popped) by the ``aafter_model`` that meters it.
-        self._invoke_ms: dict[str, list[float]] = {}
+        self._invoke_ms: dict[str, list[int]] = {}
 
     # --- helpers ---------------------------------------------------------
 
@@ -152,7 +154,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
         return n
 
     @staticmethod
-    def _pop_stamp(stamps: dict[str, list[float]], thread_id: str) -> float | None:
+    def _pop_stamp(stamps: dict[str, list[_Stamp]], thread_id: str) -> _Stamp | None:
         """Pop this thread's newest stamp, dropping the key once the stack empties.
 
         These dicts live on a process-lifetime middleware instance keyed by
@@ -245,7 +247,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
             self._pop_stamp(self._start_ts, thread_id)
             raise
         self._invoke_ms.setdefault(thread_id, []).append(
-            round((time.monotonic() - invoke_start) * 1000, 2)
+            round((time.monotonic() - invoke_start) * 1000)
         )
         return response
 

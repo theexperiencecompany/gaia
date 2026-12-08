@@ -11,7 +11,11 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 import pytest
 from scripts.schema_db import violations
+from sqlalchemy.pool import NullPool
 from tests.helpers import ensure_migrated_database, worker_database_url
+
+from app.db.postgresql import create_postgres_engine
+from app.db.schema_migrations import validate_constraints
 
 USERS = (
     "CREATE TABLE users (id text PRIMARY KEY CHECK (id <> ''))",
@@ -54,6 +58,10 @@ def _rule_violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
 async def test_the_migrated_schema_breaks_no_rule() -> None:
     url = worker_database_url("pgrepo")
     await ensure_migrated_database(url)
+    engine = create_postgres_engine(url, poolclass=NullPool)
+    async with engine.begin() as connection:
+        await connection.run_sync(validate_constraints)
+    await engine.dispose()
     with psycopg.connect(_sync_url(url)) as conn:
         assert violations(conn) == []
 

@@ -18,6 +18,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
+from app.db.tables import metadata
 from app.db.tables.automation import TRACED_RUN
 from app.db.tables.rollback_log import (
     CREATE_FUNCTIONS,
@@ -74,8 +75,112 @@ VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
     ("document_embeddings", "file_id", "files", "file_id"),
 )
 
-
-
+#: (table, column) for each text key that refuses the empty string (schema_rules adds the CHECK).
+KEY_NOT_BLANK: tuple[tuple[str, str], ...] = (
+    ("catalog_embeddings", "namespace"),
+    ("catalog_embeddings", "model"),
+    ("catalog_embeddings", "key"),
+    ("deploy_steps", "name"),
+    ("hil_tool_risk", "description_hash"),
+    ("hil_tool_risk", "tool_name"),
+    ("instance_settings", "key"),
+    ("processed_webhooks", "webhook_id"),
+    ("public_integration_embeddings", "integration_id"),
+    ("public_integration_embeddings", "model"),
+    ("row_tombstones", "table_name"),
+    ("row_tombstones", "id"),
+    ("search_urls", "url"),
+    ("tool_output_shapes", "scope"),
+    ("tool_output_shapes", "tool_name"),
+    ("tool_read_only_verdicts", "classifier"),
+    ("tool_read_only_verdicts", "tool_hash"),
+    ("auth_invites", "token_hash"),
+    ("bridge_devices", "id"),
+    ("briefings", "id"),
+    ("browser_profiles", "domain"),
+    ("checkout_sessions", "session_id"),
+    ("composio_toolkits", "slug"),
+    ("conversations", "conversation_id"),
+    ("device_tokens", "token"),
+    ("e2b_sandboxes", "sandbox_id"),
+    ("email_verdicts", "message_id"),
+    ("integrations", "integration_id"),
+    ("memory_conversation_chunks", "id"),
+    ("memory_conversation_chunks", "model"),
+    ("memory_entities", "name_lower"),
+    ("pending_platform_registrations", "platform_user_id"),
+    ("short_links", "slug"),
+    ("skills", "target"),
+    ("skills", "name"),
+    ("skills", "id"),
+    ("subscriptions", "dodo_subscription_id"),
+    ("support_requests", "id"),
+    ("support_requests", "ticket_id"),
+    ("user_hil_tool_overrides", "tool_name"),
+    ("user_instructions", "scope"),
+    ("user_platform_links", "platform_user_id"),
+    ("waits", "waiter_id"),
+    ("waits", "subject_id"),
+    ("workflows", "id"),
+    ("approval_ledger", "approval_id"),
+    ("bot_sessions", "session_key"),
+    ("bridge_device_mcp_servers", "server_key"),
+    ("conversation_entries", "entry_id"),
+    ("files", "file_id"),
+    ("files", "public_id"),
+    ("integration_tools", "name"),
+    ("link_reports", "reporter_key"),
+    ("memory_embeddings", "model"),
+    ("memory_episode_embeddings", "model"),
+    ("memory_graph_edges", "relationship"),
+    ("notifications", "notification_id"),
+    ("playbooks", "playbook_id"),
+    ("scout_recipes", "tool_fingerprint"),
+    ("signal_memory", "external_id"),
+    ("workflow_executions", "execution_id"),
+    ("bot_session_owed_reactions", "emoji"),
+    ("bot_session_owed_reactions", "message_id"),
+    ("canvas_embeddings", "model"),
+    ("document_embeddings", "id"),
+    ("document_embeddings", "model"),
+    ("todo_embeddings", "model"),
+    ("todo_inbox_desk_accounts", "account"),
+    ("todo_subtasks", "id"),
+    ("todo_trigger_subscriptions", "id"),
+    ("user_integration_accounts", "connected_account_id"),
+    ("user_integration_accounts", "id"),
+    ("user_standing_permissions", "id"),
+)
+#: (table, columns) for each foreign key whose child lookups had no index (schema_rules adds it).
+FOREIGN_KEY_INDEXES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("conversations", ("workflow_id", "user_id")),
+    ("memories", ("root_id", "user_id")),
+    ("memories", ("parent_id", "user_id")),
+    ("approval_ledger", ("conversation_id", "user_id")),
+    ("artifacts", ("conversation_id", "user_id")),
+    ("bridge_device_mcp_servers", ("device_id", "user_id")),
+    ("memory_embeddings", ("memory_id", "user_id")),
+    ("memory_episode_embeddings", ("episode_id", "user_id")),
+    ("memory_episode_entries", ("episode_id", "user_id")),
+    ("memory_graph_edges", ("memory_id", "user_id")),
+    ("notifications", ("request_conversation_id", "user_id")),
+    ("pending_brief_items", ("conversation_id", "user_id")),
+    ("reminders", ("source_conversation_id", "user_id")),
+    ("signal_memory", ("integration_id",)),
+    ("todos", ("source_conversation_id", "user_id")),
+    ("todos", ("project_id", "user_id")),
+    ("todos", ("parent_todo_id", "user_id")),
+    ("todos", ("workflow_id", "user_id")),
+    ("user_integrations", ("user_id", "integration_id", "primary_account_id")),
+    ("user_onboarding", ("first_message_conversation_id", "user_id")),
+    ("user_onboarding", ("getting_started_conversation_id", "user_id")),
+    ("user_onboarding", ("holo_conversation_id", "user_id")),
+    ("workflow_executions", ("conversation_id", "user_id")),
+    ("canvas_embeddings", ("todo_id", "user_id")),
+    ("document_embeddings", ("file_id", "user_id")),
+    ("scouts", ("integration_id",)),
+    ("todo_embeddings", ("todo_id", "user_id")),
+)
 
 
 #: The tables this revision creates with updated_at; each gets the touch trigger.
@@ -285,7 +390,7 @@ def upgrade() -> None:
     sa.Column('website_name', sa.Text(), nullable=True),
     sa.Column('website_image', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("description <> ''", name=op.f('search_urls_description_not_blank_check')),
+    sa.CheckConstraint("description <> ''", name=op.f('search_urls_description_nonblank_check')),
     sa.PrimaryKeyConstraint('url', name=op.f('search_urls_pkey'))
     )
     op.create_table('subscription_plans',
@@ -305,7 +410,7 @@ def upgrade() -> None:
     sa.CheckConstraint("duration IN ('monthly', 'yearly')", name=op.f('subscription_plans_duration_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('subscription_plans_id_object_id_check')),
     sa.CheckConstraint("plan_type IN ('enterprise', 'free', 'pro')", name=op.f('subscription_plans_plan_type_check')),
-    sa.CheckConstraint("dodo_product_id <> ''", name=op.f('subscription_plans_dodo_product_id_not_blank_check')),
+    sa.CheckConstraint("dodo_product_id <> ''", name=op.f('subscription_plans_dodo_product_id_nonblank_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('subscription_plans_pkey'))
     )
     op.create_index('ix_subscription_plans_dodo_product_id', 'subscription_plans', ['dodo_product_id'], unique=False, postgresql_where=sa.text('dodo_product_id IS NOT NULL'))
@@ -377,8 +482,8 @@ def upgrade() -> None:
     sa.CheckConstraint("role IN ('admin', 'member')", name=op.f('users_role_check')),
     sa.CheckConstraint('(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL) AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)', name=op.f('users_quiet_hours_whole_check')),
     sa.CheckConstraint('quiet_hours_start_hour BETWEEN 0 AND 23 AND quiet_hours_end_hour BETWEEN 0 AND 23', name=op.f('users_quiet_hours_hours_check')),
-    sa.CheckConstraint("name <> ''", name=op.f('users_name_not_blank_check')),
-    sa.CheckConstraint("picture <> ''", name=op.f('users_picture_not_blank_check')),
+    sa.CheckConstraint("name <> ''", name=op.f('users_name_nonblank_check')),
+    sa.CheckConstraint("picture <> ''", name=op.f('users_picture_nonblank_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('users_pkey')),
     sa.CheckConstraint("email = lower(email) AND email ~ '^[^@[:space:]]+@[^@[:space:]]+$'", name=op.f('users_email_check')),
     sa.UniqueConstraint('email', name=op.f('users_email_key'))
@@ -594,7 +699,6 @@ def upgrade() -> None:
     op.create_index('ix_conversations_user_id_created_at', 'conversations', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_conversations_user_id_starred_created_at', 'conversations', ['user_id', 'starred', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_conversations_user_id_todo_id', 'conversations', ['user_id', 'todo_id'], unique=True, postgresql_where=sa.text('todo_id IS NOT NULL'))
-    op.create_index(op.f('ix_conversations_workflow_id'), 'conversations', ['workflow_id'], unique=False)
     op.create_table('device_tokens',
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('token', sa.Text(), nullable=False),
@@ -711,7 +815,7 @@ def upgrade() -> None:
     sa.Column('cached_tokens', sa.Integer(), server_default='0', nullable=False),
     sa.Column('output_tokens', sa.Integer(), server_default='0', nullable=False),
     sa.Column('reasoning_tokens', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('audio_seconds', sa.Double(), server_default='0', nullable=False),
+    sa.Column('audio_seconds', sa.Numeric(), server_default='0', nullable=False),
     sa.Column('cost_usd', sa.Numeric(), server_default='0', nullable=False),
     sa.Column('cost_source', sa.Text(), nullable=False),
     sa.Column('generation_id', sa.Text(), nullable=True),
@@ -725,7 +829,7 @@ def upgrade() -> None:
     sa.Column('job_id', sa.Text(), nullable=True),
     sa.Column('task_name', sa.Text(), nullable=True),
     sa.Column('channel', sa.Text(), nullable=True),
-    sa.Column('duration_ms', sa.Double(), nullable=True),
+    sa.Column('duration_ms', sa.Integer(), nullable=True),
     sa.Column('backfill_key', sa.Text(), nullable=True),
     sa.Column('backfilled', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -780,7 +884,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('projects_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('projects_user_id_fkey'), ondelete='CASCADE'),
-    sa.CheckConstraint("description <> ''", name=op.f('projects_description_not_blank_check')),
+    sa.CheckConstraint("description <> ''", name=op.f('projects_description_nonblank_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('projects_pkey')),
     sa.UniqueConstraint('id', 'user_id', name=op.f('projects_id_user_id_key')),
     )
@@ -900,7 +1004,7 @@ def upgrade() -> None:
     sa.Column('subscription_period_interval', sa.Text(), nullable=True),
     sa.Column('subscription_period_count', sa.Integer(), nullable=True),
     sa.Column('recurring_pre_tax_amount', sa.Integer(), nullable=True),
-    sa.Column('cancel_at_next_billing_date', sa.Boolean(), nullable=True),
+    sa.Column('cancel_at_next_billing_date', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('next_billing_date', sa.DateTime(timezone=True), nullable=True),
     sa.Column('previous_billing_date', sa.DateTime(timezone=True), nullable=True),
     sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
@@ -1112,7 +1216,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_created_by', 'workflows', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_workflows_is_public_created_at', 'workflows', ['is_public', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
-    op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
+    op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id', 'user_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
     op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore IS TRUE'))
     op.create_index('ix_workflows_user_id_activated_created_at', 'workflows', ['user_id', 'activated', sa.literal_column('created_at DESC')], unique=False)
@@ -1182,7 +1286,6 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('artifacts_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('artifacts_pkey'))
     )
-    op.create_index('ix_artifacts_conversation_id', 'artifacts', ['conversation_id'], unique=False)
     op.create_index('ix_artifacts_user_id_created_at', 'artifacts', ['user_id', 'created_at'], unique=False)
     op.create_table('bot_sessions',
     sa.Column('id', sa.Text(), nullable=False),
@@ -1243,7 +1346,7 @@ def upgrade() -> None:
     sa.CheckConstraint("kind IN ('approval_decided', 'approval_requested', 'barge_in', 'notice', 'reply', 'reply_settled', 'stop_requested', 'todo_woke', 'user_message', 'wait_met', 'work_finished', 'work_started', 'workflow_fired')", name=op.f('conversation_entries_kind_check')),
     sa.ForeignKeyConstraint(['conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('conversation_entries_conversation_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('conversation_entries_user_id_fkey'), ondelete='CASCADE'),
-    sa.CheckConstraint("text <> ''", name=op.f('conversation_entries_text_not_blank_check')),
+    sa.CheckConstraint("text <> ''", name=op.f('conversation_entries_text_nonblank_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('conversation_entries_pkey')),
     sa.UniqueConstraint('conversation_id', 'entry_id', name=op.f('conversation_entries_conversation_id_entry_id_key')),
     sa.UniqueConstraint('conversation_id', 'user_id', 'seq', name=op.f('conversation_entries_conversation_id_user_id_seq_key'))
@@ -1268,7 +1371,7 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('files_user_id_fkey'), ondelete='CASCADE'),
-    sa.CheckConstraint("description <> ''", name=op.f('files_description_not_blank_check')),
+    sa.CheckConstraint("description <> ''", name=op.f('files_description_nonblank_check')),
     sa.PrimaryKeyConstraint('file_id', name=op.f('files_pkey')),
     sa.UniqueConstraint('public_id', name=op.f('files_public_id_key')),
     sa.UniqueConstraint('file_id', 'user_id', name=op.f('files_file_id_user_id_key'))
@@ -1335,7 +1438,6 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('pending_brief_items_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pending_brief_items_pkey'))
     )
-    op.create_index('ix_pending_brief_items_conversation_id', 'pending_brief_items', ['conversation_id'], unique=False)
     op.create_index('ix_pending_brief_items_created_at', 'pending_brief_items', ['created_at'], unique=False)
     op.create_index('ix_pending_brief_items_user_id_created_at', 'pending_brief_items', ['user_id', 'created_at'], unique=False)
     op.create_table('playbooks',
@@ -1463,11 +1565,11 @@ def upgrade() -> None:
     sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned')", name=op.f('todos_waiting_on_check')),
     sa.CheckConstraint('(external_ref_source IS NULL) = (external_ref_id IS NULL) AND (external_ref_account IS NULL OR external_ref_id IS NOT NULL)', name=op.f('todos_external_ref_whole_check')),
     sa.ForeignKeyConstraint(['parent_todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('todos_parent_todo_id_user_id_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['project_id', 'user_id'], ['projects.id', 'projects.user_id'], name=op.f('todos_project_id_user_id_fkey'), ondelete='NO ACTION'),
+    sa.ForeignKeyConstraint(['project_id', 'user_id'], ['projects.id', 'projects.user_id'], name=op.f('todos_project_id_user_id_fkey'), ondelete='SET NULL (project_id)'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('todos_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('todos_workflow_id_user_id_fkey'), ondelete='SET NULL (workflow_id)'),
-    sa.CheckConstraint("description <> ''", name=op.f('todos_description_not_blank_check')),
-    sa.CheckConstraint("activity_content <> ''", name=op.f('todos_activity_content_not_blank_check')),
+    sa.CheckConstraint("description <> ''", name=op.f('todos_description_nonblank_check')),
+    sa.CheckConstraint("activity_content <> ''", name=op.f('todos_activity_content_nonblank_check')),
     sa.PrimaryKeyConstraint('id', name=op.f('todos_pkey')),
     sa.UniqueConstraint('id', 'user_id', name=op.f('todos_id_user_id_key')),
     )
@@ -1545,9 +1647,6 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_onboarding_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', name=op.f('user_onboarding_pkey'))
     )
-    op.create_index(op.f('ix_user_onboarding_first_message_conversation_id'), 'user_onboarding', ['first_message_conversation_id'], unique=False)
-    op.create_index(op.f('ix_user_onboarding_getting_started_conversation_id'), 'user_onboarding', ['getting_started_conversation_id'], unique=False)
-    op.create_index(op.f('ix_user_onboarding_holo_conversation_id'), 'user_onboarding', ['holo_conversation_id'], unique=False)
     op.create_index('ix_user_onboarding_personalization_pending_updated_at', 'user_onboarding', ['updated_at'], unique=False, postgresql_where=sa.text("phase = 'personalization_pending'"))
     op.create_table('workflow_executions',
     sa.Column('execution_id', sa.Text(), nullable=False),
@@ -1556,7 +1655,7 @@ def upgrade() -> None:
     sa.Column('status', sa.Text(), server_default='running', nullable=False),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('duration_seconds', sa.Float(), sa.Computed('extract(epoch FROM completed_at - started_at)::double precision', persisted=True), nullable=True),
+    sa.Column('duration_seconds', sa.Numeric(), sa.Computed('extract(epoch FROM completed_at - started_at)', persisted=True), nullable=True),
     sa.Column('conversation_id', sa.Text(), nullable=True),
     sa.Column('summary', sa.Text(), nullable=True),
     sa.Column('error_message', sa.Text(), nullable=True),
@@ -1725,7 +1824,7 @@ def upgrade() -> None:
         op.f('conversations_workflow_id_user_id_fkey'), 'conversations', 'workflows', ['workflow_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (workflow_id)'
     )
     op.create_foreign_key(
-        op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', 'user_integration_accounts', ['user_id', 'integration_id', 'primary_account_id'], ['user_id', 'integration_id', 'id'], deferrable=True, initially='DEFERRED'
+        op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', 'user_integration_accounts', ['user_id', 'integration_id', 'primary_account_id'], ['user_id', 'integration_id', 'id'], ondelete='SET NULL (primary_account_id)', deferrable=True, initially='DEFERRED'
     )
     op.create_foreign_key(
         op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='CASCADE'
@@ -1798,9 +1897,23 @@ def upgrade() -> None:
             f"FOREIGN KEY ({column}, user_id) REFERENCES memories (id, user_id) "
             f"ON DELETE SET NULL ({column}) NOT VALID"
         )
+    for table, column in KEY_NOT_BLANK:
+        op.create_check_constraint(
+            op.f(f"{table}_{column}_nonblank_check"), table, f"{column} <> ''"
+        )
+    for table, columns in FOREIGN_KEY_INDEXES:
+        op.create_index(f"ix_{table}_{'_'.join(columns)}", table, list(columns))
+    existing = set(sa.inspect(op.get_bind()).get_table_names())
+    for described in metadata.sorted_tables:
+        if described.name in existing:
+            op.create_table_comment(described.name, described.comment)
 
 
 def downgrade() -> None:
+    for table, columns in FOREIGN_KEY_INDEXES:
+        op.drop_index(f"ix_{table}_{'_'.join(columns)}", table_name=table)
+    for table, column in KEY_NOT_BLANK:
+        op.drop_constraint(op.f(f"{table}_{column}_nonblank_check"), table, type_="check")
     op.drop_constraint("memories_root_id_user_id_fkey", "memories", type_="foreignkey")
     op.drop_constraint("memories_parent_id_user_id_fkey", "memories", type_="foreignkey")
     op.drop_constraint(
@@ -1852,9 +1965,6 @@ def downgrade() -> None:
     op.drop_index('ix_workflow_executions_conversation_id', table_name='workflow_executions', postgresql_where=sa.text('conversation_id IS NOT NULL'))
     op.drop_table('workflow_executions')
     op.drop_index('ix_user_onboarding_personalization_pending_updated_at', table_name='user_onboarding', postgresql_where=sa.text("phase = 'personalization_pending'"))
-    op.drop_index(op.f('ix_user_onboarding_holo_conversation_id'), table_name='user_onboarding')
-    op.drop_index(op.f('ix_user_onboarding_getting_started_conversation_id'), table_name='user_onboarding')
-    op.drop_index(op.f('ix_user_onboarding_first_message_conversation_id'), table_name='user_onboarding')
     op.drop_table('user_onboarding')
     op.drop_table('user_integration_accounts')
     op.drop_index('ix_todos_workflow_id', table_name='todos', postgresql_where=sa.text('workflow_id IS NOT NULL'))
@@ -1888,7 +1998,6 @@ def downgrade() -> None:
     op.drop_table('playbooks')
     op.drop_index('ix_pending_brief_items_user_id_created_at', table_name='pending_brief_items')
     op.drop_index('ix_pending_brief_items_created_at', table_name='pending_brief_items')
-    op.drop_index('ix_pending_brief_items_conversation_id', table_name='pending_brief_items')
     op.drop_table('pending_brief_items')
     op.drop_index('ix_notifications_user_id_status_created_at', table_name='notifications')
     op.drop_index('ix_notifications_user_id_created_at', table_name='notifications')
@@ -1911,7 +2020,6 @@ def downgrade() -> None:
     op.drop_index('ix_bot_sessions_conversation_id', table_name='bot_sessions')
     op.drop_table('bot_sessions')
     op.drop_index('ix_artifacts_user_id_created_at', table_name='artifacts')
-    op.drop_index('ix_artifacts_conversation_id', table_name='artifacts')
     op.drop_table('artifacts')
     op.drop_index('ix_approval_ledger_user_id_outcome_created_at', table_name='approval_ledger')
     op.drop_index('ix_approval_ledger_pending_tool_name_created_at', table_name='approval_ledger', postgresql_where=sa.text('outcome IS NULL'))
@@ -1995,7 +2103,6 @@ def downgrade() -> None:
     op.drop_table('e2b_sandboxes')
     op.drop_index('ix_device_tokens_user_id_is_active', table_name='device_tokens')
     op.drop_table('device_tokens')
-    op.drop_index(op.f('ix_conversations_workflow_id'), table_name='conversations')
     op.drop_index('ix_conversations_user_id_todo_id', table_name='conversations', postgresql_where=sa.text('todo_id IS NOT NULL'))
     op.drop_index('ix_conversations_user_id_starred_created_at', table_name='conversations')
     op.drop_index('ix_conversations_user_id_created_at', table_name='conversations')
