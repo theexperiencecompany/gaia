@@ -38,6 +38,7 @@ from app.workers.tasks.workflow_tasks import (
 from shared.py.ids import new_object_id
 from tests.helpers import users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
+from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 # freezegun's module-restore logic collides with the transformers library
 # (references to torch at class-definition scope). Ignoring transformers
@@ -352,6 +353,12 @@ class TestWorkflowTaskExecution:
             return_value=True,
         ):
             yield
+
+    @pytest.fixture(autouse=True)
+    def _run_ledger(self) -> Iterator[RunLedger]:
+        """Stand in for the fire's ledger writes, which need Postgres."""
+        with stubbed_run_ledger() as ledger:
+            yield ledger
 
     @pytest.fixture(autouse=True)
     def closed_question(self) -> Iterator[AsyncMock]:

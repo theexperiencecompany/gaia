@@ -198,6 +198,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                 user_id=FAKE_USER_ID,
                 writer=MagicMock(),
                 delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
             )
 
         assert result is not None
@@ -224,7 +225,11 @@ class TestWorkflowToolPayloadsAreJsonSafe:
         with patch("app.services.workflow.service.WorkflowService") as mock_service:
             mock_service.create_workflow = AsyncMock(return_value=workflow)
             await create_workflow_directly(
-                draft=draft, user_id=FAKE_USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=FAKE_USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
             )
 
         writer.assert_called_once_with(
@@ -237,7 +242,6 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                         "type": "schedule",
                         "cron_expression": "0 16 * * *",
                         "trigger_name": "daily_digest",
-                        "enabled": True,
                         "timezone": "Asia/Kolkata",
                     },
                     "integration_ids": ["gmail"],

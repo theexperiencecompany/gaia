@@ -65,6 +65,7 @@ CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
     ("notifications", "request_conversation_id", "SET NULL"),
     ("todos", "source_conversation_id", "SET NULL"),
     ("reminders", "source_conversation_id", "SET NULL"),
+    ("workflows", "source_conversation_id", "SET NULL"),
     ("workflow_executions", "conversation_id", "SET NULL"),
     ("browser_tasks", "conversation_id", "CASCADE"),
 )
@@ -176,6 +177,9 @@ FOREIGN_KEY_INDEXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("user_onboarding", ("getting_started_conversation_id", "user_id")),
     ("user_onboarding", ("holo_conversation_id", "user_id")),
     ("workflow_executions", ("conversation_id", "user_id")),
+    ("workflow_executions", ("playbook_id", "user_id")),
+    ("workflow_executions", ("notification_id", "user_id")),
+    ("workflows", ("source_conversation_id", "user_id")),
     ("canvas_embeddings", ("todo_id", "user_id")),
     ("document_embeddings", ("file_id", "user_id")),
     ("scouts", ("integration_id",)),
@@ -1158,17 +1162,18 @@ def upgrade() -> None:
     sa.Column('max_occurrences', sa.Integer(), nullable=True),
     sa.Column('stop_after', sa.DateTime(timezone=True), nullable=True),
     sa.Column('trigger_type', sa.Text(), nullable=False),
-    sa.Column('trigger_enabled', sa.Boolean(), server_default='true', nullable=False),
     sa.Column('trigger_name', sa.Text(), nullable=True),
     sa.Column('trigger_data', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The integration trigger's provider config, a union keyed by trigger_name, read whole"),
     sa.Column('trigger_composio_trigger_ids', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('trigger_cron_expression', sa.Text(), nullable=True),
     sa.Column('trigger_timezone', sa.Text(), nullable=True),
     sa.Column('trigger_next_run', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('trigger_last_event_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('gate', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The authored or system gate (a kind-discriminated union with a condition tree), written whole; its skip count and recent skips are gate_skipped_count and workflow_gate_skips'),
     sa.Column('gate_skipped_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('activated', sa.Boolean(), server_default='true', nullable=False),
     sa.Column('deactivated_reason', sa.Text(), nullable=True),
+    sa.Column('deactivated_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('delivery', sa.Text(), nullable=False),
     sa.Column('is_public', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('is_explore', sa.Boolean(), server_default='false', nullable=False),
@@ -1177,6 +1182,8 @@ def upgrade() -> None:
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('is_todo_workflow', sa.Boolean(), sa.Computed('source_todo_id IS NOT NULL', persisted=True), nullable=False),
     sa.Column('source_todo_id', sa.Text(), nullable=True),
+    sa.Column('created_via', sa.Text(), nullable=True),
+    sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('source_integration', sa.Text(), nullable=True),
     sa.Column('system_workflow_key', sa.Text(), nullable=True),
     sa.Column('integration_ids', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
@@ -1187,6 +1194,8 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("deactivated_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('workflows_deactivated_reason_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflows_delivery_check')),
+    sa.CheckConstraint("created_via IN ('chat_agent', 'system', 'todo_converted', 'todo_requested', 'user_created')", name=op.f('workflows_created_via_check')),
+    sa.CheckConstraint('NOT activated OR deactivated_at IS NULL', name=op.f('workflows_deactivated_at_only_while_off_check')),
     sa.CheckConstraint('gate_skipped_count >= 0', name=op.f('workflows_gate_skipped_count_not_negative_check')),
     sa.CheckConstraint('NOT (is_explore AND activated)', name=op.f('workflows_explore_never_activated_check')),
     sa.CheckConstraint('user_id IS NOT NULL OR is_explore', name=op.f('workflows_owner_unless_explore_check')),
@@ -1198,7 +1207,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('workflows_pkey')),
     sa.UniqueConstraint('id', 'user_id', name=op.f('workflows_id_user_id_key')),
     )
-    op.create_index('ix_workflows_activated_trigger_type_trigger_enabled_next_run', 'workflows', ['activated', 'trigger_type', 'trigger_enabled', 'trigger_next_run'], unique=False)
+    op.create_index('ix_workflows_activated_trigger_type_trigger_next_run', 'workflows', ['activated', 'trigger_type', 'trigger_next_run'], unique=False)
     op.create_index('ix_workflows_created_by', 'workflows', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_workflows_is_public_created_at', 'workflows', ['is_public', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
@@ -1206,7 +1215,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
     op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore IS TRUE'))
     op.create_index('ix_workflows_user_id_activated_created_at', 'workflows', ['user_id', 'activated', sa.literal_column('created_at DESC')], unique=False)
-    op.create_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', 'workflows', ['user_id', 'activated', 'trigger_type', 'trigger_enabled'], unique=False)
+    op.create_index('ix_workflows_user_id_activated_trigger_type', 'workflows', ['user_id', 'activated', 'trigger_type'], unique=False)
     op.create_index('ix_workflows_user_id_created_at', 'workflows', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_user_id_system_workflow_key', 'workflows', ['user_id', 'system_workflow_key'], unique=True, postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
     op.create_index('ix_workflows_user_id_updated_at', 'workflows', ['user_id', sa.literal_column('updated_at DESC')], unique=False)
@@ -1402,7 +1411,8 @@ def upgrade() -> None:
     sa.CheckConstraint("status IN ('archived', 'delivered', 'failed', 'pending', 'read')", name=op.f('notifications_status_check')),
     sa.CheckConstraint('request_priority BETWEEN 1 AND 5', name=op.f('notifications_request_priority_range_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('notifications_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('notification_id', name=op.f('notifications_pkey'))
+    sa.PrimaryKeyConstraint('notification_id', name=op.f('notifications_pkey')),
+    sa.UniqueConstraint('notification_id', 'user_id', name=op.f('notifications_notification_id_user_id_key'))
     )
     op.create_index('ix_notifications_created_at', 'notifications', ['created_at'], unique=False)
     op.create_index('ix_notifications_request_conversation_id', 'notifications', ['request_conversation_id'], unique=False, postgresql_where=sa.text('request_conversation_id IS NOT NULL'))
@@ -1445,6 +1455,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('playbooks_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('playbooks_workflow_id_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('playbook_id', name=op.f('playbooks_pkey')),
+    sa.UniqueConstraint('playbook_id', 'user_id', name=op.f('playbooks_playbook_id_user_id_key')),
     sa.UniqueConstraint('workflow_id', 'user_id', name=op.f('playbooks_workflow_id_user_id_key'))
     )
     op.create_index('ix_playbooks_user_id', 'playbooks', ['user_id'], unique=False)
@@ -1463,9 +1474,11 @@ def upgrade() -> None:
     sa.Column('title', sa.Text(), sa.Computed("payload ->> 'title'", persisted=True), nullable=True),
     sa.Column('body', sa.Text(), sa.Computed("payload ->> 'body'", persisted=True), nullable=True),
     sa.Column('pause_reason', sa.Text(), nullable=True),
+    sa.Column('paused_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('reminders_id_object_id_check')),
+    sa.CheckConstraint("status = 'paused' OR paused_at IS NULL", name=op.f('reminders_paused_at_only_while_paused_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('reminders_pause_reason_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('reminders_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('reminders_user_id_fkey'), ondelete='CASCADE'),
@@ -1526,6 +1539,7 @@ def upgrade() -> None:
     sa.Column('parent_todo_id', sa.Text(), nullable=True),
     sa.Column('delivery', sa.Text(), server_default='now', nullable=False),
     sa.Column('pause_reason', sa.Text(), nullable=True),
+    sa.Column('paused_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('waiting_on', sa.Text(), nullable=True),
     sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('completed_by', sa.Text(), nullable=True),
@@ -1543,6 +1557,8 @@ def upgrade() -> None:
     sa.CheckConstraint("completed_by IN ('gaia', 'system', 'trigger', 'user')", name=op.f('todos_completed_by_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('todos_delivery_check')),
     sa.CheckConstraint("external_ref_id <> ''", name=op.f('todos_external_ref_id_not_empty_check')),
+    sa.CheckConstraint('pause_reason IS NOT NULL OR paused_at IS NULL', name=op.f('todos_paused_at_only_while_paused_check')),
+    sa.CheckConstraint('completed = (completed_at IS NOT NULL)', name=op.f('todos_completed_has_its_time_check')),
     sa.CheckConstraint("external_ref_source IN ('gmail_thread', 'inbox_desk')", name=op.f('todos_external_ref_source_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('todos_id_object_id_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('todos_pause_reason_check')),
@@ -1646,10 +1662,27 @@ def upgrade() -> None:
     sa.Column('summary', sa.Text(), nullable=True),
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('trigger_type', sa.Text(), server_default='manual', nullable=False),
+    sa.Column('end_reason', sa.Text(), nullable=True),
+    sa.Column('run_mode', sa.Text(), server_default='agent', nullable=False),
+    sa.Column('playbook_id', sa.Text(), nullable=True),
+    sa.Column('playbook_reason', sa.Text(), nullable=True),
+    sa.Column('scheduled_for', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('delivery', sa.Text(), nullable=True),
+    sa.Column('notification_id', sa.Text(), nullable=True),
     sa.Column('trace', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment="The run's tool calls in order, written once at completion and read whole"),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("status IN ('failed', 'running', 'skipped', 'success')", name=op.f('workflow_executions_status_check')),
     sa.CheckConstraint("trigger_type IN ('integration', 'manual', 'schedule', 'scheduled_todo', 'todo_trigger')", name=op.f('workflow_executions_trigger_type_check')),
+    sa.CheckConstraint("end_reason IN ('agent_error', 'awaiting_answer', 'cost_budget', 'interrupted', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'playbook_fallback_failed', 'quota_exhausted', 'timed_out', 'unpaid')", name=op.f('workflow_executions_end_reason_check')),
+    sa.CheckConstraint("run_mode IN ('agent', 'heal', 'replay', 'replay_fallback', 'system')", name=op.f('workflow_executions_run_mode_check')),
+    sa.CheckConstraint("playbook_reason IN ('heal', 'heal_attempts_exhausted', 'lookup_failed', 'no_playbook', 'replay_stopped', 'replay_suspect', 'stale_workflow_hash', 'stopped_by_user', 'wait_met', 'workflow_hash_match')", name=op.f('workflow_executions_playbook_reason_check')),
+    sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflow_executions_delivery_check')),
+    sa.CheckConstraint("(status = 'running') = (completed_at IS NULL)", name=op.f('workflow_executions_running_until_completed_check')),
+    sa.CheckConstraint("(status IN ('running', 'success')) = (end_reason IS NULL)", name=op.f('workflow_executions_end_reason_unless_running_or_success_check')),
+    sa.CheckConstraint("(status = 'skipped') = (end_reason IN ('awaiting_answer', 'cost_budget', 'not_connected', 'onboarding_incomplete', 'overlapped', 'owner_dormant', 'quota_exhausted', 'unpaid'))", name=op.f('workflow_executions_skip_reason_only_when_skipped_check')),
+    sa.CheckConstraint("status <> 'skipped' OR completed_at = started_at", name=op.f('workflow_executions_skipped_never_ran_check')),
+    sa.ForeignKeyConstraint(['playbook_id', 'user_id'], ['playbooks.playbook_id', 'playbooks.user_id'], name=op.f('workflow_executions_playbook_id_user_id_fkey'), ondelete='SET NULL (playbook_id)'),
+    sa.ForeignKeyConstraint(['notification_id', 'user_id'], ['notifications.notification_id', 'notifications.user_id'], name=op.f('workflow_executions_notification_id_user_id_fkey'), ondelete='SET NULL (notification_id)'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('workflow_executions_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('workflow_executions_workflow_id_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('execution_id', name=op.f('workflow_executions_pkey'))
@@ -1751,6 +1784,7 @@ def upgrade() -> None:
     sa.Column('max_fires', sa.Integer(), nullable=True),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('fire_count', sa.Integer(), server_default='0', nullable=False),
+    sa.Column('last_event_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("action IN ('complete', 'execute', 'notify', 'unblock')", name=op.f('todo_trigger_subscriptions_action_check')),
@@ -2050,7 +2084,7 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_user_id_updated_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_system_workflow_key', table_name='workflows', postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
     op.drop_index('ix_workflows_user_id_created_at', table_name='workflows')
-    op.drop_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', table_name='workflows')
+    op.drop_index('ix_workflows_user_id_activated_trigger_type', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_created_at', table_name='workflows')
     op.drop_index('ix_workflows_explore', table_name='workflows', postgresql_where=sa.text('is_explore IS TRUE'))
     op.drop_index('ix_workflows_trigger_composio_trigger_ids', table_name='workflows', postgresql_using='gin')
@@ -2058,7 +2092,7 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_slug', table_name='workflows', postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
     op.drop_index('ix_workflows_is_public_created_at', table_name='workflows')
     op.drop_index('ix_workflows_created_by', table_name='workflows', postgresql_where=sa.text('created_by IS NOT NULL'))
-    op.drop_index('ix_workflows_activated_trigger_type_trigger_enabled_next_run', table_name='workflows')
+    op.drop_index('ix_workflows_activated_trigger_type_trigger_next_run', table_name='workflows')
     op.drop_table('workflows')
     op.drop_index('ix_waits_created_at', table_name='waits')
     op.drop_table('waits')

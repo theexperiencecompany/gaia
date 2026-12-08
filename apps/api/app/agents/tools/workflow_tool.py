@@ -179,6 +179,7 @@ async def create_workflow(
                     writer=writer,
                     delivery=delivery,
                     user_timezone=user_timezone,
+                    source_conversation_id=read_agent_configurable(config).conversation_id,
                 )
 
                 if direct_result is not None:

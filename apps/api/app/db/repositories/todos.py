@@ -35,6 +35,7 @@ from app.constants.todos import (
     TODO_STATS_LABEL_LIMIT,
     InboxDeskAsk,
 )
+from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.gate_skips import WATCH_SKIPS, starts_fresh, stored_gate
@@ -136,6 +137,19 @@ def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
     }
 
 
+def _facts_in_step(values: dict[str, object]) -> dict[str, object]:
+    """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact."""
+    if "completed" in values:
+        if not values["completed"]:
+            values["completed_at"] = None
+        elif values.get("completed_at") is None:
+            values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
+    if "pause_reason" in values:
+        paused = values["pause_reason"] is not None
+        values["paused_at"] = func.coalesce(Todo.paused_at, func.now()) if paused else None
+    return values
+
+
 class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdate]):
     """The todos table repository (user-scoped, cached)."""
 
@@ -192,7 +206,14 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         values = super()._insert_values(doc)
         if values.get("activity_at") is None:
             values["activity_at"] = values["created_at"]
+        if doc.completed and doc.completed_at is None:
+            values["completed_at"] = func.now()
+        if doc.pause_reason is not None and doc.paused_at is None:
+            values["paused_at"] = func.now()
         return values
+
+    def _set_values(self, update: BaseModel) -> dict[str, object]:
+        return _facts_in_step(super()._set_values(update))
 
     def _update_statement(self, update: BaseModel, *where: ColumnElement[bool]) -> Update:
         return super()._update_statement(update, *where).values(activity_at=func.now())
@@ -288,7 +309,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 stored = await self._all(self._update_statement(update, *where))
                 await self._after_write(stored, [])
                 return stored
-            values = {**self._dump(update, exclude_unset=True), "activity_at": func.now()}
+            values = {
+                **_facts_in_step(self._dump(update, exclude_unset=True)),
+                "activity_at": func.now(),
+            }
             ids = [
                 str(todo_id)
                 for todo_id in await self._scalars(
@@ -982,6 +1006,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             *spent,
         )
         return None if counted is None else counted[0]
+
+    async def note_watch_event(self, todo_id: str, subscription_id: str) -> None:
+        """Stamp last_event_at on the watch an event matched, at most once per stamp interval.
+
+        By primary key; the todo itself is not touched, so a busy watch never reads as activity.
+        """
+        last = Watch.last_event_at
+        await self._rowcount(
+            sql_update(Watch)
+            .where(
+                Watch.todo_id == todo_id,
+                Watch.id == subscription_id,
+                or_(last.is_(None), last < func.now() - TRIGGER_EVENT_STAMP_INTERVAL),
+            )
+            .values(last_event_at=func.now())
+        )
 
     async def release_subscription_fire(
         self, todo_id: str, *, user_id: str, subscription_id: str

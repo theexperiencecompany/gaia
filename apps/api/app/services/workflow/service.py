@@ -22,9 +22,11 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowExecutionRequest,
     WorkflowExecutionResponse,
+    WorkflowOrigin,
     WorkflowStatusResponse,
     WorkflowUpdate,
     WorkflowWithIntegrations,
+    new_workflow_id,
     public_workflow_steps,
 )
 from app.services.briefing.errors import refuse_a_missing_brief
@@ -182,15 +184,15 @@ class WorkflowService:
         user_id: str,
         user_timezone: str | None = None,
         source_todo_id: str | None = None,
+        *,
+        created_via: WorkflowOrigin,
+        source_conversation_id: str | None = None,
     ) -> Workflow:
-        """Create a new workflow with automatic timezone population.
+        """Create a workflow in one write: live with its registered triggers, or inactive.
 
-        Saga pattern for atomicity: create pending (activated=False), register
-        Composio triggers, then activate — rolling back (delete) on failure.
+        Composio triggers are registered before the insert, and only for a workflow that will
+        be live; an insert that fails unregisters them.
         """
-        workflow_id: str | None = None
-        trigger_ids: list[str] = []
-
         # Every creator (route, tool, worker) lands here, so none can save a workflow for a non-user.
         await require_owner(user_id)
         await refuse_a_missing_brief(user_id, request.delivery)
@@ -209,234 +211,121 @@ class WorkflowService:
                 )
                 return existing
 
-        try:
-            # Calculate next_run for scheduled workflows with timezone awareness
-            trigger_config = request.trigger_config
-
-            # Automatically populate timezone field
-            if trigger_config.type == "schedule":
-                # The schedule's own timezone is authoritative (the wall-clock
-                # context the cron was built against); fall back to the
-                # request-resolved user timezone, then UTC.
-                timezone_to_use = trigger_config.timezone or user_timezone or "UTC"
-                log.info(
-                    f"{LogTag.WORKFLOW} Creating workflow with timezone",
-                    timezone_to_use=timezone_to_use,
-                )
-                trigger_config.timezone = timezone_to_use
-                if trigger_config.cron_expression:
-                    trigger_config.update_next_run(user_timezone=timezone_to_use)
-                log.set(
-                    trigger_type=str(trigger_config.type),
-                    trigger_name=trigger_config.trigger_name,
-                    cron_expression=trigger_config.cron_expression,
-                    trigger_timezone=trigger_config.timezone,
-                    next_run_utc=trigger_config.next_run.isoformat()
-                    if trigger_config.next_run
-                    else None,
-                )
-            else:
-                log.set(
-                    trigger_type=str(trigger_config.type),
-                    trigger_name=trigger_config.trigger_name,
-                )
-
-            # Use provided steps or initialize empty list for generation
-            workflow_steps = request.steps or []
-
-            # Keep trigger_config.enabled in lockstep with activated (the single
-            # liveness field) — a pending workflow is not live.
-            trigger_config.enabled = False
-            workflow = Workflow(
-                title=request.title,
-                description=request.description or "",
-                prompt=request.prompt,
-                icon=request.icon,
-                icon_color=request.icon_color,
-                steps=workflow_steps,
-                trigger_config=trigger_config,
-                gate=(
-                    None
-                    if request.runs_only_when is None
-                    else AuthoredGate(condition=request.runs_only_when, author=GateAuthor.GAIA)
-                ),
-                activated=False,  # Start in pending state
-                delivery=request.delivery,
-                user_id=user_id,
-                source_todo_id=source_todo_id,
-                source_integration=request.source_integration,
-                system_workflow_key=request.system_workflow_key,
-                integration_ids=await filter_existing_integration_ids(request.integration_ids),
-            )
-
-            if workflow.is_public and not workflow.slug:
-                workflow.slug = await generate_unique_workflow_slug(workflow.title)
-
-            # python mode keeps datetimes native so the scheduler's
-            # `scheduled_at: {"$lte": now}` scan matches.
-            await workflow_repository.create(WorkflowDocument(**workflow.model_dump()))
-
-            workflow_id = workflow.id
+        trigger_config = request.trigger_config
+        if trigger_config.type == "schedule":
+            # The schedule's own timezone is authoritative (the wall-clock context the cron
+            # was built against); fall back to the request-resolved user timezone, then UTC.
+            trigger_config.timezone = trigger_config.timezone or user_timezone or "UTC"
+            if trigger_config.cron_expression:
+                trigger_config.update_next_run(user_timezone=trigger_config.timezone)
             log.set(
-                workflow={
-                    "id": workflow_id,
-                    "status": "pending",
-                    "title": workflow.title,
-                    "trigger_type": str(trigger_config.type),
-                    "step_count": len(workflow_steps),
-                }
+                cron_expression=trigger_config.cron_expression,
+                trigger_timezone=trigger_config.timezone,
+                next_run_utc=trigger_config.next_run.isoformat()
+                if trigger_config.next_run
+                else None,
             )
-            log.info(
-                f"{LogTag.WORKFLOW} Created pending workflow for user",
-                workflow_id=workflow_id,
-                user_id=user_id,
-            )
+        log.set(trigger_type=str(trigger_config.type), trigger_name=trigger_config.trigger_name)
 
-            if not workflow.id:
-                raise ValueError("Workflow ID is required")
-
-            # This can raise TriggerRegistrationError; handlers roll back their
-            # own partial triggers on failure.
+        steps = request.steps or []
+        workflow_id = new_workflow_id()
+        # Created inactive rather than failing on first run when the steps or the trigger
+        # need an integration the user hasn't connected.
+        missing_integrations = await compute_missing_integrations(
+            compute_required_integrations(steps, trigger_config), user_id
+        )
+        activated = not missing_integrations
+        trigger_ids: list[str] = []
+        if activated:
+            # Raises TriggerRegistrationError; a handler undoes its own partial registration.
             trigger_ids = await WorkflowService._register_integration_triggers(
-                workflow_id=workflow.id,
-                user_id=user_id,
-                trigger_config=trigger_config,
+                workflow_id=workflow_id, user_id=user_id, trigger_config=trigger_config
             )
+            if trigger_ids:
+                trigger_config.composio_trigger_ids = trigger_ids
 
-            # Created inactive rather than failing on first run when the steps or
-            # the trigger need an integration the user hasn't connected.
-            missing_integrations = await compute_missing_integrations(
-                compute_required_integrations(workflow.steps, trigger_config), user_id
-            )
-
-            if missing_integrations:
-                log.set(
-                    workflow={
-                        "id": workflow.id,
-                        "status": "pending_connection",
-                        "title": workflow.title,
-                        "trigger_type": str(trigger_config.type),
-                        "step_count": len(workflow_steps),
-                    }
-                )
-                log.info(
-                    f"{LogTag.WORKFLOW} Workflow created inactive — integrations not connected",
-                    id=workflow.id,
-                    missing_integrations=[m.id for m in missing_integrations],
-                )
-            else:
-                # enabled mirrors activated; keyed by id alone (the create saga owns the row).
-                await workflow_repository.mark_activated_with_triggers(
-                    workflow.id, trigger_ids=trigger_ids
-                )
-
-                # Update local workflow object
-                workflow.activated = True
-                workflow.trigger_config.enabled = True
-                if trigger_ids:
-                    workflow.trigger_config.composio_trigger_ids = trigger_ids
-
-                log.set(
-                    workflow={
-                        "id": workflow.id,
-                        "status": "activated",
-                        "title": workflow.title,
-                        "trigger_type": str(trigger_config.type),
-                        "step_count": len(workflow_steps),
-                    }
-                )
-                log.info(
-                    f"{LogTag.WORKFLOW} Activated workflow with triggers",
-                    id=workflow.id,
-                    trigger_ids_count=len(trigger_ids),
-                )
-
-                # Schedule the workflow if it's a scheduled type (activated here).
-                if trigger_config.type == "schedule" and trigger_config.next_run:
-                    await workflow_scheduler.schedule_workflow_execution(
-                        workflow.id,
-                        trigger_config.next_run,
-                        repeat=trigger_config.cron_expression,  # Enable recurring if cron exists
-                    )
-
-            created = workflow
-            # Generate steps only if not provided
-            if not request.steps:
-                # Generate steps
-                if request.generate_immediately:
-                    # Scoping comes from the workflow's own (already filtered)
-                    # integration_ids, so the queued path grounds identically.
-                    await WorkflowService._generate_workflow_steps(workflow.id, user_id)
-                    # Fetch the updated workflow with generated steps
-                    created = await WorkflowService.get_workflow(workflow.id, user_id) or workflow
-                elif not await WorkflowQueueService.queue_workflow_generation(workflow.id, user_id):
-                    log.error(
-                        f"{LogTag.WORKFLOW} Failed to queue workflow generation for",
-                        id=workflow.id,
-                        user_id=user_id,
-                    )
-            else:
-                log.info(
-                    f"{LogTag.WORKFLOW} Workflow created with pre-existing steps, skipping generation",
-                    id=workflow.id,
-                    steps_count=len(request.steps),
-                )
-
-        except TriggerRegistrationError as e:
-            # Saga compensation: delete the pending workflow
-            log.error(
-                f"{LogTag.WORKFLOW} Trigger registration failed, rolling back workflow",
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-            if workflow_id:
-                try:
-                    await workflow_repository.delete_for_user(workflow_id, user_id)
-                    log.info(f"{LogTag.WORKFLOW} Rolled back workflow", workflow_id=workflow_id)
-                except Exception as delete_error:
-                    log.error(
-                        f"{LogTag.WORKFLOW} Failed to rollback workflow",
-                        workflow_id=workflow_id,
-                        error=str(delete_error),
-                        error_type=type(delete_error).__name__,
-                        user_id=user_id,
-                    )
-            raise
-
+        document = WorkflowDocument(
+            id=workflow_id,
+            title=request.title,
+            description=request.description or "",
+            prompt=request.prompt,
+            icon=request.icon,
+            icon_color=request.icon_color,
+            steps=steps,
+            trigger_config=trigger_config,
+            gate=(
+                None
+                if request.runs_only_when is None
+                else AuthoredGate(condition=request.runs_only_when, author=GateAuthor.GAIA)
+            ),
+            activated=activated,
+            delivery=request.delivery,
+            user_id=user_id,
+            source_todo_id=source_todo_id,
+            source_integration=request.source_integration,
+            system_workflow_key=request.system_workflow_key,
+            integration_ids=await filter_existing_integration_ids(request.integration_ids),
+            created_via=created_via,
+            source_conversation_id=source_conversation_id,
+        )
+        try:
+            created: Workflow = await workflow_repository.create(document)
         except Exception as e:
             log.error(
-                f"{LogTag.WORKFLOW} Error creating workflow",
+                f"{LogTag.WORKFLOW} Workflow insert failed; unregistering its triggers",
+                workflow_id=workflow_id,
+                trigger_ids_count=len(trigger_ids),
                 error=str(e),
                 error_type=type(e).__name__,
                 user_id=user_id,
             )
-            # For other errors, still try to cleanup if workflow was created
-            if workflow_id:
-                try:
-                    # Cleanup any triggers that were registered
-                    if trigger_ids:
-                        trigger_name = request.trigger_config.trigger_name
-                        if trigger_name:
-                            await TriggerService.unregister_triggers(
-                                user_id, trigger_name, trigger_ids, workflow_id
-                            )
-                    await workflow_repository.delete_for_user(workflow_id, user_id)
-                    log.info(
-                        f"{LogTag.WORKFLOW} Rolled back workflow after error",
-                        workflow_id=workflow_id,
-                    )
-                except Exception as cleanup_error:
-                    log.error(
-                        f"{LogTag.WORKFLOW} Cleanup failed for",
-                        workflow_id=workflow_id,
-                        error=str(cleanup_error),
-                        error_type=type(cleanup_error).__name__,
-                        user_id=user_id,
-                    )
+            if trigger_ids and trigger_config.trigger_name:
+                await TriggerService.unregister_triggers(
+                    user_id, trigger_config.trigger_name, trigger_ids, workflow_id
+                )
             raise
 
-        # Outside the try: once the draft's waiter is released, no later failure may roll the workflow back.
+        log.set(
+            workflow={
+                "id": workflow_id,
+                "status": "activated" if activated else "pending_connection",
+                "title": created.title,
+                "trigger_type": str(trigger_config.type),
+                "step_count": len(steps),
+            }
+        )
+        log.info(
+            f"{LogTag.WORKFLOW} Created workflow for user",
+            workflow_id=workflow_id,
+            user_id=user_id,
+            activated=activated,
+            trigger_ids_count=len(trigger_ids),
+            missing_integrations=[m.id for m in missing_integrations],
+        )
+
+        if activated and trigger_config.type == "schedule" and trigger_config.next_run:
+            await workflow_scheduler.schedule_workflow_execution(
+                workflow_id, trigger_config.next_run, repeat=trigger_config.cron_expression
+            )
+
+        if request.steps:
+            log.info(
+                f"{LogTag.WORKFLOW} Workflow created with pre-existing steps, skipping generation",
+                id=workflow_id,
+                steps_count=len(request.steps),
+            )
+        elif request.generate_immediately:
+            # Scoping comes from the workflow's own (already filtered)
+            # integration_ids, so the queued path grounds identically.
+            await WorkflowService._generate_workflow_steps(workflow_id, user_id)
+            created = await WorkflowService.get_workflow(workflow_id, user_id) or created
+        elif not await WorkflowQueueService.queue_workflow_generation(workflow_id, user_id):
+            log.error(
+                f"{LogTag.WORKFLOW} Failed to queue workflow generation for",
+                id=workflow_id,
+                user_id=user_id,
+            )
+
         if request.draft_id:
             await report_wait_met(
                 user_id, WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, request.draft_id
@@ -598,9 +487,6 @@ class WorkflowService:
                     else apply_gate_edit(current_workflow.gate, request.gate)
                 )
 
-            # enabled mirrors activated (the single liveness field). Resolve the
-            # effective activated value for this update and never trust a client-sent
-            # `enabled` that disagrees with it.
             effective_activated = (
                 current_workflow.activated if request.activated is None else request.activated
             )
@@ -609,10 +495,9 @@ class WorkflowService:
             if "trigger_config" in provided:
                 if request.trigger_config is None:
                     raise ValueError("trigger_config cannot be null in a workflow update")
-                # Copy so the update's timezone/next_run/enabled normalization can't
+                # Copy so the update's timezone/next_run normalization can't
                 # write back into the caller's request object.
                 new_trigger_config = request.trigger_config.model_copy(deep=True)
-                new_trigger_config.enabled = effective_activated
 
                 # The UI-chosen timezone wins; when omitted, keep the zone the
                 # schedule already runs in — editing a cron must not silently
@@ -648,12 +533,11 @@ class WorkflowService:
                     old_config.type != new_trigger_config.type
                     or old_config.cron_expression != new_trigger_config.cron_expression
                     or old_config.timezone != new_trigger_config.timezone
-                    or old_config.enabled != new_trigger_config.enabled
+                    or current_workflow.activated != effective_activated
                 )
 
                 if schedule_changed and (
                     new_trigger_config.type == "schedule"
-                    and new_trigger_config.enabled
                     and new_trigger_config.next_run
                     and effective_activated
                 ):
@@ -693,16 +577,6 @@ class WorkflowService:
                 # request's __pydantic_fields_set__, which model_dump(exclude_unset=True)
                 # would propagate, writing only the keys the client happened to send.
                 update.trigger_config = TriggerConfig(**new_trigger_config.model_dump())
-
-            # activated changed without a trigger_config rewrite: mirror the nested
-            # `enabled` flag (the typed update can't express a dotted set).
-            if "trigger_config" not in provided and "activated" in provided:
-                synced = current_workflow.trigger_config
-                synced.enabled = effective_activated
-                # Rebuilt for the same reason as the branch above: a config read
-                # back from a partially-written document carries only that
-                # document's keys in its fields_set.
-                update.trigger_config = TriggerConfig(**synced.model_dump())
 
             # An empty request (nothing set) is a bare touch, matching the prior
             # always-stamp-updated_at behavior — the typed update rejects an empty set.

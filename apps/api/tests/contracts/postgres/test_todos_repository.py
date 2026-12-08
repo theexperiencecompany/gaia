@@ -14,11 +14,13 @@ import time
 
 import pytest
 from sqlalchemy import select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL, InboxDeskAsk
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
+from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import TodosRepository
 from app.db.tables.productivity import TodoRow, TodoSubtaskRow, TodoTriggerSubscriptionRow
@@ -2005,6 +2007,127 @@ class TestClearTriggerSubscriptions:
         assert after is not None and BLOCKING_LABEL not in after.labels
 
 
+class TestCompletionAndPauseTimes:
+    async def test_completing_stamps_the_time_and_reopening_clears_it(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U1))
+        assert (created.completed, created.completed_at) == (False, None)
+
+        done = await repo.update(created.id, user_id=USER_U1, update=TodoUpdate(completed=True))
+        again = await repo.update(created.id, user_id=USER_U1, update=TodoUpdate(completed=True))
+        reopened = await repo.update(
+            created.id, user_id=USER_U1, update=TodoUpdate(completed=False)
+        )
+
+        assert done.completed_at is not None
+        # Completing a completed todo keeps the time it was first done.
+        assert again.completed_at == done.completed_at
+        assert (reopened.completed, reopened.completed_at) == (False, None)
+
+    async def test_a_todo_created_done_is_stamped_and_one_bringing_its_time_keeps_it(
+        self, repo, make_doc
+    ):
+        earlier = datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
+
+        stamped = await repo.create(make_doc(user_id=USER_U1, completed=True))
+        dated = await repo.create(make_doc(user_id=USER_U1, completed=True, completed_at=earlier))
+
+        assert stamped.completed_at is not None
+        assert dated.completed_at == earlier
+
+    @pytest.mark.parametrize(
+        ("completed", "completed_at"),
+        [(True, None), (False, datetime(2026, 10, 14, 6, 0, tzinfo=UTC))],
+        ids=["done-without-its-time", "open-with-a-time"],
+    )
+    async def test_a_todo_whose_completion_and_time_disagree_is_refused(
+        self, repo, make_doc, pg_engine, completed, completed_at
+    ):
+        created = await repo.create(make_doc(user_id=USER_U1))
+
+        with pytest.raises(IntegrityError, match="completed_has_its_time"):
+            await _set_columns(
+                pg_engine, created.id, completed=completed, completed_at=completed_at
+            )
+
+    async def test_a_pause_stamps_when_and_a_resume_clears_it(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U1))
+        assert created.paused_at is None
+
+        paused = await repo.update(
+            created.id,
+            user_id=USER_U1,
+            update=TodoUpdate(pause_reason=DeactivationReason.USER_DORMANT),
+        )
+        moved = await repo.update(
+            created.id,
+            user_id=USER_U1,
+            update=TodoUpdate(pause_reason=DeactivationReason.SUBSCRIPTION_LAPSED),
+        )
+        resumed = await repo.update(
+            created.id, user_id=USER_U1, update=TodoUpdate(pause_reason=None)
+        )
+
+        assert paused.paused_at is not None
+        # A second reason on a paused todo keeps when the pause began.
+        assert moved.paused_at == paused.paused_at
+        assert (resumed.pause_reason, resumed.paused_at) == (None, None)
+
+    async def test_an_unpaused_todo_cannot_carry_a_pause_time(self, repo, make_doc, pg_engine):
+        created = await repo.create(make_doc(user_id=USER_U1))
+
+        with pytest.raises(IntegrityError, match="paused_at_only_while_paused"):
+            await _set_columns(pg_engine, created.id, paused_at=datetime.now(UTC))
+
+
+class TestWatchLastEvent:
+    async def _stamp(self, engine: AsyncEngine, subscription_id: str) -> object:
+        async with engine.begin() as connection:
+            return await connection.scalar(
+                text("SELECT last_event_at FROM todo_trigger_subscriptions WHERE id = :id"),
+                {"id": subscription_id},
+            )
+
+    async def test_a_matched_event_stamps_its_watch_alone_and_leaves_the_todo_untouched(
+        self, repo, make_doc, pg_engine
+    ):
+        hit, spared = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[hit, spared]))
+
+        await repo.note_watch_event(created.id, hit.id)
+
+        assert await self._stamp(pg_engine, hit.id) is not None
+        assert await self._stamp(pg_engine, spared.id) is None
+        after = await repo.get(created.id, user_id=USER_U1)
+        assert (after.updated_at, after.activity_at) == (created.updated_at, created.activity_at)
+
+    @pytest.mark.parametrize(
+        ("age", "renewed"),
+        [
+            (TRIGGER_EVENT_STAMP_INTERVAL - timedelta(minutes=1), False),
+            (TRIGGER_EVENT_STAMP_INTERVAL + timedelta(minutes=1), True),
+        ],
+        ids=["inside-the-interval", "past-the-interval"],
+    )
+    async def test_a_stamp_is_renewed_only_past_the_interval(
+        self, repo, make_doc, pg_engine, age, renewed
+    ):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "UPDATE todo_trigger_subscriptions SET last_event_at = now() - CAST(:age AS interval)"
+                    " WHERE id = :id"
+                ),
+                {"age": age, "id": watch.id},
+            )
+        before = await self._stamp(pg_engine, watch.id)
+
+        await repo.note_watch_event(created.id, watch.id)
+
+        assert (await self._stamp(pg_engine, watch.id) > before) is renewed
+
+
 class TestPauseAndResumeTriggerSubscriptions:
     async def test_pausing_marks_only_the_named_watches_and_blocks_the_todo_once(
         self, repo, make_doc
@@ -2253,8 +2376,7 @@ class TestBriefingReads:
             todo = await repo.create(make_doc(user_id=USER_U_LOOKBACK, title=title, completed=True))
             await _set_columns(pg_engine, todo.id, completed_at=completed_at)
             ids[title] = todo.id
-        still_open = await repo.create(make_doc(user_id=USER_U_LOOKBACK, title="open"))
-        await _set_columns(pg_engine, still_open.id, completed_at=since)
+        await repo.create(make_doc(user_id=USER_U_LOOKBACK, title="open"))
 
         found = await repo.list_completed_since(USER_U_LOOKBACK, since=since)
 
@@ -2275,6 +2397,7 @@ class TestBriefingReads:
                     user_id=user,
                     title=title,
                     external_ref=todo_models.ExternalRef(source=source, id=title),
+                    completed=completed_at is not None,
                 )
             )
             await _set_columns(pg_engine, todo.id, created_at=created_at, completed_at=completed_at)

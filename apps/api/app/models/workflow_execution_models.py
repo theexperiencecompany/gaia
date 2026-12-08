@@ -1,11 +1,14 @@
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 import json
-from typing import Any, Literal
+from typing import Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY, TOOL_RESULT_NOTE_SEPARATOR
+from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import Document
 from app.schemas.common import ResponseModel
 
@@ -286,6 +289,63 @@ def largest_list_len(value: object) -> int | None:
 WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped"]
 
 
+class RunEndReason(StrEnum):
+    """Why a run that did not succeed ended; a successful or running one has none."""
+
+    OVERLAPPED = "overlapped"
+    UNPAID = "unpaid"
+    OWNER_DORMANT = "owner_dormant"
+    ONBOARDING_INCOMPLETE = "onboarding_incomplete"
+    AWAITING_ANSWER = "awaiting_answer"
+    NOT_CONNECTED = "not_connected"
+    QUOTA_EXHAUSTED = "quota_exhausted"
+    COST_BUDGET = "cost_budget"
+    TIMED_OUT = "timed_out"
+    INTERRUPTED = "interrupted"
+    AGENT_ERROR = "agent_error"
+    PLAYBOOK_FALLBACK_FAILED = "playbook_fallback_failed"
+
+
+#: The reasons a fire was refused before it ran: exactly what a skipped run may carry.
+SKIP_END_REASONS: frozenset[RunEndReason] = frozenset(
+    {
+        RunEndReason.OVERLAPPED,
+        RunEndReason.UNPAID,
+        RunEndReason.OWNER_DORMANT,
+        RunEndReason.ONBOARDING_INCOMPLETE,
+        RunEndReason.AWAITING_ANSWER,
+        RunEndReason.NOT_CONNECTED,
+        RunEndReason.QUOTA_EXHAUSTED,
+        RunEndReason.COST_BUDGET,
+    }
+)
+
+
+class RunMode(StrEnum):
+    """Which path carried a run: the agent, a playbook replay, or a system pipeline."""
+
+    REPLAY = "replay"
+    AGENT = "agent"
+    HEAL = "heal"
+    REPLAY_FALLBACK = "replay_fallback"
+    SYSTEM = "system"
+
+
+class RunPathReason(StrEnum):
+    """Why a run took its path: the playbook check's verdict, stored on the run and on its wide event."""
+
+    WAIT_MET = "wait_met"
+    LOOKUP_FAILED = "lookup_failed"
+    NO_PLAYBOOK = "no_playbook"
+    STALE_WORKFLOW_HASH = "stale_workflow_hash"
+    HEAL_ATTEMPTS_EXHAUSTED = "heal_attempts_exhausted"
+    HEAL = "heal"
+    STOPPED_BY_USER = "stopped_by_user"
+    WORKFLOW_HASH_MATCH = "workflow_hash_match"
+    REPLAY_STOPPED = "replay_stopped"
+    REPLAY_SUSPECT = "replay_suspect"
+
+
 class RunMoment(BaseModel):
     """When one execution started and how it stands: what a per-day run count reads."""
 
@@ -347,6 +407,28 @@ class WorkflowExecution(ResponseModel):
         default="manual",
         description="What triggered the execution: manual, schedule, or integration name",
     )
+    end_reason: RunEndReason | None = Field(
+        default=None,
+        description="Why the run failed or was skipped; None while it runs or succeeded",
+    )
+    run_mode: RunMode = Field(
+        default=RunMode.AGENT, description="Which path carried the run; agent until one is chosen"
+    )
+    playbook_id: str | None = Field(
+        default=None, description="The playbook the run replayed or healed"
+    )
+    playbook_reason: RunPathReason | None = Field(
+        default=None, description="Why the run took its path, as the playbook check decided"
+    )
+    scheduled_for: datetime | None = Field(
+        default=None, description="The schedule occurrence the run fired for"
+    )
+    delivery: WorkflowDelivery | None = Field(
+        default=None, description="How the result reached the user; None when nothing was delivered"
+    )
+    notification_id: str | None = Field(
+        default=None, description="The notification that carried the result"
+    )
     #: What this run did, in order. Replaces the LangGraph checkpoint as how a
     #: workflow remembers itself: the previous run's trace is injected into the
     #: next run's opening message, instead of re-sending history as a full transcript.
@@ -369,6 +451,25 @@ class WorkflowExecutionDocument(WorkflowExecution, Document):
     Identity is the business key ``execution_id``; the inherited ``id`` is unused. Being a subclass of
     ``WorkflowExecution`` it doubles as the API/read model directly.
     """
+
+
+@dataclass(frozen=True)
+class FireAttempt:
+    """The one try of a fire a skipped run is recorded under: its workflow, execution id and occurrence."""
+
+    workflow_id: str
+    execution_id: str | None
+    scheduled_for: datetime | None
+
+
+class RunCompletion(TypedDict, total=False):
+    """What a finished run adds to its record; an empty value leaves the stored one as it is."""
+
+    end_reason: RunEndReason | None
+    summary: str | None
+    error_message: str | None
+    conversation_id: str | None
+    trace: list[RecordedCall] | None
 
 
 class WorkflowExecutionUpdate(BaseModel):

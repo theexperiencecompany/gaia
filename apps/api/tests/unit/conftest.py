@@ -1,7 +1,7 @@
 """Shared fixtures for unit tests."""
 
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -20,6 +20,8 @@ from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.todos import todo_repository
+from app.db.repositories.workflows import workflow_repository
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
@@ -218,6 +220,27 @@ def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
             flag,
             replace(FEATURE_FLAGS[flag], default=lambda: False, user_toggle=toggle),
         )
+
+
+@dataclass(frozen=True)
+class EventStamps:
+    """The last-event stamps a matched trigger event leaves on its workflows and todo watches."""
+
+    workflows: AsyncMock
+    todo_watches: AsyncMock
+
+
+@pytest.fixture(autouse=True)
+def event_stamps() -> Iterator[EventStamps]:
+    """Stand in for the last-event stamps a matched trigger event writes, which need Postgres."""
+    # create=True: the regression lane runs these suites against a base without the writers.
+    with (
+        patch.object(
+            workflow_repository, "note_trigger_event", AsyncMock(), create=True
+        ) as workflows,
+        patch.object(todo_repository, "note_watch_event", AsyncMock(), create=True) as watches,
+    ):
+        yield EventStamps(workflows=workflows, todo_watches=watches)
 
 
 @pytest.fixture(autouse=True)

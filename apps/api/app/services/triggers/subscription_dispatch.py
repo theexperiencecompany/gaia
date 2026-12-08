@@ -192,6 +192,7 @@ async def _fire_if_matching(
     """Gate one subscription on trigger, instance, status, conditions and cooldown, then act."""
     if not _event_matches(subscription, trigger_name, trigger_id, payload):
         return False
+    await todo_repository.note_watch_event(todo.id, subscription.id)
     # Before any window or cooldown claim: a skipped event must not burn the slot
     # the next real one needs, nor read as handled. Only an EXECUTE subscription has a gate.
     verdict = await decide_gate(

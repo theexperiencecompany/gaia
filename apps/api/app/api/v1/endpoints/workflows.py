@@ -38,6 +38,7 @@ from app.models.workflow_models import (
     WorkflowExecutionResponse,
     WorkflowListResponse,
     WorkflowMessageResponse,
+    WorkflowOrigin,
     WorkflowResponse,
     WorkflowStatusResponse,
     as_read_view,
@@ -111,7 +112,10 @@ async def create_workflow(
             ] or None
         # Pass user timezone to the service for automatic population
         workflow = await WorkflowService.create_workflow(
-            request, user.user_id, user_timezone=user_timezone
+            request,
+            user.user_id,
+            user_timezone=user_timezone,
+            created_via=WorkflowOrigin.USER_CREATED,
         )
         # trigger_type lives on the REQUEST — the created Workflow model has no
         # trigger_type attribute, so reading it off the workflow would always
@@ -525,13 +529,16 @@ async def create_workflow_from_todo(
             title=f"Todo: {todo_title}",
             description=f"Workflow for todo: {todo_title}",
             prompt=todo_description or f"Complete todo: {todo_title}",
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
             generate_immediately=True,  # Generate steps immediately for todos
             delivery=WorkflowDelivery.NOW,
         )
 
         workflow = await WorkflowService.create_workflow(
-            workflow_request, user.user_id, user_timezone=user_timezone
+            workflow_request,
+            user.user_id,
+            user_timezone=user_timezone,
+            created_via=WorkflowOrigin.TODO_CONVERTED,
         )
 
         log.set(

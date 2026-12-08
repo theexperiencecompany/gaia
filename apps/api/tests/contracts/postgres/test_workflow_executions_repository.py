@@ -5,8 +5,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.factories import run_outcome
 from tests.helpers import ensure_postgres_conversation
 
 from app.constants.workflows import WorkflowDelivery
@@ -14,7 +16,11 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
 from app.db.repositories.workflows import workflow_repository
 from app.models.workflow_execution_models import (
+    SKIP_END_REASONS,
     RecordedCall,
+    RunEndReason,
+    RunMode,
+    RunPathReason,
     WorkflowExecutionDocument,
     WorkflowExecutionStatus,
 )
@@ -57,6 +63,23 @@ async def workflow_id(repo: WorkflowExecutionsRepository) -> str:
 _counter = iter(range(10**6))
 
 
+async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
+    async with engine.begin() as connection:
+        await connection.execute(text(sql), params)
+
+
+async def _playbook_of(engine: AsyncEngine, workflow_id: str, playbook_id: str) -> None:
+    await _execute(
+        engine,
+        "INSERT INTO playbooks (playbook_id, workflow_id, user_id, description, steps,"
+        " result_brief, workflow_hash, created_at)"
+        " VALUES (:playbook, :workflow, :user, 'd', '[]', 'b', 'h', now())",
+        playbook=playbook_id,
+        workflow=workflow_id,
+        user=OWNER,
+    )
+
+
 def _execution(
     workflow_id: str,
     *,
@@ -72,6 +95,7 @@ def _execution(
         status=status,
         started_at=started_at,
         trace=trace or [],
+        **run_outcome(status, started_at),
     )
 
 
@@ -130,7 +154,7 @@ class TestCore:
         self, repo: WorkflowExecutionsRepository, workflow_id: str
     ) -> None:
         started = datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
-        document = _execution(workflow_id, started_at=started).model_copy(
+        document = _execution(workflow_id, started_at=started, status="success").model_copy(
             update={"completed_at": started + timedelta(seconds=42), "duration_seconds": 999.0}
         )
 
@@ -142,9 +166,14 @@ class TestCore:
         self, repo: WorkflowExecutionsRepository, workflow_id: str
     ) -> None:
         created = await repo.create(_execution(workflow_id, trace=[_CALL]))
-        await repo.complete(created.execution_id, status="failed", error_message="boom")
+        failed = RunEndReason.AGENT_ERROR
+        await repo.complete(
+            created.execution_id, status="failed", end_reason=failed, error_message="boom"
+        )
 
-        updated = await repo.complete(created.execution_id, status="failed", error_message="")
+        updated = await repo.complete(
+            created.execution_id, status="failed", end_reason=failed, error_message=""
+        )
 
         assert updated is not None
         assert (updated.error_message, updated.trace) == ("boom", [_CALL])
@@ -167,9 +196,189 @@ class TestCore:
 
         assert [run.execution_id for run in closed] == [dead.execution_id]
         assert (closed[0].status, closed[0].error_message) == ("failed", "stopped partway")
+        assert closed[0].end_reason is RunEndReason.INTERRUPTED
         assert closed[0].completed_at is not None
         assert await repo.get(dead.execution_id) == closed[0]
         assert await repo.get(finished.execution_id) == finished
+
+
+class TestHowARunEnded:
+    async def test_a_failed_run_keeps_why_it_ended_and_a_success_keeps_none(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        timed_out = await repo.create(_execution(workflow_id))
+        fine = await repo.create(_execution(workflow_id))
+
+        failed = await repo.complete(
+            timed_out.execution_id, status="failed", end_reason=RunEndReason.TIMED_OUT
+        )
+        succeeded = await repo.complete(fine.execution_id, status="success")
+
+        assert failed is not None and failed.end_reason is RunEndReason.TIMED_OUT
+        assert succeeded is not None and succeeded.end_reason is None
+
+    @pytest.mark.parametrize(
+        ("status", "fields", "constraint"),
+        [
+            ("running", {"completed_at": SINCE}, "running_until_completed"),
+            ("success", {"completed_at": None}, "running_until_completed"),
+            ("failed", {"end_reason": None}, "end_reason_unless_running_or_success"),
+            (
+                "success",
+                {"end_reason": RunEndReason.AGENT_ERROR},
+                "end_reason_unless_running_or_success",
+            ),
+            ("running", {"end_reason": RunEndReason.AGENT_ERROR}, "end_reason_unless_running"),
+            ("skipped", {"end_reason": RunEndReason.AGENT_ERROR}, "skip_reason_only_when_skipped"),
+            ("failed", {"end_reason": RunEndReason.UNPAID}, "skip_reason_only_when_skipped"),
+            ("skipped", {"completed_at": SINCE + timedelta(seconds=1)}, "skipped_never_ran"),
+        ],
+        ids=[
+            "running-but-closed",
+            "closed-without-its-time",
+            "failed-without-a-reason",
+            "success-with-a-reason",
+            "running-with-a-reason",
+            "skipped-for-a-run-reason",
+            "failed-for-a-skip-reason",
+            "skipped-after-it-began",
+        ],
+    )
+    async def test_a_run_whose_status_and_ending_disagree_is_refused(
+        self,
+        repo: WorkflowExecutionsRepository,
+        workflow_id: str,
+        status: WorkflowExecutionStatus,
+        fields: dict[str, object],
+        constraint: str,
+    ) -> None:
+        impossible = _execution(workflow_id, status=status).model_copy(update=fields)
+
+        with pytest.raises(RepositoryError, match=constraint):
+            await repo.create(impossible)
+
+    @pytest.mark.parametrize("reason", sorted(SKIP_END_REASONS))
+    async def test_a_skipped_run_is_stored_closed_under_each_skip_reason(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, reason: RunEndReason
+    ) -> None:
+        skipped = _execution(workflow_id, status="skipped").model_copy(
+            update={"end_reason": reason, "scheduled_for": SINCE, "summary": "Skipped"}
+        )
+
+        stored = await repo.record_skipped(skipped)
+
+        assert stored is not None
+        assert (stored.status, stored.end_reason, stored.completed_at) == ("skipped", reason, SINCE)
+        assert (stored.scheduled_for, stored.run_mode) == (SINCE, RunMode.AGENT)
+        assert await repo.get(skipped.execution_id) == stored
+
+    async def test_a_skip_under_an_execution_id_already_on_record_adds_nothing(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        running = await repo.create(_execution(workflow_id))
+        again = _execution(workflow_id, status="skipped").model_copy(
+            update={"execution_id": running.execution_id}
+        )
+
+        assert await repo.record_skipped(again) is None
+        assert await repo.get(running.execution_id) == running
+
+
+class TestRunPathAndDelivery:
+    async def test_the_run_path_names_its_mode_its_playbook_and_why(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, pg_engine: AsyncEngine
+    ) -> None:
+        await _playbook_of(pg_engine, workflow_id, "pb_1")
+        run = await repo.create(_execution(workflow_id))
+
+        await repo.record_run_path(
+            run.execution_id,
+            run_mode=RunMode.REPLAY,
+            playbook_id="pb_1",
+            playbook_reason=RunPathReason.WORKFLOW_HASH_MATCH,
+        )
+
+        stored = await repo.get(run.execution_id)
+        assert stored is not None
+        assert (stored.run_mode, stored.playbook_id, stored.playbook_reason) == (
+            RunMode.REPLAY,
+            "pb_1",
+            RunPathReason.WORKFLOW_HASH_MATCH,
+        )
+
+    async def test_a_playbook_discarded_since_it_was_read_is_recorded_as_none(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        run = await repo.create(_execution(workflow_id))
+
+        await repo.record_run_path(
+            run.execution_id,
+            run_mode=RunMode.AGENT,
+            playbook_id="pb_gone",
+            playbook_reason=RunPathReason.STALE_WORKFLOW_HASH,
+        )
+
+        stored = await repo.get(run.execution_id)
+        assert stored is not None
+        assert (stored.run_mode, stored.playbook_id, stored.playbook_reason) == (
+            RunMode.AGENT,
+            None,
+            RunPathReason.STALE_WORKFLOW_HASH,
+        )
+
+    async def test_a_deleted_playbook_leaves_its_runs_naming_none(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, pg_engine: AsyncEngine
+    ) -> None:
+        await _playbook_of(pg_engine, workflow_id, "pb_1")
+        run = await repo.create(_execution(workflow_id))
+        await repo.record_run_path(
+            run.execution_id,
+            run_mode=RunMode.REPLAY,
+            playbook_id="pb_1",
+            playbook_reason=RunPathReason.WORKFLOW_HASH_MATCH,
+        )
+
+        await _execute(pg_engine, "DELETE FROM playbooks WHERE playbook_id = 'pb_1'")
+
+        stored = await repo.get(run.execution_id)
+        assert stored is not None
+        assert (stored.playbook_id, stored.user_id) == (None, OWNER)
+
+    async def test_the_delivery_names_the_notification_that_carried_the_result(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str, pg_engine: AsyncEngine
+    ) -> None:
+        await _execute(
+            pg_engine,
+            "INSERT INTO notifications (notification_id, user_id, request_source, request_content)"
+            " VALUES ('notif_1', :user, 'ai_agent', '{}')",
+            user=OWNER,
+        )
+        run = await repo.create(_execution(workflow_id))
+
+        await repo.record_delivery(
+            run.execution_id, delivery=WorkflowDelivery.NOW, notification_id="notif_1"
+        )
+
+        stored = await repo.get(run.execution_id)
+        assert stored is not None
+        assert (stored.delivery, stored.notification_id) == (WorkflowDelivery.NOW, "notif_1")
+        await _execute(pg_engine, "DELETE FROM notifications WHERE notification_id = 'notif_1'")
+        cleared = await repo.get(run.execution_id)
+        assert cleared is not None
+        assert (cleared.delivery, cleared.notification_id) == (WorkflowDelivery.NOW, None)
+
+    async def test_a_result_kept_silent_or_held_names_no_notification(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        run = await repo.create(_execution(workflow_id))
+
+        await repo.record_delivery(
+            run.execution_id, delivery=WorkflowDelivery.BRIEF, notification_id=None
+        )
+
+        stored = await repo.get(run.execution_id)
+        assert stored is not None
+        assert (stored.delivery, stored.notification_id) == (WorkflowDelivery.BRIEF, None)
 
 
 class TestTraceReads:

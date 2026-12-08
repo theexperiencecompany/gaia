@@ -43,9 +43,7 @@ class TestBriefingSystemWorkflows:
         ]
 
     @pytest.mark.parametrize("key", [DAILY_BRIEFING_WORKFLOW_KEY, WEEKLY_DIGEST_WORKFLOW_KEY])
-    def test_each_is_a_silent_enabled_schedule_system_workflow_under_its_key(
-        self, key: str
-    ) -> None:
+    def test_each_is_a_silent_schedule_system_workflow_under_its_key(self, key: str) -> None:
         built = _built(key)
 
         assert built.system_workflow_key == key
@@ -53,7 +51,6 @@ class TestBriefingSystemWorkflows:
         assert built.delivery is WorkflowDelivery.SILENT
         assert built.trigger_config is not None
         assert built.trigger_config.type is TriggerType.SCHEDULE
-        assert built.trigger_config.enabled is True
 
     def test_the_daily_brief_card_reads_as_the_morning_brief(self) -> None:
         built = _built(DAILY_BRIEFING_WORKFLOW_KEY)

@@ -15,7 +15,7 @@ from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_gate_models import AuthoredGate, GateEdit
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
+from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowOrigin
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.utils.workflow_utils import (
     WorkflowConfigError,
@@ -28,6 +28,7 @@ from app.utils.workflow_utils import (
 )
 
 USER_ID = "507f1f77bcf86cd799439011"
+CONVERSATION_ID = "conv_workflow_request"
 SERVICE = "app.services.workflow.service.WorkflowService"
 
 
@@ -132,8 +133,6 @@ class TestEditedTrigger:
         assert needs_editor is False
         assert config is not None
         assert config.type == TriggerType.SCHEDULE
-        # A paused workflow must not be re-enabled by a schedule edit.
-        assert config.enabled is False
         assert config.cron_expression == "0 8 * * *"
         assert config.trigger_name == "daily_digest"
         # "Move it to 8am" means 8am where the workflow already runs.
@@ -515,7 +514,11 @@ class TestCreateWorkflowDirectly:
                 TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *")
             )
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -530,7 +533,11 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -545,7 +552,11 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -563,7 +574,26 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = workflow
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=MagicMock(), delivery=WorkflowDelivery.BRIEF
+                draft=draft,
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.BRIEF,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         assert mock_create.await_args.kwargs["request"].delivery is WorkflowDelivery.BRIEF
+
+    async def test_the_workflow_is_filed_as_the_chat_agents_from_its_conversation(self) -> None:
+        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+            mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
+            await create_workflow_directly(
+                draft=_draft(),
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
+            )
+
+        created = mock_create.await_args.kwargs
+        assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
+        assert created["source_conversation_id"] == CONVERSATION_ID

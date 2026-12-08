@@ -108,6 +108,7 @@ class TodoRow(Base):
     parent_todo_id: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     pause_reason: Mapped[str | None] = mapped_column(Text)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     waiting_on: Mapped[str | None] = mapped_column(Text)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_by: Mapped[str | None] = mapped_column(Text)
@@ -154,6 +155,10 @@ class TodoRow(Base):
             name="external_ref_whole",
         ),
         CheckConstraint("external_ref_id <> ''", name="external_ref_id_not_empty"),
+        CheckConstraint(
+            "pause_reason IS NOT NULL OR paused_at IS NULL", name="paused_at_only_while_paused"
+        ),
+        CheckConstraint("completed = (completed_at IS NOT NULL)", name="completed_has_its_time"),
         Index("ix_todos_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_todos_user_id_due_date", "user_id", "due_date"),
         Index(
@@ -318,6 +323,7 @@ class TodoTriggerSubscriptionRow(Base):
     max_fires: Mapped[int | None] = mapped_column(Integer)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fire_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -422,6 +428,7 @@ class ReminderRow(Base):
     title: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'title'", persisted=True))
     body: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'body'", persisted=True))
     pause_reason: Mapped[str | None] = mapped_column(Text)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -435,6 +442,9 @@ class ReminderRow(Base):
         object_id(),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("pause_reason", members(DeactivationReason)),
+        CheckConstraint(
+            "status = 'paused' OR paused_at IS NULL", name="paused_at_only_while_paused"
+        ),
         Index("ix_reminders_user_id_status", "user_id", "status"),
         Index("ix_reminders_status_scheduled_at", "status", "scheduled_at"),
         Index("ix_reminders_scheduled_at", "scheduled_at"),

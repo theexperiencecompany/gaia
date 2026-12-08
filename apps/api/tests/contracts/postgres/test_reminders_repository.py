@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
@@ -106,13 +107,12 @@ class TestRemindersCore:
         assert len(created.id) == 24
         assert await _sql(
             pg_engine,
-            "SELECT id, user_id, agent, status, occurrence_count, payload, source_conversation_id"
+            "SELECT id, user_id, status, occurrence_count, payload, source_conversation_id"
             " FROM reminders",
         ) == [
             (
                 created.id,
                 OWNER,
-                "static",
                 "scheduled",
                 0,
                 {"title": "Drink water", "body": "stay hydrated"},
@@ -313,6 +313,36 @@ class TestRemindersScheduler:
         assert await repo.claim_for_execution(rem.id, expected_scheduled_at=expected) is True
 
 
+class TestReminderPauseTime:
+    async def test_a_pause_stamps_when_and_any_other_status_clears_it(self, repo):
+        reminder = await repo.create(_reminder(user_id=OWNER, repeat="0 9 * * *"))
+        assert reminder.paused_at is None
+
+        await repo.set_status(
+            reminder.id, ReminderStatus.PAUSED, pause_reason=DeactivationReason.USER_DORMANT
+        )
+        paused = await repo.get(reminder.id)
+        await repo.set_status(reminder.id, ReminderStatus.PAUSED)
+        still = await repo.get(reminder.id)
+        await repo.update_for_user(
+            reminder.id, OWNER, ReminderUpdate(status=ReminderStatus.SCHEDULED, pause_reason=None)
+        )
+        resumed = await repo.get(reminder.id)
+
+        assert paused.paused_at is not None
+        # Pausing a paused reminder keeps when the pause began.
+        assert still.paused_at == paused.paused_at
+        assert (resumed.status, resumed.paused_at) == (ReminderStatus.SCHEDULED, None)
+
+    async def test_a_reminder_that_is_not_paused_cannot_carry_a_pause_time(self, repo, pg_engine):
+        reminder = await repo.create(_reminder(user_id=OWNER))
+
+        with pytest.raises(IntegrityError, match="paused_at_only_while_paused"):
+            await _sql(
+                pg_engine, "UPDATE reminders SET paused_at = now() WHERE id = :id", id=reminder.id
+            )
+
+
 class TestRemindersUpdate:
     async def test_update_for_user_partial_and_scoped(self, repo):
         owner = OWNER
@@ -390,7 +420,9 @@ class TestReminderCreationIsIdempotent:
         assert await _count(pg_engine, owner) == 1
         assert second.reminder_id == first.reminder_id
         assert (first.created, second.created) == (True, False)
-        scheduler.schedule_task.assert_awaited_once()
+        # The twin is armed again under the same reminder id; its job id dedupes the second arm.
+        armed = [call.args[0] for call in scheduler.schedule_task.await_args_list]
+        assert armed == [first.reminder_id, first.reminder_id]
 
     @pytest.mark.regression
     async def test_two_identical_creates_at_once_still_make_one_reminder(

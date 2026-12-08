@@ -12,7 +12,7 @@ neither benefits from an id-keyed entity cache.
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import ColumnElement
+from sqlalchemy import ColumnElement, func
 
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.productivity import ReminderRow
@@ -47,6 +47,16 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
     document_model = ReminderDocument
     update_model = ReminderUpdate
     uses_object_id = True
+
+    def _set_values(self, update: BaseModel) -> dict[str, object]:
+        """Keep paused_at with the status: stamped on the way into paused, cleared on the way out."""
+        values = super()._set_values(update)
+        if "status" in values:
+            paused = values["status"] == ReminderStatus.PAUSED.value
+            values["paused_at"] = (
+                func.coalesce(ReminderRow.paused_at, func.now()) if paused else None
+            )
+        return values
 
     # ------------------------------------------------------------------ reads
 

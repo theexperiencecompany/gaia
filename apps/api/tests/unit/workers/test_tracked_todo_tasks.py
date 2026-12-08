@@ -3331,6 +3331,7 @@ class _TodoRow:
         self.find_active_by_user_and_trigger = AsyncMock(side_effect=lambda *_: [self.doc])
         self.find_active_by_composio_trigger = AsyncMock(return_value=[])
         self.list_active_tracked = AsyncMock(return_value=[])
+        self.note_watch_event = AsyncMock()
 
     async def _apply(self, _todo_id: str, *, user_id: str, update: TodoUpdate) -> TodoDocument:
         assert user_id == self.doc.user_id

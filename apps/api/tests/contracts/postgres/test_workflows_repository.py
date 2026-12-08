@@ -7,14 +7,18 @@ import json
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+from tests.factories import run_outcome
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BRIEFING_RHYTHM_WORKFLOW_KEYS
 from app.constants.trigger_gates import SystemGatePreset
+from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
 from app.db.repositories.workflows import WorkflowsRepository
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus, TaskRearm
@@ -27,6 +31,7 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     WorkflowDocument,
+    WorkflowOrigin,
     WorkflowStep,
     WorkflowUpdate,
 )
@@ -69,9 +74,7 @@ def _scheduled(
 
 
 def _integration(name: str = "gmail_new_message", ids: list[str] | None = None) -> TriggerConfig:
-    return TriggerConfig(
-        type=TriggerType.INTEGRATION, enabled=True, trigger_name=name, composio_trigger_ids=ids
-    )
+    return TriggerConfig(type=TriggerType.INTEGRATION, trigger_name=name, composio_trigger_ids=ids)
 
 
 @pytest.fixture
@@ -119,6 +122,7 @@ async def _ran(
                 user_id=OWNER,
                 status=status,
                 started_at=at,
+                **run_outcome(status, at),
             )
         )
 
@@ -269,13 +273,13 @@ class TestOwnedCrud:
             DeactivationReason.INTEGRATION_NEVER_CONNECTED,
             ["github", "slack"],
         )
-        assert (paused.trigger_config.enabled, paused.trigger_config.composio_trigger_ids) == (
-            False,
-            [],
-        )
+        assert paused.trigger_config.composio_trigger_ids == []
+        assert paused.deactivated_at is not None
 
         plain = await repo.deactivate(created.id, OWNER)
         assert plain is not None
+        # Already off: the time it went off is the first deactivation's.
+        assert plain.deactivated_at == paused.deactivated_at
         assert (plain.deactivated_reason, plain.blocked_on_integrations) == (
             None,
             ["github", "slack"],
@@ -285,9 +289,9 @@ class TestOwnedCrud:
     async def test_activate_rearms_the_trigger_and_the_schedule(
         self, repo: WorkflowsRepository
     ) -> None:
-        created = await repo.create(
-            _workflow(activated=False, deactivated_reason=DeactivationReason.USER_DORMANT)
-        )
+        live = await repo.create(_workflow())
+        created = await repo.deactivate(live.id, OWNER, reason=DeactivationReason.USER_DORMANT)
+        assert created is not None and created.deactivated_at is not None
 
         activated = await repo.activate(created.id, OWNER, trigger_ids=["t1"], next_run=NOW)
 
@@ -299,25 +303,73 @@ class TestOwnedCrud:
         )
         assert activated.deactivated_reason is None
         assert (
-            activated.trigger_config.enabled,
+            activated.deactivated_at,
             activated.trigger_config.composio_trigger_ids,
             activated.trigger_config.next_run,
-        ) == (True, ["t1"], NOW)
+        ) == (None, ["t1"], NOW)
         assert await repo.activate(created.id, OTHER, trigger_ids=[], next_run=None) is None
 
-    async def test_mark_activated_with_triggers_keeps_the_ids_when_none_are_given(
+    async def test_every_write_that_switches_a_workflow_off_stamps_when(
         self, repo: WorkflowsRepository
     ) -> None:
+        by_edit = await repo.create(_workflow())
+        by_error = await repo.create(_workflow())
+        by_steps = await repo.create(_workflow())
+
+        edited = await repo.update_for_user(by_edit.id, OWNER, WorkflowUpdate(activated=False))
+        errored = await repo.mark_error(by_error.id, OWNER, deactivate=True)
+        regenerated = await repo.set_steps(by_steps.id, OWNER, [_STEP], deactivate=True)
+
+        for switched_off in (edited, errored, regenerated):
+            assert switched_off is not None
+            assert (switched_off.activated, switched_off.deactivated_at is not None) == (
+                False,
+                True,
+            )
+        back_on = await repo.update_for_user(by_edit.id, OWNER, WorkflowUpdate(activated=True))
+        assert back_on is not None and back_on.deactivated_at is None
+
+    async def test_a_workflow_created_off_never_went_off(self, repo: WorkflowsRepository) -> None:
+        created = await repo.create(_workflow(activated=False))
+
+        assert (created.activated, created.deactivated_at) == (False, None)
+
+    async def test_a_live_workflow_cannot_carry_the_time_it_went_off(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        created = await repo.create(_workflow())
+
+        with pytest.raises(IntegrityError, match="deactivated_at_only_while_off"):
+            await _sql(
+                pg_engine,
+                "UPDATE workflows SET deactivated_at = now() WHERE id = :id",
+                id=created.id,
+            )
+
+    async def test_a_workflow_keeps_what_created_it_and_the_conversation_it_came_from(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await ensure_postgres_conversation(pg_engine, "conv_asked", OWNER)
+
         created = await repo.create(
-            _workflow(activated=False, trigger_config=_integration(ids=["a"]))
+            _workflow(created_via=WorkflowOrigin.CHAT_AGENT, source_conversation_id="conv_asked")
         )
 
-        kept = await repo.mark_activated_with_triggers(created.id, trigger_ids=[])
-        assert kept is not None and kept.trigger_config.composio_trigger_ids == ["a"]
-        updated = await repo.mark_activated_with_triggers(created.id, trigger_ids=["t1", "t2"])
-        assert updated is not None
-        assert (updated.activated, updated.trigger_config.enabled) == (True, True)
-        assert updated.trigger_config.composio_trigger_ids == ["t1", "t2"]
+        assert (created.created_via, created.source_conversation_id) == (
+            WorkflowOrigin.CHAT_AGENT,
+            "conv_asked",
+        )
+        await _sql(pg_engine, "DELETE FROM conversations WHERE conversation_id = 'conv_asked'")
+        kept = await _stored(repo, created.id)
+        assert (kept.created_via, kept.source_conversation_id) == (WorkflowOrigin.CHAT_AGENT, None)
+
+    async def test_a_workflow_cannot_name_another_users_conversation(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await ensure_postgres_conversation(pg_engine, "conv_theirs", OTHER)
+
+        with pytest.raises(RepositoryError, match="source_conversation_id"):
+            await repo.create(_workflow(source_conversation_id="conv_theirs"))
 
     async def test_run_statistics_count_the_finished_runs_of_the_workflow_alone(
         self, repo: WorkflowsRepository
@@ -367,11 +419,7 @@ class TestOwnedCrud:
 
         assert updated is not None
         assert [(s.title, s.category) for s in updated.steps] == [("new", "todos")]
-        assert (updated.activated, updated.trigger_config.enabled, updated.integration_ids) == (
-            False,
-            False,
-            ["gmail"],
-        )
+        assert (updated.activated, updated.integration_ids) == (False, ["gmail"])
         assert await _sql(
             pg_engine, "SELECT count(*) FROM workflow_steps WHERE workflow_id = :id", id=created.id
         ) == [(1,)]
@@ -673,9 +721,6 @@ class TestTriggersAndSystem:
         await repo.create(_workflow(trigger_config=_integration("github_commit_event")))
         await repo.create(_workflow(activated=False, trigger_config=_integration()))
         await repo.create(_workflow(user_id=OTHER, trigger_config=_integration()))
-        await repo.create(
-            _workflow(trigger_config=_integration().model_copy(update={"enabled": False}))
-        )
 
         found = await repo.find_active_integration_workflows(OWNER, ["gmail_new_message"])
 
@@ -798,6 +843,53 @@ class TestTriggersAndSystem:
         )
 
         assert updated is not None and (updated.due_at, updated.recurrence) == (None, None)
+
+
+class TestTriggerLastEvent:
+    async def _stamps(self, engine: AsyncEngine, *workflow_ids: str) -> list[object]:
+        rows = await _sql(
+            engine,
+            "SELECT id, trigger_last_event_at FROM workflows WHERE id = ANY(:ids)",
+            ids=list(workflow_ids),
+        )
+        stamps = dict(rows)
+        return [stamps[workflow_id] for workflow_id in workflow_ids]
+
+    async def test_a_matched_event_stamps_its_workflows_and_no_other(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        matched = await repo.create(_workflow(trigger_config=_integration()))
+        also = await repo.create(_workflow(trigger_config=_integration()))
+        untouched = await repo.create(_workflow(trigger_config=_integration()))
+
+        await repo.note_trigger_event([matched.id, also.id])
+
+        first, second, third = await self._stamps(pg_engine, matched.id, also.id, untouched.id)
+        assert first is not None and second is not None
+        assert third is None
+        assert (await _stored(repo, matched.id)).trigger_last_event_at == first
+
+    async def test_a_stamp_inside_the_interval_is_left_and_one_past_it_is_renewed(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        recent = await repo.create(_workflow(trigger_config=_integration()))
+        stale = await repo.create(_workflow(trigger_config=_integration()))
+        just_inside = TRIGGER_EVENT_STAMP_INTERVAL - timedelta(minutes=1)
+        just_past = TRIGGER_EVENT_STAMP_INTERVAL + timedelta(minutes=1)
+        for workflow, age in ((recent, just_inside), (stale, just_past)):
+            await _sql(
+                pg_engine,
+                "UPDATE workflows SET trigger_last_event_at = now() - CAST(:age AS interval) WHERE id = :id",
+                age=age,
+                id=workflow.id,
+            )
+        before_recent, before_stale = await self._stamps(pg_engine, recent.id, stale.id)
+
+        await repo.note_trigger_event([recent.id, stale.id])
+
+        after_recent, after_stale = await self._stamps(pg_engine, recent.id, stale.id)
+        assert after_recent == before_recent
+        assert after_stale > before_stale
 
 
 class TestUniqueKeys:

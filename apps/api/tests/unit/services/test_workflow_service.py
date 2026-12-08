@@ -165,17 +165,6 @@ class TestCreateExecution:
 
         assert result.trigger_type == "gmail"
 
-    async def test_stores_conversation_id_when_provided(self, mock_executions_repo):
-        mock_executions_repo.create = AsyncMock(side_effect=lambda doc: doc)
-
-        result = await create_execution(
-            workflow_id=WORKFLOW_ID,
-            user_id=USER_ID,
-            conversation_id="conv_abc",
-        )
-
-        assert result.conversation_id == "conv_abc"
-
     async def test_started_at_is_recent_utc_datetime(self, mock_executions_repo):
         mock_executions_repo.create = AsyncMock(side_effect=lambda doc: doc)
         before = datetime.now(UTC)
@@ -205,9 +194,6 @@ class TestCompleteExecution:
             EXECUTION_ID,
             status="success",
             summary="Did 3 things",
-            error_message=None,
-            conversation_id=None,
-            trace=None,
         )
 
     async def test_forwards_error_message(self, mock_executions_repo):

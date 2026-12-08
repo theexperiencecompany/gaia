@@ -19,6 +19,7 @@ from app.models.workflow_models import (
     TriggerType,
     UpdateWorkflowRequest,
     Workflow,
+    WorkflowOrigin,
 )
 from app.models.workflow_tool_models import (
     DataT,
@@ -182,6 +183,8 @@ async def create_workflow_directly(
     writer: StreamWriter,
     delivery: WorkflowDelivery,
     user_timezone: str = "UTC",
+    *,
+    source_conversation_id: str | None,
 ) -> WorkflowToolSuccess[WorkflowStatusData] | None:
     """
     Create a workflow directly from a finalized draft.
@@ -201,7 +204,6 @@ async def create_workflow_directly(
 
         trigger_config = TriggerConfig(
             type=draft.backend_trigger_type,
-            enabled=True,
             cron_expression=draft.cron_expression,
             trigger_name=draft.trigger_slug,
             timezone=user_timezone,
@@ -225,6 +227,8 @@ async def create_workflow_directly(
             request=request,
             user_id=user_id,
             user_timezone=user_timezone,
+            created_via=WorkflowOrigin.CHAT_AGENT,
+            source_conversation_id=source_conversation_id,
         )
 
         created = WorkflowCreatedData(
@@ -235,7 +239,6 @@ async def create_workflow_directly(
                 type=workflow.trigger_config.type,
                 cron_expression=workflow.trigger_config.cron_expression,
                 trigger_name=workflow.trigger_config.trigger_name,
-                enabled=workflow.trigger_config.enabled,
                 timezone=workflow.trigger_config.timezone,
             ),
             integration_ids=workflow.integration_ids,
@@ -387,7 +390,6 @@ def _edited_trigger(
     return (
         TriggerConfig(
             type=new_type,
-            enabled=workflow.activated,
             cron_expression=draft.cron_expression,
             trigger_name=draft.trigger_slug,
             # Keep the zone the schedule was authored in. "Move it to 8am"

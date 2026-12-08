@@ -85,7 +85,13 @@ from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.trigger_gate_models import QuietHoursBypass, QuietHoursHold, QuietHoursStamp
 from app.models.user_models import AuthenticatedUser
-from app.models.workflow_execution_models import RecordedCall
+from app.models.workflow_execution_models import (
+    FireAttempt,
+    RecordedCall,
+    RunEndReason,
+    RunMode,
+    RunPathReason,
+)
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     IntegrationRef,
@@ -93,6 +99,7 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     Workflow,
+    WorkflowOrigin,
     WorkflowUpdate,
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
@@ -147,6 +154,7 @@ from app.services.workflow.execution_service import (
     WorkflowTurnFailed,
     complete_execution,
     create_execution,
+    end_reason_of,
     execution_id_for_try,
     record_skipped_execution,
 )
@@ -254,7 +262,7 @@ async def process_workflow_generation_task(
             title=f"Todo: {title}",
             description=workflow_description,
             prompt=workflow_prompt,
-            trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
             generate_immediately=True,
             delivery=WorkflowDelivery.NOW,
         )
@@ -263,6 +271,7 @@ async def process_workflow_generation_task(
             workflow_request,
             user_id,
             source_todo_id=todo_id,
+            created_via=WorkflowOrigin.TODO_REQUESTED,
         )
 
         if workflow and workflow.id:
@@ -690,6 +699,7 @@ async def _record_execution_failure(
             await complete_execution(
                 execution_id=execution_id,
                 status="failed",
+                end_reason=end_reason_of(record or error),
                 error_message=str(error),
                 conversation_id=record.conversation_id if record else None,
                 trace=record.trace if record else None,
@@ -742,6 +752,13 @@ REPLAY_CANCELLED_SUMMARY = "Stopped while running from the saved shortcut"
 REPLAY_FLAGGED_SUMMARY = (
     "The saved shortcut's result looked wrong ({reason}), so GAIA ran the workflow itself"
 )
+UNPAID_SUMMARY = "Skipped: workflow runs need an active subscription"
+OWNER_DORMANT_SUMMARY = "Skipped: paused while you are away from GAIA"
+ONBOARDING_SUMMARY = "Skipped: waiting for you to finish setting up GAIA"
+AWAITING_ANSWER_SUMMARY = "Skipped: the previous run is waiting for your answer"
+NOT_CONNECTED_SUMMARY = "Skipped: {names} is not connected"
+QUOTA_EXHAUSTED_SUMMARY = "Skipped: you have used all your workflow runs for now"
+COST_BUDGET_SUMMARY = "Skipped: you are out of AI usage for now"
 OVERLAPPED_SUMMARY = (
     "Skipped: a previous run of this workflow was still going, and that run delivered the result"
 )
@@ -844,6 +861,16 @@ AGENT_CLOSE = FireClose(summary=AGENT_RUN_SUMMARY, checks_fresh_playbook=True)
 
 
 @dataclass(frozen=True)
+class _Refusal:
+    """A fire refused before it ran: what the job returns, and the skipped run its history shows."""
+
+    message: str
+    #: None for a duplicate claim of one occurrence, which is no fire of its own and leaves no run.
+    end_reason: RunEndReason | None = None
+    summary: str = ""
+
+
+@dataclass(frozen=True)
 class _Fire:
     """One fire of one workflow, as the run paths see it."""
 
@@ -855,6 +882,29 @@ class _Fire:
     execution_id: str
     #: What the user's quiet hours did to this fire, for its history and its message.
     quiet_hours: QuietHoursBypass | QuietHoursHold | None = None
+
+
+async def _note_run_path(
+    fire: _Fire,
+    run_mode: RunMode,
+    reason: RunPathReason,
+    *,
+    playbook: PlaybookDocument | None = None,
+    **details: object,
+) -> None:
+    """Record which path carries the fire and why, on its execution and on the wide event."""
+    playbook_id = playbook.playbook_id if playbook else None
+    if playbook_id is not None:
+        details["playbook_id"] = playbook_id
+    log.set_ns(
+        "playbook",
+        mode="replay" if run_mode is RunMode.REPLAY else "agent",
+        reason=reason,
+        **details,
+    )
+    await workflow_executions_repository.record_run_path(
+        fire.execution_id, run_mode=run_mode, playbook_id=playbook_id, playbook_reason=reason
+    )
 
 
 async def _run_as_agent(
@@ -886,7 +936,7 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
     """
     workflow, workflow_id, context, user = fire.workflow, fire.workflow_id, fire.context, fire.user
     if _FireStamp.model_validate(context).wait_met:
-        log.set_ns("playbook", mode="agent", reason="wait_met", llm_calls=0)
+        await _note_run_path(fire, RunMode.AGENT, RunPathReason.WAIT_MET, llm_calls=0)
         return await _run_as_agent(fire, AGENT_CLOSE)
 
     # A playbook is an optimisation, never a precondition: if this read fails
@@ -901,11 +951,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
             error_type=type(e).__name__,
             error=str(e)[:_ERROR_EXCERPT_CHARS],
         )
-        log.set_ns("playbook", mode="agent", reason="lookup_failed", llm_calls=0)
+        await _note_run_path(fire, RunMode.AGENT, RunPathReason.LOOKUP_FAILED, llm_calls=0)
         return await _run_as_agent(fire, AGENT_CLOSE)
 
     if playbook is None:
-        log.set_ns("playbook", mode="agent", reason="no_playbook", llm_calls=0)
+        await _note_run_path(fire, RunMode.AGENT, RunPathReason.NO_PLAYBOOK, llm_calls=0)
         return await _run_as_agent(fire, AGENT_CLOSE)
 
     if playbook.workflow_hash != workflow_hash(workflow.prompt, workflow.steps):
@@ -915,11 +965,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
         await _discard_playbook(
             workflow_id, workflow.user_id, playbook, reason=DiscardReason.STALE_WORKFLOW_HASH
         )
-        log.set_ns(
-            "playbook",
-            mode="agent",
-            reason=DiscardReason.STALE_WORKFLOW_HASH.value,
-            playbook_id=playbook.playbook_id,
+        await _note_run_path(
+            fire,
+            RunMode.AGENT,
+            RunPathReason.STALE_WORKFLOW_HASH,
+            playbook=playbook,
             llm_calls=0,
         )
         # An ordinary agent run in its place: a playbook it freezes is checked like any other.
@@ -940,20 +990,20 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
                 reason=DiscardReason.HEAL_ATTEMPTS_EXHAUSTED,
                 heal_attempts=playbook.heal_attempts,
             )
-            log.set_ns(
-                "playbook",
-                mode="agent",
-                reason=DiscardReason.HEAL_ATTEMPTS_EXHAUSTED.value,
-                playbook_id=playbook.playbook_id,
+            await _note_run_path(
+                fire,
+                RunMode.AGENT,
+                RunPathReason.HEAL_ATTEMPTS_EXHAUSTED,
+                playbook=playbook,
                 heal_attempts=playbook.heal_attempts,
                 llm_calls=0,
             )
             return await _run_as_agent(fire, AGENT_CLOSE)
-        log.set_ns(
-            "playbook",
-            mode="agent",
-            reason="heal",
-            playbook_id=playbook.playbook_id,
+        await _note_run_path(
+            fire,
+            RunMode.HEAL,
+            RunPathReason.HEAL,
+            playbook=playbook,
             last_run_status=playbook.last_run_status.value,
             heal_attempts=playbook.heal_attempts,
             llm_calls=0,
@@ -972,11 +1022,11 @@ async def _run_workflow(fire: _Fire) -> tuple[str, list[RecordedCall], FireClose
     )
     if result.stopped:
         # The user's Stop, not the playbook's failure: nothing is recorded against it or handed over.
-        log.set_ns(
-            "playbook",
-            mode="replay",
-            reason="stopped_by_user",
-            playbook_id=playbook.playbook_id,
+        await _note_run_path(
+            fire,
+            RunMode.REPLAY,
+            RunPathReason.STOPPED_BY_USER,
+            playbook=playbook,
             llm_calls=result.llm_calls,
         )
         return (
@@ -1037,6 +1087,7 @@ async def _notify_run_finished(
             )
             delivery = WorkflowDelivery.NOW
         log.set(workflow_delivery=delivery.value)
+        carried_by: str | None = None
         if delivery is WorkflowDelivery.SILENT:
             log.info(
                 f"{LogTag.WORKER} Run result kept in its conversation (silent)",
@@ -1053,7 +1104,7 @@ async def _notify_run_finished(
                 workflow_id=workflow.id,
             )
         else:
-            await notify_workflow_result(
+            carried_by = await notify_workflow_result(
                 workflow_id=workflow.id,
                 workflow_title=workflow.title,
                 user_id=workflow.user_id,
@@ -1064,6 +1115,9 @@ async def _notify_run_finished(
                     message_class=message_class(broke_through),
                 ),
             )
+        await workflow_executions_repository.record_delivery(
+            execution_id, delivery=delivery, notification_id=carried_by
+        )
     except Exception as e:
         log.warning(
             f"{LogTag.WORKER} Run completion delivery failed",
@@ -1086,11 +1140,11 @@ async def _deliver_replay(
     real one.
     """
     workflow, workflow_id = fire.workflow, fire.workflow_id
-    log.set_ns(
-        "playbook",
-        mode="replay",
-        reason="workflow_hash_match",
-        playbook_id=playbook.playbook_id,
+    await _note_run_path(
+        fire,
+        RunMode.REPLAY,
+        RunPathReason.WORKFLOW_HASH_MATCH,
+        playbook=playbook,
         llm_calls=result.llm_calls,
         outcome=PlaybookRunStatus.SUCCESS.value,
     )
@@ -1196,11 +1250,11 @@ async def _finish_after_replay(
             failure=reason,
         )
     if status is PlaybookRunStatus.FAILED:
-        log.set_ns(
-            "playbook",
-            mode="agent",
-            reason="replay_stopped",
-            playbook_id=playbook.playbook_id,
+        await _note_run_path(
+            fire,
+            RunMode.REPLAY_FALLBACK,
+            RunPathReason.REPLAY_STOPPED,
+            playbook=playbook,
             llm_calls=result.llm_calls,
             outcome=status.value,
         )
@@ -1212,11 +1266,11 @@ async def _finish_after_replay(
         )
         summary = REPLAY_STOPPED_SUMMARY
     else:
-        log.set_ns(
-            "playbook",
-            mode="agent",
-            reason="replay_suspect",
-            playbook_id=playbook.playbook_id,
+        await _note_run_path(
+            fire,
+            RunMode.REPLAY_FALLBACK,
+            RunPathReason.REPLAY_SUSPECT,
+            playbook=playbook,
             llm_calls=result.llm_calls,
             outcome=status.value,
             suspect_reason=reason,
@@ -1290,15 +1344,15 @@ async def _admit_fire(
     trigger_type: str,
     scheduled_for: object,
     actual_fire_utc: datetime,
-) -> str | None:
-    """Gate a fire before any work; return why it was skipped, or None."""
+) -> _Refusal | None:
+    """Gate a fire before any work; return why it was refused, or None."""
     # Scheduler-originated fires atomically claim the occurrence (scheduled ->
     # executing) so a concurrent recovery scan can't double-execute; manual and
     # integration "run now" fires skip the scan and must not be status-gated.
     if trigger_type == TriggerType.SCHEDULE.value and not await _claim_scheduled_fire(
         workflow_scheduler, workflow_id, scheduled_for
     ):
-        return f"Workflow {workflow_id} already claimed; skipped duplicate scheduled fire"
+        return _Refusal(f"Workflow {workflow_id} already claimed; skipped duplicate scheduled fire")
 
     _log_schedule_drift(workflow, workflow_id, actual_fire_utc, trigger_type)
 
@@ -1314,7 +1368,11 @@ async def _admit_fire(
             user_id=workflow.user_id,
         )
         await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
-        return f"Workflow {workflow_id} skipped — user has not completed onboarding"
+        return _Refusal(
+            f"Workflow {workflow_id} skipped — user has not completed onboarding",
+            RunEndReason.ONBOARDING_INCOMPLETE,
+            ONBOARDING_SUMMARY,
+        )
 
     # A system-initiated fire with a dead integration only produces "X isn't
     # connected" again, so it pauses instead: one notice, then nothing until
@@ -1324,7 +1382,11 @@ async def _admit_fire(
         if missing:
             await _notify_workflow_paused_for_integrations(workflow, missing, actual_fire_utc)
             names = ", ".join(ref.id for ref in missing)
-            return f"Workflow {workflow_id} paused — not connected: {names}"
+            return _Refusal(
+                f"Workflow {workflow_id} paused — not connected: {names}",
+                RunEndReason.NOT_CONNECTED,
+                NOT_CONNECTED_SUMMARY.format(names=", ".join(ref.name for ref in missing)),
+            )
     return None
 
 
@@ -1580,7 +1642,7 @@ async def _record_overlapped_fire(
     workflow: Workflow | None,
     workflow_id: str,
     trigger_type: str,
-    execution_id: str | None,
+    attempt: FireAttempt,
 ) -> str:
     # This fire never ran: the conversation was already claimed by another run, so
     # it dropped out before charging quota. The user is told nothing — except when
@@ -1600,16 +1662,15 @@ async def _record_overlapped_fire(
         lock_holder=overlapped.holder,
         holder_awaiting_approval=awaiting_approval,
     )
-    # Minted here rather than reused: the overlap is caught before the fire has a
-    # record. The skip still belongs in history — without a row the user sees a
-    # scheduled workflow that simply stopped producing runs.
+    # The skip belongs in history: without a row the user sees a scheduled workflow
+    # that simply stopped producing runs.
     await record_skipped_execution(
-        workflow_id,
+        attempt,
         overlapped.user_id,
         trigger_type,
-        OVERLAPPED_AWAITING_APPROVAL_SUMMARY if awaiting_approval else OVERLAPPED_SUMMARY,
+        end_reason=RunEndReason.OVERLAPPED,
+        summary=OVERLAPPED_AWAITING_APPROVAL_SUMMARY if awaiting_approval else OVERLAPPED_SUMMARY,
         conversation_id=overlapped.conversation_id,
-        execution_id=execution_id,
     )
     await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
     return f"Workflow {workflow_id} did not run — overlapped an in-flight run"
@@ -1652,7 +1713,9 @@ async def _retire_ownerless_workflow(workflow: Workflow, workflow_id: str) -> st
     return f"Workflow {workflow_id} retired: its owner is not a user"
 
 
-async def _skip_asking_fire(workflow: Workflow, workflow_id: str, trigger_type: str) -> str | None:
+async def _skip_asking_fire(
+    workflow: Workflow, workflow_id: str, trigger_type: str
+) -> _Refusal | None:
     """Skip a scheduled fire while the workflow's last run waits on the user's answer, or None.
 
     Any other fire (the event the question waited on, a run the user started) runs and, once
@@ -1669,15 +1732,19 @@ async def _skip_asking_fire(workflow: Workflow, workflow_id: str, trigger_type: 
         workflow_id=workflow_id,
     )
     await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
-    return f"Workflow {workflow_id} skipped — waiting on the user's answer"
+    return _Refusal(
+        f"Workflow {workflow_id} skipped — waiting on the user's answer",
+        RunEndReason.AWAITING_ANSWER,
+        AWAITING_ANSWER_SUMMARY,
+    )
 
 
 async def _skip_unpaid_fire(
     scheduler: WorkflowScheduler,
     workflow: Workflow,
     workflow_id: str,
-) -> str | None:
-    """Skip a fire whose owner is not paid and deactivate the workflow. Returns the skip reason, or None."""
+) -> _Refusal | None:
+    """Skip a fire whose owner is not paid and deactivate the workflow. Returns the refusal, or None."""
     # The single choke point for every trigger path (schedule, manual,
     # integration) since each enqueues this same task. Deactivated with the
     # reason the subscription-restore path resumes, so it blocks once, not every tick.
@@ -1696,14 +1763,18 @@ async def _skip_unpaid_fire(
     # SUBSCRIPTION_LAPSED would let the next activation turn it back on.
     if workflow.activated:
         await scheduler.pause_for_reason(workflow, DeactivationReason.SUBSCRIPTION_LAPSED)
-    return f"Workflow {workflow_id} skipped — subscription required"
+    return _Refusal(
+        f"Workflow {workflow_id} skipped — subscription required",
+        RunEndReason.UNPAID,
+        UNPAID_SUMMARY,
+    )
 
 
 async def _skip_dormant_owner_fire(
     scheduler: WorkflowScheduler,
     workflow: Workflow,
     workflow_id: str,
-) -> str | None:
+) -> _Refusal | None:
     """Skip a fire whose owner is dormant and pause the workflow until they are back, or None.
 
     The same rule as a tracked todo's: paused when it would next act, with the reason
@@ -1720,7 +1791,11 @@ async def _skip_dormant_owner_fire(
     )
     if workflow.activated:
         await scheduler.pause_for_reason(workflow, DeactivationReason.USER_DORMANT)
-    return f"Workflow {workflow_id} skipped — owner dormant"
+    return _Refusal(
+        f"Workflow {workflow_id} skipped — owner dormant",
+        RunEndReason.OWNER_DORMANT,
+        OWNER_DORMANT_SUMMARY,
+    )
 
 
 async def execute_workflow_by_id(
@@ -1738,6 +1813,49 @@ async def execute_workflow_by_id(
         if stamp.trigger_batch_key and (held := await _hold_for_quiet_hours(workflow_id, context)):
             return held
         return await _execute_workflow_fire(workflow_id, context, execution_id)
+
+
+async def _record_refusal(
+    refusal: _Refusal, workflow: Workflow, trigger_type: str, attempt: FireAttempt
+) -> str:
+    """Record the skipped run a refused fire leaves in history, and return what the job says."""
+    if refusal.end_reason is not None:
+        await record_skipped_execution(
+            attempt,
+            workflow.user_id,
+            trigger_type,
+            end_reason=refusal.end_reason,
+            summary=refusal.summary,
+        )
+    return refusal.message
+
+
+async def _record_charge_refusal(
+    refused: RateLimitExceededException,
+    workflow: Workflow,
+    trigger_type: str,
+    attempt: FireAttempt,
+) -> None:
+    """Record the skipped run of a fire its owner's run quota or cost budget refused.
+
+    Best-effort like the failure close: the refusal itself is already on the wide event.
+    """
+    over_budget = isinstance(refused, CostBudgetExceededException)
+    try:
+        await record_skipped_execution(
+            attempt,
+            workflow.user_id,
+            trigger_type,
+            end_reason=RunEndReason.COST_BUDGET if over_budget else RunEndReason.QUOTA_EXHAUSTED,
+            summary=COST_BUDGET_SUMMARY if over_budget else QUOTA_EXHAUSTED_SUMMARY,
+        )
+    except Exception as e:
+        log.warning(
+            f"{LogTag.WORKER} Could not record the refused fire as a skipped run",
+            workflow_id=attempt.workflow_id,
+            error=str(e)[:_ERROR_EXCERPT_CHARS],
+            error_type=type(e).__name__,
+        )
 
 
 class _JobTry(BaseModel):
@@ -1826,6 +1944,41 @@ async def _charge_fire(workflow: Workflow) -> None:
         await enforce_tiered_limit(workflow.user_id, _RUN_FEATURE)
 
 
+async def _note_failed_fire(
+    error: Exception,
+    workflow: Workflow | None,
+    trigger_type: str,
+    attempt: FireAttempt,
+    *,
+    ran: bool,
+) -> None:
+    """Log why a fire failed and count it; a quota refusal before the run is a skipped run instead.
+
+    Called from the fire's except block, so log.exception carries the fire's own traceback.
+    """
+    cause = _unwrapped(error)
+    if not isinstance(cause, RateLimitExceededException):
+        log.exception(
+            f"{LogTag.WORKER} Error executing workflow",
+            workflow_id=attempt.workflow_id,
+            error=str(cause),
+            error_type=type(cause).__name__,
+        )
+        _count_scheduled_fire(trigger_type, ScheduledTaskOutcome.FAILED)
+        return
+    # The plan's run quota or cost budget: an expected outcome, not a worker failure, so a
+    # WARNING keeps it off the ARQ failed-task alert.
+    log.warning(
+        f"{LogTag.WORKER} Workflow skipped — rate limit exceeded",
+        workflow_id=attempt.workflow_id,
+        error=str(cause),
+        error_type=type(cause).__name__,
+    )
+    # Refused by _charge_fire, before the fire had a record: it never ran.
+    if not ran and workflow is not None:
+        await _record_charge_refusal(cause, workflow, trigger_type, attempt)
+
+
 async def _execute_workflow_fire(
     workflow_id: str, context: dict[str, object] | None, fire_execution_id: str | None
 ) -> str:
@@ -1848,6 +2001,9 @@ async def _execute_workflow_fire(
     # Derived from the context alone, and hoisted out of the try so the overlap
     # handler — which mints its own execution record — can name the fire's kind.
     trigger_type = _derive_trigger_type(stamp)
+    attempt = FireAttempt(
+        workflow_id, fire_execution_id, parse_occurrence_stamp(stamp.scheduled_for, workflow_id)
+    )
     # This fire's admission to its conversation, given back on every exit path; None until taken.
     admission: _Admission | None = None
 
@@ -1884,7 +2040,7 @@ async def _execute_workflow_fire(
 
         # The paid and dormant-owner gates run first and short-circuit admission, so a
         # withheld fire never claims its scheduled occurrence.
-        skipped = (
+        refusal = (
             await _skip_unpaid_fire(scheduler, workflow, workflow_id)
             or await _skip_dormant_owner_fire(scheduler, workflow, workflow_id)
             or await _admit_fire(
@@ -1892,8 +2048,8 @@ async def _execute_workflow_fire(
             )
             or await _skip_asking_fire(workflow, workflow_id, trigger_type)
         )
-        if skipped:
-            return skipped
+        if refusal:
+            return await _record_refusal(refusal, workflow, trigger_type, attempt)
 
         # Admitted before the cost wall, quota charge and batch drain: a fire that
         # overlaps an in-flight run must not spend quota on a run that never
@@ -1922,6 +2078,8 @@ async def _execute_workflow_fire(
             user_id=workflow.user_id,
             trigger_type=trigger_type,
             execution_id=fire_execution_id,
+            run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
+            scheduled_for=attempt.scheduled_for,
         )
         execution_id = execution.execution_id
 
@@ -1947,34 +2105,14 @@ async def _execute_workflow_fire(
             error_type=type(never_ran).__name__,
         )
         return await _record_overlapped_fire(
-            never_ran, workflow, workflow_id, trigger_type, fire_execution_id
+            never_ran, workflow, workflow_id, trigger_type, attempt
         )
     except asyncio.CancelledError:
         _count_scheduled_fire(trigger_type, ScheduledTaskOutcome.FAILED)
         await _record_timed_out_fire(workflow, workflow_id, execution_id, stamp.trigger_type)
         raise
     except Exception as e:
-        # Logged here, in the block that caught it, so the wide event carries
-        # the error from the fire's own frame; the helper only does bookkeeping.
-        cause = _unwrapped(e)
-        if isinstance(cause, RateLimitExceededException):
-            # User hit their plan's workflow-execution quota: an expected,
-            # by-design outcome, not a worker failure. WARNING keeps it off the
-            # ARQ failed-task alert.
-            log.warning(
-                f"{LogTag.WORKER} Workflow skipped — rate limit exceeded",
-                workflow_id=workflow_id,
-                error=str(cause),
-                error_type=type(cause).__name__,
-            )
-        else:
-            log.exception(
-                f"{LogTag.WORKER} Error executing workflow",
-                workflow_id=workflow_id,
-                error=str(cause),
-                error_type=type(cause).__name__,
-            )
-            _count_scheduled_fire(trigger_type, ScheduledTaskOutcome.FAILED)
+        await _note_failed_fire(e, workflow, trigger_type, attempt, ran=execution_id is not None)
         return await _record_run_failure(e, workflow, workflow_id, execution_id, stamp.trigger_type)
     finally:
         await _give_back_admission(admission)

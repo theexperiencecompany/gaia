@@ -36,6 +36,7 @@ from sqlalchemy.dialects.postgresql import Insert, aggregate_order_by
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import WORKFLOW_LIMIT_NOTICE_PREFIX, WORKFLOW_LIMIT_NOTICE_TTL
+from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
@@ -78,7 +79,6 @@ _STEP_FIELDS = tuple(WorkflowStep.model_fields)
 #: Each TriggerConfig member and the column it is stored in.
 _TRIGGER_COLUMNS: dict[str, str] = {
     "type": "trigger_type",
-    "enabled": "trigger_enabled",
     "trigger_name": "trigger_name",
     "trigger_data": "trigger_data",
     "composio_trigger_ids": "trigger_composio_trigger_ids",
@@ -111,8 +111,13 @@ _PUBLIC_OR_EXPLORE = or_(WorkflowRow.is_public.is_(True), WorkflowRow.is_explore
 _LIVE_INTEGRATION = (
     WorkflowRow.activated.is_(True),
     WorkflowRow.trigger_type == TriggerType.INTEGRATION.value,
-    WorkflowRow.trigger_enabled.is_(True),
 )
+
+
+def _liveness(activated: bool) -> dict[str, object]:
+    """Return the columns that switch a workflow on or off; deactivated_at keeps when it went off."""
+    went_off = None if activated else func.coalesce(WorkflowRow.deactivated_at, func.now())
+    return {"activated": activated, "deactivated_at": went_off}
 
 
 def _owned_by(user_id: str) -> ColumnElement[bool]:
@@ -377,6 +382,8 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
 
     def _update_values(self, update: WorkflowUpdate) -> dict[str, object]:
         values = self._dump(update, exclude_unset=True)
+        if update.activated is not None:
+            values.update(_liveness(update.activated))
         if update.trigger_config is not None:
             values.update(_trigger_values(update.trigger_config))
         if "gate" in update.model_fields_set:
@@ -711,7 +718,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         self, workflow_id: str, user_id: str, *, deactivate: bool = False
     ) -> WorkflowDocument | None:
         """Record an error heartbeat (bump updated_at), optionally deactivating an unrunnable workflow."""
-        values = {"activated": False} if deactivate else {}
+        values = _liveness(False) if deactivate else {}
         return await self._write(values, *self._of_user(workflow_id, user_id))
 
     async def remember_gate_skip(
@@ -752,7 +759,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         if integration_ids is not None:
             values["integration_ids"] = integration_ids
         if deactivate:
-            values.update(activated=False, trigger_enabled=False)
+            values.update(_liveness(False))
         return await self._write_with_steps(values, steps, *self._of_user(workflow_id, user_id))
 
     async def activate(
@@ -766,8 +773,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         """Activate the user's workflow and re-arm it idle with a freshly computed run time; None when not found."""
         return await self._write(
             {
-                "activated": True,
-                "trigger_enabled": True,
+                **_liveness(True),
                 "trigger_composio_trigger_ids": trigger_ids,
                 "status": ScheduledTaskStatus.SCHEDULED.value,
                 "trigger_next_run": next_run,
@@ -791,8 +797,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         blockers could never resume.
         """
         values: dict[str, object] = {
-            "activated": False,
-            "trigger_enabled": False,
+            **_liveness(False),
             "trigger_composio_trigger_ids": [],
             "deactivated_reason": reason.value if reason else None,
         }
@@ -800,17 +805,20 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             values["blocked_on_integrations"] = blocked_on_integrations
         return await self._write(values, *self._of_user(workflow_id, user_id))
 
-    async def mark_activated_with_triggers(
-        self, workflow_id: str, *, trigger_ids: list[str]
-    ) -> WorkflowDocument | None:
-        """Flip a freshly created pending workflow live, storing any registered Composio ids.
+    async def note_trigger_event(self, workflow_ids: Sequence[str]) -> None:
+        """Stamp trigger_last_event_at on these workflows, at most once per stamp interval each.
 
-        Keyed by id alone: the create saga owns the row and no other user can hold it.
+        By primary key (workflows_pkey).
         """
-        values: dict[str, object] = {"activated": True, "trigger_enabled": True}
-        if trigger_ids:
-            values["trigger_composio_trigger_ids"] = trigger_ids
-        return await self._write(values, self._identity_is(workflow_id))
+        last = WorkflowRow.trigger_last_event_at
+        await self._rowcount(
+            sql_update(WorkflowRow)
+            .where(
+                WorkflowRow.id.in_(list(workflow_ids)),
+                or_(last.is_(None), last < func.now() - TRIGGER_EVENT_STAMP_INTERVAL),
+            )
+            .values(trigger_last_event_at=func.now())
+        )
 
     async def claim_for_execution(
         self, workflow_id: str, *, expected_next_run: datetime | None = None

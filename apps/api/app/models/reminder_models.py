@@ -83,6 +83,9 @@ class ReminderModel(BaseScheduledTask):
         default=None,
         description="Why the system paused this reminder; None for a pause the user made.",
     )
+    paused_at: datetime | None = Field(
+        default=None, description="When the reminder was paused; None while it is not."
+    )
 
     @property
     def recurrence(self) -> str | None:

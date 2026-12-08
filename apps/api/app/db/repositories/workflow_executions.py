@@ -7,6 +7,7 @@ by workflow and user. A workflow's runs are deleted with it (ON DELETE CASCADE).
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Unpack
 
 from sqlalchemy import (
     Boolean,
@@ -18,11 +19,15 @@ from sqlalchemy import (
     update as sql_update,
 )
 
+from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
-from app.db.tables.automation import TRACED_RUN, WorkflowExecutionRow
+from app.db.tables.automation import TRACED_RUN, PlaybookRow, WorkflowExecutionRow
 from app.models.workflow_execution_models import (
-    RecordedCall,
+    RunCompletion,
+    RunEndReason,
+    RunMode,
     RunMoment,
+    RunPathReason,
     WorkflowExecutionDocument,
     WorkflowExecutionStatus,
     WorkflowExecutionUpdate,
@@ -65,7 +70,12 @@ class WorkflowExecutionsRepository(
         statement = (
             sql_update(_Run)
             .where(_Run.execution_id.in_(list(execution_ids)), _Run.status == "running")
-            .values(status="failed", completed_at=datetime.now(UTC), error_message=error_message)
+            .values(
+                status="failed",
+                completed_at=datetime.now(UTC),
+                error_message=error_message,
+                end_reason=RunEndReason.INTERRUPTED.value,
+            )
             .returning(*self._document_columns())
         )
         return await self._all(statement)
@@ -75,24 +85,23 @@ class WorkflowExecutionsRepository(
         execution_id: str,
         *,
         status: WorkflowExecutionStatus,
-        summary: str | None = None,
-        error_message: str | None = None,
-        conversation_id: str | None = None,
-        trace: list[RecordedCall] | None = None,
+        **completion: Unpack[RunCompletion],
     ) -> WorkflowExecutionDocument | None:
-        """Mark an execution finished, its duration derived from started_at; None if not found.
-
-        An empty summary, error, conversation or trace leaves the stored value as it is.
-        """
-        values: dict[str, object] = {"status": status, "completed_at": datetime.now(UTC)}
-        if summary:
-            values["summary"] = summary
-        if error_message:
-            values["error_message"] = error_message
-        if conversation_id:
-            values["conversation_id"] = conversation_id
-        if trace:
-            values["trace"] = [call.model_dump(mode="json") for call in trace]
+        """Mark an execution finished, its duration derived from started_at; None if not found."""
+        end_reason = completion.get("end_reason")
+        trace = completion.get("trace")
+        added: dict[str, object] = {
+            "summary": completion.get("summary"),
+            "error_message": completion.get("error_message"),
+            "conversation_id": completion.get("conversation_id"),
+            "trace": [call.model_dump(mode="json") for call in trace] if trace else None,
+        }
+        values: dict[str, object] = {
+            "status": status,
+            "completed_at": datetime.now(UTC),
+            "end_reason": None if end_reason is None else end_reason.value,
+            **{column: value for column, value in added.items() if value},
+        }
         statement = (
             sql_update(_Run)
             .where(self._identity_is(execution_id))
@@ -100,6 +109,54 @@ class WorkflowExecutionsRepository(
             .returning(*self._document_columns())
         )
         return await self._one(statement)
+
+    async def record_skipped(
+        self, skipped: WorkflowExecutionDocument
+    ) -> WorkflowExecutionDocument | None:
+        """Insert a fire that never ran, already closed; None when its execution id is on record."""
+        statement = (
+            self._insert_statement(skipped)
+            .on_conflict_do_nothing(index_elements=[_Run.execution_id])
+            .returning(*self._document_columns())
+        )
+        return await self._one(statement)
+
+    async def record_run_path(
+        self,
+        execution_id: str,
+        *,
+        run_mode: RunMode,
+        playbook_id: str | None,
+        playbook_reason: RunPathReason,
+    ) -> None:
+        """Record which path carries the run and why, once the playbook check has decided.
+
+        A playbook discarded since it was read is recorded as none: the key names a live row.
+        """
+        on_file = (
+            select(PlaybookRow.playbook_id)
+            .where(PlaybookRow.playbook_id == playbook_id)
+            .scalar_subquery()
+        )
+        await self._rowcount(
+            sql_update(_Run)
+            .where(self._identity_is(execution_id))
+            .values(
+                run_mode=run_mode.value,
+                playbook_id=on_file,
+                playbook_reason=playbook_reason.value,
+            )
+        )
+
+    async def record_delivery(
+        self, execution_id: str, *, delivery: WorkflowDelivery, notification_id: str | None
+    ) -> None:
+        """Record how the run's result reached the user, and the notification that carried it."""
+        await self._rowcount(
+            sql_update(_Run)
+            .where(self._identity_is(execution_id))
+            .values(delivery=delivery.value, notification_id=notification_id)
+        )
 
     async def get_for_user(
         self, execution_id: str, user_id: str

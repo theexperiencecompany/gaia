@@ -24,6 +24,7 @@ from app.db.tables.columns import (
     members,
     one_of,
     owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
@@ -85,6 +86,7 @@ class NotificationRow(Base):
         one_of("request_message_class", members(ProactiveMessageClass)),
         CheckConstraint("request_priority BETWEEN 1 AND 5", name="request_priority_range"),
         PrimaryKeyConstraint("notification_id"),
+        owner_key("notification_id"),
         Index("ix_notifications_user_id_created_at", "user_id", "created_at"),
         Index("ix_notifications_user_id_status_created_at", "user_id", "status", "created_at"),
         Index("ix_notifications_created_at", "created_at"),
