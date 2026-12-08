@@ -9,7 +9,6 @@ from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
-from app.decorators import enforce_cost_budget, enforce_tiered_limit
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
@@ -199,14 +198,3 @@ class BotService:
         await bot_session_repository.delete_by_session_key(session_key)
 
         return await BotService.get_or_create_session(platform, platform_user_id, channel_id, user)
-
-
-async def charge_bot_turn(user_id: str) -> None:
-    """Charge quota and the day's budget for one bot turn, refusing it before any work starts.
-
-    Mirrors what the web chat endpoint charges via @tiered_rate_limit, done
-    manually since the caller here has no authenticated request to decorate.
-    """
-    await enforce_tiered_limit(user_id, "chat_messages")
-    # Caps how expensive the day has been; the tiered limit above caps how many messages.
-    await enforce_cost_budget(user_id, feature_key="chat_messages")

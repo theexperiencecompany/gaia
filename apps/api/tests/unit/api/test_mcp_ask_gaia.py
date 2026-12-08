@@ -10,6 +10,10 @@ from mcp.types import CallToolResult, TextContent
 import pytest
 
 from app.api import mcp_server
+from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
+    RateLimitExceededException,
+)
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.models.connected_app import ConnectedAppScope
@@ -176,6 +180,27 @@ async def test_an_ask_opens_a_conversation_on_the_mcp_surface_and_returns_gaias_
         "reply": "You have two meetings today.",
         "status": "replied",
     }
+
+
+@pytest.mark.parametrize(
+    "limit",
+    [
+        RateLimitExceededException("chat_messages", message="You've sent today's messages."),
+        CostBudgetExceededException("chat_messages"),
+    ],
+)
+async def test_an_ask_over_the_users_limit_is_a_tool_error_naming_it(
+    chat: _Chat, limit: RateLimitExceededException
+) -> None:
+    with patch.object(ask_service, "submit_message", side_effect=limit):
+        async with mcp_client_session(WRITE_GRANT) as session:
+            result = await session.call_tool("ask_gaia", {"message": "plan my week"})
+
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "usage_limit"
+    assert result.structuredContent["detail"] == limit.detail["message"]
+    assert "internal error" not in _text(result)
 
 
 async def test_an_ask_that_outlives_its_wait_is_pending_and_the_status_call_reads_the_reply(

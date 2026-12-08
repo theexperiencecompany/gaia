@@ -333,11 +333,14 @@ async def ask_gaia(
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
-    # The message is the user's, typed into their app; the turn it starts acts as the agent.
-    with analytics_context(current_analytics_context().acting_as(Actor.USER)):
-        answer = await ask(
-            _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
-        )
+    try:
+        # The message is the user's, typed into their app; the turn it starts acts as the agent.
+        with analytics_context(current_analytics_context().acting_as(Actor.USER)):
+            answer = await ask(
+                _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
+            )
+    except RateLimitExceededException as e:
+        return _refusal(_usage_limit(e))
     return _answered(answer)
 
 
@@ -350,6 +353,17 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
         principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
+
+
+def _usage_limit(limit: RateLimitExceededException) -> _ToolError:
+    """Refuse an ask the user's spent quota or budget stopped before GAIA saw it, naming when it resets."""
+    until = f" before {limit.reset_time.isoformat()}" if limit.reset_time is not None else ""
+    return _ToolError(
+        error=AskRefusal.USAGE_LIMIT,
+        detail=limit.message,
+        hint=f"Nothing was sent to GAIA. Do not ask again{until}; tell the user their GAIA "
+        "usage limit is reached.",
+    )
 
 
 def _principal(ctx: Context) -> ConnectedAppPrincipal:

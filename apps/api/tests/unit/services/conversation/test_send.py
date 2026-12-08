@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from prometheus_client import REGISTRY
 import pytest
 
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.chat import ConversationSource
 from app.models.bot_models import BotChatRequest, BotDelivery, BotSessionDocument, PartialReply
 from app.models.calendar_models import GoogleCalendarEventDateTime
@@ -24,6 +25,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser
 from app.services.conversation.ports import Appended
 from app.services.conversation.send import (
+    charge_turn,
     submit_barge_in,
     submit_bot_message,
     submit_message,
@@ -88,17 +90,21 @@ class World:
     log: OpenedOnlyLog
     user: AuthenticatedUser
     create: AsyncMock
-    budget: AsyncMock
     files: MagicMock
     capture: MagicMock
     title: MagicMock
     spawn: MagicMock
     wide: MagicMock
     bots: MagicMock
-    charge: AsyncMock
+    quota: AsyncMock
+    budget: AsyncMock
     token: MagicMock
     prep: MagicMock
     adopt: AsyncMock
+
+    def assert_charged_once(self) -> None:
+        self.quota.assert_awaited_once_with(USER, "chat_messages")
+        self.budget.assert_awaited_once_with(USER, feature_key="chat_messages")
 
     async def entries(self) -> list[Entry]:
         return [logged.entry for logged in await self.log.read_after(CONVERSATION, USER, 0)]
@@ -127,14 +133,14 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         log=log,
         user=make_authenticated_user(user_id=USER),
         create=AsyncMock(side_effect=create),
-        budget=AsyncMock(),
         files=files,
         capture=MagicMock(),
         title=MagicMock(return_value="title-coroutine"),
         spawn=MagicMock(),
         wide=MagicMock(),
         bots=bots,
-        charge=AsyncMock(),
+        quota=AsyncMock(),
+        budget=AsyncMock(),
         token=MagicMock(return_value="session-token"),
         prep=MagicMock(),
         adopt=AsyncMock(return_value=0),
@@ -143,14 +149,14 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         patch(f"{SEND}.runtime_ports", return_value=runtime.ports),
         patch(f"{SEND}.create_conversation_service", world.create),
         patch(f"{SEND}.adopt_existing_artifacts", world.adopt),
-        patch(f"{SEND}.enforce_cost_budget", world.budget),
         patch(f"{SEND}.FileService", files),
         patch(f"{SEND}.capture", world.capture),
         patch(f"{SEND}.title_conversation", world.title),
         patch(f"{SEND}.spawn_background_task", world.spawn),
         patch(f"{SEND}.log", world.wide),
         patch(f"{SEND}.BotService", bots),
-        patch(f"{SEND}.charge_bot_turn", world.charge),
+        patch(f"{SEND}.enforce_tiered_limit", world.quota),
+        patch(f"{SEND}.enforce_cost_budget", world.budget),
         patch(f"{SEND}.create_bot_session_token", world.token),
         patch(f"{SEND}.start_turn_prep", world.prep),
         patch(
@@ -218,7 +224,7 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         posthog_session_id="ph-session",
     )
     assert await world.entries() == [message]
-    world.budget.assert_awaited_once_with(USER, feature_key="chat_messages")
+    world.assert_charged_once()
     world.create.assert_awaited_once_with(
         ConversationModel(conversation_id=CONVERSATION, source=ConversationSource.WEB),
         world.user,
@@ -288,6 +294,45 @@ async def test_an_apps_first_send_opens_a_conversation_that_app_owns(world: Worl
         artifacts_unseeded=True,
         connected_app_grant_id="grant-1",
     )
+
+
+async def test_an_apps_send_is_charged_the_message_quota_and_budget_once(world: World) -> None:
+    body = SendMessageRequest(message_id="m1", text="plan my week")
+
+    await submit_message(
+        CONVERSATION, world.user, body, ConversationSource.MCP, connected_app_grant_id="grant-1"
+    )
+
+    world.assert_charged_once()
+
+
+async def test_a_turn_is_charged_its_message_then_the_days_budget() -> None:
+    charged = MagicMock()
+    with (
+        patch(f"{SEND}.enforce_tiered_limit", AsyncMock(side_effect=charged.quota)),
+        patch(f"{SEND}.enforce_cost_budget", AsyncMock(side_effect=charged.budget)),
+    ):
+        await charge_turn(USER)
+
+    assert charged.mock_calls == [
+        call.quota(USER, "chat_messages"),
+        call.budget(USER, feature_key="chat_messages"),
+    ]
+
+
+async def test_a_spent_message_quota_refuses_the_turn_before_its_budget_is_read() -> None:
+    budget = AsyncMock()
+    with (
+        patch(
+            f"{SEND}.enforce_tiered_limit",
+            AsyncMock(side_effect=RateLimitExceededException("chat_messages")),
+        ),
+        patch(f"{SEND}.enforce_cost_budget", budget),
+        pytest.raises(RateLimitExceededException),
+    ):
+        await charge_turn(USER)
+
+    budget.assert_not_awaited()
 
 
 async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spoken_in(
@@ -390,7 +435,7 @@ async def test_a_bot_message_lands_in_its_session_under_its_platform_message_id(
     world.bots.get_or_create_session.assert_awaited_once_with(
         "telegram", "pu1", "ch1", world.user, is_dm=False
     )
-    world.charge.assert_awaited_once_with(USER)
+    world.assert_charged_once()
     world.capture.assert_called_once_with(
         UserId(USER),
         ChatMessageSubmitted(
@@ -471,10 +516,10 @@ async def test_a_barge_in_is_logged_against_its_reply_and_a_resend_keeps_its_seq
     assert world.wide.set_ns.call_args.args == ("conversation",)
 
 
-async def test_an_admitted_send_starts_its_prep_once_the_budget_allows_it(world: World) -> None:
+async def test_an_admitted_send_starts_its_prep_once_charged(world: World) -> None:
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
-    world.budget.side_effect = lambda *_args, **_kwargs: order.append("budget")
+    world.quota.side_effect = lambda *_args: order.append("charge")
     world.prep.side_effect = lambda text: order.append(f"prep:{text}")
 
     await submit_message(
@@ -484,11 +529,11 @@ async def test_an_admitted_send_starts_its_prep_once_the_budget_allows_it(world:
         ConversationSource.WEB,
     )
 
-    assert order == ["budget", "prep:who am I dating"]
+    assert order == ["charge", "prep:who am I dating"]
 
 
 async def test_a_refused_send_starts_no_prep(world: World) -> None:
-    world.budget.side_effect = RuntimeError("over budget")
+    world.quota.side_effect = RuntimeError("over quota")
 
     with pytest.raises(RuntimeError):
         await submit_message(
@@ -504,7 +549,7 @@ async def test_a_refused_send_starts_no_prep(world: World) -> None:
 async def test_a_bot_message_starts_its_prep_only_once_charged(world: World) -> None:
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
-    world.charge.side_effect = lambda *_args: order.append("charge")
+    world.quota.side_effect = lambda *_args: order.append("charge")
     world.prep.side_effect = lambda text: order.append(f"prep:{text}")
 
     await submit_bot_message(_bot_request(), world.user)

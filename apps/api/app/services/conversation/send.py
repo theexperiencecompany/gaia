@@ -7,9 +7,10 @@ StartAck effect, decided in the background. Neither delays the accept.
 from dataclasses import dataclass
 from uuid import uuid4
 
+from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import conversation_repository
-from app.decorators import enforce_cost_budget
+from app.decorators import enforce_cost_budget, enforce_tiered_limit
 from app.models.bot_models import BotChatRequest
 from app.models.chat_models import ConversationModel
 from app.models.conversation_log_models import BargeIn, UserMessage
@@ -24,7 +25,7 @@ from app.models.conversation_send_models import (
 from app.models.message_models import FileData
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
-from app.services.bot_service import BotService, charge_bot_turn
+from app.services.bot_service import BotService
 from app.services.bot_token_service import create_bot_session_token
 from app.services.conversation.bot_followers import follow_start
 from app.services.conversation.log import accept
@@ -159,6 +160,13 @@ def _report_ingress(surface: ConversationSource) -> None:
     observe_turn_steps(reports, source=surface.value)
 
 
+async def charge_turn(user_id: str) -> None:
+    """Charge one chat turn to the user's message quota and the day's cost budget; refused, nothing starts."""
+    with turn_step(TurnStep.CHARGE):
+        await enforce_tiered_limit(user_id, PRIMARY_METERED_FEATURE)
+        await enforce_cost_budget(user_id, feature_key=PRIMARY_METERED_FEATURE)
+
+
 async def submit_message(
     conversation_id: str,
     user: AuthenticatedUser,
@@ -167,11 +175,11 @@ async def submit_message(
     *,
     connected_app_grant_id: str | None = None,
 ) -> MessageAccepted:
-    """Charge the day's budget, open the conversation on the step, accept the message and count it.
+    """Charge the turn, open the conversation on the step, accept the message and count it.
 
     connected_app_grant_id names the outside app whose message this is; a conversation it opens is that app's.
     """
-    await enforce_cost_budget(user.user_id, feature_key="chat_messages")
+    await charge_turn(user.user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
     start_turn_prep(body.text)
     # The accept's own head read is the existence check, so only a first send creates.
@@ -210,7 +218,7 @@ async def submit_retry(
     surface: ConversationSource,
 ) -> MessageAccepted:
     """Log the target message again as a retry of it, so the step answers it anew and the screen keeps its one bubble."""
-    await enforce_cost_budget(user.user_id, feature_key="chat_messages")
+    await charge_turn(user.user_id)
     target = await conversation_repository.find_user_message(
         user.user_id, conversation_id, body.target
     )
@@ -257,8 +265,7 @@ async def submit_bot_message(body: BotChatRequest, user: AuthenticatedUser) -> B
     message_id = (
         f"{platform}:{body.platform_message_id}" if body.platform_message_id else uuid4().hex
     )
-    with turn_step(TurnStep.CHARGE):
-        await charge_bot_turn(user_id)
+    await charge_turn(user_id)
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
     start_turn_prep(body.message)
     sent = await send_message(

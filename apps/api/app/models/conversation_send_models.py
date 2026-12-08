@@ -168,9 +168,11 @@ AskAnswer = AskReplied | AskPending | AskFailed
 
 
 class AskRefusal(StrEnum):
-    """Why an outside app's ask named nothing it may read."""
+    """Why an outside app's ask was refused: it named nothing it may read, or the user's usage is spent."""
 
     # No conversation with that id was started by this app.
     UNKNOWN_CONVERSATION = "unknown_conversation"
     # The conversation holds no message an outside app asked at that seq.
     UNKNOWN_MESSAGE = "unknown_message"
+    # The user's message quota or cost budget is spent until it resets.
+    USAGE_LIMIT = "usage_limit"

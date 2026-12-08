@@ -43,7 +43,7 @@ def captured(
 ) -> Iterator[list[dict[str, object]]]:
     with (
         patch.object(redis_cache, "redis", real_redis),
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.start_turn_prep"),
         patch("app.services.conversation.send.title_conversation", MagicMock()),
         patch("app.services.conversation.send.spawn_background_task"),
