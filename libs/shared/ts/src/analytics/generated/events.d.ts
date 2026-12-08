@@ -196,7 +196,6 @@ export type WebEventName =
   | "chat:slash_command_selected"
   | "chat:tools_button_clicked"
   | "chat:voice_mode_toggled"
-  | "connected_app:server_url_copied"
   | "cta:get_started_clicked"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
@@ -759,7 +758,6 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "reason": "user" | "refresh_reuse" | "idle" | "member_removed" | "client";
   };
-  "connected_app:server_url_copied": Record<string, never>;
   "cta:get_started_clicked": {
     "location"?: "chat_demo";
     "has_small_text"?: boolean;

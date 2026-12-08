@@ -236,7 +236,6 @@ class TestRedeemCode:
 
 @pytest.mark.usefixtures("fake_redis", "paid")
 class TestPromptRedirectHost:
-    @pytest.mark.regression
     async def test_the_page_names_the_host_this_request_redirects_to_not_the_first_registered(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
     ) -> None:
