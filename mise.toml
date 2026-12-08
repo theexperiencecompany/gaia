@@ -538,6 +538,11 @@ tbls lint --config config/tbls.yml --dsn "$dsn?sslmode=disable"
 uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py check
 """
 
+[tasks."db:map"]
+description = "Write the whole schema of a non-production Postgres as one readable map into .agents/db-migration/schema-map.txt: every table's columns, keys, CHECKs and indexes, each column tagged with what its rows show (ALWAYS-NULL, ONE-VALUE, DEFAULT-UNSEEN, null share, distinct count; values only where they cannot be personal). Read it whole after a transfer rehearsal: mise db:map -- --dsn <rehearsal dsn>"
+env = { LOG_LEVEL = "ERROR" }
+run = "uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_map.py --out .agents/db-migration/schema-map.txt"
+
 [tasks."db:erd"]
 description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, into .agents/db-migration/erd/"
 env = { LOG_LEVEL = "ERROR" }
