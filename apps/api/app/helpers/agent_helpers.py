@@ -588,6 +588,10 @@ async def build_agent_config(
         configurable["workflow_delivery"] = inherited.workflow_delivery
         configurable["workflow_message_class"] = inherited.workflow_message_class
 
+    # Inherited the same way: no run a connected app's ask starts may widen its tools.
+    if inherited.ask_turn:
+        configurable["ask_turn"] = True
+
     metadata: dict[str, object] = {
         "user_id": acting_user.user_id,
         "source_category": source_category,

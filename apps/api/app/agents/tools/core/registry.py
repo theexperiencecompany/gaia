@@ -179,6 +179,9 @@ class CategoryOptions:
     # flow, instruction loading) that must never surface in the user-facing
     # tool/slash-command listings, but stay available to the executor.
     internal: bool = False
+    # The agent's own turn machinery (finishing, the execute proxy): it reaches no user data of
+    # its own, so a run answering a connected app's ask may use it though no app may call it.
+    turn_machinery: bool = False
     # The tools an outside app (Connected apps) may call: named, or the whole category.
     # Empty by default, so a new category, or a new tool outside a named set, is unexposed.
     # Never a tool whose result reaches the user only as a chat card (dropped off the graph).
@@ -248,6 +251,7 @@ class ToolCategory:
         # flow, instruction loading) that must never surface in the user-facing
         # tool/slash-command listings, but stay available to the executor.
         self.internal = options.internal
+        self.turn_machinery = options.turn_machinery
         self.external_tools = options.external_tools
         self.consent_label = options.consent_label
         self.tools: list[Tool] = []
@@ -619,7 +623,7 @@ class ToolRegistry:
             tools=[
                 finish_task_tool.finish_task,
             ],
-            options=CategoryOptions(internal=True),
+            options=CategoryOptions(internal=True, turn_machinery=True),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )
         if settings.deployment.gaia_support:
@@ -716,7 +720,7 @@ class ToolRegistry:
         self._add_category(
             "execute",
             tools=[execute_tool.execute, schema_tool.get_tool_schema],
-            options=CategoryOptions(internal=True),
+            options=CategoryOptions(internal=True, turn_machinery=True),
             risk=CategoryRisk(read_tools=frozenset({"get_tool_schema"}), destructive_tools=set()),
         )
         self._add_category(
