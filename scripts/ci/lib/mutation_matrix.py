@@ -37,6 +37,10 @@ TESTS_DIR = Path("apps/api/tests")
 # The repo has one base branch (CLAUDE.md); local runs diff against it so a
 # local mutation run scopes exactly like the PR lane does.
 LOCAL_BASE_BRANCH = "master"
+NO_BASE_ERROR = (
+    "::error::mutation gate: no base commit to diff against — cannot "
+    "determine which lines this change owns (fetch origin/master)"
+)
 # The --scope answer for an excluded module; mutation.py reads it as "do not mutate".
 EXCLUDED_SCOPE = "excluded"
 # The nodes mutmut 3.7 rewrites, counted inside function bodies (it mutates
@@ -491,11 +495,7 @@ def scope(module_rel: str) -> int:
         return 0
     merge_base = _merge_base()
     if not merge_base:
-        print(
-            "::error::mutation gate: no base commit to diff against — cannot "
-            "determine which lines this change owns",
-            file=sys.stderr,
-        )
+        print(NO_BASE_ERROR, file=sys.stderr)
         return 1
     ranges = _changed_line_ranges(path, merge_base)
     if not ranges:
@@ -531,6 +531,10 @@ def main() -> int:
         rel = module.removeprefix("apps/api/")
         if skips_excluded(rel):
             continue
+        if not merge_base:
+            # Every module's line scope would be empty, and an empty scope passes unearned.
+            print(NO_BASE_ERROR, file=sys.stderr)
+            return 1
         # A comment-only diff has zero possible mutants — checked before the
         # test-file lookup, and regardless of whether a test file exists.
         # This isn't just about the "no test file" failure: even a module

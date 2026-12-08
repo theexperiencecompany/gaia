@@ -821,6 +821,25 @@ def test_an_excluded_module_is_skipped_before_the_test_file_requirement(
     assert "app/scripts/migrate_thing.py is outside the lane's scope" in err
 
 
+def test_a_matrix_with_no_base_to_diff_against_refuses_instead_of_planning_empty_scopes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    services = tmp_path / "apps/api/app/services"
+    services.mkdir(parents=True)
+    (services / "thing.py").write_text("def run():\n    return 1\n")
+    tests = tmp_path / "apps/api/tests/unit/services"
+    tests.mkdir(parents=True)
+    (tests / "test_thing.py").write_text("def test_run():\n    assert True\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mm, "_merge_base", lambda: "")
+    monkeypatch.setattr("sys.stdin", io.StringIO("apps/api/app/services/thing.py\n"))
+
+    assert mm.main() == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "no base commit to diff against" in err
+
+
 def test_a_single_module_run_skips_a_module_the_lane_excludes(
     monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
