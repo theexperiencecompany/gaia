@@ -78,3 +78,18 @@ async def test_a_read_only_run_is_still_refused_a_write_tool_bound_directly() ->
 
     assert verdict is not None
     assert verdict.additional_kwargs.get(HIL_STATUS_KWARG) == "denied"
+
+
+async def test_a_read_only_run_whose_tool_cannot_be_resolved_fails_the_gate_closed() -> None:
+    """A resolver failure is the gate's own failure, reported as one, never a guess at the tool."""
+    tool = make_tool(name="send_message", description="Send a message.")
+    request = make_request(name=tool.name, args={}, tool=tool, configurable=READ_ONLY_RUN)
+
+    with patch(
+        "app.agents.tools.execute.resolver.get_tool_registry",
+        new=AsyncMock(side_effect=RuntimeError("down")),
+    ):
+        verdict = await decide_tool_call(request)
+
+    assert verdict is not None
+    assert verdict.additional_kwargs.get(HIL_STATUS_KWARG) == "error"
