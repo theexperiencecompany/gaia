@@ -17,6 +17,7 @@ from app.constants.connected_apps import (
     CIMD_DOCUMENT_MAX_BYTES,
     CIMD_DOCUMENT_TTL,
     CIMD_FETCH_TIMEOUT_SECONDS,
+    PUBLIC_CLIENT_AUTH_METHOD,
     REFUSED_REDIRECT_SCHEMES,
     UNUSED_CLIENT_RETENTION,
 )
@@ -28,6 +29,7 @@ from app.models.connected_app import (
     ConnectedAppRegistration,
     ConnectedAppScope,
 )
+from app.models.execute_models import ConnectedApp
 from app.utils.mcp_oauth_utils import is_localhost_url, mcp_http_client
 from shared.py.wide_events import log
 
@@ -167,6 +169,16 @@ def client_identity(client: ConnectedAppClient, redirect_uri: str | None = None)
     )
 
 
+async def connected_app(grant_id: str, client_id: str) -> ConnectedApp:
+    """Return the app on a grant by the name the user knows it by, as consent and Settings show it."""
+    client = await get_client(client_id)
+    if client is None:
+        raise RuntimeError(  # pragma: no mutate
+            f"connected app {client_id} has an active grant but no client"  # pragma: no mutate
+        )
+    return ConnectedApp(grant_id=grant_id, name=client_identity(client).name)
+
+
 def _host_of(url: str) -> str:
     parsed = urlparse(url)
     return parsed.hostname or parsed.scheme
@@ -286,7 +298,7 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
     public_client = (
         document.client_id == url
         and document.client_secret is None
-        and document.token_endpoint_auth_method in (None, "none")
+        and document.token_endpoint_auth_method in (None, PUBLIC_CLIENT_AUTH_METHOD)
         and _redirect_uris_allowed(document)
     )
     if not public_client:
@@ -297,7 +309,7 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
         return None
     metadata = _as_metadata(document)
     # The library's ClientAuthenticator refuses an unset method; a document app never holds a secret.
-    metadata.token_endpoint_auth_method = "none"
+    metadata.token_endpoint_auth_method = PUBLIC_CLIENT_AUTH_METHOD
     if metadata.scope is not None:
         granted = [scope for scope in metadata.scope.split() if scope in _GRANTED_SCOPES]
         metadata.scope = " ".join(granted) or None

@@ -5,14 +5,15 @@ replayed after a crash, and a resumed run, re-issue the tool calls their checkpo
 holds under the same ids. An outside app's scope is its grant, and the id its own
 idempotency key. Either way the claim answers a repeat from the stored result instead
 of acting twice. A claim with no result yet was cut off mid-call, or is still running,
-so its effect is unknown and the caller is told to check it.
+so its effect is unknown and the caller is told to check it. The claim holds the digest
+of the call it was taken for, so a key reused for another call is refused, never answered.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pydantic import BaseModel, JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue, TypeAdapter
 from pydantic_core import to_jsonable_python
 
 from app.constants.execute import (
@@ -21,9 +22,7 @@ from app.constants.execute import (
     EFFECT_RESULT_MAX_CHARS,
 )
 from app.db.redis import redis_cache
-
-#: A claim's value while its call runs.
-_IN_FLIGHT = ""
+from app.services.hil.fingerprint import canonical_digest
 
 
 class StoredEffect(BaseModel):
@@ -32,6 +31,8 @@ class StoredEffect(BaseModel):
     resolved_name: str
     output: JsonValue
     account: str | None = None
+    #: The call it is the result of; None only on a result kept before the digest existed.
+    call_digest: str | None = None
 
     @classmethod
     def of(cls, resolved_name: str, output: object, account: str | None) -> StoredEffect:
@@ -43,12 +44,32 @@ class StoredEffect(BaseModel):
         )
 
 
+class _InFlight(BaseModel):
+    """A claim's value while its call runs: which call holds it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    call_digest: str
+
+
+_CLAIM_VALUE: TypeAdapter[StoredEffect | _InFlight] = TypeAdapter(StoredEffect | _InFlight)
+
+
+def call_digest(resolved_name: str, args: dict[str, object], account: str | None) -> str:
+    """Return the identity of one call: the tool, its validated arguments, the account it names."""
+    return canonical_digest({"tool": resolved_name, "args": args, "account": account})
+
+
 @dataclass(frozen=True)
 class EffectClaim:
-    """One proxied call's claim on its (scope, call id): a run's thread, or an outside app's grant."""
+    """One call's claim on its (scope, call id): a run's thread, or an outside app's grant.
+
+    call_digest is the call (see call_digest) the id is claimed for.
+    """
 
     scope: str
     call_id: str
+    call_digest: str
 
     @property
     def _key(self) -> str:
@@ -57,18 +78,27 @@ class EffectClaim:
     async def take(self) -> StoredEffect | None:
         """Claim the call; None when this is its first run, else what the earlier run left.
 
-        An earlier run cut off mid-call left no result: raises EffectInterrupted.
+        The id claimed for another call raises EffectKeyReused; an earlier run cut off
+        mid-call, or still running, left no result and raises EffectInterrupted.
         """
         client = redis_cache.client
-        if await client.set(self._key, _IN_FLIGHT, nx=True, ex=EFFECT_CLAIM_TTL_SECONDS):
+        in_flight = _InFlight(call_digest=self.call_digest).model_dump_json()
+        if await client.set(self._key, in_flight, nx=True, ex=EFFECT_CLAIM_TTL_SECONDS):
             return None
         stored = await client.get(self._key)
         if not stored:
+            # Expired since, or held by a run from before the digest, whose in-flight value is "".
             raise EffectInterrupted
-        return StoredEffect.model_validate_json(stored)
+        claimed = _CLAIM_VALUE.validate_json(stored)
+        if claimed.call_digest is not None and claimed.call_digest != self.call_digest:
+            raise EffectKeyReused
+        if isinstance(claimed, _InFlight):
+            raise EffectInterrupted
+        return claimed
 
     async def keep(self, effect: StoredEffect) -> None:
         """Store the call's result under its claim, or a note that it ran when it is too large."""
+        effect = effect.model_copy(update={"call_digest": self.call_digest})
         stored = effect.model_dump_json()
         if len(stored) > EFFECT_RESULT_MAX_CHARS:
             stored = effect.model_copy(
@@ -82,9 +112,13 @@ class EffectClaim:
         await redis_cache.client.set(self._key, stored, ex=EFFECT_CLAIM_TTL_SECONDS)
 
     async def release(self) -> None:
-        """Give the claim back: the call paused before acting, and its resume decides afresh."""
+        """Give the claim back: the call did not act, or failed in a known way, so a retry decides afresh."""
         await redis_cache.client.delete(self._key)
 
 
 class EffectInterrupted(Exception):
     """The call was claimed by a run that stopped before it finished; its effect is unknown."""
+
+
+class EffectKeyReused(Exception):
+    """The call id is claimed by a different call; this one must not run, nor be answered from it."""

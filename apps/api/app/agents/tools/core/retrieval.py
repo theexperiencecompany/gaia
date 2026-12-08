@@ -44,7 +44,7 @@ from app.agents.tools.core.registry import (
 )
 from app.agents.tools.execute.effect import tool_effect
 from app.agents.tools.execute.exposure import exposure_refusal
-from app.agents.tools.execute.resolver import ResolvedTool, is_catalog_slug, resolve_tool
+from app.agents.tools.execute.resolver import find_tool, is_catalog_slug
 from app.agents.tools.execute.schema_docs import render_tool_doc
 from app.agents.tools.execute.tool_info import contract_from, tool_contract
 from app.agents.tools.research_tool import deep_research
@@ -191,30 +191,10 @@ def _is_execute_routed(tool_registry: ToolRegistry, name: str, mcp_tool_names: s
     return category is not None and category.require_integration
 
 
-async def _resolve_for_retrieval(user_id: str | None, name: str) -> ResolvedTool | None:
-    """resolve_tool, degraded to a miss on infra failure.
-
-    Retrieval's resolution is opportunistic (rescue an unmaterialized catalog
-    slug, render a doc); an unreachable Composio/MCP must make the NAME come
-    back unknown, not crash the select_tools node — observed live, the escaped
-    exception retry-looped the graph to its recursion limit. Dispatch keeps the
-    loud path: there the failure belongs to the actual call.
-    """
-    try:
-        return await resolve_tool(user_id, name)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.TOOL} retrieve_tools: resolver unavailable; treating as unknown",
-            tool_name=name,
-            error_type=type(e).__name__,
-        )
-        return None
-
-
 async def _render_proxied_docs(user_id: str | None, names: list[str]) -> list[str]:
     docs: list[str] = []
     for name in names:
-        resolved = await _resolve_for_retrieval(user_id, name)
+        resolved = await find_tool(user_id, name)
         if resolved is None:
             log.warning(
                 f"{LogTag.TOOL} retrieve_tools: proxied tool vanished between "
@@ -1180,7 +1160,7 @@ async def _rescue_catalog_slugs(user_id: str, unknown: list[str]) -> tuple[list[
     rescued: list[str] = []
     still_unknown: list[str] = []
     for name in unknown:
-        if is_catalog_slug(name) and await _resolve_for_retrieval(user_id, name):
+        if is_catalog_slug(name) and await find_tool(user_id, name):
             rescued.append(name)
         else:
             still_unknown.append(name)
@@ -1565,7 +1545,7 @@ async def search_exposed_tools(
 
 
 async def _exposed_tool(user_id: str, name: str) -> ExposedTool | None:
-    resolved = await _resolve_for_retrieval(user_id, name)
+    resolved = await find_tool(user_id, name)
     if resolved is None or await exposure_refusal(user_id, resolved) is not None:
         return None
     first_line = resolved.tool.description.strip().partition("\n")[0]

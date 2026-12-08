@@ -17,18 +17,19 @@ from e2b import CommandExitException, TimeoutException
 from prometheus_client import Counter
 
 from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.sandbox import (
     BASH_DEFAULT_TIMEOUT_SECONDS,
     BASH_MAX_COMMAND_LENGTH,
 )
-from app.models.execute_models import AllowedEffect, ConnectedApp
+from app.decorators.rate_limiting import enforce_tiered_limit
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox.execute_client import (
     mint_execute_env,
     sandbox_execute_enabled,
     seed_execute_client,
 )
-from app.services.sandbox.execute_token import ExecuteGrant
+from app.services.sandbox.execute_token import AppRun, ExecuteGrant
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import CodingSandbox
 from app.utils.errors import AppError
@@ -254,15 +255,14 @@ async def run_script(
     *,
     user_id: str,
     script: str,
-    effect: AllowedEffect,
     run_id: str,
-    app: ConnectedApp,
+    grant_id: str,
 ) -> ScriptResult:
     """Run an outside app's script at the user's sandbox workspace root, held to the app's grant.
 
-    The token carries effect and app, so dispatch holds each call to the app's exposure and
-    approvals. Raises InvalidScriptError or CodeModeDisabledError before acquiring a sandbox: a script
-    is never run without the client.
+    The token carries only the grant, so each call the script makes is held to the grant as it
+    then stands. Raises InvalidScriptError, CodeModeDisabledError or, past the user's run_code
+    quota, RateLimitExceededException before acquiring a sandbox; only a script that runs is charged.
     """
     reason = script_refusal(script)
     if reason is not None:
@@ -270,6 +270,7 @@ async def run_script(
     refusal = await code_mode_refusal(user_id)
     if refusal is not None:
         raise refusal
+    await enforce_tiered_limit(user_id, CONNECTED_APP_RUN_CODE_FEATURE_KEY)
     command = ScriptCommand(
         run_id=run_id,
         script=script,
@@ -279,7 +280,11 @@ async def run_script(
     try:
         async with acquire_sandbox(user_id) as sbx:
             grant = ExecuteGrant(
-                user_id=user_id, run_id=run_id, scoped_tool_names=None, effect=effect, app=app
+                user_id=user_id,
+                run_id=run_id,
+                scoped_tool_names=None,
+                effect=None,
+                app=AppRun(grant_id=grant_id),
             )
             envs = await arm_code_mode(sbx, grant, command_timeout_seconds=command.timeout_seconds)
             return await run_foreground(sbx, command, envs)

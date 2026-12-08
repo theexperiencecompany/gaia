@@ -69,7 +69,7 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
 
 
 def get_connected_app(request: Request) -> ConnectedAppPrincipal | None:
-    """Return the connected app calling /mcp on the user's behalf, or None; the tool track's one import."""
+    """Return the connected app calling /mcp on the user's behalf, or None."""
     principal = getattr(request.state, "connected_app", None)
     return principal if isinstance(principal, ConnectedAppPrincipal) else None
 

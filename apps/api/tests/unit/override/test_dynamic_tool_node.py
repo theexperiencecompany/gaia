@@ -34,6 +34,7 @@ from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.models.agent_config import AgentConfigurable
+from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
 from app.models.hil_models import ApprovalLedgerDocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
@@ -538,7 +539,7 @@ class TestProductionStackFailsClosed:
 
 
 #: A run answering a connected app's ask_gaia: its batch held a message that came in over MCP.
-_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "ask_turn": True}
+_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "connected_app_grant_id": "grant-1"}
 _APP_ASK: RunnableConfig = {"configurable": dict(_APP_ASK_CONFIGURABLE)}
 
 
@@ -554,6 +555,49 @@ class TestAConnectedAppsAsk:
             patch(f"{RESOLVER}.mcp_tool_owner", AsyncMock(return_value=None)),
         ):
             yield
+
+    @pytest.fixture(autouse=True)
+    def live_grant(self) -> Any:
+        """Answer the asking app's grant row, read per call: live and able to write unless a test says not."""
+        grant = ConnectedAppGrant(
+            id="grant-1",
+            user_id="u1",
+            client_id="client-1",
+            scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        )
+        with patch(
+            "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=grant)
+        ) as read:
+            yield read
+
+    @pytest.mark.parametrize(
+        "grant",
+        [
+            None,
+            ConnectedAppGrant(
+                id="grant-1", user_id="u1", client_id="client-1", scopes=[ConnectedAppScope.READ]
+            ),
+            ConnectedAppGrant(
+                id="grant-1",
+                user_id="someone-else",
+                client_id="client-1",
+                scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+            ),
+        ],
+        ids=["revoked-or-idle", "narrowed-to-read", "another-users"],
+    )
+    async def test_an_exposed_tool_is_refused_once_the_apps_grant_stops_letting_it_ask(
+        self, live_grant: AsyncMock, grant: ConnectedAppGrant | None
+    ) -> None:
+        live_grant.return_value = grant
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, "create_todo", ran)
+
+        assert message.status == "error"
+        assert "no longer connected" in message.content
+        assert ran == []
+        live_grant.assert_awaited_with("grant-1")
 
     @staticmethod
     def _recording(name: str, ran: list[str]) -> Any:

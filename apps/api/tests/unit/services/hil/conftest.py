@@ -47,7 +47,7 @@ def logged_work() -> Iterator[AsyncMock]:
 
 
 def resolver_returning(*tools: BaseTool) -> AsyncMock:
-    """Read a call's real tool the way execute.resolver.find_tool does.
+    """Read a call's real tool the way execute.resolver.resolve_tool does.
 
     Stands in for the resolver, which reaches the registry, the user's MCP
     client AND the Composio catalog. Tests must stub THIS, not just the
@@ -181,7 +181,7 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
 
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value="ap_abc1234567")
     ledger.recent_tool_outcomes = AsyncMock(return_value=[])
@@ -193,6 +193,8 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
         patch(
             f"{GATE_MODULE}.gated_tool_object", new=AsyncMock(side_effect=_resolve_tool)
         ) as gated,
+        # The approval key resolves a proxied call's tool in the policy module, not through the gate.
+        patch("app.services.hil.policy.resolve_tool", new=resolver_returning(tool)),
         patch(f"{GATE_MODULE}.announce_approval", new=AsyncMock()) as announce,
         patch(f"{GATE_MODULE}.get_hil_preferences", new=AsyncMock(side_effect=_prefs)) as prefs,
         patch(

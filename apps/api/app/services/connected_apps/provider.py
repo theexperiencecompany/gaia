@@ -1,6 +1,7 @@
 """The mcp library's authorization-server provider, implemented on GAIA's connected-apps services."""
 
 from collections.abc import Iterable
+from typing import override
 
 from mcp.server.auth.provider import (
     AccessToken,
@@ -50,10 +51,12 @@ class GaiaAuthorizationServerProvider(
     def __init__(self, addresses: AuthorizationServerAddresses) -> None:
         self._addresses = addresses
 
+    @override
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
         stored = await clients.get_client(client_id)
         return None if stored is None else _client_information(stored)
 
+    @override
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         try:
             await clients.register_dcr_client(client_info)
@@ -62,6 +65,7 @@ class GaiaAuthorizationServerProvider(
         except clients.ClientNotRegistrable as refused:
             raise RegistrationError("invalid_client_metadata", str(refused)) from refused
 
+    @override
     async def authorize(
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
@@ -95,6 +99,7 @@ class GaiaAuthorizationServerProvider(
             raise
         return f"{self._addresses.consent_page}?{CONSENT_REQUEST_PARAM}={request_id}"
 
+    @override
     async def load_authorization_code(
         self, client: OAuthClientInformationFull, authorization_code: str
     ) -> AuthorizationCode | None:
@@ -114,6 +119,7 @@ class GaiaAuthorizationServerProvider(
             subject=issued.user_id,
         )
 
+    @override
     async def exchange_authorization_code(
         self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
     ) -> OAuthToken:
@@ -136,6 +142,7 @@ class GaiaAuthorizationServerProvider(
             refresh_token=issued.refresh_token.get_secret_value(),
         )
 
+    @override
     async def load_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> GrantRefreshToken | None:
@@ -151,6 +158,7 @@ class GaiaAuthorizationServerProvider(
             grant_id=grant.id,
         )
 
+    @override
     async def exchange_refresh_token(
         self,
         client: OAuthClientInformationFull,
@@ -179,6 +187,7 @@ class GaiaAuthorizationServerProvider(
             refresh_token=rotated.refresh_token,
         )
 
+    @override
     async def load_access_token(self, token: str) -> AccessToken | None:
         # Only the revocation endpoint loads a token this way; /mcp resolves through access.resolve_access.
         record = await access.load_access_token(token)
@@ -192,6 +201,7 @@ class GaiaAuthorizationServerProvider(
             resource=str(self._addresses.resource),
         )
 
+    @override
     async def revoke_token(self, token: AccessToken | GrantRefreshToken) -> None:
         # RFC 7009 leaves revoking the refresh token along with an access token optional, and an
         # app that revokes its old access token after each refresh must not disconnect itself.
@@ -204,6 +214,7 @@ class GaiaAuthorizationServerProvider(
 class _ClientInformation(OAuthClientInformationFull):
     """An app's registration as the library reads it, matching a loopback redirect at any port."""
 
+    @override
     def validate_redirect_uri(self, redirect_uri: AnyUrl | None) -> AnyUrl:
         if redirect_uri is not None and clients.loopback_redirect_registered(
             str(redirect_uri), (str(uri) for uri in self.redirect_uris or [])

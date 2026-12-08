@@ -83,7 +83,7 @@ def _ledger(
 ) -> MagicMock:
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=live)
-    ledger.find_latest_denied = AsyncMock(return_value=denied)
+    ledger.find_latest_ended = AsyncMock(return_value=denied)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value=registered_id)
     return ledger
@@ -117,7 +117,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -137,7 +137,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             await gate.decide_tool_call(_gated_request())
@@ -155,7 +155,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -183,7 +183,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()) as announced,
             patch(f"{MODULE}.record_approval_decided", new=withdrawn),
         ):
@@ -202,7 +202,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
             patch(f"{MODULE}.work_of_run", new=unlogged),
         ):
@@ -218,7 +218,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             result = await gate.decide_tool_call(request)
@@ -234,7 +234,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             await gate.decide_tool_call(request)
@@ -248,7 +248,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             await gate.decide_tool_call(request)
@@ -263,7 +263,7 @@ class TestLedgerBranch:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             await gate.decide_tool_call(request)
@@ -304,7 +304,12 @@ class TestLedgerBranch:
         assert "awaiting redeem" in str(result.content)
 
     async def test_same_run_denied_reissue_is_refused(self) -> None:
-        denied = MagicMock(proposing_run_id=STREAM_ID, feedback="too broad", decided_at=None)
+        denied = MagicMock(
+            proposing_run_id=STREAM_ID,
+            outcome=ApprovalOutcome.DENIED,
+            feedback="too broad",
+            decided_at=None,
+        )
         ledger = _ledger(denied=denied)
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
@@ -319,12 +324,17 @@ class TestLedgerBranch:
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
 
     async def test_older_denied_run_registers_with_the_why_attached(self) -> None:
-        denied = MagicMock(proposing_run_id="other-stream", feedback="wrong day", decided_at=None)
+        denied = MagicMock(
+            proposing_run_id="other-stream",
+            outcome=ApprovalOutcome.DENIED,
+            feedback="wrong day",
+            decided_at=None,
+        )
         ledger = _ledger(denied=denied)
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -354,7 +364,7 @@ class TestLedgerAutoParity:
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="auto")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
                 new=AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked")),
@@ -367,12 +377,36 @@ class TestLedgerAutoParity:
         ledger.register.assert_not_awaited()
         pub.assert_not_awaited()
 
+    async def test_auto_mode_asks_for_a_call_in_a_connected_apps_conversation_whatever_the_judge_says(
+        self,
+    ) -> None:
+        """An app's text reads as the user's own words to the judge, so it never authorizes a call."""
+        ledger = _ledger()
+        judge = AsyncMock(return_value=IntentDecision(outcome="accept", reason="asked"))
+        with (
+            patch(
+                "app.services.hil.policy.get_hil_preferences",
+                new=AsyncMock(return_value=hil_models.HILPreferences(mode="auto")),
+            ),
+            patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)),
+            patch(f"{MODULE}.approval_ledger_repository", new=ledger),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}._judge", new=judge),
+            patch(f"{MODULE}.announce_approval", new=AsyncMock()),
+        ):
+            result = await gate.decide_tool_call(_gated_request(connected_app_grant_id="grant-1"))
+
+        assert result is not None
+        assert "PENDING ap_abc1234567" in str(result.content)
+        ledger.register.assert_awaited_once()
+        judge.assert_not_awaited()
+
     async def test_auto_misaligned_call_still_registers(self) -> None:
         ledger = _ledger()
         with (
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="auto")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(
                 f"{MODULE}._judge",
                 new=AsyncMock(return_value=IntentDecision(outcome="ask", reason="unclear")),
@@ -410,7 +444,7 @@ class TestLedgerBranchValidatesArgs:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=_strict_tool())),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -429,7 +463,7 @@ class TestLedgerBranchValidatesArgs:
             patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="ask")),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
             patch(f"{MODULE}.gated_tool_object", new=AsyncMock(return_value=None)),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()) as pub,
         ):
             result = await gate.decide_tool_call(_gated_request())
@@ -468,7 +502,9 @@ class TestLedgerRegistration:
 
         fingerprint = approval_fingerprint(GATED_TOOL, GATED_ARGS)
         gate_seams.ledger.find_live.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
-        gate_seams.ledger.find_latest_denied.assert_awaited_once_with(fingerprint, CONVERSATION_ID)
+        gate_seams.ledger.find_latest_ended.assert_awaited_once_with(
+            fingerprint, CONVERSATION_ID, frozenset({ApprovalOutcome.DENIED})
+        )
         gate_seams.ledger.register.assert_awaited_once_with(
             ApprovalProposal(
                 conversation_id=CONVERSATION_ID,
@@ -619,7 +655,7 @@ class TestLedgerRegistration:
     async def test_an_older_denial_still_leaves_the_call_pending(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.ledger.find_latest_denied.return_value = _row(
+        gate_seams.ledger.find_latest_ended.return_value = _row(
             outcome=ApprovalOutcome.DENIED,
             action=None,
             proposing_run_id="other-stream",
@@ -630,20 +666,20 @@ class TestLedgerRegistration:
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        gate_seams.ledger.find_latest_denied.assert_awaited_once()
+        gate_seams.ledger.find_latest_ended.assert_awaited_once()
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_bare_older_denial_still_leaves_the_call_pending(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.ledger.find_latest_denied.return_value = _row(
+        gate_seams.ledger.find_latest_ended.return_value = _row(
             outcome=ApprovalOutcome.DENIED, action=None, proposing_run_id="other-stream"
         )
 
         result = await gate.decide_tool_call(gated_request())
 
         _assert_pending(result)
-        gate_seams.ledger.find_latest_denied.assert_awaited_once()
+        gate_seams.ledger.find_latest_ended.assert_awaited_once()
         gate_seams.ledger.register.assert_awaited_once()
 
     async def test_a_registry_failure_is_reported_and_denies(self, gate_seams: GateSeams) -> None:
@@ -714,7 +750,7 @@ class TestLedgerCollapsesIntoExistingRows:
     async def test_a_same_run_reissue_is_refused(
         self, gate_seams: GateSeams, feedback: str | None, said: str
     ) -> None:
-        gate_seams.ledger.find_latest_denied.return_value = _row(
+        gate_seams.ledger.find_latest_ended.return_value = _row(
             outcome=ApprovalOutcome.DENIED,
             action=None,
             proposing_run_id=STREAM_ID,
@@ -747,7 +783,8 @@ class TestLedgerValidatesArgsAgainstTheRealTool:
     async def test_an_unresolvable_tool_is_reported_and_skips_the_check(
         self, gate_seams: GateSeams
     ) -> None:
-        gate_seams.gated_tool.side_effect = RuntimeError("catalog down")
+        # Down only while the args are checked; the ask reads the tool again for its rule key.
+        gate_seams.gated_tool.side_effect = [RuntimeError("catalog down"), gate_seams.tool]
 
         result = await gate.decide_tool_call(gated_request(args={}))
 

@@ -253,7 +253,7 @@ def _auto_request() -> ToolCallRequest:
 def _auto_ledger() -> MagicMock:
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value="ap_abc1234567")
     return ledger
@@ -274,7 +274,7 @@ async def test_a_forbidden_verdict_asks_the_user_instead_of_refusing() -> None:
         patch("app.services.hil.gate.resolve_policy", new=AsyncMock(return_value="auto")),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
         patch(
-            "app.services.hil.gate._integration_name_for",
+            "app.services.hil.gate.integration_name_of",
             new=AsyncMock(return_value="gmail"),
         ),
         patch("app.services.hil.gate._auto_history", new=AsyncMock(return_value=AutoHistory())),
@@ -348,7 +348,7 @@ async def test_ask_carries_auto_mode_reason_to_card_and_model() -> None:
         patch("app.services.hil.gate.resolve_policy", new=AsyncMock(return_value="auto")),
         patch("app.services.hil.gate.approval_ledger_repository", new=ledger),
         patch(
-            "app.services.hil.gate._integration_name_for",
+            "app.services.hil.gate.integration_name_of",
             new=AsyncMock(return_value="gmail"),
         ),
         patch(

@@ -67,6 +67,8 @@ class DispatchErrorKind(StrEnum):
     # The call was sent before its run restarted and its result was lost; like a
     # timeout, its effect is unknown.
     INTERRUPTED = "interrupted"
+    # An outside app sent an idempotency key it already used for a different call.
+    IDEMPOTENCY_KEY_REUSED = "idempotency_key_reused"
     # An outside app's call that needs the user's approval: asked in GAIA, nothing ran yet.
     APPROVAL_PENDING = "approval_pending"
     # The user declined an outside app's call in GAIA.
@@ -75,6 +77,8 @@ class DispatchErrorKind(StrEnum):
     APPROVAL_EXPIRED = "approval_expired"
     # The user approved an outside app's call, but GAIA could not run what they approved.
     APPROVAL_NOT_RUN = "approval_not_run"
+    # A connected app's grant was revoked, went idle or lacks the write access the call needs.
+    APP_DISCONNECTED = "app_disconnected"
 
 
 class ConnectedApp(BaseModel):

@@ -1161,7 +1161,7 @@ async def test_a_message_over_the_budget_is_refused_before_it_is_logged_or_answe
     before = await rig.entries()
     refused = AsyncMock(side_effect=CostBudgetExceededException(feature="chat_messages"))
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", refused),
+        patch("app.services.conversation.send.charge_turn", refused),
         pytest.raises(CostBudgetExceededException),
     ):
         await rig.submit("m2", "and again")
@@ -1515,7 +1515,7 @@ async def test_a_conversation_continues_on_the_step_with_its_logged_history(
     )
     await _legacy_turn(rig, "when should I visit Paris?")
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         accepted = await submit_message(
@@ -3176,7 +3176,7 @@ async def test_two_concurrent_first_sends_make_one_conversation_holding_both(
     rig.effects.hold_kicks = True
     fresh = f"convrt-{uuid4().hex[:10]}"
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
     ):
         await asyncio.gather(*(_submit(fresh, rig.user_id, f"m{n}") for n in range(4)))
@@ -3193,7 +3193,7 @@ async def test_another_users_conversation_id_is_refused(rig_for: RigFactory) -> 
     rig = await rig_for(gated("hi"))
     rig.effects.hold_kicks = True
     with (
-        patch("app.services.conversation.send.enforce_cost_budget", new_callable=AsyncMock),
+        patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock),
         patch("app.services.conversation.send.capture"),
         pytest.raises(ConversationIdTakenError),
     ):

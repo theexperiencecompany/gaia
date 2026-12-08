@@ -52,6 +52,7 @@ from app.schemas.hil_schemas import (
     DecisionRefusal,
 )
 from app.services.analytics_service import capture
+from app.services.connected_apps.grants import get_active_grant
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import (
     DecisionTaken,
@@ -145,16 +146,21 @@ async def decide_ledger_card(
     row = await _owned_row(approval_id, user_id)
     if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
+    stops_asking = (
+        tap.scope == "always_tool"
+        and DECISION_OUTCOME[tap.decision] is ApprovalOutcome.APPROVED
+        and _change(tap.feedback) is None
+    )
+    # Keyed before the commit: a tool that cannot be resolved fails the tap whole, never half-applied.
+    tool_key = (
+        row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
+        if stops_asking
+        else None
+    )
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
     )
-    if (
-        tap.scope == "always_tool"
-        and decision.committed
-        and decision.outcome is ApprovalOutcome.APPROVED
-        and _change(tap.feedback) is None
-    ):
-        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
+    if tool_key is not None and decision.committed and decision.outcome is ApprovalOutcome.APPROVED:
         await set_tool_override(user_id, tool_key, False)
     return decision
 
@@ -184,6 +190,15 @@ async def _commit_decision(
     via: HilDecisionVia,
 ) -> LedgerDecision:
     approval_id = row.approval_id
+    if await _app_access_ended(row):
+        # The app can never call again to run or hear it: the ask ends withdrawn, whatever the tap.
+        withdrawn = await _decide(row, ApprovalOutcome.WITHDRAWN, None)
+        return LedgerDecision(
+            committed=False,
+            approval_id=approval_id,
+            outcome=withdrawn.stands.outcome,
+            action=withdrawn.stands.action,
+        )
     feedback = _change(feedback)
     target = DECISION_OUTCOME[kind]
     taken = await _decide(row, target, ApprovalDecider.USER, feedback=feedback)
@@ -422,6 +437,28 @@ def _redeem_refusal(
     return None
 
 
+async def _app_access_ended(row: ApprovalLedgerDocument) -> bool:
+    """Whether the row is an outside app's ask whose grant is no longer live (revoked, expired)."""
+    return (
+        row.owner_run_type == CONNECTED_APP_OWNER and await get_active_grant(row.owner_id) is None
+    )
+
+
+async def _app_access_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
+    """Refuse an outside app's approved ask once the app's access ended: the revoke outranks the yes."""
+    if not await _app_access_ended(row):
+        return None
+    return RedeemResult(
+        ok=False,
+        approval_id=row.approval_id,
+        action=None,
+        detail=(
+            "The app's access to GAIA was revoked after this was asked, so it was not run. "
+            "Report that and do not retry."
+        ),
+    )
+
+
 async def _stopped_refusal(row: ApprovalLedgerDocument) -> RedeemResult | None:
     """Refuse a ticket whose work the user stopped after approving it: the stop outranks the yes."""
     if not await stopped_since_decided(row.conversation_id, row.user_id, row.approval_id):
@@ -475,6 +512,7 @@ async def redeem_approved(
     decided = await logged_decision(row.conversation_id, row.user_id, approval_id)
     refused = (
         _redeem_refusal(row, decided, caller)
+        or await _app_access_refusal(row)
         or await _stopped_refusal(row)
         or await _stamps_refusal(row)
     )

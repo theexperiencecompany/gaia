@@ -502,32 +502,17 @@ class ToolRegistry:
             ),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
+        tracked_todo_reads = frozenset(
+            {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
+        )
         self._add_category(
             "tracked_todos",
             tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
-            # record_inbox_desk_progress is the Inbox desk run's own cursor.
+            # Reads only: a tracked todo's executor runs outlive a revoke and skip the ask turn.
             options=CategoryOptions(
-                space="tasks",
-                external_tools=frozenset(
-                    {
-                        "complete_tracked_todo",
-                        "create_tracked_todo",
-                        "list_tracked_todos",
-                        "list_trigger_fields",
-                        "search_todo_context",
-                        "subscribe_todo_to_trigger",
-                        "unsubscribe_todo_from_trigger",
-                        "update_tracked_todo",
-                    }
-                ),
-                consent_label="Your tracked tasks",
+                space="tasks", external_tools=tracked_todo_reads, consent_label="Your tracked tasks"
             ),
-            risk=CategoryRisk(
-                read_tools=frozenset(
-                    {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
-                ),
-                destructive_tools=set(),
-            ),
+            risk=CategoryRisk(read_tools=tracked_todo_reads, destructive_tools=set()),
         )
         self._add_category(
             "todos",

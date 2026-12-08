@@ -138,14 +138,17 @@ class TestAnIdempotencyKey:
     async def test_a_key_still_running_is_reported_unknown_and_not_run_again(
         self, todo_tool: MagicMock
     ) -> None:
-        with patch(f"{MODULE}.invoke_tool", AsyncMock(side_effect=RuntimeError("crashed"))):
-            with pytest.raises(RuntimeError):
-                await _call(_app_space(), key="k-1")
+        retried: list[ToolExecutionResult] = []
 
-        retried = await _call(_app_space(), key="k-1")
+        async def retry_while_running(*_: object, **__: object) -> dict[str, str]:
+            retried.append(await _call(_app_space(), key="k-1"))
+            return {"id": "todo-1"}
 
-        todo_tool.ainvoke.assert_not_awaited()
-        assert retried.error == DispatchError(
+        todo_tool.ainvoke.side_effect = retry_while_running
+        await _call(_app_space(), key="k-1")
+
+        todo_tool.ainvoke.assert_awaited_once()
+        assert retried[0].error == DispatchError(
             kind=DispatchErrorKind.INTERRUPTED,
             detail=(
                 "A call to 'create_todo' under this idempotency key is still running, "
@@ -156,6 +159,97 @@ class TestAnIdempotencyKey:
                 "running it again: an identical retry can duplicate it."
             ),
         )
+
+    async def test_a_key_whose_run_timed_out_is_reported_unknown_and_not_run_again(
+        self, todo_tool: MagicMock
+    ) -> None:
+        with patch(f"{MODULE}.invoke_tool", AsyncMock(side_effect=TimeoutError)):
+            await _call(_app_space(), key="k-1")
+
+        retried = await _call(_app_space(), key="k-1")
+
+        todo_tool.ainvoke.assert_not_awaited()
+        assert retried.error is not None
+        assert retried.error.kind is DispatchErrorKind.INTERRUPTED
+
+    async def test_a_key_whose_tool_raised_is_given_back_so_the_retry_runs(
+        self, todo_tool: MagicMock
+    ) -> None:
+        with patch(f"{MODULE}.invoke_tool", AsyncMock(side_effect=RuntimeError("crashed"))):
+            with pytest.raises(RuntimeError):
+                await _call(_app_space(), key="k-1")
+
+        retried = await _call(_app_space(), key="k-1")
+
+        todo_tool.ainvoke.assert_awaited_once()
+        assert retried.output == {"id": "todo-1"}
+
+    async def test_a_key_whose_approval_ask_raised_is_given_back_so_the_retry_runs(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        verdict.side_effect = RuntimeError("the Connected apps chat refused the ask")
+        with pytest.raises(RuntimeError):
+            await _call(_app_space(), key="k-1")
+        verdict.side_effect = None
+
+        retried = await _call(_app_space(), key="k-1")
+
+        todo_tool.ainvoke.assert_awaited_once()
+        assert retried.output == {"id": "todo-1"}
+
+    @pytest.mark.parametrize(
+        ("data", "account"),
+        [
+            pytest.param({"title": "Wire the rent"}, None, id="other-args"),
+            pytest.param({"title": "Buy milk"}, "work@example.com", id="other-account"),
+        ],
+    )
+    async def test_a_key_reused_for_another_call_is_refused_and_runs_nothing(
+        self, todo_tool: MagicMock, data: dict[str, object], account: str | None
+    ) -> None:
+        await _call(_app_space(), key="k-1")
+
+        reused = await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="create_todo",
+            data=data,
+            config=await dispatch_config_for(USER_ID, idempotency_key="k-1"),
+            account=account,
+            space=_app_space(),
+        )
+
+        todo_tool.ainvoke.assert_awaited_once()
+        assert reused == ToolExecutionResult(
+            ok=False,
+            resolved_name="create_todo",
+            error=DispatchError(
+                kind=DispatchErrorKind.IDEMPOTENCY_KEY_REUSED,
+                detail=(
+                    "This idempotency key was already used for a different call; "
+                    "'create_todo' was not run."
+                ),
+                hint=(
+                    "Use a new idempotency key for each distinct call. Reuse a key only "
+                    "to retry the exact same call with the same arguments."
+                ),
+            ),
+        )
+
+    async def test_a_key_reused_while_its_first_call_runs_is_refused_as_reused(
+        self, todo_tool: MagicMock
+    ) -> None:
+        reused: list[ToolExecutionResult] = []
+
+        async def reuse_while_running(*_: object, **__: object) -> dict[str, str]:
+            reused.append(await _call(_app_space(), key="k-1", data={"title": "Wire the rent"}))
+            return {"id": "todo-1"}
+
+        todo_tool.ainvoke.side_effect = reuse_while_running
+        await _call(_app_space(), key="k-1")
+
+        todo_tool.ainvoke.assert_awaited_once()
+        assert reused[0].error is not None
+        assert reused[0].error.kind is DispatchErrorKind.IDEMPOTENCY_KEY_REUSED
 
     async def test_gaias_own_off_graph_callers_never_claim_on_a_key(
         self, todo_tool: MagicMock

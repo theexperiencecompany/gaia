@@ -22,7 +22,12 @@ from app.constants.cache import (
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
 )
-from app.constants.hil import DECISION_HANDOFF_LEASE, STAMPS_CHANGED, ApprovalDecision
+from app.constants.hil import (
+    CONNECTED_APP_OWNER,
+    DECISION_HANDOFF_LEASE,
+    STAMPS_CHANGED,
+    ApprovalDecision,
+)
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
@@ -1419,6 +1424,90 @@ class TestApproveWithAChange:
         deliver.assert_awaited_once()
 
 
+def _app_ask(**overrides: Any) -> MagicMock:
+    """Build an outside app's ask: owned by its grant, in the user's Connected apps chat."""
+    return _row(
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+        **overrides,
+    )
+
+
+@pytest.mark.unit
+class TestAnAppsAskAfterItsAccessEnded:
+    """An app whose grant was revoked can never redeem its ask, so the ask reads withdrawn."""
+
+    @pytest.mark.parametrize("kind", ["approve", "deny"])
+    async def test_deciding_an_ask_of_a_revoked_app_withdraws_it(
+        self, logged_decisions: dict[str, ApprovalDecided], kind: ApprovalDecision
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind=kind, via="card")
+
+        assert (decision.committed, decision.outcome) == (False, ApprovalOutcome.WITHDRAWN)
+        stands = logged_decisions["ap_abc"]
+        assert (stands.outcome, stands.decider) == (ApprovalOutcome.WITHDRAWN, None)
+
+    async def test_approving_an_ask_of_a_live_app_commits(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_app_ask())),
+            patch.object(
+                ledger_decide, "get_active_grant", new=AsyncMock(return_value=MagicMock())
+            ) as grant,
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_awaited_once_with("grant-claude")
+        assert (decision.committed, decision.outcome) == (True, ApprovalOutcome.APPROVED)
+
+    async def test_an_approved_ask_of_a_revoked_app_never_runs(self) -> None:
+        repo = _repo(_app_ask(outcome=ApprovalOutcome.APPROVED))
+        repo.claim_executing = AsyncMock(return_value=True)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+        ):
+            redeemed = await redeem_approved(
+                "ap_abc",
+                user_id=USER_ID,
+                conversation_id="conv-1",
+                caller="grant-claude",
+                run_config=RUN_CONFIG,
+            )
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        assert redeemed == RedeemResult(
+            ok=False,
+            approval_id="ap_abc",
+            action=None,
+            detail=(
+                "The app's access to GAIA was revoked after this was asked, so it was not run. "
+                "Report that and do not retry."
+            ),
+        )
+
+    async def test_gaias_own_asks_never_read_a_grant(
+        self, logged_decisions: dict[str, ApprovalDecided]
+    ) -> None:
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(_row())),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock()) as grant,
+            patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+        grant.assert_not_awaited()
+        assert decision.committed is True
+
+
 @pytest.mark.unit
 class TestTicketCarriesAge:
     async def test_old_approve_commits_and_task_names_age(self) -> None:
@@ -2242,7 +2331,9 @@ class TestReconcileStalled:
 
 
 @pytest.mark.unit
-@pytest.mark.usefixtures("conversation_runtime", "stored_conversation_source")
+@pytest.mark.usefixtures(
+    "conversation_runtime", "stored_conversation_source", "stored_conversation_app"
+)
 class TestTheTicketReachesARunWhateverHeldTheConversation:
     """The ledger's delivery over the real lock: a dead holder never strands an approval."""
 
@@ -2328,6 +2419,19 @@ class TestDecideLedgerAlwaysToolScope:
             override = await self._decide(_repo(row), decision="approve", scope="always_tool")
         resolve.assert_awaited_once_with(USER_ID, "delete_item", row.args)
         override.assert_awaited_once_with(USER_ID, "mcp:srv_a:delete_item", False)
+
+    async def test_an_always_tap_whose_tool_cannot_be_resolved_commits_nothing(self) -> None:
+        """Regression: a resolver failure saved the override under a key the gate never reads."""
+        repo = _repo(_row(tool_name="posthog_delete_item", tool_key=None))
+        with (
+            patch(
+                "app.agents.tools.execute.resolver.get_tool_registry",
+                new=AsyncMock(side_effect=RuntimeError("down")),
+            ),
+            pytest.raises(RuntimeError, match="down"),
+        ):
+            await self._decide(repo, decision="approve", scope="always_tool")
+        repo.settle.assert_not_awaited()
 
     async def test_a_denied_always_tap_leaves_the_ask_on(self) -> None:
         override = await self._decide(_repo(_row()), decision="deny", scope="always_tool")

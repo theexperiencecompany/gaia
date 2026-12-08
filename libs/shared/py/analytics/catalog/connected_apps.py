@@ -2,7 +2,7 @@
 
 from typing import ClassVar, Literal
 
-from shared.py.analytics.catalog.base import ServerEvent, WebEvent
+from shared.py.analytics.catalog.base import ServerEvent
 
 __all__ = [
     "ConnectedAppAccessName",
@@ -12,7 +12,6 @@ __all__ = [
     "ConnectedAppRegistrationName",
     "ConnectedAppRevoked",
     "ConnectedAppRevokeReasonName",
-    "ConnectedAppServerUrlCopied",
 ]
 
 #: How the app introduced itself: dynamic client registration, or a client metadata document.
@@ -57,10 +56,3 @@ class ConnectedAppConsentDeclined(ServerEvent):
     budget_per_user_day: ClassVar[int] = 50
 
     registration: ConnectedAppRegistrationName
-
-
-class ConnectedAppServerUrlCopied(WebEvent):
-    """A user copied GAIA's MCP server URL from Settings: the funnel's first step, which the server never sees."""
-
-    event: ClassVar[str] = "connected_app:server_url_copied"
-    budget_per_user_day: ClassVar[int] = 50

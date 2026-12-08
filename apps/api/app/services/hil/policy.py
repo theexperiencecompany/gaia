@@ -16,14 +16,15 @@ from typing import Final, Literal
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.tools import BaseTool
 
-from app.agents.tools.execute.resolver import find_tool
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
+from app.models.agent_config import AgentConfigurableView
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
-from app.services.hil.utils import is_proxied, tool_of, unpack_tool_call
+from app.services.hil.utils import configurable_of, is_proxied, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
 # What the gate does with one call: allow it, ask (pause for the user), or auto
@@ -94,30 +95,31 @@ async def gated_tool_object(
     """
     if not is_proxied(request):
         return tool_of(request)
-    resolved = await find_tool(user_id, tool_name)
+    resolved = await resolve_tool(user_id, tool_name)
     return resolved.tool if resolved else None
-
-
-async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
-    """Return the HIL key of the real tool behind a gated call (see tool_key)."""
-    tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_call_key(tool_name, mcp_tool_identity(tool), unpack_tool_call(request).args)
 
 
 async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
     """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
-    resolved = await find_tool(user_id, tool_name)
+    resolved = await resolve_tool(user_id, tool_name)
     return hil_call_key(tool_name, mcp_tool_identity(resolved.tool if resolved else None), args)
 
 
 async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
-    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy."""
-    return await call_policy(
+    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy.
+
+    In a connected app's conversation auto asks: the judge would read the app's text as the user's words.
+    """
+    policy = await call_policy(
         user_id,
         tool_name,
         unpack_tool_call(request).args,
         lambda: gated_tool_object(request, user_id, tool_name),
     )
+    run = AgentConfigurableView.model_validate(configurable_of(request))
+    if policy == "auto" and run.connected_app_grant_id:
+        return "ask"
+    return policy
 
 
 async def call_policy(

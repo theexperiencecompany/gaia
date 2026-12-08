@@ -20,11 +20,15 @@ CONNECTED_APP_CODE_TTL: Final[timedelta] = timedelta(minutes=5)
 CONNECTED_APP_ACCESS_TOKEN_TTL: Final[timedelta] = timedelta(hours=1)
 # Request ids, authorization codes and access tokens: 256 bits each.
 CONNECTED_APP_SECRET_BYTES: Final[int] = 32
+#: The tiered-limit feature an app's run_code charges, apart from the user's own agent's bash.
+CONNECTED_APP_RUN_CODE_FEATURE_KEY: Final[str] = "connected_app_run_code"
 
 # Client ID Metadata Documents (an https client_id whose document describes the app).
 CIMD_DOCUMENT_TTL: Final[timedelta] = timedelta(hours=24)
 CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
 CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
+#: The token endpoint auth method of a public client: it proves itself with PKCE, never a secret.
+PUBLIC_CLIENT_AUTH_METHOD: Final = "none"
 #: Redirect schemes a browser runs or reads itself instead of handing to an app; never a redirect target.
 REFUSED_REDIRECT_SCHEMES: Final[frozenset[str]] = frozenset(
     {"javascript", "data", "vbscript", "file", "blob", "about"}

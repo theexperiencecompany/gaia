@@ -179,7 +179,6 @@ class TestRegistration:
         assert stored.await_args is not None
         assert stored.await_args.args[0].scope == "gaia:read gaia:write"
 
-    @pytest.mark.regression
     async def test_an_app_that_registers_no_redirect_uri_is_refused_not_a_server_error(
         self, server: AsyncClient
     ) -> None:
@@ -215,7 +214,6 @@ class TestTokenEndpointFailures:
 
 
 class TestRevocation:
-    @pytest.mark.regression
     async def test_a_public_client_revokes_its_refresh_token_without_a_client_secret(
         self, server: AsyncClient
     ) -> None:
@@ -385,7 +383,6 @@ class TestLoopbackRedirects:
             )
         return response.status_code
 
-    @pytest.mark.regression
     @pytest.mark.parametrize(
         "redirect_uri",
         ["http://localhost:52644/callback", "http://127.0.0.1:8123/callback"],

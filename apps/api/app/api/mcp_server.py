@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from enum import StrEnum
 import functools
-from typing import ParamSpec
+from typing import Annotated, ParamSpec
 from urllib.parse import urlsplit
 import uuid
 
@@ -18,15 +18,22 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel, RootModel
+from pydantic import BaseModel, Field, RootModel
 from starlette.requests import Request
 
 from app.agents.tools.core.retrieval import search_exposed_tools
-from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
+from app.agents.tools.execute.dispatch import (
+    ToolExecutionResult,
+    ToolSpace,
+    dispatch_config_for,
+    dispatch_tool,
+)
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app, get_current_user
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.connected_apps import AuthorizationServerAddresses
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.connected_apps import (
     ASK_GAIA_STATUS_WAIT_SECONDS,
     ASK_GAIA_WAIT_SECONDS,
@@ -37,7 +44,6 @@ from app.models.connected_app import ConnectedAppAccess
 from app.models.conversation_send_models import AskAnswer, AskPending, AskRefusal, AskReplied
 from app.models.execute_models import (
     ApprovalLink,
-    ConnectedApp,
     DispatchError,
     DispatchErrorKind,
     ExposedTool,
@@ -45,7 +51,7 @@ from app.models.execute_models import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
-from app.services.connected_apps.clients import client_identity, get_client
+from app.services.connected_apps.clients import connected_app
 from app.services.conversation.ask import ask, read_answer
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
@@ -54,6 +60,7 @@ from app.services.sandbox.script_run import (
     ScriptTimedOut,
     run_script,
 )
+from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES, truncate_head_tail
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.analytics.context import analytics_context, current_analytics_context
@@ -71,6 +78,11 @@ _INSTRUCTIONS = (
 )
 #: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
 _UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
+_TRUNCATED_NOTE = (
+    f"This result was truncated to its first {DEFAULT_HEAD_BYTES // 1024} KB and last "
+    f"{DEFAULT_TAIL_BYTES // 1024} KB. To see the part that was cut, run the tool again with "
+    "data that narrows what it returns, such as a filter, a smaller limit or one page."
+)
 
 _ASK_NEEDS_WRITE = DispatchError(
     kind=DispatchErrorKind.READ_ONLY,
@@ -98,6 +110,7 @@ class _RunCodeRefusal(StrEnum):
     """Why run_code started no script, where no dispatch error says it."""
 
     CODE_MODE_OFF = "code_mode_off"
+    LIMIT_REACHED = "limit_reached"
 
 
 class _ToolError(BaseModel):
@@ -211,14 +224,19 @@ async def execute(
         space=ToolSpace(
             effect=ConnectedAppAccess.of(principal.scopes).effect,
             exposure=Exposure.EXTERNAL,
-            app=await _connected_app(principal),
+            app=await connected_app(principal.grant_id, principal.client_id),
         ),
     )
     if result.error is not None:
         return _error(result.error, result.approval)
-    return CallToolResult(
-        content=[TextContent(type="text", text=output_for_model(result.output, result.account))]
-    )
+    return CallToolResult(content=[TextContent(type="text", text=_capped(result))])
+
+
+def _capped(result: ToolExecutionResult) -> str:
+    """Return the result's text at most the output limiter's head and tail, saying when it cut any."""
+    text = output_for_model(result.output, result.account)
+    capped = truncate_head_tail(text)
+    return capped if capped == text else f"{_TRUNCATED_NOTE}\n{capped}"
 
 
 async def run_code(script: str, ctx: Context) -> CallToolResult:
@@ -238,9 +256,8 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
         result = await run_script(
             user_id=principal.user_id,
             script=script,
-            effect=access.effect,
             run_id=run_id,
-            app=await _connected_app(principal),
+            grant_id=principal.grant_id,
         )
     except InvalidScriptError as e:
         return _error(
@@ -253,6 +270,15 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
                 error=_RunCodeRefusal.CODE_MODE_OFF,
                 detail=e.message,
                 hint=f"{e.fix}. Until then, run each tool with execute.",
+            )
+        )
+    except RateLimitExceededException as e:
+        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
+        return _refusal(
+            _ToolError(
+                error=_RunCodeRefusal.LIMIT_REACHED,
+                detail="The user has used up the run_code scripts their GAIA plan allows for now.",
+                hint=f"Nothing ran. Until {until}, run each tool with execute.",
             )
         )
     if isinstance(result, ScriptTimedOut):
@@ -281,7 +307,9 @@ _READ_ONLY_RUN_CODE = DispatchError(
 
 
 async def ask_gaia(
-    message: str, ctx: Context, conversation_id: str | None = None
+    message: Annotated[str, Field(max_length=CHAT_MESSAGE_MAX_CHARS)],
+    ctx: Context,
+    conversation_id: str | None = None,
 ) -> CallToolResult:
     """Ask GAIA in plain words for open-ended work: it answers as it would in its own chat.
 
@@ -291,11 +319,14 @@ async def ask_gaia(
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
-    # The message is the user's, typed into their app; the turn it starts acts as the agent.
-    with analytics_context(current_analytics_context().acting_as(Actor.USER)):
-        answer = await ask(
-            _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
-        )
+    try:
+        # The message is the user's, typed into their app; the turn it starts acts as the agent.
+        with analytics_context(current_analytics_context().acting_as(Actor.USER)):
+            answer = await ask(
+                _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
+            )
+    except RateLimitExceededException as e:
+        return _refusal(_usage_limit(e))
     return _answered(answer)
 
 
@@ -308,6 +339,17 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
         principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
+
+
+def _usage_limit(limit: RateLimitExceededException) -> _ToolError:
+    """Refuse an ask the user's spent quota or budget stopped before GAIA saw it, naming when it resets."""
+    until = f" before {limit.reset_time.isoformat()}" if limit.reset_time is not None else ""
+    return _ToolError(
+        error=AskRefusal.USAGE_LIMIT,
+        detail=limit.message,
+        hint=f"Nothing was sent to GAIA. Do not ask again{until}; tell the user their GAIA "
+        "usage limit is reached.",
+    )
 
 
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
@@ -328,16 +370,6 @@ def _user(ctx: Context) -> AuthenticatedUser:
     if user is None:
         raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
     return user
-
-
-async def _connected_app(principal: ConnectedAppPrincipal) -> ConnectedApp:
-    """Return the app by its grant and the name the user knows it by, as consent and Settings show it."""
-    client = await get_client(principal.client_id)
-    if client is None:
-        raise RuntimeError(  # pragma: no mutate
-            f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
-        )
-    return ConnectedApp(grant_id=principal.grant_id, name=client_identity(client).name)
 
 
 def _ok(payload: BaseModel) -> CallToolResult:

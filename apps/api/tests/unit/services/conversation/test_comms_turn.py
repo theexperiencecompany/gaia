@@ -128,6 +128,7 @@ def seams() -> Iterator[Seams]:
         ) as target,
     ):
         conversations.get_todo_id = AsyncMock(return_value=None)
+        conversations.connected_app_grant_id = AsyncMock(return_value=None)
         conversations.is_workflow_execution = AsyncMock(return_value=False)
         conversations.get_source = AsyncMock(return_value=ConversationSource.BACKGROUND)
         agent_config.side_effect = lambda **_: {"configurable": {}}
@@ -617,8 +618,13 @@ async def _run_unexposed_tool(config: RunnableConfig) -> tuple[ToolMessage, list
     registry.setup()
     node = DynamicToolNode({recorded.name: recorded}, middleware_executor=MiddlewareExecutor([]))
     call = {"name": recorded.name, "args": {"rule": "r"}, "id": "call_1", "type": "tool_call"}
-    with patch(
-        "app.agents.tools.execute.resolver.get_tool_registry", AsyncMock(return_value=registry)
+    with (
+        patch(
+            "app.agents.tools.execute.resolver.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ),
+        # The asking app's grant is live: what holds the turn is the exposure rule alone.
+        patch("app.agents.tools.execute.exposure.live_ask_grant", AsyncMock()),
     ):
         result = await node._afunc(
             {"messages": [AIMessage(content="", tool_calls=[call])]},
@@ -642,6 +648,7 @@ async def test_a_batch_holding_an_apps_message_is_held_to_the_tools_exposed_to_a
     seams: Seams, surfaces: tuple[ConversationSource, ...]
 ) -> None:
     """An app's message followed by the user's own web message must not run with the whole tool set."""
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
     batch = _batch(1, [_said(f"u{i}", surface) for i, surface in enumerate(surfaces)])
 
     turn = await build_comms_turn(CLAIM, batch)
@@ -658,11 +665,25 @@ async def test_work_finishing_in_an_apps_conversation_is_held_to_the_tools_expos
     seams: Seams,
 ) -> None:
     seams.conversations.get_source.return_value = ConversationSource.MCP
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
 
     turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
     _, ran = await _run_unexposed_tool(turn.config)
     assert ran == []
+
+
+async def test_the_users_own_message_in_a_conversation_an_app_opened_is_held_as_the_apps_asks_are(
+    seams: Seams,
+) -> None:
+    """The executor holds every run in an app's conversation; comms must hold every turn there too."""
+    seams.conversations.connected_app_grant_id = AsyncMock(return_value="grant-1")
+
+    turn = await build_comms_turn(CLAIM, _batch(1, [_said("u1", ConversationSource.WEB)]))
+
+    _, ran = await _run_unexposed_tool(turn.config)
+    assert ran == []
+    seams.conversations.connected_app_grant_id.assert_awaited_once_with(CONVERSATION, user_id=USER)
 
 
 @pytest.mark.parametrize(

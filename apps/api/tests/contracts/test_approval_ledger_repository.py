@@ -42,45 +42,58 @@ async def _store(coll: AsyncIOMotorCollection, *asks: ApprovalLedgerDocument) ->
     await coll.insert_many([ask.model_dump(exclude={"id"}) for ask in asks])
 
 
-class TestFindLatest:
-    async def test_the_newest_ask_of_the_call_answers_whatever_its_state(
+REFUSING = (ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED)
+
+
+class TestFindLatestEnded:
+    async def test_the_newest_ask_that_ended_in_a_named_outcome_answers(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
         await _store(
             raw_collection,
-            _ask("ap-old", minutes=0, outcome=ApprovalOutcome.DENIED),
+            _ask("ap-denied", minutes=0, outcome=ApprovalOutcome.DENIED),
+            _ask("ap-expired", minutes=2, outcome=ApprovalOutcome.EXPIRED),
             _ask(
-                "ap-new", minutes=5, outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED
+                "ap-ran", minutes=5, outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED
             ),
-            _ask("ap-mid", minutes=2),
+            _ask("ap-withdrawn", minutes=6, outcome=ApprovalOutcome.WITHDRAWN),
+            _ask("ap-pending", minutes=7),
         )
 
-        latest = await repo.find_latest("fp-1", "c-1")
+        latest = await repo.find_latest_ended("fp-1", "c-1", REFUSING)
 
-        assert latest is not None
-        assert (latest.approval_id, latest.outcome, latest.action) == (
-            "ap-new",
-            ApprovalOutcome.APPROVED,
-            ActionResult.EXECUTED,
+        assert latest is not None and latest.approval_id == "ap-expired"
+
+    async def test_only_the_named_outcomes_answer(
+        self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
+    ) -> None:
+        await _store(
+            raw_collection,
+            _ask("ap-denied", minutes=0, outcome=ApprovalOutcome.DENIED),
+            _ask("ap-expired", minutes=2, outcome=ApprovalOutcome.EXPIRED),
         )
+
+        latest = await repo.find_latest_ended("fp-1", "c-1", (ApprovalOutcome.DENIED,))
+
+        assert latest is not None and latest.approval_id == "ap-denied"
 
     async def test_asks_of_other_calls_and_other_chats_never_answer(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
         await _store(
             raw_collection,
-            _ask("ap-mine", minutes=0),
-            _ask("ap-other-call", minutes=5, fingerprint="fp-2"),
-            _ask("ap-other-chat", minutes=5, conversation_id="c-2"),
+            _ask("ap-mine", minutes=0, outcome=ApprovalOutcome.DENIED),
+            _ask("ap-other-call", minutes=5, fingerprint="fp-2", outcome=ApprovalOutcome.DENIED),
+            _ask("ap-other-chat", minutes=5, conversation_id="c-2", outcome=ApprovalOutcome.DENIED),
         )
 
-        latest = await repo.find_latest("fp-1", "c-1")
+        latest = await repo.find_latest_ended("fp-1", "c-1", REFUSING)
 
         assert latest is not None and latest.approval_id == "ap-mine"
 
-    async def test_a_call_never_asked_has_no_ask(
+    async def test_a_call_whose_asks_never_ended_so_has_none(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        await _store(raw_collection, _ask("ap-other-call", minutes=0, fingerprint="fp-2"))
+        await _store(raw_collection, _ask("ap-pending", minutes=0))
 
-        assert await repo.find_latest("fp-1", "c-1") is None
+        assert await repo.find_latest_ended("fp-1", "c-1", REFUSING) is None

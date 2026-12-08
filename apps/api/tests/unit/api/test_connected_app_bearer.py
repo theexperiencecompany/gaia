@@ -9,7 +9,7 @@ import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from app.api.v1.middleware import auth
-from app.api.v1.middleware.auth import WorkOSAuthMiddleware, get_connected_app, get_current_user
+from app.api.v1.middleware.auth import WorkOSAuthMiddleware, get_current_user
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.core.request_context import get_authenticated_user
@@ -52,7 +52,7 @@ def _app() -> FastAPI:
     @app.get("/api/v1/protected")
     async def whoami(request: Request) -> dict[str, object]:
         user = get_current_user(request)
-        principal = get_connected_app(request)
+        principal: ConnectedAppPrincipal | None = getattr(request.state, "connected_app", None)
         return {
             "user_id": user.user_id if user else None,
             "auth_provider": user.auth_provider if user else None,

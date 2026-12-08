@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.constants.chat import ConversationSource
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS, ConversationSource
 from app.models.bot_models import BotDelivery, BotSessionDocument, MessageReaction, PartialReply
 from app.models.conversation_screen_models import ScreenStreamFrame
 from app.models.execute_models import ApprovalLink
@@ -19,7 +19,7 @@ class SendMessageRequest(BaseModel):
     """A user message sent into a conversation; message_id is minted by the client and makes a resend a no-op."""
 
     message_id: str = Field(min_length=1, max_length=128)
-    text: str = Field(max_length=32768)
+    text: str = Field(max_length=CHAT_MESSAGE_MAX_CHARS)
     reply_to: str | None = None
     file_ids: list[str] = Field(default_factory=list)
     voice: bool = False
@@ -168,9 +168,11 @@ AskAnswer = AskReplied | AskPending | AskFailed
 
 
 class AskRefusal(StrEnum):
-    """Why an outside app's ask named nothing it may read."""
+    """Why an outside app's ask was refused: it named nothing it may read, or the user's usage is spent."""
 
     # No conversation with that id was started by this app.
     UNKNOWN_CONVERSATION = "unknown_conversation"
     # The conversation holds no message an outside app asked at that seq.
     UNKNOWN_MESSAGE = "unknown_message"
+    # The user's message quota or cost budget is spent until it resets.
+    USAGE_LIMIT = "usage_limit"

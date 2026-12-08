@@ -410,7 +410,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     registry = _FakeRegistry(_tools(recorder))
     ledger = MagicMock()
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(side_effect=lambda _proposal, approval_id: approval_id)
     runtime = Runtime()
@@ -423,7 +423,7 @@ async def test_a_ledger_gated_call_stops_the_replay_pending_without_invoking_the
     with (
         patch(f"{GATE}.approval_ledger_repository", ledger),
         patch(f"{GATE}.new_approval_id", return_value="ap_ledger01"),
-        patch(f"{GATE}._integration_name_for", AsyncMock(return_value=None)),
+        patch(f"{GATE}.integration_name_of", AsyncMock(return_value=None)),
         patch(f"{GATE}.announce_approval", AsyncMock()) as publish,
     ):
         result, _ = await _run(_playbook(AGENDA_STEPS), registry, policy="ask")
@@ -3347,7 +3347,7 @@ class TestReplayCalls:
 
         with (
             patch(f"{MODULE}.get_tool_registry", AsyncMock(return_value=_FakeRegistry(tools))),
-            patch("app.agents.tools.execute.resolver.resolve_tool", AsyncMock(side_effect=resolve)),
+            patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
             _gate_policy("allow"),
         ):
             return await replay_calls(

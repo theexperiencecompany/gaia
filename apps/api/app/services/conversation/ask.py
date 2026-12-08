@@ -37,7 +37,7 @@ async def ask(
         ConversationSource.MCP,
         connected_app_grant_id=grant_id,
     )
-    return await read_answer(user.user_id, grant_id, conversation_id, accepted.seq, wait)
+    return await _answer(user.user_id, conversation_id, accepted.seq, wait)
 
 
 async def read_answer(
@@ -46,6 +46,13 @@ async def read_answer(
     """Answer what GAIA made of the app's message at seq, waiting up to wait seconds for it to settle."""
     if not await _opened_by(grant_id, conversation_id, user_id):
         return AskRefusal.UNKNOWN_CONVERSATION
+    return await _answer(user_id, conversation_id, seq, wait)
+
+
+async def _answer(
+    user_id: str, conversation_id: str, seq: int, wait: float
+) -> AskAnswer | AskRefusal:
+    """Answer from the log of a conversation the app opened, its message at seq."""
     log = runtime_ports().log
     try:
         after = await log.read_after(conversation_id, user_id, seq - 1)

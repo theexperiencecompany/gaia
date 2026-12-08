@@ -414,7 +414,6 @@ class TestIdentity:
 
 
 class TestRedirectUris:
-    @pytest.mark.regression
     @pytest.mark.parametrize(
         "uri",
         [
@@ -436,7 +435,6 @@ class TestRedirectUris:
             == "a redirect URI must be https, loopback http, or an app's own scheme"
         )
 
-    @pytest.mark.regression
     async def test_a_registration_with_no_redirect_uri_is_refused(
         self, sessions: async_sessionmaker[AsyncSession]
     ) -> None:
@@ -464,7 +462,6 @@ class TestRedirectUris:
             uri
         ]
 
-    @pytest.mark.regression
     async def test_a_document_whose_redirect_runs_script_is_no_client(
         self, document_host: DocumentHost
     ) -> None:
@@ -481,7 +478,6 @@ class TestRedirectUris:
 
 
 class TestDocumentLimits:
-    @pytest.mark.regression
     async def test_a_document_that_never_finishes_is_unavailable_within_the_fetch_limit(
         self, document_host: DocumentHost
     ) -> None:
@@ -500,7 +496,6 @@ class TestDocumentLimits:
 
         assert str(unavailable.value) == "document host did not finish in time"
 
-    @pytest.mark.regression
     async def test_a_document_keeps_only_the_scopes_gaia_grants(
         self, document_host: DocumentHost
     ) -> None:

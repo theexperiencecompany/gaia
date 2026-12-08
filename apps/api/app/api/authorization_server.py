@@ -1,6 +1,7 @@
 """The root routes of the connected-apps authorization server: the library's, plus GAIA's metadata and revocation."""
 
 from collections.abc import Awaitable, Callable
+from enum import StrEnum
 from functools import partial
 from http import HTTPMethod
 from typing import Literal
@@ -29,6 +30,7 @@ from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import (
     AUTHORIZATION_SERVER_METADATA_PATH,
     AUTHORIZATION_SERVER_PATHS,
+    PUBLIC_CLIENT_AUTH_METHOD,
 )
 from app.models.connected_app import ConnectedAppScope
 from app.services.connected_apps.provider import (
@@ -104,16 +106,23 @@ def _metadata(
         metadata.token_endpoint_auth_methods_supported,
         metadata.revocation_endpoint_auth_methods_supported,
     ):
-        if methods is not None and "none" not in methods:
-            methods.append("none")
+        if methods is not None and PUBLIC_CLIENT_AUTH_METHOD not in methods:
+            methods.append(PUBLIC_CLIENT_AUTH_METHOD)
     return metadata
+
+
+class TokenTypeHint(StrEnum):
+    """Which kind of token a revocation names first (RFC 7009 section 2.1)."""
+
+    ACCESS = "access_token"
+    REFRESH = "refresh_token"
 
 
 class _RevocationRequest(BaseModel):
     """RFC 7009's form; a public client sends no client_secret, which mcp 1.30's model requires."""
 
     token: str
-    token_type_hint: Literal["access_token", "refresh_token"] | None = None
+    token_type_hint: TokenTypeHint | None = None
     client_id: str
     client_secret: str | None = None
 
@@ -147,7 +156,7 @@ def _revocation(
             provider.load_access_token,
             partial(provider.load_refresh_token, client),
         ]
-        if form.token_type_hint == "refresh_token":
+        if form.token_type_hint is TokenTypeHint.REFRESH:
             loaders.reverse()
         found = await _first_loaded(loaders, form.token)
         # RFC 7009 answers 200 for an unknown token or another client's, without revoking anything.

@@ -1253,7 +1253,7 @@ async def create_approval_ledger_indexes() -> None:
                 name=LIVE_ROW_INDEX_NAME,
             ),
             approval_ledger_collection.create_index([("conversation_id", 1), ("outcome", 1)]),
-            # A call's newest ask in a conversation, whatever its state: an outside app's retry.
+            # A call's newest ended ask in a conversation: the refusal an identical call hears.
             approval_ledger_collection.create_index(
                 [("conversation_id", 1), ("fingerprint", 1), ("created_at", -1)]
             ),

@@ -9,8 +9,10 @@ An agent run's scripting has no approval gate, so the blast radius is bounded
 HERE: a hard per-token call budget, a per-minute rate limit, and an audit
 entry per call. A runaway or injected script hits a wall, and every call is
 attributable to the exact bash run (and sandbox) whose token made it. A
-connected app's run_code token names the app, so its script calls in the app's
-space: exposure, approval in GAIA and idempotency keys apply as on /mcp execute.
+connected app's run_code token names only the app's grant, read live on every
+call, so its script calls in the app's space as the grant stands then: a revoke
+or a narrowing lands on the next call, and exposure, approval in GAIA and
+idempotency keys apply as on /mcp execute.
 """
 
 from contextlib import nullcontext
@@ -32,7 +34,10 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
+from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, Exposure
+from app.services.connected_apps.clients import connected_app
+from app.services.connected_apps.grants import get_active_grant
 from app.services.sandbox.execute_token import SandboxExecuteClaims, claims_from_authorization
 from app.services.sandbox.token_budget import TokenBudget, enforce_token_budget
 from app.utils.errors import AppError
@@ -82,16 +87,30 @@ def _audit(claims: SandboxExecuteClaims, tool_name: str, ok: bool) -> None:
     )
 
 
-def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace:
-    """Return the space a script calls in: its app's, or the minting agent's integration tools."""
+_APP_DISCONNECTED = DispatchError(
+    kind=DispatchErrorKind.APP_DISCONNECTED,
+    detail="The user disconnected this app from GAIA, or its access lapsed, while the script ran.",
+    hint="Nothing ran. Stop the script; the user can reconnect the app in GAIA to continue.",
+)
+
+
+async def _tool_space(claims: SandboxExecuteClaims) -> ToolSpace | DispatchError:
+    """Return the space a script calls in: its app's live grant, or the minting agent's integration tools."""
     tool_names = None if claims.scoped_tool_names is None else set(claims.scoped_tool_names)
     if claims.app is not None:
+        grant = await get_active_grant(claims.app.grant_id)
+        if grant is None:
+            return _APP_DISCONNECTED
         # Exposure decides an app's reach, internal tools included, as on its own execute.
         return ToolSpace(
-            effect=claims.effect,
+            effect=ConnectedAppAccess.of(grant.scopes).effect,
             exposure=Exposure.EXTERNAL,
-            app=claims.app,
+            app=await connected_app(grant.id, grant.client_id),
             tool_names=tool_names,
+        )
+    if claims.effect is None:
+        raise RuntimeError(  # pragma: no mutate
+            "a sandbox token with neither an app nor an effect passed validation"  # pragma: no mutate
         )
     # Integration tools only (internal ones need graph runtime), within the minting
     # agent's tool space so a script cannot escape a subagent's scope.
@@ -119,6 +138,11 @@ async def sandbox_execute(
             status_code=422,
         )
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
+    space = await _tool_space(claims)
+    if isinstance(space, DispatchError):
+        _audit(claims, payload.tool_name, ok=False)
+        log.set_ns("sandbox_execute", resolved_name=payload.tool_name, ok=False)
+        return SandboxExecuteResponse(ok=False, resolved_name=payload.tool_name, error=space)
 
     # An app's script is its model acting over MCP, not GAIA's worker; the middleware
     # attributed the callback before the token said whose it is.
@@ -136,7 +160,7 @@ async def sandbox_execute(
                 subagent_id=claims.subagent_id,
                 idempotency_key=payload.idempotency_key,
             ),
-            space=_tool_space(claims),
+            space=space,
         )
     _audit(claims, result.resolved_name, result.ok)
     log.set_ns("sandbox_execute", resolved_name=result.resolved_name, ok=result.ok)
@@ -179,11 +203,17 @@ async def sandbox_tool_schema(
     log.set(user={"id": claims.user_id}, sandbox_tool_schema={"run_id": claims.run_id})
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 
-    info = (
-        await _app_tool_contract(claims.user_id, payload.tool_name)
-        if claims.app is not None
-        else await full_tool_info(claims.user_id, payload.tool_name)
-    )
+    if claims.app is None:
+        info = await full_tool_info(claims.user_id, payload.tool_name)
+    elif await get_active_grant(claims.app.grant_id) is None:
+        raise AppError(
+            message=_APP_DISCONNECTED.detail,
+            why=str(_APP_DISCONNECTED.kind),
+            fix=_APP_DISCONNECTED.hint,
+            status_code=403,
+        )
+    else:
+        info = await _app_tool_contract(claims.user_id, payload.tool_name)
     if info is None:
         raise AppError(
             message=f"Unknown tool '{payload.tool_name}'",

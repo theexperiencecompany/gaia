@@ -43,6 +43,7 @@ from app.models.execute_models import (
     DispatchError,
     DispatchErrorKind,
     Exposure,
+    ToolEffect,
 )
 from app.models.hil_models import ApprovalLedgerDocument
 
@@ -100,6 +101,12 @@ NEVER_EXPOSED = [
     "generate_image",
     "create_workflow",
     "create_support_ticket",
+    # a tracked todo's recurring executor runs outlive a revoke and skip the ask-turn limit
+    "complete_tracked_todo",
+    "create_tracked_todo",
+    "subscribe_todo_to_trigger",
+    "unsubscribe_todo_from_trigger",
+    "update_tracked_todo",
 ]
 
 
@@ -167,16 +174,7 @@ EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
     "skills": frozenset({"list_installed_skills"}),
     "todos": WholeCategory(),
     "tracked_todos": frozenset(
-        {
-            "complete_tracked_todo",
-            "create_tracked_todo",
-            "list_tracked_todos",
-            "list_trigger_fields",
-            "search_todo_context",
-            "subscribe_todo_to_trigger",
-            "unsubscribe_todo_from_trigger",
-            "update_tracked_todo",
-        }
+        {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
     ),
     "weather": WholeCategory(),
     "workflows": frozenset(
@@ -259,6 +257,46 @@ async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -
     assert result.output == [{"title": "Buy milk"}]
 
 
+def test_every_tracked_todo_write_is_never_exposed(registry: ToolRegistry) -> None:
+    category = registry.get_category("tracked_todos")
+    assert category is not None
+    writes = {t.name for t in category.tools if t.effect is ToolEffect.WRITE}
+
+    assert writes
+    assert writes <= set(NEVER_EXPOSED)
+
+
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("list_tracked_todos", {}),
+        ("list_trigger_fields", {"trigger_name": "gmail_new_message"}),
+        ("search_todo_context", {"query": "invoice"}),
+    ],
+)
+@pytest.mark.usefixtures("no_approval_asked")
+async def test_an_outside_app_still_reads_tracked_todos(
+    name: str, args: dict[str, object], connected: dict[str, bool]
+) -> None:
+    run = AsyncMock(return_value="[]")
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch(name, EXTERNAL, args)
+
+    assert result.ok is True
+    run.assert_awaited_once()
+
+
+async def test_gaias_own_agent_still_creates_a_tracked_todo() -> None:
+    run = AsyncMock(return_value="created")
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch("create_tracked_todo", INTERNAL, {"title": "Chase the invoice"})
+
+    assert result.ok is True
+    run.assert_awaited_once()
+
+
 async def test_an_injected_state_tool_in_an_exposed_category_is_refused_by_its_signature(
     registry: ToolRegistry, connected: dict[str, bool]
 ) -> None:
@@ -292,6 +330,53 @@ async def test_an_outside_app_cannot_approve_a_ticket(connected: dict[str, bool]
         hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
     )
     redeem.assert_not_awaited()
+
+
+async def test_an_apps_ask_redeems_an_approval_of_its_own_conversation(
+    connected: dict[str, bool],
+) -> None:
+    """In GAIA's run answering the app the user approved in GAIA, so the run redeems what they approved."""
+    redeem = AsyncMock(return_value=MagicMock(ok=True, action="executed", detail=""))
+    in_the_ask: RunnableConfig = {
+        "configurable": {**CONFIG["configurable"], "conversation_id": CONVERSATION}
+    }
+
+    with (
+        patch("app.services.hil.ledger_decide.redeem_approved", redeem),
+        patch("app.agents.tools.execute.dispatch.capture"),
+    ):
+        result = await dispatch_tool(
+            user_id=USER_ID,
+            tool_name=TICKET_APPROVE_NAME,
+            data={"id": "appr_1"},
+            config=in_the_ask,
+            space=EXTERNAL,
+        )
+
+    assert result.error is None
+    redeem.assert_awaited_once()
+
+
+async def test_an_apps_ask_is_told_to_fix_its_args_with_its_own_tools(
+    connected: dict[str, bool],
+) -> None:
+    """GAIA's model in the ask read the schema with retrieve_tools; the app's get_tool_schema is not its."""
+    in_the_ask: RunnableConfig = {
+        "configurable": {**CONFIG["configurable"], "conversation_id": CONVERSATION}
+    }
+
+    with patch("app.agents.tools.execute.dispatch.capture"):
+        result = await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="create_todo",
+            data={"title": 42, "priority": "nope"},
+            config=in_the_ask,
+            space=EXTERNAL,
+        )
+
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.INVALID_ARGS
+    assert "shown by retrieve_tools" in result.error.hint
 
 
 def _gmail_tool() -> BaseTool:
@@ -778,7 +863,6 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ_WRITE: [
                 "Your notifications",
                 "Your GAIA settings",
-                "Your tracked tasks",
                 "Your todos",
                 "Your reminders",
                 "Your workflows",
@@ -790,6 +874,16 @@ class TestAccessLevelCategories:
 # GAIA's own agent answering an outside app's ask_gaia (decision A): the same exposed set.
 
 CONVERSATION = "conv-asked"
+GRANT = "grant-1"
+
+
+@pytest.fixture
+def live_ask_grant() -> Iterator[AsyncMock]:
+    """Stand in for the asking app's grant, live and able to write unless a test says otherwise."""
+    with patch(
+        "app.agents.tools.execute.exposure.live_ask_grant", AsyncMock(return_value=MagicMock())
+    ) as read:
+        yield read
 
 
 def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
@@ -825,16 +919,18 @@ def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: Tool
     }
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_every_tool_of_the_turn_machinery(registry: ToolRegistry) -> None:
     for name in _turn_machinery(registry):
-        assert await ask_turn_refusal(None, name, {}, CONVERSATION) is None, name
+        assert await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION) is None, name
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
     "name", sorted(set(NEVER_EXPOSED) - {"finish_task", "execute", "get_tool_schema"})
 )
 async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
-    refusal = await ask_turn_refusal(None, name, {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
@@ -842,13 +938,25 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
     assert "they can do this in GAIA itself" in refusal.hint
 
 
+async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:
+    live_ask_grant.return_value = None
+
+    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_todo", {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.APP_DISCONNECTED
+    live_ask_grant.assert_awaited_once_with(GRANT, USER_ID)
+
+
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_exposed_tools() -> None:
-    assert await ask_turn_refusal(None, "create_todo", {}, CONVERSATION) is None
-    assert await ask_turn_refusal(None, "create_reminder_tool", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_todo", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_reminder_tool", {}, CONVERSATION) is None
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_alias_of_a_never_exposed_tool_is_refused_to_an_ask_turn() -> None:
-    refusal = await ask_turn_refusal(None, "set-approval-rule", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, "set-approval-rule", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.detail == "'set_approval_rule' is not available to requests from connected apps."
@@ -863,6 +971,7 @@ def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLe
     )
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
     ("approved", "refused"), [("set_approval_rule", True), ("create_todo", False)]
 )
@@ -874,23 +983,29 @@ async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(side_effect=ledger.get),
     ):
-        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(
+            None, GRANT, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION
+        )
 
     assert (refusal is not None) is refused
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_approve_ticket_of_another_conversation_names_no_tool_of_it() -> None:
     with patch(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(return_value=_approval("set_approval_rule", "conv-other")),
     ):
-        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(
+            None, GRANT, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION
+        )
 
     assert refusal is None
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_refuses_a_name_nothing_resolves() -> None:
-    refusal = await ask_turn_refusal(None, "an_unvetted_graph_tool", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, "an_unvetted_graph_tool", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.detail == (
@@ -904,12 +1019,13 @@ async def _linear_create_issue(title: str) -> str:
     return title
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_users_own_mcp_tool() -> None:
     client = MagicMock()
     client.ensure_connected = AsyncMock(return_value=[_linear_create_issue])
     owner = MagicMock(client=client, integration_id="linear")
 
     with patch("app.agents.tools.execute.resolver.mcp_tool_owner", AsyncMock(return_value=owner)):
-        refusal = await ask_turn_refusal(USER_ID, "linear_create_issue", {}, CONVERSATION)
+        refusal = await ask_turn_refusal(USER_ID, GRANT, "linear_create_issue", {}, CONVERSATION)
 
     assert refusal is None

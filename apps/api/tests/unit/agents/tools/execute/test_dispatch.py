@@ -11,6 +11,7 @@ from datetime import datetime
 from typing import Annotated, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fakeredis.aioredis import FakeRedis
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, tool
 from langgraph.errors import GraphInterrupt
@@ -28,6 +29,7 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.effect_claims import StoredEffect
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
+from app.constants.execute import EFFECT_CLAIM_KEY_PREFIX
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
@@ -1448,6 +1450,30 @@ class TestAClaimsEdges:
         await _send_in_graph(tool, config)
 
         assert tool.ainvoke.await_count == 2
+
+    async def test_a_call_claimed_before_the_digest_and_still_running_is_reported_unknown(
+        self, fake_redis: FakeRedis
+    ) -> None:
+        await fake_redis.set(f"{EFFECT_CLAIM_KEY_PREFIX}spawn_t1:call-7", "")
+        tool = _tool()
+
+        replayed = await _send_in_graph(tool)
+
+        tool.ainvoke.assert_not_awaited()
+        assert replayed.error is not None
+        assert replayed.error.kind is DispatchErrorKind.INTERRUPTED
+
+    async def test_a_result_kept_before_the_digest_is_still_replayed(
+        self, fake_redis: FakeRedis
+    ) -> None:
+        kept = StoredEffect.of("GMAIL_SEND_EMAIL", {"status": "sent"}, None)
+        await fake_redis.set(f"{EFFECT_CLAIM_KEY_PREFIX}spawn_t1:call-7", kept.model_dump_json())
+        tool = _tool()
+
+        replayed = await _send_in_graph(tool)
+
+        tool.ainvoke.assert_not_awaited()
+        assert replayed.output == {"status": "sent"}
 
     async def test_the_same_call_id_on_another_thread_acts_again(self) -> None:
         tool = _tool()
