@@ -327,18 +327,16 @@ class Workflow(BaseScheduledTask, ResponseModel):
             raise ValueError("a gate needs an integration trigger")
         return self
 
-    @model_validator(mode="after")
-    def schedule_from_trigger(self) -> "Workflow":
-        """Take scheduled_at and repeat from the trigger when the caller did not give them.
+    @property
+    def recurrence(self) -> str | None:
+        """The trigger's cron: a schedule workflow's one schedule, absent for any other trigger."""
+        trigger = self.trigger_config
+        return trigger.cron_expression if trigger.type is TriggerType.SCHEDULE else None
 
-        Only cron-triggered workflows get a scheduled_at (from next_run); others stay
-        None rather than a fabricated "now", which would look due to the recovery scan.
-        """
-        if "scheduled_at" not in self.model_fields_set and self.trigger_config.next_run:
-            self.scheduled_at = self.trigger_config.next_run
-        if "repeat" not in self.model_fields_set and self.trigger_config.cron_expression:
-            self.repeat = self.trigger_config.cron_expression
-        return self
+    @property
+    def due_at(self) -> datetime | None:
+        """The trigger's next run, so a workflow with none never matches the due scan."""
+        return self.trigger_config.next_run
 
 
 # Request/Response models for API
@@ -841,8 +839,6 @@ class WorkflowUpdate(BaseModel):
     delivery: WorkflowDelivery | None = None
     integration_ids: list[str] | None = None
     status: ScheduledTaskStatus | None = None
-    scheduled_at: datetime | None = None
-    repeat: str | None = None
     error_message: str | None = None
     is_public: bool | None = None
     slug: str | None = None

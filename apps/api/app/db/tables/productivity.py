@@ -9,7 +9,10 @@ from sqlalchemy import (
     Computed,
     Date,
     DateTime,
+    Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -280,7 +283,11 @@ class TodoTriggerSubscriptionRow(Base):
     )
     id: Mapped[str] = mapped_column(Text, nullable=False)
     trigger_name: Mapped[str] = mapped_column(Text, nullable=False)
-    account_id: Mapped[str | None] = mapped_column(Text)
+    account_id: Mapped[str | None] = mapped_column(
+        Text,
+        ForeignKey("user_integration_accounts.id", ondelete="CASCADE"),
+        comment="GAIA's id of the one connected account whose events fire it; NULL watches every account",
+    )
     conditions: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -302,8 +309,11 @@ class TodoTriggerSubscriptionRow(Base):
     )
     gate: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
-        comment="The authored or system gate (a kind-discriminated union with a condition tree)",
+        comment="The authored or system gate (a kind-discriminated union with a condition tree), "
+        "written whole; its skip count and recent skips are gate_skipped_count and "
+        "todo_watch_gate_skips",
     )
+    gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
     max_fires: Mapped[int | None] = mapped_column(Integer)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -319,8 +329,14 @@ class TodoTriggerSubscriptionRow(Base):
         one_of("resolution", members(SubscriptionResolution)),
         one_of("status", members(TriggerSubscriptionStatus)),
         CheckConstraint("fire_count >= 0", name="fire_count_not_negative"),
+        CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
         CheckConstraint("cooldown_seconds >= 0", name="cooldown_seconds_not_negative"),
         Index("ix_todo_trigger_subscriptions_id", "id"),
+        Index(
+            "ix_todo_trigger_subscriptions_account_id",
+            "account_id",
+            postgresql_where=text("account_id IS NOT NULL"),
+        ),
         Index(
             "ix_todo_trigger_subscriptions_composio_trigger_ids",
             "composio_trigger_ids",
@@ -331,6 +347,34 @@ class TodoTriggerSubscriptionRow(Base):
             "ix_todo_trigger_subscriptions_expires_at",
             "expires_at",
             postgresql_where=text("expires_at IS NOT NULL"),
+        ),
+    )
+
+
+class TodoTriggerSubscriptionGateSkipRow(Base):
+    """One event a watch's gate kept from running its todo; only the newest few are kept."""
+
+    __tablename__ = "todo_watch_gate_skips"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    todo_id: Mapped[str] = mapped_column(Text, nullable=False)
+    subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    certainty: Mapped[float | None] = mapped_column(Float)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["todo_id", "subscription_id"],
+            ["todo_trigger_subscriptions.todo_id", "todo_trigger_subscriptions.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("certainty BETWEEN 0 AND 1", name="certainty_is_a_probability"),
+        Index(
+            "ix_todo_watch_gate_skips_todo_id_subscription_id_id",
+            "todo_id",
+            "subscription_id",
+            "id",
         ),
     )
 

@@ -54,8 +54,18 @@ def _workflow(**overrides: object) -> WorkflowDocument:
         "trigger_config": TriggerConfig(type=TriggerType.MANUAL),
         "delivery": WorkflowDelivery.NOW,
     }
+    if overrides.get("is_explore"):
+        data["activated"] = False
     data.update(overrides)
     return WorkflowDocument.model_validate(data)
+
+
+def _scheduled(
+    next_run: datetime | None, cron: str | None = "0 9 * * *", **overrides: object
+) -> WorkflowDocument:
+    """Build a cron workflow whose schedule lives in trigger_config alone."""
+    trigger = TriggerConfig(type=TriggerType.SCHEDULE, cron_expression=cron, next_run=next_run)
+    return _workflow(trigger_config=trigger, **overrides)
 
 
 def _integration(name: str = "gmail_new_message", ids: list[str] | None = None) -> TriggerConfig:
@@ -272,20 +282,6 @@ class TestOwnedCrud:
         )
         assert await repo.deactivate(created.id, OTHER) is None
 
-    async def test_a_system_owned_workflow_is_deactivated_under_the_system_owner(
-        self, repo: WorkflowsRepository
-    ) -> None:
-        """The worker pauses an ownerless workflow by the owner it reads, SYSTEM_USER_ID."""
-        template = await repo.create(_workflow(user_id=SYSTEM_USER_ID))
-
-        paused = await repo.deactivate(
-            template.id, template.user_id, reason=DeactivationReason.OWNER_NOT_FOUND
-        )
-
-        assert (
-            paused is not None and paused.deactivated_reason is DeactivationReason.OWNER_NOT_FOUND
-        )
-
     async def test_activate_rearms_the_trigger_and_the_schedule(
         self, repo: WorkflowsRepository
     ) -> None:
@@ -296,7 +292,7 @@ class TestOwnedCrud:
         activated = await repo.activate(created.id, OWNER, trigger_ids=["t1"], next_run=NOW)
 
         assert activated is not None
-        assert (activated.activated, activated.status, activated.scheduled_at) == (
+        assert (activated.activated, activated.status, activated.due_at) == (
             True,
             ScheduledTaskStatus.SCHEDULED,
             NOW,
@@ -351,7 +347,15 @@ class TestOwnedCrud:
     async def test_set_steps_replaces_every_step_and_can_deactivate(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
-        created = await repo.create(_workflow(steps=[_STEP, _STEP, _STEP]))
+        created = await repo.create(
+            _workflow(
+                steps=[
+                    _STEP,
+                    WorkflowStep(title="b", description="d"),
+                    WorkflowStep(title="c", description="d"),
+                ]
+            )
+        )
 
         updated = await repo.set_steps(
             created.id,
@@ -535,7 +539,7 @@ class TestListing:
         await repo.create(_workflow())
         await repo.create(_workflow())
         await repo.create(_workflow(user_id=OTHER, activated=False))
-        await repo.create(_workflow(user_id=SYSTEM_USER_ID))
+        await repo.create(_workflow(user_id=SYSTEM_USER_ID, is_explore=True))
 
         assert await repo.distinct_users_with_activated_workflows() == [OWNER]
 
@@ -544,23 +548,14 @@ class TestScheduler:
     async def test_find_pending_before_is_only_due_recurring_live_workflows(
         self, repo: WorkflowsRepository
     ) -> None:
-        due = await repo.create(
-            _workflow(scheduled_at=NOW - timedelta(minutes=5), repeat="0 9 * * *")
-        )
-        at_now = await repo.create(_workflow(scheduled_at=NOW, repeat="0 9 * * *"))
-        await repo.create(_workflow(scheduled_at=NOW + timedelta(hours=1), repeat="0 9 * * *"))
-        await repo.create(_workflow(scheduled_at=NOW - timedelta(minutes=5), repeat=None))
-        await repo.create(_workflow(scheduled_at=NOW - timedelta(minutes=5), repeat=""))
-        await repo.create(
-            _workflow(scheduled_at=NOW - timedelta(minutes=5), repeat="0 9 * * *", activated=False)
-        )
-        await repo.create(
-            _workflow(
-                scheduled_at=NOW - timedelta(minutes=5),
-                repeat="0 9 * * *",
-                status=ScheduledTaskStatus.EXECUTING,
-            )
-        )
+        past = NOW - timedelta(minutes=5)
+        due = await repo.create(_scheduled(past))
+        at_now = await repo.create(_scheduled(NOW))
+        await repo.create(_scheduled(NOW + timedelta(hours=1)))
+        await repo.create(_scheduled(past, cron=None))
+        await repo.create(_scheduled(past, cron=""))
+        await repo.create(_scheduled(past, activated=False))
+        await repo.create(_scheduled(past, status=ScheduledTaskStatus.EXECUTING))
 
         pending = await repo.find_pending_before(NOW)
 
@@ -582,18 +577,9 @@ class TestScheduler:
         """A job armed for 16:00 firing after a reschedule to 21:00 is refused; the row stays claimable by 21:00."""
         old_fire = NOW + timedelta(hours=5)
         new_fire = old_fire + timedelta(hours=5)
-        created = await repo.create(
-            _workflow(
-                scheduled_at=old_fire,
-                trigger_config=TriggerConfig(
-                    type=TriggerType.SCHEDULE, cron_expression="0 16 * * *", next_run=old_fire
-                ),
-            )
-        )
+        created = await repo.create(_scheduled(old_fire, cron="0 16 * * *"))
         assert await repo.set_status(
-            created.id,
-            ScheduledTaskStatus.SCHEDULED,
-            rearm=TaskRearm(scheduled_at=new_fire, next_run=new_fire),
+            created.id, ScheduledTaskStatus.SCHEDULED, rearm=TaskRearm(scheduled_at=new_fire)
         )
 
         assert await repo.claim_for_execution(created.id, expected_next_run=old_fire) is False
@@ -605,14 +591,7 @@ class TestScheduler:
     ) -> None:
         """The pin matches through ARQ's whole-second stamp, not the sub-second instant stored."""
         armed = NOW + timedelta(hours=5, microseconds=465296)
-        created = await repo.create(
-            _workflow(
-                scheduled_at=armed,
-                trigger_config=TriggerConfig(
-                    type=TriggerType.SCHEDULE, cron_expression="0 16 * * *", next_run=armed
-                ),
-            )
-        )
+        created = await repo.create(_scheduled(armed, cron="0 16 * * *"))
         _, context = WorkflowScheduler()._build_job_args(created.id, armed)
 
         expected = parse_occurrence_stamp(context["scheduled_for"], created.id)
@@ -640,7 +619,7 @@ class TestScheduler:
         self, repo: WorkflowsRepository
     ) -> None:
         created = await repo.create(
-            _workflow(status=ScheduledTaskStatus.EXECUTING, repeat="0 7 * * *")
+            _scheduled(None, cron="0 7 * * *", status=ScheduledTaskStatus.EXECUTING)
         )
         run_at = NOW + timedelta(hours=1)
 
@@ -648,19 +627,17 @@ class TestScheduler:
             created.id,
             ScheduledTaskStatus.SCHEDULED,
             user_id=OWNER,
-            rearm=TaskRearm(
-                scheduled_at=run_at, occurrence_count=3, next_run=run_at, repeat="0 9 * * *"
-            ),
+            rearm=TaskRearm(scheduled_at=run_at, occurrence_count=3),
         )
         fetched = await repo.get(created.id)
         assert fetched is not None
         assert (
             fetched.status,
             fetched.occurrence_count,
-            fetched.scheduled_at,
-            fetched.repeat,
+            fetched.due_at,
+            fetched.recurrence,
             fetched.trigger_config.next_run,
-        ) == (ScheduledTaskStatus.SCHEDULED, 3, run_at, "0 9 * * *", run_at)
+        ) == (ScheduledTaskStatus.SCHEDULED, 3, run_at, "0 7 * * *", run_at)
         assert (
             await repo.set_status(created.id, ScheduledTaskStatus.COMPLETED, user_id=OTHER) is False
         )
@@ -669,16 +646,16 @@ class TestScheduler:
     async def test_an_unset_rearm_field_is_left_and_an_explicit_none_clears_it(
         self, repo: WorkflowsRepository
     ) -> None:
-        created = await repo.create(_workflow(scheduled_at=NOW, repeat="0 9 * * *"))
+        created = await repo.create(_scheduled(NOW))
 
         assert await repo.set_status(created.id, ScheduledTaskStatus.EXECUTING)
         kept = await repo.get(created.id)
-        assert kept is not None and (kept.scheduled_at, kept.repeat) == (NOW, "0 9 * * *")
+        assert kept is not None and (kept.due_at, kept.recurrence) == (NOW, "0 9 * * *")
 
         assert await repo.set_status(
             created.id, ScheduledTaskStatus.SCHEDULED, rearm=TaskRearm(scheduled_at=None)
         )
-        assert (await _stored(repo, created.id)).scheduled_at is None
+        assert (await _stored(repo, created.id)).due_at is None
 
 
 class TestTriggersAndSystem:
@@ -752,7 +729,13 @@ class TestTriggersAndSystem:
         self, repo: WorkflowsRepository
     ) -> None:
         running, paused, switched_off = [
-            await repo.create(_workflow(user_id=user, system_workflow_key="k"))
+            await repo.create(
+                _workflow(
+                    user_id=user,
+                    system_workflow_key="k",
+                    is_explore=user == SYSTEM_USER_ID,
+                )
+            )
             for user in (OWNER, OTHER, SYSTEM_USER_ID)
         ]
         await repo.create(_workflow(system_workflow_key="k2"))
@@ -764,16 +747,9 @@ class TestTriggersAndSystem:
     async def test_reset_system_workflow_rewrites_definition_steps_and_schedule(
         self, repo: WorkflowsRepository
     ) -> None:
-        """Regression: rewriting only the trigger left repeat and scheduled_at stale."""
+        """Regression: the schedule is the trigger's, so a reset re-arms the one place the scheduler reads."""
         created = await repo.create(
-            _workflow(
-                title="Old",
-                scheduled_at=NOW - timedelta(days=1),
-                repeat="0 0 * * *",
-                trigger_config=TriggerConfig(
-                    type=TriggerType.SCHEDULE, cron_expression="0 0 * * *"
-                ),
-            )
+            _scheduled(NOW - timedelta(days=1), cron="0 0 * * *", title="Old")
         )
         await _ran(created.id, 4)
         next_run = NOW + timedelta(hours=2)
@@ -800,16 +776,14 @@ class TestTriggersAndSystem:
         )
         assert [s.title for s in updated.steps] == ["s2"]
         assert updated.trigger_config.composio_trigger_ids == ["t1"]
-        assert (updated.scheduled_at, updated.repeat) == (next_run, "0 9 * * *")
+        assert (updated.due_at, updated.recurrence) == (next_run, "0 9 * * *")
         assert (updated.total_executions, updated.created_at) == (4, created.created_at)
 
     async def test_reset_to_a_non_schedule_definition_clears_the_schedule(
         self, repo: WorkflowsRepository
     ) -> None:
-        """A non-schedule definition leaves nothing armable, or a stale repeat keeps re-arming it."""
-        created = await repo.create(
-            _workflow(system_workflow_key="k", scheduled_at=NOW, repeat="0 3 * * *")
-        )
+        """A non-schedule definition leaves nothing armable, or a stale cron keeps re-arming it."""
+        created = await repo.create(_scheduled(NOW, cron="0 3 * * *", system_workflow_key="k"))
 
         updated = await repo.reset_system_workflow(
             created.id,
@@ -823,7 +797,7 @@ class TestTriggersAndSystem:
             ),
         )
 
-        assert updated is not None and (updated.scheduled_at, updated.repeat) == (None, None)
+        assert updated is not None and (updated.due_at, updated.recurrence) == (None, None)
 
 
 class TestUniqueKeys:
@@ -839,9 +813,10 @@ class TestUniqueKeys:
         self, repo: WorkflowsRepository
     ) -> None:
         """NULLS NOT DISTINCT keeps GAIA's own keys unique, as the "system" owner value did."""
-        await repo.create(_workflow(user_id=SYSTEM_USER_ID, system_workflow_key="k"))
+        template = {"user_id": SYSTEM_USER_ID, "system_workflow_key": "k", "is_explore": True}
+        await repo.create(_workflow(**template))
         with pytest.raises(AlreadyExistsError):
-            await repo.create(_workflow(user_id=SYSTEM_USER_ID, system_workflow_key="k"))
+            await repo.create(_workflow(**template))
 
     async def test_publishing_onto_a_taken_public_slug_is_refused(
         self, repo: WorkflowsRepository
@@ -1086,17 +1061,12 @@ class TestMarketplace:
 class TestToolPayloadJsonSafety:
     async def test_a_read_workflow_dumps_to_json(self, repo: WorkflowsRepository) -> None:
         """Regression: tool payloads json.dumps the read, so it must use mode="json"."""
-        created = await repo.create(
-            _workflow(
-                scheduled_at=NOW,
-                trigger_config=TriggerConfig(
-                    type=TriggerType.SCHEDULE, cron_expression="0 16 * * *", next_run=NOW
-                ),
-            )
-        )
+        created = await repo.create(_scheduled(NOW, cron="0 16 * * *"))
         doc = await repo.get_for_user(created.id, OWNER)
         assert doc is not None
 
-        assert NOW.isoformat() in json.dumps({"data": doc.model_dump(mode="json")})
+        payload = json.loads(json.dumps({"data": doc.model_dump(mode="json")}))
+
+        assert payload["data"]["trigger_config"]["next_run"].startswith("2026-12-05T09:00:00")
         with pytest.raises(TypeError, match="not JSON serializable"):
             json.dumps({"data": doc.model_dump()})

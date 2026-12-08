@@ -35,14 +35,13 @@ from app.constants.executor import INBOX_ENTRY_ID
 from app.constants.llm import PRO_PER_REQUEST_TOKEN_CEILING
 from app.constants.log_tags import LogTag
 from app.db.redis import AsyncRedisCommands, redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
 from app.models.agent_models import InboxEntry
+from app.models.llm_call_models import ModelCallSpend
 from app.override.langgraph_bigtool.utils import (
     INJECTED_MESSAGES_KEY,
     State,
     pop_injected_messages,
 )
-from app.services import cost_budget
 from app.services.cost_budget import get_request_tokens, record_model_call_usage
 from tests.helpers import captured_wide_event
 
@@ -500,16 +499,13 @@ class TestAnAbsorbedUserTurnGetsItsOwnRequestCeiling:
 
     @pytest.fixture(autouse=True)
     def budget_redis(self, redis: AsyncRedisCommands) -> Iterator[None]:
-        with (
-            patch.object(redis_cache, "redis", redis),
-            patch.object(cost_budget, "record_cost", AsyncMock()),
-        ):
+        with patch.object(redis_cache, "redis", redis):
             yield
 
     async def _first_turn_spent(self, tokens: int) -> None:
         await record_model_call_usage(
             None,
-            UsageDailyIncrement(input_tokens=tokens),
+            ModelCallSpend(input_tokens=tokens),
             FIRST_TURN_REQUEST,
             charge_to_budget=False,
         )

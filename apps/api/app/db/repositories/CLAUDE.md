@@ -105,7 +105,7 @@ the transaction. Statements in one unit take turns on its one connection, so an
 |---|---|---|
 | claim by unique insert | `INSERT ... ON CONFLICT DO NOTHING RETURNING`; no row back means already claimed | `ProcessedWebhooksRepository.claim` |
 | conditional write (compare-and-set) | `UPDATE ... WHERE <guard> RETURNING` via `_update_one(update, *where)`; None means refused | `SubscriptionsRepository.apply_update_by_dodo_id` |
-| counter upsert | `insert(...).on_conflict_do_update(index_elements=[key], set_={"n": X.n + insert.excluded.n})` | `usage_daily.py` |
+| counter upsert | `insert(...).on_conflict_do_update(index_elements=[key], set_={"n": X.n + insert.excluded.n})` | `tool_shapes.py` |
 | lease on a free item | `UPDATE ... WHERE id = (SELECT id ... FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING` | |
 | upsert by identity | `INSERT ... ON CONFLICT (identity) DO UPDATE` (`upsert` in the base) | |
 | replace one key's child rows against a racing process | `pg_advisory_xact_lock(class, hashtext(key))` before the delete and insert; a batch takes keys in sorted order | integration tools |

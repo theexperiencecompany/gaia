@@ -82,6 +82,9 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
                 index.resolved[reference.name] += len(ids) - len(kept)
                 set_path(document, path, kept)
         return
+    if reference.on_missing is OnMissing.DROP_ITEM:
+        drop_dangling_items(document, reference, index)
+        return
     values = [get_path(document, path) for path in reference.paths]
     if any(value is None for value in values):
         return
@@ -93,3 +96,20 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
     index.resolved[reference.name] += 1
     for path in reference.paths:
         set_path(document, path, None)
+
+
+def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyIndex) -> None:
+    """Remove the items of the list the reference's path starts at whose key names no row."""
+    (path,) = reference.paths
+    list_field, _, key_path = path.partition(".")
+    items = document.get(list_field)
+    if not isinstance(items, list):
+        return
+    kept = []
+    for item in items:
+        key = get_path(item, key_path)
+        if key is None or index.holds(reference.target, (str(key),)):
+            kept.append(item)
+    if len(kept) != len(items):
+        index.resolved[reference.name] += len(items) - len(kept)
+        document[list_field] = kept

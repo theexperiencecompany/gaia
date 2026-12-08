@@ -68,7 +68,7 @@ class Seams:
     subscriptions: AsyncMock
     composio: MagicMock
     disconnect: AsyncMock
-    pause: AsyncMock
+    end_watches: AsyncMock
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def seams() -> Iterator[Seams]:
         patch(f"{LIFECYCLE}.resync_subscriptions_for_trigger_names", AsyncMock()) as subscriptions,
         patch(f"{LIFECYCLE}.get_composio_service", return_value=composio),
         patch(f"{LIFECYCLE}.disconnect_integration", AsyncMock()) as disconnect,
-        patch(f"{LIFECYCLE}.pause_watches_for_expired_account", AsyncMock()) as pause,
+        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
             get_record.return_value, account_id, nickname
@@ -99,7 +99,7 @@ def seams() -> Iterator[Seams]:
             subscriptions=subscriptions,
             composio=composio,
             disconnect=disconnect,
-            pause=pause,
+            end_watches=end_watches,
         )
 
 
@@ -289,7 +289,7 @@ class TestRemoveAccount:
         )
 
     @pytest.mark.regression
-    async def test_a_watch_limited_to_the_removed_account_is_paused_not_left_dead(
+    async def test_a_watch_limited_to_the_removed_account_is_ended_not_left_dead(
         self, seams: Seams
     ) -> None:
         """Regression: its events stopped and nothing paused it, so the user never learned."""
@@ -300,7 +300,7 @@ class TestRemoveAccount:
         await remove_account(USER_ID, "gmail", "ca_1")
 
         # Watches on every account keep firing: another account lives.
-        seams.pause.assert_awaited_once_with(USER_ID, "gmail", "ca_1", integration_expired=False)
+        seams.end_watches.assert_awaited_once_with(USER_ID, "gmail", "ca_1")
 
     @pytest.mark.regression
     async def test_a_revoke_that_raises_captures_nothing(self, seams: Seams) -> None:

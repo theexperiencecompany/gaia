@@ -197,7 +197,7 @@ async def test_a_call_with_no_user_or_conversation_records_nulls_not_placeholder
 
 
 async def test_a_ledger_failure_never_fails_the_metered_call() -> None:
-    """The one sanctioned silent degrade in this path. The money is already booked in Redis + usage_daily and the call is already on the wide event, so a Postgres blip must cost a row of analytics, not the user's reply."""
+    """The one sanctioned silent degrade in this path. The money is already booked in Redis and the call is already on the wide event, so a Postgres blip must cost a row of analytics, not the user's reply."""
     with (
         patch("app.services.llm_metering.record_model_call_usage", new_callable=AsyncMock),
         patch.object(

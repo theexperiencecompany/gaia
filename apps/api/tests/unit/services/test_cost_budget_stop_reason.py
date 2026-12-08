@@ -33,7 +33,7 @@ from app.constants.llm import (
     PRO_MONTHLY_COST_BUDGET_USD,
 )
 from app.db.redis import redis_cache
-from app.db.repositories.usage_daily import UsageDailyIncrement
+from app.models.llm_call_models import ModelCallSpend
 from app.models.payment_models import PlanType
 from app.services import cost_budget
 from app.services.cost_budget import (
@@ -65,22 +65,13 @@ async def fake_redis() -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
     await client.connection_pool.disconnect()
 
 
-@pytest.fixture(autouse=True)
-def no_rollup() -> Iterator[None]:
-    """Seeding spend uses the real Redis writer; the Postgres sibling is covered in test_usage_activity_rollup.py."""
-    with patch("app.services.cost_budget.record_cost", AsyncMock()):
-        yield
-
-
 async def _spend(amount: float) -> None:
-    await record_model_call_usage(
-        USER, UsageDailyIncrement(cost=amount), None, charge_to_budget=True
-    )
+    await record_model_call_usage(USER, ModelCallSpend(cost=amount), None, charge_to_budget=True)
 
 
 async def _burn_tokens(count: int) -> None:
     await record_model_call_usage(
-        USER, UsageDailyIncrement(cost=0.0, input_tokens=count), REQUEST, charge_to_budget=True
+        USER, ModelCallSpend(cost=0.0, input_tokens=count), REQUEST, charge_to_budget=True
     )
 
 
@@ -297,7 +288,7 @@ class TestRequestCeiling:
         for _ in range(10):
             await record_model_call_usage(
                 USER,
-                UsageDailyIncrement(
+                ModelCallSpend(
                     cost=0.003, input_tokens=32_000, output_tokens=800, cached_tokens=27_000
                 ),
                 REQUEST,

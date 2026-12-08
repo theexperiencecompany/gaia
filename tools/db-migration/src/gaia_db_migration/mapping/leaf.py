@@ -22,7 +22,6 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.support_requests import support_request_repository
 from app.db.repositories.tool_shapes import tool_shapes_repository
-from app.db.repositories.usage_daily import usage_daily_repository
 from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.models.llm_call_models import carries_usage
 from gaia_db_migration.build import Rules, collection
@@ -116,7 +115,6 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         llm_calls_repository,
         Rules(normalisers=(llm_call_without_usage_failed,), references=(OWNED,)),
     ),
-    collection("usage_daily", usage_daily_repository, Rules(references=(OWNED,))),
     collection("usage_snapshots", usage_snapshot_repository, Rules(references=(OWNED,))),
     collection(
         "files",

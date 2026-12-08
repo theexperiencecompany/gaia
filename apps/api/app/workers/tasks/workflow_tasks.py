@@ -427,7 +427,7 @@ async def _rearm_if_scheduled(
     while a fire was in flight must not be re-armed back into the scheduled loop —
     liveness is governed by activated.
     """
-    if workflow is None or not workflow.repeat or not workflow.activated:
+    if workflow is None or not workflow.recurrence or not workflow.activated:
         return
     if trigger_type != TriggerType.SCHEDULE.value:
         return
@@ -450,8 +450,8 @@ async def _rearm_quietly(
 def _log_schedule_drift(
     workflow: Workflow, workflow_id: str, actual_fire_utc: datetime, trigger_type: str
 ) -> None:
-    scheduled_at = getattr(workflow, "scheduled_at", None)
-    if not isinstance(scheduled_at, datetime):
+    scheduled_at = workflow.due_at
+    if scheduled_at is None:
         return
     if trigger_type == TriggerType.SCHEDULE.value:
         observe_claim_lateness(ScheduledTaskKind.WORKFLOW, scheduled_at)

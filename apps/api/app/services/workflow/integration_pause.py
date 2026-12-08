@@ -28,6 +28,7 @@ from app.services.system_workflows.registry import UNPAUSABLE_KEYS
 from app.services.triggers.subscription_service import (
     AccountScope,
     pause_subscriptions_for_trigger_names,
+    remove_subscriptions_for_account,
     resync_subscriptions_for_trigger_names,
 )
 from app.services.workflow.integration_requirements import (
@@ -205,6 +206,15 @@ async def pause_watches_for_expired_account(
         user_id,
         _trigger_names_for_integration(integration_id),
         AccountScope(account_id=account_id, every_account=integration_expired),
+    )
+
+
+async def end_watches_for_removed_account(
+    user_id: str, integration_id: str, account_id: str
+) -> int:
+    """End the todo watches limited to an account the user removed; returns how many todos lost one."""
+    return await remove_subscriptions_for_account(
+        user_id, _trigger_names_for_integration(integration_id), account_id
     )
 
 

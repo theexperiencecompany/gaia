@@ -643,7 +643,7 @@ class TestFinishGateWiring:
 
     @pytest.mark.asyncio
     async def test_the_agent_call_is_not_metered_twice(self):
-        """LLMAccountingMiddleware already charges this call; metering it again double-books usage_daily."""
+        """LLMAccountingMiddleware already charges this call; metering it again double-books spend."""
         with patch(
             "app.override.langgraph_bigtool.create_agent.ainvoke_llm",
             new=AsyncMock(return_value=AIMessage(content="done")),

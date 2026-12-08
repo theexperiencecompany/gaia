@@ -1,20 +1,15 @@
-"""The per-call LLM cost ledger, its per-user daily rollup and the hourly feature-usage snapshots."""
+"""The per-call LLM cost ledger and the hourly feature-usage snapshots."""
 
-from datetime import date as calendar_date, datetime
+from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
-    CheckConstraint,
-    Date,
     DateTime,
-    Double,
     ForeignKey,
     Index,
     Integer,
     Numeric,
     Text,
-    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -92,6 +87,20 @@ class LLMCallRow(Base):
             postgresql_include=["cost_usd"],
         ),
         Index(
+            "ix_llm_calls_charged_user_id_created_at",
+            "user_id",
+            "created_at",
+            postgresql_include=[
+                "id",
+                "root_request_id",
+                "input_tokens",
+                "output_tokens",
+                "cached_tokens",
+                "reasoning_tokens",
+            ],
+            postgresql_where=text("charge_to_budget"),
+        ),
+        Index(
             "ix_llm_calls_workflow_execution_id",
             "workflow_execution_id",
             postgresql_where=text("workflow_execution_id IS NOT NULL"),
@@ -103,51 +112,6 @@ class LLMCallRow(Base):
             postgresql_where=text("backfill_key IS NOT NULL"),
         ),
         Index("ix_llm_calls_created_at", "created_at"),
-    )
-
-
-class UsageDailyRow(Base):
-    """One user's LLM spend and token rollup for one UTC day."""
-
-    __tablename__ = "usage_daily"
-
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str] = user_id_column()
-    date: Mapped[calendar_date] = mapped_column(Date, nullable=False)
-    count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
-    aux_cost: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
-    input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    cached_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    reasoning_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    aux_input_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    aux_output_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    aux_cached_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
-    aux_reasoning_tokens: Mapped[int] = mapped_column(
-        BigInteger, nullable=False, server_default="0"
-    )
-    cost_actual: Mapped[float | None] = mapped_column(Double)
-    aux_cost_actual: Mapped[float | None] = mapped_column(Double)
-    cost_actual_coverage: Mapped[float | None] = mapped_column(Double)
-    cost_actual_provider_mix: Mapped[dict[str, float] | None] = mapped_column(
-        JSONB,
-        comment="Provider name to its share of the day's billed cost, written whole by the true-cost backfill",
-    )
-    cost_actual_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    updated_at: Mapped[datetime] = updated_at_column()
-
-    __table_args__ = (
-        object_id(),
-        CheckConstraint(
-            "(cost_actual IS NULL) = (aux_cost_actual IS NULL)"
-            " AND (cost_actual IS NULL) = (cost_actual_coverage IS NULL)"
-            " AND (cost_actual IS NULL) = (cost_actual_provider_mix IS NULL)"
-            " AND (cost_actual IS NULL) = (cost_actual_at IS NULL)",
-            name="cost_actual_whole",
-        ),
-        UniqueConstraint("user_id", "date"),
-        Index("ix_usage_daily_date", "date"),
     )
 
 

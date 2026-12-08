@@ -9,23 +9,34 @@ Run:  uv run --group backend python scripts/seed_usage_demo.py [email] [free|pro
 
 import argparse
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import math
 import subprocess
 import sys
+from typing import NamedTuple
 
 import redis
 
 from app.db.postgresql import run_with_postgres
-from app.db.repositories.usage_daily import (
-    UsageDailyDocument,
-    UsageDailyIncrement,
-    usage_daily_repository,
-)
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.db.repositories.users import user_repository
+from app.models.llm_call_models import LLMCallDocument
 from app.models.usage_models import FeatureUsage, UsagePeriod, UserUsageSnapshot
 from app.models.user_models import UserDocument
+
+SEED_CALL_INPUT_TOKENS = 1_200
+SEED_CALL_OUTPUT_TOKENS = 240
+SEED_BATCH_SIZE = 500
+
+
+class SeededDay(NamedTuple):
+    """One heatmap day: how many user requests it holds and what they cost."""
+
+    date: date
+    count: int
+    cost: float
+
 
 _parser = argparse.ArgumentParser(
     description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -59,7 +70,7 @@ print(f"user: {EMAIL}  user_id={uid}  plan={PLAN}")
 # actions/day, so the demo shows a realistic partially-used gauge, not the wall.
 COST_PER_ACTION = 0.003 if PLAN == "free" else 0.010
 today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-rows: list[UsageDailyDocument] = []
+rows: list[SeededDay] = []
 total = 0
 for i in range(365):
     d = today - timedelta(days=364 - i)
@@ -76,19 +87,18 @@ for i in range(365):
         count = max(count, 6)
     if count:
         rows.append(
-            UsageDailyDocument(
-                user_id=uid,
-                date=d.strftime("%Y-%m-%d"),
+            SeededDay(
+                date=d.date(),
                 count=count,
                 cost=round(count * COST_PER_ACTION * (1 + ((i * 31) % 7) / 10), 6),
             )
         )
         total += count
-print(f"usage_daily: {len(rows)} active days, {total} total actions (+cost)")
+print(f"llm_calls: {len(rows)} active days, {total} total requests (+cost)")
 
 # --- 2b. 30 days of usage_snapshots (drives Day-by-day + monthly trend) ----
 # Daily chat counts derived from the heatmap rows so the two charts agree.
-day_counts = {row.date: row.count for row in rows}
+day_counts = {row.date.strftime("%Y-%m-%d"): row.count for row in rows}
 chat_day_limit = 15 if PLAN == "free" else 0
 chat_month_limit = 200 if PLAN == "free" else 60000
 snaps: list[UserUsageSnapshot] = []
@@ -133,13 +143,34 @@ for i in range(30):
     )
 
 
-async def _write_history() -> None:
-    """Replace the user's rollups and snapshots with the seeded ones."""
-    await usage_daily_repository.delete_all_for_user(uid)
-    for row in rows:
-        await usage_daily_repository.increment(
-            uid, row.date, UsageDailyIncrement(count=row.count, cost=row.cost)
+def _seeded_calls(day: SeededDay) -> list[LLMCallDocument]:
+    """One priced call per request of the day; the backfill key makes a re-run a no-op."""
+    noon = datetime.combine(day.date, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12)
+    return [
+        LLMCallDocument(
+            user_id=uid,
+            created_at=noon + timedelta(seconds=n),
+            agent_name="comms_agent",
+            background=False,
+            charge_to_budget=True,
+            model_requested="seed/usage-demo",
+            input_tokens=SEED_CALL_INPUT_TOKENS,
+            output_tokens=SEED_CALL_OUTPUT_TOKENS,
+            cost_usd=day.cost / day.count,
+            cost_source="table",
+            root_request_id=f"seed-{day.date}-{n}",
+            backfill_key=f"seed-usage-demo:{uid}:{day.date}:{n}",
+            backfilled=True,
         )
+        for n in range(day.count)
+    ]
+
+
+async def _write_history() -> None:
+    """Seed the user's ledger rows and replace their snapshots with the seeded ones."""
+    calls = [call for day in rows for call in _seeded_calls(day)]
+    for start in range(0, len(calls), SEED_BATCH_SIZE):
+        await llm_calls_repository.insert_backfilled(calls[start : start + SEED_BATCH_SIZE])
     await usage_snapshot_repository.delete_all_for_user(uid)
     for snap in snaps:
         await usage_snapshot_repository.create(snap)
@@ -193,9 +224,9 @@ for feat, used in feature_day.items():
     month_used = chat_month_cum if feat == "chat_messages" else used * 11 + 7
     r.set(f"rate_limit:{uid}:{feat}:RateLimitPeriod.MONTH:{month_win}", month_used)
 
-# Cost budget windows: derived from the same per-day costs the rollup holds.
-cost_today = next((row.cost for row in rows if row.date == today_key), 0.0)
-cost_month = sum(row.cost for row in rows if row.date.startswith(month_prefix))
+# Cost budget windows: derived from the same per-day costs as the seeded ledger rows.
+cost_today = next((row.cost for row in rows if row.date.strftime("%Y-%m-%d") == today_key), 0.0)
+cost_month = sum(row.cost for row in rows if row.date.strftime("%Y-%m") == month_prefix)
 r.set(f"cost_budget:{uid}:day:{day_win}", f"{cost_today:.6f}")
 r.set(f"cost_budget:{uid}:month:{month_win}", f"{cost_month:.6f}")
 print(

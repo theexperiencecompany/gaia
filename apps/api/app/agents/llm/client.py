@@ -1724,7 +1724,7 @@ async def _record_auxiliary_usage(
     ainvoke_structured runs outside the agent graph, so LLMAccountingMiddleware
     never sees it. Deliberately NOT charged to the user's allowance
     (charge_to_budget=False) — background work, not usage they asked for.
-    Booked durably per user (usage_daily.aux_cost); llm_call carries background=True.
+    The ledger row carries background=True.
     """
     # A fanned-out call cannot attribute one price/generation to any one model,
     # so only the single-model case takes the reported figures. Resolved ONCE,

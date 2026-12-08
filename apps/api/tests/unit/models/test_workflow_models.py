@@ -173,7 +173,7 @@ def _workflow(trigger: TriggerConfig, **fields: object) -> Workflow:
     )
 
 
-class TestWorkflowScheduleFromTrigger:
+class TestWorkflowSchedule:
     NEXT = datetime(2026, 10, 9, 9, 0, tzinfo=UTC)
 
     def _cron_trigger(self) -> TriggerConfig:
@@ -181,17 +181,21 @@ class TestWorkflowScheduleFromTrigger:
             type=TriggerType.SCHEDULE, cron_expression="0 9 * * *", next_run=self.NEXT
         )
 
-    def test_a_cron_trigger_supplies_the_schedule_the_caller_left_out(self) -> None:
+    def test_the_schedule_is_read_from_the_trigger(self) -> None:
         workflow = _workflow(self._cron_trigger())
 
-        assert (workflow.scheduled_at, workflow.repeat) == (self.NEXT, "0 9 * * *")
+        assert (workflow.due_at, workflow.recurrence) == (self.NEXT, "0 9 * * *")
 
-    def test_a_schedule_the_caller_gave_is_kept(self) -> None:
-        given = datetime(2026, 10, 10, 7, 0, tzinfo=UTC)
+    def test_an_edited_trigger_moves_the_schedule_with_it(self) -> None:
+        workflow = _workflow(self._cron_trigger())
+        workflow.trigger_config.cron_expression = "0 7 * * *"
 
-        workflow = _workflow(self._cron_trigger(), scheduled_at=given, repeat="0 7 * * *")
+        assert workflow.recurrence == "0 7 * * *"
 
-        assert (workflow.scheduled_at, workflow.repeat) == (given, "0 7 * * *")
+    def test_a_non_schedule_trigger_has_no_recurrence(self) -> None:
+        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL, cron_expression="0 9 * * *"))
+
+        assert (workflow.due_at, workflow.recurrence) == (None, None)
 
 
 class TestStoredWorkflowsAreStrict:

@@ -22,7 +22,6 @@ composio_toolkits.auth_config_id: a Composio auth config id
 integrations.composio_auth_config_id: a Composio auth config id
 integrations.mcp_client_id: an OAuth client id issued by the MCP server
 user_integration_accounts.connected_account_id: a Composio connected account id
-todo_trigger_subscriptions.account_id: a Composio connected account id
 users.selected_voice_id: a voice provider's voice id
 llm_calls.generation_id: a model provider's generation id
 llm_calls.job_id: an ARQ job id; jobs are not rows

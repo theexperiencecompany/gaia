@@ -4,12 +4,14 @@ from bson import ObjectId
 from gaia_db_migration.mapping.automation import (
     close_dead_run,
     drop_refused_fire,
+    explore_templates_inactive,
     playbook_steps_today,
     retired_trigger_to_successor,
     skill_updated_at,
     trace_without_subagent,
     workflow_delivery_from_notify_flag,
     workflow_prompt_from_description,
+    workflow_schedule_in_trigger,
     workflow_steps_today,
     workflow_trigger_today,
 )
@@ -297,6 +299,28 @@ def test_workflow_trigger_today() -> None:
         }
     )["trigger_config"]
     assert trigger == {"type": "schedule", "next_run": T0}
+
+
+def test_workflow_schedule_copies_fold_into_the_trigger_which_wins() -> None:
+    folded = workflow_schedule_in_trigger(
+        {
+            "repeat": "0 9 * * *",
+            "scheduled_at": "2026-01-01T00:00:00Z",
+            "trigger_config": {"type": "schedule", "cron_expression": "0 8 * * *"},
+        }
+    )
+    assert folded == {
+        "trigger_config": {
+            "type": "schedule",
+            "cron_expression": "0 8 * * *",
+            "next_run": "2026-01-01T00:00:00Z",
+        }
+    }
+
+
+def test_explore_templates_are_switched_off() -> None:
+    assert explore_templates_inactive({"is_explore": True, "activated": True})["activated"] is False
+    assert explore_templates_inactive({"activated": True})["activated"] is True
 
 
 def test_a_retired_trigger_moves_to_its_successor_switched_off() -> None:

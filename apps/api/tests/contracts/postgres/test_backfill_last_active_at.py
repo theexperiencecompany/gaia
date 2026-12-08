@@ -1,12 +1,15 @@
 """The last_active_at backfill: a dry run writes nothing, and --apply only ever moves a user forward."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.db.repositories.usage_daily import UsageDailyIncrement, usage_daily_repository
+from app.constants.chat import ConversationSource
+from app.constants.llm import BackgroundCostChannel, CostChannel
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.users import user_repository
+from app.models.llm_call_models import LLMCallDocument
 from scripts import backfill_last_active_at as backfill
 
 BEHIND = "64f1c0ffee0000000000aaa1"
@@ -18,18 +21,33 @@ LATEST_METERED_DAY = datetime(2026, 11, 15, tzinfo=UTC)
 
 @pytest.fixture
 async def usage(make_user: MakeUser) -> None:
-    """Seed one user behind their latest metered day and one ahead of it."""
+    """Seed one user behind their latest request day (a later workflow run does not count) and one ahead of it."""
     for user_id in (BEHIND, AHEAD):
         await make_user(user_id)
     await user_repository.set_last_active(BEHIND, BEHIND_LAST_ACTIVE)
     await user_repository.set_last_active(AHEAD, AHEAD_LAST_ACTIVE)
-    for user_id, day, delta in (
-        (BEHIND, date(2026, 11, 15), UsageDailyIncrement(count=3)),
-        (BEHIND, date(2026, 11, 10), UsageDailyIncrement(count=1)),
-        (BEHIND, date(2026, 11, 18), UsageDailyIncrement(cost=0.4)),
-        (AHEAD, date(2026, 11, 1), UsageDailyIncrement(count=2)),
+    for user_id, day, channel in (
+        (BEHIND, datetime(2026, 11, 15, 9, tzinfo=UTC), ConversationSource.WEB),
+        (BEHIND, datetime(2026, 11, 10, 9, tzinfo=UTC), ConversationSource.TELEGRAM),
+        (BEHIND, datetime(2026, 11, 18, 9, tzinfo=UTC), BackgroundCostChannel.WORKFLOW),
+        (AHEAD, datetime(2026, 11, 1, 9, tzinfo=UTC), ConversationSource.WEB),
     ):
-        await usage_daily_repository.increment(user_id, day, delta)
+        await llm_calls_repository.create(_call(user_id, day, channel))
+
+
+def _call(user_id: str, at: datetime, channel: CostChannel) -> LLMCallDocument:
+    return LLMCallDocument(
+        created_at=at,
+        user_id=user_id,
+        agent_name="comms_agent",
+        background=False,
+        charge_to_budget=True,
+        model_requested="deepseek/deepseek-v4-flash",
+        input_tokens=10,
+        output_tokens=2,
+        cost_source="table",
+        channel=channel,
+    )
 
 
 async def _last_active(user_id: str) -> datetime | None:

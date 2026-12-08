@@ -8,6 +8,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.calendar import calendar_repository
+from app.db.repositories.gate_skips import WATCH_SKIPS
 from app.db.repositories.notes import note_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.reminders import reminder_repository
@@ -16,7 +17,14 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, PROJECTS, TODOS, USERS, WORKFLOWS
+from gaia_db_migration.mapping.keys import (
+    CONVERSATIONS,
+    INTEGRATION_ACCOUNTS,
+    PROJECTS,
+    TODOS,
+    USERS,
+    WORKFLOWS,
+)
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
@@ -110,6 +118,11 @@ def todo_children(doc: TodoDocument, row: Row) -> TableRows:
         ],
         "todo_trigger_subscriptions": [
             watch_values(todo_id, watch) for watch in doc.trigger_subscriptions
+        ],
+        "todo_watch_gate_skips": [
+            skip
+            for watch in doc.trigger_subscriptions
+            for skip in WATCH_SKIPS.rows([todo_id, watch.id], watch.gate)
         ],
         "todo_inbox_desk_accounts": [
             {"todo_id": todo_id, "account": account, "processed_at": processed_at}
@@ -234,6 +247,12 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("workflow_id",), WORKFLOWS, OnMissing.NULL),
                 Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
                 Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
+                # A watch on a removed account ends with it, as the foreign key cascades.
+                Reference(
+                    ("trigger_subscriptions.account_id",),
+                    INTEGRATION_ACCOUNTS,
+                    OnMissing.DROP_ITEM,
+                ),
             ),
             context=into_first_inbox,
         ),
@@ -244,6 +263,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 "todo_trigger_subscriptions",
                 "todo_inbox_desk_accounts",
                 "todo_inbox_desk_questions",
+                "todo_watch_gate_skips",
             ),
         ),
     ),

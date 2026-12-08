@@ -57,6 +57,11 @@ class StaticReminderPayload(BaseModel):
 class ReminderModel(BaseScheduledTask):
     """Reminder document model (one-time or recurring)."""
 
+    repeat: str | None = Field(default=None, description="Cron expression for recurring tasks")
+    scheduled_at: datetime | None = Field(
+        default=None, description="Next scheduled execution time; None never matches the due scan."
+    )
+
     source_conversation_id: str | None = Field(
         default=None,
         description=(
@@ -78,6 +83,27 @@ class ReminderModel(BaseScheduledTask):
         default=None,
         description="Why the system paused this reminder; None for a pause the user made.",
     )
+
+    @property
+    def recurrence(self) -> str | None:
+        return self.repeat
+
+    @property
+    def due_at(self) -> datetime | None:
+        return self.scheduled_at
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def scheduled_at_is_timezone_aware(cls, value: datetime | None) -> datetime | None:
+        """Read a naive stored time as UTC."""
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+
+    @field_serializer("scheduled_at", when_used="json")
+    def serialize_scheduled_at(self, value: datetime | None) -> str | None:
+        """ISO string for JSON only; python mode keeps the datetime that binds to the column."""
+        return value.isoformat() if value is not None else None
 
 
 class CreateReminderRequest(BaseModel):

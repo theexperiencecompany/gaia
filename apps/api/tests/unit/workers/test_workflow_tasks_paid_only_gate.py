@@ -28,7 +28,8 @@ def _make_workflow(user_id: str = "6812f0b3c9a14e2b7d5a9100") -> MagicMock:
     wf.user_id = user_id
     wf.title = "Daily Digest"
     wf.steps = [MagicMock(id="s1", title="Step 1", description="do it", category="general")]
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     wf.gate = None
     return wf
@@ -249,7 +250,8 @@ class TestABlockedFireDeactivatesOnlyThatWorkflow:
     @pytest.mark.regression
     async def test_a_blocked_scheduled_run_is_deactivated_not_rearmed(self) -> None:
         workflow = _make_workflow(user_id="6812f0b3c9a14e2b7d5a9108")
-        workflow.repeat = "0 9 * * *"
+        workflow.recurrence = "0 9 * * *"
+        workflow.due_at = None
         scheduler, p_scheduler = _patch_scheduler(workflow)
         with (
             p_scheduler,
@@ -262,7 +264,8 @@ class TestABlockedFireDeactivatesOnlyThatWorkflow:
 
     async def test_a_skipped_manual_run_does_not_shift_the_schedule(self) -> None:
         workflow = _make_workflow(user_id="6812f0b3c9a14e2b7d5a910a")
-        workflow.repeat = "daily"
+        workflow.recurrence = "daily"
+        workflow.due_at = None
         scheduler, p_scheduler = _patch_scheduler(workflow)
         with (
             p_scheduler,

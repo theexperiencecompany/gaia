@@ -29,6 +29,21 @@ from app.utils.timezone import Timezone
 # ---------------------------------------------------------------------------
 
 
+class _Task(BaseScheduledTask):
+    """A task that keeps its schedule in plain fields, as a reminder does."""
+
+    repeat: str | None = None
+    scheduled_at: datetime | None = None
+
+    @property
+    def recurrence(self) -> str | None:
+        return self.repeat
+
+    @property
+    def due_at(self) -> datetime | None:
+        return self.scheduled_at
+
+
 class ConcreteSchedulerService(BaseSchedulerService):
     """Concrete implementation for testing the abstract base class."""
 
@@ -93,7 +108,7 @@ def service():
 
 @pytest.fixture
 def sample_task():
-    return BaseScheduledTask(
+    return _Task(
         id="task123",
         user_id="user1",
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -104,7 +119,7 @@ def sample_task():
 
 @pytest.fixture
 def recurring_task():
-    return BaseScheduledTask(
+    return _Task(
         id="task_recurring",
         user_id="user1",
         repeat="0 9 * * *",
@@ -116,7 +131,7 @@ def recurring_task():
 
 @pytest.fixture
 def recurring_task_max_occurrences():
-    return BaseScheduledTask(
+    return _Task(
         id="task_max",
         user_id="user1",
         repeat="0 9 * * *",
@@ -129,7 +144,7 @@ def recurring_task_max_occurrences():
 
 @pytest.fixture
 def recurring_task_stop_after():
-    return BaseScheduledTask(
+    return _Task(
         id="task_stop",
         user_id="user1",
         repeat="0 9 * * *",
@@ -463,12 +478,12 @@ class TestCancelTask:
 class TestScanAndSchedulePendingTasks:
     async def test_schedules_pending_tasks(self, service):
         tasks = [
-            BaseScheduledTask(
+            _Task(
                 id="t1",
                 user_id="u1",
                 scheduled_at=datetime.now(UTC) + timedelta(hours=1),
             ),
-            BaseScheduledTask(
+            _Task(
                 id="t2",
                 user_id="u1",
                 scheduled_at=datetime.now(UTC) + timedelta(hours=2),
@@ -484,7 +499,7 @@ class TestScanAndSchedulePendingTasks:
 
     async def test_skips_tasks_without_id(self, service):
         tasks = [
-            BaseScheduledTask(
+            _Task(
                 user_id="u1",
                 scheduled_at=datetime.now(UTC) + timedelta(hours=1),
             ),  # No _id
@@ -557,7 +572,7 @@ class TestHandleRecurringTask:
     async def test_extracts_timezone_from_trigger_config(self, service):
         """If task has trigger_config.timezone, use it for next_run calculation."""
 
-        class TaskWithTriggerConfig(BaseScheduledTask):
+        class TaskWithTriggerConfig(_Task):
             model_config = ConfigDict(arbitrary_types_allowed=True)
             trigger_config: MagicMock | None = None
 
@@ -586,52 +601,23 @@ class TestHandleRecurringTask:
             assert call_args[0][2].value == "America/New_York"
 
 
-class _TaskWithTriggerConfig(BaseScheduledTask):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    trigger_config: object = None
-
-
 class TestTheReArmWrite:
-    """What _reschedule_recurring_task persists: next fire, count, and next_run only where it exists."""
+    """What _reschedule_recurring_task persists: the next fire and the occurrence count."""
 
     NEXT = datetime(2030, 1, 2, 9, 0, tzinfo=UTC)
 
-    async def _rearm(self, service, trigger_config: object) -> None:
-        task = _TaskWithTriggerConfig(
+    async def test_the_rearm_carries_the_next_fire_and_the_count(self, service):
+        task = _Task(
             id="t-rearm",
             user_id="user1",
             repeat="0 9 * * *",
             status=ScheduledTaskStatus.EXECUTING,
-            trigger_config=trigger_config,
         )
         service.reschedule_task = AsyncMock()
         with patch("app.services.scheduler_service.get_next_run_time", return_value=self.NEXT):
             await service.handle_recurring_task(task, 3)
+
         service.reschedule_task.assert_awaited_once_with("t-rearm", self.NEXT)
-
-    async def test_a_task_without_a_trigger_config_writes_no_next_run(self, service):
-        await self._rearm(service, None)
-
-        service.mock_update_task_status.assert_awaited_once_with(
-            "t-rearm",
-            ScheduledTaskStatus.SCHEDULED,
-            TaskRearm(scheduled_at=self.NEXT, occurrence_count=3),
-            None,
-        )
-
-    async def test_a_trigger_config_with_next_run_gets_it_advanced(self, service):
-        await self._rearm(service, SimpleNamespace(timezone=None, next_run=None))
-
-        service.mock_update_task_status.assert_awaited_once_with(
-            "t-rearm",
-            ScheduledTaskStatus.SCHEDULED,
-            TaskRearm(scheduled_at=self.NEXT, occurrence_count=3, next_run=self.NEXT),
-            None,
-        )
-
-    async def test_a_trigger_config_without_next_run_gets_no_phantom_key(self, service):
-        await self._rearm(service, SimpleNamespace(timezone=None))
-
         service.mock_update_task_status.assert_awaited_once_with(
             "t-rearm",
             ScheduledTaskStatus.SCHEDULED,
@@ -730,8 +716,8 @@ _REAP_MSG = "Reaped task stuck in EXECUTING; reset to SCHEDULED"
 def _stale(**over) -> SimpleNamespace:
     base = dict(
         id="t-rec",
-        repeat="0 9 * * *",
-        scheduled_at=datetime(2099, 1, 1, 9, 0, tzinfo=UTC),
+        recurrence="0 9 * * *",
+        due_at=datetime(2099, 1, 1, 9, 0, tzinfo=UTC),
         trigger_config=SimpleNamespace(next_run=None, timezone=None),
         updated_at=datetime.now(UTC) - timedelta(seconds=120),
     )
@@ -765,13 +751,13 @@ class TestReapStaleExecutingExact:
             <= now_after - STALE_EXECUTING_THRESHOLD + timedelta(seconds=5)
         )
         repeat_arg, now_arg, tz_arg = gnrt.call_args.args
-        assert repeat_arg == task.repeat
+        assert repeat_arg == task.recurrence
         assert isinstance(now_arg, datetime)
         assert tz_arg == Timezone.parse("America/New_York")
         service.mock_update_task_status.assert_awaited_once_with(
             "t-rec",
             ScheduledTaskStatus.SCHEDULED,
-            TaskRearm(scheduled_at=next_run, next_run=next_run),
+            TaskRearm(scheduled_at=next_run),
             None,
         )
         service.reschedule_task.assert_awaited_once_with("t-rec", next_run)
@@ -784,23 +770,23 @@ class TestReapStaleExecutingExact:
         assert kw["next_run"] == next_run
         assert isinstance(kw["stuck_seconds"], int) and 100 <= kw["stuck_seconds"] <= 140
 
-    async def test_one_shot_reset_to_its_original_time_without_trigger_next_run(self, service):
-        task = _stale(id="t-one", repeat=None)
+    async def test_one_shot_reset_to_its_original_time_keeps_its_due_time(self, service):
+        task = _stale(id="t-one", recurrence=None)
         service.mock_find_stale_executing.return_value = [task]
         service.reschedule_task = AsyncMock()
 
         assert await service.reap_stale_executing() == 1
-        # No next occurrence: scheduled_at stays, and trigger_config.next_run is NOT written.
+        # No next occurrence: the due time stays.
         service.mock_update_task_status.assert_awaited_once_with(
-            "t-one", ScheduledTaskStatus.SCHEDULED, TaskRearm(scheduled_at=task.scheduled_at), None
+            "t-one", ScheduledTaskStatus.SCHEDULED, TaskRearm(scheduled_at=task.due_at), None
         )
-        service.reschedule_task.assert_awaited_once_with("t-one", task.scheduled_at)
+        service.reschedule_task.assert_awaited_once_with("t-one", task.due_at)
 
     async def test_missing_updated_at_reports_minus_one(self, service):
         task = SimpleNamespace(
             id="t-miss",
-            repeat=None,
-            scheduled_at=datetime(2099, 1, 1, 9, 0, tzinfo=UTC),
+            recurrence=None,
+            due_at=datetime(2099, 1, 1, 9, 0, tzinfo=UTC),
             trigger_config=None,
         )
         service.mock_find_stale_executing.return_value = [task]
@@ -814,7 +800,7 @@ class TestReapStaleExecutingExact:
         # A naive updated_at must be treated as UTC; otherwise now(aware) - naive
         # raises and the reap dies before resetting the task.
         naive_120s_ago = datetime.now(UTC).replace(tzinfo=None) - timedelta(seconds=120)
-        task = _stale(repeat=None, trigger_config=None, updated_at=naive_120s_ago)
+        task = _stale(recurrence=None, trigger_config=None, updated_at=naive_120s_ago)
         service.mock_find_stale_executing.return_value = [task]
         service.reschedule_task = AsyncMock()
         fake_log = MagicMock()
@@ -824,24 +810,24 @@ class TestReapStaleExecutingExact:
 
     async def test_a_task_without_an_id_is_skipped_but_the_scan_continues(self, service):
         no_id = _stale(id=None)
-        good = _stale(id="t-good", repeat=None, trigger_config=None)
+        good = _stale(id="t-good", recurrence=None, trigger_config=None)
         service.mock_find_stale_executing.return_value = [no_id, good]
         service.reschedule_task = AsyncMock()
 
         # The id-less one is skipped (continue, not break), so the next is reaped.
         assert await service.reap_stale_executing() == 1
-        service.reschedule_task.assert_awaited_once_with("t-good", good.scheduled_at)
+        service.reschedule_task.assert_awaited_once_with("t-good", good.due_at)
 
     async def test_one_task_that_cannot_be_reaped_does_not_strand_the_rest(self, service):
-        bad = _stale(id="t-bad", repeat="every minute please")
-        good = _stale(id="t-good", repeat=None, trigger_config=None)
+        bad = _stale(id="t-bad", recurrence="every minute please")
+        good = _stale(id="t-good", recurrence=None, trigger_config=None)
         service.mock_find_stale_executing.return_value = [bad, good]
         service.reschedule_task = AsyncMock()
         fake_log = MagicMock()
         with patch("app.services.scheduler_service.log", fake_log):
             assert await service.reap_stale_executing() == 1
 
-        service.reschedule_task.assert_awaited_once_with("t-good", good.scheduled_at)
+        service.reschedule_task.assert_awaited_once_with("t-good", good.due_at)
         could_not_reap = [
             call
             for call in fake_log.error.call_args_list
@@ -859,8 +845,8 @@ class TestReapStaleExecutingExact:
 
     async def test_the_count_accumulates_across_every_reaped_task(self, service):
         service.mock_find_stale_executing.return_value = [
-            _stale(id="a", repeat=None, trigger_config=None),
-            _stale(id="b", repeat=None, trigger_config=None),
+            _stale(id="a", recurrence=None, trigger_config=None),
+            _stale(id="b", recurrence=None, trigger_config=None),
         ]
         service.reschedule_task = AsyncMock()
         assert await service.reap_stale_executing() == 2
@@ -943,7 +929,9 @@ class TestSchedulerMetrics:
         assert (_count("ok"), _count("failed")) == before
 
     async def test_a_reaped_task_counts_reaped(self, service):
-        service.mock_find_stale_executing.return_value = [_stale(repeat=None, trigger_config=None)]
+        service.mock_find_stale_executing.return_value = [
+            _stale(recurrence=None, trigger_config=None)
+        ]
         service.reschedule_task = AsyncMock()
         before = _count("reaped")
 
@@ -952,7 +940,7 @@ class TestSchedulerMetrics:
         assert _count("reaped") == before + 1
 
     async def test_the_claim_observes_how_late_the_task_was(self, service):
-        late = BaseScheduledTask(
+        late = _Task(
             id="late",
             user_id="user1",
             scheduled_at=datetime.now(UTC) - timedelta(seconds=90),
@@ -969,7 +957,7 @@ class TestSchedulerMetrics:
         assert 90 <= after - before < 120
 
     async def test_a_task_claimed_before_its_time_observes_no_lateness(self, service):
-        early = BaseScheduledTask(
+        early = _Task(
             id="early",
             user_id="user1",
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -986,8 +974,8 @@ class TestSchedulerMetrics:
         assert REGISTRY.get_sample_value(f"{name}_sum", labels) == before_sum
 
     async def test_a_naive_scheduled_time_is_read_as_utc(self, service):
-        """A cron workflow takes its scheduled_at from the trigger's stored next_run, which can come back naive."""
-        task = BaseScheduledTask(_id="naive", user_id="user1")
+        """A due time read back from storage can be naive; the metric reads it as UTC."""
+        task = _Task(_id="naive", user_id="user1")
         task.scheduled_at = (datetime.now(UTC) - timedelta(seconds=90)).replace(tzinfo=None)
         service.mock_get_task.return_value = task
         labels = {"kind": "reminder"}

@@ -37,6 +37,7 @@ from app.constants.todos import (
 )
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
+from app.db.repositories.gate_skips import WATCH_SKIPS, starts_fresh, stored_gate
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
 from app.db.repositories.sql_arrays import appended_unique
 from app.db.repositories.todo_sql import (
@@ -52,7 +53,6 @@ from app.db.repositories.todo_sql import (
     desk_cursors,
     desk_questions,
     due_between,
-    gate_with_skip,
     labelled,
     list_filter,
     not_tracked,
@@ -212,7 +212,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 return stored
             await self._insert_subtasks(stored.id, doc.subtasks)
             for subscription in doc.trigger_subscriptions:
-                await self._rowcount(insert(Watch).values(watch_values(stored.id, subscription)))
+                await self._insert_watch(stored.id, subscription)
             if desk is not None:
                 await self._record_desk_progress(
                     stored.id,
@@ -220,6 +220,13 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                     {InboxDeskAsk(question): day for question, day in desk.asked.items()},
                 )
             return await self._refresh(stored.id)
+
+    async def _insert_watch(self, todo_id: str, subscription: TriggerSubscription) -> None:
+        await self._rowcount(insert(Watch).values(watch_values(todo_id, subscription)))
+        if (
+            skips := WATCH_SKIPS.insert_all([todo_id, subscription.id], subscription.gate)
+        ) is not None:
+            await self._rowcount(skips)
 
     async def _insert_subtasks(self, todo_id: str, subtasks: Sequence[SubTask]) -> None:
         if not subtasks:
@@ -891,7 +898,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 same_active_watch(todo_id, subscription)
             ):
                 return await self._find_one(Todo.id == todo_id)
-            await self._rowcount(insert(Watch).values(watch_values(todo_id, subscription)))
+            await self._insert_watch(todo_id, subscription)
             await self._touch(todo_id, user_id)
             return await self._refresh(todo_id)
 
@@ -1014,14 +1021,21 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         Returns the todo after the write, or None when the todo is not the user's or has no
         execute watch with that id: only a watch that starts a run takes a gate.
         """
-        written = await self._write_watch(
-            todo_id,
-            user_id,
-            {"gate": gate.model_dump(mode="json")},
-            Watch.id == subscription_id,
-            Watch.action == SubscriptionAction.EXECUTE.value,
-        )
-        return None if written is None else written[1]
+        values: dict[str, object] = {"gate": stored_gate(gate)}
+        if starts_fresh(gate):
+            values["gate_skipped_count"] = 0
+        async with unit_of_work():
+            written = await self._write_watch(
+                todo_id,
+                user_id,
+                values,
+                Watch.id == subscription_id,
+                Watch.action == SubscriptionAction.EXECUTE.value,
+            )
+            if written is None or not starts_fresh(gate):
+                return None if written is None else written[1]
+            await self._rowcount(WATCH_SKIPS.clear([todo_id, subscription_id]))
+            return await self._refresh(todo_id)
 
     async def remember_subscription_gate_skip(
         self, *, user_id: str, subscription_id: str, skip: GateSkipRecord
@@ -1034,13 +1048,21 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         )
         async with unit_of_work():
             for todo_id in await self._scalars(holder):
-                await self._write_watch(
-                    str(todo_id),
-                    user_id,
-                    {"gate": gate_with_skip(skip)},
-                    Watch.id == subscription_id,
-                    Watch.gate.is_not(None),
+                counted = await self._rowcount(
+                    sql_update(Watch)
+                    .where(
+                        Watch.todo_id == str(todo_id),
+                        Watch.id == subscription_id,
+                        Watch.gate.is_not(None),
+                    )
+                    .values(gate_skipped_count=Watch.gate_skipped_count + 1)
                 )
+                if counted:
+                    owner = [str(todo_id), subscription_id]
+                    await self._rowcount(WATCH_SKIPS.insert_one(owner, skip))
+                    await self._rowcount(WATCH_SKIPS.trim(owner))
+                    await self._touch(str(todo_id), user_id)
+                    await self._refresh(str(todo_id))
 
     async def resume_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, trigger_ids: Mapping[str, list[str]]

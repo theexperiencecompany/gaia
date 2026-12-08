@@ -4,6 +4,7 @@ from gaia_db_migration.spec import KeySet
 
 USERS = KeySet("users", ("id",))
 INTEGRATIONS = KeySet("integrations", ("integration_id",))
+INTEGRATION_ACCOUNTS = KeySet("user_integration_accounts", ("id",))
 CONVERSATIONS = KeySet("conversations", ("conversation_id",))
 CONVERSATION_OWNERS = KeySet("conversations", ("conversation_id", "user_id"))
 WORKFLOWS = KeySet("workflows", ("id",))

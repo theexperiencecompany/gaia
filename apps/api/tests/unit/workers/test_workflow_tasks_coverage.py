@@ -35,7 +35,8 @@ def _workflow(user_id: str = USER_ID, occurrence_count: int = 2) -> MagicMock:
     wf.id = "wf-1"
     wf.user_id = user_id
     wf.steps = []
-    wf.repeat = True
+    wf.recurrence = True
+    wf.due_at = None
     wf.activated = True
     wf.occurrence_count = occurrence_count
     return wf

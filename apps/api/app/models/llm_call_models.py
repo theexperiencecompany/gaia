@@ -140,7 +140,19 @@ class LLMCallUpdate(BaseModel):
     """No field is settable: the ledger is append-only.
 
     A recorded call is a historical fact. Nothing corrects one in place — a
-    re-pricing writes its own record elsewhere (``usage_daily.cost_actual``).
+    re-pricing is a new row with its own backfill_key.
     """
 
     model_config = ConfigDict(extra="forbid")
+
+
+class ModelCallSpend(BaseModel):
+    """One model call's cost and token counts, as the Redis budget counters take them."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cost: float = 0.0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cached_tokens: int = 0
+    reasoning_tokens: int = 0

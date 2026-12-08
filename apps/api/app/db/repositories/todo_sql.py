@@ -12,11 +12,9 @@ from sqlalchemy import (
     ARRAY,
     ColumnClause,
     ColumnElement,
-    Integer,
     Text,
     and_,
     cast,
-    column,
     exists,
     func,
     literal,
@@ -29,7 +27,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.orm import QueryableAttribute
 
 from app.constants.todos import GAIA_TRACKED_LABEL
-from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
+from app.db.repositories.gate_skips import WATCH_SKIPS, stored_gate
 from app.db.tables.productivity import (
     TodoInboxDeskAccountRow,
     TodoInboxDeskQuestionRow,
@@ -38,7 +36,6 @@ from app.db.tables.productivity import (
     TodoTriggerSubscriptionRow,
 )
 from app.models.todo_models import ExternalRef, SearchMode, TodoDayWindow, TodoSearchParams
-from app.models.trigger_gate_models import GateSkipRecord
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionStatus
 
 Todo = TodoRow
@@ -52,7 +49,7 @@ OUTER_TODO_ID: ColumnClause[str] = literal_column(f"{TodoRow.__tablename__}.id",
 JSON_EMPTY_OBJECT = cast(literal("{}"), JSONB)
 JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
 #: The watch fields stored as JSONB, so written in JSON mode.
-WATCH_JSON_FIELDS = frozenset({"conditions", "trigger_data", "gate"})
+WATCH_JSON_FIELDS = frozenset({"conditions", "trigger_data"})
 
 
 def _json(value: object) -> ColumnElement[object]:
@@ -66,6 +63,16 @@ def _path(key: str) -> ColumnElement[Sequence[str]]:
 # ------------------------------------------------------------------ composing a document
 
 
+def _child_column(
+    row: type[TodoSubtaskRow] | type[TodoTriggerSubscriptionRow], name: str
+) -> ColumnElement[object]:
+    """Return a child row's column, a watch's gate with its skips put back."""
+    if row is Watch and name == "gate":
+        return WATCH_SKIPS.composed(Watch.gate, Watch.gate_skipped_count, [Watch.todo_id, Watch.id])
+    column: ColumnElement[object] = getattr(row, name)
+    return column
+
+
 def children_json(
     row: type[TodoSubtaskRow] | type[TodoTriggerSubscriptionRow],
     fields: Sequence[str],
@@ -75,7 +82,7 @@ def children_json(
     """Return the todo's child rows as one ordered JSON array, NULL when it has none."""
     pairs: list[object] = []
     for name in fields:
-        pairs.extend((name, getattr(row, name)))
+        pairs.extend((name, _child_column(row, name)))
     return (
         select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*pairs), *order)))
         .where(row.todo_id == OUTER_TODO_ID)
@@ -258,44 +265,21 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
     )
 
 
-# ------------------------------------------------------------------ JSONB writes
-
-
-def gate_with_skip(skip: GateSkipRecord) -> ColumnElement[object]:
-    """Return the watch's gate with skip counted and kept among its newest GATE_RECENT_SKIPS_KEPT."""
-    gate = Watch.gate
-    count = func.coalesce(cast(gate.op("->>")("skipped_count"), Integer), 0) + 1
-    appended = func.coalesce(gate.op("->")("recent_skips"), JSON_EMPTY_ARRAY).op("||")(
-        func.jsonb_build_array(cast(literal(skip.model_dump_json()), JSONB))
-    )
-    element = (
-        func.jsonb_array_elements(appended)
-        .table_valued(column("value", JSONB), with_ordinality="position")
-        .render_derived("skip")
-    )
-    newest = (
-        select(
-            func.coalesce(
-                func.jsonb_agg(aggregate_order_by(element.c.value, element.c.position)),
-                JSON_EMPTY_ARRAY,
-            )
-        )
-        .where(element.c.position > func.jsonb_array_length(appended) - GATE_RECENT_SKIPS_KEPT)
-        .scalar_subquery()
-    )
-    counted = func.jsonb_set(gate, _path("skipped_count"), func.to_jsonb(count))
-    return func.jsonb_set(counted, _path("recent_skips"), newest)
-
-
 # ------------------------------------------------------------------ watches
 
 
 def watch_values(todo_id: str, subscription: TriggerSubscription) -> dict[str, object]:
     """Return the todo_trigger_subscriptions row values of subscription on todo_id."""
-    values = subscription.model_dump(exclude=set(WATCH_JSON_FIELDS))
+    values = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})
     as_json = subscription.model_dump(mode="json", include=set(WATCH_JSON_FIELDS))
     values.update({name: null() if value is None else value for name, value in as_json.items()})
-    return {"todo_id": todo_id, **values}
+    gate = subscription.gate
+    return {
+        "todo_id": todo_id,
+        **values,
+        "gate": stored_gate(gate),
+        "gate_skipped_count": 0 if gate is None else gate.skipped_count,
+    }
 
 
 def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> ColumnElement[bool]:
