@@ -173,6 +173,8 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "projects": "id",
     "todos": "id",
     "todo_subtasks": "todo_id",
+    "todo_inbox_desk_accounts": "todo_id",
+    "todo_inbox_desk_questions": "todo_id",
     "todo_trigger_subscriptions": "todo_id",
     "notes": "id",
     "reminders": "id",
@@ -1441,8 +1443,6 @@ def upgrade() -> None:
     sa.Column('activity_content', sa.Text(), nullable=True),
     sa.Column('observations_content', sa.Text(), nullable=True),
     sa.Column('log_content', sa.Text(), nullable=True),
-    sa.Column('inbox_desk_processed_at', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="Inbox desk: each Gmail account's last processed Unix second, raised per key"),
-    sa.Column('inbox_desk_asked', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Inbox desk: the ISO day each one-time question was first asked, kept per key'),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('external_ref_source', sa.Text(), nullable=True),
     sa.Column('external_ref_id', sa.Text(), nullable=True),
@@ -1459,7 +1459,6 @@ def upgrade() -> None:
     sa.CheckConstraint("priority IN ('high', 'low', 'medium', 'none')", name=op.f('todos_priority_check')),
     sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned')", name=op.f('todos_waiting_on_check')),
     sa.CheckConstraint('(external_ref_source IS NULL) = (external_ref_id IS NULL) AND (external_ref_account IS NULL OR external_ref_id IS NOT NULL)', name=op.f('todos_external_ref_whole_check')),
-    sa.CheckConstraint('(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)', name=op.f('todos_inbox_desk_whole_check')),
     sa.ForeignKeyConstraint(['parent_todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('todos_parent_todo_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['project_id', 'user_id'], ['projects.id', 'projects.user_id'], name=op.f('todos_project_id_user_id_fkey'), ondelete='NO ACTION'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('todos_user_id_fkey'), ondelete='CASCADE'),
@@ -1615,6 +1614,21 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('todo_id', 'id', name=op.f('todo_subtasks_pkey')),
     sa.UniqueConstraint('todo_id', 'position', deferrable=True, initially='DEFERRED', name=op.f('todo_subtasks_todo_id_position_key'))
     )
+    op.create_table('todo_inbox_desk_accounts',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('account', sa.Text(), nullable=False),
+    sa.Column('processed_at', sa.BigInteger(), nullable=False),
+    sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_inbox_desk_accounts_todo_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'account', name=op.f('todo_inbox_desk_accounts_pkey'))
+    )
+    op.create_table('todo_inbox_desk_questions',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('question', sa.Text(), nullable=False),
+    sa.Column('asked_on', sa.Date(), nullable=False),
+    sa.CheckConstraint("question IN ('todos')", name=op.f('todo_inbox_desk_questions_question_check')),
+    sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_inbox_desk_questions_todo_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'question', name=op.f('todo_inbox_desk_questions_pkey'))
+    )
     op.create_table('todo_trigger_subscriptions',
     sa.Column('todo_id', sa.Text(), nullable=False),
     sa.Column('id', sa.Text(), nullable=False),
@@ -1751,6 +1765,8 @@ def downgrade() -> None:
     op.drop_index('ix_todo_trigger_subscriptions_composio_trigger_ids', table_name='todo_trigger_subscriptions', postgresql_using='gin')
     op.drop_table('todo_trigger_subscriptions')
     op.drop_table('todo_subtasks')
+    op.drop_table('todo_inbox_desk_questions')
+    op.drop_table('todo_inbox_desk_accounts')
     op.drop_table('notification_channels')
     op.drop_index('ix_bot_session_owed_reactions_owed_at', table_name='bot_session_owed_reactions')
     op.drop_table('bot_session_owed_reactions')

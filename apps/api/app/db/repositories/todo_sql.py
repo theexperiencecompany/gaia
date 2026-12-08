@@ -4,13 +4,12 @@ Kept apart from the repository so it holds statements and their mapping only. Ev
 returns a SQLAlchemy expression over todos and its child tables.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 import json
 
 from sqlalchemy import (
     ARRAY,
-    BigInteger,
     ColumnClause,
     ColumnElement,
     Integer,
@@ -31,7 +30,13 @@ from sqlalchemy.orm import QueryableAttribute
 
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
-from app.db.tables.productivity import TodoRow, TodoSubtaskRow, TodoTriggerSubscriptionRow
+from app.db.tables.productivity import (
+    TodoInboxDeskAccountRow,
+    TodoInboxDeskQuestionRow,
+    TodoRow,
+    TodoSubtaskRow,
+    TodoTriggerSubscriptionRow,
+)
 from app.models.todo_models import ExternalRef, SearchMode, TodoDayWindow, TodoSearchParams
 from app.models.trigger_gate_models import GateSkipRecord
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionStatus
@@ -39,6 +44,8 @@ from app.models.trigger_subscription_models import TriggerSubscription, TriggerS
 Todo = TodoRow
 Subtask = TodoSubtaskRow
 Watch = TodoTriggerSubscriptionRow
+DeskAccount = TodoInboxDeskAccountRow
+DeskQuestion = TodoInboxDeskQuestionRow
 #: The enclosing statement's todos.id, named outright: a child subquery in an INSERT's or
 #: UPDATE's RETURNING list is not auto-correlated.
 OUTER_TODO_ID: ColumnClause[str] = literal_column(f"{TodoRow.__tablename__}.id", Text)
@@ -72,6 +79,26 @@ def children_json(
     return (
         select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*pairs), *order)))
         .where(row.todo_id == OUTER_TODO_ID)
+        .scalar_subquery()
+        .label(label)
+    )
+
+
+def desk_cursors(label: str) -> ColumnElement[object]:
+    """Return the Inbox desk's account cursors as one JSON object by account, NULL when it has none."""
+    return (
+        select(func.jsonb_object_agg(DeskAccount.account, DeskAccount.processed_at))
+        .where(DeskAccount.todo_id == OUTER_TODO_ID)
+        .scalar_subquery()
+        .label(label)
+    )
+
+
+def desk_questions(label: str) -> ColumnElement[object]:
+    """Return the Inbox desk's questions as one JSON object of ISO day by question, NULL when none."""
+    return (
+        select(func.jsonb_object_agg(DeskQuestion.question, cast(DeskQuestion.asked_on, Text)))
+        .where(DeskQuestion.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
         .label(label)
     )
@@ -232,29 +259,6 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
 
 
 # ------------------------------------------------------------------ JSONB writes
-
-
-def raised_counters(
-    map_column: QueryableAttribute[dict[str, object] | None], values: Mapping[str, int]
-) -> ColumnElement[object]:
-    """Return map_column with each key raised to its value when higher ($max), one jsonb_set each."""
-    merged: ColumnElement[object] = func.coalesce(map_column, JSON_EMPTY_OBJECT)
-    for key, value in values.items():
-        stored = cast(map_column.op("->>")(key), BigInteger)
-        highest = func.greatest(stored, literal(value, BigInteger))
-        merged = func.jsonb_set(merged, _path(key), func.to_jsonb(highest))
-    return merged
-
-
-def lowered_days(
-    map_column: QueryableAttribute[dict[str, object] | None], values: Mapping[str, str]
-) -> ColumnElement[object]:
-    """Return map_column with each key kept at its earliest ISO day ($min), one jsonb_set each."""
-    merged: ColumnElement[object] = func.coalesce(map_column, JSON_EMPTY_OBJECT)
-    for key, value in values.items():
-        earliest = func.least(map_column.op("->>")(key), literal(value, Text))
-        merged = func.jsonb_set(merged, _path(key), func.to_jsonb(earliest))
-    return merged
 
 
 def gate_with_skip(skip: GateSkipRecord) -> ColumnElement[object]:

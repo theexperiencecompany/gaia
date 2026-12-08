@@ -9,7 +9,7 @@ repair (replace_note_fields with touch=False). SQL builders live in todo_sql.py.
 """
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, TypeAdapter
@@ -24,6 +24,7 @@ from sqlalchemy import (
     true,
     update as sql_update,
 )
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import TODO_CACHE_PREFIX
@@ -39,6 +40,8 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
 from app.db.repositories.sql_arrays import appended_unique
 from app.db.repositories.todo_sql import (
+    DeskAccount,
+    DeskQuestion,
     Subtask,
     Todo,
     Watch,
@@ -46,16 +49,16 @@ from app.db.repositories.todo_sql import (
     children_json,
     count_where,
     counts_by,
+    desk_cursors,
+    desk_questions,
     due_between,
     gate_with_skip,
     labelled,
     list_filter,
-    lowered_days,
     not_tracked,
     open_or_completed_since,
     overdue,
     owned,
-    raised_counters,
     same_active_watch,
     top_labels,
     watch_in_status,
@@ -95,9 +98,9 @@ _GROUP_COLUMNS = (
     "external_ref_source",
     "external_ref_id",
     "external_ref_account",
-    "inbox_desk_processed_at",
-    "inbox_desk_asked",
 )
+_DESK_CURSORS = "inbox_desk_processed_at"
+_DESK_QUESTIONS = "inbox_desk_asked"
 _NEWEST_FIRST = [("created_at", -1), ("id", -1)]
 _RECENTLY_ACTIVE_FIRST = [("activity_at", -1)]
 _SHORT_ID_LENGTH = 8
@@ -123,11 +126,13 @@ def _external_ref(row: RowMapping) -> dict[str, object] | None:
 
 
 def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
-    if row[Todo.inbox_desk_processed_at.key] is None:
+    cursors, questions = row[_DESK_CURSORS], row[_DESK_QUESTIONS]
+    is_desk = row[Todo.external_ref_source.key] == ExternalRefSource.INBOX_DESK.value
+    if not (is_desk or cursors or questions):
         return None
     return {
-        "processed_at": row[Todo.inbox_desk_processed_at.key],
-        "asked": row[Todo.inbox_desk_asked.key],
+        "processed_at": cursors or {},
+        "asked": questions or {},
     }
 
 
@@ -149,6 +154,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         return [
             *super()._document_columns(),
             *(self._column(name) for name in _GROUP_COLUMNS),
+            desk_cursors(_DESK_CURSORS),
+            desk_questions(_DESK_QUESTIONS),
             children_json(Subtask, tuple(SubTask.model_fields), Subtask.position, label=_SUBTASKS),
             children_json(
                 Watch,
@@ -178,10 +185,6 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             values["external_ref_source"] = ref.source.value
             values["external_ref_id"] = ref.id
             values["external_ref_account"] = ref.account
-        if doc.inbox_desk is not None:
-            desk = doc.inbox_desk.model_dump(mode="json")
-            values["inbox_desk_processed_at"] = desk["processed_at"]
-            values["inbox_desk_asked"] = desk["asked"]
         return values
 
     def _insert_values(self, doc: TodoDocument) -> dict[str, object]:
@@ -196,14 +199,25 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     # ------------------------------------------------------------- write primitives
 
     async def create(self, doc: TodoDocument) -> TodoDocument:
-        """Insert the todo, then its subtasks and watches, in one unit."""
+        """Insert the todo, then its subtasks, watches and desk progress, in one unit."""
+        desk = doc.inbox_desk
         async with unit_of_work():
             stored = await super().create(doc)
-            if not doc.subtasks and not doc.trigger_subscriptions:
+            if not (
+                doc.subtasks
+                or doc.trigger_subscriptions
+                or (desk and (desk.processed_at or desk.asked))
+            ):
                 return stored
             await self._insert_subtasks(stored.id, doc.subtasks)
             for subscription in doc.trigger_subscriptions:
                 await self._rowcount(insert(Watch).values(watch_values(stored.id, subscription)))
+            if desk is not None:
+                await self._record_desk_progress(
+                    stored.id,
+                    desk.processed_at,
+                    {InboxDeskAsk(question): day for question, day in desk.asked.items()},
+                )
             return await self._refresh(stored.id)
 
     async def _insert_subtasks(self, todo_id: str, subtasks: Sequence[SubTask]) -> None:
@@ -226,10 +240,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         await self._after_write([stored], [])
         return stored
 
-    async def _lock(self, todo_id: str, user_id: str) -> bool:
-        """Lock the user's todo row for this unit, so writes to its child rows take turns."""
+    async def _lock(self, todo_id: str, user_id: str, *where: ColumnElement[bool]) -> bool:
+        """Lock the user's todo row (when it matches where) for this unit, so child writes take turns."""
         return bool(
-            await self._scalars(select(Todo.id).where(*owned(todo_id, user_id)).with_for_update())
+            await self._scalars(
+                select(Todo.id).where(*owned(todo_id, user_id), *where).with_for_update()
+            )
         )
 
     async def _touch(self, todo_id: str, user_id: str, **values: object) -> None:
@@ -708,18 +724,51 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """
         if not processed_at and not asked:
             raise ValueError("record_inbox_desk_progress needs a cursor or an ask to record")
-        return await self._set(
-            {
-                "inbox_desk_processed_at": raised_counters(
-                    Todo.inbox_desk_processed_at, processed_at
-                ),
-                "inbox_desk_asked": lowered_days(
-                    Todo.inbox_desk_asked, {ask.value: day for ask, day in asked.items()}
-                ),
-            },
-            *owned(todo_id, user_id),
-            Todo.external_ref_source == ExternalRefSource.INBOX_DESK.value,
-        )
+        async with unit_of_work():
+            if not await self._lock(
+                todo_id, user_id, Todo.external_ref_source == ExternalRefSource.INBOX_DESK.value
+            ):
+                return None
+            await self._record_desk_progress(todo_id, processed_at, asked)
+            await self._touch(todo_id, user_id)
+            return await self._refresh(todo_id)
+
+    async def _record_desk_progress(
+        self, todo_id: str, processed_at: Mapping[str, int], asked: Mapping[InboxDeskAsk, str]
+    ) -> None:
+        """Upsert the desk's cursors upward and its questions to their earliest day."""
+        if processed_at:
+            cursors = pg_insert(DeskAccount).values(
+                [
+                    {"todo_id": todo_id, "account": account, "processed_at": at}
+                    for account, at in processed_at.items()
+                ]
+            )
+            await self._rowcount(
+                cursors.on_conflict_do_update(
+                    index_elements=[DeskAccount.todo_id, DeskAccount.account],
+                    set_={
+                        "processed_at": func.greatest(
+                            DeskAccount.processed_at, cursors.excluded.processed_at
+                        )
+                    },
+                )
+            )
+        if asked:
+            questions = pg_insert(DeskQuestion).values(
+                [
+                    {"todo_id": todo_id, "question": ask.value, "asked_on": date.fromisoformat(day)}
+                    for ask, day in asked.items()
+                ]
+            )
+            await self._rowcount(
+                questions.on_conflict_do_update(
+                    index_elements=[DeskQuestion.todo_id, DeskQuestion.question],
+                    set_={
+                        "asked_on": func.least(DeskQuestion.asked_on, questions.excluded.asked_on)
+                    },
+                )
+            )
 
     async def add_subtask(
         self, todo_id: str, *, user_id: str, subtask: SubTask
