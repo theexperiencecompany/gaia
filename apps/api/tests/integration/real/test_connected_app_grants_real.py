@@ -8,6 +8,7 @@ import uuid
 
 from bson import ObjectId
 from mcp.shared.auth import OAuthClientMetadata
+from pydantic import AnyUrl
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import select, text
@@ -60,7 +61,7 @@ async def registered_apps(pg_engine: AsyncEngine) -> None:
                     {
                         "client_id": client_id,
                         "client_metadata": OAuthClientMetadata(
-                            redirect_uris=["https://app.example/callback"]
+                            redirect_uris=[AnyUrl("https://app.example/callback")]
                         ),
                         "client_id_issued_at": now,
                         "refreshed_at": now,

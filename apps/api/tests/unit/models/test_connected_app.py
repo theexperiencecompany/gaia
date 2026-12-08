@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from mcp.shared.auth import OAuthClientMetadata
+from pydantic import AnyUrl
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
@@ -126,7 +127,7 @@ class TestConnectedAppClientTable:
     def test_the_metadata_column_stores_the_document_without_its_absent_fields(self) -> None:
         column = ConnectedAppClient.__table__.columns["client_metadata"].type
         metadata = OAuthClientMetadata(
-            redirect_uris=["https://app.example/callback"], client_name="Example"
+            redirect_uris=[AnyUrl("https://app.example/callback")], client_name="Example"
         )
 
         stored = column.process_bind_param(metadata, postgresql.dialect())

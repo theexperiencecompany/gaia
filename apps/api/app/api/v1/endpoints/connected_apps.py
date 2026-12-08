@@ -36,9 +36,9 @@ async def get_consent_prompt(
         prompt = await consent.consent_prompt(request_id, user_id)
     except consent.ConsentRequestExpired as expired:
         raise _consent_request_expired() from expired
-    log.set_ns("connected_app", client_id=prompt.client.client_id)
+    log.set_ns("connected_app", client_id=prompt.client_id)
     return ConsentPromptResponse(
-        app=_identity(prompt.client),
+        app=ConnectedAppIdentity.model_validate(prompt.identity, from_attributes=True),
         offered=prompt.offered,
         current_access=prompt.current_access,
         requires_upgrade=prompt.requires_upgrade,

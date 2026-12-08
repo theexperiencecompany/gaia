@@ -7,6 +7,7 @@ from httpx import AsyncClient
 import pytest
 
 from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
+from app.services.connected_apps.clients import client_identity
 from app.services.connected_apps.consent import (
     AccessNotOffered,
     ConsentPrompt,
@@ -56,7 +57,8 @@ def _grant(scopes: list[ConnectedAppScope]) -> GrantedApp:
 class TestConsentPrompt:
     async def test_it_describes_the_app_and_the_request(self, client: AsyncClient) -> None:
         prompt = ConsentPrompt(
-            client=CLAUDE,
+            client_id=CLAUDE.client_id,
+            identity=client_identity(CLAUDE),
             offered=ConnectedAppAccess.READ_WRITE,
             current_access=ConnectedAppAccess.READ,
             requires_upgrade=False,

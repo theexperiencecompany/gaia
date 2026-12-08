@@ -38,6 +38,11 @@ class ConnectedAppCaller:
     user: UserDocument
 
 
+def new_secret() -> str:
+    """Mint an unguessable connected-app credential: a consent request id, a code or an access token."""
+    return secrets.token_urlsafe(CONNECTED_APP_SECRET_BYTES)
+
+
 class AccessTokenRecord(BaseModel):
     """Redis value under the token's digest: which grant, and the most the token itself may do."""
 
@@ -60,7 +65,7 @@ async def mint_access_token(
     grant_id: str, client_id: str, ceiling: ConnectedAppAccess
 ) -> MintedAccessToken:
     """Mint a token for CONNECTED_APP_ACCESS_TOKEN_TTL; nothing but Redis remembers it."""
-    token = secrets.token_urlsafe(CONNECTED_APP_SECRET_BYTES)
+    token = new_secret()
     expires_in = int(CONNECTED_APP_ACCESS_TOKEN_TTL.total_seconds())
     record = AccessTokenRecord(
         grant_id=grant_id,

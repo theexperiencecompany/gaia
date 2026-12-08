@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from http import HTTPMethod
 from urllib.parse import urlparse
 
 import anyio
@@ -111,7 +112,7 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
     await prune_unused_clients()
 
 
-async def prune_unused_clients() -> int:
+async def prune_unused_clients() -> list[str]:
     """Delete clients with no ACTIVE grant whose last registration or fetch is past the retention.
 
     A pruned DCR app re-registers (invalid_client); a pruned CIMD document is fetched again on
@@ -123,29 +124,37 @@ async def prune_unused_clients() -> int:
     )
     async with get_db_session() as session:
         pruned = (
-            await session.execute(
-                delete(ConnectedAppClient)
-                .where(
-                    ConnectedAppClient.refreshed_at < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
-                    ~active_grant,
+            (
+                await session.execute(
+                    delete(ConnectedAppClient)
+                    .where(
+                        ConnectedAppClient.refreshed_at
+                        < datetime.now(UTC) - UNUSED_CLIENT_RETENTION,
+                        ~active_grant,
+                    )
+                    .returning(ConnectedAppClient.client_id)
                 )
-                .returning(ConnectedAppClient.client_id)
             )
-        ).all()
+            .scalars()
+            .all()
+        )
         await session.commit()
     if pruned:
         log.set(connected_app={"clients_pruned": len(pruned)})
-    return len(pruned)
+    return list(pruned)
 
 
-def client_identity(client: ConnectedAppClient) -> ClientIdentity:
+def client_identity(client: ConnectedAppClient, redirect_uri: str | None = None) -> ClientIdentity:
     """Describe an app for the consent page and Settings.
 
     A CIMD app is verified and known by its document's host; a DCR app's name is self-asserted
-    (anyone can register "Claude"), so it is known by where approving sends the user.
+    (anyone can register "Claude"), so it is known by where approving sends the user: the
+    request's redirect_uri on the consent page, the first registered one in Settings.
     """
     metadata = client.client_metadata
-    redirect_host = _host_of(str(metadata.redirect_uris[0])) if metadata.redirect_uris else ""
+    if redirect_uri is None and metadata.redirect_uris:
+        redirect_uri = str(metadata.redirect_uris[0])
+    redirect_host = _host_of(redirect_uri) if redirect_uri is not None else ""
     verified = client.registration is ConnectedAppRegistration.CIMD
     identity_host = _host_of(client.client_id) if verified else redirect_host
     logo = str(metadata.logo_uri) if metadata.logo_uri is not None else None
@@ -231,9 +240,7 @@ async def _read_document(url: str) -> bytes | None:
     try:
         async with (
             mcp_http_client() as http,
-            http.stream(
-                "GET", url, follow_redirects=False, timeout=CIMD_FETCH_TIMEOUT_SECONDS
-            ) as response,
+            http.stream(HTTPMethod.GET, url) as response,
         ):
             if response.status_code >= 500:
                 raise ClientMetadataUnavailable(f"document host answered {response.status_code}")

@@ -140,7 +140,7 @@ class GaiaAuthorizationServerProvider(
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> GrantRefreshToken | None:
         grant = await grants.grant_for_refresh_token(refresh_token)
-        if grant is None:
+        if grant is None or grant.client_id != client.client_id:
             return None
         return GrantRefreshToken(
             token=refresh_token,

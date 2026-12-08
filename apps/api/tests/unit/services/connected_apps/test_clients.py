@@ -8,6 +8,7 @@ from unittest.mock import patch
 import anyio
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull
+from pydantic import AnyUrl
 import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -76,7 +77,7 @@ def _dcr(client_id: str = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f") -> OAuthClient
         client_id=client_id,
         client_secret="s3cret",
         client_id_issued_at=int(NOON_UTC.timestamp()),
-        redirect_uris=["http://127.0.0.1:33418/callback"],
+        redirect_uris=[AnyUrl("http://127.0.0.1:33418/callback")],
         token_endpoint_auth_method="client_secret_post",
         client_name="Cursor",
     )
@@ -318,7 +319,7 @@ class TestPrune:
             await _age(sessions, client_id, UNUSED_CLIENT_RETENTION + timedelta(seconds=1))
         await grants.authorize_grant(user_id, "stale-granted", [ConnectedAppScope.READ], "dcr")
 
-        assert await clients.prune_unused_clients() == 1
+        assert await clients.prune_unused_clients() == ["stale-unused"]
 
         assert {row.client_id for row in await _rows(sessions)} == {"stale-granted", "recent"}
 
@@ -330,7 +331,7 @@ class TestPrune:
             await session.commit()
         await _age(sessions, "on-the-edge", UNUSED_CLIENT_RETENTION)
 
-        assert await clients.prune_unused_clients() == 0
+        assert await clients.prune_unused_clients() == []
 
     async def test_a_client_whose_grant_was_revoked_counts_as_unused(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
@@ -342,7 +343,7 @@ class TestPrune:
         await grants.revoke_grant(user_id, issued.grant_id)
         await _age(sessions, "abandoned", UNUSED_CLIENT_RETENTION * 2)
 
-        assert await clients.prune_unused_clients() == 1
+        assert await clients.prune_unused_clients() == ["abandoned"]
 
     async def test_a_registration_prunes_on_the_way_in(
         self, sessions: async_sessionmaker[AsyncSession]

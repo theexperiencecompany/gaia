@@ -8,7 +8,7 @@ from httpx import ASGITransport, AsyncClient
 from mcp.server.auth.routes import build_metadata
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import OAuthMetadata
-from pydantic import AnyHttpUrl, AnyUrl
+from pydantic import AnyHttpUrl
 import pytest
 from starlette.applications import Starlette
 from starlette.routing import Route
@@ -28,9 +28,9 @@ pytestmark = pytest.mark.unit
 
 HOST = settings.HOST
 ADDRESSES = AuthorizationServerAddresses(
-    issuer=AnyUrl("https://api.example"),
-    resource=AnyUrl("https://api.example/mcp"),
-    resource_metadata=AnyUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
+    issuer=AnyHttpUrl("https://api.example"),
+    resource=AnyHttpUrl("https://api.example/mcp"),
+    resource_metadata=AnyHttpUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
     consent_page="https://app.example/connected-apps/consent",
 )
 CLIENT = "7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f"

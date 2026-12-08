@@ -2,6 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from functools import partial
+from http import HTTPMethod
 from typing import Literal
 
 from mcp.server.auth.errors import stringify_pydantic_error
@@ -60,17 +61,17 @@ def authorization_server_routes(addresses: AuthorizationServerAddresses) -> list
         AUTHORIZATION_SERVER_METADATA_PATH,
         endpoint=cors_middleware(
             MetadataHandler(_metadata(addresses, registration, revocation)).handle,
-            ["GET", "OPTIONS"],
+            [HTTPMethod.GET, HTTPMethod.OPTIONS],
         ),
-        methods=["GET", "OPTIONS"],
+        methods=[HTTPMethod.GET, HTTPMethod.OPTIONS],
     )
     revoke = Route(
         REVOCATION_PATH,
         endpoint=RequestBodyLimitMiddleware(
-            cors_middleware(_revocation(provider), ["POST", "OPTIONS"]),
+            cors_middleware(_revocation(provider), [HTTPMethod.POST, HTTPMethod.OPTIONS]),
             DEFAULT_MAX_REQUEST_BODY_SIZE,
         ),
-        methods=["POST", "OPTIONS"],
+        methods=[HTTPMethod.POST, HTTPMethod.OPTIONS],
     )
     replaced = {AUTHORIZATION_SERVER_METADATA_PATH: metadata, REVOCATION_PATH: revoke}
     routes = [replaced.get(route.path, route) for route in routes]
@@ -148,17 +149,22 @@ def _revocation(
         ]
         if form.token_type_hint == "refresh_token":
             loaders.reverse()
-        found: AccessToken | GrantRefreshToken | None = None
-        for load in loaders:
-            found = await load(form.token)
-            if found is not None:
-                break
+        found = await _first_loaded(loaders, form.token)
         # RFC 7009 answers 200 for an unknown token or another client's, without revoking anything.
         if found is not None and found.client_id == client.client_id:
             await provider.revoke_token(found)
-        return Response(status_code=200, headers=_NO_STORE)
+        return Response(headers=_NO_STORE)
 
     return revoke
+
+
+async def _first_loaded(
+    loaders: list[Callable[[str], Awaitable[AccessToken | GrantRefreshToken | None]]], token: str
+) -> AccessToken | GrantRefreshToken | None:
+    for load in loaders:
+        if (found := await load(token)) is not None:
+            return found
+    return None
 
 
 class _RevocationError(BaseModel):

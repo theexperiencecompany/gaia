@@ -13,12 +13,13 @@ from mcp.server.auth.provider import (
     TokenError,
 )
 from mcp.shared.auth import OAuthClientInformationFull
-from pydantic import AnyUrl
+from pydantic import AnyHttpUrl, AnyUrl
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import CONSENT_REQUEST_PARAM
+from app.db.repositories.users import user_repository
 from app.models.connected_app import (
     ConnectedAppAccess,
     ConnectedAppGrantStatus,
@@ -39,9 +40,9 @@ CIMD_CLIENT = "https://claude.ai/.well-known/oauth-client"
 REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 ADDRESSES = AuthorizationServerAddresses(
-    issuer=AnyUrl("https://api.example"),
-    resource=AnyUrl("https://api.example/mcp"),
-    resource_metadata=AnyUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
+    issuer=AnyHttpUrl("https://api.example"),
+    resource=AnyHttpUrl("https://api.example/mcp"),
+    resource_metadata=AnyHttpUrl("https://api.example/.well-known/oauth-protected-resource/mcp"),
     consent_page="https://app.example/connected-apps/consent",
 )
 
@@ -72,7 +73,7 @@ async def registered_apps(sessions: async_sessionmaker[AsyncSession]) -> None:
 
 @pytest.fixture(autouse=True)
 def users() -> Iterator[None]:
-    with patch.object(access.user_repository, "get", AsyncMock(side_effect=users_get)):
+    with patch.object(user_repository, "get", AsyncMock(side_effect=users_get)):
         yield
 
 
@@ -140,7 +141,7 @@ class TestClients:
         with pytest.raises(RegistrationError) as refused:
             await provider.register_client(
                 OAuthClientInformationFull(
-                    client_id=CIMD_CLIENT, client_id_issued_at=1, redirect_uris=[REDIRECT]
+                    client_id=CIMD_CLIENT, client_id_issued_at=1, redirect_uris=[AnyUrl(REDIRECT)]
                 )
             )
 
