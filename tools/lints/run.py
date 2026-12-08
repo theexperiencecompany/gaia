@@ -43,11 +43,14 @@ if sys.version_info < REQUIRED_PYTHON:
 from _common import display, iter_python_files, report_rule
 import comment_slop
 import comms_graph_owner
+import dead_columns
+import dead_model_fields
 import docstring_slop
 import mutation_pragmas
 import no_service_classes
 import no_silent_fallback
 import repository_boundaries
+import repository_mapping
 import route_contract
 import sql_boundary
 import sql_reserved_words
@@ -71,6 +74,9 @@ RULES = (
     comment_slop,
     mutation_pragmas,
     unit_required,
+    dead_columns,
+    repository_mapping,
+    dead_model_fields,
 )
 
 

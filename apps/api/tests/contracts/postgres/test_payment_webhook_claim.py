@@ -305,12 +305,11 @@ async def test_a_failed_payment_leaves_its_billing_record_on_the_claim(
     assert result.status == WebhookProcessingStatus.PROCESSED
     assert await _rows(
         pg_engine,
-        "SELECT user_id, amount_minor, currency, error_code, occurred_at, status"
+        "SELECT user_id, currency, error_code, occurred_at, status"
         " FROM processed_webhooks WHERE webhook_id = 'wh_declined'",
     ) == [
         (
             user_id,
-            299900,
             "INR",
             "CARD_DECLINED",
             datetime(2026, 12, 5, 10, 30, tzinfo=UTC),
@@ -344,9 +343,9 @@ async def test_a_subscription_event_records_its_owner_and_no_amount(
 
     assert await _rows(
         pg_engine,
-        "SELECT user_id, amount_minor, currency, error_code FROM processed_webhooks"
+        "SELECT user_id, currency, error_code FROM processed_webhooks"
         " WHERE webhook_id = 'wh_sub_record'",
-    ) == [(user_id, None, None, None)]
+    ) == [(user_id, None, None)]
 
 
 async def test_an_unknown_payer_still_lands_the_payment(
@@ -359,8 +358,8 @@ async def test_an_unknown_payer_still_lands_the_payment(
     assert result.status == WebhookProcessingStatus.PROCESSED
     assert await _rows(
         pg_engine,
-        "SELECT user_id, amount_minor FROM processed_webhooks WHERE webhook_id = 'wh_stranger'",
-    ) == [(None, 299900)]
+        "SELECT user_id, currency FROM processed_webhooks WHERE webhook_id = 'wh_stranger'",
+    ) == [(None, "INR")]
 
 
 async def test_an_activation_keeps_the_discount_it_was_bought_with(

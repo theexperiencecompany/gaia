@@ -3,7 +3,6 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -148,7 +147,6 @@ class ProcessedWebhookRow(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
-    amount_minor: Mapped[int | None] = mapped_column(BigInteger)
     currency: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

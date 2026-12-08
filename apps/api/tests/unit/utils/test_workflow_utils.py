@@ -15,7 +15,7 @@ from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_gate_models import AuthoredGate, GateEdit
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowOrigin
+from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.utils.workflow_utils import (
     WorkflowConfigError,
@@ -595,5 +595,4 @@ class TestCreateWorkflowDirectly:
             )
 
         created = mock_create.await_args.kwargs
-        assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
         assert created["source_conversation_id"] == CONVERSATION_ID

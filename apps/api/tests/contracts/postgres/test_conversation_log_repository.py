@@ -59,11 +59,11 @@ async def _execute(engine: AsyncEngine, sql: str, **params: object) -> None:
 
 
 async def _head_row(engine: AsyncEngine, conversation: str) -> tuple[object, ...]:
-    """Return the head's (log_head, is_unread, activity_at, runner_epoch, runner_held_epoch, runner_alive_key)."""
+    """Return the head's (log_head, is_unread, activity_at, runner_epoch, runner_held_epoch)."""
     return await _row(
         engine,
-        "SELECT log_head, is_unread, activity_at, runner_epoch, runner_held_epoch,"
-        " runner_alive_key FROM conversations WHERE conversation_id = :c",
+        "SELECT log_head, is_unread, activity_at, runner_epoch, runner_held_epoch"
+        " FROM conversations WHERE conversation_id = :c",
         c=conversation,
     )
 
@@ -133,8 +133,8 @@ async def test_the_head_after_commits_names_its_seq_state_holder_and_the_asked_e
     assert await _commit(repository, conversation, user("u2"))
     await _execute(
         pg_engine,
-        "UPDATE conversations SET runner_epoch = 3, runner_held_epoch = 3,"
-        " runner_alive_key = 'k' WHERE conversation_id = :c",
+        "UPDATE conversations SET runner_epoch = 3, runner_held_epoch = 3"
+        " WHERE conversation_id = :c",
         c=conversation,
     )
 
@@ -164,8 +164,8 @@ async def test_a_fenced_commit_lands_only_for_the_epoch_holding_the_step(
 ) -> None:
     await _execute(
         pg_engine,
-        "UPDATE conversations SET runner_epoch = 2, runner_held_epoch = 2,"
-        " runner_alive_key = 'k' WHERE conversation_id = :c",
+        "UPDATE conversations SET runner_epoch = 2, runner_held_epoch = 2"
+        " WHERE conversation_id = :c",
         c=conversation,
     )
 
@@ -270,7 +270,7 @@ async def test_a_committed_entry_is_stored_for_its_own_user_at_its_seq(
 async def test_holding_the_step_is_true_only_for_the_holding_epoch_of_its_own_user(
     repository: ConversationLogRepository, conversation: str
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
 
     assert await repository.hold_step(conversation, user_id=UID, epoch=1)
     assert not await repository.hold_step(conversation, user_id=UID, epoch=2)
@@ -448,54 +448,43 @@ async def test_the_unsettled_read_starts_after_what_a_stop_covered(
 async def test_the_first_claim_takes_a_free_step_at_epoch_one(
     repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    taken = await repository.take_runner(
-        conversation, user_id=UID, runner_epoch=0, alive_key="alive-1"
-    )
+    taken = await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
 
     assert taken == TakenFrom(holder=None)
-    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1, "alive-1")
+    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1)
 
 
 async def test_a_claim_from_a_stale_epoch_another_user_or_a_missing_head_takes_nothing(
     repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    assert await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    assert await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
 
+    assert await repository.take_runner(conversation, user_id=UID, runner_epoch=0) is None
     assert (
-        await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="b")
-        is None
+        await repository.take_runner(conversation, user_id=new_object_id(), runner_epoch=1) is None
     )
-    assert (
-        await repository.take_runner(
-            conversation, user_id=new_object_id(), runner_epoch=1, alive_key="c"
-        )
-        is None
-    )
-    assert (
-        await repository.take_runner("c-missing", user_id=UID, runner_epoch=0, alive_key="d")
-        is None
-    )
-    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1, "a")
+    assert await repository.take_runner("c-missing", user_id=UID, runner_epoch=0) is None
+    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1)
 
 
 async def test_a_takeover_names_the_epoch_it_replaced(
     repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
 
-    taken = await repository.take_runner(conversation, user_id=UID, runner_epoch=1, alive_key="b")
+    taken = await repository.take_runner(conversation, user_id=UID, runner_epoch=1)
 
     assert taken == TakenFrom(holder=1)
-    assert (await _head_row(pg_engine, conversation))[3:] == (2, 2, "b")
+    assert (await _head_row(pg_engine, conversation))[3:] == (2, 2)
 
 
 async def test_a_released_step_is_claimed_from_no_holder(
     repository: ConversationLogRepository, conversation: str
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     assert await repository.release_runner(conversation, user_id=UID, epoch=1)
 
-    taken = await repository.take_runner(conversation, user_id=UID, runner_epoch=1, alive_key="b")
+    taken = await repository.take_runner(conversation, user_id=UID, runner_epoch=1)
 
     assert taken == TakenFrom(holder=None)
 
@@ -503,14 +492,14 @@ async def test_a_released_step_is_claimed_from_no_holder(
 async def test_only_the_holding_epoch_of_its_own_user_releases_the_step(
     repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
 
     assert not await repository.release_runner(conversation, user_id=UID, epoch=2)
     assert not await repository.release_runner(conversation, user_id=new_object_id(), epoch=1)
-    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1, "a")
+    assert (await _head_row(pg_engine, conversation))[3:] == (1, 1)
 
     assert await repository.release_runner(conversation, user_id=UID, epoch=1)
-    assert (await _head_row(pg_engine, conversation))[3:] == (1, None, None)
+    assert (await _head_row(pg_engine, conversation))[3:] == (1, None)
 
 
 async def test_the_step_is_not_released_while_a_waking_entry_is_unsettled(
@@ -519,7 +508,7 @@ async def test_the_step_is_not_released_while_a_waking_entry_is_unsettled(
     conversation: str,
     pg_engine: AsyncEngine,
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     await log.append(conversation, UID, user("u1"))
 
     assert not await repository.release_runner(conversation, user_id=UID, epoch=1)
@@ -529,7 +518,7 @@ async def test_the_step_is_not_released_while_a_waking_entry_is_unsettled(
 async def test_the_step_is_released_with_a_state_that_has_nothing_waking(
     repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     appended = await log.append(conversation, UID, notice("n1"))
     assert appended.state.unsettled_waking == ()
 
@@ -539,7 +528,7 @@ async def test_the_step_is_released_with_a_state_that_has_nothing_waking(
 async def test_the_comms_phase_is_written_only_by_the_holding_epoch(
     repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     thinking = CommsPhase.THINKING
 
     assert (
@@ -557,7 +546,7 @@ async def test_the_comms_phase_is_written_only_by_the_holding_epoch(
 async def test_the_comms_phase_keeps_the_rest_of_the_stored_state(
     repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
 ) -> None:
-    await repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="a")
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     await log.append(conversation, UID, user("u1"))
 
     state = await repository.set_log_comms(

@@ -13,7 +13,6 @@ from gaia_db_migration.mapping.automation import (
     skill_updated_at,
     trace_without_subagent,
     workflow_delivery_from_notify_flag,
-    workflow_origin,
     workflow_prompt_from_description,
     workflow_schedule_in_trigger,
     workflow_steps_today,
@@ -562,12 +561,6 @@ def test_the_trigger_loses_its_enabled_flag() -> None:
     moved = workflow_trigger_today({"trigger_config": {"type": "manual", "enabled": True}})
 
     assert moved["trigger_config"] == {"type": "manual"}
-
-
-def test_a_workflows_origin_is_named_where_its_fields_say() -> None:
-    assert workflow_origin({"system_workflow_key": "gmail:triage"})["created_via"] == "system"
-    assert workflow_origin({"source_todo_id": "t1"})["created_via"] == "todo_requested"
-    assert workflow_origin({"title": "Mine"}) == {"title": "Mine"}
 
 
 def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:

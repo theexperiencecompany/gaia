@@ -114,14 +114,9 @@ class LLMCallDocument(StoredDocument):
     #: (a message metered after the fact, not around its own invocation).
     duration_ms: int | None = None
 
-    #: Deterministic identity derived from the log event a backfilled row was
-    #: rebuilt from, making ``--apply`` re-runnable: a unique index turns a
-    #: repeat insert into a no-op. Absent on live rows.
+    #: Identity of the log event a backfilled row was rebuilt from, so ``--apply`` re-runs as a
+    #: no-op; present only on rebuilt rows, so analysis can exclude them.
     backfill_key: str | None = None
-    #: True for rows reconstructed by ``scripts/backfill_llm_calls.py`` rather
-    #: than written live; their costs are re-derived and context ids are only
-    #: as good as the log line, so precision-sensitive analysis can exclude them.
-    backfilled: bool = False
 
     @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
     @property

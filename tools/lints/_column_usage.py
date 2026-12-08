@@ -1,0 +1,125 @@
+"""The names app code and its operational scripts read and write, collected once for the column rules."""
+
+from __future__ import annotations
+
+import ast
+import re
+
+from _app_index import AppIndex, Column, string_constants
+
+_TABLES_DIR = "db/tables/"
+#: Code outside app/ that reads and writes the same tables: operational scripts and the migration tooling.
+_OUTSIDE_APP_SOURCES = ("scripts", "../../tools/db-migration/src")
+_PREFIX = re.compile(r"[a-z]+(?:_[a-z]+)*_")
+_INSERT_COLUMNS = re.compile(r"INSERT\s+INTO\s+\w+\s*\(([^)]*)\)", re.IGNORECASE)
+
+
+class Usage:
+    """The names app code reads and writes, collected once."""
+
+    def __init__(self, index: AppIndex) -> None:
+        self.index = index
+        self.reads: set[str] = set()
+        self.writes: set[str] = set()
+        #: (prefix, model): columns spelled prefix + one of the model's fields.
+        self.families: set[tuple[str, str]] = set()
+        for path, tree in index.trees.items():
+            if index.app_rel(path).startswith(_TABLES_DIR):
+                tree = ast.Module(
+                    body=[n for n in tree.body if not isinstance(n, ast.ClassDef)], type_ignores=[]
+                )
+            self._collect(tree)
+            self.writes |= _columns_a_trigger_inserts(tree)
+            self.families |= _families(tree, index)
+        for source in _OUTSIDE_APP_SOURCES:
+            for path in sorted((index.root.parent / source).rglob("*.py")):
+                self._collect(ast.parse(path.read_text(encoding="utf-8")), strings=False)
+
+    def _collect(self, tree: ast.AST, *, strings: bool = True) -> None:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute):
+                (self.writes if isinstance(node.ctx, ast.Store) else self.reads).add(node.attr)
+            elif isinstance(node, ast.keyword) and node.arg:
+                self.writes.add(node.arg)
+        if strings:
+            constants = string_constants(tree)
+            self.reads |= constants
+            self.writes |= constants
+
+    def in_family(self, column: Column) -> bool:
+        """Whether a prefix family spells the column from a field of its model: snapshot_ + mime."""
+        return any(
+            column.name.startswith(prefix)
+            and column.name.removeprefix(prefix) in {f.name for f in self.index.model_fields(model)}
+            for prefix, model in self.families
+        )
+
+    def reaches(self, column: Column, names: set[str]) -> bool:
+        """Whether the column's name, or a prefix family spelling it from a model field, is in names."""
+        return column.attr in names or column.name in names or self.in_family(column)
+
+
+def _prefix_of(node: ast.expr, constants: dict[str, str]) -> str | None:
+    value = node.value if isinstance(node, ast.Constant) else constants.get(getattr(node, "id", ""))
+    return value if isinstance(value, str) and _PREFIX.fullmatch(value) else None
+
+
+def _families(tree: ast.Module, index: AppIndex) -> set[tuple[str, str]]:
+    """Return the (prefix, model) pairs a module spells columns with.
+
+    Two shapes: a comprehension over Model.model_fields building f"prefix_{field}", and a call
+    that hands a model class and a prefix constant to one helper (prefixed_values(Model, "mcp_", ...)).
+    """
+    constants = {
+        target.id: node.value.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Constant)
+        and isinstance(node.value.value, str)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    families: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.DictComp | ast.ListComp | ast.SetComp | ast.GeneratorExp):
+            models = [
+                g.iter.value.id
+                for g in node.generators
+                if isinstance(g.iter, ast.Attribute)
+                and g.iter.attr == "model_fields"
+                and isinstance(g.iter.value, ast.Name)
+            ]
+            heads = [
+                n.values[0]
+                for n in ast.walk(node)
+                if isinstance(n, ast.JoinedStr)
+                and n.values
+                and isinstance(n.values[0], ast.Constant)
+            ]
+            families |= {
+                (prefix, model)
+                for model in models
+                for head in heads
+                if (prefix := _prefix_of(head, constants)) is not None
+            }
+        elif isinstance(node, ast.Call):
+            models = [
+                a.id for a in node.args if isinstance(a, ast.Name) and index.is_pydantic(a.id)
+            ]
+            families |= {
+                (prefix, model)
+                for model in models
+                for arg in node.args
+                if (prefix := _prefix_of(arg, constants)) is not None
+            }
+    return families
+
+
+def _columns_a_trigger_inserts(tree: ast.Module) -> set[str]:
+    """Return the column names a module-level SQL string inserts, the trigger functions' writes."""
+    return {
+        column.strip()
+        for constant in string_constants(tree)
+        for match in _INSERT_COLUMNS.finditer(constant)
+        for column in match.group(1).split(",")
+    }

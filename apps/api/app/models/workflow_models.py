@@ -4,7 +4,7 @@ Clean and lean workflow models for GAIA workflow system.
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum, StrEnum
+from enum import Enum
 from typing import Annotated, Any, TypedDict
 import uuid
 
@@ -58,16 +58,6 @@ class TriggerType(str, Enum):
 def new_workflow_id() -> str:
     """Mint a workflow id: by the model's default, or by a creator that needs it before the insert."""
     return f"wf_{uuid.uuid4().hex[:12]}"
-
-
-class WorkflowOrigin(StrEnum):
-    """What created a workflow; WorkflowCreated's origin plus the provisioner's system."""
-
-    USER_CREATED = "user_created"
-    CHAT_AGENT = "chat_agent"
-    TODO_CONVERTED = "todo_converted"
-    TODO_REQUESTED = "todo_requested"
-    SYSTEM = "system"
 
 
 class IntegrationRef(BaseModel):
@@ -808,8 +798,6 @@ class WorkflowDocument(Workflow, StoredDocument):
     last_playbook_discard: PlaybookDiscard | None = None
     #: When it was last switched off, by the user or the system; None while activated.
     deactivated_at: datetime | None = None
-    #: None on a workflow created before origins were recorded.
-    created_via: WorkflowOrigin | None = None
     #: The chat the agent created it from.
     source_conversation_id: str | None = None
     #: When an event last matched its integration trigger, to within the write throttle.

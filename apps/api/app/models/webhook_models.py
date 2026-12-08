@@ -20,6 +20,7 @@ from pydantic import (
 from typing_extensions import TypedDict
 
 from app.constants.log_tags import LogTag
+from app.models.wire_models import WireModel
 from shared.py.wide_events import log
 
 PAYMENT_EVENT_PREFIX = "payment."
@@ -119,7 +120,7 @@ class DodoBillingData(BaseModel):
     zipcode: str | None = None
 
 
-class DodoPaymentData(BaseModel):
+class DodoPaymentData(WireModel):
     """Payment data from payment webhook."""
 
     payment_id: str
@@ -148,7 +149,7 @@ class DodoPaymentData(BaseModel):
     error_message: str | None = None
 
 
-class DodoSubscriptionData(BaseModel):
+class DodoSubscriptionData(WireModel):
     """Subscription data from subscription webhook."""
 
     subscription_id: str
@@ -176,7 +177,7 @@ class DodoSubscriptionData(BaseModel):
     discount_id: str | None = None
 
 
-class DodoWebhookEvent(BaseModel):
+class DodoWebhookEvent(WireModel):
     """Dodo webhook event structure."""
 
     business_id: str

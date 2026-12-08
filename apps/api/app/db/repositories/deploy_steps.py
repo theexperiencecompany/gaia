@@ -4,8 +4,6 @@ Keyed by the step's name. A row is written only once its step has finished, so a
 dies mid-step leaves none and the next release retries the step.
 """
 
-from datetime import UTC, datetime
-
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -27,12 +25,8 @@ class DeployStepsRepository(PostgresRepository[DeployStepDocument, DeployStepUpd
         return {str(name) for name in await self._scalars(select(DeployStepRow.name))}
 
     async def mark_applied(self, name: str) -> None:
-        """Record that the step has run to completion; a step already recorded keeps its time."""
-        await self._rowcount(
-            pg_insert(DeployStepRow)
-            .values(name=name, applied_at=datetime.now(UTC))
-            .on_conflict_do_nothing()
-        )
+        """Record that the step has run to completion."""
+        await self._rowcount(pg_insert(DeployStepRow).values(name=name).on_conflict_do_nothing())
 
 
 deploy_steps_repository = DeployStepsRepository()

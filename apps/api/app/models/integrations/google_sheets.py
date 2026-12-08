@@ -8,8 +8,10 @@ Reference: https://developers.google.com/workspace/sheets/api/reference/rest/v4/
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
 
-class GoogleSheetsColor(BaseModel):
+
+class GoogleSheetsColor(WireModel):
     """A Sheets ``Color`` — channels as 0-1 floats."""
 
     red: float
@@ -17,7 +19,7 @@ class GoogleSheetsColor(BaseModel):
     blue: float
 
 
-class GoogleSheetsGridRange(BaseModel):
+class GoogleSheetsGridRange(WireModel):
     """A Sheets ``GridRange``.
 
     Every bound is optional: an A1 reference may leave rows or columns open
@@ -33,7 +35,7 @@ class GoogleSheetsGridRange(BaseModel):
     endColumnIndex: int | None = None
 
 
-class GoogleSheetsGridCoordinate(BaseModel):
+class GoogleSheetsGridCoordinate(WireModel):
     """A Sheets ``GridCoordinate`` — one cell on one sheet."""
 
     sheetId: int
@@ -41,7 +43,7 @@ class GoogleSheetsGridCoordinate(BaseModel):
     columnIndex: int
 
 
-class GoogleSheetsConditionValue(BaseModel):
+class GoogleSheetsConditionValue(WireModel):
     """A ``ConditionValue`` given as a user-entered string."""
 
     userEnteredValue: str
@@ -54,7 +56,7 @@ class GoogleSheetsBooleanCondition(BaseModel):
     values: list[GoogleSheetsConditionValue] | None = None
 
 
-class GoogleSheetsPivotGroup(BaseModel):
+class GoogleSheetsPivotGroup(WireModel):
     """A ``PivotGroup`` (row or column grouping)."""
 
     sourceColumnOffset: int
@@ -62,7 +64,7 @@ class GoogleSheetsPivotGroup(BaseModel):
     showTotals: bool
 
 
-class GoogleSheetsPivotValue(BaseModel):
+class GoogleSheetsPivotValue(WireModel):
     """A ``PivotValue`` aggregation."""
 
     sourceColumnOffset: int
@@ -99,7 +101,7 @@ class GoogleSheetsUpdateCellsRequest(BaseModel):
     fields: str
 
 
-class GoogleSheetsDataValidationRule(BaseModel):
+class GoogleSheetsDataValidationRule(WireModel):
     """A ``DataValidationRule``."""
 
     condition: GoogleSheetsBooleanCondition
@@ -115,7 +117,7 @@ class GoogleSheetsSetDataValidationRequest(BaseModel):
     rule: GoogleSheetsDataValidationRule
 
 
-class GoogleSheetsTextFormat(BaseModel):
+class GoogleSheetsTextFormat(WireModel):
     """A ``TextFormat``; only the keys the user asked for are sent."""
 
     foregroundColor: GoogleSheetsColor | None = None
@@ -145,7 +147,7 @@ class GoogleSheetsInterpolationPoint(BaseModel):
     value: str | None = None
 
 
-class GoogleSheetsGradientRule(BaseModel):
+class GoogleSheetsGradientRule(WireModel):
     """A ``GradientRule``; ``midpoint`` is optional."""
 
     minpoint: GoogleSheetsInterpolationPoint
@@ -153,7 +155,7 @@ class GoogleSheetsGradientRule(BaseModel):
     midpoint: GoogleSheetsInterpolationPoint | None = None
 
 
-class GoogleSheetsConditionalFormatRule(BaseModel):
+class GoogleSheetsConditionalFormatRule(WireModel):
     """A ``ConditionalFormatRule`` — exactly one of ``booleanRule`` / ``gradientRule``."""
 
     ranges: list[GoogleSheetsGridRange]
@@ -174,7 +176,7 @@ class GoogleSheetsChartSourceRange(BaseModel):
     sources: list[GoogleSheetsGridRange]
 
 
-class GoogleSheetsChartData(BaseModel):
+class GoogleSheetsChartData(WireModel):
     """A ``ChartData`` backed by a source range."""
 
     sourceRange: GoogleSheetsChartSourceRange
@@ -186,7 +188,7 @@ class GoogleSheetsBasicChartDomain(BaseModel):
     domain: GoogleSheetsChartData
 
 
-class GoogleSheetsBasicChartSeries(BaseModel):
+class GoogleSheetsBasicChartSeries(WireModel):
     """A ``BasicChartSeries``."""
 
     series: GoogleSheetsChartData
@@ -200,7 +202,7 @@ class GoogleSheetsBasicChartAxis(BaseModel):
     title: str
 
 
-class GoogleSheetsBasicChartSpec(BaseModel):
+class GoogleSheetsBasicChartSpec(WireModel):
     """A ``BasicChartSpec``; ``axis`` is omitted when no axis title was given."""
 
     chartType: str
@@ -211,7 +213,7 @@ class GoogleSheetsBasicChartSpec(BaseModel):
     axis: list[GoogleSheetsBasicChartAxis] | None = None
 
 
-class GoogleSheetsPieChartSpec(BaseModel):
+class GoogleSheetsPieChartSpec(WireModel):
     """A ``PieChartSpec``."""
 
     legendPosition: str
@@ -219,7 +221,7 @@ class GoogleSheetsPieChartSpec(BaseModel):
     series: GoogleSheetsChartData
 
 
-class GoogleSheetsChartSpec(BaseModel):
+class GoogleSheetsChartSpec(WireModel):
     """A ``ChartSpec`` — exactly one of ``basicChart`` / ``pieChart``."""
 
     basicChart: GoogleSheetsBasicChartSpec | None = None
@@ -227,7 +229,7 @@ class GoogleSheetsChartSpec(BaseModel):
     title: str | None = None
 
 
-class GoogleSheetsOverlayPosition(BaseModel):
+class GoogleSheetsOverlayPosition(WireModel):
     """An ``OverlayPosition``."""
 
     anchorCell: GoogleSheetsGridCoordinate
@@ -235,7 +237,7 @@ class GoogleSheetsOverlayPosition(BaseModel):
     heightPixels: int
 
 
-class GoogleSheetsEmbeddedObjectPosition(BaseModel):
+class GoogleSheetsEmbeddedObjectPosition(WireModel):
     """An ``EmbeddedObjectPosition`` anchored on a cell."""
 
     overlayPosition: GoogleSheetsOverlayPosition
@@ -254,7 +256,7 @@ class GoogleSheetsAddChartRequest(BaseModel):
     chart: GoogleSheetsEmbeddedChart
 
 
-class GoogleSheetsRequest(BaseModel):
+class GoogleSheetsRequest(WireModel):
     """One ``Request`` of a batch update — exactly one kind is set."""
 
     updateCells: GoogleSheetsUpdateCellsRequest | None = None

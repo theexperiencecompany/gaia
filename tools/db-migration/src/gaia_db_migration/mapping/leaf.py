@@ -128,7 +128,10 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "deploy_steps",
         deploy_steps_repository,
-        Rules(normalisers=(finished_step,), dropped=frozenset({"claimed_by", "claimed_at"})),
+        Rules(
+            normalisers=(finished_step,),
+            dropped=frozenset({"applied_at", "claimed_by", "claimed_at"}),
+        ),
     ),
     collection(
         "subscription_plans",

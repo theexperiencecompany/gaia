@@ -99,7 +99,6 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     Workflow,
-    WorkflowOrigin,
     WorkflowUpdate,
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
@@ -271,7 +270,6 @@ async def process_workflow_generation_task(
             workflow_request,
             user_id,
             source_todo_id=todo_id,
-            created_via=WorkflowOrigin.TODO_REQUESTED,
         )
 
         if workflow and workflow.id:

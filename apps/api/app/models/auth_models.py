@@ -85,7 +85,6 @@ class LocalInviteDocument(StoredDocument):
     created_by: str
     expires_at: datetime
     used_at: datetime | None = None
-    used_by: str | None = None
     revoked_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -96,7 +95,6 @@ class LocalInviteUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     used_at: datetime | None = None
-    used_by: str | None = None
     revoked_at: datetime | None = None
 
 

@@ -89,7 +89,6 @@ def _outcome_of(
         payment_id=result.payment_id,
         subscription_id=result.subscription_id,
         user_id=fields.metadata.user_id,
-        amount_minor=fields.total_amount if is_payment else None,
         currency=fields.currency if is_payment else None,
         error_code=fields.error_code,
         occurred_at=event.occurred_at,

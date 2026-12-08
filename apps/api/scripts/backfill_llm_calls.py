@@ -20,8 +20,7 @@ Sources, in the order a row's cost is trusted:
 - **The logged cost**, for a model the table does not know. Kept rather than
   zeroed, and counted separately so the fallback's share is visible.
 
-Reconstructed rows are stamped ``backfilled: true`` and carry a deterministic
-``backfill_key``, so ``--apply`` is safe to re-run: the key is derived from the
+Reconstructed rows carry a deterministic ``backfill_key``, so ``--apply`` is safe to re-run: the key is derived from the
 event, a unique index enforces it, and a second run inserts nothing.
 
 Dropped deliberately: events with neither tokens nor cost (heartbeat echoes that
@@ -245,7 +244,7 @@ def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCa
     The context ids are only as good as the event carried — the wide event never
     logged workflow_execution_id, job_id or latency, so those stay unset
     rather than being invented. That is exactly why rows are marked
-    backfilled: an analysis needing first-party precision can exclude them.
+    keyed: an analysis needing first-party precision can exclude them.
     """
     priced = price_event(event, record)
     lane = split_lane_thread(event.thread_id)
@@ -272,7 +271,6 @@ def build_document(event: LedgerEvent, record: GenerationRecord | None) -> LLMCa
         conversation_id=event.conversation_id or lane.conversation_id,
         lane_thread=lane.lane_thread,
         channel=event.channel,
-        backfilled=True,
         backfill_key=event.backfill_key,
     )
 

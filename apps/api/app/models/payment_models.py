@@ -332,7 +332,6 @@ class ProcessedWebhookDocument(Document):
     subscription_id: str | None = None
     processed_at: datetime | None = None
     user_id: str | None = None
-    amount_minor: int | None = None
     currency: str | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None
@@ -341,7 +340,7 @@ class ProcessedWebhookDocument(Document):
 class ProcessedWebhookUpdate(BaseModel):
     """The outcome written onto a claimed webhook once its handler has run.
 
-    user_id names the paying account when it still exists; amount_minor and currency are set
+    user_id names the paying account when it still exists; currency is set
     by payment events only. No card data and no customer email ever reach this record.
     """
 
@@ -352,7 +351,6 @@ class ProcessedWebhookUpdate(BaseModel):
     payment_id: str | None = None
     subscription_id: str | None = None
     user_id: str | None = None
-    amount_minor: int | None = None
     currency: str | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None

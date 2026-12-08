@@ -67,6 +67,7 @@ from app.models.conversation_log_models import (
     UserMessage,
 )
 from app.services.conversation.log_store import ConversationLogStore
+from app.services.conversation.log_store_claim import alive_key
 from app.services.conversation.ports import ClaimLost, EntryRejected
 from app.services.conversation.reducer import reduce
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome
@@ -81,16 +82,16 @@ def _stored(
 
         async def lapse() -> None:
             async with engine.connect() as connection:
-                key = (
+                epoch = (
                     await connection.execute(
                         text(
-                            "SELECT runner_alive_key FROM conversations"
+                            "SELECT runner_held_epoch FROM conversations"
                             " WHERE conversation_id = :c AND user_id = :u"
                         ),
                         {"c": conversation_id, "u": user_id},
                     )
                 ).scalar_one()
-            await redis.delete(key)
+            await redis.delete(alive_key(conversation_id, user_id, epoch))
 
         return LogUnderTest(log=log, lapse=lapse)
 
@@ -204,19 +205,13 @@ async def test_two_runners_taking_one_step_at_once_leave_exactly_one_holder(
 
     async def first() -> None:
         async with unit_of_work():
-            taken.append(
-                await repository.take_runner(
-                    conversation, user_id=UID, runner_epoch=0, alive_key="first"
-                )
-            )
+            taken.append(await repository.take_runner(conversation, user_id=UID, runner_epoch=0))
             holding.set()
             await release.wait()
 
     holder = asyncio.create_task(first())
     await holding.wait()
-    second = asyncio.create_task(
-        repository.take_runner(conversation, user_id=UID, runner_epoch=0, alive_key="second")
-    )
+    second = asyncio.create_task(repository.take_runner(conversation, user_id=UID, runner_epoch=0))
     await _await_lock_wait(pg_engine)
     release.set()
     await holder
@@ -225,12 +220,6 @@ async def test_two_runners_taking_one_step_at_once_leave_exactly_one_holder(
     assert taken == [TakenFrom(holder=None), None]
     head = await repository.read_log_head(conversation, user_id=UID)
     assert head is not None and (head.holder, head.runner_epoch) == (1, 1)
-    key = await _scalar(
-        pg_engine,
-        "SELECT runner_alive_key FROM conversations WHERE conversation_id = :c",
-        c=conversation,
-    )
-    assert key == "first"
 
 
 async def test_of_many_concurrent_claimers_exactly_one_wins(

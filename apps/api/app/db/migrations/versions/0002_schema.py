@@ -503,7 +503,6 @@ def upgrade() -> None:
     sa.Column('subscription_id', sa.Text(), nullable=True, comment='An id the Dodo issues; not a row of ours'),
     sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('user_id', sa.Text(), nullable=True),
-    sa.Column('amount_minor', sa.BigInteger(), nullable=True),
     sa.Column('currency', sa.Text(), nullable=True),
     sa.Column('error_code', sa.Text(), nullable=True),
     sa.Column('occurred_at', sa.DateTime(timezone=True), nullable=True),
@@ -537,18 +536,15 @@ def upgrade() -> None:
     sa.Column('created_by', sa.Text(), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('used_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('used_by', sa.Text(), nullable=True),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('auth_invites_id_object_id_check')),
     sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('auth_invites_created_by_fkey'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['used_by'], ['users.id'], name=op.f('auth_invites_used_by_fkey'), ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id', name=op.f('auth_invites_pkey')),
     sa.UniqueConstraint('token_hash', name=op.f('auth_invites_token_hash_key'))
     )
     op.create_index('ix_auth_invites_created_by', 'auth_invites', ['created_by'], unique=False)
-    op.create_index(op.f('ix_auth_invites_used_by'), 'auth_invites', ['used_by'], unique=False)
     op.create_table('briefing_state',
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('schedule', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment='Daily and weekly brief settings, replaced whole; {} reads as the defaults'),
@@ -711,11 +707,9 @@ def upgrade() -> None:
     sa.Column('awaiting_approval', sa.Boolean(), sa.Computed("coalesce(jsonb_path_exists(state, '$.work[*].pending_approvals[0]'::jsonpath), false)", persisted=True), nullable=False),
     sa.Column('runner_epoch', sa.Integer(), server_default='0', nullable=False),
     sa.Column('runner_held_epoch', sa.Integer(), nullable=True),
-    sa.Column('runner_alive_key', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("source IN ('background', 'desktop', 'discord', 'imessage', 'mobile', 'slack', 'telegram', 'voice', 'web', 'whatsapp', 'workflow_system')", name=op.f('conversations_source_check')),
     sa.CheckConstraint("system_purpose IN ('briefing', 'email_processing', 'getting_started', 'other', 'reminder_processing', 'workflow_execution')", name=op.f('conversations_system_purpose_check')),
-    sa.CheckConstraint('(runner_held_epoch IS NULL) = (runner_alive_key IS NULL)', name=op.f('conversations_runner_whole_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('conversations_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('conversation_id', name=op.f('conversations_pkey')),
     sa.UniqueConstraint('conversation_id', 'user_id', name=op.f('conversations_conversation_id_user_id_key'))
@@ -1098,7 +1092,6 @@ def upgrade() -> None:
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('is_todo_workflow', sa.Boolean(), sa.Computed('source_todo_id IS NOT NULL', persisted=True), nullable=False),
     sa.Column('source_todo_id', sa.Text(), nullable=True),
-    sa.Column('created_via', sa.Text(), nullable=True),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('source_integration', sa.Text(), nullable=True),
     sa.Column('system_workflow_key', sa.Text(), nullable=True),
@@ -1110,7 +1103,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("deactivated_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('workflows_deactivated_reason_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflows_delivery_check')),
-    sa.CheckConstraint("created_via IN ('chat_agent', 'system', 'todo_converted', 'todo_requested', 'user_created')", name=op.f('workflows_created_via_check')),
     sa.CheckConstraint('NOT activated OR deactivated_at IS NULL', name=op.f('workflows_deactivated_at_only_while_off_check')),
     sa.CheckConstraint('gate_skipped_count >= 0', name=op.f('workflows_gate_skipped_count_not_negative_check')),
     sa.CheckConstraint('NOT (is_explore AND activated)', name=op.f('workflows_explore_never_activated_check')),
@@ -1634,7 +1626,6 @@ def upgrade() -> None:
     sa.Column('channel', sa.Text(), nullable=True),
     sa.Column('duration_ms', sa.Integer(), nullable=True),
     sa.Column('backfill_key', sa.Text(), nullable=True),
-    sa.Column('backfilled', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("cost_source IN ('provider', 'table')", name=op.f('llm_calls_cost_source_check')),
     sa.CheckConstraint("error_family IN ('invalid_request', 'no_usage', 'other', 'provider_unavailable', 'rate_limit', 'timeout')", name=op.f('llm_calls_error_family_check')),
@@ -1973,7 +1964,6 @@ def upgrade() -> None:
     op.create_table(
         "deploy_steps",
         sa.Column("name", sa.Text(), nullable=False),
-        sa.Column("applied_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.PrimaryKeyConstraint("name", name=op.f("deploy_steps_pkey")),
     )
     for table in USER_OWNED_TABLES:
@@ -2287,7 +2277,6 @@ def downgrade() -> None:
     op.drop_index('ix_briefings_created_at', table_name='briefings')
     op.drop_table('briefings')
     op.drop_table('briefing_state')
-    op.drop_index(op.f('ix_auth_invites_used_by'), table_name='auth_invites')
     op.drop_index('ix_auth_invites_created_by', table_name='auth_invites')
     op.drop_table('auth_invites')
     op.drop_index('ix_auth_credentials_slot', table_name='auth_credentials', postgresql_where=sa.text('slot IS NOT NULL'))

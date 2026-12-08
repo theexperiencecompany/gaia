@@ -251,14 +251,12 @@ class InviteStore:
             None,
         )
 
-    async def redeem(
-        self, token_hash: str, now: datetime, used_by: str
-    ) -> LocalInviteDocument | None:
+    async def redeem(self, token_hash: str, now: datetime) -> LocalInviteDocument | None:
         await asyncio.sleep(0)
         invite = await self.find_redeemable(token_hash, now)
         if invite is None:
             return None
-        self.invites[invite.id] = invite.model_copy(update={"used_at": now, "used_by": used_by})
+        self.invites[invite.id] = invite.model_copy(update={"used_at": now})
         return self.invites[invite.id]
 
 
@@ -607,7 +605,6 @@ class TestMemberSignup:
         assert await resolve_session_token(response.cookies["gaia_session"]) == member.id
         redeemed = invite_store.invites[invite.id]
         assert redeemed.used_at is not None
-        assert redeemed.used_by == member.id
         captured.assert_called_once_with(UserId(member.id), InstanceMemberJoined(via="invite"))
 
     async def test_an_invite_admits_only_one_account(

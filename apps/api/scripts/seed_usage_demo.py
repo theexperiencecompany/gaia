@@ -160,7 +160,6 @@ def _seeded_calls(day: SeededDay) -> list[LLMCallDocument]:
             cost_source="table",
             root_request_id=f"seed-{day.date}-{n}",
             backfill_key=f"seed-usage-demo:{uid}:{day.date}:{n}",
-            backfilled=True,
         )
         for n in range(day.count)
     ]

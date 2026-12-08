@@ -127,7 +127,6 @@ class ConversationRow(Base):
     )
     runner_epoch: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     runner_held_epoch: Mapped[int | None] = mapped_column(Integer)
-    runner_alive_key: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -135,9 +134,6 @@ class ConversationRow(Base):
         owned_reference("todo_id", "todos", OnDelete.CASCADE, use_alter=True),
         one_of("source", members(ConversationSource)),
         one_of("system_purpose", members(SystemPurpose)),
-        CheckConstraint(
-            "(runner_held_epoch IS NULL) = (runner_alive_key IS NULL)", name="runner_whole"
-        ),
         PrimaryKeyConstraint("conversation_id"),
         # The target of the entries' (conversation_id, user_id) key: an entry's owner is its conversation's.
         UniqueConstraint("conversation_id", "user_id"),

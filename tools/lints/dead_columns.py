@@ -1,0 +1,64 @@
+"""Every ORM column is read and written somewhere in app/ outside the table and migration modules.
+
+A column nothing reads is storage for nobody; a column nothing writes is always its default. Either
+is a column to delete (table, migration, model field, repository), not to keep. The database writes
+a generated, defaulted or identity column itself; a column a response schema carries is read by
+the client; a repository's name-prefixed family (snapshot_<field>) is read and written through the
+nested model whose field it spells.
+"""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+from _app_index import Column, app_root_of, load, response_properties, table_columns
+from _column_usage import Usage
+from _common import Violation
+
+RULE = "dead-columns"
+WHY = "a column nothing reads or nothing writes is dead storage that every migration, backup and model carries"
+DOC = "tools/lints/README.md#dead-columns"
+
+_DATABASE_WRITTEN = ("server_default", "default", "onupdate")
+_DATABASE_WRITTEN_CALLS = ("Computed", "Identity", "created_at_column", "updated_at_column")
+
+
+def _written_by_database(column: Column) -> bool:
+    if any(keyword.arg in _DATABASE_WRITTEN for keyword in column.call.keywords):
+        return True
+    return any(
+        isinstance(node, ast.Call)
+        and getattr(node.func, "id", getattr(node.func, "attr", None)) in _DATABASE_WRITTEN_CALLS
+        for node in ast.walk(column.call)
+    )
+
+
+def check(files: list[Path]) -> list[Violation]:
+    """Flag columns of the scanned table modules that no app code reads, or none writes."""
+    roots = {root for f in files if (root := app_root_of(f)) is not None}
+    scanned = {f.resolve() for f in files}
+    violations: list[Violation] = []
+    for root in roots:
+        index = load(root)
+        columns = [c for c in table_columns(index) if c.path.resolve() in scanned]
+        if not columns:
+            continue
+        usage = Usage(index)
+        served = set().union(*response_properties(root.parent / "openapi.json").values())
+        for column in columns:
+            unread = not (usage.reaches(column, usage.reads) or column.name in served)
+            unwritten = not (usage.reaches(column, usage.writes) or _written_by_database(column))
+            if unread or unwritten:
+                missing = " or ".join(
+                    word for word, absent in (("read", unread), ("written", unwritten)) if absent
+                )
+                violations.append(
+                    Violation(
+                        path=column.path,
+                        line=column.line,
+                        detail=f"{column.owner}.{column.name} is never {missing} in app/",
+                        fix="delete the column: its migration entry, model field and repository code",
+                    )
+                )
+    return violations

@@ -15,6 +15,7 @@ from app.constants.email import (
     MESSAGE_FIELD_SYNONYMS,
     MessageFieldLiteral,
 )
+from app.models.wire_models import WireModel
 
 # =============================================================================
 # Trigger Payloads
@@ -268,7 +269,7 @@ class GmailResourceId(BaseModel):
     id: str | None = None
 
 
-class GmailMessagePart(BaseModel):
+class GmailMessagePart(WireModel):
     """One node of a Gmail message's MIME tree.
 
     Recursive by construction: a ``multipart/*`` part nests further parts to

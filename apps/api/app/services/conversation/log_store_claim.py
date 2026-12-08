@@ -38,7 +38,7 @@ class StepClaims(LogStoreBase):
             if not await client.set(key, str(epoch), ex=RUNNER_ALIVE_TTL_SECONDS, nx=True):
                 return None
             taken_from = await self._repository.take_runner(
-                conversation_id, user_id=user_id, runner_epoch=last, alive_key=key
+                conversation_id, user_id=user_id, runner_epoch=last
             )
             if taken_from is not None:
                 await raise_hint(conversation_id, user_id, HintField.EPOCH, epoch, {})

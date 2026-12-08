@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
+
 
 class GitHubListRepositoriesInput(BaseModel):
     """Input for GITHUB_LIST_REPOSITORIES_FOR_THE_AUTHENTICATED_USER."""
@@ -32,7 +34,7 @@ class GitHubListRepositoriesInput(BaseModel):
     )
 
 
-class GitHubRepository(BaseModel):
+class GitHubRepository(WireModel):
     """GitHub repository model."""
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")

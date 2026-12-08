@@ -151,6 +151,56 @@ An entry leaves when its domain moves behind a repository; none is added.
 
 ---
 
+## dead-columns
+
+**Rule:** every ORM column under `app/db/tables/` is read somewhere and written somewhere in
+`app/` outside the table and migration modules (the operational `scripts/` count, and so does
+`tools/db-migration` for what it reads by attribute).
+
+**Why:** a column nothing reads is storage for nobody and a column nothing writes is always its
+default. Both are carried by every migration, backup and model.
+
+**Counts as written by the database:** a `Computed` or `Identity` column, one with a
+`default`/`server_default`/`onupdate`, `created_at_column()`/`updated_at_column()`, and a column a
+trigger function in a table module `INSERT`s. **Counts as read:** a column a response schema in
+`openapi.json` carries (the client reads it), and a prefix family spelled from a model's fields
+(`f"snapshot_{field}"` over `Model.model_fields`, or a module-level `"mcp_"` constant).
+
+**Fix:** delete the column: its entry in `0002_schema.py`, the model field and the repository code.
+
+---
+
+## repository-mapping
+
+**Rule:** a repository's `document_model` and its `table` describe the same row. Every document
+field has a column (a generated column may back a field) or is listed in `composed_fields`, and
+every stored column has a field, is composed, or is named by repository code that owns it
+(a lease or state column read and written in named methods). `updated_at` and `Computed` columns
+belong to the database and need no field.
+
+**Why:** the base repository maps fields to columns by name. A field with no column is dropped on
+write; a column with no field is never read back.
+
+**Fix:** add the column, add the field, declare the field in `composed_fields`, or delete what has
+no counterpart.
+
+---
+
+## dead-model-fields
+
+**Rule:** every field of a Pydantic model under `app/models/` is read (by attribute or by name)
+in a module other than its own, or belongs to a schema a response carries in `openapi.json`.
+
+**Why:** a field nothing reads is validated, stored and shipped for nobody.
+
+**Design exemption:** a model that spells a shape another system or a model owns derives
+`WireModel` (`app/models/wire_models.py`): a third-party request body, a webhook payload, a tool's
+arguments. Its fields cross the process whole, so no code reads each one.
+
+**Fix:** delete the field and every place that sets it.
+
+---
+
 ## table-registry
 
 **Rule:** every module under `app/` that declares a table (a class with

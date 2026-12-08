@@ -459,10 +459,8 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
         "auth_invites",
         local_invites_repository,
         Rules(
-            references=(
-                Reference(("created_by",), USERS, OnMissing.DROP),
-                Reference(("used_by",), USERS, OnMissing.NULL),
-            )
+            references=(Reference(("created_by",), USERS, OnMissing.DROP),),
+            dropped=frozenset({"used_by"}),
         ),
     ),
     collection(
