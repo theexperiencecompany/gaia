@@ -18,7 +18,15 @@ from shared.py.wide_events import log
 async def stored_home_timezone(user_id: str) -> Timezone | None:
     """Return the home timezone stored on the user's profile; None when it is unset or does not parse."""
     user = await user_repository.get(user_id)
-    return Timezone.try_parse(user.timezone if user else None)
+    stored = user.timezone if user else None
+    parsed = Timezone.try_parse(stored)
+    if parsed is None and stored and stored.strip():
+        log.warning(
+            "memory_stored_timezone_unparseable",
+            user_id=user_id,
+            error_type="unrecognized_timezone",
+        )
+    return parsed
 
 
 async def resolve_user_timezone(user_id: str) -> Timezone:
