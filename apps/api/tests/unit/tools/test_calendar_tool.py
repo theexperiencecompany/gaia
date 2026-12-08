@@ -22,10 +22,11 @@ from langchain_core.runnables.config import var_child_runnable_config
 from pydantic import ValidationError
 import pytest
 
+from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.agents.tools.integrations.calendar_tool import (
     _calendar_card,
     _extract_datetime,
-    _get_user_timezone,
+    _run_config_home_timezone,
     _run_sync,
     register_calendar_custom_tools,
 )
@@ -59,7 +60,6 @@ from app.services.composio.proxy_client import ProxyRequest
 from app.utils.calendar_utils import CALENDAR_API_BASE
 from app.utils.concurrency import reset_captured_loop, run_on_captured_loop
 from app.utils.errors import AppError
-from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.integrations.calendar_tool"
 AUTH: dict[str, Any] = {"user_id": "user-42"}
@@ -263,7 +263,7 @@ class TestAuthCredentials:
 
 
 # ---------------------------------------------------------------------------
-# _get_user_timezone
+# _run_config_home_timezone
 # ---------------------------------------------------------------------------
 
 
@@ -271,21 +271,21 @@ class TestGetUserTimezone:
     def test_returns_tzinfo_from_config(self) -> None:
         cfg = {"configurable": {"user_timezone": "+05:30"}}
         with patch(f"{MODULE}.get_config", return_value=cfg):
-            tz = _get_user_timezone()
+            tz = _run_config_home_timezone()
         assert tz is not None
         assert tz.utcoffset(None) == timedelta(hours=5, minutes=30)
 
     def test_returns_none_when_config_has_no_timezone(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_when_configurable_is_none(self) -> None:
         with patch(f"{MODULE}.get_config", return_value={"configurable": None}):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
     def test_returns_none_outside_runnable_context(self) -> None:
         with patch(f"{MODULE}.get_config", side_effect=RuntimeError("no context")):
-            assert _get_user_timezone() is None
+            assert _run_config_home_timezone() is None
 
 
 # ---------------------------------------------------------------------------
@@ -1443,13 +1443,7 @@ class TestCreateEvent:
         # BUG (production ap_8ded): deliberate reversal of the old always-send-naive
         # behavior — Google 400s a naked wall time, so posting it can only fail after
         # approval. Reject with a clear error; the model adds an explicit offset.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(return_value=None),
-            ),
-        ):
+        with patch(f"{MODULE}.get_config", return_value={"configurable": {}}):
             with pytest.raises(ValueError, match="no UTC offset"):
                 self._run(
                     tools,
@@ -1459,27 +1453,6 @@ class TestCreateEvent:
                         ],
                     ),
                 )
-
-    def test_naive_start_uses_stored_timezone_when_config_has_none(self, tools, writer) -> None:
-        # Backend dispatch (ticket redeem) synthesizes a config carrying only
-        # the user id — the stored profile zone must fill the gap, or every
-        # naive approve fails despite the user having a zone.
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(
-                f"{MODULE}.user_repository.get",
-                new=AsyncMock(
-                    return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"})
-                ),
-            ),
-        ):
-            _, proxy = self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        assert proxy.call_args.args[0].body["start"]["dateTime"].endswith("+05:30")
 
     def test_naive_end_is_stamped_and_may_cross_midnight(self, tools, writer) -> None:
         with patch(
@@ -1502,54 +1475,20 @@ class TestCreateEvent:
         assert body["start"] == {"dateTime": "2026-01-15T23:00:00+05:30"}
         assert body["end"] == {"dateTime": "2026-01-16T01:30:00+05:30"}
 
-    def test_the_stored_zone_is_read_for_the_calling_user(self, tools, writer) -> None:
-        lookup = AsyncMock(return_value=UserDocument.model_validate({"timezone": "Asia/Calcutta"}))
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(f"{MODULE}.user_repository.get", new=lookup),
-        ):
-            self._run(
-                tools,
-                CreateEventInput(
-                    events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
-                ),
-            )
-        lookup.assert_awaited_once_with(AUTH["user_id"])
-
-    async def _rejected_warnings(self, tools, lookup: AsyncMock) -> list[dict[str, Any]]:
+    @pytest.mark.regression
+    @pytest.mark.parametrize("stored", ["Mars/Olympus", None], ids=["unrecognized", "unset"])
+    async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
+        self, tools, writer, stored: str | None
+    ) -> None:
+        user = UserDocument.model_validate({"timezone": stored})
         naive = CreateEventInput(
             events=[SingleEventInput(summary="Call", start_datetime="2026-01-15T10:00:00")],
         )
-        with (
-            patch(f"{MODULE}.get_config", return_value={"configurable": {}}),
-            patch(f"{MODULE}.user_repository.get", new=lookup),
-        ):
-            async with captured_wide_event() as event:
-                with pytest.raises(ValueError, match=re.escape(_NO_ZONE_FAILURE)):
-                    await asyncio.to_thread(self._run, tools, naive)
-        return event["warnings"]
-
-    async def test_a_failed_user_lookup_is_a_warning_and_a_clear_rejection(
-        self, tools, writer
-    ) -> None:
-        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
-        (warning,) = await self._rejected_warnings(tools, lookup)
-        assert warning["msg"].endswith("Could not load user for effective timezone")
-        assert warning["user_id"] == AUTH["user_id"]
-        assert warning["error_type"] == "ConnectionError"
-
-    @pytest.mark.regression
-    async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
-        self, tools, writer
-    ) -> None:
-        """Timezone.parse falls back to UTC, so an unrecognized stored zone booked naive times at UTC."""
-        user = UserDocument.model_validate({"timezone": "Mars/Olympus"})
-        (warning,) = [
-            w
-            for w in await self._rejected_warnings(tools, AsyncMock(return_value=user))
-            if w["msg"].endswith("Could not parse stored home timezone")
-        ]
-        assert warning["error_type"] == "unrecognized_timezone"
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = await dispatch_config_for(AUTH["user_id"])
+        with patch(f"{MODULE}.get_config", return_value=config):
+            with pytest.raises(ValueError, match=re.escape(_NO_ZONE_FAILURE)):
+                await asyncio.to_thread(self._run, tools, naive)
 
     def test_a_naive_end_is_stamped_even_when_the_start_is_aware(self, tools, writer) -> None:
         with patch(

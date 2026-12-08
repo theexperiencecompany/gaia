@@ -2,6 +2,8 @@
 
 from enum import Enum
 
+from shared.py.analytics.catalog.attribution import EntrySurface
+
 # Sized so small files (images, short PDFs) come through in full; only large
 # multi-page summaries truncate, with the full text in the `<file>.summary.md` sidecar.
 
@@ -46,6 +48,8 @@ class ConversationSource(str, Enum):
     IMESSAGE = "imessage"
     #: A turn spoken on a voice call; its reply is read aloud.
     VOICE = "voice"
+    #: A turn an outside AI app sends over MCP; its reply is read by that app's model.
+    MCP = "mcp"
     WORKFLOW_SYSTEM = "workflow_system"
     BACKGROUND = "background"
 
@@ -70,11 +74,17 @@ class ConversationSource(str, Enum):
         """
         return _SOURCE_DISPLAY_NAMES.get(self, self.value.capitalize())
 
+    @property
+    def entry_surface(self) -> EntrySurface:
+        """The surface analytics attributes a turn from this source to."""
+        return _ENTRY_SURFACES[self]
+
 
 #: Only the channels whose brand casing differs from value.capitalize().
 _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
     ConversationSource.WHATSAPP: "WhatsApp",
     ConversationSource.IMESSAGE: "iMessage",
+    ConversationSource.MCP: "MCP",
 }
 
 
@@ -85,7 +95,7 @@ class SourceCategory(str, Enum):
     traces and tools branch on origin without enumerating every platform.
     """
 
-    BG = "bg"  # autonomous background work (workflows, scheduled todos, sweeps)
+    BG = "bg"  # work no GAIA client follows: workflows, scheduled todos, sweeps, MCP turns
     UI = "ui"  # first-party clients (web, mobile, desktop)
     BOT = "bot"  # messaging-platform bots (whatsapp, telegram, discord, slack)
 
@@ -93,8 +103,7 @@ class SourceCategory(str, Enum):
     def from_source(cls, source: "ConversationSource | str | None") -> "SourceCategory":
         """Map a specific ConversationSource to its category.
 
-        Unknown or unset sources fall back to BG: only the silent background
-        paths leave the source blank.
+        Unknown or unset sources fall back to BG, as does MCP.
         """
         channel = ConversationSource.coerce(source)
         if channel in _UI_SOURCES:
@@ -124,6 +133,26 @@ BOT_CONVERSATION_SOURCES: frozenset[ConversationSource] = frozenset(
         ConversationSource.IMESSAGE,
     }
 )
+
+#: Sources whose reply is heard or relayed by another model, so no card renders and no reaction shows.
+UNRENDERED_SOURCES: frozenset[ConversationSource] = frozenset(
+    {ConversationSource.VOICE, ConversationSource.MCP}
+)
+
+USER_CHAT_SOURCES: frozenset[ConversationSource] = (
+    _UI_SOURCES | BOT_CONVERSATION_SOURCES | {ConversationSource.MCP}
+)
+
+_ENTRY_SURFACES: dict[ConversationSource, EntrySurface] = {
+    ConversationSource.WEB: EntrySurface.WEB,
+    ConversationSource.MOBILE: EntrySurface.WEB,
+    ConversationSource.DESKTOP: EntrySurface.DESKTOP,
+    ConversationSource.VOICE: EntrySurface.VOICE,
+    ConversationSource.MCP: EntrySurface.MCP,
+    ConversationSource.WORKFLOW_SYSTEM: EntrySurface.WEB,
+    ConversationSource.BACKGROUND: EntrySurface.WEB,
+    **dict.fromkeys(BOT_CONVERSATION_SOURCES, EntrySurface.BOT),
+}
 
 # Max characters of an uploaded file's summary inlined into the turn context.
 # Small files (images, short PDFs) come through in full; only large multi-page

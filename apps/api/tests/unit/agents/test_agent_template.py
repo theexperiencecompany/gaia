@@ -104,6 +104,31 @@ class TestOpenuiVariants:
         assert "## Approvals in the app" in prompt
 
 
+class TestMcpPrompt:
+    def test_an_outside_apps_reply_is_plain_text_for_another_model(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert PLATFORM_MARKER in prompt
+        assert "outside AI app" in prompt
+        assert OPENUI_INSTRUCTIONS not in prompt
+        assert "NEW_MESSAGE_BREAKER" not in prompt
+
+    def test_a_file_gaia_made_is_handed_over_by_its_link(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert "a file GAIA made reaches them by its heygaia.link" in prompt
+        assert "artifacts or HTML" not in prompt
+
+    def test_an_approval_is_sent_to_gaia_not_asked_in_the_outside_app(self) -> None:
+        prompt = get_comms_static_prompt(ConversationSource.MCP)
+
+        assert "they approve or decline it in GAIA" in prompt
+        assert "waiting for their approval in GAIA" in prompt
+        assert "it does not run until they decide" in prompt
+        assert "GAIA asks them itself, in its own message" not in prompt
+        assert "## Approvals in the app" not in prompt
+
+
 class TestExecutorPrompt:
     def test_teaches_activation(self) -> None:
         prompt = get_executor_prompt()
@@ -125,7 +150,10 @@ class TestExecutorPrompt:
 
 MESSAGING_SOURCES = tuple(sorted(BOT_CONVERSATION_SOURCES))
 # Everything read in the app, a call included, decides approvals on a card.
-UI_SOURCES = tuple(sorted(set(COMMS_PROMPT_BY_SOURCE) - BOT_CONVERSATION_SOURCES))
+OUTSIDE_APP_SOURCES = (ConversationSource.MCP,)
+UI_SOURCES = tuple(
+    sorted(set(COMMS_PROMPT_BY_SOURCE) - BOT_CONVERSATION_SOURCES - set(OUTSIDE_APP_SOURCES))
+)
 
 
 class TestApprovalMessagingWording:
@@ -138,7 +166,9 @@ class TestApprovalMessagingWording:
     """
 
     def test_every_channel_is_classified(self) -> None:
-        assert set(COMMS_PROMPT_BY_SOURCE) == set(MESSAGING_SOURCES) | set(UI_SOURCES)
+        assert set(COMMS_PROMPT_BY_SOURCE) == (
+            set(MESSAGING_SOURCES) | set(UI_SOURCES) | set(OUTSIDE_APP_SOURCES)
+        )
 
     def test_messaging_channels_leave_the_asking_to_gaia(self) -> None:
         for source in MESSAGING_SOURCES:

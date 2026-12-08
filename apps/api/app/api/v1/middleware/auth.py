@@ -38,7 +38,6 @@ from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
 from app.core.request_context import set_authenticated_user
 from app.db.repositories.users import user_repository
-from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
 from app.services.connected_apps.access import resolve_access
@@ -95,9 +94,11 @@ def _bearer_challenge(
 #: Routes a third party calls on its own schedule, not a user's request.
 WEBHOOK_PATH_PREFIXES = ("/api/v1/payments/webhooks/", "/api/v1/webhook/")
 
+SANDBOX_CALLBACK_PATHS = ("/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema")
+
 
 def request_analytics_context(request: Request) -> AnalyticsContext:
-    """Attribute a request: a webhook is the worker's, a client's automatic request is system work.
+    """Attribute a request: a webhook is the worker's, a sandbox script's callback the agent's, a client's automatic request system work.
 
     A request in a session staff started by impersonating the user is staff's;
     anything else is its caller's own action. The surface is the client that
@@ -106,15 +107,15 @@ def request_analytics_context(request: Request) -> AnalyticsContext:
     """
     if request.url.path.startswith(WEBHOOK_PATH_PREFIXES):
         return worker_context(Trigger.WEBHOOK)
+    if request.url.path in SANDBOX_CALLBACK_PATHS:
+        return worker_context(Trigger.SYSTEM)
     user = get_current_user(request)
     if getattr(request.state, "bot_api_key_valid", False):
         surface = EntrySurface.BOT
     elif user is not None and user.impersonated:
         surface = EntrySurface.VOICE
-    elif request_client_source(request) is ConversationSource.DESKTOP:
-        surface = EntrySurface.DESKTOP
     else:
-        surface = EntrySurface.WEB
+        surface = request_client_source(request).entry_surface
     if request.headers.get(REQUEST_ORIGIN_HEADER) == BACKGROUND_REQUEST_ORIGIN:
         attribution = Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=surface)
     else:
@@ -250,8 +251,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/notifications/unsubscribe",
             # Code mode's sandbox callbacks — the E2B script has no session; both
             # routes authenticate via the run's HMAC token (execute_token.py).
-            "/api/v1/sandbox/execute",
-            "/api/v1/sandbox/tool-schema",
+            *SANDBOX_CALLBACK_PATHS,
             # Lab lifecycle pushes — the sandbox hooks have no session either;
             # same HMAC token scheme, verified in-handler (see lab_events.py).
             "/api/v1/lab/events",

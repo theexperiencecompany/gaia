@@ -81,6 +81,8 @@ from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, 
 from tests.helpers import ledger_facts
 from tests.unit.services.conversation.log_helpers import described
 
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
+
 MODULE = "app.services.hil.ledger_decide"
 RUNNER = "app.agents.core.background.executor_runner"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -612,6 +614,27 @@ class TestRedeemExecution:
         assert result.action == ActionResult.UNKNOWN
         assert "never auto-retried" in result.detail
 
+    @pytest.mark.regression
+    async def test_an_unreadable_profile_stops_the_redeem_before_the_approval_is_claimed(
+        self,
+    ) -> None:
+        """Regression: the profile read ran after the claim, so a read failure consumed the approval as UNKNOWN with nothing dispatched."""
+        repo = self._redeem_repo()
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+            patch.object(ledger_decide, "dispatch_tool", new=AsyncMock()) as dispatch,
+            patch(
+                "app.memory.user_time.user_repository.get",
+                new=AsyncMock(side_effect=ConnectionError("profile store down")),
+            ),
+            pytest.raises(ConnectionError, match="profile store down"),
+        ):
+            await redeem_approved("ap_abc", **self._redeem_kwargs())
+
+        dispatch.assert_not_awaited()
+        repo.claim_executing.assert_not_awaited()
+        repo.finish_action.assert_not_awaited()
+
     async def test_an_approval_with_a_change_never_runs_its_stored_call(
         self, logged_decisions: dict[str, ApprovalDecided]
     ) -> None:
@@ -834,6 +857,7 @@ class TestRedeemIdentity:
                 "conversation_id": "conv-1",
                 "stream_id": "stream-1",
                 "source_category": "ui",
+                "user_timezone": "Asia/Kolkata",
             },
             "metadata": {"source": "chat"},
             "tags": ["executor"],
@@ -1675,7 +1699,10 @@ def seams(logged_decisions: dict[str, ApprovalDecided]) -> Iterator[LedgerSeams]
         patch(f"{MODULE}.record_owner_deny", new=AsyncMock()) as record_deny,
         patch(f"{RUNNER}.deliver_to_executor", new=AsyncMock()) as deliver,
         patch(f"{MODULE}.dispatch_tool", new=AsyncMock()) as dispatch,
-        patch(f"{MODULE}.dispatch_config_for", side_effect=lambda uid, _run_config: {"user": uid}),
+        patch(
+            f"{MODULE}.dispatch_config_for",
+            new=AsyncMock(side_effect=lambda uid, _run_config: {"user": uid}),
+        ),
     ):
         yield LedgerSeams(
             rows=rows,
