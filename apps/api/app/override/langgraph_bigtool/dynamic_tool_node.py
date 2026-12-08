@@ -272,7 +272,9 @@ async def _ask_turn_refusal(request: ToolCallRequest) -> ToolMessage | None:
     call = request.tool_call
     # An execute call is held to the tool it proxies, before the gate could ask to approve it.
     name, args = unwrap_execute_call(call["name"], call.get("args") or {})
-    refusal = await ask_turn_refusal(name, args, configurable.get("conversation_id"))
+    refusal = await ask_turn_refusal(
+        configurable.get("user_id"), name, args, configurable.get("conversation_id")
+    )
     if refusal is None:
         return None
     return ToolMessage(

@@ -13,11 +13,14 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel
 
 from app.agents.tools.core.registry import get_tool_registry
-from app.agents.tools.execute.resolver import ResolvedTool, resolve_registry_tool, resolve_tool
+from app.agents.tools.execute.resolver import ResolvedTool, find_tool, resolve_tool
 from app.agents.tools.execute.tool_info import ToolContract, tool_contract
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
-from app.constants.connected_apps import CONNECTED_INTEGRATIONS_CONSENT_PREFIX
+from app.constants.connected_apps import (
+    ASK_TURN_GRAPH_PLUMBING,
+    CONNECTED_INTEGRATIONS_CONSENT_PREFIX,
+)
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository
@@ -47,26 +50,27 @@ def needs_graph_state(tool: BaseTool) -> bool:
 
 
 async def ask_turn_refusal(
-    tool_name: str, args: Mapping[str, object], conversation_id: str | None
+    user_id: str | None, tool_name: str, args: Mapping[str, object], conversation_id: str | None
 ) -> DispatchError | None:
-    """Refuse a registry tool a connected app's ask may not run: neither exposed to apps nor turn machinery.
+    """Refuse a tool a connected app's ask may not run: not exposed to apps, turn machinery or graph plumbing.
 
-    A tool the registry does not hold is a graph's own (replying, delegating, the task list,
-    spawning, retrieve_tools) or the user's integration tool, which apps may call. An approve
-    ticket is held to the tool it approves.
+    Fails closed: a name nothing resolves is refused. An approve ticket is held to the tool it approves.
     """
     if tool_name == TICKET_APPROVE_NAME:
         approved = await _approved_tool(args, conversation_id)
         if approved is None:
             return None
         tool_name = approved
-    resolved = await resolve_registry_tool(tool_name)
-    if resolved is None or resolved.exposed or resolved.turn_machinery:
+    if tool_name in ASK_TURN_GRAPH_PLUMBING:
         return None
-    log.warning(f"{LogTag.TOOL} tool refused in a connected app's ask", tool_name=resolved.name)
+    resolved = await find_tool(user_id, tool_name)
+    if resolved is not None and (resolved.exposed or resolved.turn_machinery):
+        return None
+    name = resolved.name if resolved is not None else tool_name
+    log.warning(f"{LogTag.TOOL} tool refused in a connected app's ask", tool_name=name)
     return DispatchError(
         kind=DispatchErrorKind.NOT_EXPOSED,
-        detail=f"'{resolved.name}' is not available to requests from connected apps.",
+        detail=f"'{name}' is not available to requests from connected apps.",
         hint=(
             "Nothing was run. Do not retry it. Tell the user they can do this in GAIA itself, "
             "and carry on with the rest of the request."
