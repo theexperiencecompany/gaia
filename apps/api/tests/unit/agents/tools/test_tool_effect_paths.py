@@ -16,11 +16,12 @@ from dataclasses import dataclass, field
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
+from langchain_core.messages.tool import ToolCall, tool_call
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 import pytest
 
@@ -29,6 +30,7 @@ from app.api.v1.endpoints.sandbox_execute import SandboxExecuteRequest, sandbox_
 from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
+from app.models.agent_config import AgentConfigurable
 from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.sandbox.execute_client import mint_execute_env
@@ -38,6 +40,7 @@ from tests.unit.services.hil.conftest import make_request, run_through_gate
 APP = Path(__file__).resolve().parents[4] / "app"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 STREAM_ID = "stream-effect"
+EXECUTE_CALL_ID = "call-effect"
 DISPATCH = "app.agents.tools.execute.dispatch"
 RESOLVER = "app.agents.tools.execute.resolver"
 
@@ -178,7 +181,7 @@ def _seams(probe: Probe) -> Iterator[None]:
         yield
 
 
-def _configurable(allowed: AllowedEffect) -> dict[str, Any]:
+def _configurable(allowed: AllowedEffect) -> AgentConfigurable:
     return {
         "stream_id": STREAM_ID,
         "user_id": USER_ID,
@@ -187,10 +190,15 @@ def _configurable(allowed: AllowedEffect) -> dict[str, Any]:
     }
 
 
-def _execute_call(probe: Probe) -> dict[str, Any]:
-    return make_tool_call(
-        EXECUTE_TOOL_NAME,
-        {"task_description": "probing", "tool_name": probe.tool.name, "data": {"query": "q"}},
+def _run_config(configurable: AgentConfigurable) -> RunnableConfig:
+    return RunnableConfig(configurable=dict(configurable))
+
+
+def _execute_call(probe: Probe) -> ToolCall:
+    return tool_call(
+        name=EXECUTE_TOOL_NAME,
+        args={"task_description": "probing", "tool_name": probe.tool.name, "data": {"query": "q"}},
+        id=EXECUTE_CALL_ID,
     )
 
 
@@ -216,7 +224,7 @@ def _gate_refused(result: object) -> bool:
 async def _via_execute(probe: Probe, allowed: AllowedEffect) -> Outcome:
     with _seams(probe):
         reply = await execute.ainvoke(
-            _execute_call(probe), config={"configurable": _configurable(allowed)}
+            _execute_call(probe), config=_run_config(_configurable(allowed))
         )
     return Outcome(ran=bool(probe.calls), refused_read_only=_execute_refused(reply))
 
@@ -225,7 +233,7 @@ async def _via_sandbox(probe: Probe, allowed: AllowedEffect) -> Outcome:
     token = mint_execute_env(
         user_id=USER_ID,
         run_id="bash-effect",
-        config={"configurable": _configurable(allowed)},
+        config=_run_config(_configurable(allowed)),
         sandbox_id=None,
         command_timeout_seconds=60,
         scoped_tool_names=None,
@@ -265,14 +273,14 @@ async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcom
     request = make_request(
         name=EXECUTE_TOOL_NAME,
         args=call["args"],
-        call_id=call["id"],
+        call_id=EXECUTE_CALL_ID,
         tool=execute,
         configurable=configurable,
     )
 
     async def handler(req: ToolCallRequest) -> object:
         del req
-        return await execute.ainvoke(call, config={"configurable": configurable})
+        return await execute.ainvoke(call, config=_run_config(configurable))
 
     with _seams(probe):
         result = await run_through_gate(request, handler)
@@ -319,7 +327,7 @@ async def test_a_read_only_caller_cannot_redeem_an_approval() -> None:
         patch(f"{DISPATCH}.capture"),
     ):
         reply = await execute.ainvoke(
-            call, config={"configurable": _configurable(AllowedEffect.READ_ONLY)}
+            call, config=_run_config(_configurable(AllowedEffect.READ_ONLY))
         )
 
     assert _execute_refused(reply)
