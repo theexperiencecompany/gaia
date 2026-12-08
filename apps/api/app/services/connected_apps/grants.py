@@ -32,6 +32,7 @@ from app.services.refresh_credential import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.connected_apps import (
+    ConnectedAppAccessName,
     ConnectedAppAccessNarrowed,
     ConnectedAppAuthorized,
     ConnectedAppRegistrationName,
@@ -165,7 +166,9 @@ async def authorize_grant(
         )
         await session.commit()
 
-    access = "read_write" if ConnectedAppScope.WRITE in consented else "read"
+    access: ConnectedAppAccessName = (
+        "read_write" if ConnectedAppScope.WRITE in consented else "read"
+    )
     reauthorized = grant_id != new_id
     log.audit(
         "connected app authorized",
