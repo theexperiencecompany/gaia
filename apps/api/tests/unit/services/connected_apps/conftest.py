@@ -88,6 +88,16 @@ def stores(sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
         yield
 
 
+@pytest.fixture(autouse=True)
+def grant_hooks() -> Iterator[None]:
+    """Start every test with no grant hooks: the ledger's, registered on import, needs a real Mongo."""
+    with (
+        patch.object(grants, "_grant_ended", []),
+        patch.object(grants, "_grant_narrowed", []),
+    ):
+        yield
+
+
 @pytest.fixture
 def user_id() -> str:
     return str(ObjectId())

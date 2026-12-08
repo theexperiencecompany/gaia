@@ -9,7 +9,7 @@ This module answers two questions and nothing else, so the gate can stay about a
    user did not set to "always ask" themselves.
 """
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 import enum
 from typing import Final, Literal
 
@@ -98,12 +98,6 @@ async def gated_tool_object(
     return resolved.tool if resolved else None
 
 
-async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
-    """Return the HIL key of the real tool behind a gated call (see tool_key)."""
-    tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_call_key(tool_name, mcp_tool_identity(tool), unpack_tool_call(request).args)
-
-
 async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
     """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
     resolved = await resolve_tool(user_id, tool_name)
@@ -111,28 +105,42 @@ async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, obj
 
 
 async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
-    """Resolve the user's mode plus the gated set into one decision.
+    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy."""
+    return await call_policy(
+        user_id,
+        tool_name,
+        unpack_tool_call(request).args,
+        lambda: gated_tool_object(request, user_id, tool_name),
+    )
+
+
+async def call_policy(
+    user_id: str,
+    tool_name: str,
+    args: Mapping[str, object],
+    tool: Callable[[], Awaitable[BaseTool | None]],
+) -> GatingPolicy:
+    """Resolve the user's mode plus the gated set into one decision; tool is looked up only when needed.
 
     Forced-ask tools short-circuit BEFORE the preferences read, so they pause
     even when the preference store itself is unreachable (fail closed for the
     calls that must never slip through). A per-tool override outranks the mode:
     "always ask" asks even in always_allow or auto, "never ask" runs in every mode.
     """
-    call = unpack_tool_call(request)
-    if asks_every_time(tool_name, call.args):
+    if asks_every_time(tool_name, args):
         return "ask"
-    if clears_every_time(tool_name, call.args):
+    if clears_every_time(tool_name, args):
         return "allow"
     prefs = await _preferences(user_id)
     if prefs.mode == "always_allow" and not prefs.tool_overrides:
         return "allow"  # nothing can ask, so skip resolving the tool
-    tool = await gated_tool_object(request, user_id, tool_name)
-    override = _tool_override(prefs, tool_name, tool, call.args)
+    resolved = await tool()
+    override = _tool_override(prefs, tool_name, resolved, args)
     if override is not None:
         return "ask" if override else "allow"
     if prefs.mode == "always_allow":
         return "allow"
-    if not await is_gated(prefs, tool_name, tool, call.args):
+    if not await is_gated(prefs, tool_name, resolved, args):
         return "allow"
     return "auto" if prefs.mode == "auto" else "ask"
 

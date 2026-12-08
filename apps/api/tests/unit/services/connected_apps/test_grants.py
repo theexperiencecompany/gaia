@@ -915,6 +915,14 @@ class TestLiveGrantForApp:
 
         assert found is not None and found.id == issued.grant_id
 
+    async def test_a_live_grant_is_read_by_its_own_id(self, user_id: str) -> None:
+        first = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
+
+        found = await grants.get_active_grant(first.grant_id)
+
+        assert found is not None and found.id == first.grant_id
+
     async def test_a_revoked_grant_or_another_app_is_not_a_live_grant(self, user_id: str) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
         await grants.revoke_grant(user_id, issued.grant_id)
@@ -929,3 +937,105 @@ class TestLiveGrantForApp:
         await grants.authorize_grant(str(ObjectId()), CLIENT, [READ], "dcr")
 
         assert await grants.live_grant_for_app(user_id, CLIENT) is None
+
+
+class _HookFailed(Exception):
+    pass
+
+
+def _recorder(into: list[tuple[str, str]]) -> grants.GrantHook:
+    async def record(grant_id: str, user_id: str) -> None:
+        into.append((grant_id, user_id))
+
+    return record
+
+
+async def _failing(grant_id: str, user_id: str) -> None:
+    raise _HookFailed(grant_id)
+
+
+class TestGrantHooks:
+    async def test_each_grant_a_revocation_ends_reaches_the_ended_hooks_once(
+        self, user_id: str
+    ) -> None:
+        ended: list[tuple[str, str]] = []
+        grants.on_grant_ended(_recorder(ended))
+        mine = [
+            await grants.authorize_grant(user_id, "app-one", [READ], "dcr"),
+            await grants.authorize_grant(user_id, "app-two", [WRITE], "dcr"),
+        ]
+        bystander = await grants.authorize_grant(str(ObjectId()), "app-one", [READ], "dcr")
+
+        await grants.revoke_all_for_removed_member(user_id)
+        await grants.revoke_grant(user_id, mine[0].grant_id)
+
+        assert sorted(ended) == sorted((issued.grant_id, user_id) for issued in mine)
+        assert await grants.get_active_grant(bystander.grant_id) is not None
+
+    async def test_a_replayed_refresh_token_ends_its_grant_through_the_hooks(
+        self, user_id: str, cache: RotationRetryCache
+    ) -> None:
+        ended: list[tuple[str, str]] = []
+        grants.on_grant_ended(_recorder(ended))
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.rotate(issued.refresh_token.get_secret_value())
+        cache.store.clear()
+
+        with pytest.raises(InvalidRefreshToken):
+            await grants.rotate(issued.refresh_token.get_secret_value())
+
+        assert ended == [(issued.grant_id, user_id)]
+
+    async def test_an_app_revoking_its_last_device_ends_the_grant_through_the_hooks(
+        self, user_id: str
+    ) -> None:
+        """Only the last device's revoke ends the grant, so only it withdraws the grant's asks."""
+        ended: list[tuple[str, str]] = []
+        grants.on_grant_ended(_recorder(ended))
+        phone = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        laptop = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        await grants.revoke_credential_by_app(phone.credential_id)
+        assert ended == []
+
+        await grants.revoke_credential_by_app(laptop.credential_id)
+        assert ended == [(phone.grant_id, user_id)]
+
+    async def test_an_ended_hook_that_fails_fails_the_revoke_after_it_committed(
+        self, user_id: str
+    ) -> None:
+        grants.on_grant_ended(_failing)
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        with pytest.raises(_HookFailed):
+            await grants.revoke_grant(user_id, issued.grant_id)
+
+        assert await grants.get_active_grant(issued.grant_id) is None
+
+    async def test_narrowing_a_live_grant_reaches_the_narrowed_hooks_even_when_already_read(
+        self, user_id: str
+    ) -> None:
+        narrowed: list[tuple[str, str]] = []
+        grants.on_grant_narrowed(_recorder(narrowed))
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        revoked = await grants.authorize_grant(user_id, "app-one", [WRITE], "dcr")
+        await grants.revoke_grant(user_id, revoked.grant_id)
+
+        await grants.narrow_to_read(user_id, issued.grant_id)
+        await grants.narrow_to_read(user_id, issued.grant_id)
+        await grants.narrow_to_read(str(ObjectId()), issued.grant_id)
+        await grants.narrow_to_read(user_id, revoked.grant_id)
+
+        assert narrowed == [(issued.grant_id, user_id)] * 2
+
+    async def test_a_narrowed_hook_that_fails_fails_the_narrowing_after_it_committed(
+        self, user_id: str
+    ) -> None:
+        grants.on_grant_narrowed(_failing)
+        issued = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        with pytest.raises(_HookFailed):
+            await grants.narrow_to_read(user_id, issued.grant_id)
+
+        reread = await grants.get_active_grant(issued.grant_id)
+        assert reread is not None and reread.scopes == [READ]

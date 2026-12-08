@@ -1253,6 +1253,10 @@ async def create_approval_ledger_indexes() -> None:
                 name=LIVE_ROW_INDEX_NAME,
             ),
             approval_ledger_collection.create_index([("conversation_id", 1), ("outcome", 1)]),
+            # A call's newest ended ask in a conversation: the refusal an identical call hears.
+            approval_ledger_collection.create_index(
+                [("conversation_id", 1), ("fingerprint", 1), ("created_at", -1)]
+            ),
             approval_ledger_collection.create_index(
                 [("owner_run_type", 1), ("owner_id", 1), ("created_at", 1)]
             ),
