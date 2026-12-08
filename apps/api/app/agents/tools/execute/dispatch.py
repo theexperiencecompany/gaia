@@ -29,7 +29,10 @@ from app.agents.tools.execute.effect_claims import (
     EffectInterrupted,
     EffectKeyReused,
     StoredEffect,
+    app_scope,
     call_digest,
+    interrupted,
+    key_reused,
 )
 from app.agents.tools.execute.exposure import exposure_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
@@ -424,13 +427,13 @@ async def _earlier_run(claim: EffectClaim, call: _Call) -> ToolExecutionResult |
         earlier = await claim.take()
     except EffectInterrupted:
         return _failure(
-            user_id, resolved_name, _interrupted(resolved_name, _caller(call.space, call.config))
+            user_id, resolved_name, interrupted(resolved_name, _caller(call.space, call.config))
         )
     except EffectKeyReused:
         log.warning(
             f"{LogTag.TOOL} execute: call id reused for another call", tool_name=resolved_name
         )
-        return _failure(user_id, resolved_name, _key_reused(resolved_name))
+        return _failure(user_id, resolved_name, key_reused(resolved_name))
     if earlier is None:
         return None
     log.set_ns("execute", tool=resolved_name, outcome="replayed")
@@ -454,46 +457,11 @@ def _effect_claim(call: _Call) -> EffectClaim | None:
         return None
     digest = call_digest(call.resolved.name, call.data, call.account)
     if call.space.app is not None:
-        scope = f"app:{call.space.app.grant_id}:{call.user_id}"
+        scope = app_scope(call.space.app.grant_id, call.user_id)
         return EffectClaim(scope=scope, call_id=call_id, call_digest=digest)
     if configurable.thread_id is None:
         return None
     return EffectClaim(scope=configurable.thread_id, call_id=call_id, call_digest=digest)
-
-
-#: What each kind of caller is told when a claimed call has no result to replay.
-_INTERRUPTED_DETAIL: dict[Exposure, str] = {
-    Exposure.INTERNAL: "'{name}' was sent before this run restarted, and its result was lost.",
-    Exposure.EXTERNAL: (
-        "A call to '{name}' under this idempotency key is still running, or stopped "
-        "before it returned."
-    ),
-}
-
-
-def _key_reused(resolved_name: str) -> DispatchError:
-    return DispatchError(
-        kind=DispatchErrorKind.IDEMPOTENCY_KEY_REUSED,
-        detail=(
-            "This idempotency key was already used for a different call; "
-            f"'{resolved_name}' was not run."
-        ),
-        hint=(
-            "Use a new idempotency key for each distinct call. Reuse a key only "
-            "to retry the exact same call with the same arguments."
-        ),
-    )
-
-
-def _interrupted(resolved_name: str, exposure: Exposure) -> DispatchError:
-    return DispatchError(
-        kind=DispatchErrorKind.INTERRUPTED,
-        detail=_INTERRUPTED_DETAIL[exposure].format(name=resolved_name),
-        hint=(
-            "It may or may not have taken effect. Check its effect with a read before "
-            "running it again: an identical retry can duplicate it."
-        ),
-    )
 
 
 async def _app_approval(call: _Call) -> ToolExecutionResult | None:
