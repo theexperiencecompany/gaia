@@ -2,9 +2,11 @@
 
 from collections.abc import Iterator
 import json
+from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from e2b import AsyncSandbox, TimeoutException
 from fastapi import FastAPI
 import httpx
 from mcp.types import CallToolResult, TextContent
@@ -14,7 +16,16 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
+from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
+    TieredRateLimiter,
+    tiered_limiter,
+)
+from app.config.rate_limits import FEATURE_LIMITS, RateLimitConfig, get_limits_for_plan
+from app.config.settings import settings
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
+from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS
 from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
@@ -26,7 +37,12 @@ from app.models.execute_models import (
     Exposure,
     ToolEffect,
 )
+from app.models.payment_models import PlanType
+from app.services.connected_apps import clients
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.sandbox import lifecycle
+from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
+from app.services.sandbox.lifecycle import SANDBOX_CREATION_FEATURE_KEY
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
 
@@ -37,6 +53,7 @@ GRANT_ID = "grant-1"
 CONFIG = {"configurable": {"user_id": USER_ID}}
 TOOLS_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 MCP_ACCEPT = {"Accept": "application/json, text/event-stream"}
+LIMITER = "app.api.v1.middleware.tiered_rate_limiter"
 
 
 def _principal(*scopes: ConnectedAppScope) -> ConnectedAppPrincipal:
@@ -57,8 +74,8 @@ def seams() -> Iterator[dict[str, MagicMock]]:
         patch.object(mcp_server, "exposed_tool_contract", AsyncMock()) as contract,
         patch.object(mcp_server, "dispatch_tool", AsyncMock()) as dispatch,
         patch.object(mcp_server, "dispatch_config_for", AsyncMock(return_value=CONFIG)) as config,
-        patch.object(mcp_server, "get_client", AsyncMock(return_value=client)) as get_client,
-        patch.object(mcp_server, "client_identity", MagicMock(return_value=MagicMock())) as named,
+        patch.object(clients, "get_client", AsyncMock(return_value=client)) as get_client,
+        patch.object(clients, "client_identity", MagicMock(return_value=MagicMock())) as named,
     ):
         named.return_value.name = "Claude"
         yield {
@@ -93,7 +110,7 @@ def _listed_tool_names(response: httpx.Response) -> list[str]:
     )
 
 
-async def test_an_app_meets_gaia_by_name_with_instructions_naming_the_three_tools(
+async def test_an_app_meets_gaia_by_name_with_instructions_naming_every_tool(
     seams: dict[str, Any],
 ) -> None:
     async with mcp_client_session(READ_GRANT) as session:
@@ -101,16 +118,16 @@ async def test_an_app_meets_gaia_by_name_with_instructions_naming_the_three_tool
 
     assert hello.serverInfo.name == "GAIA"
     assert hello.instructions is not None
-    for tool in ("search_tools", "get_tool_schema", "execute"):
+    for tool in ("search_tools", "get_tool_schema", "execute", "run_code"):
         assert tool in hello.instructions
 
 
-async def test_an_app_lists_exactly_the_three_code_mode_tools(seams: dict[str, Any]) -> None:
+async def test_an_app_lists_exactly_the_code_mode_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
-    assert sorted(by_name) == ["execute", "get_tool_schema", "search_tools"]
+    assert sorted(by_name) == ["execute", "get_tool_schema", "run_code", "search_tools"]
     for read_tool in ("search_tools", "get_tool_schema"):
         annotations = by_name[read_tool].annotations
         assert annotations is not None
@@ -118,6 +135,8 @@ async def test_an_app_lists_exactly_the_three_code_mode_tools(seams: dict[str, A
         assert annotations.openWorldHint is False
     assert by_name["execute"].annotations is None
     assert by_name["execute"].inputSchema["required"] == ["tool_name", "data"]
+    assert by_name["run_code"].annotations is None
+    assert by_name["run_code"].inputSchema["required"] == ["script"]
 
 
 async def test_search_tools_returns_the_exposed_tools_for_the_apps_user(
@@ -281,7 +300,7 @@ async def test_a_page_on_another_origin_is_refused_and_gaias_own_origin_answered
 
     assert foreign.status_code == 403
     assert own.status_code == 200
-    assert _listed_tool_names(own) == ["execute", "get_tool_schema", "search_tools"]
+    assert _listed_tool_names(own) == ["execute", "get_tool_schema", "run_code", "search_tools"]
 
 
 async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, Any]) -> None:
@@ -289,7 +308,12 @@ async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, An
 
     assert response.status_code == 200
     assert "mcp-session-id" not in response.headers
-    assert _listed_tool_names(response) == ["execute", "get_tool_schema", "search_tools"]
+    assert _listed_tool_names(response) == [
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
 
 
 async def test_the_server_answers_at_the_resource_path_the_auth_middleware_guards(
@@ -304,7 +328,12 @@ async def test_the_server_answers_at_the_resource_path_the_auth_middleware_guard
         response = await http.post("/gaia-mcp", json=TOOLS_LIST, headers=MCP_ACCEPT)
 
     assert response.status_code == 200
-    assert _listed_tool_names(response) == ["execute", "get_tool_schema", "search_tools"]
+    assert _listed_tool_names(response) == [
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
 
 
 async def test_an_app_without_the_mcp_server_runs_its_lifespan_untouched() -> None:
@@ -368,3 +397,236 @@ async def test_an_unexpected_failure_tells_the_app_nothing_of_the_exception(
     assert "hunter2" not in shown
     assert "ConnectionError" not in shown
     assert result.structuredContent is None
+
+
+SCRIPT_RUN = "app.services.sandbox.script_run"
+
+
+@pytest.fixture
+def code_mode(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Arm code mode for the user and return the flag read, so a test can turn it off."""
+    monkeypatch.setattr(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 48)
+    monkeypatch.setattr(
+        settings, "SANDBOX_EXECUTE_CALLBACK_URL", "https://api.test/sandbox/execute"
+    )
+    flag = AsyncMock(return_value=True)
+    monkeypatch.setattr(f"{SCRIPT_RUN}.is_code_mode_enabled", flag)
+    return flag
+
+
+@pytest.fixture
+def sandbox(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Stand in for the E2B provider under the real lifecycle; created records each new sandbox."""
+    commands = SimpleNamespace(
+        run=AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="done", stderr=""))
+    )
+    created: list[SimpleNamespace] = []
+
+    def create(**kwargs: Any) -> SimpleNamespace:
+        sbx = SimpleNamespace(
+            sandbox_id=f"sbx-{len(created)}",
+            user_id=kwargs["metadata"]["user_id"],
+            commands=commands,
+            files=AsyncMock(),
+            kill=AsyncMock(return_value=True),
+        )
+        created.append(sbx)
+        return sbx
+
+    monkeypatch.setattr(lifecycle, "use_local_sandbox", AsyncMock(return_value=False))
+    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="e2b-key"))
+    monkeypatch.setattr(settings, "E2B_TEMPLATE_ID", "tmpl-default")
+    monkeypatch.setattr(AsyncSandbox, "create", AsyncMock(side_effect=create))
+    monkeypatch.setattr(lifecycle, "enforce_cost_budget", AsyncMock())
+    return SimpleNamespace(commands=commands, created=created)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_run_code_runs_the_script_in_the_users_sandbox_with_a_write_token(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    [sbx] = sandbox.created
+    assert sbx.user_id == USER_ID
+    sbx.kill.assert_awaited_once()
+    run = sandbox.commands.run.await_args
+    assert run.args == ("python job.py",)
+    claims = verify_sandbox_token(run.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
+    assert claims.user_id == USER_ID
+    assert claims.effect is None
+    assert claims.app == AppRun(grant_id=GRANT_ID)
+    assert not result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["exit_code"] == 0
+    assert result.structuredContent["stdout"] == "done"
+    assert result.structuredContent["log_path"].endswith(f"/{claims.run_id}.log")
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_each_run_code_call_gets_its_own_run_and_so_its_own_call_budget(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        await session.call_tool("run_code", {"script": "python a.py"})
+        await session.call_tool("run_code", {"script": "python b.py"})
+
+    run_ids = {
+        verify_sandbox_token(call.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims).run_id
+        for call in sandbox.commands.run.await_args_list
+    }
+    assert len(run_ids) == 2
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_read_grant_cannot_run_code_and_is_told_it_needs_write_access(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(READ_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.created == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "read_only"
+    assert "write access" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_script_that_exits_non_zero_is_a_result_not_a_tool_error(
+    sandbox: SimpleNamespace,
+) -> None:
+    sandbox.commands.run.return_value = SimpleNamespace(exit_code=2, stdout="", stderr="boom")
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert not result.isError
+    assert result.structuredContent is not None
+    assert (result.structuredContent["exit_code"], result.structuredContent["stderr"]) == (
+        2,
+        "boom",
+    )
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_script_past_its_deadline_is_a_timeout_the_model_checks_before_retrying(
+    sandbox: SimpleNamespace,
+) -> None:
+    sandbox.commands.run.side_effect = TimeoutException("deadline")
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "sleep 999"})
+
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "timeout"
+    assert f"{BASH_DEFAULT_TIMEOUT_SECONDS}s" in _text(result)
+    assert "check before you retry" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_a_blank_script_is_invalid_arguments_and_starts_no_sandbox(
+    sandbox: SimpleNamespace,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "   "})
+
+    assert sandbox.created == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "invalid_args"
+    assert "Send a non-empty script" in _text(result)
+
+
+@pytest.mark.usefixtures("seams")
+async def test_run_code_with_code_mode_off_names_the_fix_and_points_at_execute(
+    sandbox: SimpleNamespace, code_mode: AsyncMock
+) -> None:
+    code_mode.return_value = False
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.created == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "code_mode_off"
+    assert "CODE_MODE feature flag" in _text(result)
+    assert "run each tool with execute" in _text(result)
+
+
+@pytest.fixture
+def real_limiter() -> Iterator[None]:
+    """Run the real tiered limiter (the suite stubs it) on fake Redis, without its upsell side effects."""
+    with (
+        patch.object(
+            tiered_limiter,
+            "check_and_increment",
+            MethodType(TieredRateLimiter.check_and_increment, tiered_limiter),
+        ),
+        patch(f"{LIMITER}.capture_limit_hit"),
+        patch(f"{LIMITER}.schedule_limit_upsell"),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
+async def test_run_code_past_the_users_quota_runs_nothing_and_says_so(
+    sandbox: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    daily = get_limits_for_plan(CONNECTED_APP_RUN_CODE_FEATURE_KEY, PlanType.FREE).day
+    roomy = RateLimitConfig(day=daily + 1)  # so the run_code quota is the limit that binds
+    creation = FEATURE_LIMITS[SANDBOX_CREATION_FEATURE_KEY].model_copy(update={"free": roomy})
+    monkeypatch.setitem(FEATURE_LIMITS, SANDBOX_CREATION_FEATURE_KEY, creation)
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        for _ in range(daily):
+            await session.call_tool("run_code", {"script": "python job.py"})
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert len(sandbox.created) == daily
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
+    assert "run_code scripts" in _text(result)
+    assert "run each tool with execute" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
+async def test_each_run_code_call_spends_a_sandbox_creation_and_past_that_limit_runs_nothing(
+    sandbox: SimpleNamespace,
+) -> None:
+    allowed = get_limits_for_plan(SANDBOX_CREATION_FEATURE_KEY, PlanType.FREE).day
+    assert allowed < get_limits_for_plan(CONNECTED_APP_RUN_CODE_FEATURE_KEY, PlanType.FREE).day
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        for _ in range(allowed):
+            ran = await session.call_tool("run_code", {"script": "python job.py"})
+            assert not ran.isError
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert len(sandbox.created) == allowed
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
+    assert "sandbox creation limit reached" in _text(result)
+    assert "run each tool with execute" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_run_code_on_a_spent_cost_budget_creates_no_sandbox_and_says_so(
+    sandbox: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spent = CostBudgetExceededException(SANDBOX_CREATION_FEATURE_KEY)
+    monkeypatch.setattr(lifecycle, "enforce_cost_budget", AsyncMock(side_effect=spent))
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.created == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
+    assert spent.message in _text(result)

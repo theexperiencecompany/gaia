@@ -30,6 +30,7 @@ from app.models.connected_app import (
     ConnectedAppRegistration,
     ConnectedAppScope,
 )
+from app.models.execute_models import ConnectedApp
 from app.utils.mcp_oauth_utils import is_localhost_url, mcp_http_client
 from shared.py.wide_events import log
 
@@ -175,6 +176,16 @@ def client_identity(client: ConnectedAppClient, redirect_uri: str | None = None)
         logo_uri=logo if logo is not None and logo.startswith("https://") else None,
         redirect_host=redirect_host,
     )
+
+
+async def connected_app(grant_id: str, client_id: str) -> ConnectedApp:
+    """Return the app on a grant by the name the user knows it by, as consent and Settings show it."""
+    client = await get_client(client_id)
+    if client is None:
+        raise RuntimeError(  # pragma: no mutate
+            f"connected app {client_id} has an active grant but no client"  # pragma: no mutate
+        )
+    return ConnectedApp(grant_id=grant_id, name=client_identity(client).name)
 
 
 def _host_of(url: str) -> str:
