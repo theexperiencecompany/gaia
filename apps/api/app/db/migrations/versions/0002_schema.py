@@ -839,14 +839,12 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('plaintext', sa.Text(), nullable=False),
-    sa.Column('auto_created', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('notes_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('notes_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('notes_pkey'))
     )
-    op.create_index('ix_notes_user_id_auto_created', 'notes', ['user_id', 'auto_created'], unique=False)
     op.create_index('ix_notes_user_id_created_at', 'notes', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_table('pending_platform_registrations',
     sa.Column('id', sa.Text(), nullable=False),
@@ -1289,7 +1287,6 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('delivered_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('read_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('archived_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('request_source', sa.Text(), nullable=False),
     sa.Column('request_type', sa.Text(), server_default='info', nullable=False),
     sa.Column('request_priority', sa.Integer(), server_default='3', nullable=False),
@@ -1565,9 +1562,9 @@ def upgrade() -> None:
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('trigger_type', sa.Text(), server_default='manual', nullable=False),
     sa.Column('end_reason', sa.Text(), nullable=True),
-    sa.Column('run_mode', sa.Text(), server_default='agent', nullable=False),
+    sa.Column('run_mode', sa.Text(), server_default='agent', nullable=False, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
     sa.Column('playbook_id', sa.Text(), nullable=True),
-    sa.Column('playbook_reason', sa.Text(), nullable=True),
+    sa.Column('playbook_reason', sa.Text(), nullable=True, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
     sa.Column('scheduled_for', sa.DateTime(timezone=True), nullable=True),
     sa.Column('delivery', sa.Text(), nullable=True),
     sa.Column('notification_id', sa.Text(), nullable=True),
@@ -2239,7 +2236,6 @@ def downgrade() -> None:
     op.drop_index('ix_pending_platform_registrations_created_at', table_name='pending_platform_registrations')
     op.drop_table('pending_platform_registrations')
     op.drop_index('ix_notes_user_id_created_at', table_name='notes')
-    op.drop_index('ix_notes_user_id_auto_created', table_name='notes')
     op.drop_table('notes')
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')
     op.drop_table('integration_tools')

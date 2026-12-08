@@ -24,7 +24,6 @@ class BriefingWindDown(BaseModel):
 class DayZeroHello(BaseModel):
     """When and where GAIA's first text after a platform link went out."""
 
-    sent_at: datetime
     platform: str
 
 

@@ -11,7 +11,6 @@ from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
     MCPConfig,
-    OAuthScope,
     ProviderMetadataConfig,
     SubAgentConfig,
 )
@@ -111,9 +110,7 @@ class OAuthIntegration(ConnectionAuth, BaseModel):
     description: str
     category: str
     provider: str
-    scopes: list[OAuthScope]
     available: bool = True
-    oauth_endpoints: dict[str, str] | None = None
     is_special: bool = False
     display_priority: int = 0
     included_integrations: list[str] = []

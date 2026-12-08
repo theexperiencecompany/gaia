@@ -40,7 +40,6 @@ FAKE_NOTE_RESPONSE = {
     "id": "note-001",
     "content": "<p>Test note</p>",
     "plaintext": "Test note",
-    "auto_created": False,
     "user_id": "507f1f77bcf86cd799439011",
 }
 

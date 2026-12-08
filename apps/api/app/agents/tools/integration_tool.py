@@ -169,7 +169,7 @@ async def find_integrations(
         current_stream_writer()(
             tool_card(
                 "integration_list_data",
-                IntegrationListCard(has_suggestions=True, suggested=suggested),
+                IntegrationListCard(suggested=suggested),
             )
         )
     return result

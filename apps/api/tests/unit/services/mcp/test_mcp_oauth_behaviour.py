@@ -78,7 +78,6 @@ def _discovery(
         as_metadata=metadata or _metadata(),
         resource=RESOURCE,
         initial_scope=initial_scope,
-        discovery_method="direct",
         prm=prm,
     )
 

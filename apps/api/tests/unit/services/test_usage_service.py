@@ -22,7 +22,6 @@ NOW = datetime.now(UTC)
 def _feature(key: str, used: int = 1) -> FeatureUsage:
     return FeatureUsage(
         feature_key=key,
-        feature_title=key.title(),
         period=UsagePeriod.DAY,
         used=used,
         limit=100,

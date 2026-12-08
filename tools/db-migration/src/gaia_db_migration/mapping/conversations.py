@@ -228,6 +228,8 @@ class StoredEntry(BaseModel):
 
 #: The legacy notify flag a run's trigger folds into its workflow_delivery on read.
 ENTRY_FOLDED_FIELDS = frozenset({f"run.trigger.{LEGACY_RUN_NOTIFY_KEY}"})
+#: The retired background browser job's flag; no entry sets it now.
+RETIRED_ENTRY_FIELDS = frozenset({"result_follows"})
 
 
 def _entry(document: RawDocument) -> StoredEntry:
@@ -236,7 +238,8 @@ def _entry(document: RawDocument) -> StoredEntry:
         envelope = parse(
             StoredEntryEnvelope, {k: document[k] for k in envelope_keys if k in document}
         )
-        entry_fields = {k: v for k, v in document.items() if k not in envelope_keys and k != "_id"}
+        retired = envelope_keys | RETIRED_ENTRY_FIELDS | {"_id"}
+        entry_fields = {k: v for k, v in document.items() if k not in retired}
         entry = ENTRY_ADAPTER.validate_python(entry_fields)
         parse(type(entry), entry_fields, dropped=ENTRY_FOLDED_FIELDS)
     except UnfaithfulParseError as error:

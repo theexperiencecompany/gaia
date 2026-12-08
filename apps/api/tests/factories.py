@@ -132,7 +132,6 @@ def make_composio_tool(
         or {"type": "object", "title": "GmailFetchMessagesResponse", "properties": {}},
         toolkit=ItemToolkit(slug="gmail", name="Gmail", logo=""),
         tags=[],
-        scopes=[],
         version="latest",
         available_versions=["latest"],
         # Mixed casing is the SDK's, not a typo: `displayName` is aliased while its

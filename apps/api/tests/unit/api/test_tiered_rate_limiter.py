@@ -476,7 +476,6 @@ class TestSyncUsageRealTime:
         mock_reset.return_value = datetime(2026, 4, 1, tzinfo=UTC)
         usage = FeatureUsage(
             feature_key="chat_messages",
-            feature_title="Chat Messages",
             period=UsagePeriod.DAY,
             used=3,
             limit=0,

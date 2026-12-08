@@ -23,7 +23,6 @@ class UsageInfo(BaseModel):
 
 class FeatureUsage(BaseModel):
     feature_key: str
-    feature_title: str
     period: UsagePeriod
     used: int = 0
     limit: int = 0

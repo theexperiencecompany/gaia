@@ -83,9 +83,7 @@ class TestGaiaCloudRefusesPrivateOAuthEndpoints:
         token_store = AsyncMock(spec=MCPTokenStore)
         token_store.user_id = "u1"
         token_store.get_refresh_token = AsyncMock(return_value="refresh")
-        oauth_config = OAuthDiscovery(
-            as_metadata=_metadata(), resource="https://mcp.example/mcp", discovery_method="direct"
-        )
+        oauth_config = OAuthDiscovery(as_metadata=_metadata(), resource="https://mcp.example/mcp")
         mcp_config = MCPConfig(
             server_url="https://mcp.example/mcp", requires_auth=True, client_id="cid"
         )

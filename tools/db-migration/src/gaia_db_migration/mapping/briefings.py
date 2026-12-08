@@ -82,7 +82,11 @@ BRIEFING_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "briefing_state",
         briefing_state_repository,
-        Rules(normalisers=(wind_down_cleared, refuse_legacy_schedule), references=(OWNED,)),
+        Rules(
+            normalisers=(wind_down_cleared, refuse_legacy_schedule),
+            references=(OWNED,),
+            dropped=frozenset({"day_zero_hello.sent_at"}),
+        ),
         Shape(
             doc_columns=briefing_state_columns,
             children=shuffle_bags,

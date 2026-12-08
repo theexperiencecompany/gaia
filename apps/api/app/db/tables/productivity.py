@@ -395,14 +395,12 @@ class NoteRow(Base):
     user_id: Mapped[str] = user_id_column()
     content: Mapped[str] = mapped_column(Text, nullable=False)
     plaintext: Mapped[str] = mapped_column(Text, nullable=False)
-    auto_created: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
         Index("ix_notes_user_id_created_at", "user_id", text("created_at DESC")),
-        Index("ix_notes_user_id_auto_created", "user_id", "auto_created"),
     )
 
 

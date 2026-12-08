@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
 from fastapi import Request
 import httpx
@@ -121,10 +120,6 @@ class ApiCallActionHandler(ActionHandler):
                     message=api_config.success_message or "Action completed successfully",
                     data=result_data,
                     update_notification=NotificationUpdate(status=NotificationStatus.ARCHIVED),
-                    update_action={
-                        "executed": True,
-                        "executed_at": datetime.now(UTC).isoformat(),
-                    },
                 )
 
         except httpx.HTTPError as e:
@@ -243,10 +238,6 @@ class ModalActionHandler(ActionHandler):
             data={
                 "modal_component": modal_config.component,
                 "modal_props": processed_props,
-            },
-            update_action={
-                "executed": True,
-                "executed_at": datetime.now(UTC).isoformat(),
             },
         )
 

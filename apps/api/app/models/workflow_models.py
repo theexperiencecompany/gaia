@@ -558,7 +558,6 @@ class WorkflowStatusResponse(BaseModel):
 class RegenerateStepsRequest(BaseModel):
     """Request model for regenerating workflow steps."""
 
-    instruction: str = Field(min_length=1, description="Instruction for how to modify the workflow")
     reason: str | None = Field(default=None, description="Reason for regeneration")
     force_different_tools: bool = Field(
         default=False, description="Force the use of different tools"

@@ -35,7 +35,6 @@ def _composio_integration(*, available: bool, auth_config_id: str) -> OAuthInteg
         description="Example",
         category="productivity",
         provider="example",
-        scopes=[],
         available=available,
         managed_by="composio",
         composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit="EXAMPLE"),

@@ -120,7 +120,6 @@ for i in range(30):
             features=[
                 FeatureUsage(
                     feature_key="chat_messages",
-                    feature_title="Chat Messages",
                     period=UsagePeriod.DAY,
                     used=used,
                     limit=chat_day_limit,
@@ -129,7 +128,6 @@ for i in range(30):
                 ),
                 FeatureUsage(
                     feature_key="chat_messages",
-                    feature_title="Chat Messages",
                     period=UsagePeriod.MONTH,
                     used=month_cum[mkey],
                     limit=chat_month_limit,

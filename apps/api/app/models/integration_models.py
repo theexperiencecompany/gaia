@@ -84,7 +84,6 @@ class IntegrationCapability(BaseModel):
 class UserIntegrationCapabilities(BaseModel):
     """Tool names and per-integration capabilities for a user's follow-up suggestions."""
 
-    integration_names: list[str] = Field(default_factory=list)
     tool_names: list[str] = Field(default_factory=list)
     capabilities: dict[str, IntegrationCapability] = Field(default_factory=dict)
     degraded: bool = Field(

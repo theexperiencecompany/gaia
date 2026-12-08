@@ -27,7 +27,14 @@ from app.agents.skills.models import SkillSource
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import Author, Process, free_label, process_id
+from app.db.tables.column_kinds import (
+    Author,
+    Process,
+    Reader,
+    free_label,
+    process_id,
+    recorded_fact,
+)
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -273,9 +280,13 @@ class WorkflowExecutionRow(Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
     end_reason: Mapped[str | None] = mapped_column(Text)
-    run_mode: Mapped[str] = mapped_column(Text, nullable=False, server_default="agent")
+    run_mode: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="agent", **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
     playbook_id: Mapped[str | None] = mapped_column(Text)
-    playbook_reason: Mapped[str | None] = mapped_column(Text)
+    playbook_reason: Mapped[str | None] = mapped_column(
+        Text, **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivery: Mapped[str | None] = mapped_column(Text)
     notification_id: Mapped[str | None] = mapped_column(Text)

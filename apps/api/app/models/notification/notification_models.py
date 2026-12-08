@@ -226,7 +226,6 @@ class NotificationRecord(OwnedDocument):
     created_at: datetime
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
     channels: list[ChannelDeliveryStatus] = Field(default_factory=list)
     original_request: NotificationRequest
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -331,7 +330,6 @@ class NotificationUpdate(BaseModel):
     status: NotificationStatus | None = None
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
 
 
 class ActionResult(BaseModel):
@@ -340,9 +338,7 @@ class ActionResult(BaseModel):
     success: bool
     message: str | None = None
     data: dict[str, Any] | None = None
-    next_actions: list[NotificationAction] | None = None
     update_notification: NotificationUpdate | None = None
-    update_action: dict[str, Any] | None = None
     error_code: str | None = None
 
 

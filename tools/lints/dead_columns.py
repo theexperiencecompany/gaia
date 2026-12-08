@@ -4,7 +4,8 @@ A column nothing reads is storage for nobody; a column nothing writes is always 
 is a column to delete (table, migration, model field, repository), not to keep. The database writes
 a generated, defaulted or identity column itself; a column a response schema carries is read by
 the client; a repository's name-prefixed family (snapshot_<field>) is read and written through the
-nested model whose field it spells.
+nested model whose field it spells. A column declared with recorded_fact(Reader) is written for
+analysis and read by SQL, so it needs no app reader.
 """
 
 from __future__ import annotations
@@ -22,6 +23,14 @@ DOC = "tools/lints/README.md#dead-columns"
 
 _DATABASE_WRITTEN = ("server_default", "default", "onupdate")
 _DATABASE_WRITTEN_CALLS = ("Computed", "Identity", "created_at_column", "updated_at_column")
+
+
+def is_recorded_fact(column: Column) -> bool:
+    """Return whether the column declares itself a fact the app writes and only SQL reads."""
+    return any(
+        isinstance(node, ast.Call) and getattr(node.func, "id", None) == "recorded_fact"
+        for node in ast.walk(column.call)
+    )
 
 
 def _written_by_database(column: Column) -> bool:
@@ -47,7 +56,11 @@ def check(files: list[Path]) -> list[Violation]:
         usage = Usage(index)
         served = set().union(*response_properties(root.parent / "openapi.json").values())
         for column in columns:
-            unread = not (usage.reaches(column, usage.reads) or column.name in served)
+            unread = not (
+                usage.reaches(column, usage.reads)
+                or column.name in served
+                or is_recorded_fact(column)
+            )
             unwritten = not (usage.reaches(column, usage.writes) or _written_by_database(column))
             if unread or unwritten:
                 missing = " or ".join(

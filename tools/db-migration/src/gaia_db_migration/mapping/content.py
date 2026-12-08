@@ -201,7 +201,7 @@ CONTENT_SPECS: tuple[CollectionSpec, ...] = (
         notification_repository,
         Rules(
             normalisers=(
-                drop_fields("snoozed_until"),
+                drop_fields("snoozed_until", "archived_at"),
                 notification_request_today,
                 notification_status_derived,
                 notification_channels_unique,

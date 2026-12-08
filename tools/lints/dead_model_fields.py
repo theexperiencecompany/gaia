@@ -1,8 +1,11 @@
 """Every Pydantic model field under app/models is read outside its own module.
 
 A field nothing reads is carried, validated, stored and shipped for nobody. A field of a response
-schema is read by the client, so it counts. A model that spells a shape another system owns derives
+schema, or of one a subclass serves, is read by the client, so it counts. A model that spells a shape another system owns derives
 WireModel: its fields are sent to or parsed from that system whole, so no app code reads each one.
+A dumped model splatted into a model class (C(**x.model_dump())) reads the class's field names.
+A model's own methods reading a field through self count: the field drives behaviour the model owns.
+A field spelling a recorded_fact column is written for analysis and read by SQL.
 """
 
 from __future__ import annotations
@@ -10,8 +13,16 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from _app_index import AppIndex, app_root_of, load, response_properties, string_constants
+from _app_index import (
+    AppIndex,
+    app_root_of,
+    load,
+    response_properties,
+    string_constants,
+    table_columns,
+)
 from _common import Violation
+from dead_columns import is_recorded_fact
 
 RULE = "dead-model-fields"
 WHY = "a model field nothing reads is carried, validated and stored for nobody"
@@ -25,8 +36,48 @@ _OUTSIDE_APP_SOURCES = ("scripts",)
 _SCHEMA_SUFFIXES = ("-Input", "-Output")
 
 
+def _self_reads(tree: ast.AST) -> set[str]:
+    """Return the attributes a model's own methods read through self."""
+    return {
+        n.attr
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Attribute)
+        and isinstance(n.ctx, ast.Load)
+        and isinstance(n.value, ast.Name)
+        and n.value.id == "self"
+    }
+
+
+def _is_dump_splat(keyword: ast.keyword) -> bool:
+    value = keyword.value
+    return (
+        keyword.arg is None
+        and isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and value.func.attr == "model_dump"
+    )
+
+
+def _splatted_into(tree: ast.AST, index: AppIndex) -> set[str]:
+    """Return the field names of every model class a dumped model is splatted into.
+
+    Whatever is dumped is read field by field to build that class, so its fields of the same
+    names are read.
+    """
+    return {
+        field.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and index.is_pydantic(node.func.id)
+        and any(_is_dump_splat(keyword) for keyword in node.keywords)
+        for field in index.model_fields(node.func.id)
+    }
+
+
 def _names_read_by(tree: ast.AST) -> set[str]:
     names = string_constants(tree)
+    names |= {a for n in ast.walk(tree) if isinstance(n, ast.MatchClass) for a in n.kwd_attrs}
     names |= {
         n.attr
         for n in ast.walk(tree)
@@ -45,7 +96,7 @@ def _readers(index: AppIndex) -> dict[str, set[Path]]:
     for path, tree in trees.items():
         if path in index.trees and index.app_rel(path).startswith(_TABLES_DIR):
             continue
-        for name in _names_read_by(tree):
+        for name in _names_read_by(tree) | _splatted_into(tree, index):
             readers.setdefault(name, set()).add(path)
     return readers
 
@@ -85,10 +136,16 @@ def check(files: list[Path]) -> list[Violation]:
             continue
         readers = _readers(index)
         served = _served(root)
+        recorded = {c.name for c in table_columns(index) if is_recorded_fact(c)}
         for model, field in candidates:
             if readers.get(field.name, set()) - {field.path}:
                 continue
-            if field.name in served.get(model, frozenset()):
+            if field.name in _self_reads(index.trees[field.path]):
+                continue
+            descendants = (name for name in served if model in index.mro_names(name))
+            if any(
+                field.name in served.get(name, frozenset()) for name in (model, *descendants)
+            ) or (field.name in recorded):
                 continue
             violations.append(
                 Violation(

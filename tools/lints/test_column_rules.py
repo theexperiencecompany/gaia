@@ -109,6 +109,20 @@ def test_a_database_defaulted_column_needs_only_a_reader(tmp_path: Path) -> None
     assert dead_columns.check([table]) == []
 
 
+def test_a_recorded_fact_needs_a_writer_but_no_reader(tmp_path: Path) -> None:
+    recorded = (
+        "    pinned: Mapped[bool] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))\n"
+    )
+    written, unwritten = tmp_path / "written", tmp_path / "unwritten"
+    writes = _USES_TITLE + "def g(make):\n    make(pinned=1)\n"
+    _write(written, "api/app/services/notes.py", writes)
+    _write(unwritten, "api/app/services/notes.py", _USES_TITLE)
+    assert dead_columns.check([_table(written, recorded)]) == []
+    assert _details(dead_columns.check([_table(unwritten, recorded)])) == [
+        "NoteRow.pinned is never written in app/"
+    ]
+
+
 def test_a_column_a_response_schema_carries_is_read_by_the_client(tmp_path: Path) -> None:
     table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
     _write(
@@ -252,10 +266,48 @@ def test_a_field_nothing_reads_is_flagged(tmp_path: Path) -> None:
 
 
 def test_a_field_only_its_own_module_reads_is_flagged(tmp_path: Path) -> None:
-    model = _model(tmp_path, _PLAIN_MODEL + "    def shout(self):\n        return self.title\n")
+    model = _model(tmp_path, _PLAIN_MODEL + "def shout(card):\n    return card.title\n")
     assert _details(dead_model_fields.check([model])) == [
         "Card.title is never read outside card_models.py"
     ]
+
+
+def test_a_field_spelling_a_recorded_fact_column_is_clean(tmp_path: Path) -> None:
+    model = _model(tmp_path)
+    _write(
+        tmp_path,
+        "api/app/db/tables/notes.py",
+        _TABLE.replace(
+            "title: Mapped[str] = mapped_column(Text)",
+            "title: Mapped[str] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))",
+        ).format(extra=""),
+    )
+    assert dead_model_fields.check([model]) == []
+
+
+def test_a_field_a_model_method_reads_through_self_is_clean(tmp_path: Path) -> None:
+    model = _model(tmp_path, _PLAIN_MODEL + "    def shout(self):\n        return self.title\n")
+    assert dead_model_fields.check([model]) == []
+
+
+def test_a_field_a_dumped_model_splatted_into_a_model_class_is_clean(tmp_path: Path) -> None:
+    model = _model(tmp_path)
+    _write(
+        tmp_path,
+        "api/app/services/cards.py",
+        "def f(stored):\n    return Card(**stored.model_dump())\n",
+    )
+    assert dead_model_fields.check([model]) == []
+
+
+def test_a_field_a_match_pattern_reads_is_clean(tmp_path: Path) -> None:
+    model = _model(tmp_path)
+    _write(
+        tmp_path,
+        "api/app/services/cards.py",
+        "def f(card):\n    match card:\n        case Card(title=t):\n            return t\n",
+    )
+    assert dead_model_fields.check([model]) == []
 
 
 def test_a_field_another_module_reads_is_clean(tmp_path: Path) -> None:
@@ -267,6 +319,13 @@ def test_a_field_another_module_reads_is_clean(tmp_path: Path) -> None:
 def test_a_field_of_a_response_schema_is_read_by_the_client(tmp_path: Path) -> None:
     model = _model(tmp_path)
     _openapi(tmp_path, Card=["title"])
+    assert dead_model_fields.check([model]) == []
+
+
+def test_a_field_a_subclass_response_serves_is_read_by_the_client(tmp_path: Path) -> None:
+    model = _model(tmp_path, _PLAIN_MODEL + "class CardResponse(Card):\n    extra: int = 0\n")
+    _write(tmp_path, "api/app/services/cards.py", "def f(card):\n    return card.extra\n")
+    _openapi(tmp_path, CardResponse=["title", "extra"])
     assert dead_model_fields.check([model]) == []
 
 
