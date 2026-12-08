@@ -68,14 +68,6 @@ class DispatchError(BaseModel):
     hint: str
 
 
-class ExposedTool(BaseModel):
-    """One tool an outside app may call, as discovery lists it."""
-
-    name: str
-    description: str
-    effect: ToolEffect
-
-
 class AccountChoice(BaseModel):
     """The connected account one Composio call acts as, and what analytics says about it."""
 

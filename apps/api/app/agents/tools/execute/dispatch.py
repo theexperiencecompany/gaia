@@ -26,7 +26,7 @@ from pydantic import BaseModel, ValidationError
 from app.agents.tools.execute.account_choice import choose_account, tool_used, with_account
 from app.agents.tools.execute.effect import effect_refusal
 from app.agents.tools.execute.effect_claims import EffectClaim, EffectInterrupted, StoredEffect
-from app.agents.tools.execute.exposure import exposure_refusal
+from app.agents.tools.execute.exposure import exposure_refusal, ticket_refusal
 from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import ViaExecute, invoke_tool
@@ -187,11 +187,7 @@ async def _ticket_refusal(tool_name: str, space: ToolSpace) -> DispatchError | N
             f"{LogTag.TOOL} execute: ticket operation refused to an outside app",
             tool_name=tool_name,
         )
-        return DispatchError(
-            kind=DispatchErrorKind.NOT_EXPOSED,
-            detail=f"'{tool_name}' is a GAIA conversation ticket, not a tool.",
-            hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
-        )
+        return ticket_refusal(tool_name)
     if space.integration_only:
         # Tickets need a conversation (owner/caller checks) the sandbox
         # route deliberately withholds: without it every ticket call
