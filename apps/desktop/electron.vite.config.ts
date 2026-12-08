@@ -22,8 +22,6 @@ export default defineConfig({
         formats: ["es"],
       },
       rollupOptions: {
-        // Electron's unpatched fs; Electron provides it, so Rollup never resolves it.
-        external: ["original-fs"],
         output: {
           entryFileNames: "[name].mjs",
         },

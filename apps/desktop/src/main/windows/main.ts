@@ -55,18 +55,11 @@ function guardNavigation(event: Event, url: string): void {
   }
 }
 
-/** Argument the updater relaunches with, so the app reopens where it was. */
-export const OPEN_PATH_ARG = "--open-path=";
-
 /**
- * The first route to load: the pre-update page after an update, else straight
- * to chat when a session cookie is stored (skipping the login gate's page load
- * and session check), else the login gate.
+ * The first route to load: straight to chat when a session cookie is stored
+ * (skipping the login gate's page load and session check), else the login gate.
  */
 async function initialRoute(): Promise<string> {
-  const arg = process.argv.find((a) => a.startsWith(OPEN_PATH_ARG));
-  const path = arg?.slice(OPEN_PATH_ARG.length);
-  if (path?.startsWith("/") && !path.startsWith("//")) return path;
   const cookies = await session.defaultSession.cookies.get({
     url: getApiOrigin(),
     name: getSessionCookieName(),

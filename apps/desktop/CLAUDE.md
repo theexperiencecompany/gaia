@@ -30,7 +30,7 @@ nx type-check desktop
   - `ipc.ts` — All IPC handler registrations
   - `windows/` — BrowserWindow creation (main window + splash screen)
   - `server-config.ts` — Origins: `getAppOrigin()` (self-host or Cloud), `getCloudOrigin()`; dev uses the local Next.js dev server
-  - `updater.ts` — Background updates and the sidebar's "Restart to update". macOS installs without Squirrel.Mac (it rejects ad-hoc signed builds): the verified zip is unpacked to `userData/update-staging`, renamed over the running bundle, then `app.relaunch()`
+  - `updater.ts` — Background updates and the sidebar's "Restart to update" (electron-updater; Squirrel.Mac on macOS, which only installs builds signed by the same Developer ID)
   - `deep-link.ts`, `protocol.ts`, `resources.ts` — Single-responsibility modules
   - `server-address.ts`, `server-switch.ts` — Self-hosted server: validate an address, persist it as `selfHostOrigin` in desktop settings, relaunch. When set, every app route loads from that origin (its web app, its `gaia_session` cookie); GAIA Cloud only serves the server form
 - `src/preload/` — Preload scripts (context bridge between main and renderer)
@@ -56,7 +56,6 @@ nx type-check desktop
 
 - Desktop-facing web features (`window.api` in `apps/web/src/lib/electron/api.ts`) ship with the web deploy, while the preload ships with a desktop release. Make new `window.api` methods optional and feature-detect them, since older installs load the newest web app
 - Runtime deps are bundled by electron-vite (they are `devDependencies`); only native modules stay in `dependencies`. Use `import.meta.dirname`, not `__dirname` (the main bundle is ESM)
-- Electron's `fs` treats `app.asar` as a folder; delete or move app bundles with `original-fs`
 - macOS releases are Developer ID signed and notarized in `desktop-release.yml` (secrets `MAC_DEVELOPER_ID_P12_BASE64`, `MAC_DEVELOPER_ID_P12_PASSWORD`, `APPLE_API_KEY_P8`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`); a missing secret fails the release. PR and local builds stay ad-hoc signed (`CSC_IDENTITY_AUTO_DISCOVERY=false`, `scripts/mac-sign.cjs`)
 - The API origin is `https://api.heygaia.io` in a packaged build and `http://localhost:8000` in dev; `NEXT_PUBLIC_API_BASE_URL` in the main process environment overrides both (`api-origin.ts`)
 - Path alias `@/*` maps to `./src/*`

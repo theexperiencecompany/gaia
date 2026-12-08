@@ -378,8 +378,6 @@ const config: KnipConfig = {
         "scripts/mac-sign.cjs",
       ],
       ignoreDependencies: [
-        // Electron's built-in unpatched fs (updater.ts), provided by the runtime like "electron".
-        "original-fs",
         // Bundled into out/ by electron-vite at build time, so it's not a runtime dependency
         // electron-builder should pack into the asar (declaring it breaks packaging: libs/shared/ts
         // is outside apps/desktop). Same handling as apps/web and apps/mobile.
@@ -392,10 +390,10 @@ const config: KnipConfig = {
         "zod",
         "@types/ws",
       ],
-      // execFile() arguments, not modules: app-icon.ts and updater.ts hardcode absolute, SIP-protected
-      // macOS binary paths so they're never resolved via $PATH. knip probes the filesystem, so they
-      // resolve on a Mac and are "unresolved" on the Linux CI runner.
-      ignoreUnresolved: ["/usr/bin/osascript", "/usr/bin/ditto"],
+      // An execFile() argument, not a module: app-icon.ts hardcodes the absolute, SIP-protected
+      // macOS binary path so it's never resolved via $PATH. knip probes the filesystem, so it
+      // resolves on a Mac and is "unresolved" on the Linux CI runner.
+      ignoreUnresolved: ["/usr/bin/osascript"],
     },
 
     // ── Mobile App ───────────────────────────────────────────────────
