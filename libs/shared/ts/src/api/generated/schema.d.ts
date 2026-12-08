@@ -21779,8 +21779,6 @@ export interface components {
         WorkflowStatusResponse: {
             /** Activated */
             activated: boolean;
-            /** Current Step Index */
-            current_step_index: number;
             /** Error Message */
             error_message?: string | null;
             /**
@@ -21788,8 +21786,6 @@ export interface components {
              * Format: date-time
              */
             last_updated: string;
-            /** Logs */
-            logs?: string[];
             /** Progress Percentage */
             progress_percentage: number;
             /** Total Steps */
@@ -21905,12 +21901,6 @@ export interface components {
             created_by: string | null;
             /** @description Creator info hydrated for public workflow lookups. */
             creator: components["schemas"]["WorkflowCreator"] | null;
-            /**
-             * Current Step Index
-             * @description Index of currently executing step
-             * @default 0
-             */
-            current_step_index: number;
             /** @description Why the workflow is not activated. None means the user turned it off themselves — only system-paused workflows may be resumed automatically. */
             deactivated_reason: components["schemas"]["DeactivationReason"] | null;
             /** @description How a finished run's result reaches the user: pushed now, held for the next brief, or kept silent in the workflow's conversation. Failures always notify. */
@@ -21926,11 +21916,6 @@ export interface components {
              * @description Error message if workflow failed
              */
             error_message: string | null;
-            /**
-             * Execution Logs
-             * @description Execution logs
-             */
-            execution_logs: string[];
             /**
              * Gate
              * @description The check a fired integration event must pass before this workflow runs

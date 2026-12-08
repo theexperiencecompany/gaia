@@ -179,7 +179,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("created_by",), USERS, OnMissing.NULL),
                 Reference(("source_todo_id",), TODOS, OnMissing.DROP, deferred="source_todo_id"),
             ),
-            dropped=frozenset({"use_case_categories"}),
+            dropped=frozenset({"use_case_categories", "current_step_index", "execution_logs"}),
         ),
         Shape(
             extra_columns=use_case_categories,

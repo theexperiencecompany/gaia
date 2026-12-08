@@ -97,10 +97,6 @@ class WorkflowRow(Base):
     is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     slug: Mapped[str | None] = mapped_column(Text)
     created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
-    current_step_index: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    execution_logs: Mapped[list[str]] = mapped_column(
-        ARRAY(Text), nullable=False, server_default="{}"
-    )
     error_message: Mapped[str | None] = mapped_column(Text)
     is_todo_workflow: Mapped[bool] = mapped_column(
         Boolean, Computed("source_todo_id IS NOT NULL", persisted=True), nullable=False

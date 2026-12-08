@@ -1068,8 +1068,6 @@ def upgrade() -> None:
     sa.Column('is_explore', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('slug', sa.Text(), nullable=True),
     sa.Column('created_by', sa.Text(), nullable=True),
-    sa.Column('current_step_index', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('execution_logs', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('is_todo_workflow', sa.Boolean(), sa.Computed('source_todo_id IS NOT NULL', persisted=True), nullable=False),
     sa.Column('source_todo_id', sa.Text(), nullable=True),

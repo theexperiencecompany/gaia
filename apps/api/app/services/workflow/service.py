@@ -888,12 +888,10 @@ class WorkflowService:
             return WorkflowStatusResponse(
                 workflow_id=workflow_id,
                 activated=workflow.activated,
-                current_step_index=workflow.current_step_index,
                 total_steps=total_steps,
                 progress_percentage=progress_percentage,
                 last_updated=workflow.updated_at,
                 error_message=workflow.error_message,
-                logs=workflow.execution_logs,
             )
 
         except Exception as e:
