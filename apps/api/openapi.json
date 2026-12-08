@@ -15599,6 +15599,17 @@
             "title": "Artifacts",
             "type": "array"
           },
+          "connected_app_grant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connected App Grant Id"
+          },
           "conversation_id": {
             "title": "Conversation Id",
             "type": "string"
@@ -15777,6 +15788,7 @@
           "user_id",
           "starred",
           "todo_id",
+          "connected_app_grant_id",
           "artifacts",
           "createdAt",
           "updatedAt"
