@@ -274,7 +274,11 @@ class TodoTriggerSubscriptionRow(Base):
     )
     id: Mapped[str] = mapped_column(Text, nullable=False)
     trigger_name: Mapped[str] = mapped_column(Text, nullable=False)
-    account_id: Mapped[str | None] = mapped_column(Text)
+    account_id: Mapped[str | None] = mapped_column(
+        Text,
+        ForeignKey("user_integration_accounts.id", ondelete="CASCADE"),
+        comment="GAIA's id of the one connected account whose events fire it; NULL watches every account",
+    )
     conditions: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,
@@ -315,6 +319,11 @@ class TodoTriggerSubscriptionRow(Base):
         CheckConstraint("fire_count >= 0", name="fire_count_not_negative"),
         CheckConstraint("cooldown_seconds >= 0", name="cooldown_seconds_not_negative"),
         Index("ix_todo_trigger_subscriptions_id", "id"),
+        Index(
+            "ix_todo_trigger_subscriptions_account_id",
+            "account_id",
+            postgresql_where=text("account_id IS NOT NULL"),
+        ),
         Index(
             "ix_todo_trigger_subscriptions_composio_trigger_ids",
             "composio_trigger_ids",

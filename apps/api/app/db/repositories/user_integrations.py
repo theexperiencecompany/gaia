@@ -124,20 +124,54 @@ class UserIntegrationsRepository(
             await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
             return await self._refresh(doc.user_id, doc.integration_id)
 
+    @staticmethod
+    def _account_rows(
+        user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> list[dict[str, object]]:
+        return [
+            {
+                "user_id": user_id,
+                "integration_id": integration_id,
+                "position": position,
+                **account_values(account),
+            }
+            for position, account in enumerate(accounts)
+        ]
+
     async def _insert_accounts(
         self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
     ) -> None:
         await self._rowcount(
-            insert(_Account).values(
-                [
-                    {
-                        "user_id": user_id,
-                        "integration_id": integration_id,
-                        "position": position,
-                        **account_values(account),
-                    }
-                    for position, account in enumerate(accounts)
-                ]
+            insert(_Account).values(self._account_rows(user_id, integration_id, accounts))
+        )
+
+    async def _replace_accounts(
+        self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]
+    ) -> None:
+        """Make the record's account rows exactly accounts, keeping the rows of those that stay.
+
+        A watch cascades from its account's row, so an account that stays is updated in place;
+        only an account that left the list loses its row (and the watches limited to it).
+        """
+        await self._rowcount(
+            delete(_Account).where(
+                _Account.user_id == user_id,
+                _Account.integration_id == integration_id,
+                _Account.id.not_in([account.id for account in accounts]),
+            )
+        )
+        if not accounts:
+            return
+        statement = pg_insert(_Account).values(
+            self._account_rows(user_id, integration_id, accounts)
+        )
+        key = ("user_id", "integration_id", "id")
+        await self._rowcount(
+            statement.on_conflict_do_update(
+                index_elements=list(key),
+                set_={
+                    column.name: column for column in statement.excluded if column.name not in key
+                },
             )
         )
 
@@ -314,13 +348,7 @@ class UserIntegrationsRepository(
                     **_status_stamps(status, expired_reason, datetime.now(UTC)),
                 },
             )
-            await self._rowcount(
-                delete(_Account).where(
-                    _Account.user_id == user_id, _Account.integration_id == integration_id
-                )
-            )
-            if accounts:
-                await self._insert_accounts(user_id, integration_id, accounts)
+            await self._replace_accounts(user_id, integration_id, accounts)
             return await self._refresh(user_id, integration_id)
 
     async def set_account_nickname(

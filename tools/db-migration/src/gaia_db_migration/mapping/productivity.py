@@ -15,7 +15,14 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, PROJECTS, TODOS, USERS, WORKFLOWS
+from gaia_db_migration.mapping.keys import (
+    CONVERSATIONS,
+    INTEGRATION_ACCOUNTS,
+    PROJECTS,
+    TODOS,
+    USERS,
+    WORKFLOWS,
+)
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
@@ -175,6 +182,12 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("workflow_id",), WORKFLOWS, OnMissing.NULL),
                 Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
                 Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
+                # A watch on a removed account ends with it, as the foreign key cascades.
+                Reference(
+                    ("trigger_subscriptions.account_id",),
+                    INTEGRATION_ACCOUNTS,
+                    OnMissing.DROP_ITEM,
+                ),
             ),
         ),
         Shape(

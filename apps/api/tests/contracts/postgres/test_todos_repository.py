@@ -110,6 +110,7 @@ async def repo(make_user: MakeUser, pg_engine: AsyncEngine) -> TodosRepository:
         [{"id": pid, "user_id": USER_U} for pid in (PROJECT_INBOX, PROJECT_P1, PROJECT_P2)],
     )
     await _insert_workflow(pg_engine, USER_U1)
+    await _insert_gmail_accounts(pg_engine, USER_U1, ("acct_work", "acct_home"))
     return TodosRepository()
 
 
@@ -150,6 +151,33 @@ async def _insert_todo_behind(
         "INSERT INTO todos (id, user_id, title, labels, created_at)"
         " VALUES (:id, :user_id, :title, :labels, now())",
         [{"id": new_object_id(), "user_id": user_id, "title": title, "labels": labels or []}],
+    )
+
+
+async def _insert_gmail_accounts(
+    engine: AsyncEngine, user_id: str, account_ids: tuple[str, ...]
+) -> None:
+    """Connect the accounts a watch limited to one of them names."""
+    await _insert_rows(
+        engine,
+        "INSERT INTO user_integrations (user_id, integration_id, status)"
+        " VALUES (:user_id, 'gmail', 'connected')",
+        [{"user_id": user_id}],
+    )
+    await _insert_rows(
+        engine,
+        "INSERT INTO user_integration_accounts"
+        " (user_id, integration_id, id, position, connected_account_id, label, connected_at)"
+        " VALUES (:user_id, 'gmail', :id, :position, :composio_id, :id, now())",
+        [
+            {
+                "user_id": user_id,
+                "id": account_id,
+                "position": position,
+                "composio_id": f"ca_{account_id}",
+            }
+            for position, account_id in enumerate(account_ids)
+        ],
     )
 
 

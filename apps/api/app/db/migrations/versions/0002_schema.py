@@ -1475,7 +1475,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id', 'integration_id'], ['user_integrations.user_id', 'user_integrations.integration_id'], name=op.f('user_integration_accounts_user_id_integration_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'integration_id', 'id', name=op.f('user_integration_accounts_pkey')),
     sa.UniqueConstraint('connected_account_id', name=op.f('user_integration_accounts_connected_account_id_key')),
-    sa.UniqueConstraint('user_id', 'integration_id', 'position', name=op.f('user_integration_accounts_user_id_integration_id_position_key'))
+    sa.UniqueConstraint('id', name=op.f('user_integration_accounts_id_key')),
+    sa.UniqueConstraint('user_id', 'integration_id', 'position', name=op.f('user_integration_accounts_user_id_integration_id_position_key'), deferrable=True, initially='DEFERRED')
     )
     op.create_table('user_onboarding',
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1612,7 +1613,7 @@ def upgrade() -> None:
     sa.Column('todo_id', sa.Text(), nullable=False),
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('trigger_name', sa.Text(), nullable=False),
-    sa.Column('account_id', sa.Text(), nullable=True),
+    sa.Column('account_id', sa.Text(), nullable=True, comment="GAIA's id of the one connected account whose events fire it; NULL watches every account"),
     sa.Column('conditions', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment="The watch's field conditions, compared as a set and written whole with it"),
     sa.Column('match', sa.Text(), server_default='all', nullable=False),
     sa.Column('action', sa.Text(), nullable=False),
@@ -1634,9 +1635,11 @@ def upgrade() -> None:
     sa.CheckConstraint("status IN ('active', 'paused')", name=op.f('todo_trigger_subscriptions_status_check')),
     sa.CheckConstraint('cooldown_seconds >= 0', name=op.f('todo_trigger_subscriptions_cooldown_seconds_not_negative_check')),
     sa.CheckConstraint('fire_count >= 0', name=op.f('todo_trigger_subscriptions_fire_count_not_negative_check')),
+    sa.ForeignKeyConstraint(['account_id'], ['user_integration_accounts.id'], name=op.f('todo_trigger_subscriptions_account_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_trigger_subscriptions_todo_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('todo_id', 'id', name=op.f('todo_trigger_subscriptions_pkey'))
     )
+    op.create_index('ix_todo_trigger_subscriptions_account_id', 'todo_trigger_subscriptions', ['account_id'], unique=False, postgresql_where=sa.text('account_id IS NOT NULL'))
     op.create_index('ix_todo_trigger_subscriptions_composio_trigger_ids', 'todo_trigger_subscriptions', ['composio_trigger_ids'], unique=False, postgresql_using='gin')
     op.create_index('ix_todo_trigger_subscriptions_expires_at', 'todo_trigger_subscriptions', ['expires_at'], unique=False, postgresql_where=sa.text('expires_at IS NOT NULL'))
     op.create_index('ix_todo_trigger_subscriptions_id', 'todo_trigger_subscriptions', ['id'], unique=False)
@@ -1808,6 +1811,7 @@ def downgrade() -> None:
     op.drop_index('ix_todo_trigger_subscriptions_id', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_expires_at', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('expires_at IS NOT NULL'))
     op.drop_index('ix_todo_trigger_subscriptions_composio_trigger_ids', table_name='todo_trigger_subscriptions', postgresql_using='gin')
+    op.drop_index('ix_todo_trigger_subscriptions_account_id', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('account_id IS NOT NULL'))
     op.drop_table('todo_trigger_subscriptions')
     op.drop_table('todo_subtasks')
     op.drop_table('todo_inbox_desk_questions')

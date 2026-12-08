@@ -472,6 +472,40 @@ async def pause_subscriptions_for_trigger_names(
     return paused
 
 
+async def remove_subscriptions_for_account(
+    user_id: str, trigger_names: set[str], account_id: str
+) -> int:
+    """Stop every watch limited to account_id on trigger_names; returns how many todos lost one.
+
+    For an account removed for good: its row is what the watch's account_id names, so the
+    watch ends first (leaving its Composio trigger to the refcount and a line in the todo's
+    activity) instead of being paused for an account that can never come back.
+    """
+    ended = 0
+    for trigger_name in trigger_names:
+        todos = {
+            todo.id: todo
+            for todo in [
+                *await todo_repository.find_active_by_user_and_trigger(user_id, trigger_name),
+                *await todo_repository.find_paused_by_user_and_trigger(user_id, trigger_name),
+            ]
+        }
+        for todo in todos.values():
+            hit = [
+                s
+                for s in todo.trigger_subscriptions
+                if s.trigger_name == trigger_name and s.account_id == account_id
+            ]
+            for subscription in hit:
+                await unregister_subscription(
+                    todo.id, user_id, subscription.id, reason="the account it watched was removed"
+                )
+            ended += bool(hit)
+    if ended:
+        log.info("todo_subscription.account_removed", user_id=user_id, todo_count=ended)
+    return ended
+
+
 async def resync_subscriptions_for_trigger_names(
     user_id: str, trigger_names: set[str], scope: AccountScope
 ) -> int:

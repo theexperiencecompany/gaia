@@ -31,6 +31,8 @@ class OnMissing(Enum):
     NULL = "null"
     #: The id leaves the list it is in (a child row per id whose parent row is gone).
     PRUNE = "prune"
+    #: The list item holding it leaves the list (a child row whose key row is ON DELETE CASCADE).
+    DROP_ITEM = "drop item"
 
 
 @dataclass(frozen=True)

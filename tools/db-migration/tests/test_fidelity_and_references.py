@@ -108,6 +108,24 @@ def test_prune_removes_only_the_dangling_ids() -> None:
     }
 
 
+def test_drop_item_removes_only_the_list_items_naming_a_missing_row() -> None:
+    accounts = KeySet("user_integration_accounts", ("id",))
+    known = KeyIndex(keys={accounts: {("a1",)}})
+    reference = Reference(("watches.account_id",), accounts, OnMissing.DROP_ITEM)
+    document = {
+        "watches": [
+            {"id": 1, "account_id": "a1"},
+            {"id": 2, "account_id": "gone"},
+            {"id": 3, "account_id": None},
+        ]
+    }
+
+    assert apply_references(document, [reference], known) == {
+        "watches": [{"id": 1, "account_id": "a1"}, {"id": 3, "account_id": None}]
+    }
+    assert known.resolved[reference.name] == 1
+
+
 def test_a_composite_reference_must_match_every_column() -> None:
     known = index(conversations={("c1", "u1")})
     reference = Reference(("conversation_id", "user_id"), PAIRS, OnMissing.DROP)

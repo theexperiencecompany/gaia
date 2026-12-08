@@ -211,8 +211,13 @@ class UserIntegrationAccountRow(Base):
 
     __table_args__ = (
         UniqueConstraint("connected_account_id"),
+        # GAIA mints every account id, so a watch names its account by id alone.
+        UniqueConstraint("id"),
         PrimaryKeyConstraint("user_id", "integration_id", "id"),
-        UniqueConstraint("user_id", "integration_id", "position"),
+        # Deferred: saving the account list moves rows between positions one statement at a time.
+        UniqueConstraint(
+            "user_id", "integration_id", "position", deferrable=True, initially="DEFERRED"
+        ),
         ForeignKeyConstraint(
             ["user_id", "integration_id"],
             ["user_integrations.user_id", "user_integrations.integration_id"],

@@ -408,14 +408,14 @@ class TestTheReadCache:
             await repo.save_accounts(
                 user,
                 "gmail",
-                # A provider account belongs to one user, so each user has their own.
-                accounts=[self._account("acct_1", connected_account_id=f"composio_{user}")],
-                primary_account_id="acct_1",
+                # An account id is GAIA-minted and unique across users.
+                accounts=[self._account(f"acct_{user}")],
+                primary_account_id=f"acct_{user}",
                 status="connected",
             )
             await repo.get_for_user(user, "gmail")
 
-        await repo.set_account_nickname(U, "gmail", "acct_1", "Work")
+        await repo.set_account_nickname(U, "gmail", f"acct_{U}", "Work")
 
         assert (await repo.get_for_user(V, "gmail")).accounts[0].nickname is None
 
@@ -424,14 +424,14 @@ class TestTheReadCache:
             await repo.save_accounts(
                 user,
                 "gmail",
-                # A provider account belongs to one user, so each user has their own.
-                accounts=[self._account("acct_1", connected_account_id=f"composio_{user}")],
-                primary_account_id="acct_1",
+                # An account id is GAIA-minted and unique across users.
+                accounts=[self._account(f"acct_{user}")],
+                primary_account_id=f"acct_{user}",
                 status="connected",
             )
         before = {u: await redis.get(repo.cache_policy.generation_key(u)) for u in (U, V)}
 
-        await repo.set_account_nickname(U, "gmail", "acct_1", "Work")
+        await repo.set_account_nickname(U, "gmail", f"acct_{U}", "Work")
 
         assert int(await redis.get(repo.cache_policy.generation_key(U))) == int(before[U]) + 1
         assert await redis.get(repo.cache_policy.generation_key(V)) == before[V]
