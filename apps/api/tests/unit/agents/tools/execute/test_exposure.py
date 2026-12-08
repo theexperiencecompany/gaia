@@ -34,6 +34,7 @@ from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.agents.tools.todo_tools import create_todo_tools
 from app.config.settings import settings
+from app.constants.connected_apps import ASK_TURN_GRAPH_PLUMBING
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
@@ -815,39 +816,25 @@ def _turn_machinery(registry: ToolRegistry) -> set[str]:
 
 
 def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: ToolRegistry) -> None:
-    """A tool joining this set runs in every app's ask: review that it reaches no user data."""
+    """The graph plumbing an ask runs is exactly what the graphs bind outside the registry."""
     assert _turn_machinery(registry) == {
-        "activate_integration",
-        "answered",
-        "ask_user",
-        "call_executor",
-        "cancel_executor",
-        "cancel_subagent",
+        *ASK_TURN_GRAPH_PLUMBING,
         "execute",
         "finish_task",
         "get_tool_schema",
-        "list_running_subagents",
-        "message_subagent",
-        "plan_tasks",
-        "react",
-        "retrieve_tools",
-        "search_public_workflows",
-        "spawn_subagent",
-        "stay_silent",
-        "update_tasks",
     }
 
 
 async def test_an_ask_turn_runs_every_tool_of_the_turn_machinery(registry: ToolRegistry) -> None:
     for name in _turn_machinery(registry):
-        assert await ask_turn_refusal(name, {}, CONVERSATION) is None, name
+        assert await ask_turn_refusal(None, name, {}, CONVERSATION) is None, name
 
 
 @pytest.mark.parametrize(
     "name", sorted(set(NEVER_EXPOSED) - {"finish_task", "execute", "get_tool_schema"})
 )
 async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
-    refusal = await ask_turn_refusal(name, {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, name, {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
@@ -856,12 +843,12 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
 
 
 async def test_an_ask_turn_runs_the_exposed_tools() -> None:
-    assert await ask_turn_refusal("create_todo", {}, CONVERSATION) is None
-    assert await ask_turn_refusal("create_reminder_tool", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, "create_todo", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, "create_reminder_tool", {}, CONVERSATION) is None
 
 
 async def test_an_alias_of_a_never_exposed_tool_is_refused_to_an_ask_turn() -> None:
-    refusal = await ask_turn_refusal("set-approval-rule", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, "set-approval-rule", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.detail == "'set_approval_rule' is not available to requests from connected apps."
@@ -886,7 +873,7 @@ async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(return_value=_approval(approved)),
     ):
-        refusal = await ask_turn_refusal(TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
 
     assert (refusal is not None) is refused
 
@@ -896,6 +883,15 @@ async def test_an_approve_ticket_of_another_conversation_names_no_tool_of_it() -
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(return_value=_approval("set_approval_rule", "conv-other")),
     ):
-        refusal = await ask_turn_refusal(TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
 
     assert refusal is None
+
+
+async def test_an_ask_turn_refuses_a_name_nothing_resolves() -> None:
+    refusal = await ask_turn_refusal(None, "an_unvetted_graph_tool", {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.detail == (
+        "'an_unvetted_graph_tool' is not available to requests from connected apps."
+    )

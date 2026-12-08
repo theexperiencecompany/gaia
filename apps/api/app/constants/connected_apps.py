@@ -3,6 +3,10 @@
 from datetime import timedelta
 from typing import Final
 
+from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
+from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
+from app.constants.general import ASK_USER_TOOL_NAME
+
 CONNECTED_APP_REFRESH_RETRY_PREFIX: Final[str] = "connectedapp:refreshretry:"
 CONNECTED_APP_GRANT_IDLE_EXPIRY: Final[timedelta] = timedelta(days=90)
 
@@ -55,6 +59,28 @@ CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
 # How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
 ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0
+
+# What the graphs bind outside the tool registry to run a turn (replying, delegating, the task
+# list). Every app's ask runs these, so a new member must reach no user data of its own.
+ASK_TURN_GRAPH_PLUMBING: Final[frozenset[str]] = frozenset(
+    {
+        ACTIVATE_INTEGRATION_TOOL_NAME,
+        ANSWERED_TOOL_NAME,
+        ASK_USER_TOOL_NAME,
+        "call_executor",
+        "cancel_executor",
+        "cancel_subagent",
+        "list_running_subagents",
+        "message_subagent",
+        "plan_tasks",
+        REACT_TOOL_NAME,
+        "retrieve_tools",
+        "search_public_workflows",
+        "spawn_subagent",
+        STAY_SILENT_TOOL_NAME,
+        "update_tasks",
+    }
+)
 
 
 def is_mcp_path(path: str) -> bool:

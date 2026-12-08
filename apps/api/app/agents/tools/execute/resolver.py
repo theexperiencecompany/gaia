@@ -77,28 +77,26 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
         # Ticket operations are control-plane, not tools: dispatch routes them
         # before resolution, and no provider registry may ever claim them.
         return None
-    resolved = await resolve_registry_tool(tool_name)
+    registry = await get_tool_registry()
+
+    resolved = _from_registry(registry, tool_name)
     if resolved is not None:
         return resolved
+
+    # Alias forms (dashes, casing) the model commonly emits.
+    canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
+        tool_name.replace("-", "_")
+    )
+    if canonical is not None:
+        resolved = _from_registry(registry, canonical)
+        if resolved is not None:
+            return resolved
 
     mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
     if mcp_resolved is not None:
         return mcp_resolved
 
     return await _materialize_composio_tool(tool_name)
-
-
-async def resolve_registry_tool(tool_name: str) -> ResolvedTool | None:
-    """The registry's tool for a model-supplied name, alias forms included, or None if it holds none."""
-    registry = await get_tool_registry()
-    resolved = _from_registry(registry, tool_name)
-    if resolved is not None:
-        return resolved
-    # Alias forms (dashes, casing) the model commonly emits.
-    canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
-        tool_name.replace("-", "_")
-    )
-    return _from_registry(registry, canonical) if canonical is not None else None
 
 
 async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
