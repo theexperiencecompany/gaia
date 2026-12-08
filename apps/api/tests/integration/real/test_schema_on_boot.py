@@ -125,3 +125,29 @@ async def test_the_app_role_boots_on_what_the_migration_role_built_and_cannot_ru
         async with await psycopg.AsyncConnection.connect(fresh_database, autocommit=True) as admin:
             await admin.execute(f"DROP OWNED BY {role}")
             await admin.execute(f"DROP ROLE {role}")
+
+
+async def test_the_release_step_drops_core_documents_of_a_retired_type(
+    fresh_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: an older database's insights_md row (retired in #1094) failed the doc_type CHECK."""
+    async with await psycopg.AsyncConnection.connect(fresh_database, autocommit=True) as conn:
+        await conn.execute(
+            "CREATE TABLE memory_documents (id uuid PRIMARY KEY, user_id varchar NOT NULL,"
+            " doc_type varchar(20) NOT NULL, content text NOT NULL, version integer NOT NULL,"
+            " history jsonb NOT NULL, updated_at timestamptz NOT NULL)"
+        )
+        await conn.execute(
+            "INSERT INTO memory_documents VALUES"
+            " (gen_random_uuid(), %(user)s, 'insights_md', '', 1, '[]', now()),"
+            " (gen_random_uuid(), %(user)s, 'user_md', '', 1, '[]', now())",
+            {"user": "6812f0b3c9a14e2b7d5a91cc"},
+        )
+    monkeypatch.setattr(settings, "POSTGRES_URL", fresh_database)
+    _run_as(monkeypatch, DeploymentKind.PRODUCTION)
+
+    await migrate_schema()
+
+    async with await psycopg.AsyncConnection.connect(fresh_database) as conn:
+        cursor = await conn.execute("SELECT doc_type FROM memory_documents")
+        assert await cursor.fetchall() == [("user_md",)]

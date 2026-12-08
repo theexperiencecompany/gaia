@@ -24,6 +24,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     cast,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -72,7 +73,9 @@ class MemoryRecord(Base):
 
     __tablename__ = "memories"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
     # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
@@ -179,7 +182,9 @@ class MemoryEntity(Base):
 
     __tablename__ = "memory_entities"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
@@ -222,7 +227,9 @@ class MemoryGraphEdge(Base):
 
     __tablename__ = "memory_graph_edges"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
@@ -257,7 +264,9 @@ class MemoryEpisode(Base):
 
     __tablename__ = "memory_episodes"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
@@ -332,7 +341,9 @@ class MemoryDocument(Base):
 
     __tablename__ = "memory_documents"
 
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )

@@ -137,7 +137,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "memories",
-        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("kind", sa.String(length=20), nullable=False),
         sa.Column("shelf_life", sa.String(length=20), server_default="durable", nullable=False),
@@ -174,7 +174,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "memory_documents",
-        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("doc_type", sa.String(length=20), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
@@ -187,7 +187,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "memory_entities",
-        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("name", sa.String(length=255), nullable=False),
         sa.Column("name_lower", sa.String(length=255), nullable=False),
@@ -199,7 +199,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "memory_episodes",
-        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("date", sa.Date(), nullable=False),
         sa.Column("entries", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
@@ -270,7 +270,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "memory_graph_edges",
-        sa.Column("id", sa.UUID(), nullable=False),
+        sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.String(), nullable=False),
         sa.Column("source_entity_id", sa.UUID(), nullable=False),
         sa.Column("target_entity_id", sa.UUID(), nullable=False),
@@ -577,6 +577,13 @@ def _adopt_owned_shape() -> None:
         )
 
 
+def _drop_retired_documents() -> None:
+    """Delete core documents of a retired type (insights_md, #1094): no successor, and the CHECK refuses them."""
+    (live,) = (values for table, column, values, _ in _CLOSED_SETS if column == "doc_type")
+    allowed = ", ".join(f"'{value}'" for value in sorted(live))
+    op.execute(f"DELETE FROM memory_documents WHERE doc_type NOT IN ({allowed})")
+
+
 def _adopt_closed_sets() -> None:
     """Store each closed set as text with a CHECK; an older build's native enum type is dropped."""
     for table, column, values, enum_type in _CLOSED_SETS:
@@ -619,6 +626,21 @@ def _describe_documents() -> None:
         op.execute(f"COMMENT ON COLUMN {table}.{column} IS '{comment}'")
 
 
+#: Tables keyed by a uuid the database mints: time-ordered, so new keys append to the index.
+UUID_KEYED_TABLES = (
+    "memories",
+    "memory_documents",
+    "memory_entities",
+    "memory_episodes",
+    "memory_graph_edges",
+)
+
+
+def _default_uuid_keys() -> None:
+    for table in UUID_KEYED_TABLES:
+        op.execute(f"ALTER TABLE {table} ALTER COLUMN id SET DEFAULT uuidv7()")
+
+
 def upgrade() -> None:
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
     # Superseded by memory_embeddings; a build before pgvector left it behind.
@@ -627,9 +649,11 @@ def upgrade() -> None:
     _create_indexes()
     _adopt_legacy_columns()
     _adopt_owned_shape()
+    _drop_retired_documents()
     _adopt_closed_sets()
     _own_updated_at()
     _describe_documents()
+    _default_uuid_keys()
 
 
 def downgrade() -> None:
