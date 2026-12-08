@@ -19,6 +19,8 @@ from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation import ask as ask_service, outcome
 from app.services.conversation.event_stream import read_frames
+from shared.py.analytics.catalog.attribution import Actor
+from shared.py.analytics.context import current_analytics_context
 from shared.py.conversation_wire import ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
 from tests.unit.services.conversation.log_helpers import asked, settled, started
@@ -69,6 +71,8 @@ class _Chat:
         default_factory=list
     )
     opened_by: dict[str, str | None] = field(default_factory=dict)
+    # Who each send's analytics name as acting: the user typed the message into their app.
+    actors: list[Actor] = field(default_factory=list)
 
     async def submit(
         self,
@@ -80,6 +84,7 @@ class _Chat:
         connected_app_grant_id: str | None = None,
     ) -> MessageAccepted:
         self.sent.append((conversation_id, user, body, surface))
+        self.actors.append(current_analytics_context().attribution.actor)
         self.opened_by.setdefault(conversation_id, connected_app_grant_id)
         log = self.runtime.log
         appended = await log.append(
@@ -162,6 +167,7 @@ async def test_an_ask_opens_a_conversation_on_the_mcp_surface_and_returns_gaias_
         "what's on today?",
         ConversationSource.MCP,
     )
+    assert chat.actors == [Actor.USER]
     assert not result.isError
     assert _text(result) == "You have two meetings today."
     assert result.structuredContent == {
