@@ -24,8 +24,8 @@ from app.browser_host.cdp_mux import (
     cdp_call,
     cdp_detach,
 )
+from app.browser_host.storage_state_types import LocalStorageEntry, OriginState
 from app.constants.log_tags import LogTag
-from app.services.browser.storage_state_types import LocalStorageEntry, OriginState
 from shared.py.wide_events import log
 
 # One page's localStorage read; pages are read at once, and one that cannot

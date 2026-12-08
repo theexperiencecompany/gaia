@@ -241,6 +241,10 @@ class CdpMux:
             raise RuntimeError(f"malformed CDP result for {method}: {result!r}")
         return result
 
+    async def exchange(self, frame: CdpFrame) -> CdpFrame:
+        """Send a client's frame and return the engine's whole reply, result or error, wearing the mux's id."""
+        return await self._send_tracked(dict(frame))
+
     async def forward(self, frame: CdpFrame, reply_to: FrameSink) -> None:
         """Send a client's own frame; its reply returns to reply_to wearing the client's id.
 

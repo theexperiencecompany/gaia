@@ -15333,6 +15333,14 @@
         "title": "LiveTask",
         "type": "object"
       },
+      "LiveViewCloseCode": {
+        "description": "Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.",
+        "enum": [
+          4404
+        ],
+        "title": "LiveViewCloseCode",
+        "type": "integer"
+      },
       "LiveViewTokenResponse": {
         "description": "A short-lived takeover token for opening the cross-origin live view.",
         "properties": {
@@ -15341,6 +15349,11 @@
             "title": "Expires In",
             "type": "integer"
           },
+          "session_gone_code": {
+            "$ref": "#/components/schemas/LiveViewCloseCode",
+            "default": 4404,
+            "description": "The close code the live view ends with once the session is gone: never redial it."
+          },
           "token": {
             "title": "Token",
             "type": "string"
@@ -15348,7 +15361,8 @@
         },
         "required": [
           "token",
-          "expires_in"
+          "expires_in",
+          "session_gone_code"
         ],
         "title": "LiveViewTokenResponse",
         "type": "object"

@@ -2053,7 +2053,6 @@ async def test_a_handoff_decided_by_its_button_continues_the_conversation(
         cdp_url="ws://host/cdp/sess-1",
         host_url="http://host",
         engine=BrowserEngine.CHROMIUM,
-        fortress=False,
         live_ws=None,
         start_domain="news.test",
     )

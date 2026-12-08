@@ -18,7 +18,7 @@ from app.constants.briefing import (
     BRIEF_HEADING_CHECK_LABEL,
     BRIEF_VOICE_LABEL,
 )
-from app.constants.browser import BROWSER_AGENT_NAME
+from app.constants.browser import BROWSER_PAGE_CHECK_LABEL
 from app.constants.llm import DEFAULT_MODEL_NAME
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import SCOUT_AGENT_NAME
@@ -71,7 +71,7 @@ def test_a_subagent_inside_a_workflow_is_still_workflow_spend() -> None:
 
 
 def test_a_browser_run_is_browser_spend_not_an_integration() -> None:
-    assert llm_feature(BROWSER_AGENT_NAME, None, background=False) is AIFeature.BROWSER
+    assert llm_feature(BROWSER_PAGE_CHECK_LABEL, None, background=False) is AIFeature.BROWSER
 
 
 def test_a_background_call_is_attributed_by_its_label() -> None:
@@ -251,7 +251,9 @@ def test_the_event_is_attributed_to_the_rows_user(posthog: Any) -> None:
 @pytest.mark.regression
 def test_an_openrouter_alias_model_id_reaches_the_event(posthog: Any) -> None:
     """Regression for GAIA-715: Jev's "~typesafe/jev-latest" failed the model pattern, so no Jev call was captured."""
-    capture_llm_call(_row(agent_name=BROWSER_AGENT_NAME, model_requested="~typesafe/jev-latest"))
+    capture_llm_call(
+        _row(agent_name=BROWSER_PAGE_CHECK_LABEL, model_requested="~typesafe/jev-latest")
+    )
     assert _captured(posthog)["properties"]["model"] == "~typesafe/jev-latest"
 
 

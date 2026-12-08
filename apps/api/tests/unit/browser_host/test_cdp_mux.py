@@ -16,11 +16,13 @@ from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import websockets
 
 from app.browser_host import cdp_mux
 from app.browser_host.cdp_mux import CdpConnectionClosed, CdpMux
 from app.constants.log_tags import LogTag
 from app.utils import background_tasks
+from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 
 _URL = "ws://127.0.0.1:9222/devtools/browser/fake"
@@ -80,7 +82,7 @@ class _FakeWebSocket:
 
 async def _started_mux(ws: _FakeWebSocket) -> CdpMux:
     mux = CdpMux(_URL)
-    with patch.object(cdp_mux.websockets, "connect", AsyncMock(return_value=ws)):
+    with patch.object(websockets, "connect", AsyncMock(return_value=ws)):
         await mux.start()
     return mux
 
@@ -97,7 +99,7 @@ async def test_start_dials_the_session_url_and_a_call_gets_its_own_reply() -> No
     mux = CdpMux(_URL)
     connect = AsyncMock(return_value=ws)
 
-    with patch.object(cdp_mux.websockets, "connect", connect):
+    with patch.object(websockets, "connect", connect):
         await mux.start()
     call = asyncio.create_task(mux.send_raw("Target.getTargets", {"a": 1}))
     sent = await _next_write(ws)
@@ -129,6 +131,26 @@ async def test_a_forwarded_frame_goes_out_on_the_muxs_id_and_comes_back_on_the_c
     assert outbound["id"] != 77  # rewritten onto the mux's own allocator
     assert outbound["method"] == "Page.navigate"
     assert seen == [{"id": 77, "result": {"frameId": "f1"}}]
+    await mux.close()
+
+
+@pytest.mark.unit
+async def test_an_exchanged_frame_returns_the_engines_whole_reply_error_included() -> None:
+    """The gate sends a client's evaluation itself and reads V8's answer, so an error must come back, not raise."""
+    ws = _FakeWebSocket()
+    mux = await _started_mux(ws)
+
+    frame = {"id": 9, "method": "Runtime.evaluate", "params": {"expression": "x"}}
+    call = asyncio.create_task(mux.exchange(frame))
+    outbound = await _next_write(ws)
+    ws.deliver({"id": outbound["id"], "error": {"code": -32000, "message": "nope"}})
+    reply = await asyncio.wait_for(call, timeout=1.0)
+
+    assert outbound["method"] == "Runtime.evaluate"
+    assert outbound["params"] == {"expression": "x"}
+    assert outbound["id"] != 9
+    assert reply["error"] == {"code": -32000, "message": "nope"}
+    assert frame["id"] == 9
     await mux.close()
 
 
@@ -509,7 +531,7 @@ async def test_an_attach_whose_caller_gave_up_is_let_go_and_heard_by_nobody(
         await call
 
     warning = MagicMock()
-    monkeypatch.setattr(cdp_mux.log, "warning", warning)
+    monkeypatch.setattr(log, "warning", warning)
     ws.deliver(_announcement("page-1", "LATE"), {"id": sent["id"], "result": {"sessionId": "LATE"}})
     detach = await _next_write(ws)
     ws.deliver({"method": "Page.loadEventFired", "sessionId": "LATE", "params": {}})
@@ -649,7 +671,7 @@ async def test_starting_an_already_open_connection_is_refused_without_dialing_ag
     redial = AsyncMock(return_value=_FakeWebSocket())
 
     with (
-        patch.object(cdp_mux.websockets, "connect", redial),
+        patch.object(websockets, "connect", redial),
         pytest.raises(RuntimeError) as failure,
     ):
         await mux.start()
@@ -669,7 +691,7 @@ async def test_the_connection_is_dialed_with_no_frame_cap_no_pings_and_short_wai
     mux = CdpMux(_URL)
     connect = AsyncMock(return_value=ws)
 
-    with patch.object(cdp_mux.websockets, "connect", connect):
+    with patch.object(websockets, "connect", connect):
         await mux.start()
 
     assert connect.await_args is not None
@@ -748,7 +770,7 @@ async def test_a_late_reply_to_a_call_its_caller_gave_up_on_reaches_no_client(
         await call
 
     warning = MagicMock()
-    monkeypatch.setattr(cdp_mux.log, "warning", warning)
+    monkeypatch.setattr(log, "warning", warning)
     ws.deliver({"id": sent["id"], "result": {"answered anyway": True}})
     ws.deliver({"id": 4242, "result": {"targetInfos": []}})
     await asyncio.sleep(0)
@@ -776,7 +798,7 @@ async def test_a_late_reply_to_a_command_that_failed_to_send_reaches_no_one_eith
     with pytest.raises(ConnectionResetError):
         await mux.send_raw("Page.enable")
     warning = MagicMock()
-    monkeypatch.setattr(cdp_mux.log, "warning", warning)
+    monkeypatch.setattr(log, "warning", warning)
     ws.deliver({"id": ws.sent[-1]["id"], "result": {}})
     await asyncio.sleep(0)
 
@@ -826,7 +848,7 @@ async def test_an_unparsable_frame_is_logged_onto_the_wide_event() -> None:
     ws = _FakeWebSocket()
     mux = await _started_mux(ws)
 
-    with patch.object(cdp_mux.log, "warning") as warning:
+    with patch.object(log, "warning") as warning:
         ws.deliver("{not json")
         await asyncio.sleep(0)
 
@@ -847,7 +869,7 @@ async def test_a_sink_that_raises_is_logged_with_the_exception_it_raised() -> No
 
     mux.subscribe(_explode)
 
-    with patch.object(cdp_mux.log, "warning") as warning:
+    with patch.object(log, "warning") as warning:
         ws.deliver({"method": "Page.loadEventFired"})
         await asyncio.sleep(0)
 
