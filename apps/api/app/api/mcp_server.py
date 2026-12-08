@@ -60,7 +60,9 @@ from app.services.sandbox.script_run import (
     run_script,
 )
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES, truncate_head_tail
+from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.catalog.properties import Identifier
+from shared.py.analytics.context import analytics_context, current_analytics_context
 from shared.py.wide_events import log
 
 _P = ParamSpec("_P")
@@ -87,7 +89,7 @@ _ASK_NEEDS_WRITE = DispatchError(
 )
 _ASK_REFUSALS: dict[AskRefusal, tuple[str, str]] = {
     AskRefusal.UNKNOWN_CONVERSATION: (
-        "No conversation with that id belongs to this user.",
+        "No conversation with that id was started by this app.",
         "Leave conversation_id out to start a new conversation.",
     ),
     AskRefusal.UNKNOWN_MESSAGE: (
@@ -312,7 +314,12 @@ async def ask_gaia(
     principal = _principal(ctx)
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
-    return _answered(await ask(_user(ctx), message, conversation_id, ASK_GAIA_WAIT_SECONDS))
+    # The message is the user's, typed into their app; the turn it starts acts as the agent.
+    with analytics_context(current_analytics_context().acting_as(Actor.USER)):
+        answer = await ask(
+            _user(ctx), principal.grant_id, message, conversation_id, ASK_GAIA_WAIT_SECONDS
+        )
+    return _answered(answer)
 
 
 async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallToolResult:
@@ -321,7 +328,7 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
     if not ConnectedAppAccess.of(principal.scopes).can_write:
         return _error(_ASK_NEEDS_WRITE, None)
     answer = await read_answer(
-        principal.user_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
+        principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
 
@@ -384,8 +391,9 @@ def _answer_text(answer: AskAnswer) -> str:
         return answer.reply
     if isinstance(answer, AskPending):
         waiting = (
-            "GAIA is waiting for the user to approve an action in GAIA."
-            if answer.awaiting_approval
+            "GAIA is waiting for the user to approve an action in GAIA at "
+            f"{answer.approvals[0].url}."
+            if answer.approvals
             else "GAIA is still working on this."
         )
         text = (

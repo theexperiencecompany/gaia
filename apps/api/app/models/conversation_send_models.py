@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.constants.chat import ConversationSource
 from app.models.bot_models import BotDelivery, BotSessionDocument, MessageReaction, PartialReply
 from app.models.conversation_screen_models import ScreenStreamFrame
+from app.models.execute_models import ApprovalLink
 from app.models.message_models import SelectedCalendarEventData, SelectedWorkflowData
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
@@ -152,7 +153,8 @@ class AskPending(_AskAnswer):
     """GAIA is still answering an outside app's message, or its work waits on the user's approval."""
 
     status: Literal["pending"] = "pending"
-    awaiting_approval: bool
+    # The approvals the message's work waits on, each with the GAIA page the user decides it on.
+    approvals: list[ApprovalLink]
 
 
 class AskFailed(_AskAnswer):
@@ -168,7 +170,7 @@ AskAnswer = AskReplied | AskPending | AskFailed
 class AskRefusal(StrEnum):
     """Why an outside app's ask named nothing it may read."""
 
-    # No conversation with that id belongs to the app's user.
+    # No conversation with that id was started by this app.
     UNKNOWN_CONVERSATION = "unknown_conversation"
     # The conversation holds no message an outside app asked at that seq.
     UNKNOWN_MESSAGE = "unknown_message"
