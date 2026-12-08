@@ -17,8 +17,7 @@ def repo(raw_collection: AsyncIOMotorCollection) -> ApprovalLedgerRepository:
     return ApprovalLedgerRepository()
 
 
-async def _row(
-    coll: AsyncIOMotorCollection,
+def _ask(
     approval_id: str,
     *,
     minutes: int,
@@ -26,8 +25,8 @@ async def _row(
     conversation_id: str = "c-1",
     outcome: ApprovalOutcome | None = None,
     action: ActionResult | None = None,
-) -> None:
-    row = ApprovalLedgerDocument(
+) -> ApprovalLedgerDocument:
+    return ApprovalLedgerDocument(
         approval_id=approval_id,
         conversation_id=conversation_id,
         user_id="u-1",
@@ -37,22 +36,24 @@ async def _row(
         action=action,
         created_at=EPOCH + timedelta(minutes=minutes),
     )
-    await coll.insert_one(row.model_dump(exclude={"id"}))
+
+
+async def _store(coll: AsyncIOMotorCollection, *asks: ApprovalLedgerDocument) -> None:
+    await coll.insert_many([ask.model_dump(exclude={"id"}) for ask in asks])
 
 
 class TestFindLatest:
     async def test_the_newest_ask_of_the_call_answers_whatever_its_state(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        await _row(raw_collection, "ap-old", minutes=0, outcome=ApprovalOutcome.DENIED)
-        await _row(
+        await _store(
             raw_collection,
-            "ap-new",
-            minutes=5,
-            outcome=ApprovalOutcome.APPROVED,
-            action=ActionResult.EXECUTED,
+            _ask("ap-old", minutes=0, outcome=ApprovalOutcome.DENIED),
+            _ask(
+                "ap-new", minutes=5, outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED
+            ),
+            _ask("ap-mid", minutes=2),
         )
-        await _row(raw_collection, "ap-mid", minutes=2)
 
         latest = await repo.find_latest("fp-1", "c-1")
 
@@ -66,9 +67,12 @@ class TestFindLatest:
     async def test_asks_of_other_calls_and_other_chats_never_answer(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        await _row(raw_collection, "ap-mine", minutes=0)
-        await _row(raw_collection, "ap-other-call", minutes=5, fingerprint="fp-2")
-        await _row(raw_collection, "ap-other-chat", minutes=5, conversation_id="c-2")
+        await _store(
+            raw_collection,
+            _ask("ap-mine", minutes=0),
+            _ask("ap-other-call", minutes=5, fingerprint="fp-2"),
+            _ask("ap-other-chat", minutes=5, conversation_id="c-2"),
+        )
 
         latest = await repo.find_latest("fp-1", "c-1")
 
@@ -77,6 +81,6 @@ class TestFindLatest:
     async def test_a_call_never_asked_has_no_ask(
         self, repo: ApprovalLedgerRepository, raw_collection: AsyncIOMotorCollection
     ) -> None:
-        await _row(raw_collection, "ap-other-call", minutes=0, fingerprint="fp-2")
+        await _store(raw_collection, _ask("ap-other-call", minutes=0, fingerprint="fp-2"))
 
         assert await repo.find_latest("fp-1", "c-1") is None
