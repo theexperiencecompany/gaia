@@ -135,6 +135,9 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     )
     configurable = cast(AgentConfigurable, config[CONF])
     configurable["conversation_step"] = step_turn_ref(claim, batch)
+    # Whatever spoke last, an app's message anywhere in the batch rides into the whole turn.
+    if ConversationSource.MCP in {source, *(message.surface for message in said)}:
+        configurable["ask_turn"] = True
     if fired is not None:
         _stamp_workflow_run(configurable, fired)
     else:

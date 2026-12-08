@@ -412,6 +412,23 @@ class TestTheSurfaceADetachedRunMetersOn:
 
         assert h.spawn.call_args.args[0].configurable.get("conversation_source") is None
 
+    @pytest.mark.parametrize(
+        ("stored", "held"), [(ConversationSource.MCP, True), (ConversationSource.WEB, False)]
+    )
+    async def test_a_run_in_a_conversation_an_app_opened_is_held_as_its_asks_are(
+        self,
+        fake_redis,
+        stored_conversation_source: AsyncMock,
+        stored: ConversationSource,
+        held: bool,
+    ) -> None:
+        stored_conversation_source.return_value = stored
+
+        with _real_lifecycle() as h:
+            await er.deliver_to_executor(CONVERSATION, USER, TASK)
+
+        assert bool(h.spawn.call_args.args[0].configurable.get("ask_turn")) is held
+
 
 class TestCarryingPendingWork:
     """A finished run's leftover inbox work gets a fresh run of its own — never a stolen lock."""
