@@ -2300,6 +2300,19 @@ class TestDecideLedgerAlwaysToolScope:
         resolve.assert_awaited_once_with(USER_ID, "delete_item", row.args)
         override.assert_awaited_once_with(USER_ID, "mcp:srv_a:delete_item", False)
 
+    async def test_an_always_tap_whose_tool_cannot_be_resolved_commits_nothing(self) -> None:
+        """Regression: a resolver failure saved the override under a key the gate never reads."""
+        repo = _repo(_row(tool_name="posthog_delete_item", tool_key=None))
+        with (
+            patch(
+                "app.agents.tools.execute.resolver.get_tool_registry",
+                new=AsyncMock(side_effect=RuntimeError("down")),
+            ),
+            pytest.raises(RuntimeError, match="down"),
+        ):
+            await self._decide(repo, decision="approve", scope="always_tool")
+        repo.settle.assert_not_awaited()
+
     async def test_a_denied_always_tap_leaves_the_ask_on(self) -> None:
         override = await self._decide(_repo(_row()), decision="deny", scope="always_tool")
         override.assert_not_awaited()
