@@ -8,7 +8,8 @@ and a subagent builds one bound to its own dict.
 
 from datetime import UTC, datetime
 import json
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import StructuredTool
@@ -24,7 +25,14 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
+from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.models.execute_models import (
+    AllowedEffect,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+)
 from shared.py.approvals import ActionResult
 from tests.factories import make_tool_call
 
@@ -242,6 +250,40 @@ class TestExecuteToolScope:
             "detail": "not here",
             "next": "ask the executor",
         }
+
+
+@pytest.mark.unit
+class TestAConnectedAppsAsk:
+    """A run answering an app's ask_gaia reaches tools through execute in the app's own space."""
+
+    async def test_the_call_dispatches_in_the_asking_apps_space(self) -> None:
+        grant = ConnectedAppGrant(
+            id="grant-1",
+            user_id=USER_ID,
+            client_id="client-1",
+            scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        )
+        with (
+            patch(f"{MODULE}.dispatch_tool", new=AsyncMock(return_value=_ok())) as dispatch,
+            patch(
+                "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=grant)
+            ),
+            patch("app.services.connected_apps.clients.get_client", AsyncMock()),
+            patch(
+                "app.services.connected_apps.clients.client_identity",
+                MagicMock(return_value=SimpleNamespace(name="Claude")),
+            ),
+        ):
+            await execute.ainvoke(
+                make_tool_call(
+                    "execute", {"task_description": "d", "tool_name": "create_todo", "data": {}}
+                ),
+                config={"configurable": {"user_id": USER_ID, "connected_app_grant_id": "grant-1"}},
+            )
+
+        space = dispatch.await_args.kwargs["space"]
+        assert space.exposure is Exposure.EXTERNAL
+        assert space.app == ConnectedApp(grant_id="grant-1", name="Claude")
 
 
 @pytest.mark.unit

@@ -7,7 +7,6 @@ from app.constants.chat import CONVERSATION_READ_LIMIT
 from app.constants.conversation import EventsWire
 from app.constants.general import MAX_PAGE_NUMBER
 from app.core.shutdown_signal import shutdown_requested
-from app.decorators import tiered_rate_limit
 from app.models.chat_models import (
     BatchSyncRequest,
     ConversationModel,
@@ -169,7 +168,6 @@ async def get_entries_before_endpoint(
 
 
 @router.post("/conversations/{conversation_id}/messages", status_code=status.HTTP_202_ACCEPTED)
-@tiered_rate_limit("chat_messages")
 async def send_message_endpoint(
     request: Request,
     conversation_id: str,
@@ -187,7 +185,6 @@ async def send_message_endpoint(
 
 
 @router.post("/conversations/{conversation_id}/retry", status_code=status.HTTP_202_ACCEPTED)
-@tiered_rate_limit("chat_messages")
 async def retry_message_endpoint(
     request: Request,
     conversation_id: str,

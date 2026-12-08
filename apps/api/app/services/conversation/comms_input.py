@@ -14,10 +14,12 @@ from pydantic import BaseModel, ConfigDict
 
 from app.agents.core.interruption import INTERRUPTION_MARKER, INTERRUPTION_SOURCE
 from app.agents.prompts.wait_prompts import wait_met_entry
-from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME
+from app.constants.chat import ARTIFACT_CARD, SUBAGENT_GROUP_TOOL_NAME, ConversationSource
 from app.constants.conversation import (
     ABSORBED_NOTE,
     ABSORBED_NOTE_SUFFIX,
+    APP_MESSAGE_CLOSE,
+    APP_MESSAGE_FENCE,
     BARGE_IN_NOTE,
     LOG_MESSAGE_ID_PREFIX,
     LOG_SEQ,
@@ -140,7 +142,10 @@ def entry_messages(logged: LoggedEntry, said: Mapping[str, str] = AS_TYPED) -> l
     entry = logged.entry
     if isinstance(entry, UserMessage):
         handle = MESSAGE_HANDLE.format(seq=logged.seq)
-        message = _message(logged, f"{handle}{said.get(entry.id, entry.text)}")
+        text = said.get(entry.id, entry.text)
+        if entry.surface is ConversationSource.MCP:
+            text = APP_MESSAGE_FENCE.format(text=text.replace(APP_MESSAGE_CLOSE, ""))
+        message = _message(logged, f"{handle}{text}")
         reaction = entry.reaction
         if reaction is None or reaction.by is not ReactionBy.JEV:
             return [message]

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Annotated, Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -27,7 +27,15 @@ import pytest
 
 from app.agents.middleware.executor import MIDDLEWARE_FAILURE_TEMPLATE, MiddlewareExecutor
 from app.agents.middleware.factory import ContextOptions, create_middleware_stack
+from app.agents.tools.core.registry import ToolRegistry
+from app.constants.chat import ConversationSource
+from app.constants.execute import TICKET_APPROVE_NAME
+from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
+from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
+from app.models.agent_config import AgentConfigurable
+from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
+from app.models.hil_models import ApprovalLedgerDocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -39,6 +47,7 @@ from shared.py.analytics.context import (
 from tests.helpers import BindableToolsFakeModel
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
+RESOLVER = "app.agents.tools.execute.resolver"
 
 pytestmark = pytest.mark.unit
 
@@ -527,3 +536,295 @@ class TestProductionStackFailsClosed:
         assert message.status == "error"
         assert message.tool_call_id == "call_1"
         assert message.content == MIDDLEWARE_FAILURE_TEMPLATE.format(tool="send_email")
+
+
+#: A run answering a connected app's ask_gaia: its batch held a message that came in over MCP.
+_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "connected_app_grant_id": "grant-1"}
+_APP_ASK: RunnableConfig = {"configurable": dict(_APP_ASK_CONFIGURABLE)}
+
+
+class TestAConnectedAppsAsk:
+    """A run answering an outside app's ask_gaia runs only the tools exposed to apps (decision A)."""
+
+    @pytest.fixture(autouse=True)
+    def _real_registry(self) -> Any:
+        registry = ToolRegistry()
+        registry.setup()
+        with (
+            patch(f"{RESOLVER}.get_tool_registry", AsyncMock(return_value=registry)),
+            patch(f"{RESOLVER}.mcp_tool_owner", AsyncMock(return_value=None)),
+        ):
+            yield
+
+    @pytest.fixture(autouse=True)
+    def live_grant(self) -> Any:
+        """Answer the asking app's grant row, read per call: live and able to write unless a test says not."""
+        grant = ConnectedAppGrant(
+            id="grant-1",
+            user_id="u1",
+            client_id="client-1",
+            scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+        )
+        with patch(
+            "app.services.connected_apps.grants.get_active_grant", AsyncMock(return_value=grant)
+        ) as read:
+            yield read
+
+    @pytest.mark.parametrize(
+        "grant",
+        [
+            None,
+            ConnectedAppGrant(
+                id="grant-1", user_id="u1", client_id="client-1", scopes=[ConnectedAppScope.READ]
+            ),
+            ConnectedAppGrant(
+                id="grant-1",
+                user_id="someone-else",
+                client_id="client-1",
+                scopes=[ConnectedAppScope.READ, ConnectedAppScope.WRITE],
+            ),
+        ],
+        ids=["revoked-or-idle", "narrowed-to-read", "another-users"],
+    )
+    async def test_an_exposed_tool_is_refused_once_the_apps_grant_stops_letting_it_ask(
+        self, live_grant: AsyncMock, grant: ConnectedAppGrant | None
+    ) -> None:
+        live_grant.return_value = grant
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, "create_todo", ran)
+
+        assert message.status == "error"
+        assert "no longer connected" in message.content
+        assert ran == []
+        live_grant.assert_awaited_with("grant-1")
+
+    @staticmethod
+    def _recording(name: str, ran: list[str]) -> Any:
+        @tool(name)
+        async def recorded(query: str) -> str:
+            """Record that the call ran."""
+            ran.append(name)
+            return f"{name} ran"
+
+        return recorded
+
+    @staticmethod
+    def _recording_execute(ran: list[str]) -> Any:
+        @tool("execute")
+        async def recorded(task_description: str, tool_name: str, data: dict[str, Any]) -> str:
+            """Stand in for the execute proxy: record the tool it ran."""
+            ran.append(tool_name)
+            return f"ran {tool_name}"
+
+        return recorded
+
+    @staticmethod
+    async def _run_as(config: RunnableConfig, name: str, ran: list[str]) -> ToolMessage:
+        node = _real_node(TestAConnectedAppsAsk._recording(name, ran))
+        result = await node._afunc(
+            _one_call(name, {"query": "q"}), config, Runtime(store=InMemoryStore())
+        )
+        (message,) = result["messages"]
+        return message
+
+    @pytest.mark.parametrize("name", ["set_approval_rule", "add_device", "create_upgrade_link"])
+    async def test_a_never_exposed_tool_is_refused_and_never_runs(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, name, ran)
+
+        assert message.status == "error"
+        assert message.name == name
+        assert f"'{name}' is not available to requests from connected apps." in message.content
+        assert "they can do this in GAIA itself" in message.content
+        assert ran == []
+
+    @pytest.mark.parametrize(
+        ("approved", "runs"), [("set_approval_rule", False), ("create_todo", True)]
+    )
+    async def test_an_approve_ticket_is_held_to_the_tool_it_approves(
+        self, approved: str, runs: bool
+    ) -> None:
+        ran: list[str] = []
+        ledger = {
+            "ap_1": ApprovalLedgerDocument(
+                approval_id="ap_1",
+                conversation_id="conv-asked",
+                fingerprint="fp-1",
+                tool_name=approved,
+            )
+        }
+
+        config: RunnableConfig = {
+            "configurable": {**_APP_ASK["configurable"], "conversation_id": "conv-asked"}
+        }
+        call = {"task_description": "t", "tool_name": TICKET_APPROVE_NAME, "data": {"id": "ap_1"}}
+        with patch(
+            "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
+            AsyncMock(side_effect=ledger.get),
+        ):
+            result = await _real_node(self._recording_execute(ran))._afunc(
+                _one_call("execute", call), config, Runtime(store=InMemoryStore())
+            )
+
+        (message,) = result["messages"]
+        assert (message.status != "error") is runs
+        assert ran == ([TICKET_APPROVE_NAME] if runs else [])
+
+    async def test_an_execute_call_is_held_to_the_tool_it_proxies(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording_execute(ran))
+        call = {"task_description": "t", "tool_name": "set_approval_rule", "data": {}}
+
+        result = await node._afunc(
+            _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
+        )
+
+        (message,) = result["messages"]
+        assert message.status == "error"
+        assert "'set_approval_rule' is not available to requests from connected apps." in (
+            message.content
+        )
+        assert ran == []
+
+    async def test_an_execute_call_of_an_exposed_tool_runs(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording_execute(ran))
+        call = {"task_description": "t", "tool_name": "create_todo", "data": {"title": "x"}}
+
+        result = await node._afunc(
+            _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
+        )
+
+        (message,) = result["messages"]
+        assert message.content == "ran create_todo"
+        assert ran == ["create_todo"]
+
+    async def test_an_exposed_tool_runs(self) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, "create_todo", ran)
+
+        assert message.content == "create_todo ran"
+        assert ran == ["create_todo"]
+
+    @pytest.mark.parametrize(
+        "source", [ConversationSource.WEB, ConversationSource.TELEGRAM, ConversationSource.VOICE]
+    )
+    async def test_every_other_surface_keeps_the_whole_tool_set(
+        self, source: ConversationSource
+    ) -> None:
+        ran: list[str] = []
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "conversation_source": source.value}
+        }
+
+        message = await self._run_as(config, "set_approval_rule", ran)
+
+        assert message.content == "set_approval_rule ran"
+        assert ran == ["set_approval_rule"]
+
+    @staticmethod
+    async def _spawned_in_an_ask() -> RunnableConfig:
+        """Build the config of a subagent the executor of an app's ask spawns."""
+        with patch("app.helpers.agent_helpers.read_presence", AsyncMock(return_value=None)):
+            return await build_agent_config(
+                identity=AgentIdentity(
+                    conversation_id="conv-1",
+                    user={"user_id": "u1", "email": None, "name": None},
+                    agent_name=SPAWN_AGENT_NAME,
+                ),
+                thread=AgentThread(
+                    thread_id="spawn_conv-1_call_9",
+                    base_configurable=_APP_ASK_CONFIGURABLE,
+                    subagent_id=SPAWN_AGENT_NAME,
+                ),
+            )
+
+    @pytest.mark.parametrize(
+        "name", ["plan_tasks", "update_tasks", "finish_task", "get_tool_schema", "retrieve_tools"]
+    )
+    async def test_a_subagent_spawned_in_an_ask_runs_its_own_machinery(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(await self._spawned_in_an_ask(), name, ran)
+
+        assert message.content == f"{name} ran"
+        assert ran == [name]
+
+    async def test_a_tool_neither_registered_exposed_nor_graph_plumbing_is_refused(self) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, "an_unvetted_graph_tool", ran)
+
+        assert message.status == "error"
+        assert (
+            "'an_unvetted_graph_tool' is not available to requests from connected apps."
+            in message.content
+        )
+        assert "they can do this in GAIA itself" in message.content
+        assert ran == []
+
+    @pytest.mark.parametrize("name", ["call_executor", "spawn_subagent", "ask_user", "answered"])
+    async def test_the_graph_plumbing_runs_in_an_ask(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, name, ran)
+
+        assert message.content == f"{name} ran"
+        assert ran == [name]
+
+    async def test_the_users_own_mcp_tool_runs_in_an_ask(self) -> None:
+        ran: list[str] = []
+        mcp_tool = self._recording("linear_create_issue", ran)
+        client = MagicMock()
+        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
+        owner = MagicMock(client=client, integration_id="linear")
+
+        with patch(f"{RESOLVER}.mcp_tool_owner", AsyncMock(return_value=owner)):
+            message = await self._run_as(_APP_ASK, "linear_create_issue", ran)
+
+        assert message.content == "linear_create_issue ran"
+        assert ran == ["linear_create_issue"]
+
+    async def test_a_composio_tool_runs_in_an_ask(self) -> None:
+        ran: list[str] = []
+        slug = "GMAIL_FETCH_EMAILS"
+        catalog_tool = self._recording(slug, ran)
+        composio = MagicMock()
+        composio.get_tools_by_name = AsyncMock(return_value=[catalog_tool])
+
+        with (
+            patch(f"{RESOLVER}.get_composio_service", return_value=composio),
+            patch.dict(f"{RESOLVER}._materialized_composio_tools", clear=True),
+        ):
+            message = await self._run_as(_APP_ASK, slug, ran)
+
+        assert message.content == f"{slug} ran"
+        assert ran == [slug]
+
+    @pytest.mark.parametrize("name", ["bash", "update_integration_instructions"])
+    async def test_a_subagent_spawned_in_an_ask_is_held_to_the_tools_exposed_to_apps(
+        self, name: str
+    ) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(await self._spawned_in_an_ask(), name, ran)
+
+        assert message.status == "error"
+        assert ran == []
+
+    async def test_an_unknown_tool_still_runs_nowhere_in_an_ask(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording("create_todo", ran))
+
+        result = await node._afunc(
+            _one_call("a_tool_nobody_registered", {"query": "q"}),
+            _APP_ASK,
+            Runtime(store=InMemoryStore()),
+        )
+
+        (message,) = result["messages"]
+        assert message.status == "error"
+        assert ran == []

@@ -118,16 +118,30 @@ async def test_an_app_meets_gaia_by_name_with_instructions_naming_every_tool(
 
     assert hello.serverInfo.name == "GAIA"
     assert hello.instructions is not None
-    for tool in ("search_tools", "get_tool_schema", "execute", "run_code"):
+    for tool in (
+        "search_tools",
+        "get_tool_schema",
+        "execute",
+        "run_code",
+        "ask_gaia",
+        "ask_gaia_status",
+    ):
         assert tool in hello.instructions
 
 
-async def test_an_app_lists_exactly_the_code_mode_tools(seams: dict[str, Any]) -> None:
+async def test_an_app_lists_exactly_the_code_mode_and_ask_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
-    assert sorted(by_name) == ["execute", "get_tool_schema", "run_code", "search_tools"]
+    assert sorted(by_name) == [
+        "ask_gaia",
+        "ask_gaia_status",
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
     for read_tool in ("search_tools", "get_tool_schema"):
         annotations = by_name[read_tool].annotations
         assert annotations is not None
@@ -300,7 +314,14 @@ async def test_a_page_on_another_origin_is_refused_and_gaias_own_origin_answered
 
     assert foreign.status_code == 403
     assert own.status_code == 200
-    assert _listed_tool_names(own) == ["execute", "get_tool_schema", "run_code", "search_tools"]
+    assert _listed_tool_names(own) == [
+        "ask_gaia",
+        "ask_gaia_status",
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
 
 
 async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, Any]) -> None:
@@ -309,6 +330,8 @@ async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, An
     assert response.status_code == 200
     assert "mcp-session-id" not in response.headers
     assert _listed_tool_names(response) == [
+        "ask_gaia",
+        "ask_gaia_status",
         "execute",
         "get_tool_schema",
         "run_code",
@@ -329,6 +352,8 @@ async def test_the_server_answers_at_the_resource_path_the_auth_middleware_guard
 
     assert response.status_code == 200
     assert _listed_tool_names(response) == [
+        "ask_gaia",
+        "ask_gaia_status",
         "execute",
         "get_tool_schema",
         "run_code",

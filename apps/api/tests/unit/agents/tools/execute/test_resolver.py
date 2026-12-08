@@ -35,6 +35,7 @@ def _registry_with(
     category = MagicMock()
     category.require_integration = require_integration
     category.exposes.return_value = require_integration
+    category.turn_machinery = False
     registry.get_category.return_value = category
     return registry
 

@@ -1212,6 +1212,32 @@ class TestBuildAgentConfigWorkflowInheritance:
         assert configurable["workflow_delivery"] is WorkflowDelivery.NOW
 
 
+class TestBuildAgentConfigAskTurnInheritance:
+    @pytest.mark.parametrize("agent_name", ["executor_agent", "spawned_subagent"])
+    async def test_every_run_an_apps_ask_starts_is_held_as_the_ask_is(
+        self, agent_name: str
+    ) -> None:
+        config = await build_agent_config(
+            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name=agent_name),
+            thread=AgentThread(
+                base_configurable={
+                    "conversation_source": "web",
+                    "connected_app_grant_id": "grant-1",
+                }
+            ),
+        )
+
+        assert config["configurable"]["connected_app_grant_id"] == "grant-1"
+
+    async def test_a_run_the_users_own_turn_starts_is_not_held(self) -> None:
+        config = await build_agent_config(
+            identity=AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor"),
+            thread=AgentThread(base_configurable={"conversation_source": "web"}),
+        )
+
+        assert "connected_app_grant_id" not in config["configurable"]
+
+
 class TestBuildAgentConfigPresence:
     """Where the user is: captured once at the run tree's root and inherited by every child."""
 
