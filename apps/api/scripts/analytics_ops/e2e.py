@@ -49,6 +49,12 @@ from shared.py.analytics.catalog.chat import (
     ChatMessageSubmitted,
     ChatWorkStopped,
 )
+from shared.py.analytics.catalog.connected_apps import (
+    ConnectedAppAccessNarrowed,
+    ConnectedAppAuthorized,
+    ConnectedAppConsentDeclined,
+    ConnectedAppRevoked,
+)
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,
     OnboardingPhaseCompleted,
@@ -348,6 +354,24 @@ def build_journeys(transcript: Path) -> list[Journey]:
                 Expect(ShortLinkDenied.event, None, False, (("reason", "forbidden"),)),
                 Expect(ShortLinkRotated.event, None, True, (("access", "owner"),)),
                 Expect(ShortLinkRevoked.event, None, True, (("reason", "owner"),)),
+            ),
+        ),
+        Journey(
+            "connected app",
+            journeys.connected_app,
+            (
+                Expect(
+                    ConnectedAppConsentDeclined.event, BROWSER, True, (("registration", "dcr"),)
+                ),
+                # The app takes its tokens itself: no browser session rides that request.
+                Expect(
+                    ConnectedAppAuthorized.event,
+                    BROWSER,
+                    False,
+                    (("registration", "dcr"), ("access", "read_write"), ("reauthorized", False)),
+                ),
+                Expect(ConnectedAppAccessNarrowed.event, BROWSER, True, (("registration", "dcr"),)),
+                Expect(ConnectedAppRevoked.event, BROWSER, True, (("reason", "user"),)),
             ),
         ),
         Journey(
