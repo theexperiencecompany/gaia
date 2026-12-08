@@ -60,6 +60,8 @@ class DispatchErrorKind(StrEnum):
     # The call was sent before its run restarted and its result was lost; like a
     # timeout, its effect is unknown.
     INTERRUPTED = "interrupted"
+    # An outside app sent an idempotency key it already used for a different call.
+    IDEMPOTENCY_KEY_REUSED = "idempotency_key_reused"
     # An outside app's call that needs the user's approval: asked in GAIA, nothing ran yet.
     APPROVAL_PENDING = "approval_pending"
     # The user declined an outside app's call in GAIA.
