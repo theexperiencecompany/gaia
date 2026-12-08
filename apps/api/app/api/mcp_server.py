@@ -48,6 +48,8 @@ _INSTRUCTIONS = (
     "integration they connected. Find a tool with search_tools, read its arguments with "
     "get_tool_schema, then run it with execute. A tool error says what to do next."
 )
+#: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
+_UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
 
 
 class _FoundTools(BaseModel):
@@ -107,7 +109,7 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
 def _failures_logged(
     tool: Callable[_P, Awaitable[CallToolResult]],
 ) -> Callable[_P, Awaitable[CallToolResult]]:
-    """Log a tool's unexpected failure on the request's event; the library hands the app only its text."""
+    """Log a tool's unexpected failure on the request's event and answer the app with a fixed tool error."""
 
     @functools.wraps(tool)
     async def run(*args: _P.args, **kwargs: _P.kwargs) -> CallToolResult:
@@ -120,7 +122,9 @@ def _failures_logged(
                 error_type=type(e).__name__,
                 exc_info=True,
             )
-            raise
+            return CallToolResult(
+                isError=True, content=[TextContent(type="text", text=_UNEXPECTED_FAILURE)]
+            )
 
     return run
 
