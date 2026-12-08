@@ -104,3 +104,39 @@ class TestTokenEndpointFailures:
 
         assert response.status_code == 500
         revoke.assert_not_awaited()
+
+
+class TestRevocation:
+    @pytest.mark.regression
+    async def test_a_public_client_revokes_its_refresh_token_without_a_client_secret(
+        self, client: AsyncClient
+    ) -> None:
+        """RFC 7009's form from a public client carries token and client_id only."""
+        grant = ConnectedAppGrant(
+            id="grant-1",
+            user_id="507f1f77bcf86cd799439011",
+            client_id=CLIENT,
+            scopes=[ConnectedAppScope.READ],
+            refresh_token_hash="h",
+        )
+        row = client_row(CLIENT, token_endpoint_auth_method="none", scope="gaia:read")
+        with (
+            patch.object(clients, "get_client", AsyncMock(return_value=row)),
+            patch.object(grants, "grant_for_refresh_token", AsyncMock(return_value=grant)),
+            patch.object(grants, "revoke_grant_by_app", AsyncMock(return_value=True)) as revoke,
+        ):
+            response = await client.post(
+                "/revoke",
+                data={"token": "r", "token_type_hint": "refresh_token", "client_id": CLIENT},
+            )
+
+        assert response.status_code == 200
+        revoke.assert_awaited_once_with("grant-1")
+
+    async def test_a_request_without_a_token_is_invalid(self, client: AsyncClient) -> None:
+        row = client_row(CLIENT, token_endpoint_auth_method="none", scope="gaia:read")
+        with patch.object(clients, "get_client", AsyncMock(return_value=row)):
+            response = await client.post("/revoke", data={"client_id": CLIENT})
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_request"
