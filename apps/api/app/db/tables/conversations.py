@@ -188,6 +188,9 @@ class ConversationEntryRow(Base):
         server_default="{}",
         comment="The entry's remaining message fields, shaped by its kind, read and written whole",
     )
+    surface: Mapped[str | None] = mapped_column(
+        Text, Computed("body ->> 'surface'", persisted=True)
+    )
     migration_fields: Mapped[dict[str, str] | None] = mapped_column(
         JSONB,
         comment="Which legacy embedded-message fields the log migration carried over, by name",

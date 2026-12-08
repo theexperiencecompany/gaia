@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -342,8 +343,10 @@ class ReminderRow(Base):
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,
         nullable=False,
-        comment="What the reminder says (title and body for a static reminder), written whole",
+        comment="What the reminder says, written and read whole; title and body surface below",
     )
+    title: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'title'", persisted=True))
+    body: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'body'", persisted=True))
     pause_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

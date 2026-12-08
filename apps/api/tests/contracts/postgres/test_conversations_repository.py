@@ -1085,6 +1085,25 @@ async def test_bot_replies_are_the_users_platform_messages_after_the_cutoff_newe
     ]
 
 
+async def test_a_message_entrys_surface_is_a_column(
+    pg_engine: AsyncEngine, bot_replies: str
+) -> None:
+    async with pg_engine.connect() as connection:
+        surfaces = (
+            (
+                await connection.execute(
+                    text(
+                        "SELECT surface FROM conversation_entries WHERE kind = 'user_message' ORDER BY surface"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    assert surfaces == ["telegram"] * 4 + ["web", "whatsapp"]
+
+
 async def test_the_bot_reply_limit_keeps_the_newest(
     repo: ConversationRepository, bot_replies: str
 ) -> None:

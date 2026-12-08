@@ -78,6 +78,29 @@ async def _age(engine: AsyncEngine, reminder_ids: list[str], at: datetime) -> No
 
 
 class TestRemindersCore:
+    async def test_a_static_reminders_text_is_columns_the_twin_lookup_reads(self, repo, pg_engine):
+        created = await repo.create(_reminder())
+
+        assert await _sql(pg_engine, "SELECT title, body FROM reminders") == [
+            ("Drink water", "stay hydrated")
+        ]
+        twin = await repo.find_active_twin(
+            OWNER,
+            StaticReminderPayload(title="Drink water", body="stay hydrated"),
+            None,
+            created.scheduled_at,
+        )
+        assert twin is not None and twin.id == created.id
+        assert (
+            await repo.find_active_twin(
+                OWNER,
+                StaticReminderPayload(title="Drink water", body="another"),
+                None,
+                created.scheduled_at,
+            )
+            is None
+        )
+
     async def test_create_stores_the_reminder_and_get_reads_back_exactly_it(self, repo, pg_engine):
         await ensure_postgres_conversation(pg_engine, "conv-1", OWNER)
         created = await repo.create(_reminder(source_conversation_id="conv-1", timezone="UTC"))

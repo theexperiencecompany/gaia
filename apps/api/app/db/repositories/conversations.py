@@ -310,7 +310,7 @@ class ConversationRepository(
         rows = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
-            ENTRIES.body["surface"].astext.in_(_BOT_SOURCE_VALUES),
+            ENTRIES.surface.in_(_BOT_SOURCE_VALUES),
             ENTRIES.at > since,
             newest_first=True,
             limit=limit,
