@@ -94,27 +94,27 @@ TOOLS = {"create_todo": TODO_TOOL, GMAIL_SEND_DRAFT_TOOL: DRAFT_TOOL, LINEAR_TOO
 
 @dataclass
 class _Ledger:
-    """The approval ledger: one row per ask, a live twin of the same call answering for it."""
+    """The approval ledger as one test sets it: which ask of the call it holds, and what was asked.
 
+    No rule lives here: which rows are live, ended or twins is the repository's, proven on real
+    Mongo (tests/contracts, tests/integration/real). A test says what the ledger answers.
+    """
+
+    live: ApprovalLedgerDocument | None = None
+    ended: ApprovalLedgerDocument | None = None
+    #: A concurrent identical ask that registered first, and answers for this one.
+    twin: ApprovalLedgerDocument | None = None
     rows: list[ApprovalLedgerDocument] = field(default_factory=list)
+    find_live: AsyncMock = field(default_factory=AsyncMock)
+    find_latest_ended: AsyncMock = field(default_factory=AsyncMock)
 
-    async def find_latest(
-        self, fingerprint: str, conversation_id: str
-    ) -> ApprovalLedgerDocument | None:
-        matching = [
-            row
-            for row in self.rows
-            if (row.fingerprint, row.conversation_id) == (fingerprint, conversation_id)
-        ]
-        return matching[-1] if matching else None
+    def __post_init__(self) -> None:
+        self.find_live.side_effect = lambda *_: self.live
+        self.find_latest_ended.side_effect = lambda *_: self.ended
 
     async def register(self, proposal: ApprovalProposal, approval_id: str) -> str:
-        for row in self.rows:
-            if row.live and (row.fingerprint, row.conversation_id) == (
-                proposal.fingerprint,
-                proposal.conversation_id,
-            ):
-                return row.approval_id
+        if self.twin is not None:
+            return self.twin.approval_id
         self.rows.append(
             ApprovalLedgerDocument(
                 **proposal.model_dump(), approval_id=approval_id, created_at=datetime.now(UTC)
@@ -123,7 +123,10 @@ class _Ledger:
         return approval_id
 
     async def get_by_approval_id(self, approval_id: str) -> ApprovalLedgerDocument | None:
-        return next((row for row in self.rows if row.approval_id == approval_id), None)
+        return next(
+            (row for row in [*self.rows, self.twin] if row and row.approval_id == approval_id),
+            None,
+        )
 
     def only(self) -> ApprovalLedgerDocument:
         [row] = self.rows
@@ -209,7 +212,7 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{MODULE}.get_or_create_system_conversation", chat),
         patch(f"{MODULE}.read_sent_draft", read_draft),
         patch(f"{MODULE}.logged_decision", decision),
-        patch(f"{MODULE}.integration_name_of", integration),
+        patch(f"{GATE}.integration_name_of", integration),
         patch(f"{MODULE}.runtime_ports") as ports,
         patch(f"{MODULE}.accept", AsyncMock()) as notices,
         patch(f"{MODULE}.record_work_carried", AsyncMock(return_value=True)) as carried,
@@ -218,7 +221,8 @@ def world(logged_work: AsyncMock) -> Iterator[World]:
         patch(f"{GATE}.new_approval_id", side_effect=lambda: f"ap_{next(ids):010d}"),
         patch(f"{GATE}.announce_approval", AsyncMock()) as announced,
         patch(f"{GATE}.record_approval_decided", AsyncMock()) as withdrawn,
-        patch.object(approval_ledger_repository, "find_latest", ledger.find_latest),
+        patch.object(approval_ledger_repository, "find_live", ledger.find_live),
+        patch.object(approval_ledger_repository, "find_latest_ended", ledger.find_latest_ended),
         patch.object(approval_ledger_repository, "register", ledger.register),
         patch.object(approval_ledger_repository, "get_by_approval_id", ledger.get_by_approval_id),
     ):
@@ -435,6 +439,7 @@ class TestAnAsk:
 class TestCallingAgain:
     async def test_before_the_user_decides_it_returns_the_same_request(self, world: World) -> None:
         first = await _pending()
+        world.ledger.live = world.ledger.only()
 
         again = await _pending()
 
@@ -443,19 +448,26 @@ class TestCallingAgain:
         world.announced.assert_awaited_once()
         world.notices.assert_awaited_once()
 
-    async def test_another_apps_identical_call_is_its_own_ask(self, world: World) -> None:
+    async def test_another_apps_identical_call_is_looked_up_and_asked_as_its_own(
+        self, world: World
+    ) -> None:
+        cursor = ConnectedApp(grant_id="grant-cursor", name="Cursor")
         first = await _pending()
 
-        other = await _pending(_app_call(app=ConnectedApp(grant_id="grant-cursor", name="Cursor")))
+        other = await _pending(_app_call(app=cursor))
 
         assert other.link.approval_id != first.link.approval_id
         assert [row.owner_id for row in world.ledger.rows] == ["grant-claude", "grant-cursor"]
+        assert [looked_up.args for looked_up in world.ledger.find_live.await_args_list] == [
+            (approval_fingerprint("create_todo", ARGS, None, grant=app.grant_id), CHAT_ID)
+            for app in (CLAUDE, cursor)
+        ]
 
     async def test_once_approved_it_runs_through_the_approval_as_the_app(
         self, world: World
     ) -> None:
         await _pending()
-        row = world.ledger.only()
+        row = world.ledger.live = world.ledger.only()
         world.decide(row, ApprovalOutcome.APPROVED)
         ran = ToolExecutionResult(ok=True, resolved_name="create_todo", output={"id": "t-1"})
         world.redeem.return_value = RedeemResult(
@@ -478,7 +490,7 @@ class TestCallingAgain:
         self, world: World
     ) -> None:
         await _pending()
-        row = world.ledger.only()
+        row = world.ledger.live = world.ledger.only()
         world.decide(row, ApprovalOutcome.APPROVED)
         world.redeem.return_value = RedeemResult(
             ok=False, approval_id=row.approval_id, action=None, detail="already redeemed"
@@ -494,7 +506,8 @@ class TestCallingAgain:
         self, world: World
     ) -> None:
         await _pending()
-        world.decide(world.ledger.only(), ApprovalOutcome.APPROVED, feedback="make it oat milk")
+        world.ledger.live = world.ledger.only()
+        world.decide(world.ledger.live, ApprovalOutcome.APPROVED, feedback="make it oat milk")
 
         verdict = await app_call_verdict(_app_call())
 
@@ -503,29 +516,15 @@ class TestCallingAgain:
         assert verdict.kind is DispatchErrorKind.APPROVAL_NOT_RUN
         assert "make it oat milk" in verdict.detail
 
-    async def test_after_the_approved_run_the_same_call_asks_afresh(self, world: World) -> None:
-        first = await _pending()
-        world.decide(world.ledger.only(), ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
-        world.ledger.rows[0] = world.ledger.rows[0].model_copy(
-            update={"outcome": ApprovalOutcome.APPROVED, "action": ActionResult.EXECUTED}
+    async def test_only_a_declined_or_lapsed_ask_refuses_the_call(self, world: World) -> None:
+        await _pending()
+
+        [looked_up] = world.ledger.find_latest_ended.await_args_list
+        assert looked_up.args == (
+            approval_fingerprint("create_todo", ARGS, None, grant=CLAUDE.grant_id),
+            CHAT_ID,
+            frozenset({ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED}),
         )
-
-        again = await _pending()
-
-        world.redeem.assert_not_awaited()
-        assert again.link.approval_id != first.link.approval_id
-        assert len(world.ledger.rows) == 2
-
-    async def test_a_withdrawn_ask_asks_afresh(self, world: World) -> None:
-        first = await _pending()
-        world.decide(world.ledger.only(), ApprovalOutcome.WITHDRAWN)
-        world.ledger.rows[0] = world.ledger.rows[0].model_copy(
-            update={"outcome": ApprovalOutcome.WITHDRAWN}
-        )
-
-        again = await _pending()
-
-        assert again.link.approval_id != first.link.approval_id
 
 
 @pytest.mark.unit
@@ -536,7 +535,7 @@ class TestARefusal:
         await _pending()
         row = world.ledger.only()
         decided_at = datetime.now(UTC)
-        world.ledger.rows[0] = row.model_copy(
+        world.ledger.ended = row.model_copy(
             update={"outcome": ApprovalOutcome.DENIED, "decided_at": decided_at}
         )
         world.decide(row, ApprovalOutcome.DENIED, feedback="not today")
@@ -557,7 +556,7 @@ class TestARefusal:
         first = await _pending()
         row = world.ledger.only()
         decided_at = datetime.now(UTC)
-        world.ledger.rows[0] = row.model_copy(
+        world.ledger.ended = row.model_copy(
             update={"outcome": ApprovalOutcome.DENIED, "decided_at": decided_at}
         )
         world.decide(row, ApprovalOutcome.DENIED)
@@ -573,6 +572,25 @@ class TestARefusal:
         assert "They said" not in refused.detail
         assert asked.link.approval_id != first.link.approval_id
 
+    async def test_a_call_asked_again_after_its_window_tells_the_app_the_user_declined_it(
+        self, world: World
+    ) -> None:
+        await _pending()
+        row = world.ledger.only()
+        decided_at = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+        world.ledger.ended = row.model_copy(
+            update={"outcome": ApprovalOutcome.DENIED, "decided_at": decided_at, "feedback": "no"}
+        )
+        world.decide(row, ApprovalOutcome.DENIED, feedback="no")
+
+        with time_machine.travel(decided_at + CONNECTED_APP_REFUSAL_WINDOW, tick=False):
+            asked = await _pending()
+
+        assert asked.error.hint.endswith(
+            " The user denied this exact call at 2026-12-01T09:00:00+00:00, saying 'no'. "
+            "Only re-ask if something changed or the user asked for it."
+        )
+
     async def test_a_lapsed_request_is_refused_until_a_window_after_its_lapse(
         self, world: World
     ) -> None:
@@ -580,7 +598,7 @@ class TestARefusal:
         row = world.ledger.only()
         assert row.created_at is not None
         lapsed_at = row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
-        world.ledger.rows[0] = row.model_copy(update={"outcome": ApprovalOutcome.EXPIRED})
+        world.ledger.ended = row.model_copy(update={"outcome": ApprovalOutcome.EXPIRED})
         world.decide(row, ApprovalOutcome.EXPIRED)
 
         ends = lapsed_at + CONNECTED_APP_REFUSAL_WINDOW
@@ -597,7 +615,7 @@ class TestARefusal:
     async def test_a_lapsed_request_with_no_creation_time_fails_loud(self, world: World) -> None:
         await _pending()
         row = world.ledger.only()
-        world.ledger.rows[0] = row.model_copy(
+        world.ledger.ended = row.model_copy(
             update={"outcome": ApprovalOutcome.EXPIRED, "created_at": None}
         )
         world.decide(row, ApprovalOutcome.EXPIRED)
@@ -611,11 +629,8 @@ class TestARaceForTheSameCall:
     """Two identical asks at once: the one registered first answers for both."""
 
     async def _lose_the_race(self, world: World, twin: ApprovalLedgerDocument) -> object:
-        async def no_row_yet(fingerprint: str, conversation_id: str) -> None:
-            world.ledger.rows.append(twin)
-
-        with patch.object(approval_ledger_repository, "find_latest", no_row_yet):
-            return await app_call_verdict(_app_call())
+        world.ledger.twin = twin
+        return await app_call_verdict(_app_call())
 
     def _twin(
         self, *, outcome: ApprovalOutcome | None = None, created_at: datetime | None = None

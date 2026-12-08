@@ -384,15 +384,21 @@ class TestReads:
         assert abs(cutoff - expected_cutoff) < timedelta(seconds=5)
         cursor.to_list.assert_awaited_once_with(length=10)
 
-    async def test_find_latest_denied_queries_denied_newest_first(
+    async def test_find_latest_ended_queries_the_named_outcomes_newest_first(
         self, repo: ApprovalLedgerRepository, collection: MagicMock
     ) -> None:
         collection.find_one = AsyncMock(return_value=_doc(outcome="denied"))
 
-        doc = await repo.find_latest_denied("fp", "c1")
+        doc = await repo.find_latest_ended(
+            "fp", "c1", [ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED]
+        )
 
         flt = collection.find_one.await_args.args[0]
-        assert flt == {"fingerprint": "fp", "conversation_id": "c1", "outcome": "denied"}
+        assert flt == {
+            "fingerprint": "fp",
+            "conversation_id": "c1",
+            "outcome": {"$in": ["denied", "expired"]},
+        }
         assert collection.find_one.await_args.kwargs == {"sort": [("created_at", -1)]}
         assert doc is not None and doc.outcome == ApprovalOutcome.DENIED
 

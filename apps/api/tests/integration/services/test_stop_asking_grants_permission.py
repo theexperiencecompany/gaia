@@ -74,7 +74,7 @@ def store() -> Iterator[UserStore]:
     ledger = MagicMock()
     ledger.recent_tool_outcomes = AsyncMock(return_value=[])
     ledger.find_live = AsyncMock(return_value=None)
-    ledger.find_latest_denied = AsyncMock(return_value=None)
+    ledger.find_latest_ended = AsyncMock(return_value=None)
     ledger.find_amended = AsyncMock(return_value=None)
     ledger.register = AsyncMock(return_value="ap_abc1234567")
     registry = MagicMock()

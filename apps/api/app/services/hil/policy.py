@@ -98,12 +98,6 @@ async def gated_tool_object(
     return resolved.tool if resolved else None
 
 
-async def gated_tool_key(request: ToolCallRequest, user_id: str, tool_name: str) -> str:
-    """Return the HIL key of the real tool behind a gated call (see tool_key)."""
-    tool = await gated_tool_object(request, user_id, tool_name)
-    return hil_call_key(tool_name, mcp_tool_identity(tool), unpack_tool_call(request).args)
-
-
 async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, object]) -> str:
     """Return the HIL key of a call to the live tool a name resolves to, for callers without a request."""
     resolved = await resolve_tool(user_id, tool_name)
