@@ -116,6 +116,7 @@ export class Tunnel {
 
       ws.on("open", () => {
         opened = true;
+        lastHeardAt = Date.now();
         // Decorrelate the next reconnect across the fleet, not RECONNECT_MIN_MS.
         this.reconnectDelay = RECONNECT_SPREAD_MS;
         const serverKeys = loadConfig().servers.map((s) => s.key);
