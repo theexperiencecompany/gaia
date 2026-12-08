@@ -1825,7 +1825,7 @@ class TestOneDecisionPerRun:
             "message": "This run already wrote a playbook, and that is its decision; nothing "
             "to record.",
         }
-        assert store.documents[(WORKFLOW_ID, USER_ID)].authored_run == RUN_ID
+        assert store.documents[(WORKFLOW_ID, USER_ID)].authored_run_id == RUN_ID
 
     async def test_a_quiet_day_claim_is_refused_when_the_run_did_the_work(
         self, store: _FakePlaybookStore

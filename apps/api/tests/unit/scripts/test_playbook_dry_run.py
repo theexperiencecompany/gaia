@@ -165,7 +165,7 @@ class TestPlaybookDryRun:
         assert run.await_args.args[0].created_at.tzinfo is UTC
         playbook = run.await_args.args[0]
         assert (playbook.workflow_id, playbook.user_id) == ("wf_1", "u1")
-        assert playbook.authored_run == f"recipe:{REMINDER}"
+        assert playbook.authored_run_id is None
         assert playbook.workflow_hash == workflow_hash("p", [])
         assert playbook.steps == SYSTEM_RECIPES[REMINDER]().steps
 

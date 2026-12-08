@@ -29,7 +29,7 @@ _BODY_COLUMNS = (
     "steps",
     "result_brief",
     "workflow_hash",
-    "authored_run",
+    "authored_run_id",
     "last_run_status",
     "last_run_reason",
     "updated_at",

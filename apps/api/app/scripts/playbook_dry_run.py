@@ -30,7 +30,6 @@ from app.db.repositories.workflows import workflow_repository
 from app.models.playbook_models import PlaybookDocument
 from app.services.calendar_service import get_calendar_events
 from app.services.system_workflows.definitions import SYSTEM_RECIPES
-from app.services.system_workflows.recipes import RECIPE_AUTHORED_RUN_PREFIX
 from app.services.user_service import get_user_by_id
 from app.services.workflow.playbook.dry_run import DryRun
 from app.services.workflow.playbook.evaluator import PlaybookUser
@@ -88,7 +87,6 @@ async def _run(args: argparse.Namespace) -> int:
             workflow_id=workflow.id,
             user_id=args.user_id,
             workflow_hash=workflow_hash(workflow.prompt, workflow.steps),
-            authored_run=f"{RECIPE_AUTHORED_RUN_PREFIX}{key}",
             created_at=now,
             updated_at=now,
             description=body.description,

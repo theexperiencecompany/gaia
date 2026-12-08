@@ -280,7 +280,7 @@ async def write_playbook(
                     workflow_id=workflow_id,
                     user_id=user_id,
                     workflow_hash=current_hash,
-                    authored_run=get_stream_id(config),
+                    authored_run_id=get_stream_id(config),
                     created_at=now,
                     updated_at=now,
                     description=body.description,
@@ -579,7 +579,7 @@ async def _record_decline(
         )
 
     playbook = await playbook_repository.get_for_workflow(workflow_id, user_id)
-    if playbook is not None and playbook.authored_run == get_stream_id(config):
+    if playbook is not None and playbook.authored_run_id == get_stream_id(config):
         # Seen on the real model: a valid write, then a decline in the same
         # turn. The write was checked against the run and stored; the
         # decline is a second voice of a decision already made.

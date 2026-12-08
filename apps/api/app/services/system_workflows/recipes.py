@@ -15,9 +15,6 @@ from app.services.system_workflows.definitions import SYSTEM_RECIPES
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from shared.py.wide_events import log
 
-#: authored_run of a stored recipe: no run wrote it, the definition did.
-RECIPE_AUTHORED_RUN_PREFIX = "recipe:"
-
 
 async def install_recipe(
     key: str, workflow_id: str, user_id: str, prompt: str, steps: Sequence[WorkflowStep]
@@ -33,7 +30,6 @@ async def install_recipe(
             workflow_id=workflow_id,
             user_id=user_id,
             workflow_hash=workflow_hash(prompt, steps),
-            authored_run=f"{RECIPE_AUTHORED_RUN_PREFIX}{key}",
             created_at=now,
             updated_at=now,
             description=body.description,

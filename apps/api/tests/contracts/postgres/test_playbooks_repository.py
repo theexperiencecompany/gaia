@@ -187,7 +187,7 @@ class TestUpsert:
     ) -> None:
         first = await repo.upsert_for_workflow(make_doc())
         second = await repo.upsert_for_workflow(
-            make_doc(description="second", workflow_hash="hash-2", authored_run="run_2")
+            make_doc(description="second", workflow_hash="hash-2", authored_run_id="run_2")
         )
 
         assert (second.playbook_id, second.created_at, second.revision) == (
@@ -195,7 +195,7 @@ class TestUpsert:
             first.created_at,
             2,
         )
-        assert (second.description, second.workflow_hash, second.authored_run) == (
+        assert (second.description, second.workflow_hash, second.authored_run_id) == (
             "second",
             "hash-2",
             "run_2",

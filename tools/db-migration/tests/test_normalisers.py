@@ -6,6 +6,7 @@ from gaia_db_migration.mapping.automation import (
     disabled_integration_trigger_stays_off,
     drop_refused_fire,
     explore_templates_inactive,
+    playbook_authored_run,
     playbook_steps_today,
     retired_trigger_to_successor,
     run_end_reason,
@@ -849,3 +850,11 @@ def test_a_held_item_is_keyed_by_the_column_its_kind_names(
         "workflow_id": workflow_id,
         "todo_id": todo_id,
     }
+
+
+def test_a_playbook_keeps_the_run_that_wrote_it_and_a_recipe_names_none() -> None:
+    assert playbook_authored_run({"authored_run": "stream-1"}) == {"authored_run_id": "stream-1"}
+    assert playbook_authored_run({"authored_run": "recipe:calendar:meeting_reminder"}) == {
+        "authored_run_id": None
+    }
+    assert playbook_authored_run({}) == {"authored_run_id": None}

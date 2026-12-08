@@ -1337,7 +1337,7 @@ def upgrade() -> None:
     sa.Column('steps', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='The authored steps (tool and for_each union, nested), replaced whole per revision'),
     sa.Column('result_brief', sa.Text(), nullable=False),
     sa.Column('workflow_hash', sa.Text(), nullable=False),
-    sa.Column('authored_run', sa.Text(), nullable=True),
+    sa.Column('authored_run_id', sa.Text(), nullable=True, comment='The id of an agent run; those are not rows'),
     sa.Column('last_run_status', sa.Text(), server_default='not_run', nullable=False),
     sa.Column('last_run_reason', sa.Text(), nullable=True, comment='A label the check that judged the run writes; no fixed set'),
     sa.Column('suspect_streak', sa.Integer(), server_default='0', nullable=False),

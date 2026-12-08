@@ -319,6 +319,18 @@ def _strip_legacy_call_defaults(step: object) -> object:
     return stripped
 
 
+#: What Mongo stored in authored_run for a recipe's playbook, which no run wrote.
+LEGACY_RECIPE_AUTHOR = "recipe:"
+
+
+def playbook_authored_run(document: RawDocument) -> RawDocument:
+    """Move authored_run to authored_run_id; a recipe's, which no run wrote, is none."""
+    authored = document.get("authored_run")
+    moved = {key: value for key, value in document.items() if key != "authored_run"}
+    is_run = isinstance(authored, str) and not authored.startswith(LEGACY_RECIPE_AUTHOR)
+    return {**moved, "authored_run_id": authored if is_run else None}
+
+
 def playbook_steps_today(document: RawDocument) -> RawDocument:
     """Strip handoff: null and steps: [] the old single step model stored on every tool call."""
     steps = document.get("steps")
@@ -409,7 +421,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
         "playbooks",
         playbook_repository,
         Rules(
-            normalisers=(playbook_steps_today,),
+            normalisers=(playbook_steps_today, playbook_authored_run),
             references=(
                 Reference(("workflow_id",), WORKFLOWS, OnMissing.DROP),
                 Reference(("user_id",), USERS, OnMissing.DROP),

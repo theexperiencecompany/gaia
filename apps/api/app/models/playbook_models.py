@@ -574,7 +574,7 @@ class PlaybookDocument(PlaybookBody, Document):
     workflow_hash: str
     #: The run (its stream id) that wrote this body. A run is one decision: a
     #: decline voiced after the write in the same run is not a second one.
-    authored_run: str | None = None
+    authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus = PlaybookRunStatus.NOT_RUN
     #: Why the last run failed or was not trusted; None after a success.
     last_run_reason: str | None = None
@@ -604,7 +604,7 @@ class PlaybookUpdate(BaseModel):
     steps: list[PlaybookStep] | None = None
     result_brief: str | None = None
     workflow_hash: str | None = None
-    authored_run: str | None = None
+    authored_run_id: str | None = None
     last_run_status: PlaybookRunStatus | None = None
     last_run_reason: str | None = None
     suspect_streak: int | None = None

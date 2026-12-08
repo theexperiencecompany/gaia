@@ -360,7 +360,8 @@ class PlaybookRow(Base):
     )
     result_brief: Mapped[str] = mapped_column(Text, nullable=False)
     workflow_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    authored_run: Mapped[str | None] = mapped_column(Text)
+    #: The run that wrote it, so its own later decline is not a second decision; NULL for a recipe.
+    authored_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     last_run_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="not_run")
     last_run_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.RUN_CHECK))
     suspect_streak: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
