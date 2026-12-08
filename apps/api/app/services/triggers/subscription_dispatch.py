@@ -48,7 +48,7 @@ from app.services.analytics_service import capture
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.condition_matching import conditions_match
 from app.services.triggers.subscription_lifetime import claim_fire, release_fire
 from app.services.triggers.subscription_service import unregister_subscription
@@ -445,7 +445,7 @@ async def _complete(todo: TodoDocument, subscription: TriggerSubscription) -> No
     """Complete through the ordinary path, which is idempotent and tears down."""
     if todo.id is None:
         return
-    await tracked_todo_service.complete_tracked_todo(
+    await complete_tracked_todo(
         todo.id,
         todo.user_id,
         summary=f"Completed automatically: {subscription.trigger_name} fired.",

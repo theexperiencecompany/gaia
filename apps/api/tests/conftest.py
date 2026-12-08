@@ -851,7 +851,7 @@ _ENQUEUE_CALL_SITES = (
     "app.workers.tasks.tracked_todo_tasks",
     "app.services.workflow.queue_service",
     "app.services.oauth.oauth_service",
-    "app.services.tracked_todo_service",
+    "app.services.todos.tracked_lifecycle",
     "app.services.scheduler_service",
     "app.services.onboarding.intelligence_job",
     "app.workers.tasks.memory_backfill_tasks",

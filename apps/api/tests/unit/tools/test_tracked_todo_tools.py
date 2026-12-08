@@ -913,7 +913,7 @@ class TestCreateTrackedTodoValidation:
                 return_value=response,
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 return_value=True,
             ),
@@ -943,7 +943,7 @@ class TestCreateTrackedTodoValidation:
                 return_value=response,
             ) as create,
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 return_value=True,
             ),
@@ -979,7 +979,7 @@ class TestCompleteTrackedTodo:
                 return_value=TodoDocument(id="t1", user_id="u1", title="t"),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
+                "app.agents.tools.tracked_todo_tools.complete_tracked_todo_service",
                 new_callable=AsyncMock,
                 return_value=False,
             ),
@@ -997,7 +997,7 @@ class TestCompleteTrackedTodo:
                 return_value=TodoDocument(id="t1", user_id="u1", title="t"),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
+                "app.agents.tools.tracked_todo_tools.complete_tracked_todo_service",
                 new_callable=AsyncMock,
                 return_value=True,
             ) as complete,
@@ -1035,7 +1035,7 @@ class TestCompleteTrackedTodo:
                 return_value=TodoDocument(id="t1", user_id="u1", title="t"),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
+                "app.agents.tools.tracked_todo_tools.complete_tracked_todo_service",
                 new_callable=AsyncMock,
                 return_value=True,
             ),
@@ -1069,7 +1069,7 @@ class TestCompleteTrackedTodo:
                 return_value=TodoDocument(id="t1", user_id="u1", title="t", recurrence="daily"),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
+                "app.agents.tools.tracked_todo_tools.complete_tracked_todo_service",
                 new_callable=AsyncMock,
                 return_value=True,
             ) as complete,
@@ -1276,7 +1276,7 @@ class TestCreationFieldUpdate:
 class TestScheduleExecutionAfterCreate:
     async def test_success_returns_none(self):
         with patch(
-            "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+            "app.agents.tools.tracked_todo_tools.schedule_execution",
             new_callable=AsyncMock,
             return_value=True,
         ) as schedule:
@@ -1287,7 +1287,7 @@ class TestScheduleExecutionAfterCreate:
     async def test_scheduler_exception_yields_user_facing_warning_not_a_crash(self):
         with (
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("arq connection lost"),
             ),
@@ -1733,7 +1733,7 @@ class TestUpdateTrackedTodoSuccess:
                 return_value=self._existing_doc(),
             ) as mock_update,
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ),
         ):
@@ -1784,7 +1784,7 @@ class TestUpdateTrackedTodoSuccess:
                 return_value=self._existing_doc(),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ),
         ):
@@ -1821,7 +1821,7 @@ class TestUpdateTrackedTodoSuccess:
                 return_value=existing,
             ) as mock_update,
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ),
             patch(
@@ -1870,7 +1870,7 @@ class TestUpdateTrackedTodoSuccess:
                 return_value=self._existing_doc(scheduled_at=_FUTURE),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ) as mock_reschedule,
         ):
@@ -1892,7 +1892,7 @@ class TestUpdateTrackedTodoSuccess:
                 return_value=self._existing_doc(recurrence="0 9 * * *"),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ),
             patch(
@@ -2075,7 +2075,7 @@ class TestCreateTrackedTodoSuccess:
                 return_value=self._response(),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 return_value=True,
             ) as mock_schedule,
@@ -2094,7 +2094,7 @@ class TestCreateTrackedTodoSuccess:
                 return_value=self._response(),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 side_effect=ConnectionError("redis down"),
             ),
@@ -2113,7 +2113,7 @@ class TestCreateTrackedTodoSuccess:
                 return_value=self._response(),
             ),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
                 return_value=True,
             ),
@@ -2156,7 +2156,7 @@ class TestCreateTrackedTodoSuccess:
                 new_callable=AsyncMock,
             ) as update,
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ),
         ):
@@ -2364,7 +2364,7 @@ class TestCreateThreadTrackedTodo:
         with (
             patch(self._CREATE, new_callable=AsyncMock, side_effect=ExternalRefTakenError(holder)),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ) as schedule,
         ):
@@ -2622,7 +2622,7 @@ class TestSubTodoTools:
         with (
             patch(self._CREATE, AsyncMock(side_effect=refusal)),
             patch(
-                "app.agents.tools.tracked_todo_tools.tracked_todo_service.schedule_execution",
+                "app.agents.tools.tracked_todo_tools.schedule_execution",
                 new_callable=AsyncMock,
             ) as schedule,
         ):

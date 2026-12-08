@@ -65,6 +65,7 @@ from app.services.todos.errors import (
     TrackedTodoWorkflowError,
 )
 from app.services.todos.external_ref_watch import release_watches, watch_external_ref
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
@@ -379,10 +380,6 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     A tracked todo's completion tears down its watches and completes its sub-todos,
     which a bulk $set cannot do.
     """
-    from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-        tracked_todo_service,
-    )
-
     tracked_docs = [
         doc for doc in await todo_repository.find_by_ids(user_id, todo_ids) if doc.vfs_path
     ]
@@ -395,7 +392,7 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     )
     for todo_id in (todo_id for todo_id in todo_ids if todo_id in tracked):
         try:
-            await tracked_todo_service.complete_tracked_todo(
+            await complete_tracked_todo(
                 todo_id, user_id, summary="Completed via bulk operation", by=TodoCompleter.USER
             )
         except Exception as e:
@@ -455,20 +452,16 @@ def _drop_completion_fields(update: TodoUpdate) -> TodoUpdate:
 
 
 async def _complete_if_tracked(todo_id: str, user_id: str, update: TodoUpdate) -> TodoUpdate:
-    """Complete a tracked todo through tracked_todo_service, then return update without its completion fields.
+    """Complete a tracked todo, then return update without its completion fields.
 
-    That service archives the canvas and sets the completion fields itself, so they are
+    Completion archives the canvas and sets the completion fields itself, so they are
     stripped here and the update neither re-trips the guard nor clobbers vfs_path.
     """
     existing = await todo_repository.get(todo_id, user_id=user_id)
     if not (existing and existing.vfs_path):
         return update
     try:
-        from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
-            tracked_todo_service,
-        )
-
-        await tracked_todo_service.complete_tracked_todo(
+        await complete_tracked_todo(
             todo_id, user_id, summary="Completed via UI", by=TodoCompleter.USER
         )
     except Exception as e:

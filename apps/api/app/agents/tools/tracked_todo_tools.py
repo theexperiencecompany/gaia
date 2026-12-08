@@ -83,6 +83,10 @@ from app.services.todos.open_state import (
     state_after,
     touches_open_state,
 )
+from app.services.todos.tracked_lifecycle import (
+    complete_tracked_todo as complete_tracked_todo_service,
+    schedule_execution,
+)
 from app.services.tracked_todo_service import require_sub_todo_parent, tracked_todo_service
 from app.services.triggers.subscription_service import (
     SubscriptionError,
@@ -134,7 +138,7 @@ async def _schedule_execution_after_create(
 ) -> str | None:
     """Hand the new todo to the scheduler; translate any failure into user-facing text."""
     try:
-        await tracked_todo_service.schedule_execution(todo_id, parsed_scheduled_at)
+        await schedule_execution(todo_id, parsed_scheduled_at)
     except Exception as e:
         log.warning(
             "tracked_todo.schedule_after_create_failed",
@@ -515,7 +519,7 @@ async def complete_tracked_todo(
             "complete_tracked_todo again with stop_recurrence=true."
         )
 
-    success = await tracked_todo_service.complete_tracked_todo(
+    success = await complete_tracked_todo_service(
         todo_id=todo_id, user_id=user_id, summary=summary, by=TodoCompleter.GAIA
     )
     if not success:
@@ -564,7 +568,7 @@ async def _save_field_update(existing: TodoDocument, update: TodoUpdate, actor: 
         return f"Error: tracked todo {existing.id} not found or not a tracked todo."
     # A real datetime here (agent-passed or cron-derived) means the ARQ job moves.
     if update.scheduled_at is not None:
-        await tracked_todo_service.schedule_execution(existing.id, update.scheduled_at)
+        await schedule_execution(existing.id, update.scheduled_at)
     await record_field_changes(existing.id, existing.user_id, update, by=actor)
     await record_waiting_change(existing.id, existing.user_id, update, by=actor)
     await release_on_tell_me_now(existing.user_id, [existing.id], update.delivery)

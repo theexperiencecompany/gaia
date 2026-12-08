@@ -88,7 +88,7 @@ def seams() -> Iterator[_Seams]:
         patch(f"{MODULE}.todo_repository", todos),
         patch(f"{MODULE}.workflow_repository", workflows),
         patch(f"{MODULE}.get_async_collection", side_effect=collection),
-        patch(f"{MODULE}.tracked_todo_service.complete_tracked_todo", complete),
+        patch(f"{MODULE}.complete_tracked_todo", complete),
         patch(f"{MODULE}.WorkflowService.deactivate_workflow", deactivate),
     ):
         yield _Seams(todos, workflows, complete, deactivate, counted)

@@ -54,7 +54,7 @@ from app.services.todos.todo_service import (
     todo_responses,
     user_todo_counts,
 )
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.workflow.service import WorkflowService
 from app.utils.errors import AppError
 from app.utils.log_identifiers import user_text_shape
@@ -363,7 +363,7 @@ async def update_todo(
         # If this is a tracked todo and scheduled_at changed, reschedule ARQ job
         if updates.scheduled_at is not None and updated_todo.vfs_path:
             try:
-                await tracked_todo_service.schedule_execution(todo_id, updates.scheduled_at)
+                await schedule_execution(todo_id, updates.scheduled_at)
             except Exception as e:
                 log.warning(
                     f"{LogTag.TODO} Failed to reschedule todo after update",

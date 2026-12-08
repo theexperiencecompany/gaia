@@ -40,6 +40,7 @@ from app.services.todo_activity import record_field_changes
 from app.services.todo_canvas_storage import repair_notes
 from app.services.todo_observations import with_carried_lines
 from app.services.todos.errors import ExternalRefTakenError
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import starting_canvas, tracked_todo_service
 from app.utils.cron_utils import get_next_run_time
 from app.utils.redis_utils import RedisPoolManager
@@ -81,7 +82,7 @@ async def provision_inbox_desk(user_id: str) -> None:
     if next_run is None:
         raise LookupError(f"Inbox desk {desk.id} has no next run after it was armed")
     # The job id dedupes an occurrence already queued; a lost job is queued again.
-    await tracked_todo_service.schedule_execution(desk.id, next_run)
+    await schedule_execution(desk.id, next_run)
     log.set_ns("inbox_desk", outcome="armed", todo_id=desk.id, next_run=next_run.isoformat())
 
 
@@ -159,7 +160,7 @@ async def follow_the_brief(user_id: str, before: str, after: str) -> None:
     if moved is None or moved.scheduled_at is None:
         raise LookupError(f"Inbox desk {desk.id} vanished while it followed the brief")
     await record_field_changes(desk.id, user_id, schedule, by=_FOLLOWED_BY)
-    await tracked_todo_service.schedule_execution(desk.id, moved.scheduled_at)
+    await schedule_execution(desk.id, moved.scheduled_at)
     log.info("inbox_desk.followed_the_brief", todo_id=desk.id, recurrence=after)
 
 

@@ -1163,12 +1163,11 @@ class TestUpdateTodo:
 
         mock_todo_repo.get = AsyncMock(side_effect=owners_todo)
         mock_todo_repo.update = AsyncMock(return_value=tracked)
-        with patch("app.services.tracked_todo_service.tracked_todo_service") as mock_tracked:
-            mock_tracked.complete_tracked_todo = AsyncMock(return_value=True)
+        with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True) as complete:
             await TodoService.update_todo(
                 FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
             )
-            mock_tracked.complete_tracked_todo.assert_awaited_once_with(
+            complete.assert_awaited_once_with(
                 FAKE_TODO_ID, FAKE_USER_ID, summary="Completed via UI", by=TodoCompleter.USER
             )
         # That service sets the completion itself, so nothing is left for this update to write.
@@ -1181,10 +1180,9 @@ class TestUpdateTodo:
         mock_todo_repo.get = AsyncMock(return_value=tracked)
         mock_todo_repo.update = AsyncMock(return_value=tracked)
         with (
-            patch("app.services.tracked_todo_service.tracked_todo_service") as mock_tracked,
+            patch(_COMPLETE_TRACKED, new_callable=AsyncMock, side_effect=RuntimeError("vfs down")),
             patch("app.services.todos.todo_service.log") as log,
         ):
-            mock_tracked.complete_tracked_todo = AsyncMock(side_effect=RuntimeError("vfs down"))
             await TodoService.update_todo(
                 FAKE_TODO_ID, TodoUpdateRequest(completed=True), FAKE_USER_ID
             )
@@ -1361,7 +1359,7 @@ class TestDeletingAParentDeletesItsSubTodos:
 
 
 _TRACKED_PATH = "/workspace/gaia-tasks/x"
-_COMPLETE_TRACKED = "app.services.tracked_todo_service.tracked_todo_service.complete_tracked_todo"
+_COMPLETE_TRACKED = "app.services.todos.todo_service.complete_tracked_todo"
 
 
 async def test_a_bulk_switch_to_now_releases_what_the_updated_todos_held(

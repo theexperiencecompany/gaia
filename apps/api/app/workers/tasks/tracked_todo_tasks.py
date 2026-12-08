@@ -97,6 +97,7 @@ from app.services.todos.open_state import (
     parked_check_at,
     spread_offset,
 )
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import tracked_todo_service
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import (
@@ -544,7 +545,7 @@ async def _schedule_retry(
             user_id=doc.user_id,
             update=TodoUpdate(gaia_retry_count=attempt, scheduled_at=next_attempt),
         )
-        await tracked_todo_service.schedule_execution(doc.id, next_attempt)
+        await schedule_execution(doc.id, next_attempt)
     else:
         await todo_repository.update(
             doc.id, user_id=doc.user_id, update=TodoUpdate(gaia_retry_count=attempt)
@@ -724,7 +725,7 @@ async def _advance_schedule(
         log.info("tracked_todo.rescheduled_during_run", todo_id=doc.id)
         return False
     if next_run:
-        await tracked_todo_service.schedule_execution(doc.id, next_run)
+        await schedule_execution(doc.id, next_run)
         await record_todo_activity(
             doc.id,
             doc.user_id,
@@ -778,7 +779,7 @@ async def _settle_one_shot_run(woke: TodoDocument) -> bool:
         log.info("tracked_todo.rescheduled_during_run", todo_id=woke.id)
         return False
     if next_check is not None:
-        await tracked_todo_service.schedule_execution(woke.id, next_check)
+        await schedule_execution(woke.id, next_check)
         await _record_open_state_repair(woke, next_check)
     return True
 
@@ -1368,7 +1369,7 @@ async def safety_net_check_orphaned_todos(_ctx: Mapping[str, object]) -> str:
         run_at = now + timedelta(seconds=jitter_seconds)
         # Set by construction: the due query selects on scheduled_at <= now.
         armed_for = cast(datetime, doc.scheduled_at)
-        if await tracked_todo_service.schedule_execution(todo_id, armed_for, defer_until=run_at):
+        if await schedule_execution(todo_id, armed_for, defer_until=run_at):
             re_enqueued += 1
         else:
             skipped += 1
