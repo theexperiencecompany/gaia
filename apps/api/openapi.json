@@ -22695,74 +22695,6 @@
         "title": "RecordTarget",
         "type": "object"
       },
-      "RecordedCall": {
-        "description": "One tool call as it actually ran, recorded by app.agents.tools.invocation.\n\nargs is what makes this useful: it is the material an agent reads to author\na playbook, and the cursor a later run picks up from.",
-        "properties": {
-          "account": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Account"
-          },
-          "args": {
-            "additionalProperties": true,
-            "title": "Args",
-            "type": "object"
-          },
-          "failed": {
-            "default": false,
-            "title": "Failed",
-            "type": "boolean"
-          },
-          "proxied": {
-            "default": false,
-            "title": "Proxied",
-            "type": "boolean"
-          },
-          "replayed": {
-            "default": false,
-            "title": "Replayed",
-            "type": "boolean"
-          },
-          "result_digest": {
-            "default": "",
-            "description": "Bounded result summary",
-            "maxLength": 4000,
-            "title": "Result Digest",
-            "type": "string"
-          },
-          "subagent_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subagent Id"
-          },
-          "tool_category": {
-            "default": "",
-            "title": "Tool Category",
-            "type": "string"
-          },
-          "tool_name": {
-            "title": "Tool Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "tool_name"
-        ],
-        "title": "RecordedCall",
-        "type": "object"
-      },
       "RecurrenceData": {
         "additionalProperties": false,
         "description": "Complete recurrence data for an event.",
@@ -34410,13 +34342,6 @@
             "description": "Brief summary of what the execution accomplished",
             "title": "Summary"
           },
-          "trace": {
-            "items": {
-              "$ref": "#/components/schemas/RecordedCall"
-            },
-            "title": "Trace",
-            "type": "array"
-          },
           "trigger_type": {
             "default": "manual",
             "description": "What triggered the execution: manual, schedule, or integration name",
@@ -34452,8 +34377,7 @@
           "playbook_reason",
           "scheduled_for",
           "delivery",
-          "notification_id",
-          "trace"
+          "notification_id"
         ],
         "title": "WorkflowExecution",
         "type": "object"

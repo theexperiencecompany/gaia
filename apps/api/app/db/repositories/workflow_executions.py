@@ -28,6 +28,7 @@ from app.models.workflow_execution_models import (
     RunMode,
     RunMoment,
     RunPathReason,
+    WorkflowExecution,
     WorkflowExecutionDocument,
     WorkflowExecutionStatus,
     WorkflowExecutionUpdate,
@@ -182,8 +183,10 @@ class WorkflowExecutionsRepository(
 
     async def list_for_workflow(
         self, workflow_id: str, user_id: str, *, limit: int, offset: int
-    ) -> tuple[list[WorkflowExecutionDocument], int]:
+    ) -> tuple[list[WorkflowExecution], int]:
         """Return a page of a workflow's executions (most recent first) plus the total, in one statement.
+
+        The page leaves each run's trace out: the history list never shows it.
 
         limit=0 reads every execution. A page past the end still reports the total: the count is
         joined to the page, not read from it.
@@ -191,7 +194,7 @@ class WorkflowExecutionsRepository(
         where = _of_workflow(workflow_id, user_id)
         total = select(func.count().label(_TOTAL)).where(*where).subquery()
         page_select = (
-            self._document_select()
+            select(*(self._columns[name] for name in WorkflowExecution.model_fields))
             .where(*where)
             .order_by(*self._order_by(_NEWEST_FIRST))
             .offset(offset)
@@ -201,8 +204,8 @@ class WorkflowExecutionsRepository(
             select(total.c[_TOTAL], page).select_from(total.outerjoin(page, true()))
         )
         executions = [
-            WorkflowExecutionDocument.model_validate(
-                {name: row[page.c[name]] for name in WorkflowExecutionDocument.model_fields}
+            WorkflowExecution.model_validate(
+                {name: row[page.c[name]] for name in WorkflowExecution.model_fields}
             )
             for row in rows
             if row[page.c.execution_id] is not None

@@ -429,10 +429,6 @@ class WorkflowExecution(ResponseModel):
     notification_id: str | None = Field(
         default=None, description="The notification that carried the result"
     )
-    #: What this run did, in order. Replaces the LangGraph checkpoint as how a
-    #: workflow remembers itself: the previous run's trace is injected into the
-    #: next run's opening message, instead of re-sending history as a full transcript.
-    trace: list[RecordedCall] = Field(default_factory=list)
 
 
 class WorkflowExecutionsResponse(ResponseModel):
@@ -451,6 +447,11 @@ class WorkflowExecutionDocument(WorkflowExecution, Document):
     Identity is the business key ``execution_id``; the inherited ``id`` is unused. Being a subclass of
     ``WorkflowExecution`` it doubles as the API/read model directly.
     """
+
+    #: What this run did, in order. Replaces the LangGraph checkpoint as how a
+    #: workflow remembers itself: the previous run's trace is injected into the
+    #: next run's opening message, instead of re-sending history as a full transcript.
+    trace: list[RecordedCall] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -457,10 +457,21 @@ class TestHistory:
             2,
             [newer.execution_id, older.execution_id],
         )
-        assert page == [newer, older]
+        assert [e.execution_id for e in everything] == [e.execution_id for e in page]
         assert [e.execution_id for e in first] == [newer.execution_id]
         assert [e.execution_id for e in second] == [older.execution_id]
-        assert everything == page
+
+    async def test_the_history_page_leaves_each_runs_trace_in_the_table(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        stored = await repo.create(_execution(workflow_id, status="success", trace=[_CALL]))
+
+        [listed], _ = await repo.list_for_workflow(workflow_id, OWNER, limit=10, offset=0)
+        [with_trace] = await repo.find_recent_with_trace(workflow_id, OWNER, limit=1)
+
+        assert not hasattr(listed, "trace")
+        assert listed.execution_id == stored.execution_id
+        assert with_trace.trace == [_CALL]
 
     async def test_a_page_past_the_end_still_reports_the_total(
         self, repo: WorkflowExecutionsRepository, workflow_id: str

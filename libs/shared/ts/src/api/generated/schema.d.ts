@@ -16629,51 +16629,6 @@ export interface components {
             name: string;
         };
         /**
-         * RecordedCall
-         * @description One tool call as it actually ran, recorded by app.agents.tools.invocation.
-         *
-         *     args is what makes this useful: it is the material an agent reads to author
-         *     a playbook, and the cursor a later run picks up from.
-         */
-        RecordedCall: {
-            /** Account */
-            account?: string | null;
-            /** Args */
-            args?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Failed
-             * @default false
-             */
-            failed?: boolean;
-            /**
-             * Proxied
-             * @default false
-             */
-            proxied?: boolean;
-            /**
-             * Replayed
-             * @default false
-             */
-            replayed?: boolean;
-            /**
-             * Result Digest
-             * @description Bounded result summary
-             * @default
-             */
-            result_digest?: string;
-            /** Subagent Id */
-            subagent_id?: string | null;
-            /**
-             * Tool Category
-             * @default
-             */
-            tool_category?: string;
-            /** Tool Name */
-            tool_name: string;
-        };
-        /**
          * RecordTarget
          * @description A target that is one of the owner's stored records (a todo, brief, workflow run or artifact), by id.
          */
@@ -21616,8 +21571,6 @@ export interface components {
              * @description Brief summary of what the execution accomplished
              */
             summary: string | null;
-            /** Trace */
-            trace: components["schemas"]["RecordedCall"][];
             /**
              * Trigger Type
              * @description What triggered the execution: manual, schedule, or integration name
@@ -22748,7 +22701,6 @@ export type ReactionBy = components['schemas']['ReactionBy'];
 export type ReadinessResponse = components['schemas']['ReadinessResponse'];
 export type RecentlyCompletedBucket = components['schemas']['RecentlyCompletedBucket'];
 export type ReconnectAccount = components['schemas']['ReconnectAccount'];
-export type RecordedCall = components['schemas']['RecordedCall'];
 export type RecordTarget = components['schemas']['RecordTarget'];
 export type RecurrenceData = components['schemas']['RecurrenceData'];
 export type RecurrenceRule = components['schemas']['RecurrenceRule'];
