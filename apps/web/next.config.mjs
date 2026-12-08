@@ -52,7 +52,7 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 // The Cloudflare Image Resizing loader (/cdn-cgi/image/) is only valid served
 // through the Cloudflare edge (see cf:build/deploy/preview in package.json);
-// every other build (Docker, Electron) leaves it unset and falls back to Next's built-in optimizer, else images 404 off-edge.
+// every other build (Docker) leaves it unset and falls back to Next's built-in optimizer, else images 404 off-edge.
 const useCloudflareImageLoader = process.env.IMAGE_LOADER === "cloudflare";
 
 // PostHog proxies through /ingest to stay first-party and survive ad blockers,
@@ -84,7 +84,7 @@ const nextConfig = {
   staticPageGenerationTimeout: STATIC_PAGE_GENERATION_TIMEOUT_SECONDS,
   // OpenNext file-traces every public/*.wasm into the Worker (even in unrelated
   // routes' .nft.json), collecting the desktop-only ~12MiB wake-word WASM past
-  // Cloudflare's 10MiB limit. Exclude it on the Cloudflare build; Electron's standalone build copies public/ wholesale, unaffected.
+  // Cloudflare's 10MiB limit. Exclude it from the Worker; it is still served as a static asset.
   ...(useCloudflareImageLoader
     ? { outputFileTracingExcludes: { "*": ["**/public/wake-word/**"] } }
     : {}),
@@ -114,13 +114,15 @@ const nextConfig = {
     // on NTFS and breaks `next build` on Windows during standalone tracing (breaks the Electron Windows installer). See vercel/next.js#86194.
     resolveAlias: {
       "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
-      // The wake-word ONNX runtime (onnxruntime-web + ~12MiB WASM) is desktop-only
-      // (/wake-listener runs only in Electron). Turbopack still pulls its WASM
-      // into the route's server chunk on Cloudflare, past the 10MiB Worker limit — stub it there; the Electron build (IMAGE_LOADER unset) keeps the real runtime.
+      // Wake-word ORT stays out of the Worker's server chunk (10MiB limit); the browser keeps it.
       ...(useCloudflareImageLoader
         ? {
             "onnxruntime-web": "./scripts/empty-module.mjs",
-            "onnxruntime-web/wasm": "./scripts/empty-module.mjs",
+            "onnxruntime-web/wasm": {
+              browser:
+                "./node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs",
+              default: "./scripts/empty-module.mjs",
+            },
           }
         : {}),
       // Stub out unused heavy deps: Turbopack has no `alias: false`, so they

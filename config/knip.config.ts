@@ -375,14 +375,13 @@ const config: KnipConfig = {
         "scripts/mac-sign.cjs",
       ],
       ignoreDependencies: [
-        "wait-on",
         // Bundled into out/ by electron-vite at build time, so it's not a runtime dependency
         // electron-builder should pack into the asar (declaring it breaks packaging: libs/shared/ts
         // is outside apps/desktop). Same handling as apps/web and apps/mobile.
         "@gaia/shared",
         // bridge-core (bundled from @gaia/shared source via the vite alias) imports
-        // these; externalizeDepsPlugin keeps them external for electron-builder to
-        // pack into the asar — no src file imports them directly, so knip can't trace them.
+        // these; electron-vite bundles them into out/ — no src file imports them
+        // directly, so knip can't trace them.
         "@modelcontextprotocol/sdk",
         "ws",
         "zod",

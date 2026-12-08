@@ -1278,7 +1278,6 @@
         },
         "{workspaceRoot}/.github/workflows/desktop-pr-build.yml",
         "{workspaceRoot}/.github/actions/setup-node-pnpm/**/*",
-        "{workspaceRoot}/.github/actions/restore-nextjs-cache/**/*",
         {
           "externalDependencies": []
         }

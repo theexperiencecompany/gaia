@@ -19,28 +19,25 @@
     "type-check": "node ../../scripts/ts/type-check.mjs --noEmit"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.0",
-    "electron-liquid-glass": "^1.1.1",
-    "electron-updater": "^6.8.9",
-    "v8-compile-cache": "^2.4.0",
-    "wait-on": "^8.0.5",
-    "ws": "^8.23.1",
-    "zod": "^4.6.7"
+    "electron-liquid-glass": "^1.1.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.2",
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^3.0.0",
-    "@electron/notarize": "^3.0.1",
     "@gaia/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@types/node": "^24.13.3",
     "@types/ws": "^8.18.1",
     "electron": "^43.8.5",
     "electron-builder": "^26.18.1",
+    "electron-updater": "^6.8.9",
     "electron-vite": "^5.0.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.7",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "author": {
     "name": "The Experience Company",
