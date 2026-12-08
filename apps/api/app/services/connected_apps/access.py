@@ -26,7 +26,7 @@ class ConnectedAppPrincipal:
     grant_id: str
     user_id: str
     client_id: str
-    #: The grant's live scopes capped by the token's ceiling; write implies read already applied.
+    #: The grant's live scopes capped by the device's and the token's ceilings; write implies read already applied.
     scopes: frozenset[ConnectedAppScope]
 
 
@@ -44,11 +44,12 @@ def new_secret() -> str:
 
 
 class AccessTokenRecord(BaseModel):
-    """Redis value under the token's digest: which grant, and the most the token itself may do."""
+    """Redis value under the token's digest: which grant and device, and the most the token itself may do."""
 
     model_config = ConfigDict(frozen=True)
 
     grant_id: str
+    credential_id: str
     client_id: str
     ceiling: ConnectedAppAccess
     expires_at: int
@@ -62,13 +63,14 @@ class MintedAccessToken(BaseModel):
 
 
 async def mint_access_token(
-    grant_id: str, client_id: str, ceiling: ConnectedAppAccess
+    grant_id: str, credential_id: str, client_id: str, ceiling: ConnectedAppAccess
 ) -> MintedAccessToken:
     """Mint a token for CONNECTED_APP_ACCESS_TOKEN_TTL; nothing but Redis remembers it."""
     token = new_secret()
     expires_in = int(CONNECTED_APP_ACCESS_TOKEN_TTL.total_seconds())
     record = AccessTokenRecord(
         grant_id=grant_id,
+        credential_id=credential_id,
         client_id=client_id,
         ceiling=ceiling,
         expires_at=int(datetime.now(UTC).timestamp()) + expires_in,
@@ -78,7 +80,7 @@ async def mint_access_token(
 
 
 async def load_access_token(token: str) -> AccessTokenRecord | None:
-    """Read a token's record, or None once expired or forgotten; does not read the grant."""
+    """Read a token's record, or None once expired or forgotten; does not read the grant or device."""
     raw = await redis_cache.client.get(_key(token))
     return None if raw is None else AccessTokenRecord.model_validate_json(raw)
 
@@ -91,20 +93,21 @@ async def forget_access_token(token: str) -> None:
 async def resolve_access(token: str) -> ConnectedAppCaller | None:
     """Turn a bearer into its caller, or None for an unknown, expired, revoked or idle token.
 
-    Reads the token record, the grant and the user fresh on every call, so a Settings narrowing
-    or disconnect lands on the app's next request. A store failure raises; only token facts
-    produce None.
+    Reads the token record, the grant, the device's credential and the user fresh on every call,
+    so a Settings narrowing or disconnect, or the app revoking that device, lands on the app's
+    next request. A store failure raises; only token facts produce None.
     """
     record = await load_access_token(token)
     if record is None:
         return None
-    grant = await grants.get_active_grant(record.grant_id)
-    if grant is None or grant.client_id != record.client_id:
+    held = await grants.live_credential(record.grant_id, record.credential_id)
+    if held is None or held.grant.client_id != record.client_id:
         return None
+    grant = held.grant
     user = await user_repository.get(grant.user_id)
     if user is None:
         return None
-    effective = ConnectedAppAccess.of(grant.scopes).capped_by(record.ceiling)
+    effective = held.access.capped_by(record.ceiling)
     return ConnectedAppCaller(
         principal=ConnectedAppPrincipal(
             grant_id=grant.id,

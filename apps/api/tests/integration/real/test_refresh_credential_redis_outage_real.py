@@ -1,4 +1,4 @@
-"""A rotation while Redis is down must never cost a connected app its grant."""
+"""A rotation while Redis is down must never cost a connected app its grant or its device credential."""
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.db.postgresql import get_db_session
 from app.db.redis import redis_cache
 from app.models.connected_app import (
+    ConnectedAppCredential,
     ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppScope,
@@ -62,6 +63,8 @@ async def test_concurrent_rotations_while_redis_is_down_fail_retryably_and_leave
     assert [type(outcome) for outcome in outcomes] == [RetryRecordNotStored] * 2
     grant = await _grant(issued.grant_id)
     assert (grant.status, grant.revoke_reason) == (ConnectedAppGrantStatus.ACTIVE, None)
-    assert grant.refresh_token_hash == hash_refresh_token(token)
+    async with get_db_session() as session:
+        device = await session.get(ConnectedAppCredential, issued.credential_id)
+    assert device is not None and device.refresh_token_hash == hash_refresh_token(token)
     monkeypatch.setattr(redis_cache, "redis", real_redis)
-    assert (await grants.rotate(token)).credential_id == issued.grant_id
+    assert (await grants.rotate(token)).credential_id == issued.credential_id

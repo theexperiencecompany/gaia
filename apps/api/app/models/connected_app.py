@@ -7,7 +7,7 @@ from functools import partial
 from typing import ClassVar, override
 
 from mcp.shared.auth import OAuthClientMetadata
-from sqlalchemy import JSON, DateTime, Dialect, Enum as SQLEnum, Index, String
+from sqlalchemy import JSON, DateTime, Dialect, Enum as SQLEnum, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from sqlalchemy.types import TypeDecorator
@@ -85,7 +85,7 @@ class ConnectedAppRegistration(StrEnum):
 
 
 class ConnectedAppGrantStatus(StrEnum):
-    """Lifecycle of a grant; revoking is final, a new consent makes a new grant."""
+    """Lifecycle of a grant or of one device's credential under it; revoking either is final."""
 
     ACTIVE = "active"
     REVOKED = "revoked"
@@ -107,12 +107,17 @@ _string_enum = partial(
 )
 
 
-class ConnectedAppGrant(RefreshCredentialMixin, Base):
-    """One user's grant to one connected app; the row is the truth for its scopes and revocation."""
+class ConnectedAppGrant(Base):
+    """One user's grant to one connected app; the row is the truth for its scopes and revocation.
+
+    Each device the app runs on holds its own ConnectedAppCredential under the grant; ending
+    the grant ends every one of them.
+    """
 
     __tablename__ = "connected_app_grants"
-    refresh_retry_prefix: ClassVar[str] = CONNECTED_APP_REFRESH_RETRY_PREFIX
 
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     client_id: Mapped[str] = mapped_column(String, nullable=False)
     scopes: Mapped[list[ConnectedAppScope]] = mapped_column(_ScopeList, nullable=False)
     status: Mapped[ConnectedAppGrantStatus] = mapped_column(
@@ -127,6 +132,8 @@ class ConnectedAppGrant(RefreshCredentialMixin, Base):
     revoke_reason: Mapped[ConnectedAppRevokeReason | None] = mapped_column(
         _string_enum(ConnectedAppRevokeReason), nullable=True
     )
+    #: Bumped on every refresh of any of its credentials; the 90-day idle expiry reads it.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         Index(
@@ -144,6 +151,33 @@ class ConnectedAppGrant(RefreshCredentialMixin, Base):
             postgresql_where=status == ConnectedAppGrantStatus.ACTIVE,
             sqlite_where=status == ConnectedAppGrantStatus.ACTIVE,
         ),
+    )
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == ConnectedAppGrantStatus.ACTIVE
+
+
+class ConnectedAppCredential(RefreshCredentialMixin, Base):
+    """One device's rotating refresh credential under a grant, with that device's scope ceiling."""
+
+    __tablename__ = "connected_app_credentials"
+    refresh_retry_prefix: ClassVar[str] = CONNECTED_APP_REFRESH_RETRY_PREFIX
+
+    grant_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("connected_app_grants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    scopes: Mapped[list[ConnectedAppScope]] = mapped_column(_ScopeList, nullable=False)
+    status: Mapped[ConnectedAppGrantStatus] = mapped_column(
+        _string_enum(ConnectedAppGrantStatus),
+        nullable=False,
+        default=ConnectedAppGrantStatus.ACTIVE,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=func.now(), nullable=False
     )
 
     @property
@@ -179,8 +213,8 @@ class ConnectedAppClient(Base):
     client_metadata: Mapped[OAuthClientMetadata] = mapped_column(
         _ClientMetadataColumn, nullable=False
     )
-    # DCR confidential clients only; the library's ClientAuthenticator compares it in plaintext.
-    client_secret: Mapped[str | None] = mapped_column(String, nullable=True)
+    # DCR confidential clients only: SHA-256 of the secret /register returned once, never the secret.
+    client_secret_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     client_id_issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # CIMD: when the document was last fetched. DCR: the registration time.
     refreshed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

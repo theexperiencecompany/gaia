@@ -13,7 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.db.sql_base import Base
-from app.models.connected_app import ConnectedAppClient, ConnectedAppGrant
+from app.models.connected_app import (
+    ConnectedAppClient,
+    ConnectedAppCredential,
+    ConnectedAppGrant,
+)
 from app.services import refresh_credential
 from app.services.connected_apps import access, clients, consent, grants
 from tests.refresh_credential_fakes import ClockAtUtcPlusThree, RotationRetryCache
@@ -44,7 +48,12 @@ async def sessions() -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     async with engine.begin() as conn:
         await conn.run_sync(
             lambda c: Base.metadata.create_all(
-                c, tables=[ConnectedAppGrant.__table__, ConnectedAppClient.__table__]
+                c,
+                tables=[
+                    ConnectedAppGrant.__table__,
+                    ConnectedAppCredential.__table__,
+                    ConnectedAppClient.__table__,
+                ],
             )
         )
     # The default expire_on_commit, as production's AsyncSession(engine): a row read after its

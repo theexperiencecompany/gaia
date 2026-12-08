@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+import hashlib
 from http import HTTPMethod
 from urllib.parse import urlparse
 
@@ -86,7 +87,7 @@ async def get_client(client_id: str) -> ConnectedAppClient | None:
     return await _store(
         client_id,
         metadata,
-        client_secret=None,
+        client_secret_hash=None,
         issued_at=stored.client_id_issued_at if stored is not None else datetime.now(UTC),
     )
 
@@ -94,6 +95,7 @@ async def get_client(client_id: str) -> ConnectedAppClient | None:
 async def register_dcr_client(client: OAuthClientInformationFull) -> None:
     """Store a registration the library validated and minted, then prune unused clients.
 
+    Only the secret's hash is stored; the library returns the secret to the app once.
     Pruning on the one path that grows the table bounds it by registrations themselves.
     """
     if client.client_id is None or client.client_id_issued_at is None:
@@ -107,7 +109,9 @@ async def register_dcr_client(client: OAuthClientInformationFull) -> None:
     await _store(
         client.client_id,
         _as_metadata(client),
-        client_secret=client.client_secret,
+        client_secret_hash=None
+        if client.client_secret is None
+        else hash_client_secret(client.client_secret),
         issued_at=datetime.fromtimestamp(client.client_id_issued_at, UTC),
     )
     await prune_unused_clients()
@@ -143,6 +147,11 @@ async def prune_unused_clients() -> list[str]:
     if pruned:
         log.set(connected_app={"clients_pruned": len(pruned)})
     return list(pruned)
+
+
+def hash_client_secret(secret: str) -> str:
+    """SHA-256 of a registered app's client secret, which is what we persist and never the plaintext."""
+    return hashlib.sha256(secret.encode()).hexdigest()
 
 
 def client_identity(client: ConnectedAppClient, redirect_uri: str | None = None) -> ClientIdentity:
@@ -192,13 +201,17 @@ async def _is_fresh(client_id: str, fresh_after: datetime) -> bool:
 
 
 async def _store(
-    client_id: str, metadata: OAuthClientMetadata, *, client_secret: str | None, issued_at: datetime
+    client_id: str,
+    metadata: OAuthClientMetadata,
+    *,
+    client_secret_hash: str | None,
+    issued_at: datetime,
 ) -> ConnectedAppClient:
     now = datetime.now(UTC)
     insertion = insert(ConnectedAppClient).values(
         client_id=client_id,
         client_metadata=metadata,
-        client_secret=client_secret,
+        client_secret_hash=client_secret_hash,
         client_id_issued_at=issued_at,
         refreshed_at=now,
     )
@@ -207,7 +220,7 @@ async def _store(
         index_elements=[ConnectedAppClient.client_id],
         set_={
             "client_metadata": insertion.excluded.client_metadata,
-            "client_secret": insertion.excluded.client_secret,
+            "client_secret_hash": insertion.excluded.client_secret_hash,
             "refreshed_at": insertion.excluded.refreshed_at,
         },
     )

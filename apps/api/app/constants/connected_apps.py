@@ -23,6 +23,9 @@ CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
 CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
 #: The token endpoint auth method of a public client: it proves itself with PKCE, never a secret.
 PUBLIC_CLIENT_AUTH_METHOD: Final = "none"
+#: The token endpoint auth methods of a registered app holding a secret (RFC 7591 section 2).
+CLIENT_SECRET_BASIC_AUTH_METHOD: Final = "client_secret_basic"
+CLIENT_SECRET_POST_AUTH_METHOD: Final = "client_secret_post"
 #: Redirect schemes a browser runs or reads itself instead of handing to an app; never a redirect target.
 REFUSED_REDIRECT_SCHEMES: Final[frozenset[str]] = frozenset(
     {"javascript", "data", "vbscript", "file", "blob", "about"}

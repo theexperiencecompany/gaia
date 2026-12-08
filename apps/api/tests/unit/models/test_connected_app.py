@@ -1,4 +1,4 @@
-"""The closed sets a connected app is described by, and the two tables that hold it."""
+"""The closed sets a connected app is described by, and the tables that hold it."""
 
 from datetime import UTC, datetime
 
@@ -11,6 +11,7 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 from app.models.connected_app import (
     ConnectedAppAccess,
     ConnectedAppClient,
+    ConnectedAppCredential,
     ConnectedAppGrant,
     ConnectedAppRegistration,
     ConnectedAppRevokeReason,
@@ -120,9 +121,30 @@ class TestConnectedAppGrantTable:
         assert "WHERE status = 'active'" in ddl
 
 
+class TestConnectedAppCredentialTable:
+    def test_a_device_credential_dies_with_its_grant_and_holds_no_plaintext_token(self) -> None:
+        ddl = str(
+            CreateTable(ConnectedAppCredential.__table__).compile(dialect=postgresql.dialect())
+        )
+
+        assert "FOREIGN KEY(grant_id) REFERENCES connected_app_grants (id) ON DELETE CASCADE" in ddl
+        assert "status VARCHAR(32) NOT NULL" in ddl
+        assert "refresh_token_hash VARCHAR(64) NOT NULL" in ddl
+        assert "refresh_token " not in ddl
+
+    def test_the_grant_holds_no_refresh_credential_of_its_own(self) -> None:
+        assert "refresh_token_hash" not in ConnectedAppGrant.__table__.columns
+
+
 class TestConnectedAppClientTable:
     def test_it_belongs_to_no_user(self) -> None:
         assert "user_id" not in ConnectedAppClient.__table__.columns
+
+    def test_it_stores_a_secrets_hash_and_never_a_secret(self) -> None:
+        columns = ConnectedAppClient.__table__.columns
+
+        assert "client_secret" not in columns
+        assert str(columns["client_secret_hash"].type) == "VARCHAR(64)"
 
     def test_the_metadata_column_stores_the_document_without_its_absent_fields(self) -> None:
         column = ConnectedAppClient.__table__.columns["client_metadata"].type

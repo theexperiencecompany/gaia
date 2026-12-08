@@ -361,6 +361,43 @@ class TestDynamicRegistrationJourney:
         called = await _mcp(api, tokens["access_token"])
         assert called.status_code == 200 and called.json()["scopes"] == ["gaia:read"]
 
+    async def test_two_devices_keep_their_own_access_and_their_own_sign_out(
+        self, api: httpx.AsyncClient, pro_user: str
+    ) -> None:
+        client_id = await _register(api)
+        laptop = await _connect(api, client_id, pro_user, "read_write")
+        phone = await _connect(api, client_id, pro_user, "read")
+
+        refreshed = await _refresh(api, client_id, laptop["refresh_token"])
+        assert refreshed.status_code == 200, refreshed.text
+        laptop = refreshed.json()
+        assert (await _mcp(api, laptop["access_token"])).json()["scopes"] == [
+            "gaia:read",
+            "gaia:write",
+        ]
+        assert (await _mcp(api, phone["access_token"])).json()["scopes"] == ["gaia:read"]
+
+        revoked = await api.post(
+            "/revoke",
+            data={
+                "token": phone["refresh_token"],
+                "token_type_hint": "refresh_token",
+                "client_id": client_id,
+            },
+        )
+        assert revoked.status_code == 200
+        assert (await _mcp(api, phone["access_token"])).status_code == 401
+        assert (await _mcp(api, laptop["access_token"])).status_code == 200
+        grant = await grants.live_grant_for_app(pro_user, client_id)
+        assert grant is not None
+
+        disconnected = await api.delete(
+            f"/api/v1/connected-apps/grants/{grant.id}", headers=_signed_in(pro_user)
+        )
+        assert disconnected.status_code == 204
+        assert (await _mcp(api, laptop["access_token"])).status_code == 401
+        assert (await _refresh(api, client_id, laptop["refresh_token"])).status_code == 400
+
     async def test_a_wrong_verifier_burns_the_code(
         self, api: httpx.AsyncClient, pro_user: str
     ) -> None:
@@ -477,5 +514,5 @@ class TestClientMetadataDocumentJourney:
             stored = await session.get(ConnectedAppClient, document_url)
         assert stored is not None
         assert stored.registration is ConnectedAppRegistration.CIMD
-        assert stored.client_secret is None
+        assert stored.client_secret_hash is None
         assert stored.client_metadata.token_endpoint_auth_method == "none"
