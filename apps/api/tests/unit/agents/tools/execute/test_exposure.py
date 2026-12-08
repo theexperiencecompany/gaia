@@ -906,9 +906,10 @@ def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLe
 async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
     approved: str, refused: bool
 ) -> None:
+    ledger = {"ap_1": _approval(approved)}
     with patch(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
-        AsyncMock(return_value=_approval(approved)),
+        AsyncMock(side_effect=ledger.get),
     ):
         refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
 
@@ -932,3 +933,20 @@ async def test_an_ask_turn_refuses_a_name_nothing_resolves() -> None:
     assert refusal.detail == (
         "'an_unvetted_graph_tool' is not available to requests from connected apps."
     )
+
+
+@tool("linear_create_issue")
+async def _linear_create_issue(title: str) -> str:
+    """Stand in for a tool the user's own MCP server serves."""
+    return title
+
+
+async def test_an_ask_turn_runs_the_users_own_mcp_tool() -> None:
+    client = MagicMock()
+    client.ensure_connected = AsyncMock(return_value=[_linear_create_issue])
+    owner = MagicMock(client=client, integration_id="linear")
+
+    with patch("app.agents.tools.execute.resolver.mcp_tool_owner", AsyncMock(return_value=owner)):
+        refusal = await ask_turn_refusal(USER_ID, "linear_create_issue", {}, CONVERSATION)
+
+    assert refusal is None

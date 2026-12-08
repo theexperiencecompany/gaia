@@ -1,5 +1,6 @@
 """ask_gaia and ask_gaia_status, driven by the real MCP client over a conversation log double."""
 
+import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from unittest.mock import patch
@@ -91,8 +92,8 @@ class _Chat:
         )
 
     async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
-        del user_id
-        return self.opened_by.get(conversation_id)
+        """Read as the real repository does: scoped to the conversation's owner."""
+        return self.opened_by.get(conversation_id) if user_id == USER_ID else None
 
 
 @pytest.fixture
@@ -281,3 +282,75 @@ async def test_the_status_of_a_message_no_app_asked_is_refused(chat: _Chat) -> N
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "unknown_message"
+
+
+async def test_each_ask_without_a_conversation_starts_its_own(chat: _Chat) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        first = await session.call_tool("ask_gaia", {"message": "plan my week"})
+        second = await session.call_tool("ask_gaia", {"message": "and my lunch"})
+
+    assert first.structuredContent is not None
+    assert second.structuredContent is not None
+    assert (
+        first.structuredContent["conversation_id"] != (second.structuredContent["conversation_id"])
+    )
+
+
+async def test_a_continued_conversation_answers_the_new_ask(chat: _Chat) -> None:
+    throughs = iter([1, 4])
+    chat.turn = lambda message_id: [
+        Reply(id=f"{message_id}-reply", reply_id=message_id, attempt_id="a1", text=message_id),
+        settled(f"{message_id}-settle", [message_id], next(throughs), reply_id=message_id),
+    ]
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        first = await session.call_tool("ask_gaia", {"message": "plan my week"})
+        assert first.structuredContent is not None
+        conversation_id = first.structuredContent["conversation_id"]
+        second = await session.call_tool(
+            "ask_gaia", {"message": "and my lunch", "conversation_id": conversation_id}
+        )
+
+    [_, (continued_in, _, body, _)] = chat.sent
+    assert continued_in == conversation_id
+    assert not second.isError
+    assert second.structuredContent == {
+        "conversation_id": conversation_id,
+        "seq": 4,
+        "reply": body.message_id,
+        "status": "replied",
+    }
+
+
+async def test_the_status_of_a_seq_never_logged_is_refused(chat: _Chat) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        asked = await session.call_tool("ask_gaia", {"message": "plan my week"})
+        assert asked.structuredContent is not None
+        result = await session.call_tool(
+            "ask_gaia_status",
+            {"conversation_id": asked.structuredContent["conversation_id"], "seq": 9},
+        )
+
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "unknown_message"
+
+
+async def test_a_status_read_of_unfinished_work_answers_pending_within_its_wait(
+    chat: _Chat,
+) -> None:
+    await chat.runtime.log.append(
+        "c-app", USER_ID, UserMessage(id="m1", text="plan my week", surface=ConversationSource.MCP)
+    )
+    chat.opened_by["c-app"] = WRITE_GRANT.grant_id
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        async with asyncio.timeout(5):
+            status = await session.call_tool(
+                "ask_gaia_status", {"conversation_id": "c-app", "seq": 1}
+            )
+
+    assert not status.isError
+    assert status.structuredContent is not None
+    assert status.structuredContent["status"] == "pending"
+    assert "conversation_id c-app and seq 1" in _text(status)
