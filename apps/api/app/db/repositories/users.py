@@ -10,12 +10,12 @@ child-table writes included, refreshes the user's entity cache once its unit com
 exception is set_last_active, which fires on every active minute and so skips the cache; activity
 is read through get_activity_dates instead.
 
-A JSONB value changed key by key (hil_preferences, nurture, notification_channel_prefs,
-feature_flags) is read under FOR UPDATE and written whole in one unit,
-so two concurrent changes to different keys both land.
+hil_preferences and nurture are composed too: standing permissions, tool overrides and nurture
+events are child-table rows, each change one set-based statement, so concurrent changes land.
+notification_channel_prefs and feature_flags stay JSONB, merged in place by one UPDATE.
 """
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import ClassVar
 
@@ -37,7 +37,7 @@ from sqlalchemy import (
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.config.feature_flags import FeatureFlag
@@ -50,14 +50,18 @@ from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.tables import metadata
 from app.db.tables.identity import (
+    UserHilToolOverrideRow,
+    UserNurtureEventRow,
     UserOnboardingRow,
     UserOnboardingStepRow,
     UserPlatformLinkRow,
     UserRow,
+    UserStandingPermissionRow,
 )
 from app.db.unit_of_work import unit_of_work
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
+from app.models.nurture_models import NurtureState
 from app.models.onboarding_models import (
     PersistedTriageSummary,
     SocialProfile,
@@ -86,10 +90,10 @@ _ONBOARDING = "onboarding"
 _CASCADE = "CASCADE"
 _ONBOARDING_STEPS = "onboarding_steps"
 _PLATFORM_LINKS = "platform_links"
+_HIL_TOOL_OVERRIDES = "hil_tool_overrides"
 _STANDING_PERMISSIONS = "standing_permissions"
-_TOOL_OVERRIDES = "tool_overrides"
-_COMPLETED_STEPS = "completed_steps"
-_HISTORY = "history"
+_NURTURE_HISTORY = "nurture_history"
+_STANDING_PERMISSION_REACH = "user_standing_permissions_reach_key"
 #: Onboarding columns that are not OnboardingSubdocument fields of the same name.
 _ONBOARDING_KEYS_ONLY = ("user_id", "updated_at")
 _PREFERENCE_FIELDS = tuple(OnboardingPreferences.model_fields)
@@ -99,6 +103,8 @@ _USER_COLUMNS = inspect(UserRow).columns
 _OUTER_USER_ID: ColumnClause[str] = literal_column(f"{UserRow.__tablename__}.id", Text)
 _ONBOARDING_COLUMNS = inspect(UserOnboardingRow).columns
 _LINK_COLUMNS = inspect(UserPlatformLinkRow).columns
+_PERMISSION_COLUMNS = inspect(UserStandingPermissionRow).columns
+_NURTURE_COLUMNS = inspect(UserNurtureEventRow).columns
 #: The users columns quiet_hours and first_steps are composed from.
 _COMPOSED_USER_COLUMNS = (
     "quiet_hours_enabled",
@@ -106,6 +112,8 @@ _COMPOSED_USER_COLUMNS = (
     "quiet_hours_end_hour",
     "first_steps_collapsed",
     "first_steps_collapsed_at",
+    "hil_mode",
+    "hil_never_auto_tools",
 )
 #: A new onboarding row's NOT NULL columns, from the model's own defaults.
 _ONBOARDING_DEFAULTS = OnboardingSubdocument()
@@ -152,6 +160,78 @@ def _links_subquery() -> ColumnElement[object]:
         .scalar_subquery()
         .label(_PLATFORM_LINKS)
     )
+
+
+def _tool_overrides_subquery() -> ColumnElement[object]:
+    return (
+        select(
+            func.jsonb_object_agg(
+                UserHilToolOverrideRow.tool_name, UserHilToolOverrideRow.ask, type_=JSONB
+            )
+        )
+        .where(UserHilToolOverrideRow.user_id == _OUTER_USER_ID)
+        .scalar_subquery()
+        .label(_HIL_TOOL_OVERRIDES)
+    )
+
+
+def _standing_permissions_subquery() -> ColumnElement[object]:
+    columns = [_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields]
+    return (
+        select(
+            func.jsonb_agg(
+                aggregate_order_by(
+                    _json_object(columns),
+                    UserStandingPermissionRow.granted_at,
+                    UserStandingPermissionRow.id,
+                ),
+                type_=JSONB,
+            )
+        )
+        .where(UserStandingPermissionRow.user_id == _OUTER_USER_ID)
+        .scalar_subquery()
+        .label(_STANDING_PERMISSIONS)
+    )
+
+
+def _nurture_history_subquery() -> ColumnElement[object]:
+    columns = [_NURTURE_COLUMNS[name] for name in ("step", "at", "status")]
+    return (
+        select(
+            func.jsonb_agg(
+                aggregate_order_by(_json_object(columns), UserNurtureEventRow.id), type_=JSONB
+            )
+        )
+        .where(UserNurtureEventRow.user_id == _OUTER_USER_ID)
+        .scalar_subquery()
+        .label(_NURTURE_HISTORY)
+    )
+
+
+def _hil_preferences(row: RowMapping) -> HILPreferences | None:
+    """Compose the preferences from the users columns and the override and permission rows; None when the user set none."""
+    mode = row["hil_mode"]
+    never_auto_tools = row["hil_never_auto_tools"]
+    tool_overrides = row[_HIL_TOOL_OVERRIDES]
+    permissions = row[_STANDING_PERMISSIONS]
+    if mode is None and not (never_auto_tools or tool_overrides or permissions):
+        return None
+    stored: dict[str, object] = {
+        "never_auto_tools": never_auto_tools,
+        "tool_overrides": tool_overrides or {},
+        "standing_permissions": permissions or [],
+    }
+    if mode is not None:
+        stored["mode"] = mode
+    return HILPreferences.model_validate(stored)
+
+
+def _nurture_state(history: Sequence[Mapping[str, object]] | None) -> NurtureState | None:
+    """Compose the nurture state: a step is completed once it has any recorded outcome."""
+    if not history:
+        return None
+    completed = list(dict.fromkeys(str(event["step"]) for event in history))
+    return NurtureState.model_validate({"completed_steps": completed, "history": history})
 
 
 def _onboarding_document(
@@ -243,7 +323,15 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     uses_object_id = True
     cache_policy = CachePolicy(prefix=USER_CACHE_PREFIX)
     composed_fields: ClassVar[frozenset[str]] = frozenset(
-        {"quiet_hours", "first_steps", _ONBOARDING, _PLATFORM_LINKS, "platform_links_connected_at"}
+        {
+            "quiet_hours",
+            "first_steps",
+            "hil_preferences",
+            "nurture",
+            _ONBOARDING,
+            _PLATFORM_LINKS,
+            "platform_links_connected_at",
+        }
     )
 
     # ------------------------------------------------- row <-> document mapping
@@ -252,6 +340,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         return [
             *super()._document_columns(),
             *(self._column(name) for name in _COMPOSED_USER_COLUMNS),
+            _tool_overrides_subquery(),
+            _standing_permissions_subquery(),
+            _nurture_history_subquery(),
             _onboarding_subquery(),
             _steps_subquery(),
             _links_subquery(),
@@ -274,6 +365,8 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 collapsed=row["first_steps_collapsed"],
                 collapsed_at=row["first_steps_collapsed_at"],
             )
+        fields["hil_preferences"] = _hil_preferences(row)
+        fields["nurture"] = _nurture_state(row[_NURTURE_HISTORY])
         stored_onboarding = row[_ONBOARDING]
         if stored_onboarding is not None:
             fields[_ONBOARDING] = _onboarding_document(stored_onboarding, row[_ONBOARDING_STEPS])
@@ -283,11 +376,23 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         return UserDocument.model_validate(fields)
 
     def _row_values(self, doc: UserDocument) -> dict[str, object]:
-        if doc.onboarding is not None or doc.platform_links:
+        preferences = doc.hil_preferences
+        if (
+            doc.onboarding is not None
+            or doc.platform_links
+            or doc.nurture is not None
+            or (
+                preferences is not None
+                and (preferences.tool_overrides or preferences.standing_permissions)
+            )
+        ):
             raise ValueError(
-                "a new user's onboarding and platform links are written by their own methods"
+                "a new user's onboarding, platform links, tool overrides, standing permissions"
+                " and nurture history are written by their own methods"
             )
         values = super()._row_values(doc)
+        values["hil_mode"] = None if preferences is None else preferences.mode
+        values["hil_never_auto_tools"] = [] if preferences is None else preferences.never_auto_tools
         hours = doc.quiet_hours
         values["quiet_hours_enabled"] = None if hours is None else hours.enabled
         values["quiet_hours_start_hour"] = None if hours is None else hours.start_hour
@@ -322,6 +427,10 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             await self._after_write([stored], [])
         return stored
 
+    async def _lock_user(self, user_id: str) -> None:
+        """Lock the user's row for this unit, so child writes take turns and each caches the whole user."""
+        await self._scalars(select(UserRow.id).where(UserRow.id == user_id).with_for_update())
+
     async def _ensure_onboarding(self, user_id: str) -> bool:
         """Create the user's onboarding row unless it exists; False when there is no such user."""
         ensure = (
@@ -354,21 +463,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             if not await self._ensure_onboarding(user_id) or not await self._scalars(update):
                 return None
             return await self._refresh(user_id)
-
-    async def _change_json(
-        self,
-        user_id: str,
-        column: str,
-        change: Callable[[dict[str, object]], dict[str, object]],
-    ) -> UserDocument | None:
-        """Rewrite one JSONB column from its current value under a row lock; None when no such user."""
-        locked = select(getattr(UserRow, column)).where(UserRow.id == user_id).with_for_update()
-        async with unit_of_work():
-            rows = await self._rows(locked)
-            if not rows:
-                return None
-            current = rows[0][column]
-            return await self._set(user_id, {column: change(dict(current or {}))})
 
     # ---------------------------------------------------------------- reads
 
@@ -751,73 +845,108 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         tool_overrides: dict[str, bool] | None = None,
         never_auto_tools: list[str] | None = None,
     ) -> None:
-        """Set the provided hil_preferences keys, leaving the rest alone."""
-        patch: dict[str, object] = {}
+        """Set the provided hil_preferences parts, leaving the rest alone; tool_overrides replaces them all."""
+        columns: dict[str, object] = {}
         if mode is not None:
-            patch["mode"] = mode
-        if tool_overrides is not None:
-            patch[_TOOL_OVERRIDES] = tool_overrides
+            columns["hil_mode"] = mode
         if never_auto_tools is not None:
-            patch["never_auto_tools"] = never_auto_tools
-        if patch:
-            await self._change_json(user_id, "hil_preferences", lambda held: {**held, **patch})
+            columns["hil_never_auto_tools"] = never_auto_tools
+        async with unit_of_work():
+            await self._lock_user(user_id)
+            if columns:
+                await self._set(user_id, columns)
+            if tool_overrides is not None:
+                await self._replace_tool_overrides(user_id, tool_overrides)
+                await self._refresh(user_id)
+
+    async def _replace_tool_overrides(self, user_id: str, overrides: Mapping[str, bool]) -> None:
+        """Make overrides the user's whole set: drop the rest, upsert these."""
+        await self._rowcount(
+            delete(UserHilToolOverrideRow).where(
+                UserHilToolOverrideRow.user_id == user_id,
+                UserHilToolOverrideRow.tool_name.not_in(list(overrides)),
+            )
+        )
+        for tool_name, ask in overrides.items():
+            await self._upsert_tool_override(user_id, tool_name, ask)
+
+    async def _upsert_tool_override(self, user_id: str, tool_name: str, ask: bool) -> None:
+        override = pg_insert(UserHilToolOverrideRow).from_select(
+            ["user_id", "tool_name", "ask"],
+            select(UserRow.id, literal(tool_name), literal(ask)).where(UserRow.id == user_id),
+        )
+        await self._rowcount(
+            override.on_conflict_do_update(
+                index_elements=[UserHilToolOverrideRow.user_id, UserHilToolOverrideRow.tool_name],
+                set_={"ask": override.excluded.ask},
+            )
+        )
 
     async def add_standing_permission(
         self, user_id: str, permission: StandingPermission
     ) -> StandingPermission:
-        """Append one standing permission, or give the one with the same reach these newest words; return it.
+        """Add one standing permission, or give the one with the same reach these newest words; return it.
 
-        The read and the write are one locked unit, so two identical grants in one turn
-        leave one permission.
+        The judge matches calls on the grant's words, so the newest wording is kept. The reach
+        is unique per user, so two identical grants in one turn leave one permission.
         """
-        kept: list[StandingPermission] = []
-
-        def grant(held: dict[str, object]) -> dict[str, object]:
-            permissions = HILPreferences.model_validate(held).standing_permissions
-            same = next((p for p in permissions if p.reach() == permission.reach()), None)
-            # The judge matches calls on the grant's words, so the newest wording is kept.
-            stored = (
-                permission if same is None else same.model_copy(update={"grant": permission.grant})
-            )
-            kept.append(stored)
-            updated = (
-                [*permissions, stored]
-                if same is None
-                else [stored if p is same else p for p in permissions]
-            )
-            return {**held, _STANDING_PERMISSIONS: [p.model_dump(mode="json") for p in updated]}
-
-        if await self._change_json(user_id, "hil_preferences", grant) is None:
-            raise LookupError(f"no user {user_id} to hold a standing permission")
-        return kept[0]
+        grant = pg_insert(UserStandingPermissionRow).from_select(
+            ["user_id", "id", "scope", "todo_id", "integration", "tool", "grant", "granted_at"],
+            select(
+                UserRow.id,
+                literal(permission.id),
+                literal(permission.scope.value),
+                literal(permission.todo_id, Text),
+                literal(permission.integration, Text),
+                literal(permission.tool, Text),
+                literal(permission.grant),
+                literal(permission.granted_at),
+            ).where(UserRow.id == user_id),
+        )
+        statement = grant.on_conflict_do_update(
+            constraint=_STANDING_PERMISSION_REACH, set_={"grant": grant.excluded.grant}
+        ).returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
+        async with unit_of_work():
+            await self._lock_user(user_id)
+            rows = await self._rows(statement)
+            if not rows:
+                raise LookupError(f"no user {user_id} to hold a standing permission")
+            await self._refresh(user_id)
+        return StandingPermission.model_validate(dict(rows[0]))
 
     async def remove_standing_permission(
         self, user_id: str, permission_id: str
     ) -> StandingPermission | None:
         """Remove the standing permission with this id; return it, or None when the user has none."""
-        removed: list[StandingPermission] = []
-
-        def revoke(held: dict[str, object]) -> dict[str, object]:
-            permissions = HILPreferences.model_validate(held).standing_permissions
-            removed.extend(p for p in permissions if p.id == permission_id)
-            remaining = [p.model_dump(mode="json") for p in permissions if p.id != permission_id]
-            return {**held, _STANDING_PERMISSIONS: remaining}
-
-        await self._change_json(user_id, "hil_preferences", revoke)
-        return removed[0] if removed else None
+        revoke = (
+            delete(UserStandingPermissionRow)
+            .where(
+                UserStandingPermissionRow.user_id == user_id,
+                UserStandingPermissionRow.id == permission_id,
+            )
+            .returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
+        )
+        async with unit_of_work():
+            await self._lock_user(user_id)
+            rows = await self._rows(revoke)
+            if rows:
+                await self._refresh(user_id)
+        return StandingPermission.model_validate(dict(rows[0])) if rows else None
 
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
-        """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its key."""
-
-        def override(held: dict[str, object]) -> dict[str, object]:
-            overrides = dict(HILPreferences.model_validate(held).tool_overrides)
+        """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its row."""
+        async with unit_of_work():
+            await self._lock_user(user_id)
             if ask is None:
-                overrides.pop(tool_name, None)
+                await self._rowcount(
+                    delete(UserHilToolOverrideRow).where(
+                        UserHilToolOverrideRow.user_id == user_id,
+                        UserHilToolOverrideRow.tool_name == tool_name,
+                    )
+                )
             else:
-                overrides[tool_name] = ask
-            return {**held, _TOOL_OVERRIDES: overrides}
-
-        await self._change_json(user_id, "hil_preferences", override)
+                await self._upsert_tool_override(user_id, tool_name, ask)
+            await self._refresh(user_id)
 
     # ---------------------------------------------------------- settings writes
 
@@ -897,18 +1026,17 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     async def record_nurture_step(
         self, user_id: str, step_key: str, *, at: datetime, status: str
     ) -> None:
-        """Record one nurture-step outcome: completed once for good, and appended to the history the caps read."""
-
-        def record(nurture: dict[str, object]) -> dict[str, object]:
-            completed = [str(done) for done in _list(nurture.get(_COMPLETED_STEPS))]
-            history = _list(nurture.get(_HISTORY))
-            return {
-                **nurture,
-                _COMPLETED_STEPS: completed if step_key in completed else [*completed, step_key],
-                _HISTORY: [*history, {"step": step_key, "at": at.isoformat(), "status": status}],
-            }
-
-        await self._change_json(user_id, "nurture", record)
+        """Record one nurture-step outcome in the history the caps read; the step is then completed for good."""
+        event = pg_insert(UserNurtureEventRow).from_select(
+            ["user_id", "step", "at", "status"],
+            select(UserRow.id, literal(step_key), literal(at), literal(status)).where(
+                UserRow.id == user_id
+            ),
+        )
+        async with unit_of_work():
+            await self._lock_user(user_id)
+            await self._rowcount(event)
+            await self._refresh(user_id)
 
     async def claim_limit_email_slot(self, user_id: str, *, stale_before: datetime) -> bool:
         """Take the weekly limit-email slot; False when it is already taken.
@@ -1014,10 +1142,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         async with unit_of_work():
             await self._rowcount(statement)
             return await self._refresh(user_id)
-
-
-def _list(value: object) -> list[object]:
-    return list(value) if isinstance(value, list) else []
 
 
 user_repository = UserRepository()

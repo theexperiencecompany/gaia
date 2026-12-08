@@ -109,8 +109,8 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
         return await self._find_one(
             ReminderRow.user_id == user_id,
             ReminderRow.status.in_([status.value for status in ACTIVE_REMINDER_STATUSES]),
-            ReminderRow.payload["title"].astext == payload.title,
-            ReminderRow.payload["body"].astext == payload.body,
+            ReminderRow.title == payload.title,
+            ReminderRow.body == payload.body,
             ReminderRow.repeat.is_not_distinct_from(repeat),
             ReminderRow.scheduled_at == scheduled_at,
         )

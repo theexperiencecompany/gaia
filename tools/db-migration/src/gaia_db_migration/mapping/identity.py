@@ -18,6 +18,7 @@ from app.db.repositories.user_instructions import user_instructions_repository
 from app.db.repositories.users import user_repository
 from app.models.auth_models import ADMIN_CREDENTIAL_SLOT
 from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
+from app.models.nurture_models import NurtureStepStatus
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.models.user_models import (
     BioStatus,
@@ -223,9 +224,59 @@ def inactive_email_count_from_sends(document: RawDocument) -> RawDocument:
     return {**document, "inactive_email_count": 1 if sent else 0}
 
 
+def hil_children(doc: UserDocument, user_id: str) -> TableRows:
+    """Return the tool overrides and standing permissions a user's hil_preferences holds as rows."""
+    preferences = doc.hil_preferences
+    if preferences is None:
+        return {"user_hil_tool_overrides": [], "user_standing_permissions": []}
+    return {
+        "user_hil_tool_overrides": [
+            {"user_id": user_id, "tool_name": tool_name, "ask": ask}
+            for tool_name, ask in preferences.tool_overrides.items()
+        ],
+        "user_standing_permissions": [
+            {"user_id": user_id, **permission.model_dump(mode="python")}
+            for permission in preferences.standing_permissions
+        ],
+    }
+
+
+def nurture_events(doc: UserDocument, user_id: str) -> list[Row]:
+    """Return a user's nurture history as event rows, in order.
+
+    A step in completed_steps with no history entry becomes a skipped event dated at the user's
+    signup: the step stays completed, and only sent events count against the frequency caps.
+    """
+    nurture = doc.nurture
+    if nurture is None:
+        return []
+    events: list[Row] = [
+        {"user_id": user_id, "step": entry.step, "at": entry.at, "status": entry.status.value}
+        for entry in nurture.history
+    ]
+    recorded = {entry.step for entry in nurture.history}
+    for step in nurture.completed_steps:
+        if step in recorded:
+            continue
+        if doc.created_at is None:
+            raise ValueError(
+                f"user {user_id}: nurture step {step} has no history and no signup time"
+            )
+        events.append(
+            {
+                "user_id": user_id,
+                "step": step,
+                "at": doc.created_at,
+                "status": NurtureStepStatus.SKIPPED.value,
+            }
+        )
+    return events
+
+
 def user_children(doc: UserDocument, row: Row) -> TableRows:
-    """Return the onboarding row, its reached steps and the platform links a user document holds."""
+    """Return the onboarding row, its reached steps, platform links, HIL overrides, permissions and nurture events a user document holds."""
     user_id = str(row["id"])
+    held = {**hil_children(doc, user_id), "user_nurture_events": nurture_events(doc, user_id)}
     links = [
         {
             "user_id": user_id,
@@ -239,7 +290,7 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
     ]
     onboarding = doc.onboarding
     if onboarding is None:
-        return {"user_platform_links": links}
+        return {**held, "user_platform_links": links}
     fields = onboarding.model_dump(
         mode="json",
         include={"clarify_answers", "writing_style", "triage_summary", "social_profiles"},
@@ -270,6 +321,7 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
         for step, reached in onboarding.steps_reached.items()
     ]
     return {
+        **held,
         "user_onboarding": [onboarding_row],
         "user_onboarding_steps": steps,
         "user_platform_links": links,
@@ -277,8 +329,18 @@ def user_children(doc: UserDocument, row: Row) -> TableRows:
 
 
 def without_children(doc: UserDocument) -> UserDocument:
-    """Return the users row alone: the repository writes onboarding and links in their own methods."""
-    return doc.model_copy(update={"onboarding": None, "platform_links": None})
+    """Return the users row alone: the repository writes its child tables in their own methods."""
+    preferences = doc.hil_preferences
+    return doc.model_copy(
+        update={
+            "onboarding": None,
+            "platform_links": None,
+            "nurture": None,
+            "hil_preferences": None
+            if preferences is None
+            else preferences.model_copy(update={"tool_overrides": {}, "standing_permissions": []}),
+        }
+    )
 
 
 def unless_recorded_in_user_instructions(source: Database[RawDocument]) -> Normaliser:
@@ -346,7 +408,14 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
         Shape(
             row_document=without_children,
             children=user_children,
-            child_tables=("user_onboarding", "user_onboarding_steps", "user_platform_links"),
+            child_tables=(
+                "user_onboarding",
+                "user_onboarding_steps",
+                "user_platform_links",
+                "user_hil_tool_overrides",
+                "user_standing_permissions",
+                "user_nurture_events",
+            ),
         ),
     ),
     collection(

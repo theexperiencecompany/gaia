@@ -1,6 +1,7 @@
 """Productivity: projects, todos (with subtasks and watches), notes, reminders, calendar, waits."""
 
 from collections.abc import Mapping
+from datetime import date
 
 from sqlalchemy.engine import RowMapping
 
@@ -90,8 +91,9 @@ def todo_activity_at(document: RawDocument) -> RawDocument:
 
 
 def todo_children(doc: TodoDocument, row: Row) -> TableRows:
-    """Return a todo's subtasks (in their order) and watches as their rows."""
+    """Return a todo's subtasks (in their order), watches and Inbox desk progress as their rows."""
     todo_id = str(row["id"])
+    desk = doc.inbox_desk
     return {
         "todo_subtasks": [
             {"todo_id": todo_id, "position": position, **subtask.model_dump()}
@@ -99,6 +101,14 @@ def todo_children(doc: TodoDocument, row: Row) -> TableRows:
         ],
         "todo_trigger_subscriptions": [
             watch_values(todo_id, watch) for watch in doc.trigger_subscriptions
+        ],
+        "todo_inbox_desk_accounts": [
+            {"todo_id": todo_id, "account": account, "processed_at": processed_at}
+            for account, processed_at in (desk.processed_at if desk else {}).items()
+        ],
+        "todo_inbox_desk_questions": [
+            {"todo_id": todo_id, "question": question.value, "asked_on": date.fromisoformat(day)}
+            for question, day in (desk.asked if desk else {}).items()
         ],
     }
 
@@ -167,6 +177,14 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
             ),
         ),
-        Shape(children=todo_children, child_tables=("todo_subtasks", "todo_trigger_subscriptions")),
+        Shape(
+            children=todo_children,
+            child_tables=(
+                "todo_subtasks",
+                "todo_trigger_subscriptions",
+                "todo_inbox_desk_accounts",
+                "todo_inbox_desk_questions",
+            ),
+        ),
     ),
 )

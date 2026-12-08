@@ -86,7 +86,10 @@ class BriefingRow(Base):
     link: Mapped[str | None] = mapped_column(Text)
     edition: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
-        comment="The rendered edition's layout and image key, written whole; found by its key",
+        comment="The rendered edition's layout and image key, written and read whole",
+    )
+    edition_key: Mapped[str | None] = mapped_column(
+        Text, Computed("edition ->> 'key'", persisted=True)
     )
     delivery_push: Mapped[bool | None] = mapped_column(Boolean)
     delivery_channels: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
@@ -123,12 +126,7 @@ class BriefingRow(Base):
             name="delivery_whole",
         ),
         UniqueConstraint("user_id", "date", "kind"),
-        Index(
-            "ix_briefings_edition_key",
-            text("(edition ->> 'key')"),
-            unique=True,
-            postgresql_where=text("edition IS NOT NULL"),
-        ),
+        Index("ix_briefings_edition_key", "edition_key", unique=True),
         Index("ix_briefings_created_at", "created_at"),
     )
 

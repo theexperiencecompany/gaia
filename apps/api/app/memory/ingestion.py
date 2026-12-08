@@ -533,7 +533,7 @@ async def summarize_episode(user_id: str, date: date_type) -> None:
 
     # Typed local: the comprehension reads the declared entry shape, not raw keys.
     entries: list[EpisodeEntry] = journal_entries(episode)
-    lines = [f"{entry.get('time', '')} {entry_text(entry)}" for entry in entries]
+    lines = [f"{entry['time']} {entry_text(entry)}" for entry in entries]
     summary = await summarize_episode_entries(lines, user_id=user_id)
     if summary is None:
         return

@@ -30,7 +30,7 @@ MODULE = "app.services.hil.preferences"
 
 def _user_with(prefs: object) -> AsyncMock:
     user = AsyncMock()
-    user.hil_preferences = prefs
+    user.hil_preferences = None if prefs is None else HILPreferences.model_validate(prefs)
     return user
 
 

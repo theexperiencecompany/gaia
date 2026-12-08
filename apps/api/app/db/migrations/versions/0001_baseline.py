@@ -214,12 +214,22 @@ def _create_tables() -> None:
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("date", sa.Date(), nullable=False),
-        sa.Column("entries", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("summary", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="memory_episodes_pkey"),
         sa.UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),
+        if_not_exists=True,
+    )
+    op.create_table(
+        "memory_episode_entries",
+        sa.Column("id", sa.BigInteger(), sa.Identity(always=True), nullable=False),
+        sa.Column("episode_id", sa.UUID(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("time", sa.Text(), server_default="", nullable=False),
+        sa.Column("text", sa.Text(), nullable=False),
+        sa.Column("source", sa.Text(), server_default="", nullable=False),
+        sa.PrimaryKeyConstraint("id", name="memory_episode_entries_pkey"),
         if_not_exists=True,
     )
     op.create_table(
@@ -447,6 +457,8 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_memory_graph_edges_memory_id", "memory_graph_edges", ("memory_id",)),
     ("ix_memory_embeddings_user_model", "memory_embeddings", ("user_id", "model")),
     ("ix_memory_episode_embeddings_user_model", "memory_episode_embeddings", ("user_id", "model")),
+    ("ix_memory_episode_entries_episode", "memory_episode_entries", ("episode_id", "id")),
+    ("ix_memory_episode_entries_user_id", "memory_episode_entries", ("user_id",)),
     ("ix_memory_conversation_chunks_user_model", "memory_conversation_chunks", ("user_id", "model")),
     (
         "ix_memory_conversation_chunks_user_source",
@@ -527,6 +539,7 @@ _OWNER_KEYS: tuple[tuple[str, str], ...] = (
 _OWNED_REFERENCES: tuple[tuple[str, str, str, str], ...] = (
     ("memory_embeddings", "memory_id", "memories", "CASCADE"),
     ("memory_episode_embeddings", "episode_id", "memory_episodes", "CASCADE"),
+    ("memory_episode_entries", "episode_id", "memory_episodes", "CASCADE"),
     ("memory_graph_edges", "memory_id", "memories", "SET NULL"),
     ("memory_graph_edges", "source_entity_id", "memory_entities", "CASCADE"),
     ("memory_graph_edges", "target_entity_id", "memory_entities", "CASCADE"),
@@ -571,6 +584,22 @@ def _adopt_owned_shape() -> None:
                 f"REFERENCES {parent} (id, user_id) ON DELETE {action}",
             )
         )
+
+
+def _adopt_episode_entries() -> None:
+    """Move a day's journal lines out of the entries JSONB into rows, in their stored order."""
+    op.execute(
+        "DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns "
+        "WHERE table_name = 'memory_episodes' AND column_name = 'entries') THEN "
+        "INSERT INTO memory_episode_entries (episode_id, user_id, time, text, source) "
+        "SELECT e.id, e.user_id, coalesce(line.value ->> 'time', ''), "
+        "coalesce(line.value ->> 'text', ''), coalesce(line.value ->> 'source', '') "
+        "FROM memory_episodes e "
+        "CROSS JOIN LATERAL jsonb_array_elements(e.entries) WITH ORDINALITY AS line(value, position) "
+        "ORDER BY e.id, line.position; "
+        "ALTER TABLE memory_episodes DROP COLUMN entries; "
+        "END IF; END $$"
+    )
 
 
 def _drop_retired_documents() -> None:
@@ -649,7 +678,6 @@ def _default_created_at() -> None:
 _DOCUMENT_COMMENTS: tuple[tuple[str, str, str], ...] = (
     ("memory_documents", "history", "Earlier versions of the document, newest first; read and written whole."),
     ("catalog_embeddings", "value", "The catalog document this row embeds; read and written whole."),
-    ("memory_episodes", "entries", "Entries of the day in ingestion order, each {time, text, source}; appended whole."),
 )
 
 
@@ -682,6 +710,7 @@ def upgrade() -> None:
     _adopt_legacy_columns()
     _adopt_text_columns()
     _adopt_owned_shape()
+    _adopt_episode_entries()
     _drop_retired_documents()
     _adopt_closed_sets()
     _own_updated_at()
@@ -699,6 +728,7 @@ def downgrade() -> None:
         "catalog_embeddings",
         "memory_conversation_chunks",
         "memory_episode_embeddings",
+        "memory_episode_entries",
         "memory_embeddings",
         "memory_graph_edges",
         "memory_entity_links",

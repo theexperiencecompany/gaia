@@ -299,15 +299,16 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
     async def owner_of_edition(self, key: str) -> str | None:
         """Return who owns the brief an edition key belongs to, for a caller holding its signed URL."""
         owners = await self._scalars(
-            select(BriefingRow.user_id).where(BriefingRow.edition["key"].astext == key)
+            select(BriefingRow.user_id).where(BriefingRow.edition_key == key)
         )
         return str(owners[0]) if owners else None
 
     async def edition_keys_of(self, user_id: str) -> list[str]:
         """Return the key of every edition image the user's briefs are stored with."""
-        key = BriefingRow.edition["key"].astext
         keys = await self._scalars(
-            select(key).where(self._owned_by(user_id), key.is_not(None)).distinct()
+            select(BriefingRow.edition_key)
+            .where(self._owned_by(user_id), BriefingRow.edition_key.is_not(None))
+            .distinct()
         )
         return [str(found) for found in keys]
 
@@ -317,7 +318,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
             select(
                 BriefingRow.id,
                 BriefingRow.user_id,
-                BriefingRow.edition["key"].astext.label("edition_key"),
+                BriefingRow.edition_key,
             )
             .where(BriefingRow.created_at < created_before)
             .order_by(BriefingRow.created_at)

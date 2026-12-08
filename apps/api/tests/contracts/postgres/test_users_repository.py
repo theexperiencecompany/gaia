@@ -21,6 +21,7 @@ from app.constants.email import SignupDelivery
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import read_generation
 from app.db.repositories.users import UserRepository
+from app.models.hil_models import HILPreferences
 from app.models.onboarding_models import SocialProfile
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_activity_models import UserActivityRow
@@ -716,30 +717,29 @@ class TestPlatformLinking:
 
 
 class TestHilPreferenceWrites:
-    """Concurrency-safe HIL preference writes, on real Postgres where an unlocked read-modify-write could silently bury a setting."""
+    """HIL preference writes, on real Postgres: each key is its own column or row, so one write never rewrites another."""
 
-    async def test_setting_an_override_touches_only_that_tools_key(self, repo, new_user):
-        user = await repo.create(
-            new_user(hil_preferences={"mode": "always_ask", "tool_overrides": {"other": False}})
-        )
+    async def test_setting_an_override_touches_only_that_tools_row(self, repo, new_user):
+        user = await repo.create(new_user(hil_preferences={"mode": "always_ask"}))
+        await repo.set_hil_tool_override(user.id, "other", False)
 
         await repo.set_hil_tool_override(user.id, "GMAIL_SEND_EMAIL", True)
 
         got = await repo.get(user.id)
         assert got is not None
-        assert got.hil_preferences == {
-            "mode": "always_ask",
-            "tool_overrides": {"other": False, "GMAIL_SEND_EMAIL": True},
-        }
+        assert got.hil_preferences == HILPreferences(
+            mode="always_ask", tool_overrides={"other": False, "GMAIL_SEND_EMAIL": True}
+        )
 
-    async def test_a_dotted_mcp_tool_name_stays_a_flat_key(self, repo, new_user):
+    async def test_a_dotted_mcp_tool_name_stays_one_tool(self, repo, new_user):
         user = await repo.create(new_user())
 
         await repo.set_hil_tool_override(user.id, "server.action", True)
 
         got = await repo.get(user.id)
         assert got is not None
-        assert (got.hil_preferences or {})["tool_overrides"] == {"server.action": True}
+        assert got.hil_preferences is not None
+        assert got.hil_preferences.tool_overrides == {"server.action": True}
 
     async def test_a_dollar_prefixed_tool_name_is_a_literal_not_an_expression(self, repo, new_user):
         user = await repo.create(new_user())
@@ -748,7 +748,8 @@ class TestHilPreferenceWrites:
 
         got = await repo.get(user.id)
         assert got is not None
-        assert (got.hil_preferences or {})["tool_overrides"] == {"$weird_tool": True}
+        assert got.hil_preferences is not None
+        assert got.hil_preferences.tool_overrides == {"$weird_tool": True}
 
     async def test_false_is_a_real_setting_and_none_clears(self, repo, new_user):
         # False means "always allow this tool" — coercing it to a clear would
@@ -761,29 +762,39 @@ class TestHilPreferenceWrites:
 
         got = await repo.get(user.id)
         assert got is not None
-        assert (got.hil_preferences or {})["tool_overrides"] == {"t1": False}
+        assert got.hil_preferences is not None
+        assert got.hil_preferences.tool_overrides == {"t1": False}
 
     async def test_partial_field_updates_leave_the_other_field_alone(self, repo, new_user):
-        user = await repo.create(
-            new_user(hil_preferences={"mode": "always_ask", "tool_overrides": {"send": True}})
-        )
+        user = await repo.create(new_user(hil_preferences={"mode": "always_ask"}))
+        await repo.set_hil_tool_override(user.id, "send", True)
 
         await repo.set_hil_preference_fields(user.id, mode="auto")
 
         got = await repo.get(user.id)
         assert got is not None
-        assert got.hil_preferences == {"mode": "auto", "tool_overrides": {"send": True}}
+        assert got.hil_preferences == HILPreferences(mode="auto", tool_overrides={"send": True})
 
     async def test_an_empty_override_map_clears_rather_than_being_ignored(self, repo, new_user):
-        user = await repo.create(
-            new_user(hil_preferences={"mode": "auto", "tool_overrides": {"send": True}})
-        )
+        user = await repo.create(new_user(hil_preferences={"mode": "auto"}))
+        await repo.set_hil_tool_override(user.id, "send", True)
 
         await repo.set_hil_preference_fields(user.id, tool_overrides={})
 
         got = await repo.get(user.id)
         assert got is not None
-        assert got.hil_preferences == {"mode": "auto", "tool_overrides": {}}
+        assert got.hil_preferences == HILPreferences(mode="auto")
+
+    async def test_an_override_map_replaces_the_whole_set(self, repo, new_user):
+        user = await repo.create(new_user())
+        await repo.set_hil_tool_override(user.id, "old", True)
+
+        await repo.set_hil_preference_fields(user.id, tool_overrides={"new": False})
+
+        got = await repo.get(user.id)
+        assert got is not None
+        assert got.hil_preferences is not None
+        assert got.hil_preferences.tool_overrides == {"new": False}
 
     async def test_never_auto_tools_is_written_beside_the_other_fields(self, repo, new_user):
         user = await repo.create(new_user(hil_preferences={"mode": "auto"}))
@@ -792,7 +803,7 @@ class TestHilPreferenceWrites:
 
         got = await repo.get(user.id)
         assert got is not None
-        assert got.hil_preferences == {"mode": "auto", "never_auto_tools": ["send_email"]}
+        assert got.hil_preferences == HILPreferences(mode="auto", never_auto_tools=["send_email"])
 
     async def test_supplying_nothing_writes_nothing(self, repo, new_user):
         user = await repo.create(new_user(hil_preferences={"mode": "auto"}))
@@ -801,7 +812,12 @@ class TestHilPreferenceWrites:
 
         got = await repo.get(user.id)
         assert got is not None
-        assert got.hil_preferences == {"mode": "auto"}
+        assert got.hil_preferences == HILPreferences(mode="auto")
+
+    async def test_a_user_who_set_nothing_has_no_preferences(self, repo, new_user):
+        user = await repo.create(new_user())
+
+        assert (await repo.get(user.id)).hil_preferences is None
 
     async def test_the_entity_cache_never_serves_a_pre_write_read(self, repo, new_user):
         user = await repo.create(new_user())
@@ -811,4 +827,5 @@ class TestHilPreferenceWrites:
 
         got = await repo.get(user.id)
         assert got is not None
-        assert (got.hil_preferences or {})["tool_overrides"] == {"send": True}
+        assert got.hil_preferences is not None
+        assert got.hil_preferences.tool_overrides == {"send": True}

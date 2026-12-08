@@ -39,6 +39,7 @@ NATIVE_TABLES = frozenset(
         # Embeddings: rebuilt from their source rows by the vector catch-up, never exported back.
         "memory_embeddings",
         "memory_episode_embeddings",
+        "memory_episode_entries",
         "memory_conversation_chunks",
         "todo_embeddings",
         "canvas_embeddings",

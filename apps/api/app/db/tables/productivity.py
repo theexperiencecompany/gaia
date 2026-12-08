@@ -1,10 +1,13 @@
 """Todos with their subtasks and trigger watches, projects, notes, reminders and calendar picks."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -18,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.todos import TodoCompleter, WaitingOn
+from app.constants.todos import InboxDeskAsk, TodoCompleter, WaitingOn
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.columns import (
@@ -106,14 +109,6 @@ class TodoRow(Base):
     activity_content: Mapped[str | None] = mapped_column(Text)
     observations_content: Mapped[str | None] = mapped_column(Text)
     log_content: Mapped[str | None] = mapped_column(Text)
-    inbox_desk_processed_at: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
-        comment="Inbox desk: each Gmail account's last processed Unix second, raised per key",
-    )
-    inbox_desk_asked: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB,
-        comment="Inbox desk: the ISO day each one-time question was first asked, kept per key",
-    )
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
     external_ref_source: Mapped[str | None] = mapped_column(Text)
     external_ref_id: Mapped[str | None] = mapped_column(Text)
@@ -153,10 +148,6 @@ class TodoRow(Base):
             name="external_ref_whole",
         ),
         CheckConstraint("external_ref_id <> ''", name="external_ref_id_not_empty"),
-        CheckConstraint(
-            "(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)",
-            name="inbox_desk_whole",
-        ),
         Index("ix_todos_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_todos_user_id_due_date", "user_id", "due_date"),
         Index(
@@ -242,6 +233,37 @@ class TodoSubtaskRow(Base):
     __table_args__ = (
         PrimaryKeyConstraint("todo_id", "id"),
         UniqueConstraint("todo_id", "position", deferrable=True, initially="DEFERRED"),
+    )
+
+
+class TodoInboxDeskAccountRow(Base):
+    """An Inbox desk's cursor for one Gmail account: the last Unix second it processed."""
+
+    __tablename__ = "todo_inbox_desk_accounts"
+
+    todo_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+    )
+    account: Mapped[str] = mapped_column(Text, nullable=False)
+    processed_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+    __table_args__ = (PrimaryKeyConstraint("todo_id", "account"),)
+
+
+class TodoInboxDeskQuestionRow(Base):
+    """A question an Inbox desk asks once ever, and the day it first asked it."""
+
+    __tablename__ = "todo_inbox_desk_questions"
+
+    todo_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+    )
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    asked_on: Mapped[date] = mapped_column(Date, nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("todo_id", "question"),
+        one_of("question", members(InboxDeskAsk)),
     )
 
 
@@ -348,8 +370,10 @@ class ReminderRow(Base):
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB,
         nullable=False,
-        comment="What the reminder says (title and body for a static reminder), written whole",
+        comment="What the reminder says, written and read whole; title and body surface below",
     )
+    title: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'title'", persisted=True))
+    body: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'body'", persisted=True))
     pause_reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

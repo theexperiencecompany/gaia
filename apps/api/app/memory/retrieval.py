@@ -223,7 +223,7 @@ async def recall_episodes(
 
 def _episode_hit(date: date_type, entry: pg_store.EpisodeEntry) -> EpisodeHit:
     """Return one journal match carrying its date; old rows can lack a time."""
-    return EpisodeHit(date=date, text=entry_text(entry), time=entry.get("time"))
+    return EpisodeHit(date=date, text=entry_text(entry), time=entry["time"])
 
 
 async def _embed_query_interactive(query: str) -> list[float] | None:

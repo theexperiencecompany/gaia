@@ -214,6 +214,32 @@ class TestBriefingsUpsert:
         assert await repo.owner_of_edition(key) == _user("u-image")
         assert await repo.owner_of_edition("another-key") is None
 
+    async def test_the_edition_key_is_a_column_no_two_briefs_share(self, repo, pg_engine):
+        stored = await _upsert(
+            repo,
+            _user("u-image"),
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+        key = _edition_key(_user("u-image"), dt.date(2026, 8, 6), BriefingKind.DAILY)
+        async with pg_engine.connect() as connection:
+            stored_key = await connection.scalar(
+                select(BriefingRow.edition_key).where(BriefingRow.id == stored.id)
+            )
+        assert stored_key == key
+        with pytest.raises(AlreadyExistsError):
+            await repo.upsert_briefing(
+                BriefingModel(
+                    user_id=_user("u-image"),
+                    date=dt.date(2026, 8, 7),
+                    payload=make_briefing_payload(),
+                    edition=EditionRender(key=key),
+                    delivery=_PLAN,
+                )
+            )
+
     async def test_upsert_records_the_link_its_edition_encodes(self, repo):
         link = "https://heygaia.link/abcdefghijk"
         stored = await repo.upsert_briefing(

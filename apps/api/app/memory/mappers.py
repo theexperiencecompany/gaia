@@ -71,11 +71,7 @@ def episode_to_model(row: MemoryEpisodeRecord) -> MemoryEpisode:
     return MemoryEpisode(
         date=row.date.isoformat(),
         entries=[
-            MemoryEpisodeEntry(
-                time=entry.get("time", ""),
-                text=entry.get("text", ""),
-                source=entry.get("source", ""),
-            )
+            MemoryEpisodeEntry(time=entry.time, text=entry.text, source=entry.source)
             for entry in row.entries
         ],
         summary=row.summary,

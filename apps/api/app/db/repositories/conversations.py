@@ -24,9 +24,7 @@ from sqlalchemy import (
     Select,
     and_,
     delete,
-    false,
     func,
-    literal_column,
     or_,
     select,
     true,
@@ -92,13 +90,6 @@ _BESIDE_PASSES = 4
 _BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
 #: The entries that carry follow-up actions: GAIA's replies and notices.
 _FOLLOW_UP_KINDS: frozenset[str] = frozenset({EntryKind.REPLY, EntryKind.NOTICE})
-#: Live work in the conversation is paused on the user's approval: the sidebar's dot.
-AWAITING_APPROVAL: Final[ColumnElement[bool]] = func.coalesce(
-    func.jsonb_path_exists(
-        _Head.state, literal_column("'$.work[*].pending_approvals[0]'::jsonpath")
-    ),
-    false(),
-)
 _CREATED_AT = "created_at"
 _ACTIVITY_AT = "activity_at"
 _AWAITING = "awaiting_approval"
@@ -319,7 +310,7 @@ class ConversationRepository(
         rows = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
-            ENTRIES.body["surface"].astext.in_(_BOT_SOURCE_VALUES),
+            ENTRIES.surface.in_(_BOT_SOURCE_VALUES),
             ENTRIES.at > since,
             newest_first=True,
             limit=limit,
@@ -604,7 +595,7 @@ class ConversationRepository(
             *self._document_columns(),
             self._column(_CREATED_AT),
             self._column(_ACTIVITY_AT),
-            AWAITING_APPROVAL.label(_AWAITING),
+            _Head.awaiting_approval,
         )
 
     def _to_model(self, row: RowMapping) -> ConversationDocument:
@@ -692,7 +683,7 @@ class ConversationRepository(
                 _Head.system_purpose,
                 _Head.is_unread,
                 _Head.source,
-                AWAITING_APPROVAL.label(_AWAITING),
+                _Head.awaiting_approval,
                 _Head.created_at,
                 _Head.activity_at,
             )
@@ -723,7 +714,7 @@ class ConversationRepository(
         return (
             _Head.user_id == user_id,
             _Head.starred.is_not(True),
-            or_(_Head.source != ConversationSource.BACKGROUND.value, AWAITING_APPROVAL),
+            or_(_Head.source != ConversationSource.BACKGROUND.value, _Head.awaiting_approval),
             *self._listed(),
         )
 

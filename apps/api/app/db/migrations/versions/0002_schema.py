@@ -39,6 +39,7 @@ USER_OWNED_TABLES = (
     "memories",
     "memory_embeddings",
     "memory_episode_embeddings",
+    "memory_episode_entries",
     "memory_conversation_chunks",
     "todo_embeddings",
     "canvas_embeddings",
@@ -136,8 +137,10 @@ TABLES_WITH_UPDATED_AT = (
     "user_integration_accounts",
     "user_integrations",
     "user_onboarding",
+    "user_hil_tool_overrides",
     "user_onboarding_steps",
     "user_platform_links",
+    "user_standing_permissions",
     "users",
     "waits",
     "workflow_executions",
@@ -156,6 +159,9 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "users": "id",
     "user_onboarding": "user_id",
     "user_onboarding_steps": "user_id",
+    "user_standing_permissions": "user_id",
+    "user_hil_tool_overrides": "user_id",
+    "user_nurture_events": "user_id",
     "user_platform_links": "user_id",
     "auth_credentials": "id",
     "auth_invites": "id",
@@ -171,6 +177,8 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "projects": "id",
     "todos": "id",
     "todo_subtasks": "todo_id",
+    "todo_inbox_desk_accounts": "todo_id",
+    "todo_inbox_desk_questions": "todo_id",
     "todo_trigger_subscriptions": "todo_id",
     "notes": "id",
     "reminders": "id",
@@ -342,7 +350,8 @@ def upgrade() -> None:
     sa.Column('quiet_hours_enabled', sa.Boolean(), nullable=True),
     sa.Column('quiet_hours_start_hour', sa.Integer(), nullable=True),
     sa.Column('quiet_hours_end_hour', sa.Integer(), nullable=True),
-    sa.Column('hil_preferences', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='HIL approval mode and per-tool overrides, read and written whole'),
+    sa.Column('hil_mode', sa.Text(), nullable=True, comment='The approval mode the user chose; NULL applies the default at read time'),
+    sa.Column('hil_never_auto_tools', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False, comment='Tools auto mode never judges: they always get an approval card'),
     sa.Column('notification_channel_prefs', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Per-channel notification opt-ins, read and written whole'),
     sa.Column('chat_channel_priority', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('starred_voice_ids', postgresql.ARRAY(sa.Text()), nullable=True),
@@ -356,7 +365,6 @@ def upgrade() -> None:
     sa.Column('last_limit_email_sent', sa.DateTime(timezone=True), nullable=True),
     sa.Column('highest_activity_tier', sa.Text(), nullable=True),
     sa.Column('highest_activity_tier_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('nurture', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Nurture email sequence state (completed steps, history), read whole'),
     sa.Column('first_steps_collapsed', sa.Boolean(), nullable=True),
     sa.Column('first_steps_collapsed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('welcome_email_sent_at', sa.DateTime(timezone=True), nullable=True),
@@ -365,6 +373,7 @@ def upgrade() -> None:
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('users_id_object_id_check')),
     sa.CheckConstraint("highest_activity_tier IN ('bronze', 'diamond', 'gold', 'silver')", name=op.f('users_highest_activity_tier_check')),
     sa.CheckConstraint("chat_channel_priority <@ ARRAY['discord', 'imessage', 'slack', 'telegram', 'whatsapp']::text[]", name=op.f('users_chat_channel_priority_check')),
+    sa.CheckConstraint("hil_mode IN ('always_allow', 'always_ask', 'auto')", name=op.f('users_hil_mode_check')),
     sa.CheckConstraint("role IN ('admin', 'member')", name=op.f('users_role_check')),
     sa.CheckConstraint('(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL) AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)', name=op.f('users_quiet_hours_whole_check')),
     sa.CheckConstraint('quiet_hours_start_hour BETWEEN 0 AND 23 AND quiet_hours_end_hour BETWEEN 0 AND 23', name=op.f('users_quiet_hours_hours_check')),
@@ -434,7 +443,8 @@ def upgrade() -> None:
     sa.Column('stamp_city', sa.Text(), sa.Computed("payload ->> 'stamp_city'", persisted=True), nullable=True),
     sa.Column('delivered_channels', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('link', sa.Text(), nullable=True),
-    sa.Column('edition', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The rendered edition's layout and image key, written whole; found by its key"),
+    sa.Column('edition', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The rendered edition's layout and image key, written and read whole"),
+    sa.Column('edition_key', sa.Text(), sa.Computed("edition ->> 'key'", persisted=True), nullable=True),
     sa.Column('delivery_push', sa.Boolean(), nullable=True),
     sa.Column('delivery_channels', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('delivery_notification_kind', sa.Text(), nullable=True),
@@ -460,7 +470,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('user_id', 'date', 'kind', name=op.f('briefings_user_id_date_kind_key'))
     )
     op.create_index('ix_briefings_created_at', 'briefings', ['created_at'], unique=False)
-    op.create_index('ix_briefings_edition_key', 'briefings', [sa.literal_column("(edition ->> 'key')")], unique=True, postgresql_where=sa.text('edition IS NOT NULL'))
+    op.create_index('ix_briefings_edition_key', 'briefings', ['edition_key'], unique=True)
     op.create_table('browser_profiles',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -563,7 +573,11 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='Last conversation activity (Mongo updatedAt); unlike updated_at, not every write'),
     sa.Column('log_head', sa.Integer(), nullable=True),
-    sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The log runtime's ConversationState, replaced whole under compare-and-set on log_head and state.comms; read inside only for existence (sweep, approvals)"),
+    sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The log runtime's ConversationState, replaced whole under compare-and-set on log_head and comms; SQL reads it through the generated columns below"),
+    sa.Column('comms', sa.Text(), sa.Computed("state ->> 'comms'", persisted=True), nullable=True),
+    sa.Column('has_unsettled_waking', sa.Boolean(), sa.Computed("coalesce(jsonb_array_length(state -> 'unsettled_waking') > 0, false)", persisted=True), nullable=False),
+    sa.Column('has_work', sa.Boolean(), sa.Computed("coalesce(jsonb_array_length(state -> 'work') > 0, false)", persisted=True), nullable=False),
+    sa.Column('awaiting_approval', sa.Boolean(), sa.Computed("coalesce(jsonb_path_exists(state, '$.work[*].pending_approvals[0]'::jsonpath), false)", persisted=True), nullable=False),
     sa.Column('runner_epoch', sa.Integer(), server_default='0', nullable=False),
     sa.Column('runner_held_epoch', sa.Integer(), nullable=True),
     sa.Column('runner_alive_key', sa.Text(), nullable=True),
@@ -575,7 +589,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('conversation_id', name=op.f('conversations_pkey')),
     sa.UniqueConstraint('conversation_id', 'user_id', name=op.f('conversations_conversation_id_user_id_key'))
     )
-    op.create_index('ix_conversations_sweep_due', 'conversations', ['conversation_id'], unique=False, postgresql_where=sa.text("jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"))
+    op.create_index('ix_conversations_sweep_due', 'conversations', ['conversation_id'], unique=False, postgresql_where=sa.text('has_unsettled_waking OR has_work'))
     op.create_index('ix_conversations_todo_id', 'conversations', ['todo_id'], unique=False)
     op.create_index('ix_conversations_user_id_created_at', 'conversations', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_conversations_user_id_starred_created_at', 'conversations', ['user_id', 'starred', sa.literal_column('created_at DESC')], unique=False)
@@ -1231,6 +1245,7 @@ def upgrade() -> None:
     sa.Column('tool_data', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The entry's tool cards; the retention sweep rewrites them apart from the body"),
     sa.Column('outputs_dropped', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('body', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment="The entry's remaining message fields, shaped by its kind, read and written whole"),
+    sa.Column('surface', sa.Text(), sa.Computed("body ->> 'surface'", persisted=True), nullable=True),
     sa.Column('migration_fields', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Which legacy embedded-message fields the log migration carried over, by name'),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('conversation_entries_id_object_id_check')),
@@ -1366,7 +1381,9 @@ def upgrade() -> None:
     sa.Column('stop_after', sa.DateTime(timezone=True), nullable=True),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('timezone', sa.Text(), nullable=True),
-    sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='What the reminder says (title and body for a static reminder), written whole'),
+    sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='What the reminder says, written and read whole; title and body surface below'),
+    sa.Column('title', sa.Text(), sa.Computed("payload ->> 'title'", persisted=True), nullable=True),
+    sa.Column('body', sa.Text(), sa.Computed("payload ->> 'body'", persisted=True), nullable=True),
     sa.Column('pause_reason', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
@@ -1438,8 +1455,6 @@ def upgrade() -> None:
     sa.Column('activity_content', sa.Text(), nullable=True),
     sa.Column('observations_content', sa.Text(), nullable=True),
     sa.Column('log_content', sa.Text(), nullable=True),
-    sa.Column('inbox_desk_processed_at', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="Inbox desk: each Gmail account's last processed Unix second, raised per key"),
-    sa.Column('inbox_desk_asked', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Inbox desk: the ISO day each one-time question was first asked, kept per key'),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('external_ref_source', sa.Text(), nullable=True),
     sa.Column('external_ref_id', sa.Text(), nullable=True),
@@ -1456,7 +1471,6 @@ def upgrade() -> None:
     sa.CheckConstraint("priority IN ('high', 'low', 'medium', 'none')", name=op.f('todos_priority_check')),
     sa.CheckConstraint("waiting_on IN ('event', 'sub_todos', 'time', 'unplanned')", name=op.f('todos_waiting_on_check')),
     sa.CheckConstraint('(external_ref_source IS NULL) = (external_ref_id IS NULL) AND (external_ref_account IS NULL OR external_ref_id IS NOT NULL)', name=op.f('todos_external_ref_whole_check')),
-    sa.CheckConstraint('(inbox_desk_processed_at IS NULL) = (inbox_desk_asked IS NULL)', name=op.f('todos_inbox_desk_whole_check')),
     sa.ForeignKeyConstraint(['parent_todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('todos_parent_todo_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['project_id', 'user_id'], ['projects.id', 'projects.user_id'], name=op.f('todos_project_id_user_id_fkey'), ondelete='NO ACTION'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('todos_user_id_fkey'), ondelete='CASCADE'),
@@ -1617,6 +1631,21 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('todo_id', 'id', name=op.f('todo_subtasks_pkey')),
     sa.UniqueConstraint('todo_id', 'position', deferrable=True, initially='DEFERRED', name=op.f('todo_subtasks_todo_id_position_key'))
     )
+    op.create_table('todo_inbox_desk_accounts',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('account', sa.Text(), nullable=False),
+    sa.Column('processed_at', sa.BigInteger(), nullable=False),
+    sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_inbox_desk_accounts_todo_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'account', name=op.f('todo_inbox_desk_accounts_pkey'))
+    )
+    op.create_table('todo_inbox_desk_questions',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('question', sa.Text(), nullable=False),
+    sa.Column('asked_on', sa.Date(), nullable=False),
+    sa.CheckConstraint("question IN ('todos')", name=op.f('todo_inbox_desk_questions_question_check')),
+    sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_inbox_desk_questions_todo_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'question', name=op.f('todo_inbox_desk_questions_pkey'))
+    )
     op.create_table('todo_trigger_subscriptions',
     sa.Column('todo_id', sa.Text(), nullable=False),
     sa.Column('id', sa.Text(), nullable=False),
@@ -1659,6 +1688,44 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['user_onboarding.user_id'], name=op.f('user_onboarding_steps_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'step', name=op.f('user_onboarding_steps_pkey'))
     )
+    op.create_table('user_standing_permissions',
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('id', sa.Text(), nullable=False),
+    sa.Column('scope', sa.Text(), nullable=False),
+    sa.Column('todo_id', sa.Text(), nullable=True),
+    sa.Column('integration', sa.Text(), nullable=True),
+    sa.Column('tool', sa.Text(), nullable=True),
+    sa.Column('grant', sa.Text(), nullable=False),
+    sa.Column('granted_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("scope IN ('app', 'task')", name=op.f('user_standing_permissions_scope_check')),
+    sa.CheckConstraint("(scope = 'task') = (todo_id IS NOT NULL)", name=op.f('user_standing_permissions_task_scope_names_its_todo_check')),
+    sa.CheckConstraint('(integration IS NULL) <> (tool IS NULL)', name=op.f('user_standing_permissions_names_integration_or_tool_check')),
+    sa.ForeignKeyConstraint(['todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('user_standing_permissions_todo_id_user_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_standing_permissions_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('user_id', 'id', name=op.f('user_standing_permissions_pkey')),
+    sa.UniqueConstraint('user_id', 'scope', 'todo_id', 'integration', 'tool', name=op.f('user_standing_permissions_reach_key'), postgresql_nulls_not_distinct=True)
+    )
+    op.create_index('ix_user_standing_permissions_todo_id_user_id', 'user_standing_permissions', ['todo_id', 'user_id'], unique=False)
+    op.create_table('user_hil_tool_overrides',
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('tool_name', sa.Text(), nullable=False),
+    sa.Column('ask', sa.Boolean(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_hil_tool_overrides_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('user_id', 'tool_name', name=op.f('user_hil_tool_overrides_pkey'))
+    )
+    op.create_table('user_nurture_events',
+    sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('step', sa.Text(), nullable=False),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('status', sa.Text(), nullable=False),
+    sa.CheckConstraint("status IN ('sent', 'skipped')", name=op.f('user_nurture_events_status_check')),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_nurture_events_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('user_nurture_events_pkey'))
+    )
+    op.create_index('ix_user_nurture_events_user_id', 'user_nurture_events', ['user_id'], unique=False)
     # These reference tables created in the cycle above, so they wait for both ends to exist.
     op.create_foreign_key(
         op.f('conversations_todo_id_user_id_fkey'), 'conversations', 'todos', ['todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (todo_id)'
@@ -1751,12 +1818,18 @@ def downgrade() -> None:
     op.drop_constraint(op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', type_='foreignkey')
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_table('user_onboarding_steps')
+    op.drop_index('ix_user_nurture_events_user_id', table_name='user_nurture_events')
+    op.drop_table('user_nurture_events')
+    op.drop_table('user_hil_tool_overrides')
+    op.drop_table('user_standing_permissions')
     op.drop_index('ix_todo_trigger_subscriptions_trigger_name_status', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_id', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_expires_at', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('expires_at IS NOT NULL'))
     op.drop_index('ix_todo_trigger_subscriptions_composio_trigger_ids', table_name='todo_trigger_subscriptions', postgresql_using='gin')
     op.drop_table('todo_trigger_subscriptions')
     op.drop_table('todo_subtasks')
+    op.drop_table('todo_inbox_desk_questions')
+    op.drop_table('todo_inbox_desk_accounts')
     op.drop_table('notification_channels')
     op.drop_index('ix_bot_session_owed_reactions_owed_at', table_name='bot_session_owed_reactions')
     op.drop_table('bot_session_owed_reactions')
@@ -1920,7 +1993,7 @@ def downgrade() -> None:
     op.drop_index('ix_conversations_user_id_starred_created_at', table_name='conversations')
     op.drop_index('ix_conversations_user_id_created_at', table_name='conversations')
     op.drop_index('ix_conversations_todo_id', table_name='conversations')
-    op.drop_index('ix_conversations_sweep_due', table_name='conversations', postgresql_where=sa.text("jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"))
+    op.drop_index('ix_conversations_sweep_due', table_name='conversations', postgresql_where=sa.text('has_unsettled_waking OR has_work'))
     op.drop_table('conversations')
     op.drop_index(op.f('ix_composio_toolkits_created_by'), table_name='composio_toolkits')
     op.drop_table('composio_toolkits')
@@ -1933,7 +2006,7 @@ def downgrade() -> None:
     op.drop_table('browser_tasks')
     op.drop_index('ix_browser_profiles_updated_at', table_name='browser_profiles')
     op.drop_table('browser_profiles')
-    op.drop_index('ix_briefings_edition_key', table_name='briefings', postgresql_where=sa.text('edition IS NOT NULL'))
+    op.drop_index('ix_briefings_edition_key', table_name='briefings')
     op.drop_index('ix_briefings_created_at', table_name='briefings')
     op.drop_table('briefings')
     op.drop_table('briefing_state')

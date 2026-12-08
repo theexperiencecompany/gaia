@@ -1182,6 +1182,45 @@ class TestTodosRepository:
         assert stored.inbox_desk.processed_at == {"acct_a": 200, "acct_b": 70}
         assert stored.inbox_desk.asked == first
 
+    async def test_concurrent_desk_writes_each_land_as_rows(self, repo, make_doc, pg_engine):
+        desk_ref = todo_models.ExternalRef(
+            source=todo_models.ExternalRefSource.INBOX_DESK, id="gmail"
+        )
+        desk = await repo.create(make_doc(external_ref=desk_ref))
+
+        await asyncio.gather(
+            *(
+                repo.record_inbox_desk_progress(
+                    desk.id, user_id=USER_USER_1, processed_at={f"acct_{n}": n}, asked={}
+                )
+                for n in range(1, 6)
+            ),
+            repo.record_inbox_desk_progress(
+                desk.id,
+                user_id=USER_USER_1,
+                processed_at={},
+                asked={InboxDeskAsk.TODOS: "2026-12-02"},
+            ),
+        )
+
+        async with pg_engine.connect() as connection:
+            accounts = (
+                await connection.execute(
+                    text(
+                        "SELECT account, processed_at FROM todo_inbox_desk_accounts"
+                        " WHERE todo_id = :id ORDER BY account"
+                    ),
+                    {"id": desk.id},
+                )
+            ).all()
+            asked = (
+                await connection.execute(
+                    text("SELECT question, asked_on::text FROM todo_inbox_desk_questions")
+                )
+            ).all()
+        assert [tuple(row) for row in accounts] == [(f"acct_{n}", n) for n in range(1, 6)]
+        assert [tuple(row) for row in asked] == [("todos", "2026-12-02")]
+
     async def test_a_desk_write_with_nothing_to_record_is_refused(self, repo, make_doc):
         with pytest.raises(ValueError) as refused:
             await repo.record_inbox_desk_progress(
