@@ -15,7 +15,8 @@ from unittest.mock import AsyncMock, MagicMock
 from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
 
-from app.models.integration_models import IntegrationStatus, UserIntegrationDocument
+from app.constants.integrations import IntegrationStatus
+from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations import user_integration_status
 from app.services.integrations.user_integration_status import update_user_integration_status
 
