@@ -17,7 +17,6 @@ from app.utils.url_safety import (
     assert_public_http_url,
     assert_public_http_url_sync,
     assert_safe_url_shape,
-    private_address_of,
 )
 
 # Addresses that must always be refused, by category. 169.254.169.254 is the
@@ -389,29 +388,3 @@ async def test_an_unresolvable_host_is_a_lookup_failure_not_a_policy_refusal() -
     ):
         await assert_may_carry_credentials("http://nowhere.example/mcp")
     assert not isinstance(raised.value, CredentialsNeedHttpsError)
-
-
-# ---------------------------------------------------------------------------
-# private_address_of — what the browser refuses before a host sees a page
-# ---------------------------------------------------------------------------
-
-
-async def test_a_literal_private_address_is_named_without_a_lookup() -> None:
-    with patch("app.utils.url_safety._resolve", side_effect=OSError("no dns")) as mock_resolve:
-        assert str(await private_address_of("10.0.0.5")) == "10.0.0.5"
-    mock_resolve.assert_not_called()
-
-
-async def test_a_name_resolving_to_a_tailnet_address_is_named() -> None:
-    with patch("app.utils.url_safety._resolve", return_value=["93.184.216.34", "100.126.190.120"]):
-        assert str(await private_address_of("docs.lab.heygaia.io")) == "100.126.190.120"
-
-
-async def test_a_public_name_has_no_private_address() -> None:
-    with patch("app.utils.url_safety._resolve", return_value=["93.184.216.34"]):
-        assert await private_address_of("example.com") is None
-
-
-async def test_a_name_that_resolves_nowhere_has_no_private_address() -> None:
-    with patch("app.utils.url_safety._resolve", side_effect=OSError("nxdomain")):
-        assert await private_address_of("report.pdf") is None

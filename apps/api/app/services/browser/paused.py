@@ -1,8 +1,8 @@
 """A browser paused while it waited on the user, kept so the next run reopens it where it was.
 
 A browser that waits on the user past BROWSER_AWAIT_USER_SECONDS gives
-its host context back; what it showed (the page, the values in its fields, the
-values the executor guessed) is kept here, and the conversation's next browser
+its host context back; what it showed (the page and the values in its fields)
+is kept here, and the conversation's next browser
 tool reopens a browser on that page and puts the values back. Password values
 are never kept: the executor types them again.
 """
@@ -11,11 +11,11 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
+from app.browser_host.wire import FieldValue
 from app.constants.browser import BROWSER_PAUSED_PREFIX, BROWSER_PAUSED_SECONDS
 from app.constants.chat import ConversationSource
 from app.db.redis import redis_cache
-from app.services.browser.driver.page import FieldValue
-from app.services.browser.store import UserStep
+from app.services.browser.store import StoppedStep, UserStep
 
 
 class PausedBrowser(BaseModel):
@@ -26,10 +26,11 @@ class PausedBrowser(BaseModel):
     source: ConversationSource | None
     url: str
     fields: list[FieldValue] = Field(default_factory=list)
-    guesses: dict[str, str] = Field(default_factory=dict)
     secret_names: list[str] = Field(default_factory=list)
     #: The record's user_step, kept so a reopened browser still names the step it waited on.
     user_step: UserStep | None = None
+    #: The step the run stopped on for approval, so the user's approval carries to the reopened page.
+    stopped: StoppedStep | None = None
 
 
 def _key(conversation_id: str) -> str:

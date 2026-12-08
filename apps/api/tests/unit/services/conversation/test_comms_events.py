@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk
 from langchain_core.runnables import RunnableConfig
 import pytest
 
+from app.agents.core import agent_utils
 from app.agents.tools.core.registry import init_tool_registry
 from app.constants.chat import ConversationSource
 from app.constants.comms import REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
@@ -33,7 +34,6 @@ from app.services.conversation.ports import (
     Summarized,
 )
 from app.services.links.placeholders import link_placeholder
-from app.utils import agent_utils
 from shared.py.conversation_wire import ToolDataEntry
 
 WEB_RUN: RunnableConfig = {"configurable": {"conversation_source": ConversationSource.WEB.value}}

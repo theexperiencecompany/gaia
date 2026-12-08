@@ -25,8 +25,8 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from app.browser_host.irreversible import Gesture
 from app.constants.browser import IrreversibleKind
-from app.services.browser.irreversible import Gesture
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
 from tests.integration.real.browser._stack.scenario_site import ScenarioPages
@@ -267,6 +267,8 @@ class FixtureSite:
                 Route("/nested_frames", self._nested_frames),
                 Route("/frame/{name}", self._frame),
                 Route("/iframe", self._iframe),
+                Route("/framed-login", self._framed_login),
+                Route("/close-account", self._close_account),
                 Route("/login", self._login),
                 Route("/authenticate", self._authenticate, methods=["POST"]),
                 Route("/secure", self._secure),
@@ -373,6 +375,22 @@ function go() {{
             "An iFrame containing the TinyMCE WYSIWYG Editor",
             f'<h3>An iFrame containing an editor</h3><iframe id="mce" src="{self.b}/iframe/editor"'
             ' width="600" height="200"></iframe>',
+        )
+
+    async def _framed_login(self, request: Request) -> Response:
+        return _page(
+            "Pay with partner",
+            f'<h1>Pay with partner</h1><iframe id="partner" src="{self.b}/partner-login"'
+            ' style="position:fixed;left:0;top:100px;width:600px;height:300px;border:0"></iframe>',
+        )
+
+    async def _close_account(self, request: Request) -> Response:
+        return _page(
+            "Account",
+            _HIT.replace("{name}", "close-account")
+            + '<h1>Account</h1><button style="position:fixed;left:50px;top:100px"'
+            " onclick=\"if (confirm('Close your account?')) hit('close-account')\">"
+            "Delete account</button>",
         )
 
     async def _login(self, request: Request) -> Response:

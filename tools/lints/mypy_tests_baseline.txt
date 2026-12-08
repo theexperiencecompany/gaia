@@ -13,17 +13,12 @@
 # instead). Past the date it fails again: fix it, or renew the deferral with a
 # fresh reason. --update keeps the field.
 apps/api/tests/contracts/test_blog_repository.py	misc
-apps/api/tests/e2e/test_executor_channel_matrix.py	arg-type
-apps/api/tests/e2e/test_executor_channel_matrix.py	return-value
-apps/api/tests/e2e/test_executor_interaction_scale.py	return-value
-apps/api/tests/e2e/test_executor_interjection.py	return-value
 apps/api/tests/e2e/test_todo_trigger_dispatch_e2e.py	arg-type
 apps/api/tests/e2e/test_voice_device_realtime_e2e.py	arg-type
 apps/api/tests/e2e/test_voice_device_realtime_e2e.py	attr-defined
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	arg-type
 apps/api/tests/e2e/test_webhook_fanout_e2e.py	func-returns-value
 apps/api/tests/integration/agents/test_graph_routing.py	attr-defined
-apps/api/tests/integration/agents/test_harness_completion.py	attr-defined
 apps/api/tests/integration/agents/test_tool_execution.py	attr-defined
 apps/api/tests/integration/api/test_integration_endpoints.py	arg-type
 apps/api/tests/integration/api/test_share_download_flow.py	unused-ignore
@@ -46,7 +41,6 @@ apps/api/tests/unit/agents/test_email_processor.py	arg-type
 apps/api/tests/unit/agents/test_email_processor.py	list-item
 apps/api/tests/unit/agents/test_email_processor.py	method-assign
 apps/api/tests/unit/agents/test_github_discovery.py	arg-type
-apps/api/tests/unit/agents/test_hil_approval_middleware.py	arg-type
 apps/api/tests/unit/agents/test_profile_crawler.py	return-value
 apps/api/tests/unit/agents/test_subagent_channel.py	arg-type
 apps/api/tests/unit/agents/test_vision_describe.py	arg-type
@@ -63,13 +57,9 @@ apps/api/tests/unit/api/test_payments_smoke.py	arg-type
 apps/api/tests/unit/api/test_payments_smoke.py	call-arg
 apps/api/tests/unit/api/test_platform_auth_endpoint.py	override
 apps/api/tests/unit/api/v1/endpoints/test_instructions.py	misc
-apps/api/tests/unit/browser_host/test_cdp_mux.py	attr-defined
 apps/api/tests/unit/browser_host/test_memory.py	attr-defined
 apps/api/tests/unit/browser_host/test_metrics.py	attr-defined
 apps/api/tests/unit/browser_host/test_process.py	attr-defined
-apps/api/tests/unit/browser_host/test_proxy.py	attr-defined
-apps/api/tests/unit/browser_host/test_proxy.py	index
-apps/api/tests/unit/browser_host/test_proxy.py	var-annotated
 apps/api/tests/unit/browser_host/test_storage.py	arg-type
 apps/api/tests/unit/config/test_settings_hermetic.py	attr-defined
 apps/api/tests/unit/config/test_workos.py	attr-defined
@@ -94,7 +84,6 @@ apps/api/tests/unit/models/test_auth_models.py	call-arg
 apps/api/tests/unit/models/test_integration_request_ssrf.py	call-arg
 apps/api/tests/unit/models/test_payment_models.py	arg-type
 apps/api/tests/unit/models/test_payment_models.py	call-arg
-apps/api/tests/unit/patches/test_browser_use_run_lock_patch.py	attr-defined
 apps/api/tests/unit/patches/test_composio_input_patch.py	attr-defined
 apps/api/tests/unit/patches/test_langchain_merge_dicts_model_name_patch.py	attr-defined
 apps/api/tests/unit/patches/test_openrouter_cumulative_usage_patch.py	arg-type
@@ -116,9 +105,6 @@ apps/api/tests/unit/scripts/test_loki.py	no-redef
 apps/api/tests/unit/scripts/test_migrate_hooked_tool_envelope.py	arg-type
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
-apps/api/tests/unit/services/browser/test_capability_code.py	arg-type
-apps/api/tests/unit/services/browser/test_capability_code.py	assignment
-apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined
 apps/api/tests/unit/services/browser/test_profiles.py	arg-type
 apps/api/tests/unit/services/composio/test_wrap_tool_output_schema.py	arg-type
 apps/api/tests/unit/services/delivery_alerts/test_alerting.py	attr-defined

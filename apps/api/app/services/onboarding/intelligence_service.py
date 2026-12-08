@@ -56,6 +56,7 @@ from app.models.onboarding_models import (
 )
 from app.models.user_models import OnboardingSubdocument, PersonalizationBundle, UserDocument
 from app.services.composio.composio_service import get_composio_service
+from app.services.conversation.seeding_utils import seed_holo_card_conversation
 from app.services.notification_service import notification_service
 from app.services.onboarding import inbox_scan_cache
 from app.services.onboarding.inbox_triage_service import triage_inbox
@@ -72,7 +73,6 @@ from app.utils.profile_card import (
     get_user_metadata,
 )
 from app.utils.redis_utils import RedisPoolManager
-from app.utils.seeding_utils import seed_holo_card_conversation
 from app.utils.user_display import display_name
 from app.workers.queue import enqueue_worker_job
 from shared.py.wide_events import log

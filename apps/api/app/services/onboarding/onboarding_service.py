@@ -21,6 +21,7 @@ from app.models.user_models import (
     UserDocument,
 )
 from app.services.analytics_service import capture, identify_user
+from app.services.conversation.seeding_utils import seed_first_conversation
 from app.services.integrations.integration_connection_service import (
     disconnect_integration,
 )
@@ -39,7 +40,6 @@ from app.services.user_timezone import set_user_timezone
 from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import with_local_onboarding_completed
 from app.utils.background_tasks import spawn_background_task
-from app.utils.seeding_utils import seed_first_conversation
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.onboarding import (
     OnboardingCompleted,

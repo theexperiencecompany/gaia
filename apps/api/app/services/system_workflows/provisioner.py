@@ -49,7 +49,7 @@ from app.services.user_service import get_profile_timezone
 from app.services.workflow.scheduler import workflow_scheduler
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.trigger_service import TriggerService
-from app.utils.workflow_utils import ensure_trigger_config_object
+from app.services.workflow.workflow_utils import ensure_trigger_config_object
 from shared.py.wide_events import log
 
 WorkflowEntries = list[tuple[str, Callable[[], CreateWorkflowRequest]]]

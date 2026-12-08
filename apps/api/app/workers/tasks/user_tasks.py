@@ -10,8 +10,8 @@ from app.constants.notifications import NotificationChannel
 from app.constants.user_activity import REACTIVATE_USER_RETRY_DELAY, ActivityStatus
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
+from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.user_activity.reactivation import reactivate_user
-from app.utils.notification.channel_preferences import normalize_channel_preferences
 from app.utils.timezone import as_utc
 from app.workers.task_envelope import RETRY_BACKOFF_BASE, ArqJobContext
 from shared.py.wide_events import UserContext, log

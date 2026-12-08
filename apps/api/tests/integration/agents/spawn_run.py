@@ -314,7 +314,7 @@ async def spawn_harness(
             AsyncMock(return_value=SimpleNamespace(get_checkpointer=lambda: saver)),
         ),
         patch(
-            "app.utils.agent_utils.get_tool_registry",
+            "app.agents.core.agent_utils.get_tool_registry",
             AsyncMock(return_value=SimpleNamespace(get_category_of_tool=lambda _name: "gmail")),
         ),
         patch("app.services.hil.preferences.user_repository.get", AsyncMock(return_value=None)),

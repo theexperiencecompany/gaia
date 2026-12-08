@@ -28,6 +28,7 @@ from app.agents.context.assemble import assemble_context
 from app.agents.context.presence_note import presence_note_message
 from app.agents.context.section_context import SectionContext, SectionScope
 from app.agents.context.tiers import AgentTier
+from app.agents.core.agent_utils import IntegrationMetadata, StreamWriterCallable
 from app.agents.core.background.run_stop import stop_requested
 from app.agents.core.background.session import claim_tool_output, note_tool_output_owner
 from app.agents.core.background.subagent_channel import SubagentCancel
@@ -39,6 +40,7 @@ from app.agents.core.graph_manager import (
 from app.agents.core.held_replies import HeldReplies
 from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
+from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.llm.lane import AgentRole, dev_option
 from app.agents.llm.reasoning import extract_reasoning_delta
@@ -91,9 +93,7 @@ from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
-from app.utils.agent_utils import IntegrationMetadata, StreamWriterCallable
 from app.utils.multimodal import extract_text_content
-from app.utils.stream_utils import extract_tool_entries_from_update
 from app.utils.tool_events import normalize_custom_event
 from shared.py.wide_events import log
 

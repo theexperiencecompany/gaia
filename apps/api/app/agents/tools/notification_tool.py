@@ -36,6 +36,7 @@ from app.services.delivery.chat_channel import (
     proactive_destination,
     resolve_proactive_target,
 )
+from app.services.notification.channel_preferences import fetch_channel_preferences
 from app.services.notification_service import notification_service
 from app.templates.docstrings.notification_tool_docs import (
     GET_NOTIFICATION_COUNT,
@@ -45,7 +46,6 @@ from app.templates.docstrings.notification_tool_docs import (
     SEARCH_NOTIFICATIONS,
     SEND_NOTIFICATION,
 )
-from app.utils.notification.channel_preferences import fetch_channel_preferences
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import NotificationAgentSent
 from shared.py.wide_events import log

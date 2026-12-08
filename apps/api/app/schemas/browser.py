@@ -16,8 +16,10 @@ from app.constants.browser import (
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
+    LiveViewCloseCode,
     SensitiveCategory,
 )
+from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -168,11 +170,15 @@ class HandoffDecisionResponse(BaseModel):
     status: HandoffStatus
 
 
-class LiveViewTokenResponse(BaseModel):
+class LiveViewTokenResponse(ResponseModel):
     """A short-lived takeover token for opening the cross-origin live view."""
 
     token: str
     expires_in: int = Field(description="Seconds until the token expires.")
+    session_gone_code: LiveViewCloseCode = Field(
+        default=LiveViewCloseCode.SESSION_GONE,
+        description="The close code the live view ends with once the session is gone: never redial it.",
+    )
 
 
 class BrowserLoginResponse(BaseModel):
