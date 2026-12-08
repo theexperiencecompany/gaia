@@ -16,6 +16,7 @@ from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import hold_run_alive
 from app.agents.core.outcome_review import finish_gate
 from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.cache import (
     EXECUTOR_BUSY_PREFIX,
@@ -30,7 +31,13 @@ from app.constants.hil import (
 )
 from app.constants.log_tags import LogTag
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
+from app.models.execute_models import (
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+    ToolEffect,
+)
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.override.langgraph_bigtool.utils import State
@@ -2796,3 +2803,77 @@ class TestDraftSendVerificationAtRedeem:
         assert "LookupError" in res.detail
         dispatch.assert_not_awaited()
         repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+
+
+def _app_doc(approval_id: str, tool_name: str) -> ApprovalLedgerDocument:
+    """Build an outside app's pending ask of tool_name, owned by its grant."""
+    return _doc(
+        approval_id=approval_id,
+        tool_name=tool_name,
+        owner_run_type=CONNECTED_APP_OWNER,
+        owner_id="grant-claude",
+        owner_agent="grant-claude",
+    )
+
+
+def _resolving(effects: Mapping[str, ToolEffect]) -> AsyncMock:
+    """Resolve each tool name to a tool declaring its effect; any other name is no tool."""
+
+    async def _resolve(_user_id: str | None, tool_name: str) -> ResolvedTool | None:
+        effect = effects.get(tool_name)
+        if effect is None:
+            return None
+        return ResolvedTool(tool_name, MagicMock(), is_integration=True, declared_effect=effect)
+
+    return AsyncMock(side_effect=_resolve)
+
+
+def _withdrawn(seams: LedgerSeams) -> dict[str, ApprovalOutcome]:
+    return {approval_id: stands.outcome for approval_id, stands in seams.decisions.items()}
+
+
+@pytest.mark.unit
+class TestAnAppsAsksWhenItsGrantChanges:
+    """A revoke or a narrowing of an app's grant withdraws the asks the app can no longer redeem."""
+
+    async def test_an_ended_grant_withdraws_every_ask_it_still_has_waiting(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [_app_doc("ap_send", "GMAIL_SEND_EMAIL"), _app_doc("ap_list", "GMAIL_LIST")]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+
+        await ledger_decide.withdraw_asks_of_ended_grant("grant-claude", USER_ID)
+
+        seams.repo.list_pending_for_owner.assert_awaited_once_with(
+            USER_ID, CONNECTED_APP_OWNER, "grant-claude"
+        )
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_list": ApprovalOutcome.WITHDRAWN,
+        }
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [(e.approval_id, e.revoker) for e in events if isinstance(e, HilRevoked)] == [
+            ("ap_send", "app-access-ended"),
+            ("ap_list", "app-access-ended"),
+        ]
+
+    async def test_a_narrowed_grant_withdraws_only_the_asks_whose_tool_writes(
+        self, seams: LedgerSeams
+    ) -> None:
+        asks = [
+            _app_doc("ap_send", "GMAIL_SEND_EMAIL"),
+            _app_doc("ap_list", "GMAIL_LIST"),
+            _app_doc("ap_gone", "TOOL_NO_LONGER_THERE"),
+        ]
+        seams.rows.update((ask.approval_id, ask) for ask in asks)
+        seams.repo.list_pending_for_owner = AsyncMock(return_value=asks)
+        effects = {"GMAIL_SEND_EMAIL": ToolEffect.WRITE, "GMAIL_LIST": ToolEffect.READ}
+
+        with patch.object(ledger_decide, "resolve_tool", new=_resolving(effects)):
+            await ledger_decide.withdraw_write_asks_of_narrowed_grant("grant-claude", USER_ID)
+
+        assert _withdrawn(seams) == {
+            "ap_send": ApprovalOutcome.WITHDRAWN,
+            "ap_gone": ApprovalOutcome.WITHDRAWN,
+        }
