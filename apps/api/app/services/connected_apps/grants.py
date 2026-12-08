@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Final
 
-from sqlalchemy import ColumnElement, and_, not_, or_, update
+from sqlalchemy import ColumnElement, not_, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.connected_apps import CONNECTED_APP_GRANT_IDLE_EXPIRY
@@ -27,9 +27,8 @@ from shared.py.wide_events import log
 _IS_ACTIVE: Final = ConnectedAppGrant.status == ConnectedAppGrantStatus.ACTIVE
 
 
-def _live() -> ColumnElement[bool]:
-    idle_since = datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
-    return and_(_IS_ACTIVE, ConnectedAppGrant.last_seen_at >= idle_since)
+def _seen_recently() -> ColumnElement[bool]:
+    return ConnectedAppGrant.last_seen_at >= datetime.now(UTC) - CONNECTED_APP_GRANT_IDLE_EXPIRY
 
 
 async def rotate(refresh_token: str) -> RotatedCredential:
@@ -53,7 +52,7 @@ async def _expire_if_idle(refresh_token: str) -> None:
                 ConnectedAppGrant.refresh_token_hash == token_hash,
                 ConnectedAppGrant.previous_refresh_token_hash == token_hash,
             ),
-            not_(_live()),
+            not_(_seen_recently()),
         )
     if expired:
         raise CredentialRevoked
@@ -96,6 +95,6 @@ async def revoke_all_for_removed_member(user_id: str) -> int:
         return await _revoke_and_report(
             session,
             ConnectedAppRevokeReason.MEMBER_REMOVED,
-            _live(),
+            _seen_recently(),
             ConnectedAppGrant.user_id == user_id,
         )

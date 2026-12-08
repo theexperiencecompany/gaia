@@ -30,6 +30,7 @@ from app.services.refresh_credential import (
 )
 from shared.py.analytics.catalog.connected_apps import ConnectedAppRevoked
 from tests.connected_app_factories import SeededGrant, seed_grant
+from tests.helpers import captured_wide_event
 from tests.refresh_credential_fakes import NOON_UTC, ClockAtUtcPlusThree, RotationRetryCache
 
 pytestmark = pytest.mark.unit
@@ -387,6 +388,23 @@ class TestMemberRemoval:
         assert gone.revoke_reason == ConnectedAppRevokeReason.REFRESH_REUSE
         assert (await _row(sessions, bystander.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
         assert _events(captured) == [ConnectedAppRevoked(reason="member_removed")] * 2
+
+    async def test_each_revoked_grant_is_audited_under_the_member(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        issued = await _consented(sessions, user_id)
+
+        async with captured_wide_event() as event:
+            await grants.revoke_all_for_removed_member(user_id)
+
+        assert event["audit"] == [
+            {
+                "msg": "connected app grant revoked",
+                "actor": user_id,
+                "resource": issued.grant_id,
+                "reason": "member_removed",
+            }
+        ]
 
     async def test_a_member_with_no_grants_costs_nothing(
         self, user_id: str, captured: MagicMock
