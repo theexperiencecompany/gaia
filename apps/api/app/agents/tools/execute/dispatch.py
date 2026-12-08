@@ -14,7 +14,7 @@ model's mistake to correct.
 
 import asyncio
 from collections.abc import Container
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, TypedDict, cast
 
 from langchain_core.runnables import RunnableConfig
@@ -286,7 +286,6 @@ async def dispatch_tool(
                 hint=_FIND_TOOL_HINT[space.exposure],
             ),
         )
-    call = _Call(user_id, resolved, data, account, space, config)
     refusal = await _refusal(user_id, resolved, space)
     if refusal is not None:
         return _failure(user_id, resolved.name, refusal)
@@ -296,7 +295,7 @@ async def dispatch_tool(
             f"{LogTag.TOOL} execute: args failed schema validation", tool_name=resolved.name
         )
         return _failure(user_id, resolved.name, validated)
-    call = replace(call, data=validated)
+    call = _Call(user_id, resolved, validated, account, space, config)
     claim = _effect_claim(call)
     if claim is None:
         return await _run(call)
