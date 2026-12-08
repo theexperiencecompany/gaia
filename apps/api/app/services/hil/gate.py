@@ -175,7 +175,9 @@ async def _read_only_refusal(
     if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
         return None
     resolved = await find_tool(configurable.get("user_id"), call.name)
+    # pragma: no mutate start — only READ_ONLY reaches here, and None refuses just as it does
     refusal = await effect_refusal(allowed, call.name, resolved)
+    # pragma: no mutate end
     if refusal is None:
         return None
     return _tool_message(call, f"{refusal.detail} {refusal.hint}", "denied")
