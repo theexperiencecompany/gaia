@@ -15,7 +15,7 @@ from app.config.settings import settings
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
 from app.models.execute_models import AllowedEffect
-from app.services.sandbox.execute_token import verify_execute_token
+from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
     InvalidScriptError,
@@ -66,7 +66,9 @@ class TestRunScript:
     ) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         await _run(run, effect=effect)
-        claims = verify_execute_token(run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"])
+        claims = verify_sandbox_token(
+            run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
+        )
         assert claims.effect is effect
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
