@@ -390,7 +390,7 @@ class TestLedgerAutoParity:
             ),
             patch("app.services.hil.policy.is_tool_destructive", new=AsyncMock(return_value=True)),
             patch(f"{MODULE}.approval_ledger_repository", new=ledger),
-            patch(f"{MODULE}._integration_name_for", new=AsyncMock(return_value="gmail")),
+            patch(f"{MODULE}.integration_name_of", new=AsyncMock(return_value="gmail")),
             patch(f"{MODULE}._judge", new=judge),
             patch(f"{MODULE}.announce_approval", new=AsyncMock()),
         ):
