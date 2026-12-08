@@ -37,14 +37,13 @@ from app.constants.log_tags import LogTag
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
     ApprovalLink,
-    ConnectedApp,
     DispatchError,
     DispatchErrorKind,
     ExposedTool,
     Exposure,
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
-from app.services.connected_apps.clients import client_identity, get_client
+from app.services.connected_apps.clients import connected_app
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
     InvalidScriptError,
@@ -192,7 +191,7 @@ async def execute(
         space=ToolSpace(
             effect=ConnectedAppAccess.of(principal.scopes).effect,
             exposure=Exposure.EXTERNAL,
-            app=await _connected_app(principal),
+            app=await connected_app(principal.grant_id, principal.client_id),
         ),
     )
     if result.error is not None:
@@ -224,9 +223,8 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
         result = await run_script(
             user_id=principal.user_id,
             script=script,
-            effect=access.effect,
             run_id=run_id,
-            app=await _connected_app(principal),
+            grant_id=principal.grant_id,
         )
     except InvalidScriptError as e:
         return _error(
@@ -275,16 +273,6 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
             "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
         )
     return principal
-
-
-async def _connected_app(principal: ConnectedAppPrincipal) -> ConnectedApp:
-    """Return the app by its grant and the name the user knows it by, as consent and Settings show it."""
-    client = await get_client(principal.client_id)
-    if client is None:
-        raise RuntimeError(  # pragma: no mutate
-            f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
-        )
-    return ConnectedApp(grant_id=principal.grant_id, name=client_identity(client).name)
 
 
 def _ok(payload: BaseModel) -> CallToolResult:

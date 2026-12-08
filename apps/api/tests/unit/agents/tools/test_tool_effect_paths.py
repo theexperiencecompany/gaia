@@ -92,7 +92,8 @@ DISPATCH_CALLERS: dict[str, DispatchCaller] = {
         "execute", "the run: run_effect(configurable)"
     ),
     "api/v1/endpoints/sandbox_execute.py": DispatchCaller(
-        "sandbox", "the token's signed effect claim"
+        "sandbox",
+        "an agent run's signed effect claim; an app's live grant scopes: ConnectedAppAccess.effect",
     ),
     "api/mcp_server.py": DispatchCaller("mcp", "the grant's scopes: ConnectedAppAccess.effect"),
     "services/hil/ledger_decide.py": DispatchCaller(
@@ -319,7 +320,9 @@ def _app_principal(allowed: AllowedEffect) -> ConnectedAppPrincipal:
 @contextmanager
 def _app_named(name: str) -> Iterator[None]:
     app_client = MagicMock(client_metadata=MagicMock(client_name=name, redirect_uris=[]))
-    with patch("app.api.mcp_server.get_client", AsyncMock(return_value=app_client)):
+    with patch(
+        "app.services.connected_apps.clients.get_client", AsyncMock(return_value=app_client)
+    ):
         yield
 
 
@@ -435,7 +438,17 @@ class RunCodeRun:
 
 async def _run_code(principal: ConnectedAppPrincipal, *calls: dict[str, object]) -> RunCodeRun:
     """Run a script through an outside app's MCP run_code whose gaia client makes calls."""
-    with _app_named("Probe app"), sandbox_scripting(*calls) as answers:
+    live_grant = SimpleNamespace(
+        id=principal.grant_id, client_id=principal.client_id, scopes=list(principal.scopes)
+    )
+    with (
+        _app_named("Probe app"),
+        patch(
+            "app.api.v1.endpoints.sandbox_execute.get_active_grant",
+            AsyncMock(return_value=live_grant),
+        ),
+        sandbox_scripting(*calls) as answers,
+    ):
         async with mcp_client_session(principal) as session:
             result = await session.call_tool("run_code", {"script": "python probe.py"})
     return RunCodeRun(result, answers)

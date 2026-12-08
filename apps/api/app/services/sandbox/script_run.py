@@ -21,14 +21,13 @@ from app.constants.sandbox import (
     BASH_DEFAULT_TIMEOUT_SECONDS,
     BASH_MAX_COMMAND_LENGTH,
 )
-from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox.execute_client import (
     mint_execute_env,
     sandbox_execute_enabled,
     seed_execute_client,
 )
-from app.services.sandbox.execute_token import ExecuteGrant
+from app.services.sandbox.execute_token import AppRun, ExecuteGrant
 from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import CodingSandbox
 from app.utils.errors import AppError
@@ -254,14 +253,13 @@ async def run_script(
     *,
     user_id: str,
     script: str,
-    effect: AllowedEffect,
     run_id: str,
-    app: ConnectedApp,
+    grant_id: str,
 ) -> ScriptResult:
     """Run an outside app's script at the user's sandbox workspace root, held to the app's grant.
 
-    The token carries effect and app, so dispatch holds each call to the app's exposure and
-    approvals. Raises InvalidScriptError or CodeModeDisabledError before acquiring a sandbox: a script
+    The token carries only the grant, so each call the script makes is held to the grant as it
+    is then: its scopes, the app's exposure and approvals. Raises InvalidScriptError or CodeModeDisabledError before acquiring a sandbox: a script
     is never run without the client.
     """
     reason = script_refusal(script)
@@ -279,7 +277,11 @@ async def run_script(
     try:
         async with acquire_sandbox(user_id) as sbx:
             grant = ExecuteGrant(
-                user_id=user_id, run_id=run_id, scoped_tool_names=None, effect=effect, app=app
+                user_id=user_id,
+                run_id=run_id,
+                scoped_tool_names=None,
+                effect=None,
+                app=AppRun(grant_id=grant_id),
             )
             envs = await arm_code_mode(sbx, grant, command_timeout_seconds=command.timeout_seconds)
             return await run_foreground(sbx, command, envs)
