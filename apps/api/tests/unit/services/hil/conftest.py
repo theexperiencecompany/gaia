@@ -5,7 +5,7 @@ ToolCallRequest, a real AIMessage, a real HILApprovalRecord — so a change to
 any of those shapes breaks these tests instead of silently passing against a stub.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -72,7 +72,7 @@ def make_request(
     call_id: str = "call-1",
     tool: BaseTool | None = None,
     messages: list[Any] | None = None,
-    configurable: dict[str, Any] | None = None,
+    configurable: Mapping[str, object] | None = None,
 ) -> ToolCallRequest:
     """Build the framework's real request object, as the gate receives it mid-run."""
     default_configurable = {
@@ -86,7 +86,7 @@ def make_request(
         tool=tool,
         state={"messages": messages if messages is not None else []},
         runtime=BigtoolToolRuntime.from_graph_context(
-            {"configurable": default_configurable if configurable is None else configurable}
+            {"configurable": dict(default_configurable if configurable is None else configurable)}
         ),
     )
 
