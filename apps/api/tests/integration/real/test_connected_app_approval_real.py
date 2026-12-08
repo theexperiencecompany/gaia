@@ -98,6 +98,8 @@ async def world(
         patch("app.agents.tools.execute.dispatch.capture"),
         patch("app.services.hil.gate.get_tool_registry", AsyncMock(return_value=registry)),
         patch("app.services.hil.ledger_decide.capture"),
+        # The grant row lives in Postgres, which this tier does not start: the app's access stays live.
+        patch("app.services.hil.ledger_decide.get_active_grant", AsyncMock(return_value=object())),
         patch("app.services.hil.bridge.capture"),
         patch("app.services.hil.preferences.capture"),
         patch("app.services.hil.bridge.notify_approval_pending", AsyncMock()) as pushed,
