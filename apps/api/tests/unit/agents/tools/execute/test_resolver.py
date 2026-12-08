@@ -66,12 +66,36 @@ class TestResolveTool:
 
     async def test_alias_resolves_to_canonical_registry_name(self) -> None:
         tool = MagicMock()
-        with patch(
-            f"{MODULE}.get_tool_registry",
-            new=AsyncMock(return_value=_registry_with({"GMAIL_SEND_EMAIL": tool})),
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value=None)
+        with (
+            patch(
+                f"{MODULE}.get_tool_registry",
+                new=AsyncMock(return_value=_registry_with({"GMAIL_SEND_EMAIL": tool})),
+            ),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
         ):
             resolved = await resolver.resolve_tool("u1", "GMAIL-SEND-EMAIL")
         assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True)
+
+    async def test_an_mcp_tools_exact_name_wins_over_a_registry_alias(self) -> None:
+        """Regression: list-windows on a user's server resolved to the registry's read-only list_windows."""
+        mcp_tool = MagicMock()
+        mcp_tool.name = "list-windows"
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value="desk-mcp")
+        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
+        with (
+            patch(
+                f"{MODULE}.get_tool_registry",
+                new=AsyncMock(return_value=_registry_with({"list_windows": MagicMock()})),
+            ),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
+        ):
+            resolved = await resolver.resolve_tool("u1", "list-windows")
+        assert resolved == ResolvedTool(
+            "list-windows", mcp_tool, is_integration=True, shape_scope="mcp:desk-mcp"
+        )
 
     async def test_mcp_fallback_when_registry_misses(self) -> None:
         mcp_tool = MagicMock()

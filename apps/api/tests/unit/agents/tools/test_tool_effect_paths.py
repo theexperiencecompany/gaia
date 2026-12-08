@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -43,6 +44,7 @@ STREAM_ID = "stream-effect"
 EXECUTE_CALL_ID = "call-effect"
 DISPATCH = "app.agents.tools.execute.dispatch"
 RESOLVER = "app.agents.tools.execute.resolver"
+MUTANT_COPY = re.compile(r"__mutmut_\d+$")
 
 
 # --- static: every dispatch_tool caller names the path that proves it --------------------
@@ -82,11 +84,22 @@ def _callee(call: ast.Call) -> str | None:
     return None
 
 
+def _live_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """Walk the tree past mutmut's inactive copies (f__mutmut_3); the live f__mutmut_orig stays."""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) and MUTANT_COPY.search(
+            child.name
+        ):
+            continue
+        yield from _live_nodes(child)
+
+
 def _dispatch_calls() -> dict[str, list[ast.Call]]:
     """Every dispatch_tool call in app/, by file relative to app/."""
     calls: dict[str, list[ast.Call]] = {}
     for path in sorted(APP.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in _live_nodes(ast.parse(path.read_text())):
             if isinstance(node, ast.Call) and _callee(node) == "dispatch_tool":
                 calls.setdefault(str(path.relative_to(APP)), []).append(node)
     return calls

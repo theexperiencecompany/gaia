@@ -49,6 +49,7 @@ def _quiet_log():
         yield
 
 
+@pytest.mark.regression
 async def test_a_read_only_run_may_run_a_read_tool_through_execute() -> None:
     """Regression: the gate judged the execute proxy, and "execute" voices write intent."""
     tool = _declared_read_tool("mcp_list_items")
@@ -66,9 +67,27 @@ async def test_a_read_only_run_may_run_a_read_tool_through_execute() -> None:
     ):
         verdict = await decide_tool_call(request)
 
-    assert verdict is None or verdict.additional_kwargs.get(HIL_STATUS_KWARG) != "denied", (
-        verdict.content
+    assert verdict is None
+
+
+async def test_a_read_only_run_leaves_a_write_tool_called_through_execute_to_dispatch() -> None:
+    """The gate never judges the proxy: dispatch refuses the write tool it resolves."""
+    tool = make_tool(name="send_message", description="Send a message.")
+    request = make_request(
+        name=EXECUTE_TOOL_NAME,
+        args={"task_description": "Sending", "tool_name": tool.name, "data": {}},
+        tool=execute,
+        configurable=READ_ONLY_RUN,
     )
+    with (
+        patch(GATE_RESOLVE_TOOL, _resolving(tool)),
+        patch(POLICY_RESOLVE_TOOL, _resolving(tool)),
+        patch("app.services.hil.policy.get_hil_preferences", ALWAYS_ALLOW),
+        patch("app.services.hil.gate.get_hil_preferences", ALWAYS_ALLOW),
+    ):
+        verdict = await decide_tool_call(request)
+
+    assert verdict is None
 
 
 async def test_a_read_only_run_is_still_refused_a_write_tool_bound_directly() -> None:

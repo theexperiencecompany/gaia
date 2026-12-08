@@ -74,6 +74,11 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
     if resolved is not None:
         return resolved
 
+    # Before the alias step: an MCP tool named list-windows is that tool, never list_windows.
+    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
+    if mcp_resolved is not None:
+        return mcp_resolved
+
     # Alias forms (dashes, casing) the model commonly emits.
     canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
         tool_name.replace("-", "_")
@@ -82,10 +87,6 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
         resolved = _from_registry(registry, canonical)
         if resolved is not None:
             return resolved
-
-    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
-    if mcp_resolved is not None:
-        return mcp_resolved
 
     return await _materialize_composio_tool(tool_name)
 
