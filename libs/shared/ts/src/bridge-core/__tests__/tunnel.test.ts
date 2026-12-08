@@ -1,11 +1,11 @@
 // A socket that dies without a close (network switch, laptop sleep) must not
 // leave the device offline forever: the tunnel redials when GAIA goes silent.
 
-import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { configureBridge } from "../env.js";
 import { Tunnel } from "../tunnel.js";
@@ -26,8 +26,12 @@ vi.mock("../constants.js", async (importOriginal) => ({
   RECONNECT_SPREAD_MS: 10,
 }));
 
-configureBridge({
-  stateDir: join(tmpdir(), `gaia-tunnel-test-${randomUUID()}`),
+const stateDir = mkdtempSync(join(tmpdir(), "gaia-tunnel-test-"));
+configureBridge({ stateDir });
+
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  rmSync(stateDir, { recursive: true, force: true });
 });
 
 async function connectionsWithin(ms: number, pingEveryMs?: number) {
