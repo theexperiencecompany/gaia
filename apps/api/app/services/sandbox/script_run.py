@@ -167,12 +167,10 @@ def _bucket_exit_code(code: int | None, timed_out: bool) -> str:
         return "255"
     if code == 0:
         return "0"
-    if code == 127:
-        return "127"
-    if code == 255:
-        return "255"
     if 1 <= code <= 126:
         return "1-126"
+    if code == 127:
+        return "127"
     if 128 <= code <= 254:
         return "128-254"
     return "255"
