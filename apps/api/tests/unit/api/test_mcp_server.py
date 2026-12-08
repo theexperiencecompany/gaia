@@ -215,3 +215,30 @@ async def test_an_unexpected_failure_reaches_the_request_log_not_only_the_app(
     log.error.assert_called_once()
     assert log.error.call_args.kwargs["tool"] == "execute"
     assert log.error.call_args.kwargs["error_type"] == "RuntimeError"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("search_tools", {"query": "todos"}),
+        ("get_tool_schema", {"tool_name": "list_todos"}),
+        ("execute", {"tool_name": "list_todos", "data": {}}),
+    ],
+)
+async def test_an_unexpected_failure_tells_the_app_nothing_of_the_exception(
+    seams: dict[str, Any], tool: str, arguments: dict[str, object]
+) -> None:
+    internals = "mongo-internal.svc:27017 password=hunter2"
+    for seam in ("search", "contract", "dispatch"):
+        seams[seam].side_effect = ConnectionError(internals)
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool(tool, arguments)
+
+    assert result.isError
+    shown = _text(result)
+    assert shown
+    assert "mongo-internal" not in shown
+    assert "hunter2" not in shown
+    assert "ConnectionError" not in shown
+    assert result.structuredContent is None
