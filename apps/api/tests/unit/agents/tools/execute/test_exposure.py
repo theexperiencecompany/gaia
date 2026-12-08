@@ -611,7 +611,9 @@ class TestAccessLevelCategories:
             ),
             patch(
                 "app.agents.tools.execute.exposure.get_all_integrations_status",
-                AsyncMock(return_value=statuses or {}),
+                AsyncMock(
+                    side_effect=lambda user_id: (statuses or {}) if user_id == USER_ID else {}
+                ),
             ),
         ):
             return await access_level_categories(USER_ID)
@@ -742,13 +744,38 @@ class TestAccessLevelCategories:
 
         assert levels == {ConnectedAppAccess.READ: ["Notes"], ConnectedAppAccess.READ_WRITE: []}
 
-    async def test_the_real_registry_shows_the_plan_but_never_offers_to_change_it(
-        self, registry: ToolRegistry
-    ) -> None:
+    async def test_the_real_registry_names_exactly_what_each_level_adds(self) -> None:
+        registry = ToolRegistry()
+        registry.setup()
+
         levels = await self._levels(registry)
 
-        assert "Your todos" in levels[ConnectedAppAccess.READ]
-        assert "Your todos" in levels[ConnectedAppAccess.READ_WRITE]
-        assert "Your GAIA plan" in levels[ConnectedAppAccess.READ]
-        assert "Your GAIA plan" not in levels[ConnectedAppAccess.READ_WRITE]
-        assert "Your GAIA settings" not in levels[ConnectedAppAccess.READ]
+        assert levels == {
+            ConnectedAppAccess.READ: [
+                "Web search",
+                "Your notifications",
+                "Your tracked tasks",
+                "Your todos",
+                "Your reminders",
+                "Your installed skills",
+                "Your workflows",
+                "Your GAIA plan",
+                "GAIA's help docs",
+                "What GAIA remembers about you",
+                "Which apps and devices you have connected",
+                "Images and diagrams",
+                "Weather",
+                "Today's overview from your connected apps",
+            ],
+            ConnectedAppAccess.READ_WRITE: [
+                "Your notifications",
+                "Your GAIA settings",
+                "Your tracked tasks",
+                "Your todos",
+                "Your reminders",
+                "Your workflows",
+                "Support requests",
+                "What GAIA remembers about you",
+                "Images and diagrams",
+            ],
+        }
