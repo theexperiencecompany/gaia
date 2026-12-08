@@ -11,17 +11,12 @@ import asyncio
 from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass
-from typing import TypeAlias
 
 from e2b import CommandExitException, TimeoutException
 from prometheus_client import Counter
 
-from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
-from app.constants.sandbox import (
-    BASH_DEFAULT_TIMEOUT_SECONDS,
-    BASH_MAX_COMMAND_LENGTH,
-)
-from app.models.execute_models import AllowedEffect
+from app.agents.workspace.paths import runs_log_dir
+from app.constants.sandbox import BASH_MAX_COMMAND_LENGTH
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox.execute_client import (
     mint_execute_env,
@@ -29,7 +24,6 @@ from app.services.sandbox.execute_client import (
     seed_execute_client,
 )
 from app.services.sandbox.execute_token import ExecuteGrant
-from app.services.sandbox.lifecycle import acquire_sandbox
 from app.services.sandbox.local_sandbox import CodingSandbox
 from app.utils.errors import AppError
 from app.utils.output_limiter import truncate_head_tail
@@ -72,16 +66,6 @@ class ScriptExited:
     log_path: str
 
 
-@dataclass(frozen=True)
-class ScriptTimedOut:
-    """A script still running at its deadline; the sandbox killed it."""
-
-    timeout_seconds: int
-
-
-ScriptResult: TypeAlias = ScriptExited | ScriptTimedOut
-
-
 class ScriptTimeoutError(RuntimeError):
     """The foreground script ran past its deadline: an expected outcome, not a tool fault."""
 
@@ -99,18 +83,6 @@ class CodeModeDisabledError(AppError):
             why=why,
             fix=fix,
             status_code=status_code,
-        )
-
-
-class InvalidScriptError(AppError):
-    """The script breaks a limit every sandbox command holds to; nothing ran."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(
-            message=f"{reason}. Nothing ran.",
-            why=reason,
-            fix=f"Send a non-empty script of at most {BASH_MAX_COMMAND_LENGTH} characters",
-            status_code=422,
         )
 
 
@@ -248,38 +220,3 @@ async def run_foreground(
         truncated=capped_stdout != stdout or capped_stderr != stderr,
         log_path=log_path,
     )
-
-
-async def run_script(
-    *,
-    user_id: str,
-    script: str,
-    effect: AllowedEffect,
-    run_id: str,
-) -> ScriptResult:
-    """Run a script at the workspace root of the user's sandbox, its gaia client limited to effect.
-
-    Raises InvalidScriptError or CodeModeDisabledError before acquiring a sandbox: a script
-    is never run without the client.
-    """
-    reason = script_refusal(script)
-    if reason is not None:
-        raise InvalidScriptError(reason)
-    refusal = await code_mode_refusal(user_id)
-    if refusal is not None:
-        raise refusal
-    command = ScriptCommand(
-        run_id=run_id,
-        script=script,
-        cwd=WORKSPACE_ROOT,
-        timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS,
-    )
-    try:
-        async with acquire_sandbox(user_id) as sbx:
-            grant = ExecuteGrant(
-                user_id=user_id, run_id=run_id, scoped_tool_names=None, effect=effect
-            )
-            envs = await arm_code_mode(sbx, grant, command_timeout_seconds=command.timeout_seconds)
-            return await run_foreground(sbx, command, envs)
-    except ScriptTimeoutError as e:
-        return ScriptTimedOut(timeout_seconds=e.timeout_seconds)
