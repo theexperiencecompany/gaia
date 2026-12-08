@@ -105,8 +105,9 @@ SLOW_METHODS = frozenset({"ainvoke", "astream", "astream_events", "abatch", "age
 ENQUEUE_METHODS = frozenset({"enqueue_job"})
 #: Functions that hand data to readers in other processes, so what they announce must already be committed.
 HANDOFF_FUNCTIONS = frozenset({"app.services.conversation.event_stream::RedisStreamFrames.publish"})
-#: A keyword that makes a read block until data arrives (Redis XREAD block=).
-BLOCKING_KEYWORD = "block"
+#: Keywords that make a Redis call a step of its own: a read that blocks until data arrives
+#: (XREAD block=), and a lock other workers see at once and a rollback cannot release (SET nx=).
+STEP_KEYWORDS = frozenset({"block", "nx"})
 #: Errors a repository write raises, and their bases: a try that catches one and carries on recovers from a failed write.
 REPOSITORY_ERRORS = frozenset(
     {"RepositoryError", "AlreadyExistsError", "Exception", "BaseException"}
@@ -263,7 +264,7 @@ class _Compiler:
         here = label(call)
         attr = call.func.attr if isinstance(call.func, ast.Attribute) else ""
         if (
-            any(k.arg == BLOCKING_KEYWORD for k in call.keywords)
+            any(k.arg in STEP_KEYWORDS for k in call.keywords)
             or attr in SLOW_METHODS | ENQUEUE_METHODS
         ):
             return Effect(here, SLOW)
