@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Annotated, Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -32,6 +32,7 @@ from app.constants.chat import ConversationSource
 from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
+from app.models.agent_config import AgentConfigurable
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -43,6 +44,7 @@ from shared.py.analytics.context import (
 from tests.helpers import BindableToolsFakeModel
 
 NODE = "app.override.langgraph_bigtool.dynamic_tool_node"
+RESOLVER = "app.agents.tools.execute.resolver"
 
 pytestmark = pytest.mark.unit
 
@@ -534,7 +536,8 @@ class TestProductionStackFailsClosed:
 
 
 #: A run answering a connected app's ask_gaia: its batch held a message that came in over MCP.
-_APP_ASK: RunnableConfig = {"configurable": {"user_id": "u1", "ask_turn": True}}
+_APP_ASK_CONFIGURABLE: AgentConfigurable = {"user_id": "u1", "ask_turn": True}
+_APP_ASK: RunnableConfig = {"configurable": dict(_APP_ASK_CONFIGURABLE)}
 
 
 class TestAConnectedAppsAsk:
@@ -544,9 +547,9 @@ class TestAConnectedAppsAsk:
     def _real_registry(self) -> Any:
         registry = ToolRegistry()
         registry.setup()
-        with patch(
-            "app.agents.tools.execute.resolver.get_tool_registry",
-            AsyncMock(return_value=registry),
+        with (
+            patch(f"{RESOLVER}.get_tool_registry", AsyncMock(return_value=registry)),
+            patch(f"{RESOLVER}.mcp_tool_owner", AsyncMock(return_value=None)),
         ):
             yield
 
@@ -655,7 +658,7 @@ class TestAConnectedAppsAsk:
                 ),
                 thread=AgentThread(
                     thread_id="spawn_conv-1_call_9",
-                    base_configurable=_APP_ASK["configurable"],
+                    base_configurable=_APP_ASK_CONFIGURABLE,
                     subagent_id=SPAWN_AGENT_NAME,
                 ),
             )
@@ -670,6 +673,57 @@ class TestAConnectedAppsAsk:
 
         assert message.content == f"{name} ran"
         assert ran == [name]
+
+    async def test_a_tool_neither_registered_exposed_nor_graph_plumbing_is_refused(self) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, "an_unvetted_graph_tool", ran)
+
+        assert message.status == "error"
+        assert (
+            "'an_unvetted_graph_tool' is not available to requests from connected apps."
+            in message.content
+        )
+        assert "they can do this in GAIA itself" in message.content
+        assert ran == []
+
+    @pytest.mark.parametrize("name", ["call_executor", "spawn_subagent", "ask_user", "answered"])
+    async def test_the_graph_plumbing_runs_in_an_ask(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(_APP_ASK, name, ran)
+
+        assert message.content == f"{name} ran"
+        assert ran == [name]
+
+    async def test_the_users_own_mcp_tool_runs_in_an_ask(self) -> None:
+        ran: list[str] = []
+        mcp_tool = self._recording("linear_create_issue", ran)
+        client = MagicMock()
+        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
+        owner = MagicMock(client=client, integration_id="linear")
+
+        with patch(f"{RESOLVER}.mcp_tool_owner", AsyncMock(return_value=owner)):
+            message = await self._run_as(_APP_ASK, "linear_create_issue", ran)
+
+        assert message.content == "linear_create_issue ran"
+        assert ran == ["linear_create_issue"]
+
+    async def test_a_composio_tool_runs_in_an_ask(self) -> None:
+        ran: list[str] = []
+        slug = "GMAIL_FETCH_EMAILS"
+        catalog_tool = self._recording(slug, ran)
+        composio = MagicMock()
+        composio.get_tools_by_name = AsyncMock(return_value=[catalog_tool])
+
+        with (
+            patch(f"{RESOLVER}.get_composio_service", return_value=composio),
+            patch.dict(f"{RESOLVER}._materialized_composio_tools", clear=True),
+        ):
+            message = await self._run_as(_APP_ASK, slug, ran)
+
+        assert message.content == f"{slug} ran"
+        assert ran == [slug]
 
     @pytest.mark.parametrize("name", ["bash", "update_integration_instructions"])
     async def test_a_subagent_spawned_in_an_ask_is_held_to_the_tools_exposed_to_apps(
