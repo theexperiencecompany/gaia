@@ -67,20 +67,15 @@ class RateLimitExceededException(HTTPException):
         message: str | None = None,
         current_plan: str | None = None,
     ) -> None:
-        detail = {
-            "code": RATE_LIMIT_EXCEEDED_CODE,
-            "feature": feature,
-            "message": f"Rate limit exceeded for {feature}",
-        }
+        text = f"Rate limit exceeded for {feature}"
+        if plan_required:
+            text = f"{feature} is not available in your current plan. Upgrade to {plan_required.capitalize()} to access this feature."
+        text = message or text
+        detail = {"code": RATE_LIMIT_EXCEEDED_CODE, "feature": feature, "message": text}
         if plan_required:
             detail["plan_required"] = plan_required
-            detail["message"] = (
-                f"{feature} is not available in your current plan. Upgrade to {plan_required.capitalize()} to access this feature."
-            )
         if reset_time:
             detail["reset_time"] = reset_time.isoformat()
-        if message:
-            detail["message"] = message
         # The user's actual plan travels with the 429 so every surface (chat
         # toast, workflow-pause notification, bot notice) can suppress the
         # upgrade pitch for a user who is already on the top tier.
@@ -91,7 +86,7 @@ class RateLimitExceededException(HTTPException):
         # agent-facing exception conversion) can still read the gate and reset.
         self.plan_required = plan_required
         self.reset_time = reset_time
-        self.message = detail["message"]
+        self.message = text
 
         super().__init__(status_code=429, detail=detail)
 

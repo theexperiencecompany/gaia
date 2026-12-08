@@ -19,6 +19,7 @@ from langchain_core.tools import BaseTool
 from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.hil import ALWAYS_ASK_TOOLS, GATE_COMPUTED_ARGUMENTS
 from app.constants.log_tags import LogTag
+from app.models.agent_config import AgentConfigurableView
 from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
@@ -115,7 +116,8 @@ async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str)
         unpack_tool_call(request).args,
         lambda: gated_tool_object(request, user_id, tool_name),
     )
-    if policy == "auto" and configurable_of(request).get("connected_app_grant_id"):
+    run = AgentConfigurableView.model_validate(configurable_of(request))
+    if policy == "auto" and run.connected_app_grant_id:
         return "ask"
     return policy
 

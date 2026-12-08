@@ -203,7 +203,7 @@ async def test_an_ask_over_the_users_limit_is_a_tool_error_naming_it(
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "usage_limit"
-    assert result.structuredContent["detail"] == limit.detail["message"]
+    assert result.structuredContent["detail"] == limit.message
     assert "internal error" not in _text(result)
 
 
