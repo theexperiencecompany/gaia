@@ -1,12 +1,12 @@
 """Ask the user in GAIA before an outside app's call that needs approval, and run it once they approve.
 
 An outside app has no GAIA conversation, so its asks land in the user's Connected apps
-chat, each as detached work parked on its approval: the same card, ledger row and push
-as every other ask (gate.ask_on_ledger). The app is answered pending, with a link to that
-chat. It calls again with the same arguments, and the newest ask of that call answers:
-still pending, approved (run now, once, through the approve ticket's redeem), or declined
-or expired (refused for CONNECTED_APP_REFUSAL_WINDOW after). A call whose ask was
-withdrawn, or whose approved run already happened, asks afresh.
+chat, each as detached work parked on its approval: the same dedupe, card, ledger row and
+push as every other ask (gate.ask_once). The app is answered pending, with a link to that
+chat. It calls again with the same arguments, and the ask of that call answers: still
+pending, approved (run now, once, through the approve ticket's redeem), or declined or
+expired (refused for CONNECTED_APP_REFUSAL_WINDOW after). A call whose ask was withdrawn,
+or whose approved run already happened, asks afresh.
 """
 
 from dataclasses import dataclass
@@ -24,8 +24,7 @@ from app.constants.hil import (
     CONNECTED_APPS_CONVERSATION_TITLE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
 )
-from app.db.repositories.approval_ledger import approval_ledger_repository
-from app.models.agent_models import AgentConfigurable, agent_configurable
+from app.models.agent_models import agent_configurable
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice, WorkOutcome
 from app.models.execute_models import (
@@ -34,7 +33,7 @@ from app.models.execute_models import (
     DispatchError,
     DispatchErrorKind,
 )
-from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
+from app.models.hil_models import ApprovalLedgerDocument
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import (
@@ -44,17 +43,19 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.conversation_service import get_or_create_system_conversation
-from app.services.hil.describe import describe_call
-from app.services.hil.draft_send import draft_digest, read_sent_draft, shown_args
-from app.services.hil.fingerprint import approval_fingerprint
-from app.services.hil.gate import Ask, ask_on_ledger, call_preview, integration_name_of
+from app.services.hil.draft_send import read_sent_draft
+from app.services.hil.gate import (
+    Collapsed,
+    LedgerCall,
+    Refused,
+    ask_once,
+    prior_denial_note,
+    run_clock,
+)
 from app.services.hil.ledger_decide import redeem_approved
 from app.services.hil.policy import call_policy
-from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import GatedCall
-from app.services.hil.when import UserClock
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.timezone import Timezone
 from shared.py.approvals import ApprovalOutcome
 
 
@@ -83,7 +84,10 @@ AppVerdict = AppPending | DispatchError | ToolExecutionResult
 
 
 async def app_call_verdict(call: AppCall) -> AppVerdict | None:
-    """Answer an outside app's call by the user's approval policy; None when it may run now."""
+    """Answer an outside app's call by the user's approval policy; None when it may run now.
+
+    Auto mode has no request of the user's to judge an app's call against, so it asks.
+    """
     name = call.resolved.name
 
     async def tool() -> BaseTool:
@@ -91,55 +95,37 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
 
     if await call_policy(call.user_id, name, call.args, tool) == "allow":
         return None
-    gated = GatedCall(name=name, id="", args=call.args, account=call.account)
-    sent = await read_sent_draft(call.user_id, gated)
-    digest = draft_digest(sent.draft) if sent is not None and sent.draft is not None else None
+    task_id = str(uuid4())
+    gated = GatedCall(name=name, id=task_id, args=call.args, account=call.account)
     conversation_id = await get_or_create_system_conversation(
         call.user_id, CONNECTED_APPS_CONVERSATION_TITLE, SystemPurpose.CONNECTED_APPS
     )
-    fingerprint = approval_fingerprint(
-        name, call.args, call.account, draft_hash=digest, grant=call.app.grant_id
-    )
-    latest = await approval_ledger_repository.find_latest(fingerprint, conversation_id)
-    if latest is not None and (answer := await _answer_from(latest, call)) is not None:
-        return answer
 
-    integration_name = await integration_name_of(name, tool)
-    description = describe_call(
-        name,
-        shown_args(gated, sent),
-        integration_name,
-        call.account,
-        clock=_user_clock(call.config),
-    )
-    task_id = str(uuid4())
-    await _start_ask(call, conversation_id, task_id, description.headline)
-    asked = await ask_on_ledger(
-        Ask(
-            proposal=ApprovalProposal(
-                conversation_id=conversation_id,
-                user_id=call.user_id,
-                fingerprint=fingerprint,
-                tool_name=name,
-                tool_key=hil_call_key(name, mcp_tool_identity(call.resolved.tool), call.args),
-                args=call.args,
-                account=call.account,
-                summary=description.headline,
-                preview=call_preview(call.args),
-                owner_agent=call.app.grant_id,
-                proposing_run_id=task_id,
-                owner_run_type=CONNECTED_APP_OWNER,
-                owner_id=call.app.grant_id,
-                approved_draft_digest=digest,
-            ),
-            task_id=task_id,
-            call=GatedCall(name=name, id=task_id, args=call.args, account=call.account),
-            description=description,
-            integration_name=integration_name,
+    async def start(headline: str) -> str:
+        await _start_ask(call, conversation_id, task_id, headline)
+        return task_id
+
+    answer = await ask_once(
+        LedgerCall(
+            user_id=call.user_id,
+            conversation_id=conversation_id,
+            call=gated,
+            sent=await read_sent_draft(call.user_id, gated),
+            tool=tool,
+            clock=run_clock(agent_configurable(call.config)),
+            owner_agent=call.app.grant_id,
             stream_id=task_id,
             background=True,
-        )
+            owner_run_type=CONNECTED_APP_OWNER,
+            owner_id=call.app.grant_id,
+            grant=call.app.grant_id,
+            refused_outcomes=_REFUSING_OUTCOMES,
+        ),
+        refuses=_still_answers,
+        work=start,
     )
+    if isinstance(answer, Collapsed | Refused):
+        return await _answer_from(answer.row, call) or _pending(answer.row, name)
     # Parked on its approval: the decision ends it, and nothing in GAIA carries it on.
     await record_work_finished(
         conversation_id,
@@ -148,9 +134,15 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
         WorkOutcome.DONE,
         WorkReport(text="", nothing_for_user=True),
     )
-    if isinstance(asked, ApprovalLedgerDocument):
-        return await _answer_from(asked, call) or _pending(asked, name)
-    return _pending_of(asked, description.headline, conversation_id, name)
+    if answer.twin is not None:
+        return await _answer_from(answer.twin, call) or _pending(answer.twin, name)
+    return _pending_of(
+        answer.approval_id,
+        answer.summary,
+        conversation_id,
+        name,
+        prior=prior_denial_note(answer.prior),
+    )
 
 
 async def _start_ask(call: AppCall, conversation_id: str, task_id: str, headline: str) -> None:
@@ -221,6 +213,10 @@ def _ended_at(row: ApprovalLedgerDocument) -> datetime:
     return row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
 
 
+#: An app hears its declined or lapsed ask for CONNECTED_APP_REFUSAL_WINDOW after it ended.
+_REFUSING_OUTCOMES = frozenset({ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED})
+
+
 def _still_answers(row: ApprovalLedgerDocument) -> bool:
     return datetime.now(UTC) < _ended_at(row) + CONNECTED_APP_REFUSAL_WINDOW
 
@@ -253,7 +249,9 @@ def _pending(row: ApprovalLedgerDocument, name: str) -> AppPending:
     return _pending_of(row.approval_id, row.summary, row.conversation_id, name)
 
 
-def _pending_of(approval_id: str, summary: str, conversation_id: str, name: str) -> AppPending:
+def _pending_of(
+    approval_id: str, summary: str, conversation_id: str, name: str, *, prior: str = ""
+) -> AppPending:
     url = FILE_LINKS.conversation_page(conversation_id)
     return AppPending(
         link=ApprovalLink(approval_id=approval_id, url=url),
@@ -263,13 +261,7 @@ def _pending_of(approval_id: str, summary: str, conversation_id: str, name: str)
             hint=(
                 f"Nothing was run yet. Ask the user to approve it at {url}, then call again "
                 "with the same arguments. Calling again before they decide returns this "
-                f"same request ({approval_id})."
+                f"same request ({approval_id}).{prior}"
             ),
         ),
     )
-
-
-def _user_clock(config: RunnableConfig) -> UserClock:
-    """Return the user's home clock, so a description says "tomorrow" on their calendar."""
-    configurable: AgentConfigurable = agent_configurable(config)
-    return UserClock.current(Timezone.parse(configurable.get("user_timezone")))

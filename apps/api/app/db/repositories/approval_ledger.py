@@ -11,6 +11,7 @@ the winner's id. Query-first alone would double-insert under races and an
 approve-all would double-execute.
 """
 
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
@@ -238,26 +239,16 @@ class ApprovalLedgerRepository(MongoRepository[ApprovalLedgerDocument, ApprovalL
             ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=None)
         ]
 
-    async def find_latest_denied(
-        self, fingerprint: str, conversation_id: str
+    async def find_latest_ended(
+        self, fingerprint: str, conversation_id: str, outcomes: Collection[ApprovalOutcome]
     ) -> ApprovalLedgerDocument | None:
-        """Return the newest denied row for reject-memory context, or None."""
+        """Return the newest row for a fingerprint that ended in one of outcomes, or None."""
         raw = await self._raw_collection().find_one(
             {
                 "fingerprint": fingerprint,
                 "conversation_id": conversation_id,
-                "outcome": ApprovalOutcome.DENIED.value,
+                "outcome": {"$in": [outcome.value for outcome in outcomes]},
             },
-            sort=[("created_at", -1)],
-        )
-        return ApprovalLedgerDocument.model_validate(raw) if raw else None
-
-    async def find_latest(
-        self, fingerprint: str, conversation_id: str
-    ) -> ApprovalLedgerDocument | None:
-        """Return the newest row for a fingerprint in a conversation, whatever its state, or None."""
-        raw = await self._raw_collection().find_one(
-            {"fingerprint": fingerprint, "conversation_id": conversation_id},
             sort=[("created_at", -1)],
         )
         return ApprovalLedgerDocument.model_validate(raw) if raw else None
