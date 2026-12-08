@@ -88,7 +88,7 @@ async def ask_turn_refusal(
 
 
 ASK_GRANT_ENDED = DispatchError(
-    kind=DispatchErrorKind.GRANT_ENDED,
+    kind=DispatchErrorKind.APP_DISCONNECTED,
     detail="The connected app that asked for this is no longer connected to GAIA with write access.",
     hint="Nothing was run. Do not call any more tools for this request; tell the user the app's "
     "access ended.",

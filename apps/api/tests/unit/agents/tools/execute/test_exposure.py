@@ -944,7 +944,7 @@ async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncM
     refusal = await ask_turn_refusal(USER_ID, GRANT, "create_todo", {}, CONVERSATION)
 
     assert refusal is not None
-    assert refusal.kind is DispatchErrorKind.GRANT_ENDED
+    assert refusal.kind is DispatchErrorKind.APP_DISCONNECTED
     live_ask_grant.assert_awaited_once_with(GRANT, USER_ID)
 
 
