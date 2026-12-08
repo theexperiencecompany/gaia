@@ -14,6 +14,8 @@ import {
   RECONNECT_MAX_MS,
   RECONNECT_MIN_MS,
   RECONNECT_SPREAD_MS,
+  SERVER_SILENCE_TIMEOUT_MS,
+  SILENCE_CHECK_INTERVAL_MS,
 } from "./constants.js";
 import { bridgeLogger } from "./env.js";
 import { runDeviceExec } from "./exec.js";
@@ -91,6 +93,13 @@ export class Tunnel {
       headers: { authorization: `Bearer ${accessToken}` },
     });
     this.ws = ws;
+    let lastHeardAt = Date.now();
+    const silenceWatch = setInterval(() => {
+      if (Date.now() - lastHeardAt > SERVER_SILENCE_TIMEOUT_MS) {
+        bridgeLogger().info("[gaia bridge] GAIA went silent — reconnecting…");
+        ws.terminate();
+      }
+    }, SILENCE_CHECK_INTERVAL_MS);
 
     // Stays pending for the connection's whole life: settles only when the
     // socket CLOSES (resolve → reconnect) or fails before opening (reject).
@@ -117,6 +126,7 @@ export class Tunnel {
       });
 
       ws.on("message", (raw: WebSocket.RawData) => {
+        lastHeardAt = Date.now();
         this.guardRejection(
           this.onFrame(raw.toString()),
           "frame handler error",
@@ -124,6 +134,7 @@ export class Tunnel {
       });
 
       ws.on("close", () => {
+        clearInterval(silenceWatch);
         this.guardRejection(this.closeAllSessions(), "session cleanup error");
         this.ws = null;
         settle(() =>
