@@ -25,6 +25,8 @@ const watch = (
   expires_at: null,
   fire_count: 0,
   max_fires: null,
+  repeat_claims: {},
+  repeat_cooldown: null,
   created_at: NOW,
   match: "all",
   resolution: "account",
