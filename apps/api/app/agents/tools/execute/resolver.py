@@ -26,6 +26,7 @@ from app.constants.execute import (
     UNKNOWN_CATALOG_SLUG_CACHE_MAX,
 )
 from app.constants.log_tags import LogTag
+from app.models.execute_models import ToolEffect
 from app.services.composio.composio_service import get_composio_service
 from app.services.mcp.mcp_client import mcp_tool_owner
 from app.utils.mcp_utils import canonical_tool_name_map
@@ -42,6 +43,7 @@ class ResolvedTool(NamedTuple):
     # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
     # server's shapes stay visible only to users who can resolve that integration.
     shape_scope: str = GLOBAL_SHAPE_SCOPE
+    declared_effect: ToolEffect | None = None
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -72,6 +74,11 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
     if resolved is not None:
         return resolved
 
+    # Before the alias step: an MCP tool named list-windows is that tool, never list_windows.
+    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
+    if mcp_resolved is not None:
+        return mcp_resolved
+
     # Alias forms (dashes, casing) the model commonly emits.
     canonical = canonical_tool_name_map(set(registry.get_tool_names())).get(
         tool_name.replace("-", "_")
@@ -81,11 +88,26 @@ async def resolve_tool(user_id: str | None, tool_name: str) -> ResolvedTool | No
         if resolved is not None:
             return resolved
 
-    mcp_resolved = await _resolve_mcp_tool(user_id, tool_name)
-    if mcp_resolved is not None:
-        return mcp_resolved
-
     return await _materialize_composio_tool(tool_name)
+
+
+async def find_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:
+    """Resolve for a caller whose work goes on without the tool; a resolver failure is logged and reads as None.
+
+    Only for opportunistic reads (retrieval, the loop guard's reuse): an escaped error once
+    retry-looped select_tools to its recursion limit. A caller whose answer depends on the
+    tool's identity, like an approval key, calls resolve_tool and lets the failure surface.
+    """
+    try:
+        return await resolve_tool(user_id, tool_name)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.TOOL} tool resolution failed; proceeding without the tool",
+            tool_name=tool_name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return None
 
 
 def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | None:
@@ -94,7 +116,9 @@ def _from_registry(registry: ToolRegistry, tool_name: str) -> ResolvedTool | Non
         return None
     category = registry.get_category(registry.get_category_of_tool(meta.name))
     is_integration = bool(category is not None and category.require_integration)
-    return ResolvedTool(name=meta.name, tool=meta.tool, is_integration=is_integration)
+    return ResolvedTool(
+        name=meta.name, tool=meta.tool, is_integration=is_integration, declared_effect=meta.effect
+    )
 
 
 async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool | None:

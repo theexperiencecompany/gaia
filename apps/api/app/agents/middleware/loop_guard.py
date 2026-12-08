@@ -23,17 +23,17 @@ from typing import Any, cast
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
-from langchain_core.tools import BaseTool
 from langgraph.types import Command
 
 from app.agents.core.outcome_review import earlier_result
 from app.agents.core.run_progress import StallSignal, call_key
 from app.agents.core.subagents.call_record import tool_call_failed
 from app.agents.middleware.compaction import as_tool_message_command
-from app.agents.tools.execute.resolver import resolve_tool
+from app.agents.tools.execute.effect import tool_effect
+from app.agents.tools.execute.resolver import ResolvedTool, find_tool
 from app.constants.agents import TOOL_RESULT_NOTE_SEPARATOR
 from app.constants.llm import (
-    CODING_TOOL_NAMES,
+    LOOP_GUARD_FRESH_READS,
     LOOP_GUARD_MAX_TRACKED_RUNS,
     LOOP_GUARD_PROGRESS_KWARG,
     LOOP_GUARD_REUSED_NOTE,
@@ -48,9 +48,9 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, runtime_configurable
+from app.models.execute_models import ToolEffect
 from app.override.langgraph_bigtool.utils import State
-from app.services.hil.read_only import is_read_only
-from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
+from app.services.hil.utils import raw_tool_call, unpack_tool_call
 from shared.py.wide_events import log
 
 _UNKNOWN_RUN = "unknown"
@@ -231,11 +231,13 @@ class LoopGuardMiddleware(AgentMiddleware):
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
         if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
-        if not await _reads_only(request, call.name, configurable):
+        reads = await find_tool(configurable.get("user_id"), call.name)
+        if not await _reads_what_the_run_cannot_change(reads):
             return None
         # A write since the saved read may have changed what it shows: read it again then.
         for later in saved.later_tools - {call.name}:
-            if not await _reads_outside_the_workspace(await _resolved_tool(later, configurable)):
+            written = await find_tool(configurable.get("user_id"), later)
+            if not await _reads_what_the_run_cannot_change(written):
                 return None
         log.info(f"{LogTag.AGENT} Loop guard answered a repeated read from the run's record")
         log.set_ns("loop_guard", reused_reads=1)
@@ -352,42 +354,14 @@ class LoopGuardMiddleware(AgentMiddleware):
         )
 
 
-async def _reads_only(request: ToolCallRequest, name: str, configurable: AgentConfigurable) -> bool:
-    """Return whether the call's real tool only reads, seen through the execute proxy."""
-    tool = tool_of(request)
-    if tool is not None and tool.name != name:
-        tool = await _resolved_tool(name, configurable)
-    return await _reads_outside_the_workspace(tool)
+async def _reads_what_the_run_cannot_change(resolved: ResolvedTool | None) -> bool:
+    """Return whether the tool only reads, and reads nothing the run itself changes.
 
-
-async def _resolved_tool(name: str, configurable: AgentConfigurable) -> BaseTool | None:
-    """Return the tool the user's run knows by name, aliases included; None when it cannot be found."""
-    try:
-        resolved = await resolve_tool(configurable.get("user_id"), name)
-    except Exception as e:  # the registry or a provider lookup; the guard then reuses nothing
-        log.error(
-            f"{LogTag.AGENT} Loop guard could not resolve a tool to judge it",
-            tool_name=name,
-            error_type=type(e).__name__,
-        )
-        return None
-    return resolved.tool if resolved is not None else None
-
-
-async def _reads_outside_the_workspace(tool: BaseTool | None) -> bool:
-    """Return whether the tool only reads, and reads no workspace file the run may have changed.
-
-    A tool that cannot be found or judged is not one. The canonical name decides, so an alias
+    A tool the run cannot resolve is not one. The canonical name decides, so an alias
     cannot slip by.
     """
-    if tool is None or tool.name in CODING_TOOL_NAMES:
-        return False
-    try:
-        return await is_read_only(tool)
-    except Exception as e:  # the classifier's model call; the repeat guard still holds the call
-        log.error(
-            f"{LogTag.AGENT} Loop guard could not judge whether a repeated call only reads",
-            tool_name=tool.name,
-            error_type=type(e).__name__,
-        )
-        return False
+    return (
+        resolved is not None
+        and resolved.name not in LOOP_GUARD_FRESH_READS
+        and await tool_effect(resolved) is ToolEffect.READ
+    )

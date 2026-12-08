@@ -17,8 +17,9 @@ from app.services.browser.live import BrowserPeek, LiveBrowser
 from app.services.hil.policy import asks_every_time, resolve_policy
 from app.services.hil.stamps import stamped, stamped_request
 from app.services.hil.utils import unpack_tool_call
+from tests.factories import make_tool
 from tests.unit.services.browser.conftest import FakeDriver, element, live_browser
-from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request, make_tool
+from tests.unit.services.hil.conftest import CONVERSATION_ID, USER_ID, make_request
 
 _PAY = element("Pay $20", tag="button", input_type="")
 _SUBMIT = "browser_submit"

@@ -11040,7 +11040,7 @@ export interface components {
          * DispatchErrorKind
          * @enum {string}
          */
-        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
+        DispatchErrorKind: "unknown_tool" | "invalid_args" | "internal_tool" | "out_of_scope" | "read_only" | "unknown_account" | "account_expired" | "timeout" | "interrupted";
         /**
          * DisplayState
          * @description The one status a client shows for a conversation.

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 from langchain_core.tools import tool
 import pytest
 
-from app.agents.tools.core.registry import CategoryOptions, ToolRegistry
+from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRegistry
 from app.db.vector import tool_catalog
 from app.db.vector.catalog_store import CatalogStore
 from app.db.vector.tool_catalog import (
@@ -49,7 +49,10 @@ class TestBuiltinDocs:
 
         registry = ToolRegistry()
         registry._add_category(
-            name="mail", tools=[send_email], options=CategoryOptions(space="gmail")
+            name="mail",
+            tools=[send_email],
+            options=CategoryOptions(space="gmail"),
+            risk=CategoryRisk(read_tools=None),
         )
 
         (doc,) = _builtin_tool_docs(registry)

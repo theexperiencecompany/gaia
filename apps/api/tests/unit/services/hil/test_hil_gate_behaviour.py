@@ -17,15 +17,9 @@ from app.models.hil_models import ApprovalProposal
 from app.services.hil import gate
 from app.services.hil.intent import IntentDecision
 from app.services.hil.utils import GatedCall, unpack_tool_call
+from tests.factories import make_tool
 
-from .conftest import (
-    CONVERSATION_ID,
-    STREAM_ID,
-    USER_ID,
-    make_request,
-    make_tool,
-    resolver_returning,
-)
+from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request, resolver_returning
 
 MODULE = "app.services.hil.gate"
 POLICY = "app.services.hil.policy"

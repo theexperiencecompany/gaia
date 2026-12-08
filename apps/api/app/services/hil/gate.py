@@ -25,6 +25,8 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
+from app.agents.tools.execute.effect import effect_refusal, run_effect
+from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
@@ -44,7 +46,7 @@ from app.db.repositories.approval_ledger import approval_ledger_repository, new_
 from app.models.agent_config import ConversationLine
 from app.models.agent_models import AgentConfigurable
 from app.models.conversation_log_models import ApprovalRequested
-from app.models.execute_models import DispatchError
+from app.models.execute_models import AllowedEffect, DispatchError
 from app.models.hil_models import (
     ApprovalLedgerDocument,
     ApprovalProposal,
@@ -91,10 +93,8 @@ from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
-    READ_ONLY_REFUSAL_TEMPLATE,
     RULE_NOT_ASKED_REFUSAL,
 )
-from app.services.hil.read_only import is_read_only
 from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
@@ -102,6 +102,7 @@ from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
     configurable_of,
+    is_proxied,
     prior_tool_calls,
     recent_assistant_turns,
     tool_description,
@@ -162,6 +163,35 @@ class GateContext:
     conversation: tuple[ConversationLine, ...] = ()
 
 
+async def _read_only_refusal(
+    request: ToolCallRequest, call: GatedCall, configurable: AgentConfigurable
+) -> ToolMessage | None:
+    """Refuse a directly bound WRITE tool in a read-only run; a proxied call is dispatch's to refuse.
+
+    The canonical tool is resolved by name, never read off the request: a scout binds
+    row-sampled copies, and a proxied request's tool is the proxy.
+    """
+    allowed = run_effect(configurable)
+    if allowed is AllowedEffect.READ_WRITE or is_proxied(request):
+        return None
+    try:
+        resolved = await resolve_tool(configurable.get("user_id"), call.name)
+    except Exception as e:  # an approval gate must fail closed
+        log.error(
+            f"{LogTag.HIL} Read-only check could not resolve the tool; denying",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return _gate_error_message(call)
+    # pragma: no mutate start — only READ_ONLY reaches here, and None refuses just as it does
+    refusal = await effect_refusal(allowed, call.name, resolved)
+    # pragma: no mutate end
+    if refusal is None:
+        return None
+    return _tool_message(call, f"{refusal.detail} {refusal.hint}", "denied")
+
+
 async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     """HIL's verdict for one call: None clears it to run; a ToolMessage is its whole result.
 
@@ -171,12 +201,9 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     call = unpack_tool_call(request)
     # Before every exemption: a read-only run reads, whatever the tool or the run's identity.
     configurable: AgentConfigurable = configurable_of(request)
-    if configurable.get("read_only") and not await is_read_only(tool_of(request)):
-        log.error(
-            f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-            tool_name=call.name,
-        )
-        return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+    refused = await _read_only_refusal(request, call, configurable)
+    if refused is not None:
+        return refused
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 

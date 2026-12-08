@@ -72,7 +72,10 @@ async def register_integration_tools(subagent: Subagent) -> str | None:
                         space=config.tool_space,
                         integration_name=subagent.id,
                     ),
-                    risk=CategoryRisk(destructive_tools=integration_destructive_tools(subagent.id)),
+                    risk=CategoryRisk(
+                        read_tools=None,
+                        destructive_tools=integration_destructive_tools(subagent.id),
+                    ),
                 )
                 await tool_registry._index_category_tools(category_name)
                 log.info(
