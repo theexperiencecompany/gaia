@@ -41,7 +41,7 @@ from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
-from app.services.connected_apps.access import ConnectedAppPrincipal, resolve_access
+from app.services.connected_apps.access import resolve_access
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import (
     authenticate_workos_session,
@@ -67,12 +67,6 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
     """Return the authenticated user on request.state, or None."""
     user = getattr(request.state, "user", None)
     return user if isinstance(user, AuthenticatedUser) else None
-
-
-def get_connected_app(request: Request) -> ConnectedAppPrincipal | None:
-    """Return the connected app calling /mcp on the user's behalf, or None; the tool track's one import."""
-    principal = getattr(request.state, "connected_app", None)
-    return principal if isinstance(principal, ConnectedAppPrincipal) else None
 
 
 def is_mcp_path(path: str) -> bool:

@@ -24,7 +24,6 @@ from sqlalchemy import select
 from app.api.v1.middleware.auth import (
     PostHogRequestContextMiddleware,
     WorkOSAuthMiddleware,
-    get_connected_app,
     get_current_user,
 )
 from app.api.v1.middleware.entitlement import EntitlementMiddleware
@@ -44,6 +43,7 @@ from app.models.connected_app import (
 )
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps import clients, grants
+from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.refresh_credential import hash_refresh_token
 from app.utils.auth_utils import build_user_context
 from tests.helpers import pick_free_port
@@ -95,7 +95,7 @@ async def api() -> AsyncIterator[httpx.AsyncClient]:
         @app.post("/mcp")
         async def mcp_stub(request: Request) -> dict[str, object]:
             user = get_current_user(request)
-            principal = get_connected_app(request)
+            principal: ConnectedAppPrincipal | None = getattr(request.state, "connected_app", None)
             assert user is not None and principal is not None
             return {
                 "user_id": user.user_id,
