@@ -15,8 +15,9 @@ from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
-from app.models.execute_models import AllowedEffect, ConnectedApp
+from app.models.execute_models import AllowedEffect
 from app.services.sandbox.execute_token import (
+    AppRun,
     ExecuteGrant,
     SandboxExecuteClaims,
     verify_sandbox_token,
@@ -35,13 +36,14 @@ from app.services.sandbox.script_run import (
     run_script,
     script_refusal,
 )
+from app.utils.errors import AppError
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
 EXIT_CODE_METRIC = "tool_bash_exit_code_total"
-APP = ConnectedApp(grant_id="grant-claude", name="Claude")
+GRANT_ID = "grant-claude"
 COMMAND = ScriptCommand(
     run_id="run-1",
     script="python job.py",
@@ -145,34 +147,34 @@ class TestScriptRefusal:
 
 
 async def _run_script(
-    run: AsyncMock,
-    *,
-    script: str = "python job.py",
-    effect: AllowedEffect = AllowedEffect.READ_WRITE,
+    run: AsyncMock, *, script: str = "python job.py"
 ) -> tuple[ScriptResult, AsyncMock, MagicMock]:
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
-        result = await run_script(
-            user_id=USER_ID, script=script, effect=effect, run_id="run-1", app=APP
-        )
+        result = await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
     return result, sbx, acquire
+
+
+async def _refused(error: type[AppError], script: str = "python job.py") -> AppError:
+    acquire = acquire_yielding(fake_sandbox(AsyncMock()))
+    with patch(f"{MODULE}.acquire_sandbox", new=acquire), pytest.raises(error) as refused:
+        await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
+    acquire.assert_not_called()
+    return refused.value
 
 
 @pytest.mark.unit
 @pytest.mark.usefixtures("code_mode_on")
 class TestRunScript:
-    @pytest.mark.parametrize("effect", list(AllowedEffect))
-    async def test_the_scripts_token_carries_the_effect_it_was_given(
-        self, effect: AllowedEffect
-    ) -> None:
+    async def test_the_scripts_token_carries_only_the_apps_grant(self) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
-        await _run_script(run, effect=effect)
+        await _run_script(run)
         claims = verify_sandbox_token(
             run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
-        assert claims.effect is effect
-        assert claims.app == APP
+        assert claims.effect is None
+        assert claims.app == AppRun(grant_id=GRANT_ID)
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
@@ -217,39 +219,16 @@ class TestRunScript:
         ids=["empty", "blank", "long"],
     )
     async def test_a_script_past_the_limits_runs_nothing(self, script: str, reason: str) -> None:
-        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
-        with (
-            patch(f"{MODULE}.acquire_sandbox", new=acquire),
-            pytest.raises(InvalidScriptError) as refused,
-        ):
-            await run_script(
-                user_id=USER_ID,
-                script=script,
-                effect=AllowedEffect.READ_WRITE,
-                run_id="run-1",
-                app=APP,
-            )
-        acquire.assert_not_called()
-        assert refused.value.status_code == 422
-        assert refused.value.why == reason
-        assert reason in refused.value.message
-        assert str(BASH_MAX_COMMAND_LENGTH) in refused.value.fix
+        refused = await _refused(InvalidScriptError, script)
+        assert refused.status_code == 422
+        assert refused.why == reason
+        assert reason in refused.message
+        assert str(BASH_MAX_COMMAND_LENGTH) in refused.fix
 
     async def test_code_mode_off_runs_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(f"{MODULE}.is_code_mode_enabled", AsyncMock(return_value=False))
-        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
-        with (
-            patch(f"{MODULE}.acquire_sandbox", new=acquire),
-            pytest.raises(CodeModeDisabledError),
-        ):
-            await run_script(
-                user_id=USER_ID,
-                script="python job.py",
-                effect=AllowedEffect.READ_WRITE,
-                run_id="r",
-                app=APP,
-            )
-        acquire.assert_not_called()
+        refused = await _refused(CodeModeDisabledError)
+        assert refused.status_code == 403
 
 
 @pytest.mark.unit

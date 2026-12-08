@@ -31,8 +31,9 @@ from app.models.execute_models import (
     Exposure,
     ToolEffect,
 )
+from app.services.connected_apps import clients
 from app.services.connected_apps.access import ConnectedAppPrincipal
-from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
+from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
 
@@ -63,8 +64,8 @@ def seams() -> Iterator[dict[str, MagicMock]]:
         patch.object(mcp_server, "exposed_tool_contract", AsyncMock()) as contract,
         patch.object(mcp_server, "dispatch_tool", AsyncMock()) as dispatch,
         patch.object(mcp_server, "dispatch_config_for", AsyncMock(return_value=CONFIG)) as config,
-        patch.object(mcp_server, "get_client", AsyncMock(return_value=client)) as get_client,
-        patch.object(mcp_server, "client_identity", MagicMock(return_value=MagicMock())) as named,
+        patch.object(clients, "get_client", AsyncMock(return_value=client)) as get_client,
+        patch.object(clients, "client_identity", MagicMock(return_value=MagicMock())) as named,
     ):
         named.return_value.name = "Claude"
         yield {
@@ -436,8 +437,8 @@ async def test_run_code_runs_the_script_in_the_users_sandbox_with_a_write_token(
     assert run.args == ("python job.py",)
     claims = verify_sandbox_token(run.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
     assert claims.user_id == USER_ID
-    assert claims.effect is AllowedEffect.READ_WRITE
-    assert claims.app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
+    assert claims.effect is None
+    assert claims.app == AppRun(grant_id=GRANT_ID)
     assert not result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["exit_code"] == 0
