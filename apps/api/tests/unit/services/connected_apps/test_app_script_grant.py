@@ -13,10 +13,10 @@ from app.api.v1.endpoints.sandbox_execute import (
     sandbox_execute,
     sandbox_tool_schema,
 )
+from app.config.settings import settings
 from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import AllowedEffect, ConnectedApp, DispatchErrorKind
 from app.services.connected_apps import grants
-from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.unit.services.connected_apps.conftest import client_row
@@ -39,7 +39,7 @@ async def registered_app(sessions: async_sessionmaker[AsyncSession]) -> None:
 @pytest.fixture(autouse=True)
 def _secret_and_no_capture() -> Iterator[None]:
     with (
-        patch.object(execute_token.settings, "SANDBOX_EXECUTE_TOKEN_SECRET", SECRET),
+        patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", SECRET),
         patch.object(grants, "capture"),
     ):
         yield
