@@ -20,7 +20,12 @@ from pydantic import BaseModel
 from starlette.requests import Request
 
 from app.agents.tools.core.retrieval import search_exposed_tools
-from app.agents.tools.execute.dispatch import ToolSpace, dispatch_config_for, dispatch_tool
+from app.agents.tools.execute.dispatch import (
+    ToolExecutionResult,
+    ToolSpace,
+    dispatch_config_for,
+    dispatch_tool,
+)
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app
@@ -38,6 +43,7 @@ from app.models.execute_models import (
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.connected_apps.clients import client_identity, get_client
+from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES, truncate_head_tail
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
 
@@ -50,6 +56,11 @@ _INSTRUCTIONS = (
 )
 #: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
 _UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
+_TRUNCATED_NOTE = (
+    f"This result was truncated to its first {DEFAULT_HEAD_BYTES // 1024} KB and last "
+    f"{DEFAULT_TAIL_BYTES // 1024} KB. To see the part that was cut, run the tool again with "
+    "data that narrows what it returns, such as a filter, a smaller limit or one page."
+)
 
 
 class _FoundTools(BaseModel):
@@ -169,9 +180,14 @@ async def execute(
     )
     if result.error is not None:
         return _error(result.error, result.approval)
-    return CallToolResult(
-        content=[TextContent(type="text", text=output_for_model(result.output, result.account))]
-    )
+    return CallToolResult(content=[TextContent(type="text", text=_capped(result))])
+
+
+def _capped(result: ToolExecutionResult) -> str:
+    """Return the result's text at most the output limiter's head and tail, saying when it cut any."""
+    text = output_for_model(result.output, result.account)
+    capped = truncate_head_tail(text)
+    return capped if capped == text else f"{_TRUNCATED_NOTE}\n{capped}"
 
 
 def _principal(ctx: Context) -> ConnectedAppPrincipal:

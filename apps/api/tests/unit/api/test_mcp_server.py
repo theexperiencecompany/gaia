@@ -27,6 +27,7 @@ from app.models.execute_models import (
     ToolEffect,
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
 
 pytestmark = pytest.mark.unit
@@ -203,6 +204,40 @@ async def test_execute_names_the_account_a_call_ran_as(seams: dict[str, Any]) ->
         result = await session.call_tool("execute", {"tool_name": "GMAIL_FETCH_EMAILS", "data": {}})
 
     assert json.loads(_text(result)) == {RAN_AS_ACCOUNT_KEY: "work@acme.test", "emails": []}
+
+
+async def test_an_oversized_result_reaches_the_app_capped_and_says_it_was_truncated(
+    seams: dict[str, Any],
+) -> None:
+    head, middle, tail = "A" * DEFAULT_HEAD_BYTES, "~" * 50_000, "Z" * DEFAULT_TAIL_BYTES
+    seams["dispatch"].return_value = ToolExecutionResult(
+        ok=True, resolved_name="GMAIL_FETCH_EMAILS", output=head + middle + tail
+    )
+
+    async with mcp_client_session(READ_GRANT) as session:
+        result = await session.call_tool("execute", {"tool_name": "GMAIL_FETCH_EMAILS", "data": {}})
+
+    text = _text(result)
+    note, _, body = text.partition("\n")
+    assert not result.isError
+    assert "truncated" in note
+    assert "narrow" in note
+    assert body.lstrip().startswith(head)
+    assert body.endswith(tail)
+    assert "~" not in text
+    assert len(text.encode()) < DEFAULT_HEAD_BYTES + DEFAULT_TAIL_BYTES + 1000
+
+
+async def test_a_result_within_the_cap_reaches_the_app_whole(seams: dict[str, Any]) -> None:
+    output = "A" * (DEFAULT_HEAD_BYTES + DEFAULT_TAIL_BYTES)
+    seams["dispatch"].return_value = ToolExecutionResult(
+        ok=True, resolved_name="GMAIL_FETCH_EMAILS", output=output
+    )
+
+    async with mcp_client_session(READ_GRANT) as session:
+        result = await session.call_tool("execute", {"tool_name": "GMAIL_FETCH_EMAILS", "data": {}})
+
+    assert _text(result) == output
 
 
 async def test_a_call_waiting_on_approval_is_a_tool_error_with_the_gaia_link(
