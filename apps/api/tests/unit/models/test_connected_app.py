@@ -172,3 +172,11 @@ class TestConnectedAppClientTable:
         )
 
         assert row.registration is ConnectedAppRegistration.CIMD
+
+
+class TestScopeColumn:
+    def test_a_row_without_scopes_reads_back_as_none(self) -> None:
+        """SQLAlchemy hands the type None for a missing row, as in an outer join."""
+        column = ConnectedAppGrant.__table__.columns["scopes"].type
+
+        assert column.process_result_value(None, postgresql.dialect()) is None
