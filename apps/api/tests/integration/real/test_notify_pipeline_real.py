@@ -117,12 +117,12 @@ def delivered() -> Iterator[Delivered]:
             AsyncMock(return_value=MagicMock(publish_outbound=publish_outbound)),
         ),
         patch(
-            "app.utils.notification.channels.push.httpx.AsyncClient",
+            "app.services.notification.channels.push.httpx.AsyncClient",
             lambda **kw: real_client(transport=httpx.MockTransport(expo), **kw),
         ),
-        patch("app.utils.notification.channels.push.device_token_repository", tokens),
+        patch("app.services.notification.channels.push.device_token_repository", tokens),
         patch(
-            "app.utils.notification.orchestrator.websocket_manager.broadcast_to_user",
+            "app.services.notification.orchestrator.websocket_manager.broadcast_to_user",
             broadcast,
         ),
     ):

@@ -5,7 +5,6 @@ address; call it immediately before every outbound request so DNS rebinding
 cannot slip past an earlier check (assert_public_http_url_sync for callers that
 cannot await, assert_safe_url_shape as the non-resolving pre-check).
 open_public_http_url applies the guard across a redirect chain.
-private_address_of names the private address a host resolves to, for refusing up front.
 
 assert_endpoint_url_allowed / assert_endpoint_url_shape guard an endpoint
 someone configured on purpose (an MCP server, a model provider): the caller
@@ -71,23 +70,6 @@ def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
 def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
     if not _is_public(ip):
         raise ValueError(f"refusing to connect to non-public address {ip}")
-
-
-async def private_address_of(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
-    """Return an address host is or resolves to that is off the public internet, else None.
-
-    A host that resolves nowhere has no address to refuse: whatever dials it fails on its own.
-    """
-    try:
-        addresses = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            # getaddrinfo answers the same addresses whatever the port, so it is never observed.
-            resolved = await asyncio.to_thread(_resolve, host, 443)  # pragma: no mutate
-        except OSError:
-            return None
-        addresses = [ipaddress.ip_address(address) for address in resolved]
-    return next((ip for ip in addresses if not _is_public(ip)), None)
 
 
 # Resolve to the metadata service; refused before any lookup so a sync shape check sees them.

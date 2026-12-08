@@ -17,7 +17,7 @@ from app.models.brief_view_models import BriefEditionNotification
 from app.models.notification.notification_models import NotificationRequest
 from app.services.briefing.edition_email import render_edition_email
 from app.services.briefing.edition_image import edition_url
-from app.utils.notification.channels.email import EmailRenderer
+from app.services.notification.channels.email import EmailRenderer
 
 _EDITION_DEFAULT_SUBJECT = "Your GAIA brief"
 

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.services.browser.driver.page import PageLoad
 from app.services.browser.run_rules import as_written, out_of_time, unreachable, users_site
 
 pytestmark = pytest.mark.unit
@@ -18,25 +18,16 @@ def _load(url: str = "https://shop.test/", error_code: str = "", status: int = 2
 
 def test_a_browser_error_page_is_unreachable_for_its_own_error_code() -> None:
     load = _load(_ERROR_PAGE, error_code="ERR_CONNECTION_REFUSED")
-    assert unreachable(load, "load failed") == "ERR_CONNECTION_REFUSED"
+    assert unreachable(load) == "ERR_CONNECTION_REFUSED"
 
 
-def test_a_browser_error_page_without_a_code_is_unreachable_for_the_loads_own_error() -> None:
-    assert unreachable(_load(_ERROR_PAGE), "load failed") == "load failed"
-
-
-def test_a_browser_error_page_with_no_reason_at_all_is_a_security_warning() -> None:
-    assert unreachable(_load(_ERROR_PAGE), None) == SECURITY_WARNING_UNNAMED
+def test_a_browser_error_page_without_a_code_is_a_security_warning() -> None:
+    assert unreachable(_load(_ERROR_PAGE)) == SECURITY_WARNING_UNNAMED
 
 
 def test_a_server_error_status_is_unreachable_from_the_first_5xx() -> None:
-    assert unreachable(_load(status=SERVER_ERROR_STATUS), None) == f"HTTP {SERVER_ERROR_STATUS}"
-    assert unreachable(_load(status=SERVER_ERROR_STATUS - 1), None) is None
-
-
-def test_a_page_that_loaded_is_unreachable_only_for_the_loads_own_failure() -> None:
-    assert unreachable(_load(), "timed out") == "timed out"
-    assert unreachable(_load(), None) is None
+    assert unreachable(_load(status=SERVER_ERROR_STATUS)) == f"HTTP {SERVER_ERROR_STATUS}"
+    assert unreachable(_load(status=SERVER_ERROR_STATUS - 1)) is None
 
 
 def test_a_url_the_user_wrote_comes_back_as_they_wrote_it() -> None:

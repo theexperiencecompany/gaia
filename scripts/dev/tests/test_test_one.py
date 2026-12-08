@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
 import pytest
 
@@ -80,20 +82,26 @@ def test_flags_and_unresolvable_args_pass_through_unchanged(
     assert argv == [*PYTEST_PREFIX, *args]
 
 
-def test_a_path_outside_apps_api_still_runs_under_its_pytest_config(tmp_path: Path) -> None:
+def test_a_path_outside_apps_api_still_runs_under_its_pytest_config() -> None:
     """Regression: a scripts/ path moved pytest's rootdir off apps/api, so asyncio_mode=auto was lost."""
-    probe = tmp_path / "test_probe.py"
-    # An unmarked async test is only run in apps/api/pytest.ini's asyncio_mode=auto.
-    probe.write_text("async def test_runs_under_auto_mode() -> None:\n    assert True\n")
-    env = {**os.environ, "MISE_ORIGINAL_CWD": str(REPO_ROOT)}
-    done = subprocess.run(
-        ["bash", str(SCRIPT), str(probe), "-p", "no:cacheprovider"],
-        cwd=REPO_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # pytest scans every parent of a path outside its rootdir: under a shared /tmp that
+    # hit another runner's unreadable lock file, so the probe lives in the checkout.
+    probe_dir = Path(tempfile.mkdtemp(dir=SCRIPT.parent / "tests"))
+    try:
+        probe = probe_dir / "test_probe.py"
+        # An unmarked async test is only run in apps/api/pytest.ini's asyncio_mode=auto.
+        probe.write_text("async def test_runs_under_auto_mode() -> None:\n    assert True\n")
+        env = {**os.environ, "MISE_ORIGINAL_CWD": str(REPO_ROOT)}
+        done = subprocess.run(
+            ["bash", str(SCRIPT), str(probe), "-p", "no:cacheprovider"],
+            cwd=REPO_ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        shutil.rmtree(probe_dir)
     assert done.returncode == 0, done.stdout + done.stderr
     assert "1 passed" in done.stdout
 

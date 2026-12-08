@@ -6,6 +6,7 @@ Handles token refresh and revocation.
 
 from urllib.parse import urlparse
 
+from mcp.shared.auth import OAuthToken
 from pydantic import ValidationError
 
 from app.constants.log_tags import LogTag
@@ -24,7 +25,6 @@ from app.utils.mcp_oauth_utils import (
     parse_oauth_error_response,
 )
 from app.utils.url_safety import assert_may_carry_credentials
-from mcp.shared.auth import OAuthToken
 from shared.py.wide_events import log
 
 

@@ -11,8 +11,8 @@ from app.constants.files import BlobKind
 from app.constants.media import PNG_MIME
 from app.models.image_models import ImageToTextResponse
 from app.services.blob_store import blob_store
-from app.utils.chat_utils import do_prompt_no_stream
-from app.utils.image_utils import (
+from app.services.conversation.chat_utils import do_prompt_no_stream
+from app.services.image_utils import (
     ImageGenerationNotConfiguredError,
     convert_image_to_text,
     generate_image,

@@ -51,8 +51,7 @@ from app.services.wait_service import wait_for_user
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.subagent_output import parse_subagent_response
 from app.services.workflow.workflow_subagent import SubagentRunContext, WorkflowSubagentRunner
-from app.utils.timezone import home_timezone_from_config
-from app.utils.workflow_utils import (
+from app.services.workflow.workflow_utils import (
     apply_workflow_edit,
     build_edit_workflow_task,
     build_new_workflow_task,
@@ -62,6 +61,7 @@ from app.utils.workflow_utils import (
     get_thread_id,
     success_response,
 )
+from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log

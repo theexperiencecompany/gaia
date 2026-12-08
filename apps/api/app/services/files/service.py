@@ -24,6 +24,7 @@ from app.models.message_models import FileData as MessageFileData
 from app.schemas.file import FileDeletedResponse, UpdateFileRequest
 from app.services.analytics_service import capture
 from app.services.blob_store import blob_store
+from app.services.files.file_utils import generate_file_summary
 from app.services.files.sandbox import (
     UploadMirror,
     delete_upload,
@@ -41,7 +42,6 @@ from app.services.files.summaries import (
     render_summary_markdown,
 )
 from app.services.storage import session_root
-from app.utils.file_utils import generate_file_summary
 from app.utils.upload_validation import validate_upload
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.chat import ChatFileUploaded
