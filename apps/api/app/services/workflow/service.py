@@ -328,7 +328,7 @@ class WorkflowService:
 
         if request.draft_id:
             await report_wait_met(
-                user_id, WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, request.draft_id
+                user_id, WaitCondition.DRAFT_TRIGGER_CONFIGURED, request.draft_id
             )
         return created
 

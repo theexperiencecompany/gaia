@@ -204,7 +204,7 @@ async def create_workflow(
                 await wait_for_user(
                     read_agent_configurable(config),
                     user_id,
-                    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
+                    WaitCondition.DRAFT_TRIGGER_CONFIGURED,
                     draft_id,
                     result.draft.title,
                 )

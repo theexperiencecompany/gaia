@@ -12,8 +12,10 @@ class WaitCondition(StrEnum):
 
     #: subject: the integration id.
     INTEGRATION_CONNECTED = "integration_connected"
-    #: subject: the workflow id, or the draft id of a workflow not created yet.
+    #: subject: the workflow id.
     WORKFLOW_TRIGGER_CONFIGURED = "workflow_trigger_configured"
+    #: subject: the draft id of a workflow not created yet.
+    DRAFT_TRIGGER_CONFIGURED = "draft_trigger_configured"
     #: subject: the conversation the question was asked in; subject_name is the question.
     QUESTION_ANSWERED = "question_answered"
 
@@ -38,6 +40,7 @@ WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
     {
         WaitCondition.INTEGRATION_CONNECTED: ASK_TTL,
         WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: ASK_TTL,
+        WaitCondition.DRAFT_TRIGGER_CONFIGURED: ASK_TTL,
         WaitCondition.QUESTION_ANSWERED: QUESTION_TTL,
     }
 )

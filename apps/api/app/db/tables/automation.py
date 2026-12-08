@@ -379,11 +379,12 @@ class PlaybookRow(Base):
     )
 
 
-#: The columns each condition's subject can be stored in: a key to its kind's table, or a draft's id.
-WAIT_SUBJECT_COLUMNS: dict[WaitCondition, tuple[str, ...]] = {
-    WaitCondition.INTEGRATION_CONNECTED: ("subject_integration_id",),
-    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: ("subject_workflow_id", "subject_draft_id"),
-    WaitCondition.QUESTION_ANSWERED: ("subject_conversation_id",),
+#: The column each condition's subject is stored in: a key to its kind's table, or a draft's id.
+WAIT_SUBJECT_COLUMNS: dict[WaitCondition, str] = {
+    WaitCondition.INTEGRATION_CONNECTED: "subject_integration_id",
+    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: "subject_workflow_id",
+    WaitCondition.DRAFT_TRIGGER_CONFIGURED: "subject_draft_id",
+    WaitCondition.QUESTION_ANSWERED: "subject_conversation_id",
 }
 #: The column each kind of waiter is stored in: a key to its kind's table.
 WAITER_COLUMNS: dict[WaiterKind, str] = {
@@ -391,7 +392,7 @@ WAITER_COLUMNS: dict[WaiterKind, str] = {
     WaiterKind.TODO: "waiter_todo_id",
     WaiterKind.WORKFLOW: "waiter_workflow_id",
 }
-_SUBJECT_KEYS = tuple(column for columns in WAIT_SUBJECT_COLUMNS.values() for column in columns)
+_SUBJECT_KEYS = tuple(WAIT_SUBJECT_COLUMNS.values())
 
 
 class WaitRow(Base):
@@ -448,8 +449,7 @@ class WaitRow(Base):
             f"num_nonnulls({', '.join(_SUBJECT_KEYS)}) = 1 AND "
             + " AND ".join(
                 f"(condition = '{condition.value}' OR {column} IS NULL)"
-                for condition, columns in WAIT_SUBJECT_COLUMNS.items()
-                for column in columns
+                for condition, column in WAIT_SUBJECT_COLUMNS.items()
             ),
             name="subject_shape",
         ),

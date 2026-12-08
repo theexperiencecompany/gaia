@@ -18,11 +18,11 @@ from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, Wa
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.automation import WAIT_SUBJECT_COLUMNS, WAITER_COLUMNS, WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
-from shared.py.ids import is_object_id, new_object_id
+from shared.py.ids import new_object_id
 
 _SUBJECT = "subject_id"
 _WAITER = "waiter_id"
-_SUBJECT_COLUMNS = [column for columns in WAIT_SUBJECT_COLUMNS.values() for column in columns]
+_SUBJECT_COLUMNS = list(WAIT_SUBJECT_COLUMNS.values())
 _KEY_COLUMNS = [
     WaitRow.user_id,
     WaitRow.condition,
@@ -30,12 +30,6 @@ _KEY_COLUMNS = [
     WaitRow.waiter,
     *(getattr(WaitRow, column) for column in WAITER_COLUMNS.values()),
 ]
-
-
-def _subject_column(condition: WaitCondition, subject_id: str) -> str:
-    """Return the column a subject is kept in; a workflow trigger's draft, not yet a workflow, has a uuid for an id."""
-    workflow, *draft = WAIT_SUBJECT_COLUMNS[condition]
-    return draft[0] if draft and not is_object_id(subject_id) else workflow
 
 
 class _Lease(BaseModel):
@@ -89,7 +83,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
                 condition=key.condition.value,
                 waiter=key.waiter.value,
                 **{
-                    _subject_column(key.condition, key.subject_id): key.subject_id,
+                    WAIT_SUBJECT_COLUMNS[key.condition]: key.subject_id,
                     WAITER_COLUMNS[key.waiter]: key.waiter_id,
                 },
                 **asked,
@@ -108,7 +102,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         """Return the live waits on the subject without taking them; claim() hands each one out."""
         return await self._find(
             WaitRow.user_id == user_id,
-            self._column(_subject_column(condition, subject_id)) == subject_id,
+            self._column(WAIT_SUBJECT_COLUMNS[condition]) == subject_id,
             _live(condition),
         )
 
