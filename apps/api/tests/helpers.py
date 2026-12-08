@@ -1048,6 +1048,28 @@ def tool_call_request(
     )
 
 
+FAKE_SANDBOX_ID = "sbx-9"
+
+
+def fake_sandbox(run: AsyncMock | None = None) -> AsyncMock:
+    """Build a sandbox whose commands.run is run (default: exit 0, "ok") and whose file calls are awaitable."""
+    sbx = AsyncMock()
+    sbx.sandbox_id = FAKE_SANDBOX_ID
+    sbx.commands = SimpleNamespace(
+        run=run or AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+    )
+    sbx.files = AsyncMock()
+    return sbx
+
+
+def acquire_yielding(sbx: object) -> MagicMock:
+    """Stand in for acquire_sandbox: every call opens a context that yields sbx."""
+    manager = MagicMock()
+    manager.__aenter__ = AsyncMock(return_value=sbx)
+    manager.__aexit__ = AsyncMock(return_value=False)
+    return MagicMock(return_value=manager)
+
+
 # ---------------------------------------------------------------------------
 # JWT forging: stdlib HMAC, so a token test never trusts the library it tests
 # ---------------------------------------------------------------------------
