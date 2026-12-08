@@ -11,7 +11,10 @@ import asyncio
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+import hashlib
+import json
 import time
+from unittest.mock import AsyncMock
 
 from bson import ObjectId
 import pytest
@@ -21,7 +24,7 @@ from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, Syst
 from app.db.mongodb import indexes
 from app.db.repositories import todos as todos_repository_module
 from app.db.repositories.errors import AlreadyExistsError
-from app.db.repositories.todos import TodosRepository
+from app.db.repositories.todos import TodosRepository, todo_repository
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
@@ -38,12 +41,15 @@ from app.models.trigger_gate_models import AuthoredGate, GateSkipRecord, SystemG
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
     TriggerSubscription,
     TriggerSubscriptionStatus,
 )
+from app.services.triggers import subscription_dispatch
+from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
 from app.utils.timezone import Timezone
 from tests.contracts.base_contract import UserScopedRepositoryContract
 
@@ -1645,6 +1651,64 @@ class TestReleaseSubscriptionRepeat:
         stored = await repo.get(created.id, user_id="u1")
         assert stored is not None
         assert stored.trigger_subscriptions[0].repeat_claims == {"acct-a": newer}
+
+
+_REPEAT_PAYLOAD: dict[str, object] = {"integration_id": "splitwise"}
+
+
+class TestAPruneFailureDoesNotSuppressTheNextEvent:
+    """A failed claim skips one event, not every event about that subject for the whole window.
+
+    The repository contract proves the claim is not stored. This drives the real dispatch
+    over the real repository to prove the consequence: the next event still runs.
+    """
+
+    HOLD = timedelta(days=5)
+
+    @staticmethod
+    async def _watchful_todo(repo, make_doc) -> TodoDocument:
+        watch = _subscription(
+            action=SubscriptionAction.NOTIFY,
+            cooldown_seconds=0,
+            repeat_cooldown=RepeatCooldown(
+                key_fields=["integration_id"],
+                seconds=int(TestAPruneFailureDoesNotSuppressTheNextEvent.HOLD.total_seconds()),
+            ),
+        )
+        return await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+
+    async def test_a_failed_claim_costs_one_event_and_never_the_next(
+        self, repo, make_doc, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        created = await self._watchful_todo(repo, make_doc)
+        fired = AsyncMock(return_value=True)
+        monkeypatch.setattr(subscription_dispatch, "fire_subscription", fired)
+        prune = todo_repository._prune_repeat_claims
+        monkeypatch.setattr(
+            todo_repository, "_prune_repeat_claims", AsyncMock(side_effect=RuntimeError("down"))
+        )
+
+        assert (
+            await dispatch_to_subscribed_todos("gmail_new_message", None, "u1", _REPEAT_PAYLOAD)
+            == 0
+        )
+        assert fired.await_count == 0
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].repeat_claims == {}
+
+        monkeypatch.setattr(todo_repository, "_prune_repeat_claims", prune)
+
+        assert (
+            await dispatch_to_subscribed_todos("gmail_new_message", None, "u1", _REPEAT_PAYLOAD)
+            == 1
+        )
+        assert fired.await_count == 1
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert list(stored.trigger_subscriptions[0].repeat_claims) == [
+            hashlib.sha256(json.dumps([_REPEAT_PAYLOAD["integration_id"]]).encode()).hexdigest()
+        ]
 
 
 class TestListWithExpiredSubscriptions:
