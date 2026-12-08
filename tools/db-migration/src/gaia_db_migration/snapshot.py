@@ -22,6 +22,7 @@ import tests.offline_env  # noqa: F401 -- hermetic settings before the app impor
 import yaml
 
 from gaia_db_migration.anonymise import Anonymiser, schema_keys
+from gaia_db_migration.mapping import closed_paths, reference_paths
 from gaia_db_migration.model_policy import (
     CODE_NAMED_IDS,
     CollectionPolicy,
@@ -209,7 +210,12 @@ def _run(
             source[name],
             target[name],
             stored_models,
-            policy_for(stored_models, code_named_id=name in CODE_NAMED_IDS),
+            policy_for(
+                stored_models,
+                code_named_id=name in CODE_NAMED_IDS,
+                references=reference_paths(name),
+                closed=closed_paths(name),
+            ),
             anonymiser,
         )
         print(f"{name}: {results[name].documents} documents", flush=True)

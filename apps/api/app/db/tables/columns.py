@@ -6,6 +6,7 @@ altered when it grows.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
 import types
@@ -17,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Table,
     Text,
     TypeDecorator,
     UniqueConstraint,
@@ -94,16 +96,46 @@ def _sql_list(values: Iterable[str]) -> str:
     return ", ".join("'" + value.replace("'", "''") + "'" for value in sorted(set(values)))
 
 
+@dataclass(frozen=True)
+class ClosedSet:
+    """The values a CHECK admits in a column, or in each element of an array column."""
+
+    column: str
+    values: frozenset[str]
+    each_element: bool = False
+
+
+#: The constraint info key a closed-set CHECK carries its ClosedSet under.
+_CLOSED_SET = "closed_set"
+
+
 def one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule."""
-    return CheckConstraint(f"{_identifier(column)} IN ({_sql_list(values)})", name=column)
+    admitted = frozenset(values)
+    return CheckConstraint(
+        f"{_identifier(column)} IN ({_sql_list(admitted)})",
+        name=column,
+        info={_CLOSED_SET: ClosedSet(column, admitted)},
+    )
 
 
 def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
     """CHECK that every element of a text[] column is one of values."""
+    admitted = frozenset(values)
     return CheckConstraint(
-        f"{_identifier(column)} <@ ARRAY[{_sql_list(values)}]::text[]", name=column
+        f"{_identifier(column)} <@ ARRAY[{_sql_list(admitted)}]::text[]",
+        name=column,
+        info={_CLOSED_SET: ClosedSet(column, admitted, each_element=True)},
     )
+
+
+def closed_sets(table: Table) -> list[ClosedSet]:
+    """Every value set a one_of or each_one_of CHECK closes one of table's columns to."""
+    return [
+        constraint.info[_CLOSED_SET]
+        for constraint in table.constraints
+        if _CLOSED_SET in constraint.info
+    ]
 
 
 #: An address with one @ and no whitespace; the app stores it lowercased (canonical_email).

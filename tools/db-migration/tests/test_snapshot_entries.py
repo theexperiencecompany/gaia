@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 from bson import ObjectId
 from gaia_db_migration.anonymise import Anonymiser, fake_words
+from gaia_db_migration.mapping import closed_paths, reference_paths
 from gaia_db_migration.model_policy import collection_models, policy_for
 from gaia_db_migration.pii import PiiGuard
 from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS, StoredEntryEnvelope
@@ -84,6 +85,67 @@ def test_a_maps_values_follow_the_value_type_whatever_the_key(anonymiser: Anonym
     assert anonymised["connected_at"] == stored["connected_at"]
     assert anonymised["nicknames"]["telegram"] != "Arjun on the phone"
     _Linked.model_validate(anonymised)
+
+
+def test_a_reference_keeps_its_id_whatever_the_field_is_called(anonymiser: Anonymiser) -> None:
+    """A faked created_by left the snapshot's workflows pointing at no user, so its links went untested."""
+
+    class _Workflow(BaseModel):
+        created_by: str | None = None
+        note: str | None = None
+
+    stored = {"created_by": "6a9849e5f2c2f0d0e03cf9bd", "note": "6a9849e5f2c2f0d0e03cf9bd"}
+
+    anonymised = anonymiser.document(
+        stored, policy_for((_Workflow,), references=frozenset({"created_by"}))
+    )
+
+    assert anonymised["created_by"] == stored["created_by"]
+    assert anonymised["note"] != stored["note"]
+
+
+def test_every_spec_reference_reaches_the_anonymiser() -> None:
+    assert "created_by" in reference_paths("workflows")
+    assert "workflow_id" in reference_paths("workflow_executions")
+
+
+def test_a_nested_reference_keeps_its_id(anonymiser: Anonymiser) -> None:
+    """A faked metadata.workflow_id left all 1,538 workflow conversations pointing at no workflow."""
+    prod_keys = frozenset(
+        {("conversations", "", "metadata"), ("conversations", "metadata", "workflow_id")}
+    )
+    conversations = Anonymiser(guard=anonymiser.guard, schema=prod_keys, collection="conversations")
+    stored = {"metadata": {"workflow_id": "wf_000119a2ba51"}}
+    policy = policy_for(
+        collection_models()["conversations"], references=reference_paths("conversations")
+    )
+
+    assert conversations.document(stored, policy) == stored
+
+
+def test_a_value_its_table_closes_to_a_set_keeps_only_as_a_member(anonymiser: Anonymiser) -> None:
+    """A str-typed trigger_type was faked to nonsense, so the snapshot's runs said nothing of what fired them."""
+
+    class _Run(BaseModel):
+        trigger_type: str
+        labels: list[str]
+
+    closed = {"trigger_type": frozenset({"schedule"}), "labels[]": frozenset({"urgent"})}
+    stored = {"trigger_type": "schedule", "labels": ["urgent", "Arjun's birthday"]}
+
+    anonymised = anonymiser.document(stored, policy_for((_Run,), closed=closed))
+    outside = anonymiser.document(
+        {**stored, "trigger_type": "Arjun"}, policy_for((_Run,), closed=closed)
+    )
+
+    assert anonymised["trigger_type"] == "schedule"
+    assert anonymised["labels"][0] == "urgent"
+    assert anonymised["labels"][1] != "Arjun's birthday"
+    assert outside["trigger_type"] != "Arjun"
+
+
+def test_every_table_closed_set_reaches_the_anonymiser() -> None:
+    assert {"schedule", "scheduled_todo"} <= closed_paths("workflow_executions")["trigger_type"]
 
 
 @pytest.mark.parametrize("word", ["Developer", "QA-lead", "SRE2026", "FounderCEO"])

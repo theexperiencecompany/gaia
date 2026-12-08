@@ -6,7 +6,7 @@ Identifier fields keep only values in an opaque-token format. Every other string
 string in a collection with no model, is overwritten.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 import importlib
@@ -86,11 +86,16 @@ class ModelPolicy:
 
 @dataclass(frozen=True)
 class IdentifierPolicy:
-    """For a collection with no model: only identifier-named fields keep their strings."""
+    """For a collection with no model: identifier and reference fields, and closed sets, keep strings."""
+
+    references: frozenset[str] = frozenset()
+    closed: Mapping[str, Members] = field(default_factory=dict)
 
     def rule(self, path: str) -> Rule | None:
         last = path.rsplit(".", 1)[-1].removesuffix(ARRAY_MARKER)
-        return StringRule.IDENTIFIER if is_identifier(last) else None
+        if is_identifier(last) or path in self.references:
+            return StringRule.IDENTIFIER
+        return self.closed.get(path)
 
     def declares(self, path: str) -> bool:
         return path in ALWAYS_KEPT_PATHS
@@ -154,15 +159,27 @@ def _subclasses(cls: type) -> Iterator[type]:
 
 
 def policy_for(
-    models: tuple[type[BaseModel], ...], *, code_named_id: bool = False
+    models: tuple[type[BaseModel], ...],
+    *,
+    code_named_id: bool = False,
+    references: frozenset[str] = frozenset(),
+    closed: Mapping[str, Members] = types.MappingProxyType({}),
 ) -> CollectionPolicy:
-    """Return the collection's string rules: from all its models, or identifiers only without one."""
+    """Return the collection's string rules: from all its models, or identifiers only without one.
+
+    references are the paths the transfer resolves against another table, whatever their name
+    (created_by): their ids keep, so the snapshot's links resolve as prod's do. closed are the
+    paths a table CHECK closes to a value set (a str-typed trigger_type): a member keeps.
+    """
     if not models:
-        return IdentifierPolicy()
+        return IdentifierPolicy(references, closed)
     id_rule = StringRule.KEEP if code_named_id else StringRule.IDENTIFIER
     walk = _Walk(rules=dict.fromkeys(ALWAYS_KEPT_PATHS, id_rule))
     for model in models:
         _collect_model(model, "", walk)
+    for path, members in closed.items():
+        _add_members(walk.rules, path, members)
+    walk.rules.update(dict.fromkeys(references, StringRule.IDENTIFIER))
     return ModelPolicy(walk.rules, frozenset(walk.declared))
 
 
