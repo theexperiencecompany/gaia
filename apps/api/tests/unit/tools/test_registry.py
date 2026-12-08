@@ -704,20 +704,6 @@ class TestInitializeCategoriesReal:
         assert all_tools, "expected _initialize_categories to register tools"
         assert all(tool.destructive is not None for tool in all_tools)
 
-    def test_every_tool_declares_its_effect_and_the_read_set_is_the_reviewed_one(
-        self, initialized_registry: ToolRegistry
-    ):
-        all_tools = [
-            tool
-            for category in initialized_registry._categories.values()
-            for tool in category.tools
-        ]
-        assert all_tools, "expected _initialize_categories to register tools"
-        assert all(tool.effect is not None for tool in all_tools)
-        assert {
-            tool.name for tool in all_tools if tool.effect is ToolEffect.READ
-        } == _EXPECTED_READ_TOOL_NAMES
-
     def test_destructive_tools_are_exactly_the_reviewed_set(
         self, initialized_registry: ToolRegistry
     ):
@@ -1162,6 +1148,16 @@ class TestInitializedCategoryContract:
         "context": {},
         "desktop": {"space": "desktop"},
     }
+
+    def test_every_tool_declares_its_effect_and_the_read_set_is_the_reviewed_one(
+        self, registry: ToolRegistry
+    ) -> None:
+        all_tools = [tool for category in registry._categories.values() for tool in category.tools]
+        assert all_tools, "expected _initialize_categories to register tools"
+        assert all(tool.effect is not None for tool in all_tools)
+        assert {
+            tool.name for tool in all_tools if tool.effect is ToolEffect.READ
+        } == _EXPECTED_READ_TOOL_NAMES
 
     def test_the_whole_category_placement_map_is_pinned(self, registry: ToolRegistry) -> None:
         expected = {
