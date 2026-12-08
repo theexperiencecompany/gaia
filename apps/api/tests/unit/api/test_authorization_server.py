@@ -1,7 +1,7 @@
 """The root OAuth routes: metadata, resource metadata, registration, revocation and failures."""
 
 import base64
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 
@@ -16,10 +16,7 @@ from starlette.routing import Route
 
 from app.api import authorization_server
 from app.api.authorization_server import authorization_server_routes
-from app.config.connected_apps import (
-    AuthorizationServerAddresses,
-    authorization_server_addresses,
-)
+from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.core.app_factory import create_app
@@ -183,22 +180,14 @@ class TestMetadata:
             authorization_server_routes(ADDRESSES)
 
 
-@pytest.fixture
-def uncached_addresses() -> Iterator[None]:
-    """Read the addresses from the HOST a test sets, and leave no test's HOST cached for the next."""
-    authorization_server_addresses.cache_clear()
-    yield
-    authorization_server_addresses.cache_clear()
-
-
 class TestMounting:
     @pytest.mark.parametrize(
         ("host", "status"), [("https://api.example", 200), ("http://gaia.lan:8000", 404)]
     )
     async def test_the_app_serves_the_oauth_routes_only_on_a_host_clients_accept_as_issuer(
-        self, uncached_addresses: None, monkeypatch: pytest.MonkeyPatch, host: str, status: int
+        self, serve_at: Callable[[str], None], host: str, status: int
     ) -> None:
-        monkeypatch.setattr(settings, "HOST", host)
+        serve_at(host)
 
         async with AsyncClient(transport=ASGITransport(app=create_app()), base_url=host) as http:
             response = await http.get(METADATA)
@@ -239,6 +228,15 @@ class TestRegistration:
 
 
 class TestTokenEndpointFailures:
+    async def test_a_browser_app_may_post_to_the_token_endpoint_cross_origin_but_not_get(
+        self, server: AsyncClient
+    ) -> None:
+        preflight = await server.options("/token", headers=_preflight("POST"))
+
+        assert preflight.status_code == 200
+        assert preflight.headers["access-control-allow-methods"] == "POST, OPTIONS"
+        assert (await server.get("/token")).status_code == 405
+
     async def test_a_rotation_whose_retry_record_was_not_stored_is_a_server_error_not_invalid_grant(
         self, client: AsyncClient
     ) -> None:
@@ -258,7 +256,7 @@ class TestTokenEndpointFailures:
         revoke.assert_not_awaited()
 
 
-SECRET = "s3cret"  # pragma: allowlist secret
+SECRET = "s3:cret"  # pragma: allowlist secret
 
 
 def _confidential(auth_method: str) -> ConnectedAppClient:
@@ -365,10 +363,13 @@ class TestClientAuthentication:
             "error_description": "Invalid client_id",
         }
 
-    async def test_a_percent_encoded_basic_id_and_secret_are_decoded_before_the_check(
-        self, server: AsyncClient
+    @pytest.mark.parametrize(
+        ("basic_id", "basic_secret"),
+        [(CLIENT, SECRET), (CLIENT.replace("-", "%2D"), SECRET.replace(":", "%3A"))],
+    )
+    async def test_a_basic_secret_may_hold_a_colon_and_both_halves_may_be_percent_encoded(
+        self, server: AsyncClient, basic_id: str, basic_secret: str
     ) -> None:
-        encoded_id = CLIENT.replace("-", "%2D")
         with (
             patch.object(
                 clients, "get_client", AsyncMock(return_value=_confidential("client_secret_basic"))
@@ -378,7 +379,7 @@ class TestClientAuthentication:
             response = await server.post(
                 "/token",
                 data=REFRESH | {"client_id": CLIENT},
-                headers=_basic(f"{encoded_id}:s3%63ret".encode()),
+                headers=_basic(f"{basic_id}:{basic_secret}".encode()),
             )
 
         assert response.status_code == 400

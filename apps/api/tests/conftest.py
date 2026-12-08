@@ -48,7 +48,9 @@ import tests.offline_env  # isort: skip  # noqa: F401 -- imported for its side e
 # Imported after the env setup above: document models extend MongoDocument,
 # pulling in app.config.settings which instantiates settings at import
 # time; without ENV set first it boots as production and fails.
+from app.config.connected_apps import authorization_server_addresses
 from app.config.posthog import init_posthog
+from app.config.settings import settings
 from app.core.lazy_loader import MissingKeyStrategy, providers
 from app.db.redis import redis_cache
 from app.embeddings import engine as embeddings_engine
@@ -393,6 +395,18 @@ async def fake_redis(
     yield client
     await client.flushall()
     await client.connection_pool.disconnect()
+
+
+@pytest.fixture
+def serve_at(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
+    """Set the HOST the app serves at, and the connected-apps addresses cached from it."""
+
+    def serve(host: str) -> None:
+        monkeypatch.setattr(settings, "HOST", host)
+        authorization_server_addresses.cache_clear()
+
+    yield serve
+    authorization_server_addresses.cache_clear()
 
 
 @pytest.fixture

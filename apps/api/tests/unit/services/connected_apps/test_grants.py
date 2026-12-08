@@ -332,6 +332,7 @@ class TestReconsent:
 
         assert again.grant_id != first.grant_id
         assert (await _row(sessions, first.grant_id)).status == ConnectedAppGrantStatus.REVOKED
+        assert (await _row(sessions, first.grant_id)).revoke_reason == ConnectedAppRevokeReason.USER
         assert (await _row(sessions, again.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
 
     async def test_a_revoked_grants_write_is_not_carried_into_the_new_one(
