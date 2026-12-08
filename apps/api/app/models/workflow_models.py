@@ -31,7 +31,7 @@ from app.models.trigger_gate_models import GateCondition, GateEdit, TriggerGate,
 from app.schemas.common import ResponseModel
 from app.utils.cron_utils import get_next_run_time
 from app.utils.schedule import validate_recurring_schedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.wide_events import log
 
 
@@ -147,7 +147,9 @@ class TriggerConfig(BaseModel):
     # None (not "UTC") is the unset sentinel so callers can distinguish a
     # timezone the user explicitly chose in the UI from one they never set —
     # the former is authoritative, the latter falls back to the resolved user tz.
-    timezone: str | None = Field(default=None, description="Timezone for scheduled execution")
+    timezone: ValidTimezone | None = Field(
+        default=None, description="Timezone for scheduled execution"
+    )
     next_run: datetime | None = Field(default=None, description="Next scheduled execution time")
 
     def calculate_next_run(
@@ -162,8 +164,11 @@ class TriggerConfig(BaseModel):
         if self.type != TriggerType.SCHEDULE or not self.cron_expression:
             return None
 
+        zone = user_timezone or self.timezone
+        schedule_tz = Timezone.utc() if zone is None else Timezone.try_parse(zone)
+        if schedule_tz is None:
+            raise ValueError(f"schedule timezone {zone!r} names no zone")
         try:
-            schedule_tz = Timezone.parse(user_timezone or self.timezone)
             return get_next_run_time(self.cron_expression, base_time, schedule_tz)
         except Exception as e:
             log.error("Error calculating next run time", error=str(e), error_type=type(e).__name__)

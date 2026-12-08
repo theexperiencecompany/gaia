@@ -22,7 +22,7 @@ from app.models.trigger_subscription_models import TriggerSubscription, TriggerS
 from app.models.workflow_models import WorkflowWithIntegrations
 from app.schemas.common import ResponseModel
 from app.utils.schedule import validate_recurring_schedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
 
 
 def validate_todo_recurrence(recurrence: str) -> str:
@@ -107,7 +107,7 @@ class TodoBase(BaseModel):
         default_factory=list, max_length=10, description="Labels for categorization"
     )
     due_date: datetime | None = Field(default=None, description="Due date for the todo item")
-    due_date_timezone: str | None = Field(
+    due_date_timezone: ValidTimezone | None = Field(
         default=None, description="Timezone for the due date (e.g., 'America/New_York')"
     )
     priority: Priority = Field(default=Priority.NONE, description="Priority level")
@@ -181,7 +181,7 @@ class TodoUpdateRequest(BaseModel):
     description: Annotated[str, Field(max_length=2000)] | None = None
     labels: list[str] | None = None
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority | None = None
     project_id: str | None = None
     completed: bool | None = None
@@ -634,7 +634,7 @@ class TodoDocument(UserScopedDocument):
     description: str | None = None
     labels: list[str] = Field(default_factory=list)
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority = Priority.NONE
     project_id: str | None = None
     completed: bool = False
@@ -697,7 +697,7 @@ class TodoUpdate(BaseModel):
     description: str | None = None
     labels: list[str] | None = None
     due_date: datetime | None = None
-    due_date_timezone: str | None = None
+    due_date_timezone: ValidTimezone | None = None
     priority: Priority | None = None
     project_id: str | None = None
     completed: bool | None = None

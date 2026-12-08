@@ -18,7 +18,10 @@ from datetime import UTC, datetime, timedelta, timezone as _timezone, tzinfo as 
 from enum import Enum
 import functools
 import re
+from typing import Annotated
 from zoneinfo import ZoneInfo, available_timezones
+
+from pydantic import AfterValidator
 
 from app.constants.log_tags import LogTag
 from app.models.agent_config import AgentRunConfig, read_agent_configurable
@@ -171,6 +174,16 @@ class Timezone:
 def is_valid_timezone(raw: str | None) -> bool:
     """Whether raw is a usable IANA name or ±HH:MM offset ("UTC" ok)."""
     return Timezone.try_parse(raw) is not None
+
+
+def _require_valid_timezone(raw: str) -> str:
+    if not is_valid_timezone(raw):
+        raise ValueError(f"unknown timezone {raw!r}: use an IANA name or a ±HH:MM offset")
+    return raw
+
+
+#: A timezone field's type: an IANA name or ±HH:MM offset, refused at the boundary otherwise.
+ValidTimezone = Annotated[str, AfterValidator(_require_valid_timezone)]
 
 
 def as_utc(dt: datetime | None) -> datetime | None:
