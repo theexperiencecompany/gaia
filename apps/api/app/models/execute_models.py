@@ -23,6 +23,15 @@ class AllowedEffect(StrEnum):
     READ_WRITE = "read_write"
 
 
+class Exposure(StrEnum):
+    """Whose agent calls dispatch: GAIA's own, or an outside app the user connected."""
+
+    # GAIA's agents, sandbox scripts and approval redeems: the whole registry.
+    INTERNAL = "internal"
+    # An outside app (Connected apps): only the tools exposed to outside apps.
+    EXTERNAL = "external"
+
+
 class DispatchErrorKind(StrEnum):
     UNKNOWN_TOOL = "unknown_tool"
     INVALID_ARGS = "invalid_args"
@@ -35,6 +44,11 @@ class DispatchErrorKind(StrEnum):
     # A tool that can change data reached a READ_ONLY space (a read-only run,
     # token or grant).
     READ_ONLY = "read_only"
+    # A tool outside apps may never call: GAIA plumbing, a tool that needs a live
+    # conversation, or one that would let the app widen its own access.
+    NOT_EXPOSED = "not_exposed"
+    # An integration tool whose integration the user has not connected.
+    NOT_CONNECTED = "not_connected"
     # `account` names no connected account of the tool's integration, or names
     # one on a tool that has no accounts to choose between.
     UNKNOWN_ACCOUNT = "unknown_account"
