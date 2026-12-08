@@ -98,7 +98,7 @@ async def update_user_profile(
 
         # Only write (and bump updated_at) when something actually changed.
         updated_user = (
-            await user_repository.update(user_id, UserUpdate(**update_fields))
+            await user_repository.update(user_id, UserUpdate.model_validate(update_fields))
             if update_fields
             else user
         )

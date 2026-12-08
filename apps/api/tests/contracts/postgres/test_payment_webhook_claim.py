@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dodopayments.types import Subscription
@@ -261,3 +261,130 @@ async def test_the_cancel_path_keeps_every_timestamp_a_timestamp(
     assert isinstance(updated_at, datetime) and updated_at >= activated.updated_at
     assert (scheduled, status) == (True, "active")
     effects["transition"].assert_awaited_once()
+
+
+def _payment(user_id: str, **overrides: JsonValue) -> dict[str, JsonValue]:
+    return {
+        "payment_id": "pay_1",
+        "subscription_id": DODO_ID,
+        "business_id": "biz_1",
+        "brand_id": "brand_1",
+        "customer": {"customer_id": "cus_1", "email": "payer@example.com", "name": "P"},
+        "billing": {"country": "IN"},
+        "currency": "INR",
+        "total_amount": 299900,
+        "settlement_amount": 3500,
+        "settlement_currency": "USD",
+        "card_last_four": "4242",
+        "created_at": "2026-12-05T00:00:00Z",
+        "metadata": {"user_id": user_id},
+        **overrides,
+    }
+
+
+def _payment_delivery(
+    webhook_type: str, user_id: str, **overrides: JsonValue
+) -> DodoWebhookPayload:
+    return {
+        "business_id": "biz_1",
+        "type": webhook_type,
+        "timestamp": "2026-12-05T10:30:00Z",
+        "data": _payment(user_id, **overrides),
+    }
+
+
+async def test_a_failed_payment_leaves_its_billing_record_on_the_claim(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    result = await payment_webhook_service.process_webhook(
+        _payment_delivery("payment.failed", user_id, error_code="CARD_DECLINED"), "wh_declined"
+    )
+
+    assert result.status == WebhookProcessingStatus.PROCESSED
+    assert await _rows(
+        pg_engine,
+        "SELECT user_id, amount_minor, currency, error_code, occurred_at, status"
+        " FROM processed_webhooks WHERE webhook_id = 'wh_declined'",
+    ) == [
+        (
+            user_id,
+            299900,
+            "INR",
+            "CARD_DECLINED",
+            datetime(2026, 12, 5, 10, 30, tzinfo=UTC),
+            "processed",
+        )
+    ]
+
+
+async def test_a_payment_record_holds_no_card_data_or_customer_email(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    await payment_webhook_service.process_webhook(
+        _payment_delivery("payment.succeeded", user_id), "wh_clean"
+    )
+
+    ((row,),) = await _rows(
+        pg_engine,
+        "SELECT row_to_json(w)::text FROM processed_webhooks w WHERE webhook_id = 'wh_clean'",
+    )
+    assert "4242" not in str(row) and "payer@example.com" not in str(row)
+
+
+async def test_a_subscription_event_records_its_owner_and_no_amount(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    await payment_webhook_service.process_webhook(_delivery(user_id), "wh_sub_record")
+
+    assert await _rows(
+        pg_engine,
+        "SELECT user_id, amount_minor, currency, error_code FROM processed_webhooks"
+        " WHERE webhook_id = 'wh_sub_record'",
+    ) == [(user_id, None, None, None)]
+
+
+async def test_an_unknown_payer_still_lands_the_payment(
+    pg_engine: AsyncEngine, effects: dict[str, MagicMock]
+) -> None:
+    result = await payment_webhook_service.process_webhook(
+        _payment_delivery("payment.succeeded", new_object_id()), "wh_stranger"
+    )
+
+    assert result.status == WebhookProcessingStatus.PROCESSED
+    assert await _rows(
+        pg_engine,
+        "SELECT user_id, amount_minor FROM processed_webhooks WHERE webhook_id = 'wh_stranger'",
+    ) == [(None, 299900)]
+
+
+async def test_an_activation_keeps_the_discount_it_was_bought_with(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+    delivery = _delivery(user_id)
+    delivery["data"] = {**_subscription(user_id), "discount_id": "dis_launch"}
+
+    await payment_webhook_service.process_webhook(delivery, "wh_discounted")
+
+    assert await _rows(pg_engine, "SELECT discount_id FROM subscriptions") == [("dis_launch",)]
+
+
+async def test_a_renewal_that_omits_the_discount_keeps_the_stored_one(
+    pg_engine: AsyncEngine, make_user: MakeUser, effects: dict[str, MagicMock]
+) -> None:
+    user_id = await make_user(new_object_id())
+    activation = _delivery(user_id)
+    activation["data"] = {**_subscription(user_id), "discount_id": "dis_launch"}
+    await payment_webhook_service.process_webhook(activation, "wh_first")
+    renewal = _delivery(user_id, "subscription.renewed")
+    renewal["timestamp"] = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    await payment_webhook_service.process_webhook(renewal, "wh_renewed")
+
+    assert await _rows(pg_engine, "SELECT discount_id FROM subscriptions") == [("dis_launch",)]

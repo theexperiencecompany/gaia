@@ -261,7 +261,6 @@ def _move_entry(document: RawDocument) -> Moved:
     row = {
         **entry_values(envelope.conversation_id, envelope.user_id, stored.logged),
         "id": str(document["_id"]),
-        "migration_fields": envelope.migration_fields,
         "outputs_dropped": envelope.outputs_dropped,
         "updated_at": envelope.at,
     }
@@ -271,34 +270,24 @@ def _move_entry(document: RawDocument) -> Moved:
     return Moved(key=str(document["_id"]), rows={"conversation_entries": [row]})
 
 
-def _entry_compared(logged: LoggedEntry, migration_fields: object, outputs_dropped: bool) -> object:
-    return canonical(
-        {
-            "logged": as_stored(logged),
-            "migration_fields": migration_fields,
-            "outputs_dropped": outputs_dropped,
-        }
-    )
+def _entry_compared(logged: LoggedEntry, outputs_dropped: bool) -> object:
+    return canonical({"logged": as_stored(logged), "outputs_dropped": outputs_dropped})
 
 
 def _expect_entry(document: RawDocument) -> tuple[str, object]:
     stored = _entry(document)
     envelope = stored.envelope
-    return str(document["_id"]), _entry_compared(
-        stored.logged, envelope.migration_fields, envelope.outputs_dropped
-    )
+    return str(document["_id"]), _entry_compared(stored.logged, envelope.outputs_dropped)
 
 
 async def _read_entries(keys: Sequence[str]) -> Mapping[str, object]:
     rows = await conversation_repository._rows(
-        select(ENTRIES.id, ENTRIES.migration_fields, ENTRIES.outputs_dropped, *ENTRY_COLUMNS).where(
+        select(ENTRIES.id, ENTRIES.outputs_dropped, *ENTRY_COLUMNS).where(
             ENTRIES.id.in_(list(keys))
         )
     )
     return {
-        str(row["id"]): _entry_compared(
-            logged_from_row(row), row["migration_fields"], row["outputs_dropped"]
-        )
+        str(row["id"]): _entry_compared(logged_from_row(row), row["outputs_dropped"])
         for row in rows
     }
 
@@ -310,7 +299,6 @@ async def _export_entries(keys: Sequence[DocumentKey]) -> Mapping[DocumentKey, R
             ENTRIES.id,
             ENTRIES.conversation_id,
             ENTRIES.user_id,
-            ENTRIES.migration_fields,
             ENTRIES.outputs_dropped,
             *ENTRY_COLUMNS,
         ).where(ENTRIES.id.in_(row_ids))
@@ -331,8 +319,6 @@ async def _export_entries(keys: Sequence[DocumentKey]) -> Mapping[DocumentKey, R
         }
         if "revision" not in entry and row["revision"] is not None:
             document["revision"] = row["revision"]
-        if row["migration_fields"] is not None:
-            document["migration_fields"] = row["migration_fields"]
         if row["outputs_dropped"]:
             document["outputs_dropped"] = True
         exported[(str(row["id"]),)] = document

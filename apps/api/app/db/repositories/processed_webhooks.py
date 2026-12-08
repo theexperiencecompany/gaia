@@ -8,9 +8,12 @@ back with them, so a crash between claim and write leaves nothing claimed.
 
 from datetime import UTC, datetime
 
+from sqlalchemy import select, update as sql_update
+
 from app.constants.payments import CLAIMED_STATUS
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables.billing import ProcessedWebhookRow
+from app.db.tables.identity import UserRow
 from app.models.payment_models import ProcessedWebhookDocument, ProcessedWebhookUpdate
 
 
@@ -44,8 +47,21 @@ class ProcessedWebhooksRepository(
         return await self._one(statement) is not None
 
     async def record_outcome(self, webhook_id: str, outcome: ProcessedWebhookUpdate) -> None:
-        """Write the handler's result onto the claim."""
-        await self.update(webhook_id, outcome)
+        """Write the handler's result onto the claim.
+
+        The paying user is kept only while their account exists: a payer deleted before the
+        delivery landed must not turn a recorded payment into a foreign-key failure.
+        """
+        values = self._set_values(outcome)
+        if outcome.user_id is not None:
+            values["user_id"] = (
+                select(UserRow.id).where(UserRow.id == outcome.user_id).scalar_subquery()
+            )
+        await self._rowcount(
+            sql_update(ProcessedWebhookRow)
+            .where(ProcessedWebhookRow.webhook_id == webhook_id)
+            .values(values)
+        )
 
 
 processed_webhook_repository = ProcessedWebhooksRepository()

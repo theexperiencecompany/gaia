@@ -472,6 +472,36 @@ async def test_the_metered_call_carries_the_request_tree_it_belongs_to() -> None
 # --- the emitted model context ------------------------------------------------ #
 
 
+async def test_a_call_in_a_chat_step_is_stamped_with_the_seq_that_caused_it() -> None:
+    step = {"epoch": 1, "batch_start": 3, "cause_through": 17, "answers": [], "asked": True}
+    config = {"configurable": {**_LEDGER_CONFIG["configurable"], "conversation_step": step}}
+    config_patch, cost_patch, usage_patch = _accounting_env(config)
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
+    ):
+        await mw.aafter_model(_state(_ai()), None)
+
+    assert record.await_args.kwargs["context"].cause_seq == 17
+
+
+async def test_a_call_outside_a_chat_step_has_no_cause_seq() -> None:
+    config_patch, cost_patch, usage_patch = _accounting_env(_LEDGER_CONFIG)
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
+    ):
+        await mw.aafter_model(_state(_ai()), None)
+
+    assert record.await_args.kwargs["context"].cause_seq is None
+
+
 async def test_model_context_carries_the_usage_and_identity_of_the_call() -> None:
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
     model = await _call(mw, _ai(input_tokens=100, output_tokens=20, cached=40))

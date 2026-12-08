@@ -191,9 +191,11 @@ class TestSubscriptions:
                 subscription_period_count=10,
                 recurring_pre_tax_amount=57284,
                 next_billing_date=datetime(2026, 3, 1, tzinfo=UTC),
+                discount_id="dis_launch",
             )
         )
 
+        assert created.discount_id == "dis_launch"
         assert await subscriptions.get_by_dodo_id("s") == created
 
     def test_a_status_outside_the_enum_is_refused_before_it_reaches_the_table(self) -> None:
@@ -260,6 +262,83 @@ class TestProcessedWebhooks:
             ).one()
         assert tuple(row[:4]) == ("subscription.active", "processed", "pay1", "sub1")
         assert row[4] is not None
+
+    async def test_the_billing_record_is_written_onto_the_claim(
+        self, pg_engine: AsyncEngine, make_user: MakeUser
+    ) -> None:
+        user = await make_user(new_object_id())
+        await webhooks.claim("wh_bill", event_type="payment.failed")
+
+        await webhooks.record_outcome(
+            "wh_bill",
+            ProcessedWebhookUpdate(
+                status=WebhookProcessingStatus.PROCESSED,
+                user_id=user,
+                amount_minor=299_900,
+                currency="INR",
+                error_code="CARD_DECLINED",
+                occurred_at=EVENT_AT,
+            ),
+        )
+
+        async with pg_engine.connect() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        "SELECT user_id, amount_minor, currency, error_code, occurred_at "
+                        "FROM processed_webhooks WHERE webhook_id = 'wh_bill'"
+                    )
+                )
+            ).one()
+        assert tuple(row) == (user, 299_900, "INR", "CARD_DECLINED", EVENT_AT)
+
+    async def test_a_payer_with_no_account_is_recorded_without_one(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        await webhooks.claim("wh_ghost", event_type="payment.succeeded")
+
+        await webhooks.record_outcome(
+            "wh_ghost",
+            ProcessedWebhookUpdate(
+                status=WebhookProcessingStatus.PROCESSED,
+                user_id=new_object_id(),
+                amount_minor=100,
+            ),
+        )
+
+        async with pg_engine.connect() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        "SELECT status, user_id, amount_minor FROM processed_webhooks "
+                        "WHERE webhook_id = 'wh_ghost'"
+                    )
+                )
+            ).one()
+        assert tuple(row) == ("processed", None, 100)
+
+    async def test_deleting_the_account_keeps_the_claim(
+        self, pg_engine: AsyncEngine, make_user: MakeUser
+    ) -> None:
+        user = await make_user(new_object_id())
+        await webhooks.claim("wh_kept", event_type="payment.succeeded")
+        await webhooks.record_outcome(
+            "wh_kept",
+            ProcessedWebhookUpdate(status=WebhookProcessingStatus.PROCESSED, user_id=user),
+        )
+
+        async with pg_engine.begin() as connection:
+            await connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user})
+
+        async with pg_engine.connect() as connection:
+            row = (
+                await connection.execute(
+                    text(
+                        "SELECT status, user_id FROM processed_webhooks WHERE webhook_id = 'wh_kept'"
+                    )
+                )
+            ).one()
+        assert tuple(row) == ("processed", None)
 
 
 class TestPlans:

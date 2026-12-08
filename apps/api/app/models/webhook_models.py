@@ -22,6 +22,8 @@ from typing_extensions import TypedDict
 from app.constants.log_tags import LogTag
 from shared.py.wide_events import log
 
+PAYMENT_EVENT_PREFIX = "payment."
+
 
 class DodoSubscriptionMetadata(BaseModel):
     """The metadata GAIA stamps on a subscription at checkout; anything else Dodo carries is kept."""
@@ -50,6 +52,7 @@ class DodoWebhookLogFields(BaseModel):
     customer_id: str | None = None
     total_amount: int | None = None
     currency: str | None = None
+    error_code: str | None = None
     metadata: DodoSubscriptionMetadata = Field(default_factory=DodoSubscriptionMetadata)
 
 
@@ -191,7 +194,7 @@ class DodoWebhookEvent(BaseModel):
 
     def get_payment_data(self) -> DodoPaymentData | None:
         """Extract payment data if payment event."""
-        if self.type.startswith("payment."):
+        if self.type.startswith(PAYMENT_EVENT_PREFIX):
             try:
                 return DodoPaymentData(**self.data)
             except ValidationError as exc:

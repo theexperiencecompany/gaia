@@ -27238,6 +27238,17 @@
             ],
             "title": "Currency"
           },
+          "discount_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Id"
+          },
           "dodo_subscription_id": {
             "title": "Dodo Subscription Id",
             "type": "string"

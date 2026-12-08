@@ -124,6 +124,7 @@ from app.services.llm_metering import (
     record_failed_llm_call,
     record_llm_call,
     reported_spend,
+    resolve_cause_seq,
     resolve_channel,
 )
 from app.services.providers.provider_credentials_service import (
@@ -1257,6 +1258,7 @@ def _invoke_context(
         workflow_id=str(workflow_id) if workflow_id else None,
         channel=resolve_channel(configurable, background=background),
         duration_ms=duration_ms,
+        cause_seq=resolve_cause_seq(configurable),
     )
 
 

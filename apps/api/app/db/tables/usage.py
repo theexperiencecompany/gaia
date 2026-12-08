@@ -69,6 +69,7 @@ class LLMCallRow(Base):
     workflow_execution_id: Mapped[str | None] = mapped_column(Text)
     job_id: Mapped[str | None] = mapped_column(Text)
     task_name: Mapped[str | None] = mapped_column(Text)
+    cause_seq: Mapped[int | None] = mapped_column(Integer)
     channel: Mapped[str | None] = mapped_column(Text)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     backfill_key: Mapped[str | None] = mapped_column(Text)
@@ -112,6 +113,7 @@ class LLMCallRow(Base):
             postgresql_where=text("backfill_key IS NOT NULL"),
         ),
         Index("ix_llm_calls_created_at", "created_at"),
+        Index("ix_llm_calls_conversation_id_cause_seq", "conversation_id", "cause_seq"),
     )
 
 

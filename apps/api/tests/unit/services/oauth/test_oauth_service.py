@@ -1,12 +1,13 @@
 """Unit tests for OAuth service operations."""
 
-from datetime import UTC
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 import pytest
 from tests.factories import make_integration_config
 from tests.helpers import captured_wide_event
+import time_machine
 
 from app.constants.integrations import AccountConnectOutcome
 from app.constants.log_tags import LogTag
@@ -233,9 +234,11 @@ class TestStoreUserInfo:
         result = await store_user_info("Alice Updated", "alice@test.com", None, auth_method=None)
 
         assert result == (uid, False)
-        # Nothing to write: no new picture URL and the stored name wins, so the
-        # login must not touch the document at all.
-        mock_user_repo.update.assert_not_awaited()
+        # No new picture URL and the stored name wins: the login writes only its own stamps.
+        assert mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True).keys() == {
+            "last_login_at",
+            "last_login_method",
+        }
 
     async def test_updates_existing_user_without_picture_leaves_the_picture_alone(
         self, mock_user_repo, mock_track_login
@@ -250,7 +253,43 @@ class TestStoreUserInfo:
         result = await store_user_info("Alice Updated", "alice@test.com", None, auth_method=None)
 
         assert result == (uid, False)
-        mock_user_repo.update.assert_not_awaited()
+        assert mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True).keys() == {
+            "last_login_at",
+            "last_login_method",
+        }
+
+    @time_machine.travel(datetime(2026, 12, 8, 9, 30, tzinfo=UTC), tick=False)
+    async def test_a_login_stamps_when_and_how_the_user_signed_in(
+        self, mock_user_repo, mock_track_login
+    ):
+        uid = new_object_id()
+        mock_user_repo.get_by_email.return_value = UserDocument(
+            id=uid, email="alice@test.com", name="Alice", signup_method="GoogleOAuth"
+        )
+
+        await store_user_info("Alice", "alice@test.com", None, auth_method="MagicAuth")
+
+        update = mock_user_repo.update.call_args.args[1]
+        assert update.model_dump(exclude_unset=True) == {
+            "last_login_at": datetime(2026, 12, 8, 9, 30, tzinfo=UTC),
+            "last_login_method": "MagicAuth",
+        }
+
+    @time_machine.travel(datetime(2026, 12, 8, 9, 30, tzinfo=UTC), tick=False)
+    async def test_a_signup_stamps_the_method_it_came_through_as_the_first_login(
+        self, mock_user_repo, mock_track_signup
+    ):
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=new_object_id(), name="Bob", email="bob@test.com"),
+            True,
+        )
+
+        await store_user_info("Bob", "bob@test.com", None, auth_method="GitHubOAuth")
+
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
+        assert (created.signup_method, created.last_login_method) == ("GitHubOAuth", "GitHubOAuth")
+        assert created.last_login_at == datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
 
     async def test_creates_new_user_with_picture(
         self,

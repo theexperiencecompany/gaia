@@ -353,20 +353,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('key', name=op.f('instance_settings_pkey'))
     )
-    op.create_table('processed_webhooks',
-    sa.Column('webhook_id', sa.Text(), nullable=False),
-    sa.Column('event_type', sa.Text(), nullable=True),
-    sa.Column('status', sa.Text(), nullable=True),
-    sa.Column('message', sa.Text(), nullable=True),
-    sa.Column('payment_id', sa.Text(), nullable=True),
-    sa.Column('subscription_id', sa.Text(), nullable=True),
-    sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("status IN ('abandoned', 'deferred', 'failed', 'ignored', 'processed', 'processing')", name=op.f('processed_webhooks_status_check')),
-    sa.PrimaryKeyConstraint('webhook_id', name=op.f('processed_webhooks_pkey'))
-    )
-    op.create_index('ix_processed_webhooks_processed_at', 'processed_webhooks', ['processed_at'], unique=False)
-    op.create_index('ix_processed_webhooks_processed_at_claimed', 'processed_webhooks', ['processed_at'], unique=False, postgresql_where=sa.text("status = 'processing'"))
     op.create_table('provider_credentials',
     sa.Column('provider', sa.Text(), nullable=False),
     sa.Column('data_encrypted', sa.Text(), nullable=False),
@@ -452,6 +438,9 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('last_active_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('signup_method', sa.Text(), nullable=True),
+    sa.Column('last_login_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('last_login_method', sa.Text(), nullable=True),
     sa.Column('quiet_hours_enabled', sa.Boolean(), nullable=True),
     sa.Column('quiet_hours_start_hour', sa.Integer(), nullable=True),
     sa.Column('quiet_hours_end_hour', sa.Integer(), nullable=True),
@@ -477,6 +466,8 @@ def upgrade() -> None:
     sa.Column('feature_flags', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='FeatureFlag name to on/off, read and written whole'),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('users_id_object_id_check')),
     sa.CheckConstraint("highest_activity_tier IN ('bronze', 'diamond', 'gold', 'silver')", name=op.f('users_highest_activity_tier_check')),
+    sa.CheckConstraint("signup_method IN ('AppleOAuth', 'GitHubOAuth', 'GoogleOAuth', 'Impersonation', 'MagicAuth', 'MicrosoftOAuth', 'Passkey', 'Password', 'SSO')", name=op.f('users_signup_method_check')),
+    sa.CheckConstraint("last_login_method IN ('AppleOAuth', 'GitHubOAuth', 'GoogleOAuth', 'Impersonation', 'MagicAuth', 'MicrosoftOAuth', 'Passkey', 'Password', 'SSO')", name=op.f('users_last_login_method_check')),
     sa.CheckConstraint("chat_channel_priority <@ ARRAY['discord', 'imessage', 'slack', 'telegram', 'whatsapp']::text[]", name=op.f('users_chat_channel_priority_check')),
     sa.CheckConstraint("hil_mode IN ('always_allow', 'always_ask', 'auto')", name=op.f('users_hil_mode_check')),
     sa.CheckConstraint("role IN ('admin', 'member')", name=op.f('users_role_check')),
@@ -491,6 +482,27 @@ def upgrade() -> None:
     op.create_index('ix_users_created_at', 'users', ['created_at'], unique=False)
     op.create_index('ix_users_last_active_at_created_at', 'users', ['last_active_at', 'created_at'], unique=False)
     op.create_index('ix_users_last_inactive_email_sent', 'users', ['last_inactive_email_sent'], unique=False, postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
+    op.create_table('processed_webhooks',
+    sa.Column('webhook_id', sa.Text(), nullable=False),
+    sa.Column('event_type', sa.Text(), nullable=True),
+    sa.Column('status', sa.Text(), nullable=True),
+    sa.Column('message', sa.Text(), nullable=True),
+    sa.Column('payment_id', sa.Text(), nullable=True),
+    sa.Column('subscription_id', sa.Text(), nullable=True),
+    sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('user_id', sa.Text(), nullable=True),
+    sa.Column('amount_minor', sa.BigInteger(), nullable=True),
+    sa.Column('currency', sa.Text(), nullable=True),
+    sa.Column('error_code', sa.Text(), nullable=True),
+    sa.Column('occurred_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("status IN ('abandoned', 'deferred', 'failed', 'ignored', 'processed', 'processing')", name=op.f('processed_webhooks_status_check')),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('processed_webhooks_user_id_fkey'), ondelete='SET NULL'),
+    sa.PrimaryKeyConstraint('webhook_id', name=op.f('processed_webhooks_pkey'))
+    )
+    op.create_index('ix_processed_webhooks_processed_at', 'processed_webhooks', ['processed_at'], unique=False)
+    op.create_index('ix_processed_webhooks_processed_at_claimed', 'processed_webhooks', ['processed_at'], unique=False, postgresql_where=sa.text("status = 'processing'"))
+    op.create_index('ix_processed_webhooks_user_id_occurred_at', 'processed_webhooks', ['user_id', sa.literal_column('occurred_at DESC')], unique=False)
     op.create_table('auth_credentials',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -828,6 +840,7 @@ def upgrade() -> None:
     sa.Column('workflow_execution_id', sa.Text(), nullable=True),
     sa.Column('job_id', sa.Text(), nullable=True),
     sa.Column('task_name', sa.Text(), nullable=True),
+    sa.Column('cause_seq', sa.Integer(), nullable=True),
     sa.Column('channel', sa.Text(), nullable=True),
     sa.Column('duration_ms', sa.Integer(), nullable=True),
     sa.Column('backfill_key', sa.Text(), nullable=True),
@@ -842,6 +855,7 @@ def upgrade() -> None:
     )
     op.create_index('ix_llm_calls_backfill_key', 'llm_calls', ['backfill_key'], unique=True, postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.create_index('ix_llm_calls_charged_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False, postgresql_include=['id', 'root_request_id', 'input_tokens', 'output_tokens', 'cached_tokens', 'reasoning_tokens'], postgresql_where=sa.text('charge_to_budget'))
+    op.create_index('ix_llm_calls_conversation_id_cause_seq', 'llm_calls', ['conversation_id', 'cause_seq'], unique=False)
     op.create_index('ix_llm_calls_created_at', 'llm_calls', ['created_at'], unique=False)
     op.create_index('ix_llm_calls_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False, postgresql_include=['cost_usd'])
     op.create_index('ix_llm_calls_workflow_execution_id', 'llm_calls', ['workflow_execution_id'], unique=False, postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
@@ -1010,6 +1024,7 @@ def upgrade() -> None:
     sa.Column('previous_billing_date', sa.DateTime(timezone=True), nullable=True),
     sa.Column('cancelled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_event_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('discount_id', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('subscriptions_id_object_id_check')),
@@ -1311,7 +1326,6 @@ def upgrade() -> None:
     sa.Column('outputs_dropped', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('body', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment="The entry's remaining message fields, shaped by its kind, read and written whole"),
     sa.Column('surface', sa.Text(), sa.Computed("body ->> 'surface'", persisted=True), nullable=True),
-    sa.Column('migration_fields', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Which legacy embedded-message fields the log migration carried over, by name'),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('conversation_entries_id_object_id_check')),
     sa.CheckConstraint("kind IN ('approval_decided', 'approval_requested', 'barge_in', 'notice', 'reply', 'reply_settled', 'stop_requested', 'todo_woke', 'user_message', 'wait_met', 'work_finished', 'work_started', 'workflow_fired')", name=op.f('conversation_entries_kind_check')),
@@ -2089,6 +2103,7 @@ def downgrade() -> None:
     op.drop_index('ix_llm_calls_workflow_execution_id', table_name='llm_calls', postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
     op.drop_index('ix_llm_calls_user_id_created_at', table_name='llm_calls')
     op.drop_index('ix_llm_calls_created_at', table_name='llm_calls')
+    op.drop_index('ix_llm_calls_conversation_id_cause_seq', table_name='llm_calls')
     op.drop_index('ix_llm_calls_charged_user_id_created_at', table_name='llm_calls', postgresql_where=sa.text('charge_to_budget'))
     op.drop_index('ix_llm_calls_backfill_key', table_name='llm_calls', postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.drop_table('llm_calls')
@@ -2132,6 +2147,10 @@ def downgrade() -> None:
     op.drop_table('auth_invites')
     op.drop_index('ix_auth_credentials_slot', table_name='auth_credentials', postgresql_where=sa.text('slot IS NOT NULL'))
     op.drop_table('auth_credentials')
+    op.drop_index('ix_processed_webhooks_user_id_occurred_at', table_name='processed_webhooks')
+    op.drop_index('ix_processed_webhooks_processed_at_claimed', table_name='processed_webhooks', postgresql_where=sa.text("status = 'processing'"))
+    op.drop_index('ix_processed_webhooks_processed_at', table_name='processed_webhooks')
+    op.drop_table('processed_webhooks')
     op.drop_index('ix_users_last_inactive_email_sent', table_name='users', postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
     op.drop_index('ix_users_last_active_at_created_at', table_name='users')
     op.drop_index('ix_users_created_at', table_name='users')
@@ -2147,9 +2166,6 @@ def downgrade() -> None:
     op.drop_index('ix_row_tombstones_deleted_at', table_name='row_tombstones')
     op.drop_table('row_tombstones')
     op.drop_table('provider_credentials')
-    op.drop_index('ix_processed_webhooks_processed_at_claimed', table_name='processed_webhooks', postgresql_where=sa.text("status = 'processing'"))
-    op.drop_index('ix_processed_webhooks_processed_at', table_name='processed_webhooks')
-    op.drop_table('processed_webhooks')
     op.drop_table('instance_settings')
     op.drop_table('hil_tool_risk')
     # ### end Alembic commands ###

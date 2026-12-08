@@ -171,6 +171,8 @@ class LLMCallContext:
     channel: CostChannel | None = None
     #: Which model step of its run this call was, where an agent graph counts its steps.
     step_index: int | None = None
+    #: The conversation log seq the call's chat step answers; see ``resolve_cause_seq``.
+    cause_seq: int | None = None
 
 
 @dataclass(frozen=True)
@@ -242,6 +244,7 @@ def _build_ledger_document(call: _PricedCall, context: LLMCallContext) -> LLMCal
         workflow_execution_id=ambient["workflow_execution_id"],
         job_id=ambient["job_id"],
         task_name=ambient["task_name"],
+        cause_seq=context.cause_seq,
         channel=context.channel,
         duration_ms=context.duration_ms,
         finish_reason=context.finish_reason,
@@ -602,6 +605,12 @@ def extract_generation_id(message: AIMessage) -> str | None:
     """
     resp_meta = message.response_metadata or {}
     return str(resp_meta.get("id") or "") or None
+
+
+def resolve_cause_seq(configurable: Mapping[str, Any]) -> int | None:
+    """Return the conversation log seq the run's chat step answers; None for a run outside a chat step."""
+    step = configurable.get("conversation_step")
+    return None if step is None else int(step["cause_through"])
 
 
 def resolve_channel(

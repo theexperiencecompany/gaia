@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from workos.types.user_management.authentication_response import AuthenticationMethod
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
@@ -439,6 +440,10 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
+    #: How the account was created and how it last signed in; NULL for accounts that predate the stamps.
+    signup_method: AuthenticationMethod | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
     onboarding: OnboardingSubdocument | None = None
     hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
@@ -720,6 +725,8 @@ class UserUpdate(BaseModel):
     name: str | None = None
     timezone: str | None = None
     picture: str | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
 
 
 @dataclass(frozen=True, slots=True)

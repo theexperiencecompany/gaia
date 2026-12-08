@@ -287,6 +287,8 @@ def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
         desired.previous_billing_date = data.previous_billing_date
+    if data.discount_id is not None:
+        desired.discount_id = data.discount_id
     return desired
 
 
@@ -510,6 +512,7 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
             subscription_period_interval=data.subscription_period_interval,
             next_billing_date=data.next_billing_date,
             previous_billing_date=data.previous_billing_date,
+            discount_id=data.discount_id,
             last_event_at=event.occurred_at,
             created_at=now,
             updated_at=now,

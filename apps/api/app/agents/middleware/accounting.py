@@ -69,6 +69,7 @@ from app.services.llm_metering import (
     extract_message_provider,
     extract_message_usage,
     record_llm_call,
+    resolve_cause_seq,
     resolve_channel,
 )
 from app.services.usage_heads_up import notify_monthly_heads_up_once
@@ -435,6 +436,7 @@ class LLMAccountingMiddleware(AgentMiddleware[AgentState[Any], Any]):
                 duration_ms=invoke_ms,
                 finish_reason=extract_finish_reason(ai_msg),
                 step_index=step_index,
+                cause_seq=resolve_cause_seq(configurable),
             ),
         )
         if self.ledger is not None:

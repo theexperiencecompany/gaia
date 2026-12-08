@@ -275,7 +275,15 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository.record_outcome.assert_awaited_once_with(
             "wh_unknown",
             ProcessedWebhookUpdate(
-                status="ignored", message=result.message, payment_id=None, subscription_id=None
+                status="ignored",
+                message=result.message,
+                payment_id=None,
+                subscription_id=None,
+                user_id=PAYMENT_DATA_PAYLOAD["metadata"]["user_id"],
+                amount_minor=PAYMENT_DATA_PAYLOAD["total_amount"],
+                currency=PAYMENT_DATA_PAYLOAD["currency"],
+                error_code=None,
+                occurred_at=datetime(2025, 1, 1, tzinfo=UTC),
             ),
         )
         webhook_service.handlers = original_handlers
@@ -300,6 +308,11 @@ class TestProcessWebhookIdempotency:
                 message=result.message,
                 payment_id=result.payment_id,
                 subscription_id=result.subscription_id,
+                user_id=FAKE_USER_ID,
+                amount_minor=None,
+                currency=None,
+                error_code=None,
+                occurred_at=datetime(2025, 1, 1, tzinfo=UTC),
             ),
         )
 
@@ -314,8 +327,22 @@ class TestProcessWebhookIdempotency:
             subscription_id="sub_1",
         )
 
-        assert _outcome_of(result) == ProcessedWebhookUpdate(
-            status="processed", message="ok", payment_id="pay_1", subscription_id="sub_1"
+        event = DodoWebhookEvent.model_validate(
+            _make_webhook_event(
+                "payment.failed", {**PAYMENT_DATA_PAYLOAD, "error_code": "CARD_DECLINED"}
+            )
+        )
+
+        assert _outcome_of(result, event) == ProcessedWebhookUpdate(
+            status="processed",
+            message="ok",
+            payment_id="pay_1",
+            subscription_id="sub_1",
+            user_id=PAYMENT_DATA_PAYLOAD["metadata"]["user_id"],
+            amount_minor=PAYMENT_DATA_PAYLOAD["total_amount"],
+            currency=PAYMENT_DATA_PAYLOAD["currency"],
+            error_code="CARD_DECLINED",
+            occurred_at=datetime(2025, 1, 1, tzinfo=UTC),
         )
 
     async def test_every_event_type_dodo_can_send_parses(self) -> None:

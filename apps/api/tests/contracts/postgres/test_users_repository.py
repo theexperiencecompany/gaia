@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 
@@ -829,3 +830,65 @@ class TestHilPreferenceWrites:
         assert got is not None
         assert got.hil_preferences is not None
         assert got.hil_preferences.tool_overrides == {"send": True}
+
+
+class TestSignInStamps:
+    async def test_a_signup_keeps_how_and_when_the_account_first_signed_in(self, repo, new_user):
+        at = datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
+
+        created, was_created = await repo.get_or_create_by_email(
+            new_user(signup_method="GoogleOAuth", last_login_at=at, last_login_method="GoogleOAuth")
+        )
+
+        assert was_created
+        stored = await repo.get(created.id)
+        assert stored is not None
+        assert (stored.signup_method, stored.last_login_at, stored.last_login_method) == (
+            "GoogleOAuth",
+            at,
+            "GoogleOAuth",
+        )
+
+    async def test_a_later_login_moves_the_last_two_and_never_the_signup_method(
+        self, repo, new_user
+    ):
+        created = await repo.create(
+            new_user(signup_method="GoogleOAuth", last_login_method="GoogleOAuth")
+        )
+        later = datetime(2026, 12, 9, 7, 0, tzinfo=UTC)
+
+        await repo.update(
+            created.id, UserUpdate(last_login_at=later, last_login_method="MagicAuth")
+        )
+
+        stored = await repo.get(created.id)
+        assert stored is not None
+        assert (stored.signup_method, stored.last_login_at, stored.last_login_method) == (
+            "GoogleOAuth",
+            later,
+            "MagicAuth",
+        )
+
+    async def test_an_account_from_before_the_stamps_reads_them_as_none(self, repo, new_user):
+        created = await repo.create(new_user())
+
+        stored = await repo.get(created.id)
+
+        assert stored is not None
+        assert (stored.signup_method, stored.last_login_at, stored.last_login_method) == (
+            None,
+            None,
+            None,
+        )
+
+    async def test_a_method_outside_the_workos_set_is_refused_by_the_table(
+        self, pg_engine: AsyncEngine, repo, new_user
+    ):
+        created = await repo.create(new_user())
+
+        with pytest.raises(IntegrityError, match="users_signup_method_check"):
+            await _sql(
+                pg_engine,
+                "UPDATE users SET signup_method = 'carrier-pigeon' WHERE id = :id",
+                id=created.id,
+            )

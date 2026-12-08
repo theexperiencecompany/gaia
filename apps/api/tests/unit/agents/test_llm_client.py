@@ -4850,3 +4850,24 @@ class TestCallProvider:
     def test_a_tool_bound_client_is_still_named_by_the_model_under_it(self) -> None:
         bound = ChatOpenRouter(model="m", api_key=SecretStr("k")).bind(stop=["x"])
         assert client_module._call_provider(bound, _NO_LANE) is LLMProviderName.OPENROUTER
+
+
+class TestInvokeContextCauseSeq:
+    def test_an_auxiliary_call_in_a_chat_step_is_stamped_with_the_seq_that_caused_it(self) -> None:
+        step = {"epoch": 1, "batch_start": 2, "cause_through": 9, "answers": [], "asked": True}
+
+        context = client_module._invoke_context(
+            {"configurable": {"conversation_step": step}},
+            "memory_extraction",
+            background=True,
+            duration_ms=None,
+        )
+
+        assert context.cause_seq == 9
+
+    def test_an_auxiliary_call_outside_a_chat_step_has_none(self) -> None:
+        context = client_module._invoke_context(
+            {"configurable": {}}, "memory_extraction", background=True, duration_ms=None
+        )
+
+        assert context.cause_seq is None

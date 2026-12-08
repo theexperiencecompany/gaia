@@ -150,6 +150,7 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "workflow_execution_id": None,
         "job_id": None,
         "task_name": None,
+        "cause_seq": None,
         "channel": "web",
         "duration_ms": 1843,
         "finish_reason": "stop",
@@ -159,6 +160,12 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "backfilled": False,
         "backfill_key": None,
     }
+
+
+async def test_a_call_inside_a_chat_step_records_the_log_seq_that_caused_it() -> None:
+    doc = await _record(context=replace(CONTEXT, cause_seq=41))
+
+    assert doc.cause_seq == 41
 
 
 async def test_the_row_holds_no_prompt_or_completion_text() -> None:

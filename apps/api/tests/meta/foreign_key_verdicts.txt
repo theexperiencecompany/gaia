@@ -10,6 +10,7 @@ checkout_sessions.product_id: a Dodo product id
 checkout_sessions.session_id: a Dodo checkout session id
 subscriptions.product_id: a Dodo product id
 subscriptions.dodo_subscription_id: a Dodo subscription id
+subscriptions.discount_id: a Dodo discount id
 subscription_plans.dodo_product_id: a Dodo product id
 processed_webhooks.payment_id: a Dodo payment id
 processed_webhooks.subscription_id: a Dodo subscription id

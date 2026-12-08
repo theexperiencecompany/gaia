@@ -140,6 +140,9 @@ async def store_user_info(
                 picture=picture_url or None,
                 welcome_email_sent_at=settled_at,
                 marketing_contact_added_at=settled_at,
+                signup_method=auth_method,
+                last_login_at=datetime.now(UTC),
+                last_login_method=auth_method,
             )
         )
         if created_here:
@@ -149,8 +152,16 @@ async def store_user_info(
 
     update_fields, stored_name = _returning_user_profile(existing_user, name, picture_url)
 
-    if update_fields:
-        await user_repository.update(existing_user.id, UserUpdate(**update_fields))
+    await user_repository.update(
+        existing_user.id,
+        UserUpdate.model_validate(
+            {
+                **update_fields,
+                "last_login_at": datetime.now(UTC),
+                "last_login_method": auth_method,
+            }
+        ),
+    )
     if external_side_effects:
         try:
             track_login(

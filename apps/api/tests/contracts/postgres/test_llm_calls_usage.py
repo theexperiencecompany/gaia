@@ -65,6 +65,15 @@ async def _write(repo: LLMCallsRepository, *calls: LLMCallDocument) -> None:
         await repo.create(call)
 
 
+class TestCauseSeq:
+    async def test_the_log_seq_that_caused_a_call_round_trips(self, repo):
+        stamped = await repo.create(_call(conversation_id="conv-1", cause_seq=12))
+        outside_a_step = await repo.create(_call(conversation_id="conv-1"))
+
+        assert stamped.cause_seq == 12
+        assert outside_a_step.cause_seq is None
+
+
 class TestDailyUsage:
     async def test_a_turn_with_many_model_calls_is_one_request_with_every_token_summed(self, repo):
         await _write(

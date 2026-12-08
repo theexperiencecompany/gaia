@@ -46,7 +46,8 @@ class StoredEntryEnvelope(BaseModel):
     seq: int
     at: datetime | None = None
     revision: int | None = None
-    #: The log migration's provenance of a renamed or rebuilt field.
+    #: The log migration's provenance of a renamed or rebuilt field: read so the document
+    #: parses, then dropped on purpose, the target has no column for it.
     migration_fields: dict[str, str] | None = None
     #: The 30-day retention already cleared this entry's tool outputs.
     outputs_dropped: bool = False

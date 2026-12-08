@@ -272,6 +272,38 @@ def test_a_support_request_stored_with_priority_tags_and_resolution_still_moves(
     assert spec.move(stored) is not None
 
 
+# ---- subscriptions ----
+
+
+def _stored_subscription(**extra: object) -> dict[str, object]:
+    return {
+        "_id": "6ac74a19fa5dfaf1f5770472",
+        "dodo_subscription_id": "sub_1",
+        "user_id": "6ac74a19fa5dfaf1f5770471",
+        "status": "active",
+        "created_at": T0,
+        **extra,
+    }
+
+
+def _moved_subscription(stored: dict[str, object]) -> dict[str, object]:
+    spec = next(s for s in LEAF_SPECS if s.collection == "subscriptions")
+    for normalise in spec.normalisers:
+        stored = normalise(stored)
+    (row,) = spec.move(stored).rows["subscriptions"]
+    return row
+
+
+def test_a_subscription_stored_with_a_discount_keeps_it() -> None:
+    assert _moved_subscription(_stored_subscription(discount_id="dis_launch"))["discount_id"] == (
+        "dis_launch"
+    )
+
+
+def test_a_subscription_stored_without_a_discount_moves_with_none() -> None:
+    assert _moved_subscription(_stored_subscription())["discount_id"] is None
+
+
 # ---- todos ----
 
 

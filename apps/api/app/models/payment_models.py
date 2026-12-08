@@ -268,6 +268,8 @@ class SubscriptionDocument(StoredDocument):
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
+    #: The Dodo discount the subscription was bought or renewed with.
+    discount_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
@@ -296,6 +298,7 @@ class SubscriptionUpdate(BaseModel):
     cancelled_at: datetime | None = None
     cancel_at_next_billing_date: bool | None = None
     last_event_at: datetime | None = None
+    discount_id: str | None = None
 
 
 class CheckoutSessionDocument(UserScopedDocument):
@@ -328,10 +331,19 @@ class ProcessedWebhookDocument(Document):
     payment_id: str | None = None
     subscription_id: str | None = None
     processed_at: datetime | None = None
+    user_id: str | None = None
+    amount_minor: int | None = None
+    currency: str | None = None
+    error_code: str | None = None
+    occurred_at: datetime | None = None
 
 
 class ProcessedWebhookUpdate(BaseModel):
-    """The outcome written onto a claimed webhook once its handler has run."""
+    """The outcome written onto a claimed webhook once its handler has run.
+
+    user_id names the paying account when it still exists; amount_minor and currency are set
+    by payment events only. No card data and no customer email ever reach this record.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -339,6 +351,11 @@ class ProcessedWebhookUpdate(BaseModel):
     message: str | None = None
     payment_id: str | None = None
     subscription_id: str | None = None
+    user_id: str | None = None
+    amount_minor: int | None = None
+    currency: str | None = None
+    error_code: str | None = None
+    occurred_at: datetime | None = None
 
 
 class VerifyPaymentRequest(BaseModel):

@@ -101,6 +101,9 @@ class LLMCallDocument(StoredDocument):
     #: ARQ job identity, for calls made inside a worker task.
     job_id: str | None = None
     task_name: str | None = None
+    #: The conversation log seq whose inputs this call answers (the chat step's
+    #: ``cause_through``); ``None`` outside a chat step.
+    cause_seq: int | None = None
     #: The originating surface ("web", "discord", "telegram", "whatsapp", "slack",
     #: "voice"), or a BackgroundCostChannel for a run no surface started; threaded
     #: from the request, never inferred from agent name (comms serves every surface).

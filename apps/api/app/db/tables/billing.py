@@ -3,8 +3,10 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
+    ForeignKey,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -18,6 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    USERS_ID,
     created_at_column,
     members,
     not_blank,
@@ -88,6 +91,7 @@ class SubscriptionRow(Base):
     previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discount_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -132,11 +136,18 @@ class ProcessedWebhookRow(Base):
     payment_id: Mapped[str | None] = mapped_column(Text)
     subscription_id: Mapped[str | None] = mapped_column(Text)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
+    user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
+    amount_minor: Mapped[int | None] = mapped_column(BigInteger)
+    currency: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         PrimaryKeyConstraint("webhook_id"),
         one_of("status", [CLAIMED_STATUS, *members(WebhookProcessingStatus)]),
+        Index("ix_processed_webhooks_user_id_occurred_at", "user_id", text("occurred_at DESC")),
         Index("ix_processed_webhooks_processed_at", "processed_at"),
         Index(
             "ix_processed_webhooks_processed_at_claimed",

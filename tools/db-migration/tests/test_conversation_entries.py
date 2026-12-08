@@ -31,6 +31,17 @@ def test_an_entry_whose_outputs_retention_cleared_keeps_the_marker(dropped: bool
     assert expected != unmarked
 
 
+def test_an_entry_carrying_migration_fields_is_accepted_and_the_field_is_dropped() -> None:
+    document = _stored(migration_fields={"text": "renamed"})
+
+    (row,) = ENTRY_SPEC.move(document).rows["conversation_entries"]
+
+    assert "migration_fields" not in row
+    _, expected = ENTRY_SPEC.expect(document)
+    _, without = ENTRY_SPEC.expect(_stored(_id=document["_id"]))
+    assert expected == without
+
+
 def test_an_entry_the_model_refuses_is_quarantined_naming_the_field() -> None:
     with pytest.raises(Quarantined, match=r"entry\.reply\.surprise: extra_forbidden"):
         ENTRY_SPEC.move(_stored(surprise=1))

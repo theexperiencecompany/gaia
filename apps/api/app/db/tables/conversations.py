@@ -192,10 +192,6 @@ class ConversationEntryRow(Base):
     surface: Mapped[str | None] = mapped_column(
         Text, Computed("body ->> 'surface'", persisted=True)
     )
-    migration_fields: Mapped[dict[str, str] | None] = mapped_column(
-        JSONB,
-        comment="Which legacy embedded-message fields the log migration carried over, by name",
-    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

@@ -14,6 +14,7 @@ from app.db.repositories.processed_webhooks import processed_webhook_repository
 from app.db.unit_of_work import AfterCommitError, UnitOfWork, unit_of_work
 from app.models.payment_models import ProcessedWebhookUpdate
 from app.models.webhook_models import (
+    PAYMENT_EVENT_PREFIX,
     DodoPaymentData,
     DodoWebhookEvent,
     DodoWebhookEventType,
@@ -72,12 +73,26 @@ RETRYABLE_STATUSES = frozenset(
 )
 
 
-def _outcome_of(result: DodoWebhookProcessingResult) -> ProcessedWebhookUpdate:
+def _outcome_of(
+    result: DodoWebhookProcessingResult, event: DodoWebhookEvent
+) -> ProcessedWebhookUpdate:
+    """Build what a delivery's claim keeps: the handler's result plus the billing facts the event carried.
+
+    The amount and currency belong to payment events only; a subscription event carries the
+    plan's price, which the subscriptions row already holds.
+    """
+    fields = DodoWebhookLogFields.model_validate(event.data)
+    is_payment = event.type.startswith(PAYMENT_EVENT_PREFIX)
     return ProcessedWebhookUpdate(
         status=result.status,
         message=result.message,
         payment_id=result.payment_id,
         subscription_id=result.subscription_id,
+        user_id=fields.metadata.user_id,
+        amount_minor=fields.total_amount if is_payment else None,
+        currency=fields.currency if is_payment else None,
+        error_code=fields.error_code,
+        occurred_at=event.occurred_at,
     )
 
 
@@ -178,12 +193,14 @@ class PaymentWebhookService:
                         status=WebhookProcessingStatus.IGNORED,
                         message="Webhook already processed",
                     )
-                result = await self._handle_claimed(webhook_data, webhook_id, event_type_raw)
+                result, event = await self._handle_claimed(webhook_data, webhook_id, event_type_raw)
                 if result.status in RETRYABLE_STATUSES:
                     # Nothing of this delivery may stay, the claim included, or the retry is refused.
                     uow.discard()
                     return result
-                await processed_webhook_repository.record_outcome(webhook_id, _outcome_of(result))
+                await processed_webhook_repository.record_outcome(
+                    webhook_id, _outcome_of(result, event)
+                )
                 if result.status == WebhookProcessingStatus.PROCESSED:
                     self._sync_account_after_commit(uow, webhook_data)
             return result
@@ -221,8 +238,8 @@ class PaymentWebhookService:
 
     async def _handle_claimed(
         self, webhook_data: DodoWebhookPayload, webhook_id: str, event_type_raw: str
-    ) -> DodoWebhookProcessingResult:
-        """Run the handler for a claimed delivery and log what it owes Dodo."""
+    ) -> tuple[DodoWebhookProcessingResult, DodoWebhookEvent]:
+        """Run the handler for a claimed delivery and log what it owes Dodo; return the result with the event it answered."""
         payload_data = DodoWebhookLogFields.model_validate(webhook_data.get("data", {}))
         log.set(
             payment={
@@ -237,10 +254,13 @@ class PaymentWebhookService:
         event = DodoWebhookEvent.model_validate(webhook_data)
         handler = self._handler_for(event.type, webhook_id)
         if not handler:
-            return DodoWebhookProcessingResult(
-                event_type=event.type,
-                status=WebhookProcessingStatus.IGNORED,
-                message=f"No handler for {event.type}",
+            return (
+                DodoWebhookProcessingResult(
+                    event_type=event.type,
+                    status=WebhookProcessingStatus.IGNORED,
+                    message=f"No handler for {event.type}",
+                ),
+                event,
             )
 
         result = await handler(event)
@@ -270,7 +290,7 @@ class PaymentWebhookService:
                     event_type=event.type,
                     failure_reason=result.message,
                 )
-        return result
+        return result, event
 
     @staticmethod
     def _sync_account_after_commit(uow: UnitOfWork, webhook_data: DodoWebhookPayload) -> None:

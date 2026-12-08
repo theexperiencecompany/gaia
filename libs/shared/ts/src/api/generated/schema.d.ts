@@ -18640,6 +18640,8 @@ export interface components {
             created_at?: string;
             /** Currency */
             currency?: string | null;
+            /** Discount Id */
+            discount_id?: string | null;
             /** Dodo Subscription Id */
             dodo_subscription_id: string;
             /**

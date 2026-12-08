@@ -65,6 +65,9 @@ class UserRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    signup_method: Mapped[str | None] = mapped_column(Text)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_method: Mapped[str | None] = mapped_column(Text)
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
     quiet_hours_start_hour: Mapped[int | None] = mapped_column(Integer)
     quiet_hours_end_hour: Mapped[int | None] = mapped_column(Integer)
@@ -108,6 +111,8 @@ class UserRow(Base):
         each_one_of("chat_channel_priority", CHAT_CHANNEL_VALUES),
         one_of("hil_mode", literal_members(HILPreferences, "mode")),
         one_of("highest_activity_tier", literal_members(UserDocument, "highest_activity_tier")),
+        one_of("signup_method", literal_members(UserDocument, "signup_method")),
+        one_of("last_login_method", literal_members(UserDocument, "last_login_method")),
         CheckConstraint(
             "(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL)"
             " AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)",
