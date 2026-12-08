@@ -12,12 +12,14 @@ import uuid
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Computed,
     Date,
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     String,
@@ -27,7 +29,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.constants.memory import (
@@ -271,11 +273,8 @@ class MemoryEpisode(Base):
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
-    entries: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONB,
-        default=list,
-        nullable=False,
-        comment="Entries of the day in ingestion order, each {time, text, source}; appended whole.",
+    entries: Mapped[list["MemoryEpisodeEntry"]] = relationship(
+        order_by="MemoryEpisodeEntry.id", lazy="selectin", viewonly=True
     )
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -286,6 +285,27 @@ class MemoryEpisode(Base):
     __table_args__ = (
         owner_key(),
         UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),
+    )
+
+
+class MemoryEpisodeEntry(Base):
+    """One journal line of a day: when, what and from where; its id is the ingestion order."""
+
+    __tablename__ = "memory_episode_entries"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    time: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+
+    __table_args__ = (
+        owned_reference("episode_id", "memory_episodes", OnDelete.CASCADE),
+        Index("ix_memory_episode_entries_episode", "episode_id", "id"),
+        Index("ix_memory_episode_entries_user_id", "user_id"),
     )
 
 

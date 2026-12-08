@@ -39,6 +39,7 @@ USER_OWNED_TABLES = (
     "memories",
     "memory_embeddings",
     "memory_episode_embeddings",
+    "memory_episode_entries",
     "memory_conversation_chunks",
     "todo_embeddings",
     "canvas_embeddings",
