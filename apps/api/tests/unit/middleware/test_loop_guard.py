@@ -1156,8 +1156,10 @@ async def test_a_saved_read_is_reused_only_while_nothing_since_has_written(
 ) -> None:
     """A thread trashed after it was read reads differently now, so it is fetched again."""
     handler = AsyncMock(side_effect=_succeeding("fetched again", name="GMAIL_FETCH_THREAD"))
-    request = _read_request(_read_then(later_tool)).override(
+    request = ToolCallRequest(
+        tool_call={"name": "GMAIL_FETCH_THREAD", "args": {"thread_ids": ["t1"]}, "id": "again"},
         tool=_tool_named("GMAIL_FETCH_THREAD"),
+        state=_read_then(later_tool),
         runtime=_runtime({"configurable": {"thread_id": "thread-1", "user_id": "user-9"}}),
     )
     with (
