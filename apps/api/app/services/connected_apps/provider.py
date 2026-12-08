@@ -57,6 +57,8 @@ class GaiaAuthorizationServerProvider(
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         try:
             await clients.register_dcr_client(client_info)
+        except clients.RedirectUriRefused as refused:
+            raise RegistrationError("invalid_redirect_uri", str(refused)) from refused
         except clients.ClientNotRegistrable as refused:
             raise RegistrationError("invalid_client_metadata", str(refused)) from refused
 

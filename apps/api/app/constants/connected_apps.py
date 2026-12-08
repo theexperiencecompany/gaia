@@ -21,6 +21,10 @@ CONNECTED_APP_SECRET_BYTES: Final[int] = 32
 CIMD_DOCUMENT_TTL: Final[timedelta] = timedelta(hours=24)
 CIMD_DOCUMENT_MAX_BYTES: Final[int] = 5 * 1024
 CIMD_FETCH_TIMEOUT_SECONDS: Final[float] = 5.0
+#: Redirect schemes a browser runs or reads itself instead of handing to an app; never a redirect target.
+REFUSED_REDIRECT_SCHEMES: Final[frozenset[str]] = frozenset(
+    {"javascript", "data", "vbscript", "file", "blob", "about"}
+)
 # A client with no active grant is forgotten this long after its last registration or fetch.
 UNUSED_CLIENT_RETENTION: Final[timedelta] = timedelta(days=30)
 

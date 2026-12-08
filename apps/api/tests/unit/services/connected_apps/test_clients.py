@@ -1,10 +1,11 @@
 """The client registry on a real SQLite session; the document host is an httpx mock transport."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import timedelta
 import json
 from unittest.mock import patch
 
+import anyio
 import httpx
 from mcp.shared.auth import OAuthClientInformationFull
 import pytest
@@ -331,3 +332,83 @@ class TestIdentity:
 
         assert identity.name == "localhost"
         assert identity.logo_uri is None
+
+
+class TestRedirectUris:
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "javascript:alert(document.domain)//",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "file:///etc/passwd",
+            "http://evil.example/callback",
+        ],
+    )
+    async def test_a_registration_that_sends_the_browser_to_script_or_plain_web_is_refused(
+        self, uri: str
+    ) -> None:
+        with pytest.raises(clients.RedirectUriRefused):
+            await clients.register_dcr_client(_dcr().model_copy(update={"redirect_uris": [uri]}))
+
+    @pytest.mark.parametrize(
+        "uri",
+        [
+            "https://claude.ai/api/mcp/auth_callback",
+            "http://127.0.0.1:33418/callback",
+            "http://localhost:6274/oauth/callback",
+            "http://[::1]:5000/callback",
+            "cursor://anysphere.cursor-retrieval/oauth/user-gaia/callback",
+        ],
+    )
+    async def test_https_loopback_http_and_app_schemes_are_registered(
+        self, sessions: async_sessionmaker[AsyncSession], uri: str
+    ) -> None:
+        await clients.register_dcr_client(_dcr().model_copy(update={"redirect_uris": [uri]}))
+
+        assert [str(u) for u in (await _rows(sessions))[0].client_metadata.redirect_uris or []] == [
+            uri
+        ]
+
+    @pytest.mark.regression
+    async def test_a_document_whose_redirect_runs_script_is_no_client(
+        self, document_host: DocumentHost
+    ) -> None:
+        document_host.respond = lambda _: httpx.Response(
+            200, json=_document(redirect_uris=["javascript:alert(document.domain)//"])
+        )
+
+        assert await clients.get_client(DOCUMENT_URL) is None
+
+
+class TestDocumentLimits:
+    @pytest.mark.regression
+    async def test_a_document_that_never_finishes_is_unavailable_within_the_fetch_limit(
+        self, document_host: DocumentHost
+    ) -> None:
+        class Stalled(httpx.AsyncByteStream):
+            async def __aiter__(self) -> AsyncIterator[bytes]:
+                yield b"{"
+                await anyio.sleep_forever()
+
+        document_host.respond = lambda _: httpx.Response(200, stream=Stalled())
+
+        with (
+            patch.object(clients, "CIMD_FETCH_TIMEOUT_SECONDS", 0.05),
+            pytest.raises(ClientMetadataUnavailable),
+        ):
+            await clients.get_client(DOCUMENT_URL)
+
+    @pytest.mark.regression
+    async def test_a_document_keeps_only_the_scopes_gaia_grants(
+        self, document_host: DocumentHost
+    ) -> None:
+        document_host.respond = lambda _: httpx.Response(
+            200, json=_document(scope="openid gaia:read offline_access")
+        )
+
+        client = await clients.get_client(DOCUMENT_URL)
+
+        assert client is not None
+        assert client.client_metadata.scope == ConnectedAppScope.READ.value
