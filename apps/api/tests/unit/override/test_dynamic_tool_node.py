@@ -29,10 +29,12 @@ from app.agents.middleware.executor import MIDDLEWARE_FAILURE_TEMPLATE, Middlewa
 from app.agents.middleware.factory import ContextOptions, create_middleware_stack
 from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
+from app.constants.execute import TICKET_APPROVE_NAME
 from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
 from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.models.agent_config import AgentConfigurable
+from app.models.hil_models import ApprovalLedgerDocument
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -589,9 +591,42 @@ class TestAConnectedAppsAsk:
         message = await self._run_as(_APP_ASK, name, ran)
 
         assert message.status == "error"
+        assert message.name == name
         assert f"'{name}' is not available to requests from connected apps." in message.content
         assert "they can do this in GAIA itself" in message.content
         assert ran == []
+
+    @pytest.mark.parametrize(
+        ("approved", "runs"), [("set_approval_rule", False), ("create_todo", True)]
+    )
+    async def test_an_approve_ticket_is_held_to_the_tool_it_approves(
+        self, approved: str, runs: bool
+    ) -> None:
+        ran: list[str] = []
+        ledger = {
+            "ap_1": ApprovalLedgerDocument(
+                approval_id="ap_1",
+                conversation_id="conv-asked",
+                fingerprint="fp-1",
+                tool_name=approved,
+            )
+        }
+
+        config: RunnableConfig = {
+            "configurable": {**_APP_ASK["configurable"], "conversation_id": "conv-asked"}
+        }
+        call = {"task_description": "t", "tool_name": TICKET_APPROVE_NAME, "data": {"id": "ap_1"}}
+        with patch(
+            "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
+            AsyncMock(side_effect=ledger.get),
+        ):
+            result = await _real_node(self._recording_execute(ran))._afunc(
+                _one_call("execute", call), config, Runtime(store=InMemoryStore())
+            )
+
+        (message,) = result["messages"]
+        assert (message.status != "error") is runs
+        assert ran == ([TICKET_APPROVE_NAME] if runs else [])
 
     async def test_an_execute_call_is_held_to_the_tool_it_proxies(self) -> None:
         ran: list[str] = []
