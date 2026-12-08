@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import ItemsView, Iterator, KeysView, Mapping, Sequence, ValuesView
 from dataclasses import dataclass
-from enum import Enum
 from typing import TYPE_CHECKING, cast
 
 from langchain_core.tools import BaseTool
@@ -145,10 +144,20 @@ class Tool:
         self.effect = effect
 
 
-class WholeCategory(Enum):
-    """Every tool of a category, including tools added to it later."""
+@dataclass(frozen=True)
+class WholeCategory:
+    """Every tool of a category, including tools added to it later, except the withheld ones."""
 
-    EXPOSED = "exposed"
+    withheld: frozenset[str] = frozenset()
+
+    def includes(self, tool_name: str) -> bool:
+        """Whether the declaration covers this tool of the category."""
+        return tool_name not in self.withheld
+
+
+#: Every provider toolkit (Composio, per-user MCP) is the user's own integration, so whole.
+#: TWITTER_CUSTOM_SCHEDULE_TWEET answers "Tweet scheduled" and schedules nothing.
+PROVIDER_TOOLKIT_EXPOSURE = WholeCategory(withheld=frozenset({"TWITTER_CUSTOM_SCHEDULE_TWEET"}))
 
 
 @dataclass(frozen=True)
@@ -241,7 +250,7 @@ class ToolCategory:
     def exposes(self, tool_name: str) -> bool:
         """Whether an outside app may call this category's tool."""
         if isinstance(self.external_tools, WholeCategory):
-            return True
+            return self.external_tools.includes(tool_name)
         return tool_name in self.external_tools
 
     def add_tool(
@@ -448,7 +457,7 @@ class ToolRegistry:
         self._add_category(
             "notifications",
             tools=[*notification_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -513,7 +522,7 @@ class ToolRegistry:
                 is_delegated=True,
                 integration_name="todos",
                 space="todos",
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=WholeCategory(),
             ),
             risk=CategoryRisk(
                 read_tools=frozenset(
@@ -539,7 +548,7 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
@@ -621,13 +630,13 @@ class ToolRegistry:
         self._add_category(
             "manual",
             tools=[*manual_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(read_tools=frozenset({"read_manual"}), destructive_tools=set()),
         )
         self._add_category(
             "memory",
             tools=memory_tools.tools,
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -702,13 +711,13 @@ class ToolRegistry:
         self._add_category(
             "weather",
             tools=[weather_tool.get_weather],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(read_tools=frozenset({"get_weather"}), destructive_tools=set()),
         )
         self._add_category(
             "context",
             tools=[context_tool.gather_context],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(external_tools=WholeCategory()),
             risk=CategoryRisk(read_tools=frozenset({"gather_context"}), destructive_tools=set()),
         )
         # browser_submit is gated by HIL: the user approves each final step it takes.
@@ -772,7 +781,7 @@ class ToolRegistry:
                 integration_name=toolkit_name,
                 is_delegated=True,
                 space=space_name,
-                external_tools=WholeCategory.EXPOSED,
+                external_tools=PROVIDER_TOOLKIT_EXPOSURE,
             ),
             risk=CategoryRisk(
                 read_tools=None,

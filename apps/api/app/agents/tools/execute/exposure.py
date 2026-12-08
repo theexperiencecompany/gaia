@@ -1,9 +1,10 @@
 """Which tools an outside app (Connected apps) may reach, and the refusal for one it may not.
 
 A tool is exposed when its registry category declares it (CategoryOptions.external_tools)
-or it is one of the user's own integration tools, never when it needs a live graph, and
-only once its integration is connected. Dispatch, discovery and the schema read all ask
-exposure_refusal, so what an app can find is exactly what it can run.
+or it is one of the user's own integration tools PROVIDER_TOOLKIT_EXPOSURE does not
+withhold, never when it needs a live graph, and only once its integration is connected.
+Dispatch, discovery and the schema read all ask exposure_refusal, so what an app can find
+is exactly what it can run.
 """
 
 from langchain_core.tools import BaseTool
