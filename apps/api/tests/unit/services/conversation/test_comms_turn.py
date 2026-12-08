@@ -618,8 +618,13 @@ async def _run_unexposed_tool(config: RunnableConfig) -> tuple[ToolMessage, list
     registry.setup()
     node = DynamicToolNode({recorded.name: recorded}, middleware_executor=MiddlewareExecutor([]))
     call = {"name": recorded.name, "args": {"rule": "r"}, "id": "call_1", "type": "tool_call"}
-    with patch(
-        "app.agents.tools.execute.resolver.get_tool_registry", AsyncMock(return_value=registry)
+    with (
+        patch(
+            "app.agents.tools.execute.resolver.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ),
+        # The asking app's grant is live: what holds the turn is the exposure rule alone.
+        patch("app.agents.tools.execute.exposure.live_ask_grant", AsyncMock()),
     ):
         result = await node._afunc(
             {"messages": [AIMessage(content="", tool_calls=[call])]},

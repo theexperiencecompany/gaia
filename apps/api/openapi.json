@@ -10378,7 +10378,8 @@
           "approval_denied",
           "approval_expired",
           "approval_not_run",
-          "app_disconnected"
+          "app_disconnected",
+          "grant_ended"
         ],
         "title": "DispatchErrorKind",
         "type": "string"

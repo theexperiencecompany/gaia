@@ -827,6 +827,16 @@ class TestAccessLevelCategories:
 # GAIA's own agent answering an outside app's ask_gaia (decision A): the same exposed set.
 
 CONVERSATION = "conv-asked"
+GRANT = "grant-1"
+
+
+@pytest.fixture
+def live_ask_grant() -> Iterator[AsyncMock]:
+    """Stand in for the asking app's grant, live and able to write unless a test says otherwise."""
+    with patch(
+        "app.agents.tools.execute.exposure.live_ask_grant", AsyncMock(return_value=MagicMock())
+    ) as read:
+        yield read
 
 
 def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
@@ -862,16 +872,18 @@ def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: Tool
     }
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_every_tool_of_the_turn_machinery(registry: ToolRegistry) -> None:
     for name in _turn_machinery(registry):
-        assert await ask_turn_refusal(None, name, {}, CONVERSATION) is None, name
+        assert await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION) is None, name
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
     "name", sorted(set(NEVER_EXPOSED) - {"finish_task", "execute", "get_tool_schema"})
 )
 async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
-    refusal = await ask_turn_refusal(None, name, {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, name, {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
@@ -879,13 +891,25 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
     assert "they can do this in GAIA itself" in refusal.hint
 
 
+async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:
+    live_ask_grant.return_value = None
+
+    refusal = await ask_turn_refusal(USER_ID, GRANT, "create_todo", {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.GRANT_ENDED
+    live_ask_grant.assert_awaited_once_with(GRANT, USER_ID)
+
+
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_exposed_tools() -> None:
-    assert await ask_turn_refusal(None, "create_todo", {}, CONVERSATION) is None
-    assert await ask_turn_refusal(None, "create_reminder_tool", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_todo", {}, CONVERSATION) is None
+    assert await ask_turn_refusal(None, GRANT, "create_reminder_tool", {}, CONVERSATION) is None
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_alias_of_a_never_exposed_tool_is_refused_to_an_ask_turn() -> None:
-    refusal = await ask_turn_refusal(None, "set-approval-rule", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, "set-approval-rule", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.detail == "'set_approval_rule' is not available to requests from connected apps."
@@ -900,6 +924,7 @@ def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLe
     )
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 @pytest.mark.parametrize(
     ("approved", "refused"), [("set_approval_rule", True), ("create_todo", False)]
 )
@@ -911,23 +936,29 @@ async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(side_effect=ledger.get),
     ):
-        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(
+            None, GRANT, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION
+        )
 
     assert (refusal is not None) is refused
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_approve_ticket_of_another_conversation_names_no_tool_of_it() -> None:
     with patch(
         "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
         AsyncMock(return_value=_approval("set_approval_rule", "conv-other")),
     ):
-        refusal = await ask_turn_refusal(None, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+        refusal = await ask_turn_refusal(
+            None, GRANT, TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION
+        )
 
     assert refusal is None
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_refuses_a_name_nothing_resolves() -> None:
-    refusal = await ask_turn_refusal(None, "an_unvetted_graph_tool", {}, CONVERSATION)
+    refusal = await ask_turn_refusal(None, GRANT, "an_unvetted_graph_tool", {}, CONVERSATION)
 
     assert refusal is not None
     assert refusal.detail == (
@@ -941,12 +972,13 @@ async def _linear_create_issue(title: str) -> str:
     return title
 
 
+@pytest.mark.usefixtures("live_ask_grant")
 async def test_an_ask_turn_runs_the_users_own_mcp_tool() -> None:
     client = MagicMock()
     client.ensure_connected = AsyncMock(return_value=[_linear_create_issue])
     owner = MagicMock(client=client, integration_id="linear")
 
     with patch("app.agents.tools.execute.resolver.mcp_tool_owner", AsyncMock(return_value=owner)):
-        refusal = await ask_turn_refusal(USER_ID, "linear_create_issue", {}, CONVERSATION)
+        refusal = await ask_turn_refusal(USER_ID, GRANT, "linear_create_issue", {}, CONVERSATION)
 
     assert refusal is None

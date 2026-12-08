@@ -3,8 +3,9 @@
 Real: the MCP server and client, ask_gaia's send and wait, the step and the comms graph, the
 executor graph on the Postgres checkpointer, the HIL gate and ledger, the todo store and the
 conversation log on Mongo. Substituted: both graphs' model (scripted), the tool store, the
-memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp sign-in (the app's
-grant is injected, as tests/connected_app_mcp.py does).
+memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp sign-in and the
+grant row each tool call re-reads (the app's grant is injected, as tests/connected_app_mcp.py
+does).
 
 Not exercised: a real LLM's latency, so the timings measure GAIA's own overhead around a
 turn, and no outside client's tool-call timeout (Claude, ChatGPT, Cursor) was measured.
@@ -24,7 +25,7 @@ import pytest
 
 from app.api import mcp_server
 from app.constants.connected_apps import ASK_GAIA_WAIT_SECONDS
-from app.models.connected_app import ConnectedAppScope
+from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.utils.artifact_utils import FILE_LINKS
@@ -39,7 +40,7 @@ from tests.e2e.test_tracked_todo_chat_e2e import (
     gated_run,
 )
 
-pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("mongo_db")]
+pytestmark = [pytest.mark.e2e, pytest.mark.usefixtures("mongo_db", "live_grant")]
 
 ASK = "draw the deploy's flowchart"
 NARRATED = "Your flowchart is ready."
@@ -59,6 +60,20 @@ def _grant(owner: AuthenticatedUser) -> ConnectedAppPrincipal:
         client_id="client-e2e",
         scopes=frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE}),
     )
+
+
+@pytest.fixture
+def live_grant(owner: AuthenticatedUser) -> Iterator[None]:
+    """Answer the grant row every tool call in the app's ask re-reads: live, able to write."""
+    principal = _grant(owner)
+    row = ConnectedAppGrant(
+        id=principal.grant_id,
+        user_id=owner.user_id,
+        client_id=principal.client_id,
+        scopes=sorted(principal.scopes),
+    )
+    with patch("app.services.connected_apps.grants.get_active_grant", return_value=row):
+        yield
 
 
 @pytest.fixture
