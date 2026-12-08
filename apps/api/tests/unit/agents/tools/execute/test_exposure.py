@@ -461,6 +461,7 @@ class TestWithheldProviderTool:
         assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
         run.assert_not_awaited()
 
+    @pytest.mark.usefixtures("no_approval_asked")
     async def test_an_outside_app_still_runs_the_toolkits_other_tools(
         self, twitter_registry: ToolRegistry, connected: dict[str, bool]
     ) -> None:
@@ -477,6 +478,7 @@ class TestWithheldProviderTool:
         assert result.ok is True
         run.assert_awaited_once()
 
+    @pytest.mark.usefixtures("no_approval_asked")
     async def test_materialized_on_demand_it_is_refused_too(
         self, twitter_composio: MagicMock, connected: dict[str, bool]
     ) -> None:
