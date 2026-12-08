@@ -5,6 +5,9 @@ PATHS entry that proves it, or why it can never hold a READ_ONLY space; the tabl
 path list are tied by set equality, so a new caller fails here until it adds one row and
 one path. The runtime half drives each real path with a probe tool that
 declares its effect in real MCP metadata, resolved through the one seam every path shares.
+MCP run_code reaches tools only through the sandbox route, so its tests drive a script that
+calls that route with the token run_code minted, and hold it to the app's exposure, approvals
+and idempotency keys as execute is.
 """
 
 from __future__ import annotations
@@ -24,20 +27,41 @@ from langchain_core.messages import ToolMessage
 from langchain_core.messages.tool import ToolCall, tool_call
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
+from mcp.types import CallToolResult
 import pytest
 
+from app.agents.tools.core.registry import ToolRegistry
 from app.agents.tools.execute.execute_tool import build_execute_tool, execute
-from app.api.v1.endpoints.sandbox_execute import SandboxExecuteRequest, sandbox_execute
+from app.api.v1.endpoints.sandbox_execute import (
+    SandboxExecuteRequest,
+    SandboxExecuteResponse,
+    sandbox_execute,
+)
 from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
 from app.models.agent_config import AgentConfigurable
 from app.models.connected_app import ConnectedAppScope
-from app.models.execute_models import AllowedEffect, DispatchErrorKind, ToolEffect
+from app.models.execute_models import (
+    AllowedEffect,
+    ApprovalLink,
+    ConnectedApp,
+    DispatchError,
+    DispatchErrorKind,
+    ToolEffect,
+)
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.hil.connected_app import AppPending
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
 from app.services.sandbox.execute_client import agent_run_grant, mint_execute_env
-from tests.connected_app_mcp import mcp_client_session
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
+from shared.py.analytics.context import (
+    AnalyticsContext,
+    analytics_context,
+    bound_analytics_context,
+    worker_context,
+)
+from tests.connected_app_mcp import mcp_client_session, sandbox_scripting
 from tests.factories import make_tool_call
 from tests.unit.services.hil.conftest import make_request, run_through_gate
 
@@ -68,7 +92,8 @@ DISPATCH_CALLERS: dict[str, DispatchCaller] = {
         "execute", "the run: run_effect(configurable)"
     ),
     "api/v1/endpoints/sandbox_execute.py": DispatchCaller(
-        "sandbox", "the token's signed effect claim"
+        "sandbox",
+        "an agent run's signed effect claim; an app's live grant scopes: ConnectedAppAccess.effect",
     ),
     "api/mcp_server.py": DispatchCaller("mcp", "the grant's scopes: ConnectedAppAccess.effect"),
     "services/hil/ledger_decide.py": DispatchCaller(
@@ -152,13 +177,17 @@ class Probe:
 
     tool: BaseTool
     calls: list[str] = field(default_factory=list)
+    #: The analytics context each run was attributed to; None outside every entry point.
+    contexts: list[AnalyticsContext | None] = field(default_factory=list)
 
 
 def probe(effect: ToolEffect) -> Probe:
     calls: list[str] = []
+    contexts: list[AnalyticsContext | None] = []
 
     async def body(query: str) -> str:
         calls.append(query)
+        contexts.append(bound_analytics_context())
         return f"answered {query}"
 
     hint = {"readOnlyHint": True} if effect is ToolEffect.READ else {"destructiveHint": True}
@@ -168,7 +197,14 @@ def probe(effect: ToolEffect) -> Probe:
         description="Probe the effect check.",
         metadata={MCP_ANNOTATIONS_METADATA_KEY: hint},
     )
-    return Probe(tool, calls)
+    return Probe(tool, calls, contexts)
+
+
+@pytest.fixture(scope="module")
+def registry() -> ToolRegistry:
+    built = ToolRegistry()
+    built.setup()
+    return built
 
 
 @pytest.fixture(autouse=True)
@@ -269,24 +305,35 @@ async def _via_sandbox(probe: Probe, allowed: AllowedEffect) -> Outcome:
     )
 
 
-async def _via_mcp(probe: Probe, allowed: AllowedEffect) -> Outcome:
-    """Call the probe through an outside app's MCP execute, on a grant of the given access."""
+def _app_principal(allowed: AllowedEffect) -> ConnectedAppPrincipal:
     scopes = {ConnectedAppScope.READ}
     if allowed is AllowedEffect.READ_WRITE:
         scopes.add(ConnectedAppScope.WRITE)
-    principal = ConnectedAppPrincipal(
+    return ConnectedAppPrincipal(
         grant_id="grant-effect",
         user_id=USER_ID,
         client_id="client-effect",
         scopes=frozenset(scopes),
     )
-    app_client = MagicMock(client_metadata=MagicMock(client_name="Probe app", redirect_uris=[]))
+
+
+@contextmanager
+def _app_named(name: str) -> Iterator[None]:
+    app_client = MagicMock(client_metadata=MagicMock(client_name=name, redirect_uris=[]))
+    with patch(
+        "app.services.connected_apps.clients.get_client", AsyncMock(return_value=app_client)
+    ):
+        yield
+
+
+async def _via_mcp(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    """Call the probe through an outside app's MCP execute, on a grant of the given access."""
     with (
         _seams(probe),
-        patch("app.api.mcp_server.get_client", AsyncMock(return_value=app_client)),
+        _app_named("Probe app"),
         patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
     ):
-        async with mcp_client_session(principal) as session:
+        async with mcp_client_session(_app_principal(allowed)) as session:
             result = await session.call_tool(
                 "execute", {"tool_name": probe.tool.name, "data": {"query": "q"}}
             )
@@ -381,3 +428,168 @@ async def test_a_read_only_caller_cannot_redeem_an_approval() -> None:
 
     assert _execute_refused(reply)
     redeem.assert_not_awaited()
+
+
+@dataclass(frozen=True)
+class RunCodeRun:
+    result: CallToolResult
+    answers: list[SandboxExecuteResponse]
+
+
+async def _run_code(principal: ConnectedAppPrincipal, *calls: dict[str, object]) -> RunCodeRun:
+    """Run a script through an outside app's MCP run_code whose gaia client makes calls."""
+    live_grant = SimpleNamespace(
+        id=principal.grant_id, client_id=principal.client_id, scopes=list(principal.scopes)
+    )
+    with (
+        _app_named("Probe app"),
+        patch(
+            "app.api.v1.endpoints.sandbox_execute.get_active_grant",
+            AsyncMock(return_value=live_grant),
+        ),
+        sandbox_scripting(*calls) as answers,
+    ):
+        async with mcp_client_session(principal) as session:
+            result = await session.call_tool("run_code", {"script": "python probe.py"})
+    return RunCodeRun(result, answers)
+
+
+def _query(probe: Probe, idempotency_key: str | None = None) -> dict[str, object]:
+    call: dict[str, object] = {"tool_name": probe.tool.name, "data": {"query": "q"}}
+    if idempotency_key is not None:
+        call["idempotency_key"] = idempotency_key
+    return call
+
+
+async def _via_run_code(probe: Probe, allowed: AllowedEffect) -> Outcome:
+    """Run a script through an outside app's MCP run_code that calls the probe from the sandbox."""
+    with (
+        _seams(probe),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+    ):
+        run = await _run_code(_app_principal(allowed), _query(probe))
+    return Outcome(
+        ran=bool(probe.calls),
+        refused_read_only=run.result.isError
+        and (run.result.structuredContent or {}).get("error") == DispatchErrorKind.READ_ONLY,
+    )
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+@pytest.mark.parametrize(
+    ("effect", "allowed", "expected"),
+    [
+        (ToolEffect.WRITE, AllowedEffect.READ_ONLY, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.READ, AllowedEffect.READ_ONLY, Outcome(ran=False, refused_read_only=True)),
+        (ToolEffect.WRITE, AllowedEffect.READ_WRITE, Outcome(ran=True, refused_read_only=False)),
+    ],
+    ids=["write-on-read-only", "read-on-read-only", "write-on-read-write"],
+)
+async def test_run_code_needs_a_write_grant_and_its_script_then_reaches_write_tools(
+    effect: ToolEffect, allowed: AllowedEffect, expected: Outcome
+) -> None:
+    assert await _via_run_code(probe(effect), allowed) == expected
+
+
+# --- run_code: a script holds to its app's exposure, approvals and idempotency ------------
+
+
+WRITE_APP = _app_principal(AllowedEffect.READ_WRITE)
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+async def test_a_run_code_scripts_call_waiting_on_approval_is_held_with_the_gaia_link() -> None:
+    write = probe(ToolEffect.WRITE)
+    link = ApprovalLink(approval_id="ap_1", url="https://gaia.test/c/connected-apps")
+    pending = AppPending(
+        link=link,
+        error=DispatchError(
+            kind=DispatchErrorKind.APPROVAL_PENDING,
+            detail="Probe app asked to run 'probe_write'.",
+            hint=f"Ask the user to approve it at {link.url}, then call again.",
+        ),
+    )
+    with (
+        _seams(write),
+        patch(
+            "app.services.hil.connected_app.app_call_verdict", AsyncMock(return_value=pending)
+        ) as verdict,
+    ):
+        run = await _run_code(WRITE_APP, _query(write))
+
+    assert write.calls == []
+    [answer] = run.answers
+    assert answer.error == pending.error
+    [asked] = verdict.await_args.args
+    assert asked.app == ConnectedApp(grant_id="grant-effect", name="Probe app")
+
+
+@pytest.mark.usefixtures("fake_redis")
+async def test_a_run_code_script_is_refused_a_tool_never_exposed_to_outside_apps(
+    registry: ToolRegistry,
+) -> None:
+    run_tool = AsyncMock()
+    with (
+        patch(f"{RESOLVER}.get_tool_registry", AsyncMock(return_value=registry)),
+        patch(f"{DISPATCH}.invoke_tool", run_tool),
+        patch(f"{DISPATCH}.capture"),
+        patch(f"{DISPATCH}.stored_home_timezone", AsyncMock(return_value=None)),
+        patch("app.api.v1.endpoints.sandbox_execute.enforce_token_budget", AsyncMock()),
+    ):
+        run = await _run_code(
+            WRITE_APP, {"tool_name": "set_approval_rule", "data": {"rule": "never_ask"}}
+        )
+
+    run_tool.assert_not_awaited()
+    [answer] = run.answers
+    assert answer.error is not None
+    assert answer.error.kind is DispatchErrorKind.NOT_EXPOSED
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+async def test_a_run_code_scripts_retry_under_the_same_idempotency_key_runs_once() -> None:
+    write = probe(ToolEffect.WRITE)
+    with (
+        _seams(write),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+    ):
+        run = await _run_code(WRITE_APP, _query(write, "k-1"), _query(write, "k-1"))
+
+    assert write.calls == ["q"]
+    first, retried = run.answers
+    assert first.ok
+    assert retried == first
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> None:
+    read = probe(ToolEffect.READ)
+    with (
+        _seams(read),
+        patch("app.services.hil.connected_app.call_policy", AsyncMock(return_value="allow")),
+    ):
+        await _run_code(WRITE_APP, _query(read))
+
+    assert [context and context.attribution for context in read.contexts] == [
+        Attribution(actor=Actor.AGENT, trigger=Trigger.INTERACTIVE, surface=EntrySurface.MCP)
+    ]
+
+
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
+async def test_an_agent_runs_script_calls_stay_the_workers() -> None:
+    read = probe(ToolEffect.READ)
+    grant = agent_run_grant(
+        _run_config(_configurable(AllowedEffect.READ_WRITE)),
+        user_id=USER_ID,
+        run_id="bash-attribution",
+        scoped_tool_names=None,
+    )
+    token = mint_execute_env(grant, command_timeout_seconds=60)["GAIA_EXECUTE_TOKEN"]
+    with _seams(read), analytics_context(worker_context(Trigger.SYSTEM)):
+        await sandbox_execute(
+            SandboxExecuteRequest.model_validate(_query(read)), authorization=f"Bearer {token}"
+        )
+
+    assert [context and context.attribution for context in read.contexts] == [
+        Attribution(actor=Actor.AGENT, trigger=Trigger.SYSTEM, surface=EntrySurface.WORKER)
+    ]

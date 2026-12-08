@@ -12,10 +12,10 @@ import pytest
 
 from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
-from app.models.execute_models import AllowedEffect
-from app.services.sandbox.execute_token import SandboxExecuteClaims, verify_sandbox_token
+from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
     InvalidScriptError,
@@ -29,6 +29,7 @@ from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
 EXIT_CODE_METRIC = "tool_bash_exit_code_total"
+GRANT_ID = "grant-claude"
 
 
 def _exit_code_count(bucket: str) -> float:
@@ -45,31 +46,26 @@ def code_mode_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def _run(
-    run: AsyncMock,
-    *,
-    script: str = "python job.py",
-    effect: AllowedEffect = AllowedEffect.READ_WRITE,
+    run: AsyncMock, *, script: str = "python job.py"
 ) -> tuple[object, AsyncMock, MagicMock]:
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
-        result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
+        result = await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
     return result, sbx, acquire
 
 
 @pytest.mark.unit
 @pytest.mark.usefixtures("code_mode_on")
 class TestRunScript:
-    @pytest.mark.parametrize("effect", list(AllowedEffect))
-    async def test_the_scripts_token_carries_the_effect_it_was_given(
-        self, effect: AllowedEffect
-    ) -> None:
+    async def test_the_scripts_token_carries_only_the_apps_grant(self) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
-        await _run(run, effect=effect)
+        await _run(run)
         claims = verify_sandbox_token(
             run.await_args.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims
         )
-        assert claims.effect is effect
+        assert claims.effect is None
+        assert claims.app == AppRun(grant_id=GRANT_ID)
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
@@ -143,14 +139,28 @@ class TestRunScript:
             await run_script(
                 user_id=USER_ID,
                 script=script,
-                effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                grant_id=GRANT_ID,
             )
         acquire.assert_not_called()
         assert refused.value.status_code == 422
         assert refused.value.why == reason
         assert reason in refused.value.message
         assert str(BASH_MAX_COMMAND_LENGTH) in refused.value.fix
+
+    async def test_a_script_that_runs_is_charged_to_the_users_run_code_quota(self) -> None:
+        run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+        with patch(f"{MODULE}.enforce_tiered_limit", new=AsyncMock()) as charge:
+            await _run(run)
+        charge.assert_awaited_once_with(USER_ID, CONNECTED_APP_RUN_CODE_FEATURE_KEY)
+
+    async def test_a_refused_script_is_not_charged(self) -> None:
+        with (
+            patch(f"{MODULE}.enforce_tiered_limit", new=AsyncMock()) as charge,
+            pytest.raises(InvalidScriptError),
+        ):
+            await _run(AsyncMock(), script="   ")
+        charge.assert_not_awaited()
 
     async def test_a_failed_log_write_still_returns_the_scripts_output(self) -> None:
         log_path = f"{runs_log_dir()}/run-1.log"
@@ -166,8 +176,8 @@ class TestRunScript:
             result = await run_script(
                 user_id=USER_ID,
                 script="python job.py",
-                effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                grant_id=GRANT_ID,
             )
         assert result == ScriptExited(
             exit_code=0, stdout="ok", stderr="", truncated=False, log_path=log_path
@@ -232,8 +242,8 @@ class TestCodeModeOff:
             await run_script(
                 user_id=USER_ID,
                 script="python job.py",
-                effect=AllowedEffect.READ_WRITE,
                 run_id="run-1",
+                grant_id=GRANT_ID,
             )
         acquire.assert_not_called()
         return refused.value

@@ -16,6 +16,8 @@ CONNECTED_APP_CODE_TTL: Final[timedelta] = timedelta(minutes=5)
 CONNECTED_APP_ACCESS_TOKEN_TTL: Final[timedelta] = timedelta(hours=1)
 # Request ids, authorization codes and access tokens: 256 bits each.
 CONNECTED_APP_SECRET_BYTES: Final[int] = 32
+#: The tiered-limit feature an app's run_code charges, apart from the user's own agent's bash.
+CONNECTED_APP_RUN_CODE_FEATURE_KEY: Final[str] = "connected_app_run_code"
 
 # Client ID Metadata Documents (an https client_id whose document describes the app).
 CIMD_DOCUMENT_TTL: Final[timedelta] = timedelta(hours=24)

@@ -3,17 +3,19 @@
 Minted per bash invocation and delivered only into that command's process
 env. The sandbox never holds user credentials; a token only names whose tools
 the host may run, for a window bounded by the command's own timeout. Layered
-limits on the route (budget, rate, audit) stand in for an approval gate — see
-execute_client.py for the threat model.
+limits on the route (budget, rate, audit) stand in for an approval gate on an
+agent run's token; a connected app's token carries only its grant, which the
+route reads live on every call, so a revoke or a narrowing lands on the script's
+next call. See execute_client.py for the threat model.
 """
 
 import base64
 from datetime import UTC, datetime
 import hashlib
 import hmac
-from typing import TypeVar
+from typing import Self, TypeVar
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
@@ -34,6 +36,14 @@ class SandboxRunClaims(SandboxRunGrant):
     exp: int
 
 
+class AppRun(BaseModel):
+    """The connected-app grant an app's script runs under; the route reads the grant live on every call."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    grant_id: str
+
+
 class ExecuteGrant(SandboxRunGrant):
     """What one sandbox token lets a script do, and for which run."""
 
@@ -49,8 +59,18 @@ class ExecuteGrant(SandboxRunGrant):
     # Minting agent tool space, confined as the in-graph proxy confines direct
     # calls; None is the executor space (whole registry).
     scoped_tool_names: list[str] | None
-    # No default: a token minted before this claim existed must not read as READ_WRITE.
-    effect: AllowedEffect
+    # An agent run's reach, fixed at mint. None on an app's run, whose live grant decides, so
+    # a release that required it refuses an app's token instead of reading it as GAIA's own.
+    effect: AllowedEffect | None
+    # The outside app whose run_code minted the token; None is an agent run of GAIA's own.
+    # No default: an app's token must never read as GAIA's own.
+    app: AppRun | None
+
+    @model_validator(mode="after")
+    def _one_authority(self) -> Self:
+        if (self.effect is None) == (self.app is None):
+            raise ValueError("an agent run's token carries an effect, an app's carries its grant")
+        return self
 
 
 class SandboxExecuteClaims(ExecuteGrant, SandboxRunClaims):
