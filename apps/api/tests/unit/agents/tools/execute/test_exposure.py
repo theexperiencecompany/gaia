@@ -639,12 +639,20 @@ class TestDeclaration:
 
 class TestAccessLevelCategories:
     @staticmethod
-    async def _levels(registry: ToolRegistry) -> dict[ConnectedAppAccess, list[str]]:
-        with patch(
-            "app.agents.tools.execute.exposure.get_tool_registry",
-            AsyncMock(return_value=registry),
+    async def _levels(
+        registry: ToolRegistry, statuses: dict[str, bool] | None = None
+    ) -> dict[ConnectedAppAccess, list[str]]:
+        with (
+            patch(
+                "app.agents.tools.execute.exposure.get_tool_registry",
+                AsyncMock(return_value=registry),
+            ),
+            patch(
+                "app.agents.tools.execute.exposure.get_all_integrations_status",
+                AsyncMock(return_value=statuses or {}),
+            ),
         ):
-            return await access_level_categories()
+            return await access_level_categories(USER_ID)
 
     async def test_read_names_what_the_app_can_see_and_read_write_what_it_can_change(
         self,
@@ -728,24 +736,49 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ_WRITE: ["Notes"],
         }
 
-    async def test_an_integration_toolkit_is_left_out(self) -> None:
-        @tool("GMAIL_FETCH_EMAILS")
-        def fetch() -> str:
-            """Fetch mail."""
-            return "mail"
+    @staticmethod
+    def _notes_and_gmail() -> ToolRegistry:
+        @tool
+        def peek() -> str:
+            """Look."""
+            return "seen"
+
+        @tool("GMAIL_SEND_EMAIL")
+        def send() -> str:
+            """Send mail."""
+            return "sent"
 
         registry = ToolRegistry()
         registry._add_category(
+            "notes_box",
+            tools=[peek],
+            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Notes"),
+            risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
+        )
+        registry._add_category(
             "gmail",
-            tools=[fetch],
+            tools=[send],
             options=CategoryOptions(require_integration=True, external_tools=WholeCategory.EXPOSED),
             risk=CategoryRisk(read_tools=None),
         )
+        return registry
 
-        assert await self._levels(registry) == {
-            ConnectedAppAccess.READ: [],
-            ConnectedAppAccess.READ_WRITE: [],
+    async def test_both_levels_name_the_integrations_the_user_has_connected(self) -> None:
+        levels = await self._levels(
+            self._notes_and_gmail(), {"gmail": True, "slack": False, "googlecalendar": True}
+        )
+
+        assert levels == {
+            ConnectedAppAccess.READ: ["Notes", "Your connected apps: Gmail, Google Calendar"],
+            ConnectedAppAccess.READ_WRITE: ["Your connected apps: Gmail, Google Calendar"],
         }
+
+    async def test_a_user_with_no_connected_integration_gets_no_connected_apps_entry(
+        self,
+    ) -> None:
+        levels = await self._levels(self._notes_and_gmail(), {"gmail": False})
+
+        assert levels == {ConnectedAppAccess.READ: ["Notes"], ConnectedAppAccess.READ_WRITE: []}
 
     async def test_the_real_registry_shows_the_plan_but_never_offers_to_change_it(
         self, registry: ToolRegistry
