@@ -1,13 +1,14 @@
 """What an outside app (Connected apps) can reach through dispatch, and what GAIA's own callers keep."""
 
 from collections.abc import AsyncIterator, Iterator
+from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from composio import Composio
 from composio_langchain import LangchainProvider
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import BaseTool, InjectedToolCallId, tool
+from langchain_core.tools import BaseTool, InjectedToolCallId, StructuredTool, tool
 import pytest
 
 from app.agents.tools.core.registry import (
@@ -22,6 +23,7 @@ from app.agents.tools.execute.exposure import exposed_tool_contract, needs_graph
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
+from app.config.settings import settings
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 
@@ -95,11 +97,11 @@ def real_registry(registry: ToolRegistry) -> Iterator[None]:
 
 @pytest.fixture
 def connected() -> Iterator[dict[str, bool]]:
-    """Stand in for the user's integration status map; empty means nothing is connected."""
+    """Stand in for USER_ID's integration status map; empty means nothing is connected."""
     statuses: dict[str, bool] = {}
     with patch(
         "app.agents.tools.execute.exposure.get_all_integrations_status",
-        AsyncMock(return_value=statuses),
+        AsyncMock(side_effect=lambda user_id: statuses if user_id == USER_ID else {}),
     ):
         yield statuses
 
@@ -111,6 +113,69 @@ async def _dispatch(
         return await dispatch_tool(
             user_id=USER_ID, tool_name=name, data=data or {}, config=CONFIG, space=space
         )
+
+
+#: What an outside app reaches in each category: tool names, or the whole category.
+EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
+    "account": frozenset(
+        {
+            "set_briefing_schedule",
+            "set_selected_voice",
+            "update_notification_settings",
+            "update_preferences",
+        }
+    ),
+    "billing": frozenset({"get_subscription_details"}),
+    "context": WholeCategory(),
+    "creative": frozenset({"create_flowchart"}),
+    "integrations": frozenset({"find_integrations", "list_devices"}),
+    "manual": WholeCategory(),
+    "memory": WholeCategory(),
+    "notifications": WholeCategory(),
+    "reminders": WholeCategory(),
+    "search": frozenset({"deep_research", "fetch_webpages", "web_search_tool"}),
+    "skills": frozenset({"list_installed_skills"}),
+    "todos": WholeCategory(),
+    "tracked_todos": frozenset(
+        {
+            "complete_tracked_todo",
+            "create_tracked_todo",
+            "list_tracked_todos",
+            "list_trigger_fields",
+            "search_todo_context",
+            "subscribe_todo_to_trigger",
+            "unsubscribe_todo_from_trigger",
+            "update_tracked_todo",
+        }
+    ),
+    "weather": WholeCategory(),
+    "workflows": frozenset(
+        {
+            "edit_workflow",
+            "execute_workflow",
+            "get_workflow",
+            "list_workflows",
+            "pause_workflow",
+            "resume_workflow",
+            "search_triggers",
+        }
+    ),
+}
+
+
+def test_each_category_exposes_exactly_its_declared_tools() -> None:
+    registry = ToolRegistry()
+    registry.setup()
+    reached: dict[str, frozenset[str] | WholeCategory] = {}
+    for name, category in registry.get_all_category_objects().items():
+        if isinstance(category.external_tools, WholeCategory):
+            reached[name] = category.external_tools
+            continue
+        names = frozenset(t.name for t in category.tools if category.exposes(t.name))
+        if names:
+            reached[name] = names
+
+    assert reached == EXPOSED_BY_CATEGORY
 
 
 @pytest.mark.parametrize("name", NEVER_EXPOSED)
@@ -173,9 +238,14 @@ async def test_an_injected_state_tool_in_an_exposed_category_is_refused_by_its_s
     with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
         result = await _dispatch("send_notification", EXTERNAL)
 
-    assert result.error is not None
-    assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
-    assert result.error.detail == "'send_notification' only runs inside a GAIA conversation."
+    assert result.error == DispatchError(
+        kind=DispatchErrorKind.NOT_EXPOSED,
+        detail="'send_notification' only runs inside a GAIA conversation.",
+        hint=(
+            "Nothing was run. Do not retry it. Find another tool with search_tools, "
+            "or ask the user to do this in GAIA."
+        ),
+    )
     run.assert_not_awaited()
 
 
@@ -185,8 +255,11 @@ async def test_an_outside_app_cannot_approve_a_ticket(connected: dict[str, bool]
     with patch("app.services.hil.ledger_decide.redeem_approved", redeem):
         result = await _dispatch(TICKET_APPROVE_NAME, EXTERNAL, {"id": "appr_1"})
 
-    assert result.error is not None
-    assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
+    assert result.error == DispatchError(
+        kind=DispatchErrorKind.NOT_EXPOSED,
+        detail=f"'{TICKET_APPROVE_NAME}' is a GAIA conversation ticket, not a tool.",
+        hint="Nothing was run. Approvals happen in GAIA itself, never from a connected app.",
+    )
     redeem.assert_not_awaited()
 
 
@@ -200,8 +273,9 @@ def _gmail_tool() -> BaseTool:
 
 
 async def test_an_unconnected_integration_tool_names_where_to_connect_it(
-    connected: dict[str, bool],
+    connected: dict[str, bool], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(settings, "FRONTEND_URL", "https://gaia.test/")
     gmail = _gmail_tool()
     resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
 
@@ -211,7 +285,9 @@ async def test_an_unconnected_integration_tool_names_where_to_connect_it(
     assert result.error is not None
     assert result.error.kind is DispatchErrorKind.NOT_CONNECTED
     assert result.error.detail == "Gmail is not connected to the user's GAIA."
-    assert result.error.hint.endswith("/integrations, then call again.")
+    assert result.error.hint == (
+        "The user can connect it at https://gaia.test/integrations, then call again."
+    )
 
 
 async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> None:
@@ -367,11 +443,70 @@ class TestSchemaRead:
         assert isinstance(contract, DispatchError)
         assert contract.kind is DispatchErrorKind.NOT_CONNECTED
 
+    async def test_returns_the_contract_of_a_connected_integration_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        connected["gmail"] = True
+        gmail = _gmail_tool()
+        resolved = ResolvedTool(gmail.name, gmail, is_integration=True, exposed=True)
+
+        with (
+            patch(
+                "app.agents.tools.execute.exposure.resolve_tool",
+                AsyncMock(return_value=resolved),
+            ),
+            patch(
+                "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+                AsyncMock(return_value=None),
+            ),
+        ):
+            contract = await exposed_tool_contract(USER_ID, gmail.name)
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == gmail.name
+
+    async def test_returns_the_contract_of_the_users_own_mcp_tool(
+        self, connected: dict[str, bool]
+    ) -> None:
+        notes = _mcp_tool()
+        owner = SimpleNamespace(
+            integration_id="notes-mcp",
+            client=SimpleNamespace(ensure_connected=AsyncMock(return_value=[notes])),
+        )
+
+        with (
+            patch(
+                "app.agents.tools.execute.resolver.mcp_tool_owner",
+                AsyncMock(side_effect=lambda user_id, _: owner if user_id == USER_ID else None),
+            ),
+            patch(
+                "app.agents.tools.execute.tool_info.tool_shapes_repository.get_shape",
+                AsyncMock(return_value=None),
+            ),
+        ):
+            contract = await exposed_tool_contract(USER_ID, notes.name)
+
+        assert isinstance(contract, ToolContract)
+        assert contract.tool_name == notes.name
+
     async def test_names_an_unknown_tool(self) -> None:
         contract = await exposed_tool_contract(USER_ID, "no_such_tool_anywhere")
 
-        assert isinstance(contract, DispatchError)
-        assert contract.kind is DispatchErrorKind.UNKNOWN_TOOL
+        assert contract == DispatchError(
+            kind=DispatchErrorKind.UNKNOWN_TOOL,
+            detail="Unknown tool 'no_such_tool_anywhere'.",
+            hint="Use a name exactly as search_tools returned it.",
+        )
+
+
+def _mcp_tool() -> BaseTool:
+    """Build a per-user MCP tool, whose schema arrives as JSON Schema rather than a model."""
+    return StructuredTool(
+        name="notes_search",
+        description="Search the user's notes.",
+        args_schema={"type": "object", "properties": {"query": {"type": "string"}}},
+        func=lambda **_: "notes",
+    )
 
 
 class TestNeedsGraphState:
@@ -391,6 +526,9 @@ class TestNeedsGraphState:
 
         assert needs_graph_state(lookup) is False
 
+    def test_a_json_schema_tool_does_not(self) -> None:
+        assert needs_graph_state(_mcp_tool()) is False
+
 
 class TestDeclaration:
     def test_an_internal_category_cannot_expose_a_tool(self) -> None:
@@ -403,7 +541,9 @@ class TestDeclaration:
             """Ping."""
             return "pong"
 
-        with pytest.raises(ValueError, match="external_tools names no tool"):
+        with pytest.raises(
+            ValueError, match=r"^probe: external_tools names no tool of the category: \['pong'\]$"
+        ):
             ToolRegistry()._add_category(
                 "probe",
                 tools=[ping],

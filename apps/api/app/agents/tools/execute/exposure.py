@@ -26,10 +26,12 @@ def needs_graph_state(tool: BaseTool) -> bool:
     calling such a tool raises.
     """
     call_schema = tool.tool_call_schema
-    if not (isinstance(call_schema, type) and issubclass(call_schema, BaseModel)):
-        return False
     input_schema = tool.get_input_schema()
-    if not issubclass(input_schema, BaseModel):
+    if not (
+        isinstance(call_schema, type)
+        and issubclass(call_schema, BaseModel)
+        and issubclass(input_schema, BaseModel)
+    ):
         return False
     return bool(set(input_schema.model_fields) - set(call_schema.model_fields))
 
