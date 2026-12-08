@@ -16,6 +16,7 @@ from app.config.oauth_config import (
 from app.constants.log_tags import LogTag
 from app.db.repositories.composio_toolkits import InsertOutcome, composio_toolkits_repository
 from app.db.repositories.integrations import integration_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.composio_toolkit_models import ComposioToolkitDoc, ToolkitRecord
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.runtime.config_updates import USER_TOOLKITS_SCOPE, publish_config_update
@@ -55,17 +56,18 @@ async def save_user_toolkit(
     The returned outcome carries the stored definition (the winner's when this call lost
     the race) and whether this call created it; only the creator indexes its tools.
     """
-    outcome = await composio_toolkits_repository.insert_if_absent(
-        ComposioToolkitDoc(
-            **record.model_dump(),
-            auth_config_id=auth_config_id,
-            created_by=created_by,
-            created_at=datetime.now(UTC),
+    async with unit_of_work() as uow:
+        outcome = await composio_toolkits_repository.insert_if_absent(
+            ComposioToolkitDoc(
+                **record.model_dump(),
+                auth_config_id=auth_config_id,
+                created_by=created_by,
+                created_at=datetime.now(UTC),
+            )
         )
-    )
-    await load_user_toolkits()
-    await integration_repository.register_platform(known_integrations())
-    await publish_config_update(USER_TOOLKITS_SCOPE)
+        await load_user_toolkits()
+        await integration_repository.register_platform(known_integrations())
+        uow.after_commit(lambda: publish_config_update(USER_TOOLKITS_SCOPE))
     return outcome
 
 

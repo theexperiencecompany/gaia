@@ -19,6 +19,7 @@ from app.config.settings import settings
 from app.constants.integrations import ComposioAuthConfigSource
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.oauth_models import OAuthIntegration
 from app.services.runtime.config_updates import (
     COMPOSIO_AUTH_CONFIGS_SCOPE,
@@ -130,13 +131,18 @@ async def remove_stored_auth_config(integration_id: str) -> None:
 
 
 async def _write_stored(auth_configs: dict[str, str]) -> None:
-    await instance_settings_repository.set_value(AUTH_CONFIGS_SETTING_KEY, dict(auth_configs))
-    invalidate_auth_config_cache()
-    await publish_config_update(COMPOSIO_AUTH_CONFIGS_SCOPE)
+    async with unit_of_work() as uow:
+        await instance_settings_repository.set_value(AUTH_CONFIGS_SETTING_KEY, dict(auth_configs))
+        uow.after_commit(_invalidate_and_publish)
     log.info(
         f"{LogTag.COMPOSIO} Composio auth configs saved",
         integration_count=len(auth_configs),
     )
+
+
+async def _invalidate_and_publish() -> None:
+    invalidate_auth_config_cache()
+    await publish_config_update(COMPOSIO_AUTH_CONFIGS_SCOPE)
 
 
 def invalidate_auth_config_cache() -> None:

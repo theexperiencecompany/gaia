@@ -45,6 +45,7 @@ from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
 from app.db.repositories.cache import CachePolicy, bump_generation, read_generation
 from app.db.repositories.integrations import integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
+from app.db.unit_of_work import unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_frontend_url
 from app.models.device_models import DeviceServerStatus, DeviceStatus
@@ -506,8 +507,11 @@ async def _create_server_integration(
         created_at=datetime.now(UTC),
         published_at=None,
     )
-    await integration_repository.create(integration)
-    await add_user_integration(user_id, integration_id, initial_status=IntegrationStatus.CONNECTED)
+    async with unit_of_work():
+        await integration_repository.create(integration)
+        await add_user_integration(
+            user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
+        )
     await invalidate_user_integration_caches(user_id)
 
 
