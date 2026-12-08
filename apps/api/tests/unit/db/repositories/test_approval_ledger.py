@@ -297,6 +297,25 @@ class TestReads:
         cursor.to_list.assert_awaited_once_with(length=None)
         assert [d.approval_id for d in docs] == ["ap_1"]
 
+    async def test_list_pending_for_owner_reads_only_that_owners_pending_rows_of_the_user(
+        self, repo: ApprovalLedgerRepository, collection: MagicMock
+    ) -> None:
+        cursor = _find_returns(collection, [_doc()])
+
+        docs = await repo.list_pending_for_owner("u1", "connected_app", "grant-1")
+
+        collection.find.assert_called_once_with(
+            {
+                "owner_run_type": "connected_app",
+                "owner_id": "grant-1",
+                "user_id": "u1",
+                "outcome": {"$type": "null"},
+            }
+        )
+        cursor.sort.assert_called_once_with("created_at", 1)
+        cursor.to_list.assert_awaited_once_with(length=None)
+        assert [d.approval_id for d in docs] == ["ap_1"]
+
     async def test_find_live_queries_live_rows_newest_first(
         self, repo: ApprovalLedgerRepository, collection: MagicMock
     ) -> None:

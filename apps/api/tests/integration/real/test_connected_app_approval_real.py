@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from bson import ObjectId
 from langchain_core.tools import StructuredTool
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel
@@ -37,12 +38,16 @@ from app.models.execute_models import (
     ConnectedApp,
     DispatchErrorKind,
     Exposure,
+    ToolEffect,
 )
+from app.services.connected_apps import grants
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.work_log import logged_decision
 from app.services.hil import ledger_decide
 from app.services.hil.preferences import set_tool_override
 from app.utils.artifact_utils import FILE_LINKS
+from shared.py.approvals import ApprovalOutcome
 from tests.connected_app_mcp import mcp_client_session, sandbox_scripting
 
 pytestmark = pytest.mark.service
@@ -52,6 +57,7 @@ SPACE = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, a
 OTHER_APP = ConnectedApp(grant_id="grant-cursor", name="Cursor")
 OTHER_SPACE = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, app=OTHER_APP)
 TITLE = "Buy milk"
+READ_TOOL = "list_todos"
 
 
 class _CreateTodoArgs(BaseModel):
@@ -90,15 +96,31 @@ async def world(
         runs.append(title)
         return {"id": f"todo-{len(runs)}", "title": title}
 
-    tool = StructuredTool.from_function(
+    async def list_todos() -> list[str]:
+        return list(runs)
+
+    writer = StructuredTool.from_function(
         coroutine=create_todo,
         name="create_todo",
         description="Create a todo.",
         args_schema=_CreateTodoArgs,
     )
-    resolved = ResolvedTool(tool.name, tool, is_integration=False, exposed=True)
+    reader = StructuredTool.from_function(
+        coroutine=list_todos, name=READ_TOOL, description="List the todos."
+    )
+    tools = {
+        writer.name: ResolvedTool(writer.name, writer, is_integration=False, exposed=True),
+        reader.name: ResolvedTool(
+            reader.name, reader, is_integration=False, exposed=True, declared_effect=ToolEffect.READ
+        ),
+    }
+
+    async def resolve(_user_id: str | None, tool_name: str) -> ResolvedTool | None:
+        return tools.get(tool_name)
+
     with (
-        patch("app.agents.tools.execute.dispatch.resolve_tool", AsyncMock(return_value=resolved)),
+        patch("app.agents.tools.execute.dispatch.resolve_tool", resolve),
+        patch("app.services.hil.ledger_decide.resolve_tool", resolve),
         patch("app.agents.tools.execute.dispatch.capture"),
         patch("app.services.hil.gate.get_tool_registry", AsyncMock(return_value=registry)),
         patch("app.services.hil.ledger_decide.capture"),
@@ -112,19 +134,20 @@ async def world(
         ) as executor,
     ):
         user_id = await make_user()
-        # The user asks before every create_todo, whatever their mode.
+        # The user asks before every call of either tool, whatever their mode.
         await set_tool_override(user_id, "create_todo", True)
+        await set_tool_override(user_id, READ_TOOL, True)
         yield World(user_id, runs, pushed, executor)
     await mongo_db["approval_ledger"].delete_many({})
 
 
 async def _call(
-    world: World, key: str | None = None, space: ToolSpace = SPACE
+    world: World, key: str | None = None, space: ToolSpace = SPACE, *, reads: bool = False
 ) -> ToolExecutionResult:
     return await dispatch_tool(
         user_id=world.user_id,
-        tool_name="create_todo",
-        data={"title": TITLE},
+        tool_name=READ_TOOL if reads else "create_todo",
+        data={} if reads else {"title": TITLE},
         config=await dispatch_config_for(world.user_id, idempotency_key=key),
         space=space,
     )
@@ -293,6 +316,50 @@ async def test_a_declined_call_asks_again_once_its_refusal_window_has_passed(
     assert asked.error is not None
     assert asked.error.kind is DispatchErrorKind.APPROVAL_PENDING
     assert _approval_id(asked) != approval_id
+
+
+async def _standing(world: World, approval_id: str) -> ApprovalOutcome | None:
+    """How the log says an ask stands; None while it waits."""
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
+    assert row is not None
+    decided = await logged_decision(row.conversation_id, world.user_id, approval_id)
+    return None if decided is None else decided.outcome
+
+
+async def test_revoking_an_apps_grant_withdraws_only_that_grants_waiting_asks(
+    world: World,
+) -> None:
+    declined = _approval_id(await _call(world, reads=True))
+    await _decide(world, declined, "deny")
+    waiting = _approval_id(await _call(world))
+    other_apps = _approval_id(await _call(world, space=OTHER_SPACE))
+
+    # The grants revocation commits run these with each grant it ended.
+    for ended in grants._grant_ended:
+        await ended(APP.grant_id, str(ObjectId()))
+    assert await _standing(world, waiting) is None
+    for ended in grants._grant_ended:
+        await ended(APP.grant_id, world.user_id)
+
+    assert await _standing(world, waiting) is ApprovalOutcome.WITHDRAWN
+    assert await _standing(world, declined) is ApprovalOutcome.DENIED
+    assert await _standing(world, other_apps) is None
+    assert world.runs == []
+
+
+async def test_narrowing_an_apps_grant_to_read_withdraws_only_its_waiting_write_asks(
+    world: World,
+) -> None:
+    write = _approval_id(await _call(world))
+    read = _approval_id(await _call(world, reads=True))
+    other_apps = _approval_id(await _call(world, space=OTHER_SPACE))
+
+    for narrowed in grants._grant_narrowed:
+        await narrowed(APP.grant_id, world.user_id)
+
+    assert await _standing(world, write) is ApprovalOutcome.WITHDRAWN
+    assert await _standing(world, read) is None
+    assert await _standing(world, other_apps) is None
 
 
 async def test_a_run_code_scripts_call_waits_in_gaia_with_the_link_and_runs_nothing(
