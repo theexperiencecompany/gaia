@@ -334,6 +334,25 @@ class TestReconsent:
         assert (await _row(sessions, first.grant_id)).status == ConnectedAppGrantStatus.REVOKED
         assert (await _row(sessions, again.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
 
+    async def test_a_revoked_grants_write_is_not_carried_into_the_new_one(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        first = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        await grants.revoke_grant(user_id, first.grant_id)
+
+        again = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        assert (await _row(sessions, again.grant_id)).scopes == [READ]
+
+    async def test_another_users_write_to_the_same_app_is_not_carried_into_this_grant(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        await grants.authorize_grant(str(ObjectId()), CLIENT, [WRITE], "dcr")
+
+        mine = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        assert (await _row(sessions, mine.grant_id)).scopes == [READ]
+
 
 class TestRevoke:
     async def test_the_owner_revokes_the_grant_and_its_access_stops(
@@ -761,6 +780,35 @@ class TestAppRevocation:
         assert _events(captured) == [ConnectedAppRevoked(reason="client")]
         with pytest.raises(CredentialRevoked):
             await grants.rotate(issued.refresh_token.get_secret_value())
+
+    async def test_an_app_revoking_its_only_device_ends_its_grant_and_no_other(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        mine = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        other_app = await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
+        other_user = await grants.authorize_grant(str(ObjectId()), CLIENT, [READ], "dcr")
+
+        assert await grants.revoke_credential_by_app(mine.credential_id) is True
+
+        assert (
+            await _row(sessions, mine.grant_id)
+        ).revoke_reason == ConnectedAppRevokeReason.CLIENT
+        assert await _is_live(sessions, other_app.grant_id)
+        assert await _is_live(sessions, other_user.grant_id)
+
+    async def test_an_app_revoking_a_device_is_audited_against_its_owner(
+        self, user_id: str
+    ) -> None:
+        issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+
+        async with captured_wide_event() as event:
+            await grants.revoke_credential_by_app(issued.credential_id)
+
+        assert {
+            "msg": "connected app credential revoked",
+            "actor": user_id,
+            "resource": issued.credential_id,
+        } in event["audit"]
 
     async def test_revoking_one_device_leaves_the_others_and_the_grant(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock

@@ -1,6 +1,7 @@
 """The root OAuth routes: metadata, resource metadata, registration, revocation and failures."""
 
-from collections.abc import AsyncIterator
+import base64
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 
@@ -15,11 +16,16 @@ from starlette.routing import Route
 
 from app.api import authorization_server
 from app.api.authorization_server import authorization_server_routes
-from app.config.connected_apps import AuthorizationServerAddresses
+from app.config.connected_apps import (
+    AuthorizationServerAddresses,
+    authorization_server_addresses,
+)
 from app.config.settings import settings
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
+from app.core.app_factory import create_app
 from app.models.connected_app import (
     ConnectedAppAccess,
+    ConnectedAppClient,
     ConnectedAppCredential,
     ConnectedAppGrant,
     ConnectedAppScope,
@@ -177,6 +183,29 @@ class TestMetadata:
             authorization_server_routes(ADDRESSES)
 
 
+@pytest.fixture
+def uncached_addresses() -> Iterator[None]:
+    """Read the addresses from the HOST a test sets, and leave no test's HOST cached for the next."""
+    authorization_server_addresses.cache_clear()
+    yield
+    authorization_server_addresses.cache_clear()
+
+
+class TestMounting:
+    @pytest.mark.parametrize(
+        ("host", "status"), [("https://api.example", 200), ("http://gaia.lan:8000", 404)]
+    )
+    async def test_the_app_serves_the_oauth_routes_only_on_a_host_clients_accept_as_issuer(
+        self, uncached_addresses: None, monkeypatch: pytest.MonkeyPatch, host: str, status: int
+    ) -> None:
+        monkeypatch.setattr(settings, "HOST", host)
+
+        async with AsyncClient(transport=ASGITransport(app=create_app()), base_url=host) as http:
+            response = await http.get(METADATA)
+
+        assert response.status_code == status
+
+
 class TestRegistration:
     async def test_an_app_that_names_no_scope_is_registered_for_every_scope(
         self, server: AsyncClient
@@ -227,6 +256,148 @@ class TestTokenEndpointFailures:
 
         assert response.status_code == 500
         revoke.assert_not_awaited()
+
+
+SECRET = "s3cret"  # pragma: allowlist secret
+
+
+def _confidential(auth_method: str) -> ConnectedAppClient:
+    row = client_row(CLIENT, token_endpoint_auth_method=auth_method, scope="gaia:read")
+    row.client_secret_hash = clients.hash_client_secret(SECRET)
+    return row
+
+
+def _basic(credentials: bytes) -> dict[str, str]:
+    return {"Authorization": f"Basic {base64.b64encode(credentials).decode()}"}
+
+
+REFRESH = {"grant_type": "refresh_token", "refresh_token": "r"}
+
+
+class TestClientAuthentication:
+    """What an app reads in the 401 when /token refuses its client credentials."""
+
+    @pytest.mark.parametrize(
+        ("auth_method", "form", "headers", "refusal"),
+        [
+            ("none", {}, {}, "Missing client_id"),
+            ("none", {"client_id": ""}, {}, "Missing client_id"),
+            ("client_secret_post", {"client_id": CLIENT}, {}, "Client secret is required"),
+            (
+                "client_secret_post",
+                {"client_id": CLIENT, "client_secret": "wrong"},
+                {},
+                "Invalid client_secret",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                {},
+                "Missing or invalid Basic authentication in Authorization header",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                {"Authorization": f"Bearer {SECRET}"},
+                "Missing or invalid Basic authentication in Authorization header",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                {"Authorization": "Basic abc"},
+                "Invalid Basic authentication header",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                _basic(b"\xff\xfe"),
+                "Invalid Basic authentication header",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                _basic(CLIENT.encode()),
+                "Invalid Basic authentication header",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                _basic(f"someone-else:{SECRET}".encode()),
+                "Client ID mismatch in Basic auth",
+            ),
+            (
+                "client_secret_basic",
+                {"client_id": CLIENT},
+                _basic(f"{CLIENT}:wrong".encode()),
+                "Invalid client_secret",
+            ),
+            (
+                "private_key_jwt",
+                {"client_id": CLIENT},
+                {},
+                "Unsupported auth method: private_key_jwt",
+            ),
+        ],
+    )
+    async def test_each_refusal_names_its_reason(
+        self,
+        server: AsyncClient,
+        auth_method: str,
+        form: dict[str, str],
+        headers: dict[str, str],
+        refusal: str,
+    ) -> None:
+        with patch.object(
+            clients, "get_client", AsyncMock(return_value=_confidential(auth_method))
+        ):
+            response = await server.post("/token", data=REFRESH | form, headers=headers)
+
+        assert response.status_code == 401
+        assert response.json() == {"error": "unauthorized_client", "error_description": refusal}
+
+    async def test_an_unknown_app_is_refused_by_its_client_id(self, server: AsyncClient) -> None:
+        with patch.object(clients, "get_client", AsyncMock(return_value=None)):
+            response = await server.post("/token", data=REFRESH | {"client_id": CLIENT})
+
+        assert response.status_code == 401
+        assert response.json() == {
+            "error": "unauthorized_client",
+            "error_description": "Invalid client_id",
+        }
+
+    async def test_a_percent_encoded_basic_id_and_secret_are_decoded_before_the_check(
+        self, server: AsyncClient
+    ) -> None:
+        encoded_id = CLIENT.replace("-", "%2D")
+        with (
+            patch.object(
+                clients, "get_client", AsyncMock(return_value=_confidential("client_secret_basic"))
+            ),
+            patch.object(grants, "credential_for_refresh_token", AsyncMock(return_value=None)),
+        ):
+            response = await server.post(
+                "/token",
+                data=REFRESH | {"client_id": CLIENT},
+                headers=_basic(f"{encoded_id}:s3%63ret".encode()),
+            )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "invalid_grant"
+
+    async def test_a_browser_app_may_send_the_mcp_protocol_version_header(
+        self, server: AsyncClient
+    ) -> None:
+        for path in ("/token", "/revoke"):
+            preflight = await server.options(
+                path,
+                headers=_preflight("POST")
+                | {"Access-Control-Request-Headers": "mcp-protocol-version"},
+            )
+
+            assert preflight.status_code == 200
+            assert (
+                "mcp-protocol-version" in preflight.headers["access-control-allow-headers"].lower()
+            )
 
 
 class TestRevocation:
