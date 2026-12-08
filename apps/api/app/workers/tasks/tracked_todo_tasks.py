@@ -64,6 +64,7 @@ from app.constants.user_activity import ActivityStatus
 from app.constants.waits import QUESTION_ANSWERED_TRIGGER, QUESTION_TTL, WaiterKind
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import enforce_cost_budget
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.models.conversation_log_models import TodoRun
@@ -964,8 +965,10 @@ async def _execute_on_executor(
     else:
         # The todo's own chat, reused by every run so the user can follow them in one
         # place; run_todo_on_executor starts each new run on an empty executor thread.
-        conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
-        task = await _run_brief(doc, user_tz, origin, coalesced)
+        async with unit_of_work():
+            conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
+            noted = await with_desk_notes(doc)
+        task = await _run_brief(noted, user_tz, origin, coalesced)
 
     try:
         finished = await run_todo_on_executor(
@@ -1028,8 +1031,7 @@ async def _run_brief(
     origin: TriggerOrigin | None,
     coalesced: Sequence[TriggerOrigin],
 ) -> str:
-    """Build a new run's brief from the todo, its desk notes and its context."""
-    doc = await with_desk_notes(doc)
+    """Build a new run's brief from the todo (its desk notes already in place) and its context."""
     prompt = build_execution_prompt(
         doc,
         context=await collect_run_context(doc, user_tz),

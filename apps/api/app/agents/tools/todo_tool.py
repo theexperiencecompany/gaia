@@ -15,6 +15,7 @@ from app.constants.todos import (
     TODO_UPCOMING_DAYS,
 )
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import current_stream_writer, get_user_id
 from app.models.todo_card_models import (
@@ -787,12 +788,12 @@ async def delete_project(
         log.set(tool={"name": "delete_project", "action": "delete"})
         log.info(f"{LogTag.TOOL} Todo Tool: Deleting project", project_id=project_id)
 
-        # Get all projects and find the one being deleted
-        all_projects = await get_all_projects_service(user_id)
-        project = next((p for p in all_projects if p.id == project_id), None)
-        project_name = project.name if project else "Unknown Project"
+        async with unit_of_work():
+            all_projects = await get_all_projects_service(user_id)
+            project = next((p for p in all_projects if p.id == project_id), None)
+            project_name = project.name if project else "Unknown Project"
 
-        await delete_project_service(project_id, user_id)
+            await delete_project_service(project_id, user_id)
 
         # Stream the deletion confirmation to frontend
         _show(

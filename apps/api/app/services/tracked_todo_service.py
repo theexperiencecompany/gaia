@@ -654,23 +654,24 @@ class TrackedTodoService:
             return False
         parts = [p for p in (moved, doc.activity_content) if p]
         notes = TodoUpdate(canvas_content=canvas, activity_content="\n\n".join(parts))
-        if await repair_notes(doc.id, doc.user_id, notes, expected_updated_at=doc.updated_at):
-            return True
-        # Lost a revision race (or the snapshot went stale): re-read once and
-        # retry against fresh content. A concurrent agent write wins over the
-        # migration, so a second mismatch just skips until the next sweep.
-        fresh = await todo_repository.get(doc.id, user_id=doc.user_id)
-        if fresh is None or not fresh.canvas_content:
-            return False
-        canvas, moved = normalize_canvas(fresh.canvas_content)
-        if canvas == fresh.canvas_content:
-            return False
-        parts = [p for p in (moved, fresh.activity_content) if p]
-        notes = TodoUpdate(canvas_content=canvas, activity_content="\n\n".join(parts))
-        repaired = await repair_notes(
-            fresh.id, fresh.user_id, notes, expected_updated_at=fresh.updated_at
-        )
-        return repaired is not None
+        async with unit_of_work():
+            if await repair_notes(doc.id, doc.user_id, notes, expected_updated_at=doc.updated_at):
+                return True
+            # Lost a revision race (or the snapshot went stale): re-read once and
+            # retry against fresh content. A concurrent agent write wins over the
+            # migration, so a second mismatch just skips until the next sweep.
+            fresh = await todo_repository.get(doc.id, user_id=doc.user_id)
+            if fresh is None or not fresh.canvas_content:
+                return False
+            canvas, moved = normalize_canvas(fresh.canvas_content)
+            if canvas == fresh.canvas_content:
+                return False
+            parts = [p for p in (moved, fresh.activity_content) if p]
+            notes = TodoUpdate(canvas_content=canvas, activity_content="\n\n".join(parts))
+            repaired = await repair_notes(
+                fresh.id, fresh.user_id, notes, expected_updated_at=fresh.updated_at
+            )
+            return repaired is not None
 
     @staticmethod
     async def schedule_execution(
