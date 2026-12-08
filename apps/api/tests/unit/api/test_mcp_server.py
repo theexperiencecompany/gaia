@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 import json
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -17,7 +17,10 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
+from app.api.v1.middleware.tiered_rate_limiter import TieredRateLimiter, tiered_limiter
+from app.config.rate_limits import get_limits_for_plan
 from app.config.settings import settings
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS
 from app.models.connected_app import ConnectedAppScope
@@ -31,6 +34,7 @@ from app.models.execute_models import (
     Exposure,
     ToolEffect,
 )
+from app.models.payment_models import PlanType
 from app.services.connected_apps import clients
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
@@ -44,6 +48,7 @@ GRANT_ID = "grant-1"
 CONFIG = {"configurable": {"user_id": USER_ID}}
 TOOLS_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
 MCP_ACCEPT = {"Accept": "application/json, text/event-stream"}
+LIMITER = "app.api.v1.middleware.tiered_rate_limiter"
 
 
 def _principal(*scopes: ConnectedAppScope) -> ConnectedAppPrincipal:
@@ -536,4 +541,37 @@ async def test_run_code_with_code_mode_off_names_the_fix_and_points_at_execute(
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "code_mode_off"
     assert "CODE_MODE feature flag" in _text(result)
+    assert "run each tool with execute" in _text(result)
+
+
+@pytest.fixture
+def real_limiter() -> Iterator[None]:
+    """Run the real tiered limiter (the suite stubs it) on fake Redis, without its upsell side effects."""
+    with (
+        patch.object(
+            tiered_limiter,
+            "check_and_increment",
+            MethodType(TieredRateLimiter.check_and_increment, tiered_limiter),
+        ),
+        patch(f"{LIMITER}.capture_limit_hit"),
+        patch(f"{LIMITER}.schedule_limit_upsell"),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
+async def test_run_code_past_the_users_quota_runs_nothing_and_says_so(
+    sandbox: SimpleNamespace,
+) -> None:
+    daily = get_limits_for_plan(CONNECTED_APP_RUN_CODE_FEATURE_KEY, PlanType.FREE).day
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        for _ in range(daily):
+            await session.call_tool("run_code", {"script": "python job.py"})
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert len(sandbox.acquired) == daily
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
     assert "run each tool with execute" in _text(result)
