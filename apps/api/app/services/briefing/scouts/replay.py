@@ -6,6 +6,7 @@ whose shape moved counts against the recipe at once.
 
 from app.constants.scouts import SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
 from app.db.repositories.scouts import scouts_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.scout_models import ScoutDocument, ScoutOutcome, ScoutResult, ScoutSkipReason
 from app.models.user_models import UserDocument
 from app.services.briefing.scouts.learning import LearnSlot, playbook_user, relearn
@@ -26,14 +27,17 @@ async def _source_failed(
 ) -> ScoutResult:
     """Keep the scout through an app that did not answer; relearn once it has failed for briefs."""
     scout = scout.model_copy(update={"failed_replays": scout.failed_replays + 1})
-    await scouts_repository.replace(scout)
+    async with unit_of_work():
+        await scouts_repository.replace(scout)
+        exhausted = scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
+        relearning = exhausted and await recipe_failed(scout)
     log.warning(
         "briefing.scout_source_failed",
         integration_id=integration.integration_id,
         failed_replays=scout.failed_replays,
         reason=exc.why,
     )
-    if scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN and await recipe_failed(scout):
+    if relearning:
         return await relearn(user, integration, tools, scout, slot)
     return ScoutResult(
         integration_id=integration.integration_id,

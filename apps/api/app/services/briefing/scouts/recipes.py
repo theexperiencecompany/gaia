@@ -13,6 +13,7 @@ from datetime import datetime
 from app.constants.scouts import SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
 from app.db.repositories.scout_recipes import scout_recipes_repository
 from app.db.repositories.scouts import scouts_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.scout_models import (
     ScoutDocument,
     ScoutRecipeDocument,
@@ -23,8 +24,9 @@ from app.models.scout_models import (
 
 async def store_learned(user_id: str, recipe: ScoutRecipeDocument) -> ScoutDocument:
     """Store a learn's recipe and give the learner a scout naming it; return that scout."""
-    stored = await scout_recipes_repository.store(recipe)
-    return await adopt(user_id, stored, recipe.learned_at)
+    async with unit_of_work():
+        stored = await scout_recipes_repository.store(recipe)
+        return await adopt(user_id, stored, recipe.learned_at)
 
 
 async def adopt(user_id: str, recipe: ScoutRecipeDocument, now: datetime) -> ScoutDocument:

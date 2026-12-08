@@ -26,6 +26,7 @@ from app.constants.notifications import (
 from app.db.repositories.briefings import briefing_repository
 from app.db.repositories.pending_brief_items import pending_brief_items_repository
 from app.db.repositories.signal_memory import signal_memory_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.brief_document_models import BriefDelivery, BriefingModel, DeliveryStep
 from app.models.brief_view_models import (
     BriefCard,
@@ -156,6 +157,15 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
     return result is OutboundResult.PUBLISHED
 
 
+async def _record_steps(
+    user_id: str, brief_id: str, steps: list[tuple[DeliveryStep, list[DeliveryChannelType]]]
+) -> None:
+    """Record delivery steps done since the last slow call, together, before the next one starts."""
+    async with unit_of_work():
+        for step, reached in steps:
+            await briefing_repository.record_step(user_id, brief_id, step, reached)
+
+
 async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[DeliveryChannelType]:
     """Run every delivery step the stored brief has left, then complete it; return the channels it reached.
 
@@ -167,16 +177,19 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         raise ValueError(f"brief {brief.id} was stored without a delivery plan")
     reached = list(brief.delivered_channels)
     card = await briefing_card(brief) if brief.edition is not None else None
+    done: list[tuple[DeliveryStep, list[DeliveryChannelType]]] = []
     if DeliveryStep.NOTIFICATION not in plan.done:
         notified = await _notify(user, brief, plan, card)
-        await briefing_repository.record_step(
-            user.id, brief.id, DeliveryStep.NOTIFICATION, notified
-        )
+        done.append((DeliveryStep.NOTIFICATION, notified))
         reached += notified
     if DeliveryStep.CONVERSATION not in plan.done:
+        await _record_steps(user.id, brief.id, done)
+        done = []
         await post_brief_message(user.id, brief.id, delivered_message(brief.payload), card)
-        await briefing_repository.record_step(user.id, brief.id, DeliveryStep.CONVERSATION, [])
+        done.append((DeliveryStep.CONVERSATION, []))
     if plan.push and BriefChannel.CHAT in plan.channels and DeliveryStep.CHAT not in plan.done:
+        await _record_steps(user.id, brief.id, done)
+        done = []
         target = await resolve_proactive_target(user.id)
         posted = isinstance(target, ChatChannel) and await _post_to_chat(user, target, brief)
         platform: list[DeliveryChannelType] = (
@@ -184,12 +197,14 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
             if isinstance(target, ChatChannel) and posted
             else []
         )
-        await briefing_repository.record_step(user.id, brief.id, DeliveryStep.CHAT, platform)
+        done.append((DeliveryStep.CHAT, platform))
         reached += platform
-    if plan.held_ids:
-        await pending_brief_items_repository.consume(user.id, plan.held_ids)
-    await persist_draws(user.id, plan.draws)
-    await signal_memory_repository.mark_shown(user.id, plan.shown, datetime.now(UTC))
-    await settle_brief(user.id, plan.settlement)
-    await briefing_repository.complete_delivery(user.id, brief.id)
+    async with unit_of_work():
+        await _record_steps(user.id, brief.id, done)
+        if plan.held_ids:
+            await pending_brief_items_repository.consume(user.id, plan.held_ids)
+        await persist_draws(user.id, plan.draws)
+        await signal_memory_repository.mark_shown(user.id, plan.shown, datetime.now(UTC))
+        await settle_brief(user.id, plan.settlement)
+        await briefing_repository.complete_delivery(user.id, brief.id)
     return reached
