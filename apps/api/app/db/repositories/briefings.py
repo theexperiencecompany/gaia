@@ -89,9 +89,9 @@ _ORDER_RECEIVED = [("date", DESCENDING), ("kind", DESCENDING)]
 # A brief counts as delivered once every step of its delivery is done; one whose run died
 # mid-delivery is finished by the next run, never regenerated or dropped.
 _DELIVERED = BriefingRow.delivery_completed_at.is_not(None)
-# A quiet day's note has no edition; a payload stored without a form is an edition.
-_AN_EDITION = BriefingRow.payload["form"].astext.is_distinct_from(BriefForm.QUIET_NOTE.value)
-_STAMP_CITY = BriefingRow.payload["stamp_city"].astext
+# A quiet day's note has no edition.
+_AN_EDITION = BriefingRow.form != BriefForm.QUIET_NOTE
+_STAMP_CITY = BriefingRow.stamp_city
 
 
 def _delivery_values(delivery: BriefDelivery | None) -> dict[str, object]:

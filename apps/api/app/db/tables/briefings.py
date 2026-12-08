@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Computed,
     Date,
     DateTime,
     ForeignKey,
@@ -19,12 +20,19 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.constants.briefing import BriefChannel, BriefingBag, BriefingKind, BriefItemSource
+from app.constants.briefing import (
+    BriefChannel,
+    BriefForm,
+    BriefingBag,
+    BriefingKind,
+    BriefItemSource,
+)
 from app.constants.desk_buckets import DeskBucket
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
+    EnumText,
     OnDelete,
     created_at_column,
     each_one_of,
@@ -66,6 +74,12 @@ class BriefingRow(Base):
         nullable=False,
         comment="The composed brief (sections, calendar, blocks, pool), written and read whole",
     )
+    form: Mapped[BriefForm] = mapped_column(
+        EnumText(BriefForm), Computed("payload ->> 'form'", persisted=True), nullable=False
+    )
+    stamp_city: Mapped[str | None] = mapped_column(
+        Text, Computed("payload ->> 'stamp_city'", persisted=True)
+    )
     delivered_channels: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
     )
@@ -96,6 +110,7 @@ class BriefingRow(Base):
 
     __table_args__ = (
         one_of("kind", members(BriefingKind)),
+        one_of("form", members(BriefForm)),
         one_of("delivery_notification_kind", literal_members(BriefDelivery, "notification_kind")),
         each_one_of("delivered_channels", DELIVERY_CHANNEL_TYPES),
         each_one_of("delivery_channels", members(BriefChannel)),
