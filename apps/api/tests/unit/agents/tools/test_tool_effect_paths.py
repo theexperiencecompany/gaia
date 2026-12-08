@@ -563,7 +563,7 @@ async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> 
 async def test_an_agent_runs_script_calls_stay_the_workers() -> None:
     read = probe(ToolEffect.READ)
     grant = agent_run_grant(
-        {"configurable": _configurable(AllowedEffect.READ_WRITE)},
+        _run_config(_configurable(AllowedEffect.READ_WRITE)),
         user_id=USER_ID,
         run_id="bash-attribution",
         scoped_tool_names=None,
