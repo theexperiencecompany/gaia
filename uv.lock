@@ -1956,7 +1956,7 @@ wheels = [
 
 [[package]]
 name = "gaia"
-version = "0.27.0"
+version = "0.28.0"
 source = { virtual = "apps/api" }
 default-groups = ["backend", "dev"]
 dependencies = [
