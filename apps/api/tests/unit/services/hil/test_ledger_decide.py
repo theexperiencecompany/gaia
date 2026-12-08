@@ -619,8 +619,6 @@ class TestRedeemExecution:
         self,
     ) -> None:
         """Regression: the profile read ran after the claim, so a read failure consumed the approval as UNKNOWN with nothing dispatched."""
-        from app.services.hil.ledger_decide import redeem_approved
-
         repo = self._redeem_repo()
         with (
             patch.object(ledger_decide, "approval_ledger_repository", new=repo),
