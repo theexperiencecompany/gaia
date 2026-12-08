@@ -98,7 +98,7 @@ def _listed_tool_names(response: httpx.Response) -> list[str]:
     )
 
 
-async def test_an_app_meets_gaia_by_name_with_instructions_naming_the_three_tools(
+async def test_an_app_meets_gaia_by_name_with_instructions_naming_every_tool(
     seams: dict[str, Any],
 ) -> None:
     async with mcp_client_session(READ_GRANT) as session:
@@ -106,7 +106,7 @@ async def test_an_app_meets_gaia_by_name_with_instructions_naming_the_three_tool
 
     assert hello.serverInfo.name == "GAIA"
     assert hello.instructions is not None
-    for tool in ("search_tools", "get_tool_schema", "execute"):
+    for tool in ("search_tools", "get_tool_schema", "execute", "run_code"):
         assert tool in hello.instructions
 
 

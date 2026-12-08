@@ -55,7 +55,8 @@ _SERVER_NAME = "GAIA"
 _INSTRUCTIONS = (
     "GAIA is the user's personal assistant: their todos, memory, calendar, email and every "
     "integration they connected. Find a tool with search_tools, read its arguments with "
-    "get_tool_schema, then run it with execute. A tool error says what to do next."
+    "get_tool_schema, then run it with execute. For work that takes many calls, run a script "
+    "in the user's GAIA sandbox with run_code. A tool error says what to do next."
 )
 #: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
 _UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
