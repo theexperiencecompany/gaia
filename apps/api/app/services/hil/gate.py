@@ -321,11 +321,11 @@ async def _decide_ledger(
             owner_run_type=context.owner_run_type,
             owner_id=context.owner_id,
             approved_draft_digest=approved_draft_digest,
-            task_id=task_id,
         )
         asked = await ask_on_ledger(
             Ask(
                 proposal=proposal,
+                task_id=task_id,
                 call=call,
                 description=description,
                 integration_name=integration_name,
@@ -813,6 +813,8 @@ class Ask:
     """One gated call to ask the user about, as its card and its ledger row will hold it."""
 
     proposal: ApprovalProposal
+    #: The logged live work the approval holds; the ledger row takes it from here.
+    task_id: str
     call: GatedCall
     description: ApprovalDescription
     integration_name: str | None
@@ -843,7 +845,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         proposal.user_id,
         ApprovalRequested(
             id=f"approval:{ap_id}",
-            task_id=proposal.task_id or "",
+            task_id=ask.task_id,
             approval_id=ap_id,
             description=ask.description,
             expires_at=datetime.now(UTC) + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS),
@@ -855,7 +857,9 @@ async def ask_on_ledger(ask: Ask) -> Asked:
             always_asks=asks_every_time(ask.call.name, ask.call.args),
         ),
     )
-    registered = await approval_ledger_repository.register(proposal, ap_id)
+    registered = await approval_ledger_repository.register(
+        proposal.model_copy(update={"task_id": ask.task_id}), ap_id
+    )
     if registered != ap_id:
         await record_approval_decided(
             proposal.conversation_id, proposal.user_id, ap_id, ApprovalOutcome.WITHDRAWN, None
