@@ -63,9 +63,7 @@ def _holds(token_hash: str) -> ColumnElement[bool]:
 
 
 def _held() -> Select[tuple[ConnectedAppCredential, ConnectedAppGrant]]:
-    return select(ConnectedAppCredential, ConnectedAppGrant).join(
-        ConnectedAppGrant, ConnectedAppGrant.id == ConnectedAppCredential.grant_id
-    )
+    return select(ConnectedAppCredential, ConnectedAppGrant).join(ConnectedAppGrant)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +157,6 @@ async def authorize_grant(
                 grant_id=grant_id,
                 user_id=user_id,
                 scopes=consented,
-                status=ConnectedAppGrantStatus.ACTIVE,
                 refresh_token_hash=hash_refresh_token(refresh_token),
                 last_seen_at=now,
             )
@@ -231,9 +228,7 @@ async def _refuse_unless_grant_live(refresh_token: str) -> None:
         grant = (
             await session.execute(
                 select(ConnectedAppGrant.id, ConnectedAppGrant.status)
-                .join(
-                    ConnectedAppCredential, ConnectedAppCredential.grant_id == ConnectedAppGrant.id
-                )
+                .join(ConnectedAppCredential)
                 .where(_holds(hash_refresh_token(refresh_token)))
             )
         ).one_or_none()
