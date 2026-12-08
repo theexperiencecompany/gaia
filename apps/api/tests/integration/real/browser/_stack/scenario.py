@@ -40,9 +40,56 @@ Turns = list[ExecutorCall | str]
 _APP_LINK = re.compile(rf"{re.escape(settings.FRONTEND_URL)}/\S+")
 
 
-def act(*steps: dict[str, object]) -> ExecutorCall:
-    """Return one browser_act call running steps in order."""
-    return ExecutorCall("browser_act", {"steps": list(steps)})
+#: The centre of the element a selector finds, read without changing the page.
+_CENTRE = (
+    "(() => {{ const b = document.querySelector({selector}).getBoundingClientRect(); "
+    "return [b.x + b.width / 2, b.y + b.height / 2]; }})()"
+)
+
+
+def cell(goal: str, *lines: str) -> ExecutorCall:
+    """Return one browser_python call running lines, browser-use's helpers in scope."""
+    return ExecutorCall("browser_python", {"code": "\n".join(lines), "goal": goal})
+
+
+def click(selector: str) -> str:
+    """Return the line that clicks the element selector finds, where a person would."""
+    centre = _CENTRE.format(selector=json.dumps(selector))
+    return f"click_at_xy(*js({json.dumps(centre)}))"
+
+
+def fill(selector: str, text: str) -> str:
+    """Return the line that types text into the field selector finds."""
+    return f"fill_input({selector!r}, {text!r})"
+
+
+def choose(selector: str, value: str) -> str:
+    """Return the line that picks value in the select selector finds: page JavaScript, checked first."""
+    return f"js({json.dumps(f'document.querySelector({json.dumps(selector)}).value = {json.dumps(value)}')})"
+
+
+#: The line that waits for the page a click opened.
+LOADED = "wait_for_load()"
+
+
+def to_next_page(selector: str) -> str:
+    """Return the lines that click selector's element and wait until the page it leads to has loaded.
+
+    wait_for_load() alone can read the old page: it is still complete until the navigation
+    starts. Each document has its own performance.timeOrigin, read without changing the page.
+    """
+    return "\n".join(
+        [
+            "_left = js('performance.timeOrigin')",
+            click(selector),
+            "while js('performance.timeOrigin') == _left:\n    wait(0.2)",
+            LOADED,
+        ]
+    )
+
+
+#: The line that prints the page's text for the executor to read.
+READ = "print(js('document.body.innerText'))"
 
 
 def real_models() -> bool:
@@ -95,7 +142,7 @@ class Play:
         if turns is None or not self.driven:
             return await self._say(text)
         marker = self._script(turns)
-        return await self._say(f"{text} [[tool:browser_snapshot {{}}]] {marker}")
+        return await self._say(f"{text} [[tool:browser_python {{}}]] {marker}")
 
     async def heard(self, said: str, conversation_id: str) -> None:
         """Wait for the conversation to go quiet, driven having said its scripted reply matching said.

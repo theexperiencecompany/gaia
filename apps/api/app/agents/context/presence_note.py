@@ -18,7 +18,7 @@ from app.models.chat_models import ConversationSource
 from app.models.presence_models import PresenceSnapshot
 from app.services.delivery.chat_channel import ProactiveTarget, resolve_proactive_target
 from app.services.delivery.presence import previous_surface, read_presence, surfaces_by_recency
-from app.utils.presence_utils import (
+from app.services.delivery.presence_utils import (
     describe_last_seen,
     destination_phrase,
     format_utc,

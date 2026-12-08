@@ -805,7 +805,7 @@ def cmd_shard(_args: list[str]) -> int:
     # Both names derive from SHARD_LOG: `local` runs one shard per module in
     # one directory, and fixed names would overwrite each other's record.
     shard_verdict = Path(_without_log_suffix(log_path) + ".verdict.json")
-    shard_durations = Path(_without_log_suffix(log_path) + ".durations.json")
+    shard_durations = Path(_without_log_suffix(log_path) + report.DURATIONS_SUFFIX)
     record_dir = Path(_without_log_suffix(log_path) + ".records")
     shutil.rmtree(record_dir, ignore_errors=True)
     record_dir.mkdir(parents=True)
@@ -836,7 +836,7 @@ def cmd_shard(_args: list[str]) -> int:
 
     verdicts = []
     for run in runs:
-        record = record_dir / f"{report.module_slug(run.module)}.json"
+        record = record_dir / report.record_name(run.module)
         if run.not_started:
             verdicts.append(
                 report.ModuleVerdict(
@@ -1607,7 +1607,7 @@ def _record(request: ModuleRequest, outcome: Outcome, directory: Path) -> None:
         outcome.classified,
         outcome.diffs,
     )
-    report.write_record(directory / f"{report.module_slug(request.module)}.json", verdict)
+    report.write_record(directory / report.record_name(request.module), verdict)
     if verdict.survivors:
         print(report.render_report(verdict), flush=True)
 

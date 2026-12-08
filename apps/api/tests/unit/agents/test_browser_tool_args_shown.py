@@ -6,14 +6,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from langchain_core.messages import AIMessage, AnyMessage, ToolCall, ToolMessage
 import pytest
 
+from app.agents.core.agent_utils import format_tool_call_entry
 from app.agents.core.subagents.call_record import successful_call_lines
 from app.agents.tools.core.shown_args import shown_tool_args
 from app.constants.browser import BrowserTool
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.utils.agent_utils import format_tool_call_entry
 
 PASSWORD = "hunter2-Correct-Horse"
-TYPED_PASSWORD = "s3cret-typed-into-a-password-field"
 
 
 def _open_call() -> dict[str, object]:
@@ -28,16 +27,11 @@ def _open_call() -> dict[str, object]:
     }
 
 
-def _act_call() -> dict[str, object]:
+def _python_call() -> dict[str, object]:
     return {
-        "name": BrowserTool.ACT,
-        "id": "tc-act",
-        "args": {
-            "steps": [
-                {"action": "type", "index": 4, "text": TYPED_PASSWORD},
-                {"action": "click", "index": 5},
-            ]
-        },
+        "name": BrowserTool.PYTHON,
+        "id": "tc-python",
+        "args": {"code": "type_secret('github_password')", "goal": "Signing in"},
     }
 
 
@@ -49,69 +43,63 @@ def _registry() -> MagicMock:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("call", [_open_call(), _act_call()], ids=["open", "act"])
-async def test_a_browser_calls_card_carries_no_credential(call: dict[str, object]) -> None:
+async def test_a_browser_calls_card_carries_no_credential() -> None:
     with patch(
-        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+        "app.agents.core.agent_utils.get_tool_registry",
+        new_callable=AsyncMock,
+        return_value=_registry(),
     ):
-        entry = await format_tool_call_entry(cast(ToolCall, call))
+        entry = await format_tool_call_entry(cast(ToolCall, _open_call()))
 
     assert entry is not None
-    shown = str(entry["data"]["inputs"])
-    assert PASSWORD not in shown
-    assert TYPED_PASSWORD not in shown
+    assert PASSWORD not in str(entry["data"]["inputs"])
 
 
 @pytest.mark.unit
 async def test_the_card_keeps_what_is_not_a_credential() -> None:
     with patch(
-        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=_registry()
+        "app.agents.core.agent_utils.get_tool_registry",
+        new_callable=AsyncMock,
+        return_value=_registry(),
     ):
         opened = await format_tool_call_entry(cast(ToolCall, _open_call()))
-        acted = await format_tool_call_entry(cast(ToolCall, _act_call()))
+        ran = await format_tool_call_entry(cast(ToolCall, _python_call()))
 
-    assert opened is not None and acted is not None
+    assert opened is not None and ran is not None
     inputs = opened["data"]["inputs"]
     assert (inputs["url"], inputs["secrets"]["github_password"]["site"]) == (
         "https://github.com/login",
         "github.com",
     )
-    assert acted["data"]["inputs"]["steps"][1] == {"action": "click", "index": 5}
+    assert ran["data"]["inputs"]["code"] == "type_secret('github_password')"
 
 
 @pytest.mark.unit
 def test_the_run_record_carries_no_credential() -> None:
     messages: list[AnyMessage] = [
-        AIMessage(content="", tool_calls=[_open_call(), _act_call()]),
+        AIMessage(content="", tool_calls=[_open_call(), _python_call()]),
         ToolMessage(content="ok", tool_call_id="tc-open"),
-        ToolMessage(content="ok", tool_call_id="tc-act"),
+        ToolMessage(content="ok", tool_call_id="tc-python"),
     ]
 
     recorded = "\n".join(successful_call_lines(messages))
 
     assert "github.com/login" in recorded
     assert PASSWORD not in recorded
-    assert TYPED_PASSWORD not in recorded
-
-
-@pytest.mark.unit
-def test_arguments_that_are_not_the_tools_shape_are_masked_whole() -> None:
-    malformed = {"steps": [{"action": "type", "text": TYPED_PASSWORD}]}
-
-    assert TYPED_PASSWORD not in str(shown_tool_args(BrowserTool.ACT, malformed))
 
 
 _SECRETS = {"github_password": {"value": PASSWORD, "site": "github.com"}}
+_OTHER = "s3cret-for-another-site"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("tool", "args"),
     [
-        (BrowserTool.ACT, {"steps": [{"action": "click", "index": 5}], "secrets": _SECRETS}),
+        (BrowserTool.OPEN, {"url": f"https://github.com/?p={PASSWORD}", "secrets": _SECRETS}),
         (BrowserTool.OPEN, {"task": f"Sign in with {PASSWORD}", "url": "https://github.com"}),
     ],
-    ids=["act", "task"],
+    ids=["url", "task"],
 )
 def test_every_browser_tools_credentials_are_masked(tool: str, args: dict[str, object]) -> None:
     if "secrets" not in args:
@@ -126,11 +114,8 @@ def test_an_execute_proxied_browser_calls_record_carries_no_credential() -> None
         "name": EXECUTE_TOOL_NAME,
         "id": "tc-exec",
         "args": {
-            "tool_name": BrowserTool.ACT,
-            "data": {
-                "steps": [{"action": "type", "index": 4, "text": TYPED_PASSWORD}],
-                "secrets": _SECRETS,
-            },
+            "tool_name": BrowserTool.OPEN,
+            "data": {"task": f"Sign in with {PASSWORD}", "secrets": _SECRETS},
         },
     }
     messages: list[AnyMessage] = [
@@ -142,11 +127,10 @@ def test_an_execute_proxied_browser_calls_record_carries_no_credential() -> None
 
     assert "github.com" in recorded
     assert PASSWORD not in recorded
-    assert TYPED_PASSWORD not in recorded
 
 
 @pytest.mark.unit
-def test_what_is_not_a_secret_map_or_a_typing_step_list_is_shown_as_it_is() -> None:
+def test_what_is_not_a_secret_map_is_shown_as_it_is() -> None:
     args: dict[str, object] = {
         "task": "Sign in",
         "headers": {"accept": "json"},
@@ -162,15 +146,15 @@ def test_what_is_not_a_secret_map_or_a_typing_step_list_is_shown_as_it_is() -> N
 @pytest.mark.unit
 def test_every_secret_map_a_call_carries_is_masked_wherever_the_call_repeats_its_values() -> None:
     args: dict[str, object] = {
-        "task": f"use {PASSWORD} then {TYPED_PASSWORD}",
+        "task": f"use {PASSWORD} then {_OTHER}",
         "secrets": {"a": {"value": PASSWORD, "site": "github.com"}},
-        "more": {"b": {"value": TYPED_PASSWORD, "site": "example.com"}},
+        "more": {"b": {"value": _OTHER, "site": "example.com"}},
     }
 
     shown = str(shown_tool_args(BrowserTool.OPEN, args))
 
     assert PASSWORD not in shown
-    assert TYPED_PASSWORD not in shown
+    assert _OTHER not in shown
 
 
 @pytest.mark.unit
@@ -185,22 +169,3 @@ def test_a_secret_map_that_does_not_parse_does_not_hide_the_one_after_it() -> No
 
     assert PASSWORD not in str(shown)
     assert shown["broken"] == "[hidden]"
-
-
-@pytest.mark.unit
-def test_a_secret_in_any_step_field_is_masked_without_a_typing_step() -> None:
-    """A3: a step list with no type step went unmasked, and a url or option never was."""
-    args: dict[str, object] = {
-        "secrets": {"pw": {"value": PASSWORD, "site": "github.com"}},
-        "steps": [
-            {"action": "navigate", "url": f"https://github.com/login?p={PASSWORD}"},
-            {"action": "select", "index": 3, "option": PASSWORD},
-        ],
-    }
-
-    shown = shown_tool_args(BrowserTool.ACT, args)
-
-    assert PASSWORD not in str(shown)
-    navigate, select = cast(list[dict[str, object]], shown["steps"])
-    assert navigate["url"] == "https://github.com/login?p=<secret>pw</secret>"
-    assert select["option"] == "<secret>pw</secret>"

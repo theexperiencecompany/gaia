@@ -124,9 +124,6 @@ const config: KnipConfig = {
     // in the rendered page through Playwright, never imported.
     "apps/api/tests/integration/render/edition_reading_rules.js",
 
-    // Jev's in-page scripts: read by jev/page.py and evaluated in the tab over CDP, never imported.
-    "apps/api/app/services/browser/jev/*.js",
-
     // Agent-lab sandbox files: read by agents_home.py render_vendored() and written
     // into every lab sandbox at setup, never imported — so knip reads them as unused files.
     "apps/api/app/services/agent_lab/*.js",

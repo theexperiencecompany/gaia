@@ -21,6 +21,7 @@ import filetype
 from PIL import Image
 import pymupdf
 
+from app.agents.llm.image_codec import ImageCodec
 from app.config.settings import settings
 from app.constants.files import BlobKind
 from app.constants.short_links import (
@@ -58,7 +59,6 @@ from app.services.analytics_service import analytics_day_start, capture
 from app.services.blob_store import link_content_store
 from app.services.links.access import servable_content
 from app.services.links.spec import SnapshotSource
-from app.utils.image_codec import ImageCodec
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.short_links import (
     ShortLinkContentPublished,

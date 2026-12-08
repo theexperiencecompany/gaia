@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from langchain_core.messages import ToolCall
 
+from app.agents.core.agent_utils import format_tool_call_entry
 from app.db.repositories.conversations import conversation_repository
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_frame_models import StreamPayload, ToolDataEvent, ToolOutputEvent
@@ -20,7 +21,6 @@ from app.services.conversation.tool_cards import fold_cards
 from app.services.conversation_service import (
     create_system_conversation,
 )
-from app.utils.agent_utils import format_tool_call_entry
 from shared.py.conversation_wire import ToolDataEntry
 
 

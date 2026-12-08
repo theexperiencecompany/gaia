@@ -25,8 +25,8 @@ from app.models.presence_models import PresenceSnapshot
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.delivery.presence import active_surface, read_presence
+from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.platform_link_service import linked_platforms_of
-from app.utils.notification.channel_preferences import normalize_channel_preferences
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.delivery import ProactiveDestination
 from shared.py.analytics.catalog.settings import SettingsChatChannelPriorityUpdated

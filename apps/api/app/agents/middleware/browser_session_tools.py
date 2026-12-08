@@ -1,4 +1,4 @@
-"""Bind the tools that drive an open browser once browser_open has returned its first page.
+"""Bind the tools that drive an open browser once browser_open has opened one.
 
 The executor carries only browser_open until then (build_graph.py), so a model
 that never opened a browser never sees the tools that drive one.
@@ -12,7 +12,7 @@ from langgraph.prebuilt.tool_node import ToolCallRequest
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict
 
-from app.agents.middleware.browser_snapshots import ToolCallHandler, has_snapshot
+from app.agents.middleware.executor import ToolCallHandler
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
 
 
@@ -25,15 +25,17 @@ class _BoundTools(BaseModel):
 
 
 class BrowserSessionToolsMiddleware(AgentMiddleware):
-    """Bind the browser's session tools on the first page browser_open returns."""
+    """Bind the browser's session tools once browser_open succeeds."""
 
     async def awrap_tool_call(
         self, request: ToolCallRequest, handler: ToolCallHandler
     ) -> ToolMessage | Command[str]:
         result = await handler(request)
-        if not isinstance(result, ToolMessage) or result.name != BrowserTool.OPEN:
-            return result
-        if not has_snapshot(result):
+        if (
+            not isinstance(result, ToolMessage)
+            or result.name != BrowserTool.OPEN
+            or result.status == "error"
+        ):
             return result
         if request.state is None:
             raise ValueError("browser_open ran with no graph state to bind its session tools in.")

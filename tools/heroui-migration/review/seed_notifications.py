@@ -23,7 +23,7 @@ from app.models.notification.notification_models import (
     NotificationType,
     RedirectConfig,
 )
-from app.utils.notification.storage import MongoDBNotificationStorage
+from app.services.notification.storage import MongoDBNotificationStorage
 
 NOTIFICATIONS: list[tuple[str, str, NotificationSourceEnum, NotificationType, bool, int]] = [
     # title, body, source, type, read, minutes before the seed

@@ -42,6 +42,10 @@ from app.services.workflow.integration_requirements import (
     compute_required_integrations,
 )
 from app.services.workflow.trigger_service import TriggerService
+from app.services.workflow.workflow_utils import (
+    filter_existing_integration_ids,
+    handle_workflow_error,
+)
 from app.utils.auth_utils import require_owner
 from app.utils.creator import (
     SYSTEM_CREATOR_NAME,
@@ -51,10 +55,6 @@ from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from app.utils.schedule import validate_recurring_schedule
 from app.utils.trigger_utils import get_integration_for_trigger
-from app.utils.workflow_utils import (
-    filter_existing_integration_ids,
-    handle_workflow_error,
-)
 from shared.py.utils.slugify import slugify
 from shared.py.wide_events import log
 

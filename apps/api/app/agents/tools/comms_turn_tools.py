@@ -16,6 +16,7 @@ from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, ValidationError
 
 from app.agents.core.comms_ledger import Closing, close
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.conversation import LOG_SEQ
@@ -25,7 +26,6 @@ from app.constants.reactions import (
     REACTION_PALETTE_BY_SURFACE,
 )
 from app.models.agent_config import read_agent_configurable
-from app.utils.multimodal import extract_text_content
 from shared.py.analytics.catalog.properties import Emoji
 
 _HANDLES = "The [#n] handles of the user's messages, as numbers (#7 is 7)."

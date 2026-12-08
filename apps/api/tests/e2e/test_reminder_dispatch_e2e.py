@@ -26,10 +26,10 @@ import pytest
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus, TaskOutcome
 from app.services.delivery.chat_channel import InApp
+from app.services.notification.orchestrator import Notified
 from app.services.payments.subscription_events import resume_paywall_pauses_safely
 from app.services.reminder_service import ReminderScheduler
 from app.tasks.reminder_tasks import PAYWALL_FEATURE_REMINDER
-from app.utils.notification.orchestrator import Notified
 
 pytestmark = pytest.mark.e2e
 

@@ -64,6 +64,7 @@ from app.services.conversation.outcome import EntryOutcome
 from app.services.delivery.chat_channel import ChatChannel, InApp
 from app.services.links.placeholders import link_placeholder
 from app.services.links.urls import build_url
+from app.services.notification.orchestrator import Notified
 from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import (
     WorkflowFireTimedOut,
@@ -76,7 +77,6 @@ from app.services.workflow.service import WorkflowService
 from app.services.workflow.validators import WorkflowValidator
 from app.utils import auth_utils
 from app.utils.errors import AppError
-from app.utils.notification.orchestrator import Notified
 from app.workers.config.worker_settings import WORKER_JOB_TIMEOUT_SECONDS
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import workflow_tasks
