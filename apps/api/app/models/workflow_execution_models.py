@@ -378,7 +378,6 @@ class WorkflowExecutionUpdate(BaseModel):
 
     status: WorkflowExecutionStatus | None = None
     completed_at: datetime | None = None
-    duration_seconds: float | None = None
     summary: str | None = None
     error_message: str | None = None
     conversation_id: str | None = None

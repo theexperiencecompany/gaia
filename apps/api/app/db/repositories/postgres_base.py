@@ -86,6 +86,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     composed_fields: ClassVar[frozenset[str]] = frozenset()
     _table: ClassVar[Table]
     _columns: ClassVar[dict[str, SqlColumn[object]]]
+    _generated_columns: ClassVar[frozenset[str]]
 
     def __init_subclass__(cls, abstract: bool = False, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
@@ -103,6 +104,9 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             raise RepositoryMisconfiguredError(message=f"{cls.__name__}.table maps no Table")
         cls._table = table
         cls._columns = {column.name: column for column in table.columns}
+        cls._generated_columns = frozenset(
+            column.name for column in table.columns if column.computed is not None
+        )
         cls._check_document_fits_table()
 
     @classmethod
@@ -182,10 +186,10 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         """Dump a model as column values: a JSONB column's value in JSON mode, since datetimes and enums nest there.
 
         A JSONB column's None is SQL NULL, not the JSON value null, so IS NULL and a merge onto
-        an unset value behave as they do for every other column. A computed field is derived
-        from stored columns, so it is never written.
+        an unset value behave as they do for every other column. A computed field or a
+        generated column is derived from stored columns, so it is never written.
         """
-        derived = set(type(model).model_computed_fields)
+        derived = set(type(model).model_computed_fields) | self._generated_columns
         values = model.model_dump(
             exclude_unset=exclude_unset, exclude=set(self.composed_fields) | derived
         )

@@ -126,6 +126,18 @@ class TestCore:
         assert updated.duration_seconds >= 90
         assert await repo.get(created.execution_id) == updated
 
+    async def test_a_stored_duration_is_derived_from_the_timestamps_not_written(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        started = datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
+        document = _execution(workflow_id, started_at=started).model_copy(
+            update={"completed_at": started + timedelta(seconds=42), "duration_seconds": 999.0}
+        )
+
+        created = await repo.create(document)
+
+        assert created.duration_seconds == 42.0
+
     async def test_an_empty_completion_field_keeps_what_was_stored(
         self, repo: WorkflowExecutionsRepository, workflow_id: str
     ) -> None:

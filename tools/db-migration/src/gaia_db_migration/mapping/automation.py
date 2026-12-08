@@ -199,6 +199,8 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("conversation_id",), CONVERSATIONS, OnMissing.NULL),
             ),
         ),
+        # Generated from the ms-precision dates, so it differs from Mongo's µs-measured value.
+        Shape(not_compared=frozenset({"duration_seconds"})),
     ),
     collection(
         "playbooks",

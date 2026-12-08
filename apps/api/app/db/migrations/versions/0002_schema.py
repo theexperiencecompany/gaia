@@ -1537,7 +1537,7 @@ def upgrade() -> None:
     sa.Column('status', sa.Text(), server_default='running', nullable=False),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('duration_seconds', sa.Float(), nullable=True),
+    sa.Column('duration_seconds', sa.Float(), sa.Computed('extract(epoch FROM completed_at - started_at)::double precision', persisted=True), nullable=True),
     sa.Column('conversation_id', sa.Text(), nullable=True),
     sa.Column('summary', sa.Text(), nullable=True),
     sa.Column('error_message', sa.Text(), nullable=True),

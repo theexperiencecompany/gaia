@@ -80,7 +80,8 @@ class Shape(Generic[TDoc]):
     children: the child rows a document adds, given its parent row. extra_columns: columns no
     model field holds, read off the stored document; back puts them back for export-back.
     row_document: the part of the document _row_values maps, when it refuses what children
-    write. not_compared: fields the read derives from other rows, left out of the comparison.
+    write. not_compared: fields the read derives from other rows or columns, left out of the
+    comparison.
     """
 
     children: Callable[[TDoc, Row], TableRows] | None = None

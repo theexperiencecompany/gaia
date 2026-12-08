@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     Boolean,
     ColumnElement,
-    extract,
     func,
     literal_column,
     select,
@@ -69,16 +68,11 @@ class WorkflowExecutionsRepository(
         conversation_id: str | None = None,
         trace: list[RecordedCall] | None = None,
     ) -> WorkflowExecutionDocument | None:
-        """Mark an execution finished, its duration measured from started_at; None if not found.
+        """Mark an execution finished, its duration derived from started_at; None if not found.
 
         An empty summary, error, conversation or trace leaves the stored value as it is.
         """
-        completed_at = datetime.now(UTC)
-        values: dict[str, object] = {
-            "status": status,
-            "completed_at": completed_at,
-            "duration_seconds": extract("epoch", completed_at - _Run.started_at),
-        }
+        values: dict[str, object] = {"status": status, "completed_at": datetime.now(UTC)}
         if summary:
             values["summary"] = summary
         if error_message:
