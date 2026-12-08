@@ -14,10 +14,12 @@ from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
+from app.constants.connected_apps import CONNECTED_INTEGRATIONS_CONSENT_PREFIX
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.hil.tool_key import mcp_tool_identity
 from app.services.integrations.integration_status import get_all_integrations_status
+from app.services.integrations.user_integrations import name_integrations
 
 
 def needs_graph_state(tool: BaseTool) -> bool:
@@ -83,12 +85,13 @@ def ticket_refusal(tool_name: str) -> DispatchError:
     )
 
 
-async def access_level_categories() -> dict[ConnectedAppAccess, list[str]]:
-    """Name what each access level adds, by the consent labels of GAIA's own tool categories.
+async def access_level_categories(user_id: str) -> dict[ConnectedAppAccess, list[str]]:
+    """Name what each access level adds: GAIA's own tool categories, then the user's connected apps.
 
     read lists a category with an exposed READ tool (the app can see it); read_write, one
     with an exposed WRITE tool (the app can change it). Integration toolkits carry no
-    consent label, so they are left out: which are registered depends on the process.
+    consent label; their tools are exposed once connected, so both levels close with one
+    entry naming the integrations exposure_refusal reads as connected.
     """
     registry = await get_tool_registry()
     can_see: list[str] = []
@@ -105,4 +108,11 @@ async def access_level_categories() -> dict[ConnectedAppAccess, list[str]]:
             can_see.append(category.consent_label)
         if effects - {ToolEffect.READ}:
             can_change.append(category.consent_label)
+    statuses = await get_all_integrations_status(user_id)
+    connected = await name_integrations({iid for iid, ok in statuses.items() if ok})
+    if connected:
+        names = ", ".join(integration["name"] for integration in connected)
+        entry = f"{CONNECTED_INTEGRATIONS_CONSENT_PREFIX}{names}"
+        can_see.append(entry)
+        can_change.append(entry)
     return {ConnectedAppAccess.READ: can_see, ConnectedAppAccess.READ_WRITE: can_change}

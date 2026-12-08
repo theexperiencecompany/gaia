@@ -178,12 +178,12 @@ async def connected_tool_records(user_id: str) -> list[IntegrationToolsRecord]:
 
 async def get_connected_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return connected integration ids paired with their display name."""
-    return await _named(await get_connected_integration_ids(user_id))
+    return await name_integrations(await get_connected_integration_ids(user_id))
 
 
 async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedIntegration]:
     """Return the expired integrations, paired with their display name: each needs a reconnect."""
-    return await _named(
+    return await name_integrations(
         {
             record.integration_id
             for record in await get_user_integration_records(user_id)
@@ -192,7 +192,7 @@ async def get_signed_out_integrations_named(user_id: str) -> list[ConnectedInteg
     )
 
 
-async def _named(integration_ids: set[str]) -> list[ConnectedIntegration]:
+async def name_integrations(integration_ids: set[str]) -> list[ConnectedIntegration]:
     """Pair each integration id with its display name, in id order.
 
     Platform names resolve from the in-memory OAuth config; custom MCP names
