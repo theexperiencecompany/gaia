@@ -307,7 +307,14 @@ async def test_a_page_on_another_origin_is_refused_and_gaias_own_origin_answered
 
     assert foreign.status_code == 403
     assert own.status_code == 200
-    assert _listed_tool_names(own) == ["execute", "get_tool_schema", "run_code", "search_tools"]
+    assert _listed_tool_names(own) == [
+        "ask_gaia",
+        "ask_gaia_status",
+        "execute",
+        "get_tool_schema",
+        "run_code",
+        "search_tools",
+    ]
 
 
 async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, Any]) -> None:
@@ -316,6 +323,8 @@ async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, An
     assert response.status_code == 200
     assert "mcp-session-id" not in response.headers
     assert _listed_tool_names(response) == [
+        "ask_gaia",
+        "ask_gaia_status",
         "execute",
         "get_tool_schema",
         "run_code",
@@ -336,6 +345,8 @@ async def test_the_server_answers_at_the_resource_path_the_auth_middleware_guard
 
     assert response.status_code == 200
     assert _listed_tool_names(response) == [
+        "ask_gaia",
+        "ask_gaia_status",
         "execute",
         "get_tool_schema",
         "run_code",
