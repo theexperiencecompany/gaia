@@ -213,7 +213,7 @@ class TestAnIdempotencyKey:
             user_id=USER_ID,
             tool_name="create_todo",
             data=data,
-            config=dispatch_config_for(USER_ID, idempotency_key="k-1"),
+            config=await dispatch_config_for(USER_ID, idempotency_key="k-1"),
             account=account,
             space=_app_space(),
         )
