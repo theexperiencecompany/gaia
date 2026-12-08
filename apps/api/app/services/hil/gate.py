@@ -343,9 +343,9 @@ async def _decide_ledger(
                 auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
             )
         )
-        if asked.winner is not None:
-            return _live_envelope_message(call, context, asked.winner)
-        ap_id = asked.approval_id
+        if isinstance(asked, ApprovalLedgerDocument):
+            return _live_envelope_message(call, context, asked)
+        ap_id = asked
         # "allow" returned before this branch, so the only policies left are
         # the two that explain WHY this call is gated — the model deserves
         # that reason instead of a bare "do not retry".
@@ -834,17 +834,10 @@ class Ask:
     auto_reason: str | None = None
 
 
-@dataclass(frozen=True)
-class Asked:
-    """The approval that stands for an ask: its own, or the live one a concurrent identical ask registered first."""
-
-    approval_id: str
-    winner: ApprovalLedgerDocument | None = None
-
-
-async def ask_on_ledger(ask: Ask) -> Asked:
+async def ask_on_ledger(ask: Ask) -> str | ApprovalLedgerDocument:
     """Ask in the log first, then register the row: a row exists only for a request the log holds.
 
+    Return the new approval's id, or the live row a concurrent identical ask registered first.
     A request whose row never landed is one the sweeper withdraws.
     """
     proposal = ask.proposal
@@ -876,7 +869,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         winner = await approval_ledger_repository.get_by_approval_id(registered)
         if winner is None:
             raise ApprovalRequestNotFoundError()
-        return Asked(approval_id=registered, winner=winner)
+        return winner
     log.info(
         f"{LogTag.HIL} Ledger registered gated call", approval_id=ap_id, tool_name=ask.call.name
     )
@@ -893,7 +886,7 @@ async def ask_on_ledger(ask: Ask) -> Asked:
         ),
         background=ask.background,
     )
-    return Asked(approval_id=ap_id)
+    return ap_id
 
 
 def call_preview(args: dict[str, object]) -> str:
