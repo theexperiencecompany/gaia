@@ -25,6 +25,7 @@ from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as 
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
+from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
 from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
@@ -123,6 +124,47 @@ class UserIntegrationsRepository(
                 return stored
             await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
             return await self._refresh(doc.user_id, doc.integration_id)
+
+    async def create_if_absent(
+        self, doc: UserIntegrationDocument
+    ) -> UserIntegrationDocument | None:
+        """Insert the record and its accounts unless the user already has the integration; None when they do."""
+        claim = (
+            self._insert_statement(doc)
+            .on_conflict_do_nothing(
+                index_elements=[UserIntegrationRow.user_id, UserIntegrationRow.integration_id]
+            )
+            .returning(*self._document_columns())
+        )
+        async with unit_of_work():
+            stored = await self._one(claim)
+            if stored is None:
+                return None
+            if not doc.accounts:
+                await self._after_write([stored], [])
+                return stored
+            await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
+            return await self._refresh(doc.user_id, doc.integration_id)
+
+    async def lock_record(
+        self, user_id: str, integration_id: str
+    ) -> UserIntegrationDocument | None:
+        """Take the user's lock on this integration's accounts until the open unit ends, then read the record fresh.
+
+        Changes to one account list queue behind each other, so a read-modify-write of it
+        cannot lose a racing change. Needs an open unit; the read bypasses the cache.
+        """
+        async with unit_of_work() as uow:
+            await self._scalars(
+                select(
+                    func.pg_advisory_xact_lock(
+                        USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
+                        func.hashtext(f"{user_id}:{integration_id}"),
+                    )
+                )
+            )
+            uow.mark_written(self.cache_policy.scope_key(user_id))
+            return await self._find_one(*_record_of(user_id, integration_id))
 
     async def _insert_accounts(
         self, user_id: str, integration_id: str, accounts: Sequence[IntegrationAccount]

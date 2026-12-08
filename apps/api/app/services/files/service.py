@@ -162,6 +162,8 @@ class FileService:
             content_type=content_type,
         )
 
+        sandbox_path: str | None = None
+        row_created = False
         try:
             # 1. Durable blob + AI content summary, in parallel.
             blob_url, generated_summary = await asyncio.gather(
@@ -213,6 +215,7 @@ class FileService:
             )
             # The vectors reference the file row, so they are written after it.
             await file_repository.create(metadata)
+            row_created = True
             await index_file(file_id=upload.file_id, user_id=user_id, summary=generated_summary)
             log.info("[files] upload complete file_id", file_id=upload.file_id)
 
@@ -229,6 +232,10 @@ class FileService:
         except HTTPException:
             raise
         except Exception as e:
+            if not row_created:
+                await FileService._discard_unreferenced_upload(
+                    user_id, upload, conversation_id, sandbox_path
+                )
             log.error(
                 "[files] upload failed file_id",
                 file_id=upload.file_id,
@@ -239,6 +246,22 @@ class FileService:
                 exc_info=True,
             )
             raise HTTPException(status_code=500, detail=f"Failed to upload file: {e!s}") from e
+
+    @staticmethod
+    async def _discard_unreferenced_upload(
+        user_id: str,
+        upload: _PreparedUpload,
+        conversation_id: str | None,
+        sandbox_path: str | None,
+    ) -> None:
+        """Remove the blob and workspace copy of an upload whose row was never stored: nothing else references them."""
+        await blob_store().delete(user_id, upload.public_id)
+        if sandbox_path and conversation_id:
+            await delete_upload(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                name=Path(sandbox_path).name,
+            )
 
     @staticmethod
     async def get_uploads(
@@ -304,9 +327,8 @@ class FileService:
             log.warning("[files] delete: file not found for user", file_id=file_id, user_id=user_id)
             raise HTTPException(status_code=404, detail="File not found")
 
-        if not await file_repository.delete_by_file_id(file_id, user_id):
-            raise HTTPException(status_code=404, detail="File not found")
-
+        # The row goes last: a failed blob or workspace delete fails the request with the row
+        # intact, so the retry finds the file again, and neither delete leaves an unreachable orphan.
         public_id = file_data.public_id
         if public_id:
             await blob_store().delete(user_id, public_id)
@@ -323,6 +345,9 @@ class FileService:
                 conversation_id=file_data.conversation_id,
                 name=Path(file_data.sandbox_path).name,
             )
+
+        if not await file_repository.delete_by_file_id(file_id, user_id):
+            raise HTTPException(status_code=404, detail="File not found")
         log.info("[files] delete complete file_id", file_id=file_id)
 
         return FileDeletedResponse(

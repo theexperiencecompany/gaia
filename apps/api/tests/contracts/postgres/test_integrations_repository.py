@@ -300,16 +300,24 @@ class TestWrites:
         assert (got.mcp_config.requires_auth, got.mcp_config.auth_type) == (True, "oauth")
         assert (got.requires_auth, got.auth_type) == (True, "oauth")
 
-    async def test_ensure_unique_slug_appends_a_suffix(self) -> None:
+    async def test_publish_appends_a_suffix_when_the_slug_is_taken(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        first, second = _iid("sa"), _iid("sb")
+        for iid in (first, second):
+            await repo.create(_integration(iid, "My Tool", created_by=owner))
         token = uuid.uuid4().hex
-        first = await repo.ensure_unique_slug("My Tool", token, _iid("a"))
-        holder = _iid("s")
-        await repo.create(_integration(holder, "My Tool", is_public=True, slug=first))
 
-        second = await repo.ensure_unique_slug("My Tool", token, _iid("b"))
+        first_slug = await repo.publish(
+            first, created_by=owner, category=token, name="My Tool", content=None
+        )
+        second_slug = await repo.publish(
+            second, created_by=owner, category=token, name="My Tool", content=None
+        )
 
-        assert second == f"{first}-2"
-        assert await repo.ensure_unique_slug("My Tool", token, holder) == first
+        assert first_slug is not None
+        assert second_slug == f"{first_slug}-2"
 
     async def test_publish_and_unpublish(self, make_user: MakeUser) -> None:
         owner = await make_user(new_object_id())
@@ -319,25 +327,29 @@ class TestWrites:
         content = IntegrationContent(use_cases=["a"])
 
         published = await repo.publish(
-            iid, created_by=owner, category="dev", slug="slug-1", content=content
+            iid,
+            created_by=owner,
+            category="dev",
+            name="Publishable",
+            content=content,
         )
         republished = await repo.publish(
-            iid, created_by=owner, category="dev", slug="x", content=None
+            iid, created_by=owner, category="dev", name="Publishable", content=None
         )
         intruded = await repo.publish(
             other,
             created_by=new_object_id(),
             category="dev",
-            slug="y",
+            name="Other",
             content=None,
         )
 
-        assert (published, republished, intruded) == (True, False, False)
+        assert (published, republished, intruded) == ("publishable-mcp-dev", None, None)
         got = await repo.get(iid)
         assert got is not None
         assert (got.is_public, got.slug, got.category, got.content) == (
             True,
-            "slug-1",
+            "publishable-mcp-dev",
             "dev",
             content,
         )
@@ -356,12 +368,12 @@ class TestWrites:
             iid,
             created_by=owner,
             category="dev",
-            slug="rp",
+            name="Republished",
             content=IntegrationContent(use_cases=["old"]),
         )
         await repo.unpublish(iid)
 
-        await repo.publish(iid, created_by=owner, category="dev", slug="rp", content=None)
+        await repo.publish(iid, created_by=owner, category="dev", name="Republished", content=None)
 
         assert (
             await _scalar(

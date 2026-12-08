@@ -5,6 +5,7 @@ change of primary re-registers them.
 """
 
 from dataclasses import dataclass
+from functools import partial
 
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import (
@@ -13,6 +14,8 @@ from app.constants.integrations import (
     IntegrationStatus,
 )
 from app.constants.log_tags import LogTag
+from app.db.repositories.user_integrations import user_integration_repository
+from app.db.unit_of_work import UnitOfWork, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
@@ -29,6 +32,7 @@ from app.services.integrations.integration_accounts import (
     set_account_nickname,
 )
 from app.services.integrations.integration_connection_service import disconnect_integration
+from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.triggers.subscription_service import (
     AccountScope,
     resync_subscriptions_for_trigger_names,
@@ -151,24 +155,54 @@ async def _restore_account(
     )
 
 
+async def _delete_replaced_provider_account(connected_account_id: str) -> None:
+    """Revoke the provider account a reconnect replaced; the swap is stored, so a failure is logged as a leak, not raised."""
+    try:
+        await get_composio_service().delete_connected_account(connected_account_id)
+    except Exception as e:
+        log.error(
+            f"{LogTag.INTEGRATION} Replaced provider account was not revoked and stays live",
+            connected_account_id=connected_account_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+
+
 async def record_connected_account(
     user_id: str, integration: OAuthIntegration, connected_account_id: str
 ) -> AccountConnected | AccountLimitReached:
-    """Add a freshly authorized account, or let it supersede the account with the same identity."""
-    record = await get_account_record(user_id, integration.id)
+    """Add a freshly authorized account, or let it supersede the account with the same identity.
+
+    The account list is read, changed and saved under the user's lock on this integration, so
+    two accounts connecting at once both land. The replaced provider account is revoked once
+    the swap has committed.
+    """
+    async with unit_of_work() as uow:
+        record = await user_integration_repository.lock_record(user_id, integration.id)
+        uow.after_commit(partial(invalidate_user_integration_caches, user_id))
+        return await _record_connected_account_locked(
+            user_id, integration, connected_account_id, record, uow
+        )
+
+
+async def _record_connected_account_locked(
+    user_id: str,
+    integration: OAuthIntegration,
+    connected_account_id: str,
+    record: UserIntegrationDocument | None,
+    uow: UnitOfWork,
+) -> AccountConnected | AccountLimitReached:
     accounts = list(record.accounts) if record else []
     previous_primary = record.primary_account_id if record else None
-
     existing = record.find_provider_account(connected_account_id) if record else None
     if record is not None and existing is not None:
         return await _restore_account(user_id, integration, record, existing)
 
     identity = await _identity_or_empty(user_id, integration, connected_account_id)
     superseded = next((a for a in accounts if _same_identity(a.identity, identity)), None)
-    composio = get_composio_service()
 
     if superseded is None and len(accounts) >= MAX_ACCOUNTS_PER_INTEGRATION:
-        await composio.delete_connected_account(connected_account_id)
+        await get_composio_service().delete_connected_account(connected_account_id)
         log.set_ns("integration_account", outcome="limit_reached", count=len(accounts))
         return AccountLimitReached(limit=MAX_ACCOUNTS_PER_INTEGRATION)
 
@@ -190,7 +224,9 @@ async def record_connected_account(
 
     await save_accounts(user_id, integration.id, accounts, primary)
     if superseded is not None:
-        await composio.delete_connected_account(superseded.connected_account_id)
+        uow.after_commit(
+            partial(_delete_replaced_provider_account, superseded.connected_account_id)
+        )
 
     log.set_ns(
         "integration_account",

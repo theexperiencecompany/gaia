@@ -1024,14 +1024,13 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=False,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(USER_ID, "my-int")
 
         assert result.status == "connected"
         assert result.connected_at is not None
-        mock_repo.create.assert_awaited_once()
+        mock_repo.create_if_absent.assert_awaited_once()
 
     @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch(
@@ -1050,8 +1049,7 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=True,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(USER_ID, "oauth-int")
 
@@ -1075,8 +1073,7 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=True,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(
             USER_ID, "x", initial_status=IntegrationStatus.CONNECTED
@@ -1111,7 +1108,7 @@ class TestAddUserIntegration:
             is_featured=False,
             display_priority=0,
         )
-        mock_repo.exists = AsyncMock(return_value=True)
+        mock_repo.create_if_absent = AsyncMock(return_value=None)
 
         with pytest.raises(ValueError, match="already added"):
             await _uncached(add_user_integration)(USER_ID, "dup")

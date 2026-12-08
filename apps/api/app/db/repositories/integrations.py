@@ -34,7 +34,7 @@ from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by, in
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
-from app.constants.db import INTEGRATION_TOOLS_LOCK_CLASS
+from app.constants.db import INTEGRATION_SLUG_LOCK_CLASS, INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
@@ -493,21 +493,21 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
         return stored is not None
 
-    async def ensure_unique_slug(self, name: str, category: str, integration_id: str) -> str:
-        """Return a marketplace slug unique across integrations, appending -2, -3, ... when taken."""
+    async def _free_slug(self, name: str, category: str, integration_id: str) -> str:
+        """Return the marketplace slug name and category take, appending -2, -3, ... when another published integration holds it."""
         base_slug = generate_integration_slug(name, category)
-        if await self._slug_free(base_slug, integration_id):
-            return base_slug
-        for suffix in range(2, _SLUG_SUFFIX_LIMIT + 1):
-            candidate = f"{base_slug}-{suffix}"
-            if await self._slug_free(candidate, integration_id):
+        for candidate in (
+            base_slug,
+            *(f"{base_slug}-{suffix}" for suffix in range(2, _SLUG_SUFFIX_LIMIT + 1)),
+        ):
+            taken = await self._exists(
+                IntegrationRow.slug == candidate,
+                IntegrationRow.is_public.is_(True),
+                IntegrationRow.integration_id != integration_id,
+            )
+            if not taken:
                 return candidate
         return f"{base_slug}-{integration_id[:6]}"
-
-    async def _slug_free(self, slug: str, integration_id: str) -> bool:
-        return not await self._exists(
-            IntegrationRow.slug == slug, IntegrationRow.integration_id != integration_id
-        )
 
     async def publish(
         self,
@@ -515,28 +515,39 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         *,
         created_by: str,
         category: str,
-        slug: str,
+        name: str,
         content: IntegrationContent | None,
-    ) -> bool:
-        """Publish a creator's unpublished custom integration.
+    ) -> str | None:
+        """Publish a creator's unpublished custom integration under a marketplace slug no other holds; return it.
 
-        False when nothing qualified (already public, or not the creator's custom). content is
-        written even when None, so a republish never serves copy from an earlier publish.
+        None when nothing qualified (already public, or not the creator's custom). content is
+        written even when None, so a republish never serves copy from an earlier publish. Publishes
+        of one name queue on a lock, so two creators never read the same slug as free.
         """
-        stored = await self._set(
-            {
-                "is_public": True,
-                "published_at": datetime.now(UTC),
-                "category": category,
-                "slug": slug,
-                "content": null() if content is None else content.model_dump(mode="json"),
-            },
-            self._identity_is(integration_id),
-            IntegrationRow.created_by == created_by,
-            _is_custom(),
-            IntegrationRow.is_public.is_(False),
-        )
-        return stored is not None
+        base_slug = generate_integration_slug(name, category)
+        async with unit_of_work():
+            await self._scalars(
+                select(
+                    func.pg_advisory_xact_lock(
+                        INTEGRATION_SLUG_LOCK_CLASS, func.hashtext(base_slug)
+                    )
+                )
+            )
+            slug = await self._free_slug(name, category, integration_id)
+            stored = await self._set(
+                {
+                    "is_public": True,
+                    "published_at": datetime.now(UTC),
+                    "category": category,
+                    "slug": slug,
+                    "content": null() if content is None else content.model_dump(mode="json"),
+                },
+                self._identity_is(integration_id),
+                IntegrationRow.created_by == created_by,
+                _is_custom(),
+                IntegrationRow.is_public.is_(False),
+            )
+        return None if stored is None else slug
 
     async def unpublish(self, integration_id: str) -> bool:
         """Take a published integration private. Returns whether it was updated."""

@@ -34,6 +34,7 @@ from app.services.analytics_service import capture
 from app.services.scheduler_metrics import ScheduledTaskKind
 from app.services.scheduler_service import BaseSchedulerService
 from app.utils.cron_utils import get_next_run_time
+from app.utils.errors import ReminderNotArmedError
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_lock import DistributedLock
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
@@ -130,17 +131,28 @@ class ReminderScheduler(BaseSchedulerService):
             )
             if twin is not None:
                 log.set_ns("reminder", deduplicated=True, reminder_id=twin.id)
-                return ReminderCreation(reminder_id=twin.id, created=False)
-            created = await reminder_repository.create(reminder)
+                reminder_id, created = twin.id, False
+            else:
+                stored = await reminder_repository.create(reminder)
+                reminder_id, created = stored.id, True
 
-        reminder_id = created.id
-        # Schedule the task using base scheduler
-        await self.schedule_task(reminder_id, schedule_config)
+        # A twin is re-armed too: the job id dedupes an armed one, and a retry after an
+        # unarmed create must not report a reminder that would fire only on the rescan.
+        if not await self.schedule_task(reminder_id, schedule_config):
+            raise ReminderNotArmedError(
+                message="Reminder saved but its job could not be queued",
+                why="the job queue is unavailable",
+                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+                status_code=503,
+                meta={"reminder_id": reminder_id},
+            )
+        if not created:
+            return ReminderCreation(reminder_id=reminder_id, created=False)
 
         log.info(
             "Created and scheduled reminder for",
             reminder_id=reminder_id,
-            scheduled_at=created.scheduled_at,
+            scheduled_at=first_run,
         )
         capture(UserId(user_id), ReminderCreated(is_recurring=is_recurring))
         return ReminderCreation(reminder_id=reminder_id, created=True)

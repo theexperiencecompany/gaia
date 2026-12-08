@@ -22,6 +22,7 @@ from app.constants.payments import (
     SubscriptionWorkflowSync,
 )
 from app.db.repositories.errors import RepositoryError
+from app.db.unit_of_work import AfterCommitError
 from app.models.payment_models import SubscriptionDocument
 from app.models.webhook_models import DodoSubscriptionData
 from app.services.payments.payment_service import DodoPaymentService
@@ -471,6 +472,46 @@ class TestTransitionsDriveTheSideEffects:
         await _apply(SubscriptionEventKind.RENEWED)
         mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
         mock_deactivate_workflows.assert_awaited_once()
+
+    @pytest.mark.regression
+    async def test_a_failing_step_does_not_skip_the_lapse_pause_and_is_reported(
+        self,
+        mock_webhook_subscription_repository,
+        mock_track_subscription,
+        mock_subscription_plan_cache_drop,
+        mock_deactivate_workflows,
+    ) -> None:
+        mock_subscription_plan_cache_drop.side_effect = ConnectionError("redis down")
+
+        with pytest.raises(AfterCommitError) as raised:
+            await _apply(SubscriptionEventKind.ON_HOLD)
+
+        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        (steps,) = raised.value.exceptions
+        assert isinstance(steps, ExceptionGroup)
+        assert [str(step) for step in steps.exceptions] == ["redis down"]
+
+    @pytest.mark.regression
+    async def test_a_failing_analytics_capture_does_not_skip_the_recovery_steps(
+        self,
+        mock_webhook_subscription_repository,
+        mock_track_subscription,
+        mock_subscription_plan_cache_drop,
+        mock_activation_workflow_reactivation,
+        mock_paywall_resume,
+        mock_queue_inbox_desk,
+    ) -> None:
+        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+            return_value=_row(status="on_hold", last_event_at=None)
+        )
+        mock_track_subscription.side_effect = RuntimeError("posthog down")
+
+        with pytest.raises(AfterCommitError):
+            await _apply(SubscriptionEventKind.RENEWED)
+
+        mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
+        mock_paywall_resume.reminders.assert_awaited_once()
+        mock_queue_inbox_desk.assert_awaited_once_with(FAKE_USER_ID)
 
     async def test_reminders_paused_for_the_subscription_resume_when_it_recovers(
         self,

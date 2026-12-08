@@ -35,6 +35,7 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.todos import todo_repository
+from app.db.unit_of_work import unit_of_work
 from app.db.vector.canvas_vectors import (
     CanvasRow,
     update_canvas_embedding,
@@ -723,17 +724,12 @@ class TrackedTodoService:
         failures: list[Exception] = []
         for todo in await todo_repository.find_paused_for_reason(user_id, reason):
             try:
-                await todo_repository.update(
-                    todo.id, user_id=user_id, update=TodoUpdate(pause_reason=None)
-                )
-                try:
-                    await TrackedTodoService._rearm_resumed(todo)
-                except Exception:
-                    # Re-paused so the resume retry, which finds todos by this reason, re-arms it.
+                # One unit: a failed re-arm rolls the un-pause back, so the retry finds it by reason.
+                async with unit_of_work():
                     await todo_repository.update(
-                        todo.id, user_id=user_id, update=TodoUpdate(pause_reason=reason)
+                        todo.id, user_id=user_id, update=TodoUpdate(pause_reason=None)
                     )
-                    raise
+                    await TrackedTodoService._rearm_resumed(todo)
             except Exception as e:  # the rest of the user's todos must still resume
                 log.warning(
                     "tracked_todo.resume_failed",

@@ -262,16 +262,13 @@ async def add_user_integration(
     if not integration:
         raise ValueError(f"Integration '{integration_id}' not found")
 
-    if await user_integration_repository.exists(user_id, integration_id):
-        raise ValueError(f"Integration '{integration_id}' already added to workspace")
-
     status = initial_status or (
         IntegrationStatus.CREATED if integration.requires_auth else IntegrationStatus.CONNECTED
     )
     now = datetime.now(UTC)
     connected_at = now if status == IntegrationStatus.CONNECTED else None
 
-    await user_integration_repository.create(
+    added = await user_integration_repository.create_if_absent(
         UserIntegrationDocument(
             user_id=user_id,
             integration_id=integration_id,
@@ -280,6 +277,8 @@ async def add_user_integration(
             connected_at=connected_at,
         )
     )
+    if added is None:
+        raise ValueError(f"Integration '{integration_id}' already added to workspace")
     log.info(
         f"{LogTag.INTEGRATION} User added integration with status",
         user_id=user_id,

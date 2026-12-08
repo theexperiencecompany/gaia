@@ -33,10 +33,6 @@ PHASED: dict[str, str] = {
         "the brief is stored before its link (whose target must exist) and stored again with "
         "its rendered edition; a render failure leaves it stored, undelivered, and rendered again"
     ),
-    "services/tracked_todo_service.py::resume_paused_for": (
-        "the un-pause commits before the run it queues can read it, so the queueing sits between "
-        "the writes and no transaction spans it; a failed re-arm re-pauses the todo for the resume retry"
-    ),
     "services/todos/todo_service.py::bulk_update_todos": (
         "the tracked and plain todos are separate groups whose writes set fields idempotently; "
         "the response reports each todo, and a retry finishes a half-applied bulk update"

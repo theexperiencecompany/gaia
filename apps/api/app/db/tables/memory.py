@@ -127,6 +127,13 @@ class MemoryRecord(Base):
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),
         Index("ix_memories_search_tsv", "search_tsv", postgresql_using="gin"),
+        # A memory is superseded once: a second writer's child would fork its chain.
+        Index(
+            "uq_memories_parent",
+            "parent_id",
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+        ),
         one_of("kind", members(MemoryKind)),
         one_of("shelf_life", members(MemoryShelfLife)),
         one_of("relation_type", members(MemoryRelationType)),
