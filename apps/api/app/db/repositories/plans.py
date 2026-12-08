@@ -14,6 +14,7 @@ class PlansRepository(PostgresRepository[PlanDocument, PlanUpdate]):
     table = SubscriptionPlanRow
     document_model = PlanDocument
     update_model = PlanUpdate
+    blank_is_null = frozenset(("dodo_product_id",))
     uses_object_id = True
 
     async def list_plans(self, *, active_only: bool = True) -> list[PlanDocument]:

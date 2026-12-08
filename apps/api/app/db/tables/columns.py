@@ -116,6 +116,11 @@ def canonical_email(column: str) -> CheckConstraint:
     return CheckConstraint(f"{name} = lower({name}) AND {name} ~ '{EMAIL_SHAPE}'", name=column)
 
 
+def not_blank(column: str) -> CheckConstraint:
+    """CHECK that a nullable text column never holds "": absent is NULL, never both."""
+    return CheckConstraint(f"{_identifier(column)} <> ''", name=f"{column}_not_blank")
+
+
 def object_id(column: str = "id") -> CheckConstraint:
     """CHECK that column holds an ObjectId-format id."""
     return CheckConstraint(

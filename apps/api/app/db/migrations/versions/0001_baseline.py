@@ -49,6 +49,21 @@ _CLOSED_SETS: tuple[tuple[str, str, tuple[str, ...], str | None], ...] = (
     ),
     ("memory_documents", "doc_type", ("user_md", "memory_md", "agenda_md", "people_md"), None),
 )
+#: The tables here with created_at, which an INSERT that brings none stamps with now().
+_CREATED_TABLES: tuple[str, ...] = (
+    "bridge_devices",
+    "bridge_device_mcp_servers",
+    "mcp_credentials",
+    "oauth_tokens",
+    "memories",
+    "memory_embeddings",
+    "memory_entities",
+    "memory_episodes",
+    "memory_episode_embeddings",
+    "memory_conversation_chunks",
+    "memory_graph_edges",
+    "catalog_embeddings",
+)
 #: The tables here with updated_at, which the touch_updated_at trigger owns.
 _TOUCHED_TABLES: tuple[str, ...] = (
     "bridge_devices",
@@ -613,6 +628,11 @@ def _own_updated_at() -> None:
         op.execute(touch_trigger(table))
 
 
+def _default_created_at() -> None:
+    for table in _CREATED_TABLES:
+        op.execute(f"ALTER TABLE {table} ALTER COLUMN created_at SET DEFAULT now()")
+
+
 #: Each native JSONB column and why it is a document (COMMENT ON is idempotent, so it adopts too).
 _DOCUMENT_COMMENTS: tuple[tuple[str, str, str], ...] = (
     ("memory_documents", "history", "Earlier versions of the document, newest first; read and written whole."),
@@ -652,6 +672,7 @@ def upgrade() -> None:
     _drop_retired_documents()
     _adopt_closed_sets()
     _own_updated_at()
+    _default_created_at()
     _describe_documents()
     _default_uuid_keys()
 

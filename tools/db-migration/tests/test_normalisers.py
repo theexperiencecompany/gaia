@@ -34,6 +34,7 @@ from gaia_db_migration.mapping.identity import (
     global_instructions,
     gmail_scan_as_column,
     inactive_email_count_from_sends,
+    known_chat_channels,
     onboarding_today,
     platform_link_times,
     platform_links_as_records,
@@ -108,6 +109,20 @@ def test_the_gmail_scan_state_becomes_its_column() -> None:
     stored = {"integration_scan_states": {"gmail": {"last_scan_timestamp": T0}}}
     assert gmail_scan_as_column(stored) == {"gmail_scanned_at": T0}
     assert gmail_scan_as_column({"integration_scan_states": None}) == {}
+
+
+def test_a_chat_channel_priority_keeps_only_the_bot_platforms() -> None:
+    stored = {"chat_channel_priority": ["telegram", "web", "slack"]}
+    assert known_chat_channels(stored) == {"chat_channel_priority": ["telegram", "slack"]}
+    assert known_chat_channels({"chat_channel_priority": None}) == {"chat_channel_priority": None}
+
+
+def test_blank_name_and_picture_become_null() -> None:
+    assert null_empty("name", "picture")({"name": "", "picture": "", "email": "a@b.co"}) == {
+        "name": None,
+        "picture": None,
+        "email": "a@b.co",
+    }
 
 
 def test_a_scan_state_for_another_integration_is_refused() -> None:

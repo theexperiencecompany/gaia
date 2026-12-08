@@ -20,6 +20,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     created_at_column,
     members,
+    not_blank,
     object_id,
     one_of,
     updated_at_column,
@@ -45,10 +46,11 @@ class SubscriptionPlanRow(Base):
     max_users: Mapped[int | None] = mapped_column(Integer)
     features: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        not_blank("dodo_product_id"),
         object_id(),
         one_of("plan_type", members(PlanTier)),
         one_of("duration", members(PlanDuration)),

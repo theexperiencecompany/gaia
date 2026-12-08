@@ -137,6 +137,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     table = TodoRow
     document_model = TodoDocument
     update_model = TodoUpdate
+    blank_is_null = frozenset(("description", "activity_content"))
     uses_object_id = True
     cache_policy = CachePolicy(prefix=TODO_CACHE_PREFIX)
     composed_fields: ClassVar[frozenset[str]] = frozenset(

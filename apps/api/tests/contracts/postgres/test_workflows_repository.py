@@ -654,7 +654,7 @@ class TestTriggersAndSystem:
 
     async def test_find_active_integration_workflows(self, repo: WorkflowsRepository) -> None:
         match = await repo.create(_workflow(trigger_config=_integration()))
-        await repo.create(_workflow(trigger_config=_integration("github_commit")))
+        await repo.create(_workflow(trigger_config=_integration("github_commit_event")))
         await repo.create(_workflow(activated=False, trigger_config=_integration()))
         await repo.create(_workflow(user_id=OTHER, trigger_config=_integration()))
         await repo.create(

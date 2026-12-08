@@ -26,6 +26,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    created_at_column,
     literal_members,
     members,
     object_id,
@@ -37,6 +38,7 @@ from app.db.tables.columns import (
 )
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
+from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 from app.models.workflow_execution_models import WorkflowExecution
 from app.models.workflow_models import TriggerType
 
@@ -120,7 +122,7 @@ class WorkflowRow(Base):
         comment="The last playbook the worker dropped and why, set and cleared whole",
     )
     use_case_categories: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -128,6 +130,7 @@ class WorkflowRow(Base):
         owned_reference("source_todo_id", "todos", OnDelete.SET_NULL, use_alter=True),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("trigger_type", members(TriggerType)),
+        one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
         Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
@@ -239,6 +242,7 @@ class WorkflowExecutionRow(Base):
         ),
         owned_reference("workflow_id", "workflows", OnDelete.CASCADE),
         one_of("status", literal_members(WorkflowExecution, "status")),
+        one_of("trigger_type", members(TriggerType)),
         PrimaryKeyConstraint("execution_id"),
         Index(
             "ix_workflow_executions_workflow_id_user_id_started_at",
@@ -286,7 +290,7 @@ class PlaybookRow(Base):
     suspect_streak: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     heal_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     revision: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -317,7 +321,7 @@ class WaitRow(Base):
     reply_to: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

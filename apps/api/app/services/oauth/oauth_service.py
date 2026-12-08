@@ -57,11 +57,8 @@ def _returning_user_profile(
         update_fields["name"] = name
         stored_name = name
 
-    # Update picture URL if provided, otherwise keep existing or set empty
     if picture_url:
         update_fields["picture"] = picture_url
-    elif not existing_user.picture:
-        update_fields["picture"] = ""
 
     return update_fields, stored_name
 
@@ -162,7 +159,7 @@ async def store_user_info(
         UserDocument(
             name=signup_name,
             email=email,
-            picture=picture_url or "",
+            picture=picture_url or None,
             welcome_email_sent_at=settled_at,
             marketing_contact_added_at=settled_at,
         )

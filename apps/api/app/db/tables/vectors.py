@@ -12,12 +12,12 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    created_at_column,
     owned_reference,
     updated_at_column,
 )
@@ -42,9 +42,7 @@ class CatalogEmbedding(Base):
     )
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (Index("ix_catalog_embeddings_model_namespace", "model", "namespace"),)

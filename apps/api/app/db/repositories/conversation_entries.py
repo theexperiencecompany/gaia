@@ -89,6 +89,8 @@ def content_values(logged: LoggedEntry) -> dict[str, object]:
     for name in _COLUMN_FIELDS:
         if name in fields:
             values[name] = fields.pop(name)
+    if values.get("text") == "":
+        values["text"] = null()
     if _TOOL_DATA in fields:
         # An entry with no cards stores NULL, as the transfer writes an empty list.
         values[_TOOL_DATA] = fields.pop(_TOOL_DATA) or null()
@@ -101,7 +103,7 @@ def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
     kind = str(row["kind"])
     model = _MODELS.get(kind)
     body = row["body"]
-    if model is None or row["at"] is None or not isinstance(body, dict):
+    if model is None or not isinstance(body, dict):
         raise ConversationStoreError(
             message="a stored conversation entry is not a log entry this build reads",
             meta={"seq": str(row["seq"]), "kind": kind},

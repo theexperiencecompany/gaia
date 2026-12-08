@@ -34,6 +34,7 @@ from app.db.tables.columns import (
     OnDelete,
     created_at_column,
     members,
+    not_blank,
     object_id,
     one_of,
     owned_reference,
@@ -156,7 +157,7 @@ class ConversationEntryRow(Base):
     user_id: Mapped[str] = user_id_column()
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     entry_id: Mapped[str] = mapped_column(Text, nullable=False)
-    at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revision: Mapped[int | None] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     text: Mapped[str | None] = mapped_column(Text)
@@ -183,6 +184,7 @@ class ConversationEntryRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        not_blank("text"),
         object_id(),
         ForeignKeyConstraint(
             ["conversation_id", "user_id"],

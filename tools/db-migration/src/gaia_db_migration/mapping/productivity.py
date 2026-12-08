@@ -15,7 +15,7 @@ from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, PROJECTS, TODOS, USERS, WORKFLOWS
-from gaia_db_migration.normalise import drop_fields, parse_iso
+from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
 
@@ -119,7 +119,11 @@ def waits_lease_back(document: RawDocument, row: RowMapping) -> RawDocument:
 
 
 PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
-    collection("projects", project_repository, Rules(references=(OWNED,))),
+    collection(
+        "projects",
+        project_repository,
+        Rules(normalisers=(null_empty("description"),), references=(OWNED,)),
+    ),
     collection("calendar", calendar_repository, Rules(references=(OWNED,))),
     collection(
         "notes",
@@ -149,6 +153,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
         Rules(
             normalisers=(
                 drop_fields(*DEAD_TODO_FIELDS),
+                null_empty("description", "activity_content"),
                 todo_delivery_from_notify_flag,
                 todo_watch_asana,
                 todo_watches_in_read_order,

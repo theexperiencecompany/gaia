@@ -337,7 +337,7 @@ class TestOnboardingWrites:
         await repo.save_personalization(
             created.id,
             PersonalizationBundle(
-                house="explorer",
+                house="frostpeak",
                 personality_phrase="Creative",
                 user_bio="Bio",
                 bio_status=BioStatus.COMPLETED,
@@ -347,7 +347,7 @@ class TestOnboardingWrites:
         )
         onboarding = (await repo.get(created.id)).onboarding
         assert onboarding is not None
-        assert onboarding.house == "explorer"
+        assert onboarding.house == "frostpeak"
         assert onboarding.phase == OnboardingPhase.PERSONALIZATION_COMPLETE
 
     async def test_mark_gmail_personalization_done_stamps_marker_and_conversation(

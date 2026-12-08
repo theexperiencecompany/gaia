@@ -13,6 +13,7 @@ class SearchUrlsRepository(PostgresRepository[SearchUrlDocument, SearchUrlUpdate
     table = SearchUrlRow
     document_model = SearchUrlDocument
     update_model = SearchUrlUpdate
+    blank_is_null = frozenset(("description",))
     uses_object_id = True
     identity_field = "url"
 

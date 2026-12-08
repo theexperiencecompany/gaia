@@ -24,6 +24,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    created_at_column,
     literal_members,
     members,
     one_of,
@@ -87,7 +88,7 @@ class IntegrationRow(Base):
         JSONB,
         comment="LLM-written marketplace copy (use cases, how it works, FAQs), written whole at publish",
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -160,7 +161,7 @@ class UserIntegrationRow(Base):
         Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
     )
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="created")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expired_reason: Mapped[str | None] = mapped_column(Text)
@@ -258,7 +259,7 @@ class ComposioToolkitRow(Base):
     created_by: Mapped[str | None] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (PrimaryKeyConstraint("slug"),)

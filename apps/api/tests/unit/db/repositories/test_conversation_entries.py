@@ -77,8 +77,6 @@ def test_a_row_of_a_kind_this_build_does_not_read_is_refused() -> None:
 
     with pytest.raises(ConversationStoreError):
         logged_from_row(_as_read({**values, "kind": "message"}))
-    with pytest.raises(ConversationStoreError):
-        logged_from_row(_as_read({**values, "at": None}))
 
 
 def _page(*entries: Entry) -> list[LoggedEntry]:
@@ -139,3 +137,12 @@ def test_the_current_state_is_the_stored_fold_at_the_log_head() -> None:
     folded = EMPTY_LOG_STATE.model_copy(update={"stopped_through": 3})
     assert current_state(folded, 7) == folded.model_copy(update={"head": 7})
     assert current_state(None, 0) == EMPTY_LOG_STATE
+
+
+def test_an_entry_with_no_text_is_stored_with_null_text_not_an_empty_string() -> None:
+    """Regression: a tool-only reply stored "" where other entries stored NULL for no text."""
+    reply = Reply(id="o-r1", reply_id="r1", attempt_id="a1", text="")
+
+    values = entry_values("c1", "u1", LoggedEntry(seq=1, at=_AT, entry=reply))
+
+    assert isinstance(values["text"], Null)

@@ -105,7 +105,7 @@ class BriefingRow(Base):
     delivery_done: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     delivery_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -139,9 +139,11 @@ class BriefingStateRow(Base):
     __tablename__ = "briefing_state"
 
     user_id: Mapped[str] = user_id_column()
-    schedule: Mapped[dict[str, object] | None] = mapped_column(
+    schedule: Mapped[dict[str, object]] = mapped_column(
         JSONB,
-        comment="Daily and weekly brief settings, replaced whole; NULL reads as the defaults",
+        nullable=False,
+        server_default="{}",
+        comment="Daily and weekly brief settings, replaced whole; {} reads as the defaults",
     )
     editions: Mapped[dict[str, object]] = mapped_column(
         JSONB,
@@ -197,7 +199,7 @@ class PendingBriefItemRow(Base):
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     text_: Mapped[str] = mapped_column("text", Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

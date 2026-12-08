@@ -20,6 +20,7 @@ from app.constants.notifications import DELIVERY_CHANNEL_TYPES, ProactiveMessage
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     OnDelete,
+    created_at_column,
     members,
     one_of,
     owned_reference,
@@ -41,7 +42,7 @@ class NotificationRow(Base):
     notification_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
