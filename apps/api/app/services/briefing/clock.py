@@ -29,6 +29,11 @@ class DayWindow:
         return start.astimezone(UTC), end.astimezone(UTC)
 
     @property
+    def day_starts(self) -> list[datetime]:
+        """Each day's local midnight in UTC, then the midnight after the last day."""
+        return [*(self.bounds(day)[0] for day in self.dates), self.end]
+
+    @property
     def start(self) -> datetime:
         """The first day's local midnight, in UTC."""
         return self.bounds(self.first_day)[0]

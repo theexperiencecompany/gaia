@@ -9,7 +9,9 @@ tests/integration/real.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from bisect import bisect_right
+from collections import Counter
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 import datetime as dt
 from datetime import UTC, date, datetime
 import inspect
@@ -20,12 +22,14 @@ from unittest.mock import _Call, call
 import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
+from app.constants.desk_buckets import DeskBucket
 from app.constants.integrations import IntegrationStatus
 from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
+from app.models.brief_pool_models import RunsPerDay, ThreadActivity
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
@@ -40,7 +44,7 @@ from app.models.scout_models import Sighted, SignalMemoryDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import RunMoment, WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument
 from app.utils.timezone import as_utc
 
@@ -376,16 +380,18 @@ class InMemoryTodos(Store):
         done = [d for d in self._of(user_id) if d.completed and _at_or_after(d.completed_at, since)]
         return _newest_first(done, lambda d: d.completed_at)
 
-    async def list_external_ref_activity_since(
-        self, user_id: str, source: ExternalRefSource, *, since: datetime
-    ) -> list[TodoDocument]:
-        return [
+    async def count_external_ref_activity_by_day(
+        self, user_id: str, source: ExternalRefSource, *, day_starts: Sequence[datetime]
+    ) -> ThreadActivity:
+        threads = [
             d
             for d in self._of(user_id)
-            if d.external_ref is not None
-            and d.external_ref.source is source
-            and (_at_or_after(d.created_at, since) or _at_or_after(d.completed_at, since))
+            if d.external_ref is not None and d.external_ref.source is source
         ]
+        return ThreadActivity(
+            taken=_per_day([d.created_at for d in threads], day_starts),
+            closed=_per_day([d.completed_at for d in threads if d.completed_at], day_starts),
+        )
 
     async def list_open_user_todos(self, user_id: str, *, limit: int) -> list[TodoDocument]:
         own_open = [d for d in self._of(user_id) if _own(d) and not d.completed]
@@ -422,6 +428,15 @@ class InMemoryWorkflows(Store):
         ]
 
 
+def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> list[int]:
+    counts = [0] * (len(day_starts) - 1)
+    for moment in moments:
+        day = bisect_right(day_starts, as_utc(moment))
+        if 1 <= day <= len(counts):
+            counts[day - 1] += 1
+    return counts
+
+
 class InMemoryWorkflowExecutions(Store):
     def __init__(self) -> None:
         super().__init__()
@@ -454,13 +469,16 @@ class InMemoryWorkflowExecutions(Store):
         ]
         return _limited(_newest_first(found, lambda e: e.started_at), limit)
 
-    async def list_run_moments_since(
-        self, user_id: str, since: datetime, *, exclude_workflow_ids: Sequence[str]
-    ) -> list[RunMoment]:
-        return [
-            RunMoment(started_at=e.started_at, status=e.status)
-            for e in self._since(user_id, since, exclude_workflow_ids)
-        ]
+    async def count_runs_by_day(
+        self, user_id: str, day_starts: Sequence[datetime], *, exclude_workflow_ids: Sequence[str]
+    ) -> RunsPerDay:
+        finished = self._since(user_id, day_starts[0], exclude_workflow_ids)
+        return RunsPerDay(
+            succeeded=_per_day(
+                [e.started_at for e in finished if e.status == "success"], day_starts
+            ),
+            failed=_per_day([e.started_at for e in finished if e.status == "failed"], day_starts),
+        )
 
 
 class InMemoryEmailVerdicts(Store):
@@ -468,8 +486,15 @@ class InMemoryEmailVerdicts(Store):
         super().__init__()
         self.rows: list[EmailVerdictDocument] = []
 
-    async def list_since(self, user_id: str, *, since: datetime) -> list[EmailVerdictDocument]:
-        return [v for v in self.rows if v.user_id == user_id and _at_or_after(v.created_at, since)]
+    async def count_by_bucket_since(
+        self, user_id: str, *, since: datetime
+    ) -> dict[DeskBucket, int]:
+        buckets = [
+            v.bucket
+            for v in self.rows
+            if v.user_id == user_id and v.bucket is not None and _at_or_after(v.created_at, since)
+        ]
+        return dict(Counter(buckets))
 
 
 class InMemoryApprovalLedger(Store):

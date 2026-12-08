@@ -2437,10 +2437,14 @@ class TestBriefingReads:
 
         assert [t.id for t in found] == [ids["latest"], ids["at_cutoff"]]
 
-    async def test_lists_the_users_activity_on_one_kind_of_outside_object_since_the_cutoff(
+    async def test_counts_the_users_activity_on_one_kind_of_outside_object_per_day(
         self, repo, make_doc, pg_engine
     ):
-        user_id, since = USER_U_ACTIVITY, datetime(2026, 10, 14, 6, 0, tzinfo=UTC)
+        user_id = USER_U_ACTIVITY
+        day_starts = [
+            datetime(2026, 10, 14, 6, 0, tzinfo=UTC) + timedelta(days=n) for n in range(4)
+        ]
+        since = day_starts[0]
         gmail = todo_models.ExternalRefSource.GMAIL_THREAD
         desk = todo_models.ExternalRefSource.INBOX_DESK
 
@@ -2456,18 +2460,21 @@ class TestBriefingReads:
                 )
             )
             await _set_columns(pg_engine, todo.id, created_at=created_at, completed_at=completed_at)
-            return todo.id
 
         old = since - timedelta(days=3)
-        opened = await seed("opened", gmail, created_at=since)
-        closed = await seed("closed", gmail, created_at=old, completed_at=since)
+        await seed("opened", gmail, created_at=since)
+        await seed("opened-later", gmail, created_at=since + timedelta(days=1, hours=2))
+        await seed("closed", gmail, created_at=old, completed_at=since + timedelta(days=2))
         await seed("stale", gmail, created_at=old, completed_at=since - timedelta(seconds=1))
+        await seed("after", gmail, created_at=day_starts[-1])
         await seed("other-kind", desk, created_at=since)
         await seed("theirs", gmail, created_at=since, user=USER_SOMEONE_ELSE)
 
-        found = await repo.list_external_ref_activity_since(user_id, gmail, since=since)
+        activity = await repo.count_external_ref_activity_by_day(
+            user_id, gmail, day_starts=day_starts
+        )
 
-        assert sorted(t.id for t in found) == sorted([opened, closed])
+        assert (activity.taken, activity.closed) == ([1, 1, 0], [0, 0, 1])
 
     async def test_lists_the_users_own_open_todos_most_recently_active_first(
         self, repo, make_doc, pg_engine

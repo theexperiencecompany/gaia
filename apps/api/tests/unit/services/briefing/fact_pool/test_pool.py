@@ -31,11 +31,12 @@ from app.models.brief_payload_models import UnreadSource
 from app.models.brief_pool_models import (
     DataSeries,
     GoalState,
+    RunsPerDay,
     SeriesPoint,
     SeriesShape,
+    ThreadActivity,
 )
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
-from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.scout_models import (
     PeopleRole,
     ScoutSkipReason,
@@ -43,8 +44,7 @@ from app.models.scout_models import (
     SignalImportance,
     SignalMemoryDocument,
 )
-from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.workflow_execution_models import RunMoment
+from app.models.todo_models import ExternalRefSource
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import DayWindow
@@ -117,35 +117,23 @@ class Stores:
             ]
         )
         self.threads = AsyncMock(
-            return_value=[
-                make_todo(
-                    "Re: offsite",
-                    GAIA_TRACKED_LABEL,
-                    created_at=_at(10, 8),
-                    external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="t1"),
-                )
-            ]
+            return_value=ThreadActivity(taken=[0, 0, 0, 0, 0, 1, 0], closed=[0] * 7)
         )
-        self.verdicts = AsyncMock(
-            return_value=[
-                EmailVerdictDocument(
-                    user_id=USER_ID, message_id=f"m{i}", answers={}, bucket=DeskBucket.JUNK
-                )
-                for i in range(3)
-            ]
-        )
+        self.verdicts = AsyncMock(return_value={DeskBucket.JUNK: 3})
         self.rhythm = AsyncMock(return_value=[SimpleNamespace(id="wf-daily-brief")])
-        self.runs = AsyncMock(return_value=[RunMoment(started_at=_at(9, 6), status="failed")])
+        self.runs = AsyncMock(
+            return_value=RunsPerDay(succeeded=[0] * 7, failed=[0, 0, 0, 0, 1, 0, 0])
+        )
         self.open_todos = AsyncMock(return_value=[make_todo("GAIA beta invite email")])
         self.tracked = AsyncMock(return_value=[])
         for owner, name, mock in (
             (todo_repository, "list_completed_since", self.completed),
-            (todo_repository, "list_external_ref_activity_since", self.threads),
+            (todo_repository, "count_external_ref_activity_by_day", self.threads),
             (todo_repository, "list_open_user_todos", self.open_todos),
             (todo_repository, "list_active_tracked", self.tracked),
-            (email_verdict_repository, "list_since", self.verdicts),
+            (email_verdict_repository, "count_by_bucket_since", self.verdicts),
             (workflow_repository, "find_system_workflows", self.rhythm),
-            (workflow_executions_repository, "list_run_moments_since", self.runs),
+            (workflow_executions_repository, "count_runs_by_day", self.runs),
         ):
             monkeypatch.setattr(owner, name, mock)
 
@@ -229,13 +217,13 @@ class TestTheFactPool:
 
         stores.completed.assert_awaited_once_with(USER_ID, since=WINDOW.start)
         stores.threads.assert_awaited_once_with(
-            USER_ID, ExternalRefSource.GMAIL_THREAD, since=WINDOW.start
+            USER_ID, ExternalRefSource.GMAIL_THREAD, day_starts=WINDOW.day_starts
         )
         stores.verdicts.assert_awaited_once_with(
             USER_ID, since=datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
         )
         stores.runs.assert_awaited_once_with(
-            USER_ID, WINDOW.start, exclude_workflow_ids=["wf-daily-brief"]
+            USER_ID, WINDOW.day_starts, exclude_workflow_ids=["wf-daily-brief"]
         )
         stores.rhythm.assert_awaited_once_with(USER_ID, BRIEFING_RHYTHM_WORKFLOW_KEYS)
         stores.open_todos.assert_awaited_once_with(USER_ID, limit=0)
@@ -259,8 +247,10 @@ class TestTheFactPool:
     async def test_a_pool_of_only_the_calendar_has_nothing_to_compose(
         self, stores: Stores, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        for mock in (stores.completed, stores.threads, stores.verdicts, stores.runs):
-            mock.return_value = []
+        stores.completed.return_value = []
+        stores.threads.return_value = ThreadActivity(taken=[0] * 7, closed=[0] * 7)
+        stores.verdicts.return_value = {}
+        stores.runs.return_value = RunsPerDay(succeeded=[0] * 7, failed=[0] * 7)
         reads = await _reads()
         only_event = PoolReads(
             items={3: reads.items[3]},

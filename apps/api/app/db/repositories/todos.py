@@ -15,6 +15,7 @@ from typing import ClassVar, Literal
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
     ColumnElement,
+    SQLColumnExpression,
     Update,
     delete,
     func,
@@ -36,6 +37,7 @@ from app.constants.todos import (
     InboxDeskAsk,
 )
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
+from app.db.day_buckets import day_of, in_window, per_day
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.gate_skips import WATCH_SKIPS, starts_fresh, stored_gate
@@ -70,6 +72,7 @@ from app.db.repositories.todo_sql import (
 )
 from app.db.tables.productivity import TodoRow
 from app.db.unit_of_work import unit_of_work
+from app.models.brief_pool_models import ThreadActivity
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
@@ -574,14 +577,26 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             sort=[("completed_at", -1)],
         )
 
-    async def list_external_ref_activity_since(
-        self, user_id: str, source: ExternalRefSource, *, since: datetime
-    ) -> list[TodoDocument]:
-        """Return the user's todos about one kind of outside object opened or completed since (UTC)."""
-        return await self._find(
-            Todo.user_id == user_id,
-            Todo.external_ref_source == source.value,
-            or_(Todo.created_at >= since, Todo.completed_at >= since),
+    async def count_external_ref_activity_by_day(
+        self, user_id: str, source: ExternalRefSource, *, day_starts: Sequence[datetime]
+    ) -> ThreadActivity:
+        """Return how many of the user's todos about one kind of outside object opened and closed on each day."""
+
+        async def per_day_of(moment: SQLColumnExpression[datetime]) -> list[int]:
+            day = day_of(moment, day_starts)
+            rows = await self._rows(
+                select(day.label("day"), func.count().label("count"))
+                .where(
+                    Todo.user_id == user_id,
+                    Todo.external_ref_source == source.value,
+                    in_window(moment, day_starts),
+                )
+                .group_by(day)
+            )
+            return per_day([(row["day"], row["count"]) for row in rows], day_starts)
+
+        return ThreadActivity(
+            taken=await per_day_of(Todo.created_at), closed=await per_day_of(Todo.completed_at)
         )
 
     async def list_open_user_todos(self, user_id: str, *, limit: int) -> list[TodoDocument]:

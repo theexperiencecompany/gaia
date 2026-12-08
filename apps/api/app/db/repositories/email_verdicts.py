@@ -6,9 +6,10 @@ last asked (app/db/retention.py).
 
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.constants.desk_buckets import DeskBucket
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.briefings import EmailVerdictRow
 from app.models.email_verdict_models import EmailVerdictDocument, EmailVerdictUpdate
@@ -40,11 +41,20 @@ class EmailVerdictsRepository(
             )
         )
 
-    async def list_since(self, user_id: str, *, since: datetime) -> list[EmailVerdictDocument]:
-        """Return the user's verdicts last asked at or after since (UTC)."""
-        return await self._find(
-            EmailVerdictRow.user_id == user_id, EmailVerdictRow.created_at >= since
+    async def count_by_bucket_since(
+        self, user_id: str, *, since: datetime
+    ) -> dict[DeskBucket, int]:
+        """Return how many of the user's verdicts last asked at or after since (UTC) landed in each bucket."""
+        rows = await self._rows(
+            select(EmailVerdictRow.bucket, func.count().label("count"))
+            .where(
+                EmailVerdictRow.user_id == user_id,
+                EmailVerdictRow.created_at >= since,
+                EmailVerdictRow.bucket.is_not(None),
+            )
+            .group_by(EmailVerdictRow.bucket)
         )
+        return {DeskBucket(row["bucket"]): row["count"] for row in rows}
 
 
 email_verdict_repository = EmailVerdictsRepository()

@@ -20,13 +20,14 @@ from sqlalchemy import (
 )
 
 from app.constants.workflows import WorkflowDelivery
+from app.db.day_buckets import day_of, in_window, per_day
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.automation import TRACED_RUN, PlaybookRow, WorkflowExecutionRow
+from app.models.brief_pool_models import RunsPerDay
 from app.models.workflow_execution_models import (
     RunCompletion,
     RunEndReason,
     RunMode,
-    RunMoment,
     RunPathReason,
     WorkflowExecution,
     WorkflowExecutionDocument,
@@ -241,16 +242,29 @@ class WorkflowExecutionsRepository(
             sort=[("started_at", 1)],
         )
 
-    async def list_run_moments_since(
-        self, user_id: str, since: datetime, *, exclude_workflow_ids: Sequence[str]
-    ) -> list[RunMoment]:
-        """Return when each of the user's executions since started, and how it ended; every one, no cap."""
+    async def count_runs_by_day(
+        self, user_id: str, day_starts: Sequence[datetime], *, exclude_workflow_ids: Sequence[str]
+    ) -> RunsPerDay:
+        """Return how many of the user's runs succeeded and failed on each day of the window."""
+        day = day_of(_Run.started_at, day_starts)
         rows = await self._rows(
-            select(_Run.started_at, _Run.status).where(
-                *_since(user_id, since, exclude_workflow_ids)
+            select(day.label("day"), _Run.status, func.count().label("count"))
+            .where(
+                _Run.user_id == user_id,
+                in_window(_Run.started_at, day_starts),
+                _Run.workflow_id.not_in(list(exclude_workflow_ids)),
+                _Run.status.in_(_FINISHED),
             )
+            .group_by(day, _Run.status)
         )
-        return [RunMoment.model_validate(dict(row)) for row in rows]
+
+        def of_status(status: WorkflowExecutionStatus) -> list[int]:
+            return per_day(
+                [(row["day"], row["count"]) for row in rows if row["status"] == status],
+                day_starts,
+            )
+
+        return RunsPerDay(succeeded=of_status("success"), failed=of_status("failed"))
 
 
 workflow_executions_repository = WorkflowExecutionsRepository()

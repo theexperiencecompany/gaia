@@ -116,11 +116,11 @@ class TestToolShapes:
 
 
 def _verdict(
-    user_id: str = USER, bucket: DeskBucket | None = DeskBucket.ACT
+    user_id: str = USER, bucket: DeskBucket | None = DeskBucket.ACT, message_id: str = "m1"
 ) -> EmailVerdictDocument:
     return EmailVerdictDocument(
         user_id=user_id,
-        message_id="m1",
+        message_id=message_id,
         answers={Judgment.REPORTS_ISSUE: 0.9, Judgment.IS_PERSON: 0.1},
         bucket=bucket,
     )
@@ -141,13 +141,22 @@ class TestEmailVerdicts:
         assert kept.created_at is not None and kept.created_at >= before
         assert await _count(pg_engine, EmailVerdictRow) == 1
 
-    async def test_verdicts_are_per_user_and_listed_since_a_time(self):
+    async def test_verdicts_are_counted_per_bucket_for_one_user_since_a_time(self):
         repo = EmailVerdictsRepository()
-        await repo.keep(_verdict())
-        await repo.keep(_verdict(user_id=OTHER))
+        await repo.keep(_verdict(message_id="a", bucket=DeskBucket.JUNK))
+        await repo.keep(_verdict(message_id="b", bucket=DeskBucket.JUNK))
+        await repo.keep(_verdict(message_id="c", bucket=DeskBucket.REPLY))
+        await repo.keep(_verdict(message_id="d", bucket=None))
+        await repo.keep(_verdict(user_id=OTHER, message_id="e", bucket=DeskBucket.JUNK))
 
-        assert [v.user_id for v in await repo.list_since(USER, since=START)] == [USER]
-        assert await repo.list_since(USER, since=datetime.now(UTC) + timedelta(hours=1)) == []
+        assert await repo.count_by_bucket_since(USER, since=START) == {
+            DeskBucket.JUNK: 2,
+            DeskBucket.REPLY: 1,
+        }
+        assert (
+            await repo.count_by_bucket_since(USER, since=datetime.now(UTC) + timedelta(hours=1))
+            == {}
+        )
 
 
 def _signal(external_id: str, state: str | None, integration_id: str = "linear") -> Signal:

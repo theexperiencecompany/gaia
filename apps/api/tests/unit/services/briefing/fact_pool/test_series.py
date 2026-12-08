@@ -5,16 +5,14 @@ from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo
 
 from app.constants.desk_buckets import DeskBucket
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
-from app.models.brief_pool_models import SeriesPoint, SeriesShape
+from app.models.brief_pool_models import RunsPerDay, SeriesPoint, SeriesShape, ThreadActivity
 from app.models.calendar_models import GoogleCalendarEventDateTime, GoogleCalendarEventResource
-from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.scout_models import Signal
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
-from app.models.workflow_execution_models import RunMoment
 from app.services.briefing.clock import DayWindow
 from app.services.briefing.fact_pool.calendar_series import calendar_series
 from app.services.briefing.fact_pool.mail_series import sorted_mail_series, thread_series
@@ -25,7 +23,6 @@ from app.services.briefing.fact_pool.signal_series import signal_series
 from app.services.briefing.fact_pool.work_series import work_series
 from app.services.briefing.work import CompletedWork
 
-USER_ID = make_user_id()
 KOLKATA = ZoneInfo("Asia/Kolkata")
 # Thursday 5 Nov to Wednesday 11 Nov 2026, on a Kolkata clock (UTC+5:30).
 WINDOW = DayWindow(first_day=date(2026, 11, 5), days=7, tz=KOLKATA)
@@ -208,28 +205,11 @@ class TestCalendarSeries:
         assert unanswered == []
 
 
-def _thread(created: datetime, completed: datetime | None) -> TodoDocument:
-    return make_todo(
-        f"thread-{created.isoformat()}",
-        GAIA_TRACKED_LABEL,
-        created_at=created,
-        completed=completed is not None,
-        completed_at=completed,
-        external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id=created.isoformat()),
-    )
-
-
 class TestMailSeries:
-    def test_threads_taken_on_and_closed_are_counted_on_their_own_days(self) -> None:
-        threads = [
-            _thread(_local(9, 7), _local(9, 15)),
-            _thread(_local(9, 8), _local(11, 9)),
-            _thread(_local(10, 7), None),
-            # Taken on before the window, closed inside it.
-            _thread(_local(2, 7), _local(5, 12)),
-        ]
+    def test_threads_taken_on_and_closed_become_one_point_per_day(self) -> None:
+        activity = ThreadActivity(taken=[0, 0, 0, 0, 2, 1, 0], closed=[1, 0, 0, 0, 1, 0, 1])
 
-        taken, closed = thread_series(threads, WINDOW)
+        taken, closed = thread_series(activity, WINDOW)
 
         assert (taken.id, taken.points) == ("gmail_threads_taken", _ys([0, 0, 0, 0, 2, 1, 0]))
         assert (closed.id, closed.points) == ("gmail_threads_closed", _ys([1, 0, 0, 0, 1, 0, 1]))
@@ -238,14 +218,11 @@ class TestMailSeries:
             ("Mail threads closed", "threads"),
         ]
 
-    def test_the_days_mail_is_counted_by_what_the_desk_does_with_it(self) -> None:
-        buckets = [DeskBucket.JUNK] * 5 + [DeskBucket.REPLY] * 2 + [DeskBucket.FYI, None]
-        verdicts = [
-            EmailVerdictDocument(user_id=USER_ID, message_id=f"m{i}", answers={}, bucket=b)
-            for i, b in enumerate(buckets)
-        ]
+    def test_a_week_with_no_threads_is_no_series(self) -> None:
+        assert thread_series(ThreadActivity(taken=[0] * 7, closed=[0] * 7), WINDOW) == []
 
-        [series] = sorted_mail_series(verdicts)
+    def test_the_days_mail_is_laid_out_by_what_the_desk_does_with_it(self) -> None:
+        [series] = sorted_mail_series({DeskBucket.JUNK: 5, DeskBucket.REPLY: 2, DeskBucket.FYI: 1})
 
         assert (series.id, series.label, series.shape, series.unit) == (
             "gmail_sorted",
@@ -260,20 +237,12 @@ class TestMailSeries:
         ]
 
     def test_no_sorted_mail_is_no_series(self) -> None:
-        unbucketed = EmailVerdictDocument(user_id=USER_ID, message_id="m", answers={})
-
-        assert sorted_mail_series([unbucketed]) == []
+        assert sorted_mail_series({}) == []
 
 
 class TestRunSeries:
-    def test_runs_are_counted_per_day_by_how_they_ended(self) -> None:
-        runs = [
-            RunMoment(started_at=_local(8, 6), status="success"),
-            RunMoment(started_at=_local(8, 7), status="success"),
-            RunMoment(started_at=_local(8, 8), status="failed"),
-            RunMoment(started_at=_local(11, 6), status="running"),
-            RunMoment(started_at=_local(11, 6), status="skipped"),
-        ]
+    def test_runs_become_one_point_per_day_by_how_they_ended(self) -> None:
+        runs = RunsPerDay(succeeded=[0, 0, 0, 2, 0, 0, 0], failed=[0, 0, 0, 1, 0, 0, 0])
 
         succeeded, failed = run_series(runs, WINDOW)
 
@@ -283,8 +252,8 @@ class TestRunSeries:
         )
         assert (failed.id, failed.points) == ("workflows_failed", _ys([0, 0, 0, 1, 0, 0, 0]))
 
-    def test_a_week_of_runs_still_going_is_no_series(self) -> None:
-        assert run_series([RunMoment(started_at=_local(8, 6), status="running")], WINDOW) == []
+    def test_a_week_without_finished_runs_is_no_series(self) -> None:
+        assert run_series(RunsPerDay(succeeded=[0] * 7, failed=[0] * 7), WINDOW) == []
 
 
 def _signal(title: str, **fields: object) -> Signal:

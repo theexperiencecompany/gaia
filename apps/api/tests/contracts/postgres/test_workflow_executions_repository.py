@@ -504,21 +504,40 @@ class TestHistory:
         assert len(newest) == 1 and newest[0].workflow_id == briefing
         assert [e.execution_id for e in failed] == [at_cutoff.execution_id]
 
-    async def test_list_run_moments_since_is_every_run_uncapped(
+    async def test_count_runs_by_day_counts_finished_runs_on_each_local_day(
         self, repo: WorkflowExecutionsRepository, workflow_id: str
     ) -> None:
         left_out = await _workflow_of(OWNER)
-        for minute in range(120):
-            await repo.create(_execution(workflow_id, started_at=SINCE + timedelta(minutes=minute)))
-        await repo.complete(
-            (await repo.list_since(OWNER, SINCE, exclude_workflow_ids=[], limit=1))[0].execution_id,
-            status="success",
+        day_starts = [SINCE + timedelta(days=n) for n in range(4)]
+        for started_at, status in (
+            (SINCE, "success"),
+            (SINCE + timedelta(hours=23, minutes=59), "success"),
+            (SINCE + timedelta(days=1), "failed"),
+            (SINCE + timedelta(days=2), "running"),
+            (SINCE + timedelta(days=2), "skipped"),
+            (SINCE - timedelta(seconds=1), "success"),
+            (SINCE + timedelta(days=3), "success"),
+        ):
+            await repo.create(_execution(workflow_id, started_at=started_at, status=status))
+        await repo.create(_execution(left_out, started_at=SINCE, status="success"))
+        await repo.create(
+            _execution(await _workflow_of(OTHER), user_id=OTHER, started_at=SINCE, status="success")
         )
-        await repo.create(_execution(workflow_id, started_at=SINCE - timedelta(seconds=1)))
-        await repo.create(_execution(left_out, started_at=SINCE))
 
-        moments = await repo.list_run_moments_since(OWNER, SINCE, exclude_workflow_ids=[left_out])
+        counts = await repo.count_runs_by_day(OWNER, day_starts, exclude_workflow_ids=[left_out])
 
-        assert len(moments) == 120
-        assert min(m.started_at for m in moments) == SINCE
-        assert sorted(m.status for m in moments).count("success") == 1
+        assert (counts.succeeded, counts.failed) == ([2, 0, 0], [0, 1, 0])
+
+    async def test_count_runs_by_day_follows_the_callers_day_boundaries(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        short_day = [SINCE, SINCE + timedelta(hours=23), SINCE + timedelta(hours=47)]
+        await repo.create(
+            _execution(
+                workflow_id, started_at=SINCE + timedelta(hours=23, minutes=30), status="success"
+            )
+        )
+
+        counts = await repo.count_runs_by_day(OWNER, short_day, exclude_workflow_ids=[])
+
+        assert counts.succeeded == [0, 1]

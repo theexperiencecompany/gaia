@@ -86,3 +86,21 @@ class GoalState(BaseModel):
     linked: list[str] = Field(default_factory=list)
     #: The open linked todos untouched for GOAL_WORK_STALLED_AFTER or longer: work that is stuck.
     stalled: list[str] = Field(default_factory=list)
+
+
+class ThreadActivity(BaseModel):
+    """How many mail threads the desk took on and closed on each day of a window, oldest day first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    taken: list[int]
+    closed: list[int]
+
+
+class RunsPerDay(BaseModel):
+    """How many workflow runs succeeded and failed on each day of a window, oldest day first."""
+
+    model_config = ConfigDict(frozen=True)
+
+    succeeded: list[int]
+    failed: list[int]

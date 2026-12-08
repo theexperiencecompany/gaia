@@ -132,13 +132,16 @@ class TestTheDailyRunReads:
             USER, week_start, datetime(2026, 10, 14, 18, 30, tzinfo=UTC)
         )
         assert world.todos.calls_to("list_completed_since") == [call(USER, since=week_start)]
-        assert world.todos.calls_to("list_external_ref_activity_since") == [
-            call(USER, ExternalRefSource.GMAIL_THREAD, since=week_start)
+        day_starts = [week_start + timedelta(days=n) for n in range(8)]
+        assert world.todos.calls_to("count_external_ref_activity_by_day") == [
+            call(USER, ExternalRefSource.GMAIL_THREAD, day_starts=day_starts)
         ]
-        assert world.executions.calls_to("list_run_moments_since") == [
-            call(USER, week_start, exclude_workflow_ids=[])
+        assert world.executions.calls_to("count_runs_by_day") == [
+            call(USER, day_starts, exclude_workflow_ids=[])
         ]
-        assert world.verdicts.calls_to("list_since") == [call(USER, since=NOW - timedelta(days=1))]
+        assert world.verdicts.calls_to("count_by_bucket_since") == [
+            call(USER, since=NOW - timedelta(days=1))
+        ]
 
 
 class TestWhatARunRecords:
