@@ -31,6 +31,7 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import MCP_RESOURCE_PATH
 from app.constants.log_tags import LogTag
@@ -80,6 +81,7 @@ class _RunCodeRefusal(StrEnum):
     """Why run_code started no script, where no dispatch error says it."""
 
     CODE_MODE_OFF = "code_mode_off"
+    LIMIT_REACHED = "limit_reached"
 
 
 class _ToolError(BaseModel):
@@ -237,6 +239,15 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
                 error=_RunCodeRefusal.CODE_MODE_OFF,
                 detail=e.message,
                 hint=f"{e.fix}. Until then, run each tool with execute.",
+            )
+        )
+    except RateLimitExceededException as e:
+        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
+        return _refusal(
+            _ToolError(
+                error=_RunCodeRefusal.LIMIT_REACHED,
+                detail="The user has used up the run_code scripts their GAIA plan allows for now.",
+                hint=f"Nothing ran. Until {until}, run each tool with execute.",
             )
         )
     if isinstance(result, ScriptTimedOut):

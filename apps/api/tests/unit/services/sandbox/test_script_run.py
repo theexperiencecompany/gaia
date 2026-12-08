@@ -13,6 +13,7 @@ import pytest
 
 from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import SANDBOX_CLIENT_DIR
 from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
 from app.models.execute_models import AllowedEffect
@@ -224,6 +225,20 @@ class TestRunScript:
         assert refused.why == reason
         assert reason in refused.message
         assert str(BASH_MAX_COMMAND_LENGTH) in refused.fix
+
+    async def test_a_script_that_runs_is_charged_to_the_users_run_code_quota(self) -> None:
+        run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
+        with patch(f"{MODULE}.enforce_tiered_limit", new=AsyncMock()) as charge:
+            await _run_script(run)
+        charge.assert_awaited_once_with(USER_ID, CONNECTED_APP_RUN_CODE_FEATURE_KEY)
+
+    async def test_a_refused_script_is_not_charged(self) -> None:
+        with (
+            patch(f"{MODULE}.enforce_tiered_limit", new=AsyncMock()) as charge,
+            pytest.raises(InvalidScriptError),
+        ):
+            await _run_script(AsyncMock(), script="   ")
+        charge.assert_not_awaited()
 
     async def test_code_mode_off_runs_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(f"{MODULE}.is_code_mode_enabled", AsyncMock(return_value=False))

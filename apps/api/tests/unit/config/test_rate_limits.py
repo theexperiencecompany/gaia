@@ -178,6 +178,7 @@ class TestFeatureLimits:
         "memory",
         "sandbox_creation",
         "bash_execution",
+        "connected_app_run_code",
         "workspace_read",
         "workspace_write",
         "workspace_edit",

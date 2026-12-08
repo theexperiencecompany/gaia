@@ -17,10 +17,12 @@ from e2b import CommandExitException, TimeoutException
 from prometheus_client import Counter
 
 from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.sandbox import (
     BASH_DEFAULT_TIMEOUT_SECONDS,
     BASH_MAX_COMMAND_LENGTH,
 )
+from app.decorators.rate_limiting import enforce_tiered_limit
 from app.services.feature_flags import is_code_mode_enabled
 from app.services.sandbox.execute_client import (
     mint_execute_env,
@@ -259,8 +261,8 @@ async def run_script(
     """Run an outside app's script at the user's sandbox workspace root, held to the app's grant.
 
     The token carries only the grant, so each call the script makes is held to the grant as it
-    is then: its scopes, the app's exposure and approvals. Raises InvalidScriptError or CodeModeDisabledError before acquiring a sandbox: a script
-    is never run without the client.
+    then stands. Raises InvalidScriptError, CodeModeDisabledError or, past the user's run_code
+    quota, RateLimitExceededException before acquiring a sandbox; only a script that runs is charged.
     """
     reason = script_refusal(script)
     if reason is not None:
@@ -268,6 +270,7 @@ async def run_script(
     refusal = await code_mode_refusal(user_id)
     if refusal is not None:
         raise refusal
+    await enforce_tiered_limit(user_id, CONNECTED_APP_RUN_CODE_FEATURE_KEY)
     command = ScriptCommand(
         run_id=run_id,
         script=script,
