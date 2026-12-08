@@ -3,9 +3,9 @@
 Real: the MCP server and client, ask_gaia's send and wait, the step and the comms graph, the
 executor graph on the Postgres checkpointer, the HIL gate and ledger, the todo store and the
 conversation log on Mongo. Substituted: both graphs' model (scripted), the tool store, the
-memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp sign-in and the
-grant row each tool call re-reads (the app's grant is injected, as tests/connected_app_mcp.py
-does).
+memory engine and the WebSocket fan-out (the e2e step stack), and the /mcp sign-in, the
+grant row each tool call re-reads and the app's client record (the app's grant is injected,
+as tests/connected_app_mcp.py does).
 
 Not exercised: a real LLM's latency, so the timings measure GAIA's own overhead around a
 turn, and no outside client's tool-call timeout (Claude, ChatGPT, Cursor) was measured.
@@ -15,8 +15,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from time import perf_counter
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import ToolMessage
 from mcp.types import CallToolResult
@@ -64,7 +65,7 @@ def _grant(owner: AuthenticatedUser) -> ConnectedAppPrincipal:
 
 @pytest.fixture
 def live_grant(owner: AuthenticatedUser) -> Iterator[None]:
-    """Answer the grant row every tool call in the app's ask re-reads: live, able to write."""
+    """Answer the grant row every tool call in the app's ask re-reads (live, able to write) and its app's name."""
     principal = _grant(owner)
     row = ConnectedAppGrant(
         id=principal.grant_id,
@@ -72,7 +73,14 @@ def live_grant(owner: AuthenticatedUser) -> Iterator[None]:
         client_id=principal.client_id,
         scopes=sorted(principal.scopes),
     )
-    with patch("app.services.connected_apps.grants.get_active_grant", return_value=row):
+    with (
+        patch("app.services.connected_apps.grants.get_active_grant", return_value=row),
+        patch("app.services.connected_apps.clients.get_client", return_value=MagicMock()),
+        patch(
+            "app.services.connected_apps.clients.client_identity",
+            return_value=SimpleNamespace(name="E2E app"),
+        ),
+    ):
         yield
 
 

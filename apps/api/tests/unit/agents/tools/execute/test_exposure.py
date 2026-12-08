@@ -332,6 +332,53 @@ async def test_an_outside_app_cannot_approve_a_ticket(connected: dict[str, bool]
     redeem.assert_not_awaited()
 
 
+async def test_an_apps_ask_redeems_an_approval_of_its_own_conversation(
+    connected: dict[str, bool],
+) -> None:
+    """In GAIA's run answering the app the user approved in GAIA, so the run redeems what they approved."""
+    redeem = AsyncMock(return_value=MagicMock(ok=True, action="executed", detail=""))
+    in_the_ask: RunnableConfig = {
+        "configurable": {**CONFIG["configurable"], "conversation_id": CONVERSATION}
+    }
+
+    with (
+        patch("app.services.hil.ledger_decide.redeem_approved", redeem),
+        patch("app.agents.tools.execute.dispatch.capture"),
+    ):
+        result = await dispatch_tool(
+            user_id=USER_ID,
+            tool_name=TICKET_APPROVE_NAME,
+            data={"id": "appr_1"},
+            config=in_the_ask,
+            space=EXTERNAL,
+        )
+
+    assert result.error is None
+    redeem.assert_awaited_once()
+
+
+async def test_an_apps_ask_is_told_to_fix_its_args_with_its_own_tools(
+    connected: dict[str, bool],
+) -> None:
+    """GAIA's model in the ask read the schema with retrieve_tools; the app's get_tool_schema is not its."""
+    in_the_ask: RunnableConfig = {
+        "configurable": {**CONFIG["configurable"], "conversation_id": CONVERSATION}
+    }
+
+    with patch("app.agents.tools.execute.dispatch.capture"):
+        result = await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="create_todo",
+            data={"title": 42, "priority": "nope"},
+            config=in_the_ask,
+            space=EXTERNAL,
+        )
+
+    assert result.error is not None
+    assert result.error.kind is DispatchErrorKind.INVALID_ARGS
+    assert "shown by retrieve_tools" in result.error.hint
+
+
 def _gmail_tool() -> BaseTool:
     @tool("GMAIL_FETCH_EMAILS")
     def fetch(query: str) -> str:
