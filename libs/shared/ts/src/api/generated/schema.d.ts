@@ -19567,6 +19567,12 @@ export interface components {
              */
             project_id?: string | null;
             /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps?: boolean;
+            /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
              */
@@ -19759,6 +19765,12 @@ export interface components {
              * @description Project ID the todo belongs to
              */
             project_id: string | null;
+            /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps: boolean;
             /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.

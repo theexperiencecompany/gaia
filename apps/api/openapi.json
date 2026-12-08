@@ -29136,6 +29136,12 @@
             "description": "Project ID the todo belongs to",
             "title": "Project Id"
           },
+          "reads_only_from_apps": {
+            "default": false,
+            "description": "On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.",
+            "title": "Reads Only From Apps",
+            "type": "boolean"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -29513,6 +29519,12 @@
             "description": "Project ID the todo belongs to",
             "title": "Project Id"
           },
+          "reads_only_from_apps": {
+            "default": false,
+            "description": "On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.",
+            "title": "Reads Only From Apps",
+            "type": "boolean"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -29638,6 +29650,7 @@
           "expires_at",
           "references",
           "delivery",
+          "reads_only_from_apps",
           "id",
           "user_id",
           "created_at",
