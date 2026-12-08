@@ -1,0 +1,221 @@
+"""Per-day usage as an aggregate over llm_calls on real Postgres (it replaced the usage_daily rollup).
+
+The heatmap, the percentile badge and the last-active backfill read these sums, so a wrong
+filter shows a user usage they never had, or hides usage they did. Most tests write ledger rows
+and read the figure back; the metering test goes through the real seam so the ledger, the Redis
+budget windows and the heatmap are checked against the same calls.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
+from tests.contracts.postgres.conftest import MakeUser
+import time_machine
+
+from app.config.rate_limits import RateLimitPeriod
+from app.constants.llm import BackgroundCostChannel
+from app.db.repositories.llm_calls import DailyUsage, LLMCallsRepository
+from app.models.llm_call_models import LLMCallDocument
+from app.services.cost_budget import get_cost
+from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
+from app.services.usage_activity import get_activity
+from app.utils import background_tasks
+
+USER = "6812f0b3c9a14e2b7d5a91cc"
+OTHER = "6812f0b3c9a14e2b7d5a91cd"
+THIRD = "6812f0b3c9a14e2b7d5a91ce"
+DAY = date(2026, 3, 4)
+NOON = datetime(2026, 3, 4, 12, 0, tzinfo=UTC)
+
+pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+@pytest.fixture
+async def repo(make_user: MakeUser) -> LLMCallsRepository:
+    for user in (USER, OTHER, THIRD):
+        await make_user(user)
+    return LLMCallsRepository()
+
+
+def _call(user: str = USER, at: datetime = NOON, **overrides: object) -> LLMCallDocument:
+    fields: dict[str, object] = {
+        "created_at": at,
+        "user_id": user,
+        "agent_name": "comms_agent",
+        "background": False,
+        "charge_to_budget": True,
+        "model_requested": "deepseek/deepseek-v4-flash",
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "cached_tokens": 10,
+        "reasoning_tokens": 5,
+        "cost_usd": 0.01,
+        "cost_source": "table",
+        "channel": "web",
+    }
+    fields.update(overrides)
+    return LLMCallDocument.model_validate(fields)
+
+
+async def _write(repo: LLMCallsRepository, *calls: LLMCallDocument) -> None:
+    for call in calls:
+        await repo.create(call)
+
+
+class TestDailyUsage:
+    async def test_a_turn_with_many_model_calls_is_one_request_with_every_token_summed(self, repo):
+        await _write(
+            repo,
+            _call(root_request_id="req-1"),
+            _call(root_request_id="req-1"),
+            _call(root_request_id="req-1"),
+            _call(root_request_id="req-2"),
+        )
+
+        assert await repo.daily_usage_since(USER, DAY) == [
+            DailyUsage(
+                date=DAY,
+                count=2,
+                input_tokens=400,
+                output_tokens=80,
+                cached_tokens=40,
+                reasoning_tokens=20,
+            )
+        ]
+
+    async def test_a_call_without_a_request_id_counts_as_its_own_request(self, repo):
+        await _write(repo, _call(), _call())
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert day.count == 2
+
+    async def test_days_are_utc_days(self, repo):
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 4, 23, 59, 59, tzinfo=UTC)),
+            _call(at=datetime(2026, 3, 5, 0, 0, 1, tzinfo=UTC)),
+        )
+
+        days = await repo.daily_usage_since(USER, DAY)
+
+        assert [(day.date, day.count) for day in days] == [(DAY, 1), (DAY + timedelta(days=1), 1)]
+
+    async def test_the_window_starts_at_the_first_day_inclusive(self, repo):
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 3, 23, 59, tzinfo=UTC)),
+            _call(at=datetime(2026, 3, 4, 0, 0, tzinfo=UTC)),
+        )
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert (day.date, day.count) == (DAY, 1)
+
+    async def test_only_the_users_own_calls_count(self, repo):
+        await _write(repo, _call(), _call(user=OTHER))
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert day.count == 1
+        assert day.input_tokens == 100
+
+    async def test_uncharged_background_work_is_not_the_users_usage(self, repo):
+        await _write(repo, _call(background=True, charge_to_budget=False, channel="background"))
+
+        assert await repo.daily_usage_since(USER, DAY) == []
+
+    @pytest.mark.parametrize("channel", [*BackgroundCostChannel, "workflow_system"])
+    async def test_a_run_nobody_started_burns_tokens_but_never_makes_the_user_active(
+        self, repo, channel
+    ):
+        await _write(repo, _call(channel=str(channel)))
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert (day.count, day.input_tokens) == (0, 100)
+
+    async def test_a_call_with_no_channel_counts_as_a_request(self, repo):
+        await _write(repo, _call(channel=None))
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert day.count == 1
+
+
+class TestCrossUserFigures:
+    @pytest.fixture(autouse=True)
+    async def _three_users(self, repo: LLMCallsRepository) -> None:
+        for user, requests in ((USER, 4), (OTHER, 2), (THIRD, 1)):
+            await _write(repo, *(_call(user=user) for _ in range(requests)))
+        await _write(repo, _call(user=THIRD, at=NOON - timedelta(days=40)))
+
+    async def test_window_totals_sum_each_users_days_inside_the_window(self, repo):
+        totals = dict(await repo.user_window_totals(DAY - timedelta(days=29)))
+
+        assert totals == {USER: 4, OTHER: 2, THIRD: 1}
+
+    async def test_a_user_with_only_unstarted_runs_is_not_in_the_ranking(self, repo, make_user):
+        await make_user("6812f0b3c9a14e2b7d5a91cf")
+        await _write(repo, _call(user="6812f0b3c9a14e2b7d5a91cf", channel="system"))
+
+        totals = dict(await repo.user_window_totals(DAY))
+
+        assert "6812f0b3c9a14e2b7d5a91cf" not in totals
+
+    async def test_thresholds_are_the_total_at_each_rank_from_the_top(self, repo):
+        thresholds = await repo.rank_thresholds(DAY, {"top": 0.01, "half": 0.5, "all": 1.0})
+
+        assert thresholds == {"top": 4.0, "half": 2.0, "all": 1.0}
+
+    async def test_no_usage_in_the_window_has_no_thresholds(self, repo):
+        assert await repo.rank_thresholds(DAY + timedelta(days=1), {"top": 0.5}) == {}
+
+    async def test_the_latest_active_day_ignores_runs_nobody_started(self, repo):
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 9, 8, tzinfo=UTC), channel="workflow"),
+            _call(user=OTHER, at=datetime(2026, 3, 6, 8, tzinfo=UTC)),
+        )
+
+        latest = await repo.latest_active_days()
+
+        assert latest == {USER: "2026-03-04", OTHER: "2026-03-06", THIRD: "2026-03-04"}
+
+
+class TestAgainstTheBudgetWindows:
+    async def test_one_metered_call_reads_the_same_in_the_ledger_the_budget_and_the_heatmap(
+        self, repo
+    ):
+        """The seam writes the Redis windows and the ledger row from one priced call; the heatmap sums the row."""
+        usage = TokenUsage(
+            input_tokens=1200, output_tokens=300, cached_tokens=800, reasoning_tokens=40
+        )
+        context = LLMCallContext(
+            agent_name="comms_agent", background=False, charge_to_budget=True, channel="web"
+        )
+        with time_machine.travel(NOON, tick=False):
+            for request in ("req-1", "req-1", "req-2"):
+                await record_llm_call(
+                    user_id=USER,
+                    model_name="deepseek/deepseek-v4-flash",
+                    usage=usage,
+                    root_request_id=request,
+                    provider_cost=0.02,
+                    context=context,
+                )
+            await asyncio.gather(*background_tasks._background_tasks)
+
+            activity = await get_activity(USER, 2)
+            budget_spent = await get_cost(USER, RateLimitPeriod.DAY)
+        ledger_spent = await repo.cost_since(USER, datetime(2026, 3, 4, tzinfo=UTC))
+
+        today = activity.days[-1]
+        assert (today.count, activity.total) == (2, 2)
+        assert (today.input_tokens, today.output_tokens) == (3600, 900)
+        assert (today.cached_tokens, today.reasoning_tokens) == (2400, 120)
+        assert budget_spent == pytest.approx(0.06)
+        assert ledger_spent == pytest.approx(budget_spent)

@@ -131,7 +131,6 @@ TABLES_WITH_UPDATED_AT = (
     "todos",
     "tool_output_shapes",
     "tool_read_only_verdicts",
-    "usage_daily",
     "usage_snapshots",
     "user_instructions",
     "user_integration_accounts",
@@ -206,7 +205,6 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "checkout_sessions": "id",
     "processed_webhooks": "webhook_id",
     "llm_calls": "id",
-    "usage_daily": "id",
     "usage_snapshots": "id",
     "integrations": "integration_id",
     "integration_tools": "integration_id",
@@ -737,6 +735,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('llm_calls_pkey'))
     )
     op.create_index('ix_llm_calls_backfill_key', 'llm_calls', ['backfill_key'], unique=True, postgresql_where=sa.text('backfill_key IS NOT NULL'))
+    op.create_index('ix_llm_calls_charged_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False, postgresql_include=['id', 'root_request_id', 'input_tokens', 'output_tokens', 'cached_tokens', 'reasoning_tokens'], postgresql_where=sa.text('charge_to_budget'))
     op.create_index('ix_llm_calls_created_at', 'llm_calls', ['created_at'], unique=False)
     op.create_index('ix_llm_calls_user_id_created_at', 'llm_calls', ['user_id', 'created_at'], unique=False, postgresql_include=['cost_usd'])
     op.create_index('ix_llm_calls_workflow_execution_id', 'llm_calls', ['workflow_execution_id'], unique=False, postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
@@ -942,34 +941,6 @@ def upgrade() -> None:
     sa.UniqueConstraint('ticket_id', name=op.f('support_requests_ticket_id_key'))
     )
     op.create_index('ix_support_requests_user_id_created_at', 'support_requests', ['user_id', 'created_at'], unique=False)
-    op.create_table('usage_daily',
-    sa.Column('id', sa.Text(), nullable=False),
-    sa.Column('user_id', sa.Text(), nullable=False),
-    sa.Column('date', sa.Date(), nullable=False),
-    sa.Column('count', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('cost', sa.Double(), server_default='0', nullable=False),
-    sa.Column('aux_cost', sa.Double(), server_default='0', nullable=False),
-    sa.Column('input_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('output_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('cached_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('reasoning_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('aux_input_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('aux_output_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('aux_cached_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('aux_reasoning_tokens', sa.BigInteger(), server_default='0', nullable=False),
-    sa.Column('cost_actual', sa.Double(), nullable=True),
-    sa.Column('aux_cost_actual', sa.Double(), nullable=True),
-    sa.Column('cost_actual_coverage', sa.Double(), nullable=True),
-    sa.Column('cost_actual_provider_mix', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="Provider name to its share of the day's billed cost, written whole by the true-cost backfill"),
-    sa.Column('cost_actual_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('usage_daily_id_object_id_check')),
-    sa.CheckConstraint('(cost_actual IS NULL) = (aux_cost_actual IS NULL) AND (cost_actual IS NULL) = (cost_actual_coverage IS NULL) AND (cost_actual IS NULL) = (cost_actual_provider_mix IS NULL) AND (cost_actual IS NULL) = (cost_actual_at IS NULL)', name=op.f('usage_daily_cost_actual_whole_check')),
-    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('usage_daily_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('usage_daily_pkey')),
-    sa.UniqueConstraint('user_id', 'date', name=op.f('usage_daily_user_id_date_key'))
-    )
-    op.create_index('ix_usage_daily_date', 'usage_daily', ['date'], unique=False)
     op.create_table('usage_snapshots',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1946,8 +1917,6 @@ def downgrade() -> None:
     op.drop_index('ix_usage_snapshots_user_id_created_at', table_name='usage_snapshots')
     op.drop_index('ix_usage_snapshots_created_at', table_name='usage_snapshots')
     op.drop_table('usage_snapshots')
-    op.drop_index('ix_usage_daily_date', table_name='usage_daily')
-    op.drop_table('usage_daily')
     op.drop_index('ix_support_requests_user_id_created_at', table_name='support_requests')
     op.drop_table('support_requests')
     op.drop_index('ix_subscriptions_user_id_status', table_name='subscriptions')
@@ -1979,6 +1948,7 @@ def downgrade() -> None:
     op.drop_index('ix_llm_calls_workflow_execution_id', table_name='llm_calls', postgresql_where=sa.text('workflow_execution_id IS NOT NULL'))
     op.drop_index('ix_llm_calls_user_id_created_at', table_name='llm_calls')
     op.drop_index('ix_llm_calls_created_at', table_name='llm_calls')
+    op.drop_index('ix_llm_calls_charged_user_id_created_at', table_name='llm_calls', postgresql_where=sa.text('charge_to_budget'))
     op.drop_index('ix_llm_calls_backfill_key', table_name='llm_calls', postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.drop_table('llm_calls')
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')

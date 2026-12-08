@@ -10,7 +10,7 @@ be reconstructed instead of lost.
 Sources, in the order a row's cost is trusted:
 
 - **OpenRouter** ``GET /api/v1/generation?id=<id>`` — what was actually charged.
-  The same lookup ``backfill_true_cost.py`` uses, cached per day so a re-run
+  The generation lookup, cached per day so a re-run
   only asks about ids it has not resolved.
 - **The event itself**, when it recorded ``cost_source="provider"`` — the
   provider's own figure, captured live.

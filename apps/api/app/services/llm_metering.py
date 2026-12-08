@@ -54,11 +54,11 @@ from app.constants.llm import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.llm_calls import llm_calls_repository, split_lane_thread
-from app.db.repositories.usage_daily import UsageDailyIncrement
 from app.models.llm_call_models import (
     CostSource,
     ErrorFamily,
     LLMCallDocument,
+    ModelCallSpend,
     call_status,
     carries_usage,
 )
@@ -399,7 +399,7 @@ async def record_failed_llm_call(
     Called after the retry/fallback policy is spent, so this is one row per
     failed call, not per attempt. Books no money and no tokens — none were
     reported on a failed call, and inventing a number would pollute real
-    spend; budget windows and usage_daily are not touched, only the ledger.
+    spend; budget windows are not touched, only the ledger.
     """
     _record_error_row(
         user_id, model_name, classify_error_family(error), context, error_type=type(error).__name__
@@ -482,7 +482,7 @@ async def _record(call: _PricedCall, context: LLMCallContext) -> float:
     try:
         await record_model_call_usage(
             call.user_id,
-            UsageDailyIncrement(
+            ModelCallSpend(
                 cost=call.total_cost,
                 input_tokens=usage["input_tokens"],
                 output_tokens=usage["output_tokens"],

@@ -46,7 +46,7 @@ collections:
   todos:                     {action: migrate, approved: true, docs: 5819}
   tool_output_shapes:        {action: migrate, approved: true, docs: 285}
   tool_read_only_verdicts:   {action: migrate, approved: true, docs: 25}
-  usage_daily:               {action: migrate, approved: true, docs: 5058}
+  usage_daily:               {action: drop, approved: true, docs: 5058, reason: "founder 2026-12-08: daily totals are an aggregate over llm_calls"}
   usage_snapshots:           {action: migrate, approved: true, docs: 7692}
   user_instructions:         {action: migrate, approved: true, docs: 1}
   user_integrations:         {action: migrate, approved: true, docs: 1295}

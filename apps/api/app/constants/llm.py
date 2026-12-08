@@ -54,6 +54,14 @@ class BackgroundCostChannel(StrEnum):
 #: The surface a metered call books under: a user surface, or a background channel.
 CostChannel = ConversationSource | BackgroundCostChannel
 
+#: Channels no person typed into. Their charged calls are work done on a user's behalf, so they
+#: never count as the user being active (usage heatmap, percentile badge).
+UNATTENDED_CHANNELS: Final[tuple[str, ...]] = (
+    *(channel.value for channel in BackgroundCostChannel),
+    ConversationSource.WORKFLOW_SYSTEM.value,
+    ConversationSource.BACKGROUND.value,
+)
+
 
 class ModelUse(StrEnum):
     """What a one-shot model call is for; resolve_model maps it to a provider, model and routing."""

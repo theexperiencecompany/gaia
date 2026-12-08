@@ -2,9 +2,7 @@
 
 Until the request middleware recorded activity on every surface, only a WorkOS web
 login wrote users.last_active_at, so a bot-only or self-host user reads as never
-seen and the 30-day dormancy rule pauses their work the day it ships. Every metered
-action a user takes counts on usage_daily (count > 0; agent and brief runs only add
-cost), so the latest such day is a floor for when they were last active. The write
+seen and the 30-day dormancy rule pauses their work the day it ships. Every charged request a user starts is a row in llm_calls, so the latest such day is a floor for when they were last active. The write
 only ever moves last_active_at forward (a user already at or past it is skipped), so a
 re-run changes nothing.
 
@@ -15,7 +13,7 @@ import asyncio
 from datetime import UTC, datetime
 
 from app.db.postgresql import run_with_postgres
-from app.db.repositories.usage_daily import usage_daily_repository
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.users import user_repository
 from scripts._cli import apply_requested
 
@@ -25,7 +23,7 @@ async def backfill(apply: bool) -> int:
     mode = "APPLY" if apply else "DRY RUN"
     print(f"[{mode}] Raising users.last_active_at to each user's latest metered action\n")
     moved = 0
-    for user_id, day in (await usage_daily_repository.latest_active_days()).items():
+    for user_id, day in (await llm_calls_repository.latest_active_days()).items():
         active_at = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC)
         dates = await user_repository.get_activity_dates(user_id)
         if dates is None or (dates.last_active_at and dates.last_active_at >= active_at):

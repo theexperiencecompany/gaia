@@ -1,7 +1,6 @@
-"""Daily activity rollup for the usage heatmap.
+"""Daily activity for the usage heatmap, aggregated from the llm_calls ledger.
 
-One document per user per UTC day in the usage_daily table
-({user_id, date, count}), incremented on every metered action — so the
+Each UTC day's count is the user's distinct charged requests that day, so the
 year contribution grid and the percentile badge are backed by durable Postgres
 data, not the short-lived Redis rate-limit counters.
 """
@@ -10,11 +9,9 @@ from datetime import UTC, date, datetime, timedelta
 import json
 from typing import NamedTuple, cast
 
-from app.config.rate_limits import FEATURE_LIMITS
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
-from app.db.repositories.errors import RepositoryError
-from app.db.repositories.usage_daily import UsageDailyIncrement, usage_daily_repository
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.usage import ActivityDay, BadgeTier, UsageActivityResponse
@@ -52,63 +49,8 @@ def _tier_for_total(total: int, thresholds: dict[str, float]) -> BadgeTier | Non
     return None
 
 
-def counts_as_activity(feature_key: str) -> bool:
-    """Return whether a metered feature call registers on the activity heatmap.
-
-    The policy lives on the feature definition (TieredRateLimits.counts_as_activity)
-    so there is a single source of truth alongside the limits themselves.
-    """
-    limits = FEATURE_LIMITS.get(feature_key)
-    return limits.counts_as_activity if limits else True
-
-
 def _day(dt: datetime) -> date:
     return dt.astimezone(UTC).date()
-
-
-async def count_daily_actions(user_id: str, amount: int = 1) -> None:
-    """Add to today's action count for a user. Fire-and-forget; never raises."""
-    if not user_id or amount <= 0:
-        return
-    try:
-        await usage_daily_repository.increment(
-            user_id, _day(datetime.now(UTC)), UsageDailyIncrement(count=amount)
-        )
-    except RepositoryError as e:
-        log.warning(
-            f"{LogTag.POSTGRES} count_daily_actions failed",
-            user={"id": user_id},
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-
-
-async def record_cost(user_id: str, spend: UsageDailyIncrement, *, charged: bool = True) -> None:
-    """Add real LLM spend and its token counts to today's durable rollup. Never raises.
-
-    Redis cost windows expire in ~26h, so this is the ONLY per-day cost history.
-    Token counts land in the same write so a mispriced call (spend.cost=0) can
-    still be re-derived from raw usage later. charged=False books it under the
-    aux_* fields instead, for background work that counts toward COGS only.
-    """
-    if not user_id:
-        return
-    has_tokens = bool(
-        spend.input_tokens or spend.output_tokens or spend.cached_tokens or spend.reasoning_tokens
-    )
-    if spend.cost <= 0 and not has_tokens:
-        return
-    try:
-        await usage_daily_repository.increment(
-            user_id, _day(datetime.now(UTC)), spend, charged=charged
-        )
-    except RepositoryError as e:
-        log.warning(
-            f"{LogTag.POSTGRES} record_cost failed",
-            user={"id": user_id},
-            error=str(e),
-            error_type=type(e).__name__,
-        )
 
 
 def _current_streak(counts: dict[date, int], end: datetime) -> int:
@@ -132,10 +74,9 @@ async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
     end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     start = end - timedelta(days=days - 1)
 
-    # usage_daily docs also carry a durable per-day `cost` (see record_cost),
-    # deliberately NOT exposed here — raw USD never goes to the client (see
-    # get_budget_status); tokens do, since they're a capability number, not COGS.
-    rows = await usage_daily_repository.rollups_since(user_id, _day(start))
+    # Raw USD never goes to the client (see get_budget_status); tokens do, since
+    # they're a capability number, not COGS.
+    rows = await llm_calls_repository.daily_usage_since(user_id, _day(start))
     by_day = {row.date: row for row in rows}
     counts = {date: row.count for date, row in by_day.items()}
 
@@ -204,7 +145,9 @@ async def _percentile_tier(
     already has the window's rows loaded; pass None and it's read here.
     """
     if mine is None:
-        mine = sum((await usage_daily_repository.counts_since(user_id, window_start)).values())
+        mine = sum(
+            row.count for row in await llm_calls_repository.daily_usage_since(user_id, window_start)
+        )
     if mine <= 0:
         return None, None
 
@@ -235,7 +178,7 @@ async def _percentile_thresholds(window_start: date) -> dict[str, float]:
         if cached:
             return cast(dict[str, float], json.loads(cached))
 
-    thresholds = await usage_daily_repository.rank_thresholds(window_start, _TIER_RANK_FRACTIONS)
+    thresholds = await llm_calls_repository.rank_thresholds(window_start, _TIER_RANK_FRACTIONS)
     if thresholds and client is not None:
         await client.setex(_THRESHOLDS_KEY, _THRESHOLDS_TTL, json.dumps(thresholds))
     return thresholds
@@ -266,7 +209,7 @@ async def sync_activity_tiers(send_emails: bool = True) -> dict[str, int]:
     if not thresholds:
         return stats
 
-    for user_id, total in await usage_daily_repository.user_window_totals(window_start):
+    for user_id, total in await llm_calls_repository.user_window_totals(window_start):
         stats["scanned"] += 1
         tier = _tier_for_total(total, thresholds)
         if tier is None:

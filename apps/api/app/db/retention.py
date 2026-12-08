@@ -31,7 +31,7 @@ from app.db.tables.briefings import EmailVerdictRow, PendingBriefItemRow, Signal
 from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
-from app.db.tables.usage import LLMCallRow, UsageSnapshotRow
+from app.db.tables.usage import UsageSnapshotRow
 from app.db.unit_of_work import unit_of_work
 
 
@@ -49,7 +49,6 @@ RETENTIONS: tuple[Retention, ...] = (
     Retention(BotSessionRow, "updated_at", BOT_SESSION_RETENTION),
     Retention(BrowserProfileRow, "updated_at", timedelta(seconds=BROWSER_PROFILE_TTL_SECONDS)),
     Retention(EmailVerdictRow, "created_at", timedelta(seconds=EMAIL_VERDICT_TTL_SECONDS)),
-    Retention(LLMCallRow, "created_at", USAGE_RECORD_RETENTION),
     Retention(NotificationRow, "created_at", NOTIFICATION_RETENTION),
     Retention(
         PendingBriefItemRow, "created_at", timedelta(seconds=PENDING_BRIEF_ITEM_RETENTION_SECONDS)
