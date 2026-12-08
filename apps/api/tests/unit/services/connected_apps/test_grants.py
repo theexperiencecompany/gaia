@@ -866,6 +866,14 @@ class TestLiveGrantForApp:
 
         assert found is not None and found.id == issued.grant_id
 
+    async def test_a_live_grant_is_read_by_its_own_id(self, user_id: str) -> None:
+        first = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
+
+        found = await grants.get_active_grant(first.grant_id)
+
+        assert found is not None and found.id == first.grant_id
+
     async def test_a_revoked_grant_or_another_app_is_not_a_live_grant(self, user_id: str) -> None:
         issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
         await grants.revoke_grant(user_id, issued.grant_id)
@@ -928,6 +936,21 @@ class TestGrantHooks:
             await grants.rotate(issued.refresh_token.get_secret_value())
 
         assert ended == [(issued.grant_id, user_id)]
+
+    async def test_an_app_revoking_its_last_device_ends_the_grant_through_the_hooks(
+        self, user_id: str
+    ) -> None:
+        """Only the last device's revoke ends the grant, so only it withdraws the grant's asks."""
+        ended: list[tuple[str, str]] = []
+        grants.on_grant_ended(_recorder(ended))
+        phone = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+        laptop = await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        await grants.revoke_credential_by_app(phone.credential_id)
+        assert ended == []
+
+        await grants.revoke_credential_by_app(laptop.credential_id)
+        assert ended == [(phone.grant_id, user_id)]
 
     async def test_an_ended_hook_that_fails_fails_the_revoke_after_it_committed(
         self, user_id: str

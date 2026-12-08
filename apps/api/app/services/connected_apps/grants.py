@@ -391,6 +391,16 @@ async def revoke_credential_by_app(credential_id: str) -> bool:
     return True
 
 
+async def get_active_grant(grant_id: str) -> ConnectedAppGrant | None:
+    """Read a grant fresh from its row on every call; None once it is not live or unknown."""
+    async with get_db_session() as session:
+        return (
+            await session.execute(
+                select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id, _live())
+            )
+        ).scalar_one_or_none()
+
+
 async def live_grant_for_app(user_id: str, client_id: str) -> ConnectedAppGrant | None:
     """Find the user's live grant to one app, if any."""
     async with get_db_session() as session:

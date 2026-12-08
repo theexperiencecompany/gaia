@@ -364,6 +364,7 @@ async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> 
     assert result.ok is True
 
 
+@pytest.mark.usefixtures("no_approval_asked")
 async def test_a_connected_mcp_tool_named_like_an_unconnected_toolkit_runs(
     connected: dict[str, bool],
 ) -> None:
