@@ -187,16 +187,30 @@ helpers already do), which quotes a name exactly where Postgres needs it.
 
 ## unit-required
 
-**Rule:** a function outside `app/db/` that makes two or more repository writes on one
-path makes them inside `async with unit_of_work():`. Outside a unit each write commits on
-its own, so a crash between them leaves half an operation (a todo unpaused but not
-re-armed, an account unlinked with its sessions kept). A write is a public method of a
-class in `app/db/repositories/` that builds an INSERT, UPDATE or DELETE, directly or through
-its own methods; the rule reads the repositories from disk. Only one arm of an `if` or
-`match` runs, a `return`/`raise`/`continue` ends a path, and a loop counts one item.
+**Rule:** repository writes a function reaches with no slow call between them commit in one
+`async with unit_of_work():`. Outside a unit each write commits on its own, so a crash
+between them leaves half an operation (a todo unpaused but not re-armed, an account
+unlinked with its sessions kept).
 
-A function whose writes are deliberately separate commits goes in `PHASED` with the
-design that makes it safe, never because it is not fixed yet.
+- A **write** is a public method of a class in `app/db/repositories/` that builds an INSERT,
+  UPDATE or DELETE (a sqlalchemy builder under any alias, raw SQL, or an `app/db` helper),
+  directly or through its own methods. The repositories are read from disk.
+- **Reached** means through any call into `apps/api/app`: module functions, methods on
+  singletons, `self` and typed attributes, annotated locals and parameters, return
+  annotations, subclass overrides and structural `Protocol` implementers. Abstract and
+  Protocol method bodies never run, so only their implementations count.
+- A **boundary** splits the writes into separate steps: an awaited call into an outside
+  package (model, HTTP, SDK), a sleep or wait, a job enqueue, a publish to the
+  conversation's event stream, a blocking read, a try that catches a repository error and
+  carries on (its write committed alone), and a call into a helper that may wait on slow
+  work (that helper is checked on its own). A coroutine handed to `create_task` or a
+  spawner runs elsewhere and is not counted.
+- Only one arm of an `if` or `match` runs, a `return`/`raise`/`break`/`continue` ends a path,
+  and a loop counts one item. A unit block counts as one write.
+
+There is no exemption list and no baseline: a flow whose writes must commit separately
+has a boundary the rule can see between them, and a false positive is fixed in the
+analysis (`_app_index.py`, `_write_paths.py`, `unit_required.py`), never by a list.
 
 ## repository-boundaries
 
