@@ -15,15 +15,17 @@ import importlib
 import pkgutil
 import re
 import types
-from typing import Literal, Union, get_args, get_origin
+from typing import Literal, Union, get_args, get_origin, get_type_hints
 
 import pytest
 from sqlalchemy import CheckConstraint, Enum as SqlEnum, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.db import repositories
+from app.db.postgresql import Base
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables import metadata
+from app.db.tables.columns import EnumText
 
 _QUOTED = re.compile(r"'((?:[^']|'')*)'")
 _CHECKED_COLUMN = re.compile(r'"?(\w+)"?\s+(?:IN\b|<@)')
@@ -134,3 +136,21 @@ def test_no_column_uses_a_native_enum_type() -> None:
         if isinstance(column.type, SqlEnum)
     )
     assert native == []
+
+
+def _enum_of(annotation: object) -> type[Enum] | None:
+    members = [arg for arg in get_args(annotation) if arg is not type(None)] or [annotation]
+    enums = [arg for arg in members if isinstance(arg, type) and issubclass(arg, Enum)]
+    return enums[0] if len(enums) == 1 and len(members) == 1 else None
+
+
+def test_every_enum_annotated_column_loads_as_its_enum() -> None:
+    plain = sorted(
+        f"{mapper.local_table}.{column.key}"
+        for mapper in Base.registry.mappers
+        for column in mapper.columns
+        if (hint := get_type_hints(mapper.class_).get(column.key)) is not None
+        and _enum_of(get_args(hint)[0]) is not None
+        and not isinstance(column.type, EnumText)
+    )
+    assert plain == []

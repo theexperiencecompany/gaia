@@ -9,7 +9,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from enum import Enum, StrEnum
 import types
-from typing import Literal, Union, get_args, get_origin
+from typing import Literal, TypeVar, Union, get_args, get_origin
 
 from pydantic import BaseModel
 from sqlalchemy import (
@@ -18,10 +18,12 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Text,
+    TypeDecorator,
     UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import MappedColumn, mapped_column
 
 from shared.py.ids import OBJECT_ID_PATTERN
@@ -34,6 +36,26 @@ FILES_FILE_ID = "files.file_id"
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
 OWNER = "user_id"
+
+
+E = TypeVar("E", bound=StrEnum)
+
+
+class EnumText(TypeDecorator[E]):
+    """A text column that loads as its enum, so a row's attribute is the type its Mapped claims."""
+
+    impl = Text
+    cache_ok = True
+
+    def __init__(self, enum: type[E]) -> None:
+        super().__init__()
+        self.enum = enum
+
+    def process_bind_param(self, value: E | str | None, dialect: Dialect) -> str | None:
+        return None if value is None else self.enum(value).value
+
+    def process_result_value(self, value: str | None, dialect: Dialect) -> E | None:
+        return None if value is None else self.enum(value)
 
 
 class OnDelete(StrEnum):

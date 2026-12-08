@@ -16,6 +16,7 @@ from sqlalchemy.sql import func
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
+    EnumText,
     OnDelete,
     members,
     one_of,
@@ -47,7 +48,9 @@ class Device(Base):
     # Which host paired the device: "desktop" (in-app self-pair) or "cli" (the
     # gaia bridge daemon). NULL for devices paired before the column existed.
     client: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    status: Mapped[DeviceStatus] = mapped_column(Text, nullable=False, default=DeviceStatus.ACTIVE)
+    status: Mapped[DeviceStatus] = mapped_column(
+        EnumText(DeviceStatus), nullable=False, default=DeviceStatus.ACTIVE
+    )
     refresh_token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     previous_refresh_token_hash: Mapped[str | None] = mapped_column(
         String(64), nullable=True, index=True
@@ -88,7 +91,7 @@ class DeviceMCPServer(Base):
         String(20), nullable=False, default="stdio", server_default="stdio"
     )
     status: Mapped[DeviceServerStatus] = mapped_column(
-        Text, nullable=False, default=DeviceServerStatus.CONNECTED
+        EnumText(DeviceServerStatus), nullable=False, default=DeviceServerStatus.CONNECTED
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     tools_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
