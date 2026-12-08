@@ -649,6 +649,35 @@ class TestSignupDeliveryStamps:
 
         assert ids == [newest.id, middle.id]
 
+    async def test_nurture_candidates_are_recent_signups_with_email_on_paged_by_id(
+        self, repo, new_user
+    ):
+        since = self._recent(24)
+        opted_in = await repo.create(new_user(email="in@b.com", created_at=self._recent(2)))
+        default = await repo.create(
+            new_user(
+                email="default@b.com",
+                created_at=self._recent(3),
+                notification_channel_prefs={"telegram": False},
+            )
+        )
+        await repo.create(
+            new_user(
+                email="off@b.com",
+                created_at=self._recent(2),
+                notification_channel_prefs={"email": False},
+            )
+        )
+        await repo.create(new_user(email="ancient@b.com", created_at=self._recent(48)))
+
+        first = await repo.find_nurture_candidates(since, limit=1)
+        second = await repo.find_nurture_candidates(since, limit=1, after=first[0].id)
+        rest = await repo.find_nurture_candidates(since, limit=1, after=second[0].id)
+
+        assert sorted([first[0].id, second[0].id]) == sorted([opted_in.id, default.id])
+        assert first[0].id < second[0].id
+        assert rest == []
+
     async def test_stamping_one_delivery_leaves_the_other_owed(
         self, repo, new_user, local_time_offset_from_utc
     ):

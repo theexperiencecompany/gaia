@@ -353,6 +353,34 @@ class TestRunNurtureSequence:
         assert result == "nurture: sent 1 of 2 candidates"
         mock_find.assert_awaited_once()
 
+    async def test_the_cohort_is_read_page_by_page_until_a_short_page(self) -> None:
+        first = [self._user(f"u-{i}") for i in range(2)]
+        second = [self._user("u-last")]
+        with (
+            patch("app.services.nurture.service.NURTURE_PAGE_SIZE", 2),
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                side_effect=[first, second],
+            ) as mock_find,
+            patch(
+                "app.services.nurture.service._process_user",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            result = await run_nurture_sequence()
+
+        assert result == "nurture: sent 0 of 3 candidates"
+        assert [call.kwargs["after"] for call in mock_find.await_args_list] == [None, first[-1].id]
+
     async def test_candidate_cutoff_is_timezone_aware(self) -> None:
         with (
             patch("app.services.nurture.service.settings") as mock_settings,

@@ -33,6 +33,7 @@ from sqlalchemy import (
     inspect,
     literal,
     literal_column,
+    not_,
     or_,
     select,
     update as sql_update,
@@ -43,7 +44,7 @@ from sqlalchemy.engine import RowMapping
 from app.config.feature_flags import FeatureFlag
 from app.constants.cache import USER_CACHE_PREFIX
 from app.constants.email import SignupDelivery
-from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
+from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES, NotificationChannel
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
@@ -601,13 +602,24 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         return [UserActivityRow.model_validate(dict(row)) for row in rows]
 
-    async def find_nurture_candidates(self, created_since: datetime) -> list[UserDocument]:
-        """Recently signed-up users: the nurture-sequence cohort.
+    async def find_nurture_candidates(
+        self, created_since: datetime, *, limit: int, after: str | None = None
+    ) -> list[UserDocument]:
+        """One page, in id order after after, of recent signups who have not turned email off: the nurture cohort.
 
         Send eligibility (timezone hour, frequency caps, step windows) is decided per user per
         run, not by this query.
         """
-        return await self._find(UserRow.created_at >= created_since)
+        email_off = UserRow.notification_channel_prefs.contains(
+            {NotificationChannel.EMAIL.value: False}
+        )
+        return await self._find(
+            UserRow.created_at >= created_since,
+            or_(UserRow.notification_channel_prefs.is_(None), not_(email_off)),
+            *(() if after is None else (UserRow.id > after,)),
+            sort=[("id", 1)],
+            limit=limit,
+        )
 
     async def find_undelivered_signup_ids(
         self, created_since: datetime, *, limit: int
