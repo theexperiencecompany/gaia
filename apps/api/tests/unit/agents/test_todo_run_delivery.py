@@ -218,7 +218,7 @@ class TestALinkInTheWriteUp:
                 todo=_todo(), write_up=f"Deploy failed. [The log]({link_placeholder(target)})"
             ) as seams,
             patch(
-                "app.services.links.placeholders.short_link_repository.live_for_owner",
+                "app.services.links.placeholders.short_link_repository.live_by_short_ids",
                 AsyncMock(return_value=[live]),
             ),
         ):

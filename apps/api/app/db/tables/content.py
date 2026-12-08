@@ -168,6 +168,8 @@ class ShortLinkRow(Base):
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
     #: A workspace file's path in its chat's workspace, kept when the chat goes.
     target_path: Mapped[str | None] = mapped_column(Text)
+    #: The placeholder id of the target the link was minted for (target_short_id), kept when the target goes.
+    short_id: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     revoked: Mapped[bool] = mapped_column(
         Boolean, Computed("revoked_reason IS NOT NULL", persisted=True), nullable=False
@@ -264,6 +266,13 @@ class ShortLinkRow(Base):
             "target_path",
             "created_at",
             postgresql_where=text("target_conversation_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_short_links_user_id_short_id",
+            "user_id",
+            "short_id",
+            unique=True,
+            postgresql_where=text(f"{_LIVE} AND short_id IS NOT NULL"),
         ),
         Index(
             "ix_short_links_snapshot_content_id",

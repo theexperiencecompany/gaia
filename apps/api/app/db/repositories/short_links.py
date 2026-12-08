@@ -31,6 +31,7 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
     ShortLinkUpdate,
     WorkspaceFileTarget,
+    target_short_id,
 )
 
 _TARGET = "target"
@@ -130,7 +131,12 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
     def _dump(self, model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
         values = super()._dump(model, exclude_unset=exclude_unset)
         if isinstance(model, ShortLink):
-            values.update(_target_columns(model.target), **_snapshot_columns(model.snapshot))
+            target = model.live_target
+            values.update(
+                _target_columns(model.target),
+                short_id=None if target is None else target_short_id(target),
+                **_snapshot_columns(model.snapshot),
+            )
         elif isinstance(model, ShortLinkUpdate) and (
             not exclude_unset or _SNAPSHOT in model.model_fields_set
         ):
@@ -192,6 +198,14 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
             )
             for row in rows
         ]
+
+    async def live_by_short_ids(self, user_id: str, short_ids: Sequence[str]) -> list[ShortLink]:
+        """Return the owner's live links whose placeholder id is one of short_ids."""
+        if not short_ids:
+            return []
+        return await self._find(
+            ShortLinkRow.user_id == user_id, ShortLinkRow.short_id.in_(list(short_ids)), _LIVE
+        )
 
     async def live_for_owner(self, user_id: str) -> list[ShortLink]:
         """Return every live link the owner holds."""

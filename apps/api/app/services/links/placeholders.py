@@ -11,22 +11,24 @@ miscopied it) reads as unavailable, never as nothing.
 import base64
 import binascii
 from collections.abc import Mapping, Sequence
-import hashlib
 import re
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from app.db.repositories.short_links import short_link_repository
-from app.models.short_link_models import LinkTarget
+from app.models.short_link_models import (
+    LINK_TARGET_ADAPTER,
+    SHORT_ID_LENGTH,
+    LinkTarget,
+    target_short_id,
+)
 from app.services.links.urls import build_url
 from shared.py.wide_events import log
 
 PLACEHOLDER_PREFIX = "gaia-link:"
 #: What a reader sees where a placeholder names no live link.
 UNAVAILABLE_LINK = "(link unavailable)"
-#: 10 base32 characters (50 bits) of the target's hash: unique per owner, short enough to copy whole.
-_SHORT_ID_LENGTH = 10
-_SHORT_ID = re.compile(rf"[a-z2-7]{{{_SHORT_ID_LENGTH}}}")
+_SHORT_ID = re.compile(rf"[a-z2-7]{{{SHORT_ID_LENGTH}}}")
 #: How a tool result tells the model to use a placeholder.
 LINK_NOTE = (
     "To give the user a link, write its gaia-link: placeholder exactly as given (on its own or as "
@@ -38,24 +40,20 @@ _PLACEHOLDER = re.compile(rf"{PLACEHOLDER_PREFIX}([{_PLACEHOLDER_CHARS}]+)")
 _TRAILING_PLACEHOLDER = re.compile(rf"{PLACEHOLDER_PREFIX}[{_PLACEHOLDER_CHARS}]+\Z")
 # A markdown link around a placeholder: an unresolvable one keeps its label as plain text.
 _MARKDOWN_LINK = re.compile(rf"\[([^\]\n]*)\]\({PLACEHOLDER_PREFIX}([{_PLACEHOLDER_CHARS}]+)\)")
-_TARGET: TypeAdapter[LinkTarget] = TypeAdapter(LinkTarget)
-
-
-def _short_id(target: LinkTarget) -> str:
-    digest = hashlib.sha256(_TARGET.dump_json(target)).digest()
-    return base64.b32encode(digest).decode().lower()[:_SHORT_ID_LENGTH]
 
 
 def link_placeholder(target: LinkTarget) -> str:
     """Return the stand-in for the target's link that a model may carry and repeat: the same for a target every time."""
-    return PLACEHOLDER_PREFIX + _short_id(target)
+    return PLACEHOLDER_PREFIX + target_short_id(target)
 
 
 def _legacy_short_id(token: str) -> str | None:
     """Return the short id of a base64 target token minted before short ids; None when it names no target."""
     try:
         # The decoder drops padding past what the token needs, so the most it can need will do.
-        return _short_id(_TARGET.validate_json(base64.urlsafe_b64decode(token + "==")))
+        return target_short_id(
+            LINK_TARGET_ADAPTER.validate_json(base64.urlsafe_b64decode(token + "=="))
+        )
     except (binascii.Error, ValidationError):
         return None
 
@@ -84,14 +82,17 @@ async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[st
     tokens = {token for text in texts for token in _PLACEHOLDER.findall(text)}
     if user_id is None or not tokens:
         return list(texts)
+    short_ids = {token: _token_short_id(token) for token in tokens}
     live = {
-        _short_id(target): build_url(link.slug)
-        for link in await short_link_repository.live_for_owner(user_id)
+        target_short_id(target): build_url(link.slug)
+        for link in await short_link_repository.live_by_short_ids(
+            user_id, [short_id for short_id in short_ids.values() if short_id is not None]
+        )
         if (target := link.live_target) is not None
     }
     urls: dict[str, str | None] = {}
     for token in sorted(tokens):
-        short_id = _token_short_id(token)
+        short_id = short_ids[token]
         urls[token] = live.get(short_id) if short_id is not None else None
         if urls[token] is None:
             _warn_unavailable(user_id, token, short_id)

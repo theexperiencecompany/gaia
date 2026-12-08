@@ -40,7 +40,7 @@ TOKEN = link_placeholder(FILE)
 @pytest.fixture
 def live() -> Iterator[AsyncMock]:
     with patch(
-        "app.services.links.placeholders.short_link_repository.live_for_owner",
+        "app.services.links.placeholders.short_link_repository.live_by_short_ids",
         AsyncMock(return_value=[ShortLink(slug="abcdefghijk", user_id=OWNER, target=FILE)]),
     ) as read:
         yield read
@@ -84,7 +84,9 @@ class TestPlaceholder:
         self, live: AsyncMock
     ) -> None:
         assert await resolve_link_placeholders(OWNER, f"Here: {TOKEN}.") == f"Here: {_url()}."
-        live.assert_awaited_once_with(OWNER)
+        live.assert_awaited_once_with(
+            OWNER, [link_placeholder(FILE).removeprefix(PLACEHOLDER_PREFIX)]
+        )
 
     async def test_the_bubbles_of_a_whole_screen_read_the_owners_links_once(
         self, live: AsyncMock
@@ -187,7 +189,7 @@ async def test_a_legacy_token_carries_no_padding_and_resolves_whole(path: str) -
     token = _legacy(target.model_dump_json())
     link = ShortLink(slug="abcdefghijk", user_id=OWNER, target=target)
     with patch(
-        "app.services.links.placeholders.short_link_repository.live_for_owner",
+        "app.services.links.placeholders.short_link_repository.live_by_short_ids",
         AsyncMock(return_value=[link]),
     ):
         assert await resolve_link_placeholders(OWNER, f"({token})") == f"({_url()})"

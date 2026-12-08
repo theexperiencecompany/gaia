@@ -1715,6 +1715,7 @@ def upgrade() -> None:
     sa.Column('target_artifact_id', sa.Text(), nullable=True),
     sa.Column('target_conversation_id', sa.Text(), nullable=True),
     sa.Column('target_path', sa.Text(), nullable=True),
+    sa.Column('short_id', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('revoked', sa.Boolean(), sa.Computed('revoked_reason IS NOT NULL', persisted=True), nullable=False),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
@@ -1751,6 +1752,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('short_links_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('slug', name=op.f('short_links_pkey'))
     )
+    op.create_index('ix_short_links_user_id_short_id', 'short_links', ['user_id', 'short_id'], unique=True, postgresql_where=sa.text('NOT revoked AND short_id IS NOT NULL'))
     op.create_index('ix_short_links_snapshot_content_id', 'short_links', ['snapshot_content_id'], unique=False, postgresql_where=sa.text('snapshot_content_id IS NOT NULL'))
     op.create_index('ix_short_links_user_id', 'short_links', ['user_id'], unique=False)
     op.create_index('ix_short_links_user_id_target_artifact_id', 'short_links', ['user_id', 'target_artifact_id'], unique=True, postgresql_where=sa.text('NOT revoked'))
@@ -2124,6 +2126,7 @@ def downgrade() -> None:
     op.drop_table('workflow_gate_skips')
     op.drop_table('workflow_steps')
     op.drop_table('link_reports')
+    op.drop_index('ix_short_links_user_id_short_id', table_name='short_links', postgresql_where=sa.text('NOT revoked AND short_id IS NOT NULL'))
     op.drop_index('ix_short_links_user_id_target_todo_id_created_at', table_name='short_links', postgresql_where=sa.text('target_todo_id IS NOT NULL'))
     op.drop_index('ix_short_links_user_id_target_todo_id', table_name='short_links', postgresql_where=sa.text('NOT revoked'))
     op.drop_index('ix_short_links_user_id_target_execution_id_created_at', table_name='short_links', postgresql_where=sa.text('target_execution_id IS NOT NULL'))

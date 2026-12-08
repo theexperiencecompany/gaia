@@ -296,7 +296,7 @@ _LINKED_SHOWN = (f"the plan {build_url('ab12cd')}",)
 @pytest.fixture
 def live_link():
     live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=USER_ID, target=_LINKED)])
-    with patch.object(short_link_repository, "live_for_owner", live):
+    with patch.object(short_link_repository, "live_by_short_ids", live):
         yield live
 
 

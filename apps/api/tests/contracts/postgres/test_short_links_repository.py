@@ -34,6 +34,7 @@ from app.models.short_link_models import (
     ShortLinkTargetType,
     ShortLinkUpdate,
     WorkspaceFileTarget,
+    target_short_id,
 )
 
 USER = "6812f0b3c9a14e2b7d5a9000"
@@ -183,6 +184,40 @@ def make_doc() -> Callable[..., ShortLink]:
         return ShortLink.model_validate(data)
 
     return _make
+
+
+class TestLiveLinksByShortId:
+    """A placeholder's short id finds its owner's live link in one indexed read."""
+
+    async def test_it_returns_only_the_owners_live_links_named(self, repo, make_doc):
+        wanted = _todo("t1", U)
+        other = _todo("t2", U)
+        revoked = _todo("t3", U)
+        await repo.create(make_doc(user_id=U, target=wanted))
+        await repo.create(make_doc(user_id=U, target=other))
+        gone = await repo.create(make_doc(user_id=U, target=revoked))
+        await repo.revoke(U, gone.slug, RevokeReason.OWNER)
+        await repo.create(make_doc(user_id=SOMEONE_ELSE, target=_todo("t1", SOMEONE_ELSE)))
+
+        found = await repo.live_by_short_ids(
+            U, [target_short_id(wanted), target_short_id(revoked), "zzzzzzzzzz"]
+        )
+
+        assert [link.target for link in found] == [wanted]
+
+    async def test_it_reads_nothing_for_no_ids(self, repo):
+        assert await repo.live_by_short_ids(U, []) == []
+
+    async def test_a_target_deleted_after_the_link_is_minted_reads_as_gone(
+        self, repo, make_doc, pg_engine
+    ):
+        target = _todo("t1", U)
+        await repo.create(make_doc(user_id=U, target=target))
+        await _execute(pg_engine, "DELETE FROM todos WHERE id = :id", id=target.id)
+
+        [link] = await repo.live_by_short_ids(U, [target_short_id(target)])
+
+        assert link.live_target is None
 
 
 class TestShortLinksLiveTargetUniqueness:

@@ -1417,7 +1417,7 @@ class TestRunResultRoutesByDelivery:
         )
         with (
             patch("app.workers.tasks.workflow_tasks.attach_link", attach),
-            patch.object(short_link_repository, "live_for_owner", live),
+            patch.object(short_link_repository, "live_by_short_ids", live),
             patch("app.workers.tasks.workflow_tasks.notify_workflow_result", notify),
         ):
             await _notify_run_finished(

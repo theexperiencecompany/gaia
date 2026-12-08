@@ -11,10 +11,12 @@ recipient should see and nothing else: no ids, no thread ids, no addresses, no
 raw canvas.
 """
 
+import base64
 from dataclasses import dataclass
 import datetime as dt
 from datetime import UTC, datetime
 from enum import StrEnum
+import hashlib
 from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import (
@@ -22,6 +24,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
@@ -81,6 +84,17 @@ class WorkspaceFileTarget(BaseModel):
 
 #: One of the owner's things a link points at, told apart by its type.
 LinkTarget = Annotated[RecordTarget | WorkspaceFileTarget, Field(discriminator="type")]
+
+
+#: 10 base32 characters (50 bits) of the target's hash: unique per owner, short enough to copy whole.
+SHORT_ID_LENGTH = 10
+LINK_TARGET_ADAPTER: TypeAdapter[LinkTarget] = TypeAdapter(LinkTarget)
+
+
+def target_short_id(target: LinkTarget) -> str:
+    """Return the id a placeholder stands for a target by: the same for a target every time."""
+    digest = hashlib.sha256(LINK_TARGET_ADAPTER.dump_json(target)).digest()
+    return base64.b32encode(digest).decode().lower()[:SHORT_ID_LENGTH]
 
 
 class DeletedTarget(BaseModel):
