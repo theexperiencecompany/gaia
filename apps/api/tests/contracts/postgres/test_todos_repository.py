@@ -21,7 +21,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from app.constants.todos import BLOCKING_LABEL, GAIA_TRACKED_LABEL, InboxDeskAsk
 from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, SystemGatePreset
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.todos import TodosRepository
 from app.db.tables.productivity import TodoRow, TodoSubtaskRow, TodoTriggerSubscriptionRow
 from app.models import todo_models
@@ -1296,10 +1296,45 @@ class TestTodosRepository:
         assert updated is not None
         assert sorted(updated.labels) == ["failed", "keep"]
 
-    async def test_add_references_appends(self, repo, make_doc):
+    async def test_add_references_appends_without_duplicates_in_order(self, repo, make_doc):
         created = await repo.create(make_doc(user_id=USER_U))
-        updated = await repo.add_references(created.id, user_id=USER_U, references=["r1", "r2"])
-        assert updated is not None and sorted(updated.references) == ["r1", "r2"]
+        first, second, third = [
+            (await repo.create(make_doc(user_id=USER_U, title=name))).id
+            for name in ("r1", "r2", "r3")
+        ]
+        await repo.add_references(created.id, user_id=USER_U, references=[first, second])
+        updated = await repo.add_references(created.id, user_id=USER_U, references=[second, third])
+        assert updated is not None and updated.references == [first, second, third]
+
+    async def test_a_todo_created_with_references_reads_them_back_in_order(self, repo, make_doc):
+        first = await repo.create(make_doc(user_id=USER_U, title="r1"))
+        second = await repo.create(make_doc(user_id=USER_U, title="r2"))
+        created = await repo.create(
+            make_doc(user_id=USER_U, references=[second.id, first.id, second.id])
+        )
+        assert created.references == [second.id, first.id]
+
+    async def test_an_update_replaces_the_references(self, repo, make_doc):
+        first = await repo.create(make_doc(user_id=USER_U, title="r1"))
+        second = await repo.create(make_doc(user_id=USER_U, title="r2"))
+        created = await repo.create(make_doc(user_id=USER_U, references=[first.id]))
+        updated = await repo.update(
+            created.id, user_id=USER_U, update=TodoUpdate(references=[second.id])
+        )
+        assert updated is not None and updated.references == [second.id]
+
+    async def test_deleting_a_referenced_todo_removes_it_from_references(self, repo, make_doc):
+        gone = await repo.create(make_doc(user_id=USER_U, title="gone"))
+        kept = await repo.create(make_doc(user_id=USER_U, title="kept"))
+        created = await repo.create(make_doc(user_id=USER_U, references=[gone.id, kept.id]))
+        await repo.bulk_delete(USER_U, [gone.id])
+        reread = await repo.get_by_id(created.id)
+        assert reread is not None and reread.references == [kept.id]
+
+    async def test_a_reference_to_no_todo_is_refused(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U))
+        with pytest.raises(RepositoryError, match="todo_references_referenced_todo_id_fkey"):
+            await repo.add_references(created.id, user_id=USER_U, references=[new_object_id()])
 
     async def test_subtask_lifecycle(self, repo, make_doc):
         created = await repo.create(make_doc(user_id=USER_U))

@@ -136,6 +136,10 @@ def todo_children(doc: TodoDocument, row: Row) -> TableRows:
             {"todo_id": todo_id, "position": position, **subtask.model_dump()}
             for position, subtask in enumerate(doc.subtasks)
         ],
+        "todo_references": [
+            {"todo_id": todo_id, "referenced_todo_id": referenced, "position": position}
+            for position, referenced in enumerate(dict.fromkeys(doc.references))
+        ],
         "todo_trigger_subscriptions": [
             watch_values(todo_id, watch) for watch in doc.trigger_subscriptions
         ],
@@ -313,6 +317,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 Reference(("workflow_id",), WORKFLOWS, OnMissing.NULL),
                 Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),
                 Reference(("parent_todo_id",), TODOS, OnMissing.DROP),
+                Reference(("references",), TODOS, OnMissing.PRUNE),
                 # A watch on a removed account ends with it, as the foreign key cascades.
                 Reference(
                     ("trigger_subscriptions.account_id",),
@@ -326,6 +331,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
             children=todo_children,
             child_tables=(
                 "todo_subtasks",
+                "todo_references",
                 "todo_trigger_subscriptions",
                 "todo_inbox_desk_accounts",
                 "todo_inbox_desk_questions",

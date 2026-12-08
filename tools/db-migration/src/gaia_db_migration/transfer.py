@@ -205,7 +205,17 @@ def _resolve_within(
         for document_id, (document, rows) in list(alive.items()):
             for path, target, on_missing in within:
                 value = get_path(document, path)
-                if value is None or str(value) in alive:
+                if value is None:
+                    continue
+                if on_missing is OnMissing.PRUNE:
+                    kept = [item for item in value if str(item) in alive]
+                    if len(kept) != len(value):
+                        run.index.resolved[f"prune {path} -> {target}"] += len(value) - len(kept)
+                        set_path(document, path, kept)
+                        rows = spec.move(document).rows
+                        alive[document_id] = (document, rows)
+                    continue
+                if str(value) in alive:
                     continue
                 if on_missing is OnMissing.DROP:
                     run.quarantine.add(

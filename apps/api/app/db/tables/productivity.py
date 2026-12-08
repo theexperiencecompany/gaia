@@ -105,7 +105,6 @@ class TodoRow(Base):
     recurrence: Mapped[str | None] = mapped_column(Text)
     gaia_retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    references: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     parent_todo_id: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     pause_reason: Mapped[str | None] = mapped_column(Text)
@@ -245,6 +244,25 @@ class TodoSubtaskRow(Base):
     __table_args__ = (
         PrimaryKeyConstraint("todo_id", "id"),
         UniqueConstraint("todo_id", "position", deferrable=True, initially="DEFERRED"),
+    )
+
+
+class TodoReferenceRow(Base):
+    """A past tracked todo a todo builds on; the link goes with either todo, and position keeps the order given."""
+
+    __tablename__ = "todo_references"
+
+    todo_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+    )
+    referenced_todo_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("todos.id", ondelete="CASCADE"), nullable=False
+    )
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("todo_id", "referenced_todo_id"),
+        Index("ix_todo_references_referenced_todo_id", "referenced_todo_id"),
     )
 
 

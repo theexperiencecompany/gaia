@@ -311,6 +311,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "projects": "id",
     "todos": "id",
     "todo_subtasks": "todo_id",
+    "todo_references": "todo_id",
     "todo_inbox_desk_accounts": "todo_id",
     "todo_inbox_desk_questions": "todo_id",
     "todo_trigger_subscriptions": "todo_id",
@@ -1428,7 +1429,6 @@ def upgrade() -> None:
     sa.Column('recurrence', sa.Text(), nullable=True),
     sa.Column('gaia_retry_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('references', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('parent_todo_id', sa.Text(), nullable=True),
     sa.Column('delivery', sa.Text(), server_default='now', nullable=False),
     sa.Column('pause_reason', sa.Text(), nullable=True),
@@ -1837,6 +1837,15 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('todo_id', 'id', name=op.f('todo_subtasks_pkey')),
     sa.UniqueConstraint('todo_id', 'position', deferrable=True, initially='DEFERRED', name=op.f('todo_subtasks_todo_id_position_key'))
     )
+    op.create_table('todo_references',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('referenced_todo_id', sa.Text(), nullable=False),
+    sa.Column('position', sa.Integer(), nullable=False),
+    sa.ForeignKeyConstraint(['referenced_todo_id'], ['todos.id'], name=op.f('todo_references_referenced_todo_id_fkey'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_references_todo_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'referenced_todo_id', name=op.f('todo_references_pkey'))
+    )
+    op.create_index('ix_todo_references_referenced_todo_id', 'todo_references', ['referenced_todo_id'], unique=False)
     op.create_table('todo_inbox_desk_accounts',
     sa.Column('todo_id', sa.Text(), nullable=False),
     sa.Column('account', sa.Text(), nullable=False),
@@ -2103,6 +2112,8 @@ def downgrade() -> None:
     op.drop_index('ix_todo_trigger_subscriptions_composio_trigger_ids', table_name='todo_trigger_subscriptions', postgresql_using='gin')
     op.drop_index('ix_todo_trigger_subscriptions_account_id', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('account_id IS NOT NULL'))
     op.drop_table('todo_trigger_subscriptions')
+    op.drop_index('ix_todo_references_referenced_todo_id', table_name='todo_references')
+    op.drop_table('todo_references')
     op.drop_table('todo_subtasks')
     op.drop_table('todo_inbox_desk_questions')
     op.drop_table('todo_inbox_desk_accounts')

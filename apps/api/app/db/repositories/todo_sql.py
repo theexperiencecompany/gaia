@@ -31,6 +31,7 @@ from app.db.repositories.gate_skips import WATCH_SKIPS, stored_gate
 from app.db.tables.productivity import (
     TodoInboxDeskAccountRow,
     TodoInboxDeskQuestionRow,
+    TodoReferenceRow,
     TodoRow,
     TodoSubtaskRow,
     TodoTriggerSubscriptionRow,
@@ -41,6 +42,7 @@ from app.models.trigger_subscription_models import TriggerSubscription, TriggerS
 Todo = TodoRow
 Subtask = TodoSubtaskRow
 Watch = TodoTriggerSubscriptionRow
+Reference = TodoReferenceRow
 DeskAccount = TodoInboxDeskAccountRow
 DeskQuestion = TodoInboxDeskQuestionRow
 #: The enclosing statement's todos.id, named outright: a child subquery in an INSERT's or
@@ -86,6 +88,16 @@ def children_json(
     return (
         select(func.jsonb_agg(aggregate_order_by(func.jsonb_build_object(*pairs), *order)))
         .where(row.todo_id == OUTER_TODO_ID)
+        .scalar_subquery()
+        .label(label)
+    )
+
+
+def referenced_ids(label: str) -> ColumnElement[object]:
+    """Return the ids of the todos this one references, in the order given, NULL when it has none."""
+    return (
+        select(func.array_agg(aggregate_order_by(Reference.referenced_todo_id, Reference.position)))
+        .where(Reference.todo_id == OUTER_TODO_ID)
         .scalar_subquery()
         .label(label)
     )

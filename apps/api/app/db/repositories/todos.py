@@ -44,6 +44,7 @@ from app.db.repositories.sql_arrays import appended_unique
 from app.db.repositories.todo_sql import (
     DeskAccount,
     DeskQuestion,
+    Reference,
     Subtask,
     Todo,
     Watch,
@@ -60,6 +61,7 @@ from app.db.repositories.todo_sql import (
     open_or_completed_since,
     overdue,
     owned,
+    referenced_ids,
     same_active_watch,
     top_labels,
     watch_in_status,
@@ -90,6 +92,7 @@ from app.models.trigger_subscription_models import (
 )
 
 _SUBTASKS = "subtasks"
+_REFERENCES = "references"
 _WATCHES = "trigger_subscriptions"
 _EXTERNAL_REF = "external_ref"
 _INBOX_DESK = "inbox_desk"
@@ -113,6 +116,13 @@ def _subtasks_set_by(update: BaseModel) -> list[SubTask] | None:
     """Return the subtask list an update replaces, or None when it leaves them."""
     if isinstance(update, TodoUpdate) and _SUBTASKS in update.model_fields_set:
         return update.subtasks or []
+    return None
+
+
+def _references_set_by(update: BaseModel) -> list[str] | None:
+    """Return the reference list an update replaces, or None when it leaves them."""
+    if isinstance(update, TodoUpdate) and _REFERENCES in update.model_fields_set:
+        return update.references or []
     return None
 
 
@@ -160,7 +170,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     uses_object_id = True
     cache_policy = CachePolicy(prefix=TODO_CACHE_PREFIX)
     composed_fields: ClassVar[frozenset[str]] = frozenset(
-        {_SUBTASKS, _WATCHES, _EXTERNAL_REF, _INBOX_DESK}
+        {_SUBTASKS, _REFERENCES, _WATCHES, _EXTERNAL_REF, _INBOX_DESK}
     )
 
     # ------------------------------------------------------------- row <-> document mapping
@@ -171,6 +181,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             *(self._column(name) for name in _GROUP_COLUMNS),
             desk_cursors(_DESK_CURSORS),
             desk_questions(_DESK_QUESTIONS),
+            referenced_ids(_REFERENCES),
             children_json(Subtask, tuple(SubTask.model_fields), Subtask.position, label=_SUBTASKS),
             children_json(
                 Watch,
@@ -188,6 +199,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             if name not in self.composed_fields
         }
         fields[_SUBTASKS] = row[_SUBTASKS] or []
+        fields[_REFERENCES] = row[_REFERENCES] or []
         fields[_WATCHES] = row[_WATCHES] or []
         fields[_EXTERNAL_REF] = _external_ref(row)
         fields[_INBOX_DESK] = _inbox_desk(row)
@@ -227,11 +239,13 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             stored = await super().create(doc)
             if not (
                 doc.subtasks
+                or doc.references
                 or doc.trigger_subscriptions
                 or (desk and (desk.processed_at or desk.asked))
             ):
                 return stored
             await self._insert_subtasks(stored.id, doc.subtasks)
+            await self._append_references(stored.id, doc.references)
             for subscription in doc.trigger_subscriptions:
                 await self._insert_watch(stored.id, subscription)
             if desk is not None:
@@ -259,6 +273,30 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                     for position, subtask in enumerate(subtasks)
                 ]
             )
+        )
+
+    async def _append_references(self, todo_id: str, references: Sequence[str]) -> None:
+        """Link the todos not yet referenced, after the existing ones, in the order given."""
+        if not references:
+            return
+        [first_free] = await self._scalars(
+            select(func.coalesce(func.max(Reference.position) + 1, 0)).where(
+                Reference.todo_id == todo_id
+            )
+        )
+        await self._rowcount(
+            pg_insert(Reference)
+            .values(
+                [
+                    {
+                        "todo_id": todo_id,
+                        "referenced_todo_id": referenced,
+                        "position": int(str(first_free)) + position,
+                    }
+                    for position, referenced in enumerate(dict.fromkeys(references))
+                ]
+            )
+            .on_conflict_do_nothing()
         )
 
     async def _refresh(self, todo_id: str) -> TodoDocument:
@@ -302,10 +340,11 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def _update_all(
         self, update: TodoUpdate, *where: ColumnElement[bool]
     ) -> list[TodoDocument]:
-        """Apply update to every todo matching where, replacing their subtasks when it sets them."""
+        """Apply update to every todo matching where, replacing their subtasks and references when it sets them."""
         subtasks = _subtasks_set_by(update)
+        references = _references_set_by(update)
         async with unit_of_work():
-            if subtasks is None:
+            if subtasks is None and references is None:
                 stored = await self._all(self._update_statement(update, *where))
                 await self._after_write(stored, [])
                 return stored
@@ -320,8 +359,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 )
             ]
             for todo_id in ids:
-                await self._rowcount(delete(Subtask).where(Subtask.todo_id == todo_id))
-                await self._insert_subtasks(todo_id, subtasks)
+                if subtasks is not None:
+                    await self._rowcount(delete(Subtask).where(Subtask.todo_id == todo_id))
+                    await self._insert_subtasks(todo_id, subtasks)
+                if references is not None:
+                    await self._rowcount(delete(Reference).where(Reference.todo_id == todo_id))
+                    await self._append_references(todo_id, references)
             refreshed = await self._find(Todo.id.in_(ids)) if ids else []
             await self._after_write(refreshed, [])
             return refreshed
@@ -329,7 +372,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def _update_one(
         self, update: BaseModel, *where: ColumnElement[bool]
     ) -> TodoDocument | None:
-        if _subtasks_set_by(update) is None or not isinstance(update, TodoUpdate):
+        if not isinstance(update, TodoUpdate) or (
+            _subtasks_set_by(update) is None and _references_set_by(update) is None
+        ):
             return await super()._update_one(update, *where)
         stored = await self._update_all(update, *where)
         return stored[0] if stored else None
@@ -735,11 +780,13 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def add_references(
         self, todo_id: str, *, user_id: str, references: list[str]
     ) -> TodoDocument | None:
-        """Link related past tracked todos onto references ($addToSet)."""
-        return await self._set(
-            {"references": appended_unique(Todo.references, references)},
-            *owned(todo_id, user_id),
-        )
+        """Link related past tracked todos after the existing references, skipping any already linked."""
+        async with unit_of_work():
+            if not await self._lock(todo_id, user_id):
+                return None
+            await self._append_references(todo_id, references)
+            await self._touch(todo_id, user_id)
+            return await self._refresh(todo_id)
 
     async def record_inbox_desk_progress(
         self,
