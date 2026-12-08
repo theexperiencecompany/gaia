@@ -867,6 +867,11 @@ async def _prepare_executor_run(
         # What a live run inherits from comms; metering books a run without it as "system".
         source = await conversation_repository.get_source(conversation_id, user_id=user.user_id)
         configurable["conversation_source"] = source.value if source is not None else None
+        # A conversation an app opened carries its asks: work it starts here is held as theirs is.
+        if grant_id := await conversation_repository.connected_app_grant_id(
+            conversation_id, user_id=user.user_id
+        ):
+            configurable["connected_app_grant_id"] = grant_id
         conversation_log = runtime_ports().log
         head = (await conversation_log.state(conversation_id, user.user_id)).head
         before = await turns_before(conversation_log, conversation_id, user.user_id, head + 1)

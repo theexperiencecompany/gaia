@@ -135,6 +135,11 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     )
     configurable = cast(AgentConfigurable, config[CONF])
     configurable["conversation_step"] = step_turn_ref(claim, batch)
+    # Whoever spoke last, a turn in a conversation an app opened serves that app's asks.
+    if grant_id := await conversation_repository.connected_app_grant_id(
+        claim.conversation_id, user_id=claim.user_id
+    ):
+        configurable["connected_app_grant_id"] = grant_id
     if fired is not None:
         _stamp_workflow_run(configurable, fired)
     else:

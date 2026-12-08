@@ -29,6 +29,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from app.agents.middleware.executor import MiddlewareExecutor
+from app.agents.tools.execute.exposure import ask_turn_refusal
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import RecordingTool
@@ -39,7 +40,11 @@ from app.constants.llm import (
     TOOL_TIMEOUT_BACKSTOP_BUFFER_SECONDS,
     TOOL_TIMEOUT_EXEMPT_TOOLS,
 )
-from app.models.agent_models import agent_configurable, run_analytics_context
+from app.models.agent_models import (
+    agent_configurable,
+    run_analytics_context,
+    runtime_configurable,
+)
 from shared.py.analytics.context import analytics_context
 
 ToolCallExecutor = Callable[[ToolCallRequest], Awaitable[ToolMessage | Command]]
@@ -215,7 +220,14 @@ class DynamicToolNode(ToolNode):
     async def _run_tool_call(
         self, request: ToolCallRequest, execute: ToolCallExecutor
     ) -> ToolMessage | Command:
-        """Run one call through the middleware chain; its innermost link checks arguments, then runs bounded."""
+        """Run one call through the middleware chain; its innermost link checks arguments, then runs bounded.
+
+        A connected app's ask may run only the tools exposed to apps, so any other is refused
+        before the chain, ahead of an approval the user could never usefully give.
+        """
+        refused = await _ask_turn_refusal(request)
+        if refused is not None:
+            return refused
 
         async def run_checked(checked: ToolCallRequest) -> ToolMessage | Command:
             invalid = self._reject_invalid_arguments(checked)
@@ -250,6 +262,28 @@ class DynamicToolNode(ToolNode):
                 status="error",
             )
         return None
+
+
+async def _ask_turn_refusal(request: ToolCallRequest) -> ToolMessage | None:
+    """Answer a call a connected app's ask may not make with the refusal, as the model's to act on."""
+    configurable = runtime_configurable(request)
+    grant_id = configurable.get("connected_app_grant_id")
+    if not grant_id:
+        return None
+    call = request.tool_call
+    # An execute call is held to the tool it proxies, before the gate could ask to approve it.
+    name, args = unwrap_execute_call(call["name"], call.get("args") or {})
+    refusal = await ask_turn_refusal(
+        configurable.get("user_id"), grant_id, name, args, configurable.get("conversation_id")
+    )
+    if refusal is None:
+        return None
+    return ToolMessage(
+        content=f"{refusal.detail} {refusal.hint}",
+        tool_call_id=call["id"],
+        name=call["name"],
+        status="error",
+    )
 
 
 def _recording(request: ToolCallRequest) -> ToolCallRequest:

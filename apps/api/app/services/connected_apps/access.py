@@ -14,7 +14,7 @@ from app.constants.connected_apps import (
 )
 from app.db.redis import redis_cache
 from app.db.repositories.users import user_repository
-from app.models.connected_app import ConnectedAppAccess, ConnectedAppScope
+from app.models.connected_app import ConnectedAppAccess, ConnectedAppGrant, ConnectedAppScope
 from app.models.user_models import UserDocument
 from app.services.connected_apps import grants
 
@@ -114,6 +114,14 @@ async def resolve_access(token: str) -> ConnectedAppCaller | None:
         ),
         user=user,
     )
+
+
+async def live_ask_grant(grant_id: str, user_id: str | None) -> ConnectedAppGrant | None:
+    """Return the user's grant a run answering its app's ask acts under, read fresh; None once revoked, idle or read-only."""
+    grant = await grants.get_active_grant(grant_id)
+    if grant is None or grant.user_id != user_id:
+        return None
+    return grant if ConnectedAppAccess.of(grant.scopes).can_write else None
 
 
 def _key(token: str) -> str:
