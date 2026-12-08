@@ -267,13 +267,14 @@ class DynamicToolNode(ToolNode):
 async def _ask_turn_refusal(request: ToolCallRequest) -> ToolMessage | None:
     """Answer a call a connected app's ask may not make with the refusal, as the model's to act on."""
     configurable = runtime_configurable(request)
-    if not configurable.get("connected_app_grant_id"):
+    grant_id = configurable.get("connected_app_grant_id")
+    if not grant_id:
         return None
     call = request.tool_call
     # An execute call is held to the tool it proxies, before the gate could ask to approve it.
     name, args = unwrap_execute_call(call["name"], call.get("args") or {})
     refusal = await ask_turn_refusal(
-        configurable.get("user_id"), name, args, configurable.get("conversation_id")
+        configurable.get("user_id"), grant_id, name, args, configurable.get("conversation_id")
     )
     if refusal is None:
         return None

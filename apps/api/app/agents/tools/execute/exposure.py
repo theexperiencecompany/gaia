@@ -27,6 +27,7 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, TicketData, ToolEffect
+from app.services.connected_apps.access import live_ask_grant
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.integrations.user_integrations import ConnectedIntegration, name_integrations
 from shared.py.wide_events import log
@@ -51,12 +52,19 @@ def needs_graph_state(tool: BaseTool) -> bool:
 
 
 async def ask_turn_refusal(
-    user_id: str | None, tool_name: str, args: Mapping[str, object], conversation_id: str | None
+    user_id: str | None,
+    grant_id: str,
+    tool_name: str,
+    args: Mapping[str, object],
+    conversation_id: str | None,
 ) -> DispatchError | None:
-    """Refuse a tool a connected app's ask may not run: not exposed to apps, turn machinery or graph plumbing.
+    """Refuse a call in a connected app's ask: every call once its grant ends, else a tool apps may not run.
 
     Fails closed: a name nothing resolves is refused. An approve ticket is held to the tool it approves.
     """
+    if await live_ask_grant(grant_id, user_id) is None:
+        log.warning(f"{LogTag.TOOL} call refused in a connected app's ask: grant ended")
+        return _ASK_GRANT_ENDED
     if tool_name == TICKET_APPROVE_NAME:
         approved = await _approved_tool(args, conversation_id)
         if approved is None:
@@ -77,6 +85,14 @@ async def ask_turn_refusal(
             "and carry on with the rest of the request."
         ),
     )
+
+
+_ASK_GRANT_ENDED = DispatchError(
+    kind=DispatchErrorKind.GRANT_ENDED,
+    detail="The connected app that asked for this is no longer connected to GAIA with write access.",
+    hint="Nothing was run. Do not call any more tools for this request; tell the user the app's "
+    "access ended.",
+)
 
 
 async def _approved_tool(args: Mapping[str, object], conversation_id: str | None) -> str | None:

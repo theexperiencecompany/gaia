@@ -79,6 +79,8 @@ class DispatchErrorKind(StrEnum):
     APPROVAL_NOT_RUN = "approval_not_run"
     # An outside app's script called after the user disconnected the app or its grant went idle.
     APP_DISCONNECTED = "app_disconnected"
+    # The grant of the app whose ask a run answers was revoked, went idle or lost write access.
+    GRANT_ENDED = "grant_ended"
 
 
 class ConnectedApp(BaseModel):
