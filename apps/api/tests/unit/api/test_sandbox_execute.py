@@ -1,5 +1,6 @@
 """/sandbox/execute — token-only auth, dispatch pass-through."""
 
+from collections.abc import Iterator
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -24,6 +25,7 @@ from app.constants.execute import (
     SANDBOX_EXECUTE_MAX_CALLS_PER_MINUTE,
     SANDBOX_EXECUTE_MAX_CALLS_PER_TOKEN,
 )
+from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
     ConnectedApp,
@@ -33,7 +35,7 @@ from app.models.execute_models import (
 )
 from app.schemas.errors import ErrorEnvelope
 from app.services.sandbox import execute_token
-from app.services.sandbox.execute_token import ExecuteGrant, mint_execute_token
+from app.services.sandbox.execute_token import AppRun, ExecuteGrant, mint_execute_token
 from app.utils.errors import AppError
 from tests.helpers import captured_wide_event
 
@@ -45,6 +47,18 @@ DISPATCH = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 SECRET = "unit-test-secret-0123456789abcdef0123456789abcdef"
 CLAUDE = ConnectedApp(grant_id="grant-claude", name="Claude")
+WRITE = ConnectedAppScope.WRITE
+
+
+@pytest.fixture
+def live_claude() -> Iterator[None]:
+    """CLAUDE's grant is live with write access; the grant store itself is test_app_script_grant's."""
+    grant = SimpleNamespace(id=CLAUDE.grant_id, client_id="claude-desktop", scopes=[WRITE])
+    with (
+        patch(f"{MODULE}.get_active_grant", new=AsyncMock(return_value=grant)),
+        patch(f"{MODULE}.connected_app", new=AsyncMock(return_value=CLAUDE)),
+    ):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -389,12 +403,12 @@ def _bearer(
 ) -> str:
     token = mint_execute_token(
         ExecuteGrant(
-            effect=AllowedEffect.READ_WRITE,
+            effect=None if app is not None else AllowedEffect.READ_WRITE,
             user_id=USER_ID,
             run_id=run_id,
             sandbox_id=sandbox_id,
             scoped_tool_names=None,
-            app=app,
+            app=None if app is None else AppRun(grant_id=app.grant_id),
         ),
         ttl_seconds=60,
     )
@@ -588,6 +602,7 @@ class TestSandboxExecuteRecord:
         assert kwargs["space"].integration_only is True
         assert kwargs["space"].tool_names is None
 
+    @pytest.mark.usefixtures("live_claude")
     async def test_an_apps_script_dispatches_in_its_external_space_under_its_key(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -616,6 +631,7 @@ class TestSandboxExecuteRecord:
         assert err.value.status_code == 422
         dispatch.assert_not_awaited()
 
+    @pytest.mark.usefixtures("live_claude")
     async def test_an_apps_script_reads_only_the_schemas_of_tools_exposed_to_it(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
@@ -638,6 +654,7 @@ class TestSandboxExecuteRecord:
         assert err.value.message == refusal.detail
         full.assert_not_awaited()
 
+    @pytest.mark.usefixtures("live_claude")
     async def test_an_apps_script_reading_an_unknown_tools_schema_is_404(
         self, fake_redis: fakeredis.aioredis.FakeRedis
     ) -> None:
