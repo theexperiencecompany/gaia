@@ -63,7 +63,16 @@ class TestConsentPrompt:
             current_access=ConnectedAppAccess.READ,
             requires_upgrade=False,
         )
-        with patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read:
+        levels = {
+            ConnectedAppAccess.READ: ["Your todos", "Your GAIA plan"],
+            ConnectedAppAccess.READ_WRITE: ["Your todos", "Your GAIA settings"],
+        }
+        with (
+            patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read,
+            patch(
+                f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)
+            ) as categories,
+        ):
             async with captured_wide_event() as live:
                 response = await client.get(f"{BASE}/consent/req-1")
                 event = dict(live)
@@ -74,8 +83,13 @@ class TestConsentPrompt:
             "offered": "read_write",
             "current_access": "read",
             "requires_upgrade": False,
+            "access_levels": [
+                {"access": "read", "allows": ["Your todos", "Your GAIA plan"]},
+                {"access": "read_write", "allows": ["Your todos", "Your GAIA settings"]},
+            ],
         }
         read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+        categories.assert_awaited_once_with(FAKE_USER.user_id)
         assert event["connected_app"] == {"operation": "consent_prompt", "client_id": CIMD_CLIENT}
         assert event["user"] == USER
 

@@ -9517,6 +9517,18 @@ export interface components {
          */
         ConnectedAppAccess: "read" | "read_write";
         /**
+         * ConnectedAppAccessLevel
+         * @description What one access level adds to the levels below it.
+         */
+        ConnectedAppAccessLevel: {
+            access: components["schemas"]["ConnectedAppAccess"];
+            /**
+             * Allows
+             * @description For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding, and the last, when the user has any, names their connected apps, whose tools the app reaches too
+             */
+            allows: string[];
+        };
+        /**
          * ConnectedAppIdentity
          * @description How an app is shown: a metadata-document app is verified by the host that serves it.
          */
@@ -9697,6 +9709,11 @@ export interface components {
          * @description What the consent page shows for a pending request.
          */
         ConsentPromptResponse: {
+            /**
+             * Access Levels
+             * @description What each access level adds, read first; read_write also holds read's
+             */
+            access_levels: components["schemas"]["ConnectedAppAccessLevel"][];
             app: components["schemas"]["ConnectedAppIdentity"];
             /** @description The live access this app already holds, which approving replaces */
             current_access: components["schemas"]["ConnectedAppAccess"] | null;
@@ -22683,6 +22700,7 @@ export type ConditionMatch = components['schemas']['ConditionMatch'];
 export type ConditionOperator = components['schemas']['ConditionOperator'];
 export type ConfirmedSocialProfile = components['schemas']['ConfirmedSocialProfile'];
 export type ConnectedAppAccess = components['schemas']['ConnectedAppAccess'];
+export type ConnectedAppAccessLevel = components['schemas']['ConnectedAppAccessLevel'];
 export type ConnectedAppIdentity = components['schemas']['ConnectedAppIdentity'];
 export type ConnectedAppListResponse = components['schemas']['ConnectedAppListResponse'];
 export type ConnectedAppResponse = components['schemas']['ConnectedAppResponse'];
