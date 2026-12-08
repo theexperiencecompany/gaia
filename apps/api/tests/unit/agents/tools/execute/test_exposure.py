@@ -935,7 +935,10 @@ async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> Non
     assert refusal is not None
     assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
     assert refusal.detail == f"'{name}' is not available to requests from connected apps."
-    assert "they can do this in GAIA itself" in refusal.hint
+    assert refusal.hint == (
+        "Nothing was run. Do not retry it. Tell the user they can do this in GAIA itself, "
+        "and carry on with the rest of the request."
+    )
 
 
 async def test_an_ended_grant_refuses_its_asks_every_tool(live_ask_grant: AsyncMock) -> None:
