@@ -28,6 +28,8 @@ from app.agents.tools.execute.dispatch import (
     dispatch_config_for,
     dispatch_tool,
 )
+from app.agents.tools.execute.effect import reads_only
+from app.agents.tools.execute.resolver import resolve_tool
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.general import EXECUTOR_THREAD_PREFIX
 from app.constants.hil import (
@@ -52,7 +54,11 @@ from app.schemas.hil_schemas import (
     DecisionRefusal,
 )
 from app.services.analytics_service import capture
-from app.services.connected_apps.grants import get_active_grant
+from app.services.connected_apps.grants import (
+    get_active_grant,
+    on_grant_ended,
+    on_grant_narrowed,
+)
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import (
     DecisionTaken,
@@ -829,6 +835,30 @@ async def cancel_ledger_approvals(
             approval_ids=cancelled,
         )
     return cancelled
+
+
+@on_grant_ended
+async def withdraw_asks_of_ended_grant(grant_id: str, user_id: str) -> None:
+    """Withdraw every ask an outside app left waiting once its grant ended: it can never redeem one."""
+    for row in await approval_ledger_repository.list_pending_for_owner(
+        user_id, CONNECTED_APP_OWNER, grant_id
+    ):
+        await _withdraw_app_ask(row, "app-access-ended")
+
+
+@on_grant_narrowed
+async def withdraw_write_asks_of_narrowed_grant(grant_id: str, user_id: str) -> None:
+    """Withdraw the asks of a grant narrowed to read whose tool writes: dispatch refuses the app that call now."""
+    for row in await approval_ledger_repository.list_pending_for_owner(
+        user_id, CONNECTED_APP_OWNER, grant_id
+    ):
+        if not await reads_only(await resolve_tool(row.user_id, row.tool_name)):
+            await _withdraw_app_ask(row, "app-access-narrowed")
+
+
+async def _withdraw_app_ask(row: ApprovalLedgerDocument, revoker: str) -> None:
+    if (await _decide(row, ApprovalOutcome.WITHDRAWN, None)).taken:
+        _capture_revoked(row, revoker, ApprovalOutcome.WITHDRAWN)
 
 
 async def expire_ledger_approval(row: ApprovalLedgerDocument) -> bool:

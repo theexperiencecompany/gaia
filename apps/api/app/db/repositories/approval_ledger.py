@@ -228,6 +228,26 @@ class ApprovalLedgerRepository(MongoRepository[ApprovalLedgerDocument, ApprovalL
             ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=200)
         ]
 
+    async def list_pending_for_owner(
+        self, user_id: str, owner_run_type: str, owner_id: str
+    ) -> list[ApprovalLedgerDocument]:
+        """Every approval one owner of the user's still waits on, oldest first."""
+        cursor = (
+            self._raw_collection()
+            .find(
+                {
+                    "owner_run_type": owner_run_type,
+                    "owner_id": owner_id,
+                    "user_id": user_id,
+                    "outcome": {"$type": "null"},
+                }
+            )
+            .sort("created_at", 1)
+        )
+        return [
+            ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=None)
+        ]
+
     async def list_pending_for_tool(self, tool_name: str) -> list[ApprovalLedgerDocument]:
         """Every undecided approval of one tool, across all users, oldest first."""
         cursor = (
