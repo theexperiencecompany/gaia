@@ -192,11 +192,11 @@ class TestWhatAnAskCanReach:
 
         assert answer["status"] == "replied"
         assert (
-            "'connect_integration' is not open to a request a connected app sent"
+            "'connect_integration' is not available to requests from connected apps"
             in (results["tc_gmail"])
         )
         assert (
-            "'set_approval_rule' is not open to a request a connected app sent"
+            "'set_approval_rule' is not available to requests from connected apps"
             in (results["tc_rule"])
         )
         assert TODO_TITLE in results["tc_todo"]

@@ -29,7 +29,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from app.agents.middleware.executor import MiddlewareExecutor
-from app.agents.tools.execute.exposure import ask_turn_refusal, is_ask_turn
+from app.agents.tools.execute.exposure import ask_turn_refusal
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.tools.invalid_arguments import invalid_argument_lines
 from app.agents.tools.invocation import RecordingTool
@@ -267,12 +267,12 @@ class DynamicToolNode(ToolNode):
 async def _ask_turn_refusal(request: ToolCallRequest) -> ToolMessage | None:
     """Answer a call a connected app's ask may not make with the refusal, as the model's to act on."""
     configurable = runtime_configurable(request)
-    if not is_ask_turn(configurable):
+    if not configurable.get("ask_turn"):
         return None
     call = request.tool_call
     # An execute call is held to the tool it proxies, before the gate could ask to approve it.
-    name, _ = unwrap_execute_call(call["name"], call.get("args") or {})
-    refusal = await ask_turn_refusal(configurable.get("user_id"), name)
+    name, args = unwrap_execute_call(call["name"], call.get("args") or {})
+    refusal = await ask_turn_refusal(name, args, configurable.get("conversation_id"))
     if refusal is None:
         return None
     return ToolMessage(

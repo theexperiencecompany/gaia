@@ -29,7 +29,9 @@ from app.agents.middleware.executor import MIDDLEWARE_FAILURE_TEMPLATE, Middlewa
 from app.agents.middleware.factory import ContextOptions, create_middleware_stack
 from app.agents.tools.core.registry import ToolRegistry
 from app.constants.chat import ConversationSource
+from app.constants.general import SPAWN_AGENT_NAME
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
+from app.helpers.agent_helpers import AgentIdentity, AgentThread, build_agent_config
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
@@ -531,8 +533,8 @@ class TestProductionStackFailsClosed:
         assert message.content == MIDDLEWARE_FAILURE_TEMPLATE.format(tool="send_email")
 
 
-#: A run answering a connected app's ask_gaia: its message came in over MCP.
-_APP_ASK: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_source": "mcp"}}
+#: A run answering a connected app's ask_gaia: its batch held a message that came in over MCP.
+_APP_ASK: RunnableConfig = {"configurable": {"user_id": "u1", "ask_turn": True}}
 
 
 class TestAConnectedAppsAsk:
@@ -569,11 +571,8 @@ class TestAConnectedAppsAsk:
         return recorded
 
     @staticmethod
-    async def _run_as(source: ConversationSource, name: str, ran: list[str]) -> ToolMessage:
+    async def _run_as(config: RunnableConfig, name: str, ran: list[str]) -> ToolMessage:
         node = _real_node(TestAConnectedAppsAsk._recording(name, ran))
-        config: RunnableConfig = {
-            "configurable": {"user_id": "u1", "conversation_source": source.value}
-        }
         result = await node._afunc(
             _one_call(name, {"query": "q"}), config, Runtime(store=InMemoryStore())
         )
@@ -584,10 +583,11 @@ class TestAConnectedAppsAsk:
     async def test_a_never_exposed_tool_is_refused_and_never_runs(self, name: str) -> None:
         ran: list[str] = []
 
-        message = await self._run_as(ConversationSource.MCP, name, ran)
+        message = await self._run_as(_APP_ASK, name, ran)
 
         assert message.status == "error"
-        assert f"'{name}' is not open to a request a connected app sent GAIA." in message.content
+        assert f"'{name}' is not available to requests from connected apps." in message.content
+        assert "they can do this in GAIA itself" in message.content
         assert ran == []
 
     async def test_an_execute_call_is_held_to_the_tool_it_proxies(self) -> None:
@@ -601,7 +601,7 @@ class TestAConnectedAppsAsk:
 
         (message,) = result["messages"]
         assert message.status == "error"
-        assert "'set_approval_rule' is not open to a request a connected app sent GAIA." in (
+        assert "'set_approval_rule' is not available to requests from connected apps." in (
             message.content
         )
         assert ran == []
@@ -622,7 +622,7 @@ class TestAConnectedAppsAsk:
     async def test_an_exposed_tool_runs(self) -> None:
         ran: list[str] = []
 
-        message = await self._run_as(ConversationSource.MCP, "create_todo", ran)
+        message = await self._run_as(_APP_ASK, "create_todo", ran)
 
         assert message.content == "create_todo ran"
         assert ran == ["create_todo"]
@@ -634,8 +634,64 @@ class TestAConnectedAppsAsk:
         self, source: ConversationSource
     ) -> None:
         ran: list[str] = []
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "conversation_source": source.value}
+        }
 
-        message = await self._run_as(source, "set_approval_rule", ran)
+        message = await self._run_as(config, "set_approval_rule", ran)
 
         assert message.content == "set_approval_rule ran"
         assert ran == ["set_approval_rule"]
+
+    @staticmethod
+    async def _spawned_in_an_ask() -> RunnableConfig:
+        """Build the config of a subagent the executor of an app's ask spawns."""
+        with patch("app.helpers.agent_helpers.read_presence", AsyncMock(return_value=None)):
+            return await build_agent_config(
+                identity=AgentIdentity(
+                    conversation_id="conv-1",
+                    user={"user_id": "u1", "email": None, "name": None},
+                    agent_name=SPAWN_AGENT_NAME,
+                ),
+                thread=AgentThread(
+                    thread_id="spawn_conv-1_call_9",
+                    base_configurable=_APP_ASK["configurable"],
+                    subagent_id=SPAWN_AGENT_NAME,
+                ),
+            )
+
+    @pytest.mark.parametrize(
+        "name", ["plan_tasks", "update_tasks", "finish_task", "get_tool_schema", "retrieve_tools"]
+    )
+    async def test_a_subagent_spawned_in_an_ask_runs_its_own_machinery(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(await self._spawned_in_an_ask(), name, ran)
+
+        assert message.content == f"{name} ran"
+        assert ran == [name]
+
+    @pytest.mark.parametrize("name", ["bash", "update_integration_instructions"])
+    async def test_a_subagent_spawned_in_an_ask_is_held_to_the_tools_exposed_to_apps(
+        self, name: str
+    ) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(await self._spawned_in_an_ask(), name, ran)
+
+        assert message.status == "error"
+        assert ran == []
+
+    async def test_an_unknown_tool_still_runs_nowhere_in_an_ask(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording("create_todo", ran))
+
+        result = await node._afunc(
+            _one_call("a_tool_nobody_registered", {"query": "q"}),
+            _APP_ASK,
+            Runtime(store=InMemoryStore()),
+        )
+
+        (message,) = result["messages"]
+        assert message.status == "error"
+        assert ran == []
