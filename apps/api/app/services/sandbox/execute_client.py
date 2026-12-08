@@ -17,6 +17,7 @@ call the user's tools without a per-action approval.
 
 from langchain_core.runnables import RunnableConfig
 
+from app.agents.tools.execute.effect import run_effect
 from app.config.settings import settings
 from app.constants.execute import (
     SANDBOX_CLIENT_DIR,
@@ -152,6 +153,7 @@ def mint_execute_env(
             subagent_id=configurable.get("subagent_id"),
             sandbox_id=sandbox_id,
             scoped_tool_names=scoped_tool_names,
+            effect=run_effect(configurable),
         ),
         ttl_seconds=command_timeout_seconds + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS,
     )

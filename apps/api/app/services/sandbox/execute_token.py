@@ -11,19 +11,34 @@ import base64
 from datetime import UTC, datetime
 import hashlib
 import hmac
+from typing import TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
+from app.models.execute_models import AllowedEffect
 from app.utils.errors import AppError
 
 
-class ExecuteGrant(BaseModel):
-    """What one sandbox token lets a script do, and for which run."""
+class SandboxRunGrant(BaseModel):
+    """The run a sandbox token names, and whose it is: every token carries these."""
 
     user_id: str
     run_id: str
+
+
+class SandboxRunClaims(SandboxRunGrant):
+    """Any sandbox token as a run-only route reads it: claims beyond the run are ignored."""
+
+    exp: int
+
+
+class ExecuteGrant(SandboxRunGrant):
+    """What one sandbox token lets a script do, and for which run."""
+
+    model_config = ConfigDict(extra="forbid")
+
     stream_id: str | None = None
     workflow_id: str | None = None
     # The agent scope the call belongs to; None is the executor.
@@ -34,12 +49,15 @@ class ExecuteGrant(BaseModel):
     # Minting agent tool space, confined as the in-graph proxy confines direct
     # calls; None is the executor space (whole registry).
     scoped_tool_names: list[str] | None
+    # No default: a token minted before this claim existed must not read as READ_WRITE.
+    effect: AllowedEffect
 
 
-class SandboxExecuteClaims(ExecuteGrant):
+class SandboxExecuteClaims(ExecuteGrant, SandboxRunClaims):
     """A grant as the token carries it, with when it stops being valid."""
 
-    exp: int
+
+ClaimsT = TypeVar("ClaimsT", bound=SandboxRunClaims)
 
 
 def _secret() -> bytes:
@@ -73,8 +91,8 @@ def mint_execute_token(grant: ExecuteGrant, *, ttl_seconds: int) -> str:
     return f"{payload}.{_sign(payload.encode())}"
 
 
-def verify_execute_token(token: str) -> SandboxExecuteClaims:
-    """Claims for a valid token; raises 401 AppError on any tamper/expiry."""
+def verify_sandbox_token(token: str, claims_model: type[ClaimsT]) -> ClaimsT:
+    """Return the token's claims read as claims_model; raises 401 AppError on any tamper/expiry."""
     invalid = AppError(
         message="Invalid sandbox execute token",
         why="signature mismatch, malformed payload, or expired",
@@ -89,7 +107,7 @@ def verify_execute_token(token: str) -> SandboxExecuteClaims:
     if not hmac.compare_digest(_sign(payload.encode()), signature):
         raise invalid
     try:
-        claims = SandboxExecuteClaims.model_validate_json(base64.urlsafe_b64decode(payload))
+        claims = claims_model.model_validate_json(base64.urlsafe_b64decode(payload))
     except (ValidationError, ValueError):
         raise invalid from None
     if claims.exp < _epoch_now():
@@ -97,7 +115,7 @@ def verify_execute_token(token: str) -> SandboxExecuteClaims:
     return claims
 
 
-def claims_from_authorization(authorization: str) -> SandboxExecuteClaims:
+def claims_from_authorization(authorization: str, claims_model: type[ClaimsT]) -> ClaimsT:
     """Bearer claims for a sandbox-held token; raises 401 AppError without one."""
     scheme, _, token = authorization.partition(" ")
     if scheme.lower() != "bearer" or not token:
@@ -108,4 +126,4 @@ def claims_from_authorization(authorization: str) -> SandboxExecuteClaims:
             "'Authorization: Bearer <token>'",
             status_code=401,
         )
-    return verify_execute_token(token)
+    return verify_sandbox_token(token, claims_model)

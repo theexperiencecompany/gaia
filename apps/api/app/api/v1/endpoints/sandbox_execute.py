@@ -80,7 +80,7 @@ async def sandbox_execute(
     authorization: Annotated[str, Header()] = "",  # pragma: no mutate — no scheme, same 401
 ) -> SandboxExecuteResponse:
     log.set(sandbox_execute={"tool_name": payload.tool_name})
-    claims = claims_from_authorization(authorization)
+    claims = claims_from_authorization(authorization, SandboxExecuteClaims)
     log.set(user={"id": claims.user_id}, sandbox_execute={"run_id": claims.run_id})
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 
@@ -99,6 +99,7 @@ async def sandbox_execute(
         # Integration tools only (internal ones need graph runtime), within the
         # minting agent's tool space so a script cannot escape a subagent's scope.
         space=ToolSpace(
+            effect=claims.effect,
             integration_only=True,
             tool_names=None if claims.scoped_tool_names is None else set(claims.scoped_tool_names),
         ),
@@ -128,7 +129,7 @@ async def sandbox_tool_schema(
     token cannot use it as an unmetered probe of the catalog.
     """
     log.set(sandbox_tool_schema={"tool_name": payload.tool_name})
-    claims = claims_from_authorization(authorization)
+    claims = claims_from_authorization(authorization, SandboxExecuteClaims)
     log.set(user={"id": claims.user_id}, sandbox_tool_schema={"run_id": claims.run_id})
     await enforce_token_budget(EXECUTE_BUDGET, claims.run_id)
 

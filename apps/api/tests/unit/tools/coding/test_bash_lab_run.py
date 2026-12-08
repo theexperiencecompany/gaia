@@ -343,12 +343,14 @@ class TestLabSeedExecutes:
             patch(f"{SUBSCRIPTIONS}.todo_repository", new=todos),
             patch(f"{SUBSCRIPTIONS}.record_todo_activity", new=AsyncMock(return_value=True)),
         ):
-            lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake)
+            lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake.as_sandbox())
         assert not isinstance(lab, str)
         assert lab.env[LAB_TOKEN_VAR]
         assert lab.env[LAB_CALLBACK_URL_VAR] == EVENTS_URL
 
-        claims = execute_token.verify_execute_token(lab.env[LAB_TOKEN_VAR])
+        claims = execute_token.verify_sandbox_token(
+            lab.env[LAB_TOKEN_VAR], execute_token.SandboxExecuteClaims
+        )
         assert claims.run_id == lab.run_id
         assert claims.user_id == USER_ID
         assert claims.scoped_tool_names == []

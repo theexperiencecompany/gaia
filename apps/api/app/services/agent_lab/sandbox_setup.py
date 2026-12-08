@@ -11,6 +11,7 @@ from typing import Final
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS
+from app.models.execute_models import AllowedEffect
 from app.services.agent_lab.agents_home import (
     CLAUDE_SETTINGS_PATH,
     OPENCODE_CONFIG_DIR,
@@ -59,7 +60,12 @@ def lab_events_url(sbx: object) -> str:
 def mint_lab_hooks_token(user_id: str, run_id: str) -> str:
     """Per-run hooks token; empty tool scope keeps it off /sandbox/execute."""
     return mint_execute_token(
-        ExecuteGrant(user_id=user_id, run_id=run_id, scoped_tool_names=[]),
+        ExecuteGrant(
+            user_id=user_id,
+            run_id=run_id,
+            scoped_tool_names=[],
+            effect=AllowedEffect.READ_ONLY,
+        ),
         ttl_seconds=SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS,
     )
 
