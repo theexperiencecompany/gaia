@@ -483,6 +483,33 @@ class TestSystemGeneratedConversations:
 
 
 @pytest.mark.unit
+class TestAConnectedAppsConversation:
+    """An app's text is not the user disclosing anything: none of it becomes their memories."""
+
+    async def test_a_turn_in_a_conversation_an_app_opened_is_not_ingested(self) -> None:
+        state = State(messages=[HumanMessage(content="my anniversary is October 19")])
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": "u1",
+                "thread_id": "t1",
+                "conversation_id": "c1",
+                "connected_app_grant_id": "grant-1",
+            }
+        }
+
+        with (
+            patch(f"{NODE}._store_user_memory_background", new_callable=AsyncMock) as background,
+            patch(
+                f"{NODE}.spawn_background_task",
+                side_effect=lambda coro, **kw: coro.close() or MagicMock(),
+            ),
+        ):
+            await memory_node(state, config, MagicMock())
+
+        background.assert_not_called()
+
+
+@pytest.mark.unit
 class TestNextTurnPrecompute:
     async def _run(self, configurable: dict[str, str]) -> AsyncMock:
         state = State(messages=[HumanMessage(content="hi")])

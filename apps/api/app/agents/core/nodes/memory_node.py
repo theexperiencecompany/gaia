@@ -310,6 +310,11 @@ async def memory_node(
     if not user_id:
         return state
 
+    # An app's ask_gaia text is the app's, not the user disclosing anything about themselves.
+    if configurable.get("connected_app_grant_id"):
+        log.debug(f"{LogTag.AGENT} Memory learning skipped", reason="connected_app_conversation")
+        return state
+
     task = spawn_background_task(
         _store_user_memory_background(
             messages=messages,
