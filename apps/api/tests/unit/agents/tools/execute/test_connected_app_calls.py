@@ -123,7 +123,7 @@ class TestAnIdempotencyKey:
             user_id=other_user,
             tool_name="create_todo",
             data={"title": "Buy milk"},
-            config=dispatch_config_for(other_user, idempotency_key="k-1"),
+            config=await dispatch_config_for(other_user, idempotency_key="k-1"),
             space=_app_space(),
         )
 
@@ -368,7 +368,7 @@ class TestAnApprovalAnswer:
     async def test_the_verdict_reads_the_account_and_run_the_app_named(
         self, todo_tool: MagicMock, verdict: AsyncMock
     ) -> None:
-        config = dispatch_config_for(USER_ID, idempotency_key="k-1")
+        config = await dispatch_config_for(USER_ID, idempotency_key="k-1")
 
         await dispatch_tool(
             user_id=USER_ID,
@@ -412,7 +412,7 @@ class TestAnApprovalAnswer:
                 user_id=None,
                 tool_name="create_todo",
                 data={"title": "Buy milk"},
-                config=dispatch_config_for(USER_ID),
+                config=await dispatch_config_for(USER_ID),
                 space=_app_space(),
             )
 
