@@ -297,6 +297,25 @@ class TestReads:
         cursor.to_list.assert_awaited_once_with(length=None)
         assert [d.approval_id for d in docs] == ["ap_1"]
 
+    async def test_list_pending_for_owner_reads_only_that_owners_pending_rows_of_the_user(
+        self, repo: ApprovalLedgerRepository, collection: MagicMock
+    ) -> None:
+        cursor = _find_returns(collection, [_doc()])
+
+        docs = await repo.list_pending_for_owner("u1", "connected_app", "grant-1")
+
+        collection.find.assert_called_once_with(
+            {
+                "owner_run_type": "connected_app",
+                "owner_id": "grant-1",
+                "user_id": "u1",
+                "outcome": {"$type": "null"},
+            }
+        )
+        cursor.sort.assert_called_once_with("created_at", 1)
+        cursor.to_list.assert_awaited_once_with(length=None)
+        assert [d.approval_id for d in docs] == ["ap_1"]
+
     async def test_find_live_queries_live_rows_newest_first(
         self, repo: ApprovalLedgerRepository, collection: MagicMock
     ) -> None:
@@ -384,15 +403,21 @@ class TestReads:
         assert abs(cutoff - expected_cutoff) < timedelta(seconds=5)
         cursor.to_list.assert_awaited_once_with(length=10)
 
-    async def test_find_latest_denied_queries_denied_newest_first(
+    async def test_find_latest_ended_queries_the_named_outcomes_newest_first(
         self, repo: ApprovalLedgerRepository, collection: MagicMock
     ) -> None:
         collection.find_one = AsyncMock(return_value=_doc(outcome="denied"))
 
-        doc = await repo.find_latest_denied("fp", "c1")
+        doc = await repo.find_latest_ended(
+            "fp", "c1", [ApprovalOutcome.DENIED, ApprovalOutcome.EXPIRED]
+        )
 
         flt = collection.find_one.await_args.args[0]
-        assert flt == {"fingerprint": "fp", "conversation_id": "c1", "outcome": "denied"}
+        assert flt == {
+            "fingerprint": "fp",
+            "conversation_id": "c1",
+            "outcome": {"$in": ["denied", "expired"]},
+        }
         assert collection.find_one.await_args.kwargs == {"sort": [("created_at", -1)]}
         assert doc is not None and doc.outcome == ApprovalOutcome.DENIED
 

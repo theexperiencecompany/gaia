@@ -21,7 +21,7 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, di
 from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.models.conversation_log_models import ApprovalDecided
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, Exposure
 from app.services.hil import ledger_decide
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -53,7 +53,7 @@ async def _redeem_node(state: _State, config: RunnableConfig) -> _State:
         tool_name="approve",
         data={"id": "ap_card"},
         config=config,
-        space=ToolSpace(effect=AllowedEffect.READ_WRITE),
+        space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
     )
     return {"result": result}
 

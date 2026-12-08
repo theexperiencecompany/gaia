@@ -1,6 +1,6 @@
 """The grant lifecycle of connected apps: consent, per-device credentials, rotation, revocation and listing."""
 
-from collections.abc import Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final
@@ -48,6 +48,24 @@ _IS_ACTIVE: Final = ConnectedAppGrant.status == literal(
 
 
 _CREDENTIAL_IS_ACTIVE: Final = ConnectedAppCredential.status == ConnectedAppGrantStatus.ACTIVE
+
+#: Called with a grant's id and its user once a change to the grant committed; a raise propagates.
+GrantHook = Callable[[str, str], Awaitable[None]]
+
+_grant_ended: list[GrantHook] = []
+_grant_narrowed: list[GrantHook] = []
+
+
+def on_grant_ended(hook: GrantHook) -> GrantHook:
+    """Run hook for every grant a revocation ends, whatever ended it."""
+    _grant_ended.append(hook)
+    return hook
+
+
+def on_grant_narrowed(hook: GrantHook) -> GrantHook:
+    """Run hook each time a live grant is narrowed to read."""
+    _grant_narrowed.append(hook)
+    return hook
 
 
 def _live() -> ColumnElement[bool]:
@@ -276,6 +294,9 @@ async def _revoke_and_report(
     for grant_id, user_id in revoked:
         log.audit("connected app grant revoked", actor=user_id, resource=grant_id, reason=reason)
         capture(UserId(user_id), ConnectedAppRevoked(reason=reason.value))
+    for grant_id, user_id in revoked:
+        for hook in _grant_ended:
+            await hook(grant_id, user_id)
     return len(revoked)
 
 
@@ -370,6 +391,16 @@ async def revoke_credential_by_app(credential_id: str) -> bool:
     return True
 
 
+async def get_active_grant(grant_id: str) -> ConnectedAppGrant | None:
+    """Read a grant fresh from its row on every call; None once it is not live or unknown."""
+    async with get_db_session() as session:
+        return (
+            await session.execute(
+                select(ConnectedAppGrant).where(ConnectedAppGrant.id == grant_id, _live())
+            )
+        ).scalar_one_or_none()
+
+
 async def live_grant_for_app(user_id: str, client_id: str) -> ConnectedAppGrant | None:
     """Find the user's live grant to one app, if any."""
     async with get_db_session() as session:
@@ -421,6 +452,9 @@ async def narrow_to_read(user_id: str, grant_id: str) -> GrantedApp | None:
     if narrowed:
         log.audit("connected app grant narrowed", actor=user_id, resource=grant_id)
         capture(UserId(user_id), ConnectedAppAccessNarrowed(registration=client.registration.value))
+    # Every time, not only on the change: narrowing again finishes a hook that failed the last time.
+    for hook in _grant_narrowed:
+        await hook(grant_id, user_id)
     return GrantedApp(grant=grant, client=client)
 
 
