@@ -67,6 +67,15 @@ def stored_conversation_source() -> Iterator[AsyncMock]:
 
 
 @pytest.fixture
+def stored_conversation_app() -> Iterator[AsyncMock]:
+    """Answer which connected app opened a conversation (none) without Mongo; set return_value to name one."""
+    with patch.object(
+        conversation_repository, "connected_app_grant_id", AsyncMock(return_value=None)
+    ) as opened_by:
+        yield opened_by
+
+
+@pytest.fixture
 def conversation_runtime(monkeypatch: pytest.MonkeyPatch) -> Runtime:
     """Install an in-memory conversation runtime for code that reads the log, restored after the test."""
     runtime = Runtime()

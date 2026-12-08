@@ -45,7 +45,10 @@ from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import settled
 from tests.unit.services.conversation.runtime_doubles import Runtime
 
-pytestmark = [pytest.mark.unit, pytest.mark.usefixtures("stored_conversation_source")]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.usefixtures("stored_conversation_source", "stored_conversation_app"),
+]
 
 CONVERSATION = "conv-1"
 TASK = "summarize the thread"
@@ -412,22 +415,18 @@ class TestTheSurfaceADetachedRunMetersOn:
 
         assert h.spawn.call_args.args[0].configurable.get("conversation_source") is None
 
-    @pytest.mark.parametrize(
-        ("stored", "held"), [(ConversationSource.MCP, True), (ConversationSource.WEB, False)]
-    )
+    @pytest.mark.parametrize("opened_by", ["grant-1", None])
     async def test_a_run_in_a_conversation_an_app_opened_is_held_as_its_asks_are(
-        self,
-        fake_redis,
-        stored_conversation_source: AsyncMock,
-        stored: ConversationSource,
-        held: bool,
+        self, fake_redis, stored_conversation_app: AsyncMock, opened_by: str | None
     ) -> None:
-        stored_conversation_source.return_value = stored
+        stored_conversation_app.return_value = opened_by
 
         with _real_lifecycle() as h:
             await er.deliver_to_executor(CONVERSATION, USER, TASK)
 
-        assert bool(h.spawn.call_args.args[0].configurable.get("ask_turn")) is held
+        configurable = h.spawn.call_args.args[0].configurable
+        assert configurable.get("connected_app_grant_id") == opened_by
+        stored_conversation_app.assert_awaited_once_with(CONVERSATION, user_id="u1")
 
 
 class TestCarryingPendingWork:

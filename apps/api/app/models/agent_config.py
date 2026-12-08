@@ -188,9 +188,9 @@ class AgentConfigurable(TypedDict, total=False):
     #: category (``SourceCategory`` value).
     conversation_source: str | None
     source_category: str
-    #: The turn's batch held a connected app's message (ask_gaia), so it and every run it
-    #: starts may run only the tools exposed to apps. Inherited by every child run.
-    ask_turn: bool
+    #: The grant of the connected app that opened the run's conversation (ask_gaia): every turn
+    #: and run there serves the app's asks, held to its exposure. Inherited by every child run.
+    connected_app_grant_id: str | None
     #: The user's resolved plan tier, stamped by ``resolve_lane`` and inherited
     #: by children; the budget wall reads it to avoid a Redis lookup, and
     #: derives the tier from the cached plan itself when absent.
@@ -280,7 +280,7 @@ class AgentConfigurableView(BaseModel):
     execution_mode: ExecutionMode | None = None
     conversation_source: str | None = None
     source_category: str | None = None
-    ask_turn: bool = False
+    connected_app_grant_id: str | None = None
     plan_type: str | None = None
     workflow_id: str | None = None
     workflow_title: str = ""
