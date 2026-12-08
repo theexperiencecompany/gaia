@@ -103,12 +103,13 @@ def _mcp_ui(tool: Tool) -> dict[str, object] | None:
     return _McpToolMeta.model_validate(tool.meta).mcp_ui()
 
 
-def _normalized(tool: Tool) -> Tool:
+def _normalized(tool: Tool, integration_id: str) -> Tool:
     try:
         return patch_tool_schema(tool)
     except Exception as e:
         log.warning(
             f"{LogTag.MCP} Could not normalize schema for",
+            integration_id=integration_id,
             name=tool.name,
             error=str(e),
             error_type=type(e).__name__,
@@ -116,17 +117,22 @@ def _normalized(tool: Tool) -> Tool:
         return tool
 
 
-async def _list_tools(connector: BaseConnector) -> list[Tool]:
+async def _list_tools(connector: BaseConnector, integration_id: str) -> list[Tool]:
     try:
         mcp_tools: list[Tool] = await connector.list_tools()
     except Exception as e:
         log.error(
             f"{LogTag.MCP} Failed to list tools",
+            integration_id=integration_id,
             error=str(e),
             error_type=type(e).__name__,
         )
         raise
-    log.info(f"{LogTag.MCP} MCP server returned tools", mcp_tools_count=len(mcp_tools))
+    log.info(
+        f"{LogTag.MCP} MCP server returned tools",
+        integration_id=integration_id,
+        mcp_tools_count=len(mcp_tools),
+    )
     return mcp_tools
 
 
@@ -142,7 +148,7 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
         # One session per integration client.
         integration_id, session = next(iter(sessions.items()))
         log.set_ns("mcp", integration_id=integration_id)
-        mcp_tools = await _list_tools(session.connector)
+        mcp_tools = await _list_tools(session.connector, integration_id)
         if not mcp_tools:
             log.warning(
                 f"{LogTag.MCP} No tools returned from MCP server", integration_id=integration_id
@@ -153,7 +159,9 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
         failed: list[tuple[str, str]] = []
         for tool in mcp_tools:
             try:
-                langchain_tool = self._converted(_normalized(tool), session.connector)
+                langchain_tool = self._converted(
+                    _normalized(tool, integration_id), session.connector
+                )
             except Exception as e:
                 failed.append((tool.name, str(e)))
                 log.warning(

@@ -3495,12 +3495,34 @@ class TestResilientLangChainAdapter:
 
         assert await _create_tools(client, _converting()) == []
 
-    async def test_a_listing_failure_propagates(self) -> None:
+    async def test_a_listing_failure_propagates_and_its_log_line_names_the_server(
+        self,
+    ) -> None:
         client, connector = _client_listing()
         connector.list_tools.side_effect = RuntimeError("Server error")
 
-        with pytest.raises(RuntimeError, match="Server error"):
+        with (
+            patch("app.services.mcp.resilient_adapter.log") as log,
+            pytest.raises(RuntimeError, match="Server error"),
+        ):
             await ResilientLangChainAdapter().create_tools(client)
+
+        assert log.error.call_args.kwargs["integration_id"] == "int1"
+
+    async def test_a_normalize_failure_log_line_names_the_server(self) -> None:
+        client, _ = _client_listing(_mcp_tool("problematic"))
+
+        with (
+            patch(
+                "app.services.mcp.resilient_adapter.patch_tool_schema",
+                side_effect=ValueError("Normalize error"),
+            ),
+            patch.object(ResilientLangChainAdapter, "_convert_tool", _converting()),
+            patch("app.services.mcp.resilient_adapter.log") as log,
+        ):
+            await ResilientLangChainAdapter().create_tools(client)
+
+        assert log.warning.call_args.kwargs["integration_id"] == "int1"
 
     async def test_a_tool_that_fails_to_convert_is_skipped_and_the_rest_still_convert(
         self,
