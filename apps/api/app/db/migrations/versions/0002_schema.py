@@ -1697,6 +1697,8 @@ def upgrade() -> None:
             f"{table}_{column}_user_id_fkey", table, referenced, [column, "user_id"],
             [referenced_column, "user_id"], ondelete="CASCADE", postgresql_not_valid=True,
         )
+    # LangGraph's key-value store, set up at boot and never read: graphs use CatalogStore.
+    op.execute("DROP TABLE IF EXISTS store, store_migrations")
 
 
 def downgrade() -> None:

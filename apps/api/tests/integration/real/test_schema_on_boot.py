@@ -20,7 +20,8 @@ from app.db.schema_migrations import SchemaBehindError
 
 pytestmark = [pytest.mark.service]
 
-LANGGRAPH_TABLES = {"checkpoints", "checkpoint_migrations", "store", "store_migrations"}
+LANGGRAPH_TABLES = {"checkpoints", "checkpoint_migrations"}
+UNUSED_LANGGRAPH_STORE = {"store", "store_migrations"}
 
 
 def _engine(conninfo: str) -> AsyncEngine:
@@ -84,6 +85,7 @@ async def test_the_release_step_migrates_both_schemas_then_a_deployment_boots(
     tables = await _tables(fresh_database)
     assert {"alembic_version", "users"} <= tables
     assert tables >= LANGGRAPH_TABLES
+    assert not tables & UNUSED_LANGGRAPH_STORE
 
 
 async def test_the_release_step_is_safe_to_run_again(

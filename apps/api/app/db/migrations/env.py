@@ -13,15 +13,13 @@ from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import CONNECTION_ATTRIBUTE
 from app.db.tables import metadata
 
-#: Tables langgraph's checkpointer and store create and migrate themselves.
+#: Tables langgraph's checkpointer creates and migrates itself.
 LANGGRAPH_TABLES = frozenset(
     {
         "checkpoints",
         "checkpoint_blobs",
         "checkpoint_writes",
         "checkpoint_migrations",
-        "store",
-        "store_migrations",
     }
 )
 MIGRATION_LOCK_TIMEOUT = "10s"

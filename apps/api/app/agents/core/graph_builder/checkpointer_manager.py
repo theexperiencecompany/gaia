@@ -17,7 +17,6 @@ from typing import cast
 from langgraph.checkpoint.postgres.aio import (
     AsyncPostgresSaver,
 )
-from langgraph.store.postgres import AsyncPostgresStore
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow, TupleRow
 from psycopg_pool import AsyncConnectionPool
@@ -91,8 +90,8 @@ class CheckpointerManager:
 
 
 async def migrate_langgraph_tables(conninfo: str) -> None:
-    """Create or migrate the checkpointer's and the store's tables, one starter at a time."""
-    # A session lock on an autocommit connection, held across both setups, so concurrent
+    """Create or migrate the checkpointer's tables, one starter at a time."""
+    # A session lock on an autocommit connection, held across the setup, so concurrent
     # starters (dev API replicas, xdist workers, two release runners) run the DDL in turn.
     async with await AsyncConnection.connect(
         conninfo, autocommit=True, prepare_threshold=0
@@ -101,8 +100,6 @@ async def migrate_langgraph_tables(conninfo: str) -> None:
         try:
             # The saver sets dict rows on every cursor it opens, as on the pool.
             await AsyncPostgresSaver(conn=cast(AsyncConnection[DictRow], conn)).setup()
-            async with AsyncPostgresStore.from_conn_string(conninfo) as store:
-                await store.setup()
         finally:
             await conn.execute("SELECT pg_advisory_unlock(%s)", (LANGGRAPH_SETUP_LOCK_ID,))
 
