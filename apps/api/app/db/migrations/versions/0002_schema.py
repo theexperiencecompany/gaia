@@ -431,7 +431,8 @@ def upgrade() -> None:
     sa.Column('stamp_city', sa.Text(), sa.Computed("payload ->> 'stamp_city'", persisted=True), nullable=True),
     sa.Column('delivered_channels', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('link', sa.Text(), nullable=True),
-    sa.Column('edition', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The rendered edition's layout and image key, written whole; found by its key"),
+    sa.Column('edition', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The rendered edition's layout and image key, written and read whole"),
+    sa.Column('edition_key', sa.Text(), sa.Computed("edition ->> 'key'", persisted=True), nullable=True),
     sa.Column('delivery_push', sa.Boolean(), nullable=True),
     sa.Column('delivery_channels', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('delivery_notification_kind', sa.Text(), nullable=True),
@@ -457,7 +458,7 @@ def upgrade() -> None:
     sa.UniqueConstraint('user_id', 'date', 'kind', name=op.f('briefings_user_id_date_kind_key'))
     )
     op.create_index('ix_briefings_created_at', 'briefings', ['created_at'], unique=False)
-    op.create_index('ix_briefings_edition_key', 'briefings', [sa.literal_column("(edition ->> 'key')")], unique=True, postgresql_where=sa.text('edition IS NOT NULL'))
+    op.create_index('ix_briefings_edition_key', 'briefings', ['edition_key'], unique=True)
     op.create_table('browser_profiles',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1918,7 +1919,7 @@ def downgrade() -> None:
     op.drop_table('browser_tasks')
     op.drop_index('ix_browser_profiles_updated_at', table_name='browser_profiles')
     op.drop_table('browser_profiles')
-    op.drop_index('ix_briefings_edition_key', table_name='briefings', postgresql_where=sa.text('edition IS NOT NULL'))
+    op.drop_index('ix_briefings_edition_key', table_name='briefings')
     op.drop_index('ix_briefings_created_at', table_name='briefings')
     op.drop_table('briefings')
     op.drop_table('briefing_state')
