@@ -1,11 +1,16 @@
 from enum import Enum, StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # The channel vocabulary lives in app.constants.chat, a leaf, so
 # app.constants.outbound can derive the outbound queue set without the model
 # stack. Re-exported here because this is the import site consumers use.
-from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
+from app.constants.chat import (
+    BOT_CONVERSATION_SOURCES,
+    SYNC_MAX_CONVERSATIONS,
+    ConversationSource,
+    SourceCategory,
+)
 from shared.py.conversation_wire import ImageData
 
 __all__ = [
@@ -125,4 +130,4 @@ class ConversationSyncItem(BaseModel):
 class BatchSyncRequest(BaseModel):
     """Batch of conversation sync items sent by a client to reconcile state."""
 
-    conversations: list[ConversationSyncItem]
+    conversations: list[ConversationSyncItem] = Field(max_length=SYNC_MAX_CONVERSATIONS)

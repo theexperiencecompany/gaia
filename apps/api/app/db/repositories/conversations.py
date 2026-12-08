@@ -33,7 +33,11 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
-from app.constants.chat import CONVERSATION_READ_LIMIT
+from app.constants.chat import (
+    CONVERSATION_READ_LIMIT,
+    SEARCH_RESULT_LIMIT,
+    SYNC_PAGE_READ_CONCURRENCY,
+)
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.conversation_entries import (
@@ -408,7 +412,7 @@ class ConversationRepository(
     async def recent_for_user(self, user_id: str, *, limit: int) -> list[StoredConversation]:
         """Return the user's most recent conversations, each with its newest page of entries."""
         heads = await self._read_heads(_Head.user_id == user_id, newest_first=True, limit=limit)
-        return list(await asyncio.gather(*(self._with_page(head) for head in heads)))
+        return await self._with_pages(heads)
 
     async def find_todo_conversation_id(self, user_id: str, todo_id: str) -> str | None:
         """Return the id of the chat bound to a tracked todo, or None before its first open or run."""
@@ -517,7 +521,7 @@ class ConversationRepository(
         heads = await self._read_heads(
             _Head.user_id == user_id, or_(*(_changed_since(item) for item in items))
         )
-        return list(await asyncio.gather(*(self._with_page(head) for head in heads)))
+        return await self._with_pages(heads)
 
     # ---- search / pinned ----
 
@@ -528,8 +532,10 @@ class ConversationRepository(
         )
         return await self._hits(user_id, pinned)
 
-    async def search(self, user_id: str, *, pattern: str) -> ConversationSearchResults:
-        """Case-insensitive regex search across message text and conversation descriptions.
+    async def search(
+        self, user_id: str, *, pattern: str, limit: int = SEARCH_RESULT_LIMIT
+    ) -> ConversationSearchResults:
+        """Case-insensitive regex search across message text and conversation descriptions, newest first, at most limit of each.
 
         pattern is treated as a literal: the caller passes an escaped query. A tracked todo's chat
         is reached from its todo, never from search.
@@ -539,13 +545,18 @@ class ConversationRepository(
             ENTRIES.kind.in_(sorted(TEXT_KINDS)),
             ENTRIES.text.regexp_match(pattern, flags="i"),
             counted=_Head.todo_id.is_(None),
+            newest_first=True,
+            limit=limit,
         )
         described = await self._rows(
-            select(_Head.conversation_id, _Head.description).where(
+            select(_Head.conversation_id, _Head.description)
+            .where(
                 _Head.user_id == user_id,
                 _Head.todo_id.is_(None),
                 _Head.description.regexp_match(pattern, flags="i"),
             )
+            .order_by(_Head.activity_at.desc().nulls_last(), _Head.conversation_id)
+            .limit(limit)
         )
         return ConversationSearchResults(
             messages=await self._hits(user_id, found),
@@ -777,6 +788,16 @@ class ConversationRepository(
             span = EntryWindow(after_seq=openers[0].seq - 1, before_seq=page[0].seq)
             page = [*await self._entries(head, span), *page]
         return page
+
+    async def _with_pages(self, heads: Sequence[Head]) -> list[StoredConversation]:
+        """Read each head's newest page, only SYNC_PAGE_READ_CONCURRENCY at a time."""
+        slots = asyncio.Semaphore(SYNC_PAGE_READ_CONCURRENCY)
+
+        async def read_page(head: Head) -> StoredConversation:
+            async with slots:
+                return await self._with_page(head)
+
+        return list(await asyncio.gather(*(read_page(head) for head in heads)))
 
     async def _with_page(self, head: Head) -> StoredConversation:
         page = await self._page(head, before_seq=None, limit=CONVERSATION_READ_LIMIT)

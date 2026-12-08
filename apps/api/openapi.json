@@ -2307,6 +2307,7 @@
             "items": {
               "$ref": "#/components/schemas/ConversationSyncItem"
             },
+            "maxItems": 500,
             "title": "Conversations",
             "type": "array"
           }

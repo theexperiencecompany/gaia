@@ -695,6 +695,18 @@ async def test_a_bounded_cross_conversation_read_takes_at_most_its_limit(
     assert len(await repo._find_entries(owner, ENTRIES.text.in_(["a", "b"]), limit=1)) == 1
 
 
+async def test_search_returns_the_newest_matches_up_to_its_limit(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    await _say(doc, _asked("note one", "u1"), _asked("note two", "u2"), _asked("note three", "u3"))
+
+    found = await repo.search(owner, pattern="note", limit=2)
+
+    assert [hit.item.id for hit in found.messages] == ["u3", "u2"]
+
+
 async def test_search_finds_messages_and_descriptions(
     repo: ConversationRepository, owner: str
 ) -> None:

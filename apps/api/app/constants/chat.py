@@ -143,6 +143,13 @@ CONVERSATION_APPEND_JITTER_SECONDS = 0.004
 # window clients saw when the old build capped every thread at 600 messages.
 CONVERSATION_READ_LIMIT = 600
 
+# Messages and conversation titles a search returns, newest first.
+SEARCH_RESULT_LIMIT = 50
+
+# A batch sync names at most this many conversations, and reads this many pages at once.
+SYNC_MAX_CONVERSATIONS = 500
+SYNC_PAGE_READ_CONCURRENCY = 8
+
 # The tool_data card a session artifact rides on: written by the coding tools, read off the reply.
 ARTIFACT_CARD = "artifact_data"
 # The tool_data card a tool call, or the thinking between calls, shows on.

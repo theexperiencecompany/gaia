@@ -38,7 +38,7 @@ from app.models.conversation_models import (
 from app.models.user_models import AuthenticatedUser
 from app.services.analytics_service import capture
 from app.services.conversation.screen_patches import ScreenTracker
-from app.services.conversation.shown_links import shown_item, shown_items
+from app.services.conversation.shown_links import shown_items
 from app.services.links.service import revoke_conversation_links
 from app.services.storage import JuiceFSUnavailable, delete_session_dir
 from app.utils.errors import AppError
@@ -364,10 +364,11 @@ async def pin_message(
 async def get_starred_messages(user: AuthenticatedUser) -> PinnedMessagesResponse:
     """Fetch all pinned messages across all conversations for the authenticated user."""
     user_id = user.user_id
+    pinned = await conversation_repository.list_pinned_messages(user_id)
+    shown = await shown_items(user_id, [hit.item for hit in pinned])
     return PinnedMessagesResponse(
         results=[
-            hit.model_copy(update={"item": await shown_item(user_id, hit.item)})
-            for hit in await conversation_repository.list_pinned_messages(user_id)
+            hit.model_copy(update={"item": item}) for hit, item in zip(pinned, shown, strict=True)
         ]
     )
 

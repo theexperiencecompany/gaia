@@ -25,6 +25,7 @@ from app.services.links.placeholders import (
     link_placeholder,
     releasable_end,
     resolve_link_placeholders,
+    resolve_link_placeholders_many,
 )
 
 OWNER = "507f1f77bcf86cd799439011"
@@ -84,6 +85,20 @@ class TestPlaceholder:
     ) -> None:
         assert await resolve_link_placeholders(OWNER, f"Here: {TOKEN}.") == f"Here: {_url()}."
         live.assert_awaited_once_with(OWNER)
+
+    async def test_the_bubbles_of_a_whole_screen_read_the_owners_links_once(
+        self, live: AsyncMock
+    ) -> None:
+        texts = [f"see {TOKEN} ({n})" for n in range(5)]
+
+        resolved = await resolve_link_placeholders_many(OWNER, texts)
+
+        assert resolved == [f"see {_url()} ({n})" for n in range(5)]
+        live.assert_awaited_once()
+
+    async def test_a_screen_without_placeholders_reads_no_links(self, live: AsyncMock) -> None:
+        assert await resolve_link_placeholders_many(OWNER, ["plain", "text"]) == ["plain", "text"]
+        live.assert_not_awaited()
 
     async def test_a_token_stored_before_the_short_id_still_resolves(self, live: AsyncMock) -> None:
         text = f"[the report]({LEGACY_TOKEN}) and {LEGACY_TOKEN}"

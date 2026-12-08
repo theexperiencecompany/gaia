@@ -10,6 +10,7 @@ miscopied it) reads as unavailable, never as nothing.
 
 import base64
 import binascii
+from collections.abc import Mapping, Sequence
 import hashlib
 import re
 
@@ -74,15 +75,15 @@ def _warn_unavailable(user_id: str, token: str, short_id: str | None) -> None:
     )
 
 
-async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
-    """Replace each placeholder in text with the live link it stands for, read under user_id.
+async def resolve_link_placeholders_many(user_id: str | None, texts: Sequence[str]) -> list[str]:
+    """Replace each placeholder in texts with the live link it stands for, reading the owner's links once.
 
     A placeholder with no live link reads as UNAVAILABLE_LINK, after its label when written
-    as a markdown link, and is warned about. Without a user text is returned as is.
+    as a markdown link, and is warned about. Without a user, or a placeholder, texts come back as is.
     """
-    tokens = set(_PLACEHOLDER.findall(text))
+    tokens = {token for text in texts for token in _PLACEHOLDER.findall(text)}
     if user_id is None or not tokens:
-        return text
+        return list(texts)
     live = {
         _short_id(target): build_url(link.slug)
         for link in await short_link_repository.live_for_owner(user_id)
@@ -94,6 +95,10 @@ async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
         urls[token] = live.get(short_id) if short_id is not None else None
         if urls[token] is None:
             _warn_unavailable(user_id, token, short_id)
+    return [_with_urls(text, urls) for text in texts]
+
+
+def _with_urls(text: str, urls: Mapping[str, str | None]) -> str:
     text = _MARKDOWN_LINK.sub(
         lambda match: f"[{match[1]}]({url})"
         if (url := urls[match[2]])
@@ -101,6 +106,12 @@ async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
         text,
     )
     return _PLACEHOLDER.sub(lambda match: urls[match[1]] or UNAVAILABLE_LINK, text)
+
+
+async def resolve_link_placeholders(user_id: str | None, text: str) -> str:
+    """Replace each placeholder in text with the live link it stands for, read under user_id."""
+    [resolved] = await resolve_link_placeholders_many(user_id, [text])
+    return resolved
 
 
 # The end of a reply mid-markdown-link: its label, or a target that may still become a placeholder.
