@@ -146,6 +146,7 @@ class TestStatus:
             "gaia_support",
             "instance_toolkits",
             "private_network_endpoints",
+            "mcp_server_url",
         }
         assert body["registration_policy"] == "invite_only"
         assert set(body["providers"]) == {

@@ -27,8 +27,7 @@ from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOption
 from mcp.server.streamable_http import MCP_PROTOCOL_VERSION_HEADER
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE, RequestBodyLimitMiddleware
 from mcp.shared.auth import OAuthClientInformationFull, OAuthMetadata
-from pydantic import BaseModel, ValidationError
-from starlette.datastructures import FormData
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -124,20 +123,29 @@ def _client_endpoint(handler: Callable[[Request], Awaitable[Response]]) -> ASGIA
     )
 
 
+class _ClientCredentials(BaseModel):
+    """The client fields of a token or revocation form (RFC 6749 section 2.3.1)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    client_id: str = Field(min_length=1)
+    client_secret: str | None = None
+
+
 class GaiaClientAuthenticator(ClientAuthenticator):
     """The library's client authentication, checking a registered secret against its stored SHA-256."""
 
     @override
     async def authenticate_request(self, request: Request) -> OAuthClientInformationFull:
-        form = await request.form()
-        client_id = form.get("client_id")
-        if not client_id:
-            raise AuthenticationError("Missing client_id")
-        stored = await clients.get_client(str(client_id))
+        try:
+            form = _ClientCredentials.model_validate(dict(await request.form()))
+        except ValidationError as missing:
+            raise AuthenticationError("Missing client_id") from missing
+        stored = await clients.get_client(form.client_id)
         if stored is None:
             raise AuthenticationError("Invalid client_id")
         client = client_information(stored)
-        presented = _presented_secret(request, form, client)
+        presented = _presented_secret(request.headers.get("Authorization"), form, client)
         if stored.client_secret_hash is not None:
             if not presented:
                 raise AuthenticationError("Client secret is required")
@@ -149,23 +157,22 @@ class GaiaClientAuthenticator(ClientAuthenticator):
 
 
 def _presented_secret(
-    request: Request, form: FormData, client: OAuthClientInformationFull
+    authorization: str | None, form: _ClientCredentials, client: OAuthClientInformationFull
 ) -> str | None:
     """Read the secret from where the app registered to send it; None for a public client."""
     method = client.token_endpoint_auth_method
     if method == CLIENT_SECRET_BASIC_AUTH_METHOD:
-        return _basic_secret(request.headers.get("Authorization", ""), str(client.client_id))
+        return _basic_secret(authorization, form.client_id)
     if method == CLIENT_SECRET_POST_AUTH_METHOD:
-        secret = form.get("client_secret")
-        return secret if isinstance(secret, str) else None
+        return form.client_secret
     if method == PUBLIC_CLIENT_AUTH_METHOD:
         return None
     raise AuthenticationError(f"Unsupported auth method: {method}")
 
 
-def _basic_secret(header: str, client_id: str) -> str:
+def _basic_secret(header: str | None, client_id: str) -> str:
     """Read the secret of an RFC 6749 section 2.3.1 Basic header, whose id must be the form's client_id."""
-    if not header.startswith("Basic "):
+    if header is None or not header.startswith("Basic "):
         raise AuthenticationError("Missing or invalid Basic authentication in Authorization header")
     try:
         decoded = base64.b64decode(header.removeprefix("Basic ")).decode()
