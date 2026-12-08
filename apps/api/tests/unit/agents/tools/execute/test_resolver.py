@@ -13,6 +13,8 @@ from app.models.execute_models import ToolEffect
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.resolver"
+#: The one provider tool PROVIDER_TOOLKIT_EXPOSURE withholds from outside apps.
+WITHHELD = "TWITTER_CUSTOM_SCHEDULE_TWEET"
 
 
 def _registry_with(
@@ -34,6 +36,7 @@ def _registry_with(
     registry.get_tool_meta.side_effect = _meta
     category = MagicMock()
     category.require_integration = require_integration
+    category.exposes.return_value = require_integration
     registry.get_category.return_value = category
     return registry
 
@@ -60,7 +63,7 @@ class TestResolveTool:
             patch(f"{MODULE}.get_composio_service") as composio,
         ):
             resolved = await resolver.resolve_tool("u1", "GMAIL_SEND_EMAIL")
-        assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True)
+        assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True, exposed=True)
         mcp.assert_not_awaited()
         composio.assert_not_called()
 
@@ -76,7 +79,7 @@ class TestResolveTool:
             patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
         ):
             resolved = await resolver.resolve_tool("u1", "GMAIL-SEND-EMAIL")
-        assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True)
+        assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True, exposed=True)
 
     async def test_an_mcp_tools_exact_name_wins_over_a_registry_alias(self) -> None:
         """Regression: list-windows on a user's server resolved to the registry's read-only list_windows."""
@@ -94,7 +97,11 @@ class TestResolveTool:
         ):
             resolved = await resolver.resolve_tool("u1", "list-windows")
         assert resolved == ResolvedTool(
-            "list-windows", mcp_tool, is_integration=True, shape_scope="mcp:desk-mcp"
+            "list-windows",
+            mcp_tool,
+            is_integration=True,
+            shape_scope="mcp:desk-mcp",
+            exposed=True,
         )
 
     async def test_mcp_fallback_when_registry_misses(self) -> None:
@@ -113,8 +120,36 @@ class TestResolveTool:
         # MCP shapes are integration-scoped: a private server's observed shapes
         # must never land in (or be read from) the global scope.
         assert resolved == ResolvedTool(
-            "NOTION_MCP_SEARCH", mcp_tool, is_integration=True, shape_scope="mcp:notion-mcp"
+            "NOTION_MCP_SEARCH",
+            mcp_tool,
+            is_integration=True,
+            shape_scope="mcp:notion-mcp",
+            exposed=True,
         )
+
+    async def test_a_withheld_provider_tool_on_an_mcp_server_is_not_exposed(self) -> None:
+        mcp_tool = MagicMock()
+        mcp_tool.name = WITHHELD
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value="x-mcp")
+        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
+        ):
+            resolved = await resolver.resolve_tool("u1", WITHHELD)
+        assert resolved is not None and resolved.exposed is False
+
+    async def test_a_withheld_composio_tool_stays_unexposed_once_cached(self) -> None:
+        resolver._materialized_composio_tools[WITHHELD] = MagicMock()
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value=None)
+        with (
+            patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=_registry_with({}))),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
+        ):
+            resolved = await resolver.resolve_tool("u1", WITHHELD)
+        assert resolved is not None and resolved.exposed is False
 
     async def test_composio_materialization_for_catalog_slug_and_cached(self) -> None:
         catalog_tool = MagicMock()
@@ -130,8 +165,12 @@ class TestResolveTool:
         ):
             first = await resolver.resolve_tool("u1", "ASANA_CREATE_TASK")
             second = await resolver.resolve_tool("u1", "ASANA_CREATE_TASK")
-        assert first == ResolvedTool("ASANA_CREATE_TASK", catalog_tool, is_integration=True)
-        assert second == ResolvedTool("ASANA_CREATE_TASK", catalog_tool, is_integration=True)
+        assert first == ResolvedTool(
+            "ASANA_CREATE_TASK", catalog_tool, is_integration=True, exposed=True
+        )
+        assert second == ResolvedTool(
+            "ASANA_CREATE_TASK", catalog_tool, is_integration=True, exposed=True
+        )
         service.get_tools_by_name.assert_awaited_once()
 
     async def test_a_catalog_miss_is_remembered_instead_of_re_asked(self) -> None:
@@ -250,6 +289,20 @@ class TestResolveAgainstARealRegistry:
         assert read is not None and read.declared_effect is ToolEffect.READ
         assert write is not None and write.declared_effect is ToolEffect.WRITE
 
+    async def test_an_in_repo_tool_is_exposed_only_when_its_category_declares_it(self) -> None:
+        registry = ToolRegistry()
+        registry._add_category(
+            "todos",
+            tools=[_named("list_todos"), _named("purge_todos")],
+            options=CategoryOptions(external_tools=frozenset({"list_todos"})),
+            risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)):
+            listed = await resolver.resolve_tool("u1", "list_todos")
+            purge = await resolver.resolve_tool("u1", "purge_todos")
+        assert listed is not None and listed.exposed is True
+        assert purge is not None and purge.exposed is False
+
     async def test_an_exact_name_wins_over_a_canonical_alias_twin(self) -> None:
         """Two names that canonicalize alike: the alias map keeps only one, so an exact name must never go through it."""
         registry = _real_registry(["SEND-EMAIL", "SEND_EMAIL"], [])
@@ -288,7 +341,11 @@ class TestMcpResolution:
         # ensure_connected, not the warm-only get_tools: after a restart the owner is cold.
         client.ensure_connected.assert_awaited_once_with("notion-mcp")
         assert resolved == ResolvedTool(
-            "NOTION_MCP_SEARCH", wanted, is_integration=True, shape_scope="mcp:notion-mcp"
+            "NOTION_MCP_SEARCH",
+            wanted,
+            is_integration=True,
+            shape_scope="mcp:notion-mcp",
+            exposed=True,
         )
 
     async def test_an_mcp_outage_is_a_warning_naming_the_user_and_error(self) -> None:
