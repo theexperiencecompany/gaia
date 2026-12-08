@@ -62,10 +62,8 @@ const api = {
   isElectron: true,
 
   /**
-   * Signal the main process that the renderer has finished
-   * hydrating and is ready to be shown.
-   *
-   * Triggers the splash → main window transition.
+   * Signal the main process that the renderer has finished hydrating,
+   * so it can hand over a queued deep link.
    */
   signalReady: (): void => ipcRenderer.send(IPC.windowReady),
 

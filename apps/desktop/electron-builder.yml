@@ -45,12 +45,6 @@ asarUnpack:
   - "**/*.node"
 
 extraResources:
-  # Splash screen for fast startup
-  - from: resources/splash.html
-    to: splash.html
-  # Experience Company logo for splash screen
-  - from: resources/the_experience_company_white.webp
-    to: the_experience_company_white.webp
   # Shown when the web app cannot be reached
   - from: resources/offline.html
     to: offline.html

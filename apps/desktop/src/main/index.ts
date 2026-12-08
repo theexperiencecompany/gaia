@@ -7,15 +7,13 @@
  * 1. Register the `gaia://` protocol (must happen before `app.ready`)
  * 2. Acquire single-instance lock
  * 3. On `app.ready`:
- *    a. Show splash screen **immediately** (with the persisted Dock icon)
- *    b. Register IPC handlers and the updater
- *    c. Create the main window, which loads the web app
- * 4. When the renderer signals `window-ready`, swap splash → main
+ *    a. Register IPC handlers and the updater
+ *    b. Show the main window **immediately** and load the web app into it
+ * 4. When the renderer signals `window-ready`, handle a queued deep link
  * 5. Only then create the hidden background surfaces (assistant popup,
  *    wake-word listener) — two extra renderers competing with the main
- *    window during boot would keep the splash up longer
- * 6. Fallback timeout ensures the main window appears even if the
- *    renderer never signals
+ *    window during boot would slow its first paint
+ * 6. Fallback timeout does the same if the renderer never signals (offline page)
  *
  * @module index
  */
@@ -43,11 +41,9 @@ import {
 import {
   createMainWindow,
   getMainWindow,
-  isMainWindowShown,
+  markMainWindowReady,
   setPendingDeepLink,
-  showMainWindow,
 } from "./windows/main";
-import { createSplashWindow, isSplashAlive } from "./windows/splash";
 import {
   createWakeListenerWindow,
   destroyWakeListenerWindow,
@@ -83,7 +79,7 @@ registerLinuxDevProtocol();
 /** Whether the hidden background surfaces have been created. */
 let backgroundSurfacesCreated = false;
 
-/** Whether the visible surfaces (splash, main window) have been
+/** Whether the visible surfaces (main window, popup shortcut) have been
  * booted. A `--hidden` login launch defers this until the user opens GAIA. */
 let mainSurfaceBooted = false;
 
@@ -102,8 +98,8 @@ function prepareForQuit(): void {
     .catch((err) => console.error("[Main] Bridge stop on quit failed:", err));
 }
 
-/** Grace period before the splash is force-swapped if the renderer never
- * signals ready (covers page load + hydration). */
+/** Grace period before the main window is treated as ready if the renderer
+ * never signals (covers page load + hydration). */
 const FALLBACK_SHOW_TIMEOUT_MS = 10_000;
 
 /**
@@ -111,7 +107,7 @@ const FALLBACK_SHOW_TIMEOUT_MS = 10_000;
  * listener). Deferred until the main window is on screen: each is a
  * full renderer process loading its own app route, and spinning them
  * up during boot competes with the main window for CPU and network
- * — directly extending how long the splash stays visible.
+ * — directly slowing the main window's first paint.
  */
 function createBackgroundSurfaces(): void {
   if (backgroundSurfacesCreated || quitting) return;
@@ -144,8 +140,8 @@ function scheduleBackgroundSurfaces(): void {
 }
 
 /**
- * Boot the visible surfaces — splash, main window,
- * popup shortcut, and the splash→main fallback. Idempotent: the normal launch
+ * Boot the visible surfaces — main window, popup shortcut, and the
+ * ready fallback. Idempotent: the normal launch
  * calls it at `ready`, while a `--hidden` login launch defers it until the user
  * opens GAIA from the tray.
  */
@@ -161,7 +157,6 @@ function bootMainSurface(): void {
   session.defaultSession.preconnect({ url: getAppOrigin() });
   session.defaultSession.preconnect({ url: getApiOrigin() });
 
-  createSplashWindow();
   createMainWindow().catch(console.error);
   applyPersistedAppIcon();
 
@@ -170,11 +165,8 @@ function bootMainSurface(): void {
   registerPopupShortcut();
 
   setTimeout(() => {
-    if (isSplashAlive()) {
-      console.log("[Main] Fallback: showing main window after timeout");
-      const pendingUrl = showMainWindow();
-      if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
-    }
+    const pendingUrl = markMainWindowReady();
+    if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
     scheduleBackgroundSurfaces();
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
@@ -187,8 +179,6 @@ function bootMainSurface(): void {
 function openMainSurface(): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) {
-    // Still booting behind the splash — let the normal ready flow show it.
-    if (!isMainWindowShown()) return;
     if (process.platform === "darwin") app.dock?.show();
     if (win.isMinimized()) win.restore();
     win.show();
@@ -268,14 +258,14 @@ if (!gotTheLock) {
     });
 
     registerIpcHandlers(() => {
-      const pendingUrl = showMainWindow();
+      const pendingUrl = markMainWindowReady();
       if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
       scheduleBackgroundSurfaces();
     });
 
     // Boot before the bridge/tray setup below: that does synchronous disk reads and
     // a macOS login-item call, and nothing in it is needed to paint the window.
-    // A --hidden login launch stays tray-only: no splash, window or Dock icon.
+    // A --hidden login launch stays tray-only: no window or Dock icon.
     if (launchedHidden()) {
       if (process.platform === "darwin") app.dock?.hide();
     } else {

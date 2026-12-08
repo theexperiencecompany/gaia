@@ -58,7 +58,7 @@ export function registerIpcHandlers(onWindowReady: () => void): void {
 
   ipcMain.on(IPC.windowReady, (event) => {
     // Secondary windows (assistant popup, wake listener) load app routes
-    // too — only the main window's renderer may drive the splash swap.
+    // too — only the main window's renderer may mark it ready.
     const main = getMainWindow();
     if (main && event.sender !== main.webContents) return;
 

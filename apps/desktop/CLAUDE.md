@@ -28,7 +28,7 @@ nx type-check desktop
 - `src/main/` — Electron main process only. No renderer code lives here.
   - `index.ts` — Entry point: startup sequence, single-instance lock, lifecycle
   - `ipc.ts` — All IPC handler registrations
-  - `windows/` — BrowserWindow creation (main window + splash screen)
+  - `windows/` — BrowserWindow creation (main window, assistant popup, wake listener)
   - `server-config.ts` — Origins: `getAppOrigin()` (self-host or Cloud), `getCloudOrigin()`; dev uses the local Next.js dev server
   - `updater.ts` — Background updates and the sidebar's "Restart to update" (electron-updater; Squirrel.Mac on macOS, which only installs builds signed by the same Developer ID)
   - `deep-link.ts`, `protocol.ts`, `resources.ts` — Single-responsibility modules
@@ -36,7 +36,7 @@ nx type-check desktop
 - `src/preload/` — Preload scripts (context bridge between main and renderer)
 - The renderer UI is the `apps/web` Next.js app — do not add UI code here
 
-**Startup order**: protocol registration → single-instance lock → splash screen → IPC setup → main window creation → splash-to-main swap on `window-ready` IPC or 10 s fallback.
+**Startup order**: protocol registration → single-instance lock → IPC setup → main window shown at once (the web app paints into it) → background surfaces after `window-ready` IPC or a 10 s fallback.
 
 **`gaia://` deep link** protocol is registered before `app.ready`. Deep links received before the window is ready are queued via `setPendingDeepLink`.
 

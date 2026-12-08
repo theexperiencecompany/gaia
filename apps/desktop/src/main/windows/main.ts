@@ -1,10 +1,9 @@
 /**
  * Main Window Module
  *
- * Creates the primary application window and manages its
- * visibility lifecycle. The window starts **hidden** and is
- * only shown once the renderer signals readiness via IPC,
- * ensuring a smooth transition from the splash screen.
+ * Creates the primary application window. It is shown the moment it is
+ * created, on the app's dark background, and the web app paints into it.
+ * The renderer's `window-ready` IPC marks it ready for deep links.
  *
  * @module windows/main
  */
@@ -21,9 +20,8 @@ import {
 import { loadServerForm } from "../server-switch";
 import { getDesktopSettings } from "../settings";
 import { loadAppRoute } from "./load-url";
-import { MAIN_NORMAL_WIDTH, resolveNormalBounds } from "./loader-geometry";
 import { classifyNavigation } from "./navigation-policy";
-import { closeSplashWindow, getLoaderBounds } from "./splash";
+import { resolveNormalBounds } from "./window-geometry";
 
 /** Chromium's net::ERR_ABORTED: a load superseded by another navigation, not a failure. */
 const ERR_ABORTED = -3;
@@ -70,8 +68,8 @@ async function initialRoute(): Promise<string> {
 /** Reference to the current main window (if any). */
 let mainWindow: BrowserWindow | null = null;
 
-/** Whether the main window has already been shown. */
-let windowShown = false;
+/** Whether the main window's renderer has signalled ready. */
+let windowReady = false;
 
 /** Deep-link URL queued while the window was not yet ready. */
 let pendingDeepLink: string | null = null;
@@ -83,16 +81,6 @@ let pendingDeepLink: string | null = null;
  */
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
-}
-
-/**
- * Whether the main window has been shown (splash already swapped).
- *
- * @returns `true` once {@link showMainWindow} has run for the
- *   currently alive window.
- */
-export function isMainWindowShown(): boolean {
-  return windowShown;
 }
 
 /**
@@ -116,23 +104,15 @@ export function consumePendingDeepLink(): string | null {
 }
 
 /**
- * Create the main application window, **hidden** (`show: false`), and load
- * the app; once the page loads, the renderer sends `window-ready`, which
- * triggers {@link showMainWindow}.
+ * Create the main application window, show it at once maximised, and load
+ * the app into it. Restoring lands on the centered normal frame.
  */
 export async function createMainWindow(): Promise<void> {
-  // Start at the splash loader's centered bounds so the reveal is a
-  // scale-up from exactly where the loader was (see showMainWindow).
-  const { x, y, width, height } = getLoaderBounds();
-
   mainWindow = new BrowserWindow({
-    x,
-    y,
-    width,
-    height,
-    minWidth: 640,
-    minHeight: 400,
-    show: false,
+    ...resolveNormalBounds(screen.getPrimaryDisplay().workArea),
+    minWidth: 1024,
+    minHeight: 700,
+    show: true,
     autoHideMenuBar: true,
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
@@ -146,12 +126,12 @@ export async function createMainWindow(): Promise<void> {
     },
   });
 
-  // Closing the main window must reset the shown flag so a window
-  // re-created from the Dock (macOS `activate`) can be shown again —
-  // showMainWindow is one-shot per window.
+  mainWindow.maximize();
+
+  // A window re-created from the Dock (macOS `activate`) signals ready again.
   mainWindow.on("closed", () => {
     mainWindow = null;
-    windowShown = false;
+    windowReady = false;
   });
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -201,48 +181,14 @@ export async function createMainWindow(): Promise<void> {
 }
 
 /**
- * Show the main window, close the splash, and scale up into the full app.
+ * Mark the main window ready, once per window. Driven by the renderer's
+ * window-ready IPC signal or by the fallback timeout.
  *
- * Driven by the renderer's window-ready IPC signal or by the fallback timeout.
- * Order is load-bearing: maximize() is a no-op on a still-hidden macOS window.
- *
- * @returns A deep-link URL to process now that the window is visible, or null.
+ * @returns A deep-link URL queued while the page loaded, or null.
  */
-export function showMainWindow(): string | null {
-  if (windowShown) return null;
-  windowShown = true;
-
-  console.log("[Main] showMainWindow called");
-
-  if (!mainWindow || mainWindow.isDestroyed()) {
-    console.log("[Main] Main window not available");
-    return null;
-  }
-
-  mainWindow.show();
-  mainWindow.focus();
-  console.log("[Main] Main window shown at loader bounds");
-
-  console.log("[Main] About to close splash window");
-  closeSplashWindow();
-
-  // Scale up into the full app: raise the minimums first so the maximised
-  // size is legal, then zoom. macOS animates maximize() from the small
-  // centered bounds shown above.
-  mainWindow.setMinimumSize(1024, 700);
-  mainWindow.maximize();
-  console.log("[Main] Main window scaled to full size");
-
-  // The zoom above maximised from the loader frame, so the first restore would
-  // land on the loader size; expand once, then leave later cycles native. The
-  // width guard stops the handler shrinking an already-normal-sized window.
-  const win = mainWindow;
-  win.once("unmaximize", () => {
-    if (win.isDestroyed()) return;
-    const [width = 0] = win.getSize();
-    if (width >= MAIN_NORMAL_WIDTH) return;
-    win.setBounds(resolveNormalBounds(screen.getPrimaryDisplay().workArea));
-  });
-
+export function markMainWindowReady(): string | null {
+  if (windowReady) return null;
+  windowReady = true;
+  console.log("[Main] Main window ready");
   return consumePendingDeepLink();
 }
