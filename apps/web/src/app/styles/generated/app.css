@@ -220,6 +220,7 @@
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/chat/index.ts";
 @source "../../../features/connected-apps/constants.ts";
+@source "../../../features/connected-apps/utils.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/desktop-popup/constants.ts";
 @source "../../../features/desktop-popup/index.ts";
@@ -561,6 +562,7 @@
 @source "../../../features/chat/utils/safeUrl.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
 @source "../../../features/connected-apps/api/connectedAppsApi.ts";
+@source "../../../features/connected-apps/components/AllowedAreas.tsx";
 @source "../../../features/connected-apps/components/AppIdentityHeader.tsx";
 @source "../../../features/connected-apps/components/AppLogo.tsx";
 @source "../../../features/connected-apps/components/ConnectedAppsList.tsx";
