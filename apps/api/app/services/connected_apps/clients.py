@@ -208,9 +208,7 @@ async def _store(
 
 
 def _as_metadata(client: OAuthClientInformationFull) -> OAuthClientMetadata:
-    return OAuthClientMetadata.model_validate(
-        client.model_dump(include=set(OAuthClientMetadata.model_fields), exclude_none=True)
-    )
+    return OAuthClientMetadata.model_validate(client.model_dump())
 
 
 async def _fetch_document(url: str) -> OAuthClientMetadata | None:
@@ -219,10 +217,9 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
     No redirects (the document lives at its client_id or nowhere), CIMD_FETCH_TIMEOUT_SECONDS in all,
     at most CIMD_DOCUMENT_MAX_BYTES. The deployment's endpoint policy refuses private addresses.
     """
-    host = urlparse(url).hostname
     try:
         with anyio.fail_after(CIMD_FETCH_TIMEOUT_SECONDS):
-            body = await _read_document(url, host)
+            body = await _read_document(url)
     except TimeoutError as stalled:
         raise ClientMetadataUnavailable("document host did not finish in time") from stalled
     if body is None:
@@ -230,7 +227,7 @@ async def _fetch_document(url: str) -> OAuthClientMetadata | None:
     return _validate_document(url, body)
 
 
-async def _read_document(url: str, host: str | None) -> bytes | None:
+async def _read_document(url: str) -> bytes | None:
     try:
         async with (
             mcp_http_client() as http,
@@ -243,7 +240,7 @@ async def _read_document(url: str, host: str | None) -> bytes | None:
             if response.status_code != 200:
                 log.warning(
                     "[connected_apps] client metadata document not served",
-                    document_host=host,
+                    document_host=urlparse(url).hostname,
                     status=response.status_code,
                 )
                 return None
@@ -252,14 +249,15 @@ async def _read_document(url: str, host: str | None) -> bytes | None:
                 body.extend(chunk)
                 if len(body) > CIMD_DOCUMENT_MAX_BYTES:
                     log.warning(
-                        "[connected_apps] client metadata document too large", document_host=host
+                        "[connected_apps] client metadata document too large",
+                        document_host=urlparse(url).hostname,
                     )
                     return None
     except ValueError as refused:
         # The endpoint policy refused the address before dialing: a bad client, not an outage.
         log.warning(
             "[connected_apps] client metadata document address refused",
-            document_host=host,
+            document_host=urlparse(url).hostname,
             reason=str(refused),
         )
         return None
@@ -282,7 +280,6 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
         document.client_id == url
         and document.client_secret is None
         and document.token_endpoint_auth_method in (None, "none")
-        and bool(document.redirect_uris)
         and _redirect_uris_allowed(document)
     )
     if not public_client:
@@ -316,8 +313,10 @@ def loopback_redirect_registered(redirect_uri: str, registered: Iterable[str]) -
 
 
 def _redirect_uris_allowed(metadata: OAuthClientMetadata) -> bool:
-    """Allow https anywhere, plain http only on loopback (RFC 8252), and any app scheme a browser does not run."""
-    for uri in metadata.redirect_uris or []:
+    """Require redirect URIs, each https, loopback http (RFC 8252), or an app scheme a browser does not run."""
+    if not metadata.redirect_uris:
+        return False
+    for uri in metadata.redirect_uris:
         scheme = urlparse(str(uri)).scheme.lower()
         if scheme in REFUSED_REDIRECT_SCHEMES or (
             scheme == "http" and not is_localhost_url(str(uri))

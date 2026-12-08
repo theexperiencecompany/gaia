@@ -114,8 +114,20 @@ class TestDynamicRegistration:
         assert stored.refreshed_at == NOON
 
     async def test_an_https_id_cannot_be_registered_dynamically(self) -> None:
-        with pytest.raises(ClientNotRegistrable):
+        with pytest.raises(ClientNotRegistrable) as refused:
             await clients.register_dcr_client(_dcr(client_id=DOCUMENT_URL))
+
+        assert str(refused.value) == "an https client_id is a metadata document, not a registration"
+
+    @pytest.mark.parametrize("missing", ["client_id", "client_id_issued_at"])
+    async def test_a_registration_without_an_id_or_issue_time_is_not_registrable(
+        self, sessions: async_sessionmaker[AsyncSession], missing: str
+    ) -> None:
+        with pytest.raises(ClientNotRegistrable) as refused:
+            await clients.register_dcr_client(_dcr().model_copy(update={missing: None}))
+
+        assert str(refused.value) == "registration has no client_id or issue time"
+        assert await _rows(sessions) == []
 
     async def test_an_unknown_id_is_no_client(self, document_host: DocumentHost) -> None:
         assert await clients.get_client("7b4f2d3e-0000-4c5d-8e9f-0a1b2c3d4e5f") is None
@@ -134,8 +146,10 @@ class TestMetadataDocuments:
         assert first.client_secret is None
         assert first.client_metadata.token_endpoint_auth_method == "none"
         assert first.client_metadata.client_name == "Claude"
+        assert first.client_id_issued_at == NOON
         assert first.refreshed_at == NOON
         assert len(document_host.received) == 1
+        assert document_host.received[0].method == "GET"
         assert str(document_host.received[0].url) == DOCUMENT_URL
 
     async def test_a_document_past_its_ttl_is_fetched_again(
@@ -162,6 +176,36 @@ class TestMetadataDocuments:
         await clients.get_client(DOCUMENT_URL)
 
         assert len(document_host.received) == 1
+
+    async def test_a_fresh_document_of_another_app_does_not_keep_a_stale_one(
+        self, sessions: async_sessionmaker[AsyncSession], document_host: DocumentHost
+    ) -> None:
+        other = "https://cursor.com/.well-known/oauth-client"
+        document_host.respond = lambda request: httpx.Response(
+            200, json=_document(client_id=str(request.url))
+        )
+        await clients.get_client(DOCUMENT_URL)
+        await clients.get_client(other)
+        await _age(sessions, DOCUMENT_URL, CIMD_DOCUMENT_TTL)
+
+        await clients.get_client(DOCUMENT_URL)
+
+        assert [str(request.url) for request in document_host.received] == [
+            DOCUMENT_URL,
+            other,
+            DOCUMENT_URL,
+        ]
+
+    async def test_a_document_that_says_it_takes_no_client_authentication_is_a_client(
+        self, document_host: DocumentHost
+    ) -> None:
+        document_host.respond = lambda _: httpx.Response(
+            200, json=_document(token_endpoint_auth_method="none")
+        )
+
+        client = await clients.get_client(DOCUMENT_URL)
+
+        assert client is not None and client.client_metadata.token_endpoint_auth_method == "none"
 
     @pytest.mark.parametrize(
         "broken",
@@ -196,6 +240,19 @@ class TestMetadataDocuments:
         assert await clients.get_client(DOCUMENT_URL) is None
         assert len(document_host.received) == 1
 
+    async def test_a_document_of_exactly_the_size_limit_is_read_whole(
+        self, document_host: DocumentHost
+    ) -> None:
+        unpadded = len(json.dumps(_document(client_name="")).encode())
+        exact = _document(client_name="x" * (CIMD_DOCUMENT_MAX_BYTES - unpadded))
+        body = json.dumps(exact).encode()
+        assert len(body) == CIMD_DOCUMENT_MAX_BYTES
+        document_host.respond = lambda _: httpx.Response(200, content=body)
+
+        client = await clients.get_client(DOCUMENT_URL)
+
+        assert client is not None and client.client_metadata.client_name == exact["client_name"]
+
     async def test_an_oversize_document_is_cut_off_and_is_no_client(
         self, document_host: DocumentHost
     ) -> None:
@@ -204,13 +261,16 @@ class TestMetadataDocuments:
 
         assert await clients.get_client(DOCUMENT_URL) is None
 
+    @pytest.mark.parametrize("status", [500, 503])
     async def test_a_host_that_cannot_answer_is_unavailable_not_unknown(
-        self, document_host: DocumentHost
+        self, document_host: DocumentHost, status: int
     ) -> None:
-        document_host.respond = lambda _: httpx.Response(503)
+        document_host.respond = lambda _: httpx.Response(status)
 
-        with pytest.raises(ClientMetadataUnavailable):
+        with pytest.raises(ClientMetadataUnavailable) as unavailable:
             await clients.get_client(DOCUMENT_URL)
+
+        assert str(unavailable.value) == f"document host answered {status}"
 
     async def test_a_network_failure_is_unavailable_not_unknown(
         self, document_host: DocumentHost
@@ -220,8 +280,11 @@ class TestMetadataDocuments:
 
         document_host.respond = _drop
 
-        with pytest.raises(ClientMetadataUnavailable):
+        with pytest.raises(ClientMetadataUnavailable) as unavailable:
             await clients.get_client(DOCUMENT_URL)
+
+        assert str(unavailable.value) == "no route"
+        assert isinstance(unavailable.value.__cause__, httpx.ConnectTimeout)
 
     async def test_a_failed_refetch_serves_the_stored_document(
         self, sessions: async_sessionmaker[AsyncSession], document_host: DocumentHost
@@ -258,6 +321,16 @@ class TestPrune:
         assert await clients.prune_unused_clients() == 1
 
         assert {row.client_id for row in await _rows(sessions)} == {"stale-granted", "recent"}
+
+    async def test_a_client_unused_for_exactly_the_retention_is_kept(
+        self, sessions: async_sessionmaker[AsyncSession]
+    ) -> None:
+        async with sessions() as session:
+            session.add(client_row("on-the-edge"))
+            await session.commit()
+        await _age(sessions, "on-the-edge", UNUSED_CLIENT_RETENTION)
+
+        assert await clients.prune_unused_clients() == 0
 
     async def test_a_client_whose_grant_was_revoked_counts_as_unused(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
@@ -333,6 +406,11 @@ class TestIdentity:
         assert identity.name == "localhost"
         assert identity.logo_uri is None
 
+    def test_an_app_with_no_redirect_has_no_redirect_host(self) -> None:
+        row = client_row(DOCUMENT_URL, client_name="Claude", redirect_uris=None)
+
+        assert clients.client_identity(row).redirect_host == ""
+
 
 class TestRedirectUris:
     @pytest.mark.regression
@@ -349,8 +427,22 @@ class TestRedirectUris:
     async def test_a_registration_that_sends_the_browser_to_script_or_plain_web_is_refused(
         self, uri: str
     ) -> None:
-        with pytest.raises(clients.RedirectUriRefused):
+        with pytest.raises(clients.RedirectUriRefused) as refused:
             await clients.register_dcr_client(_dcr().model_copy(update={"redirect_uris": [uri]}))
+
+        assert (
+            str(refused.value)
+            == "a redirect URI must be https, loopback http, or an app's own scheme"
+        )
+
+    @pytest.mark.regression
+    async def test_a_registration_with_no_redirect_uri_is_refused(
+        self, sessions: async_sessionmaker[AsyncSession]
+    ) -> None:
+        with pytest.raises(clients.RedirectUriRefused):
+            await clients.register_dcr_client(_dcr().model_copy(update={"redirect_uris": None}))
+
+        assert await _rows(sessions) == []
 
     @pytest.mark.parametrize(
         "uri",
@@ -381,6 +473,11 @@ class TestRedirectUris:
 
         assert await clients.get_client(DOCUMENT_URL) is None
 
+    def test_plain_http_off_loopback_never_matches_at_another_port(self) -> None:
+        assert not clients.loopback_redirect_registered(
+            "http://evil.example:52644/callback", ["http://evil.example/callback"]
+        )
+
 
 class TestDocumentLimits:
     @pytest.mark.regression
@@ -396,9 +493,11 @@ class TestDocumentLimits:
 
         with (
             patch.object(clients, "CIMD_FETCH_TIMEOUT_SECONDS", 0.05),
-            pytest.raises(ClientMetadataUnavailable),
+            pytest.raises(ClientMetadataUnavailable) as unavailable,
         ):
             await clients.get_client(DOCUMENT_URL)
+
+        assert str(unavailable.value) == "document host did not finish in time"
 
     @pytest.mark.regression
     async def test_a_document_keeps_only_the_scopes_gaia_grants(
@@ -412,3 +511,14 @@ class TestDocumentLimits:
 
         assert client is not None
         assert client.client_metadata.scope == ConnectedAppScope.READ.value
+
+    async def test_a_document_keeps_every_scope_gaia_grants_in_its_order(
+        self, document_host: DocumentHost
+    ) -> None:
+        document_host.respond = lambda _: httpx.Response(
+            200, json=_document(scope="gaia:read openid gaia:write")
+        )
+
+        client = await clients.get_client(DOCUMENT_URL)
+
+        assert client is not None and client.client_metadata.scope == "gaia:read gaia:write"
