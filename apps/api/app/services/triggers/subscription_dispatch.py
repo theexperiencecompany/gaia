@@ -349,7 +349,9 @@ async def _claim_repeat(
     repeat = subscription.repeat_cooldown
     now = datetime.now(UTC)
     if repeat is None:
-        return RepeatClaim(subject=None, at=now)
+        # No slot to give back, so `at` is never read; excluding it keeps a mutation of a
+        # field this branch does not use from being reported as a survivor.
+        return RepeatClaim(subject=None, at=now)  # pragma: no mutate — equivalent
     subject = hashlib.sha256(
         json.dumps(
             [resolve_payload_value(payload, name) for name in repeat.key_fields], default=str

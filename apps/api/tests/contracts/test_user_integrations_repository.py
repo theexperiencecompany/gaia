@@ -323,6 +323,34 @@ class TestConcurrentConnects:
             newly_connected=False, reconnected=True
         )
 
+    async def test_the_connect_clears_the_expiry_and_stamps_the_record(self, repo, indexed) -> None:
+        """A revival must not read as still broken, and a record this write creates is dated."""
+        await repo.create(
+            _ui(
+                OWNER_ID,
+                "gmail",
+                status="expired",
+                expired_at=datetime(2026, 1, 1, tzinfo=UTC),
+                expired_reason="refresh_token_revoked",
+            )
+        )
+
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        (stored,) = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert stored["status"] == "connected"
+        assert stored["expired_at"] is None
+        assert stored["expired_reason"] is None
+        assert isinstance(stored["created_at"], datetime)
+
+    async def test_a_record_the_write_creates_is_dated(self, repo, indexed) -> None:
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        (stored,) = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        # The key itself, not a model default: a renamed field would leave the record undated.
+        assert isinstance(stored["created_at"], datetime)
+        assert stored["status"] == "connected"
+
 
 class TestTheReadCache:
     """A read after any write sees the write, never the record cached before it.

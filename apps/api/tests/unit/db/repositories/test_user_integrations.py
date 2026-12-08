@@ -251,6 +251,33 @@ class TestMarkConnected:
 
         assert transition == ConnectTransition(newly_connected=False, reconnected=True)
 
+    async def test_a_record_connected_before_any_stamp_is_not_a_reconnection(
+        self, collection: MagicMock
+    ) -> None:
+        """A record already CONNECTED without connected_at was never connected by this code."""
+        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        legacy = UserIntegrationDocument(
+            user_id=USER_ID,
+            integration_id=INTEGRATION_ID,
+            status=IntegrationStatus.CONNECTED,
+            connected_at=None,
+        )
+        with patch.object(
+            UserIntegrationsRepository, "get_for_user", AsyncMock(return_value=legacy)
+        ):
+            transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
+
+        assert transition == ConnectTransition(newly_connected=False, reconnected=False)
+
+    async def test_a_duplicate_with_no_record_readable_is_still_not_a_reconnection(
+        self, collection: MagicMock
+    ) -> None:
+        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        with patch.object(UserIntegrationsRepository, "get_for_user", AsyncMock(return_value=None)):
+            transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
+
+        assert transition == ConnectTransition(newly_connected=False, reconnected=False)
+
 
 def _row(status: str, connected_at: datetime | None) -> dict[str, Any]:
     return {

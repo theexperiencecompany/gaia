@@ -614,47 +614,53 @@ class TestRepeatClaimReleasedWhenNothingRan:
     """A subject's slot is held only when its event actually ran; a suppressed one frees it again."""
 
     @staticmethod
-    def _one_watch(deps: SimpleNamespace, **subscription: object) -> None:
+    def _one_watch(deps: SimpleNamespace, **subscription: object) -> TriggerSubscription:
         sub = _subscription(repeat_cooldown=_REPEAT_SLOT, **subscription)
         deps.repo.find_active_by_user_and_trigger.return_value = [
             _todo(trigger_subscriptions=[sub])
         ]
+        return sub
 
     @staticmethod
-    def _assert_gave_back_the_slot(deps: SimpleNamespace) -> None:
+    def _assert_gave_back_the_slot(deps: SimpleNamespace, watch: TriggerSubscription) -> None:
         claim = deps.repo.claim_subscription_repeat.await_args
         release = deps.repo.release_subscription_repeat.await_args
         assert release.args == (TODO_ID,)
-        assert release.kwargs["subject"] == claim.kwargs["subject"]
-        assert release.kwargs["claimed_at"] == claim.kwargs["now"]
+        # The exact slot: releasing under another user or watch would leave this one held.
+        assert release.kwargs == {
+            "user_id": USER_ID,
+            "subscription_id": watch.id,
+            "subject": claim.kwargs["subject"],
+            "claimed_at": claim.kwargs["now"],
+        }
 
     async def test_the_slot_is_given_back_when_the_cooldown_suppresses_the_action(
         self, deps
     ) -> None:
-        self._one_watch(deps, action=SubscriptionAction.NOTIFY, cooldown_seconds=60)
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY, cooldown_seconds=60)
         deps.redis.redis.set.return_value = None
 
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
 
-        self._assert_gave_back_the_slot(deps)
+        self._assert_gave_back_the_slot(deps, watch)
         deps.notify.assert_not_awaited()
 
     async def test_the_slot_is_given_back_when_the_watch_has_no_fire_left(self, deps) -> None:
-        self._one_watch(deps, action=SubscriptionAction.NOTIFY, max_fires=1)
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY, max_fires=1)
         deps.repo.claim_subscription_fire.return_value = None
 
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
 
-        self._assert_gave_back_the_slot(deps)
+        self._assert_gave_back_the_slot(deps, watch)
         deps.notify.assert_not_awaited()
 
     async def test_the_slot_is_given_back_when_the_action_raises(self, deps) -> None:
-        self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
 
         with patch(f"{_MOD}.fire_subscription", AsyncMock(side_effect=RuntimeError("app down"))):
             assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
 
-        self._assert_gave_back_the_slot(deps)
+        self._assert_gave_back_the_slot(deps, watch)
 
     async def test_a_fire_keeps_the_slot(self, deps) -> None:
         self._one_watch(deps, action=SubscriptionAction.NOTIFY)
@@ -663,6 +669,27 @@ class TestRepeatClaimReleasedWhenNothingRan:
 
         deps.repo.release_subscription_repeat.assert_not_awaited()
         deps.notify.assert_awaited_once()
+
+
+class TestTheRepeatSubjectDigestsWhateverTheKeyFieldsHold:
+    """A key field can hold a value JSON has no encoder for — a timestamp is the one that happens."""
+
+    async def test_a_timestamp_in_a_key_field_still_takes_the_slot(self, deps) -> None:
+        sub = _subscription(repeat_cooldown=_REPEAT_SLOT, action=SubscriptionAction.NOTIFY)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+        when = datetime(2026, 1, 1, tzinfo=UTC)
+
+        fired = await dispatch_to_subscribed_todos(
+            GMAIL, None, USER_ID, {"integration_id": "splitwise", "account_label": when}
+        )
+
+        assert fired == 1
+        assert (
+            deps.repo.claim_subscription_repeat.await_args.kwargs["subject"]
+            == hashlib.sha256(json.dumps(["splitwise", when], default=str).encode()).hexdigest()
+        )
 
 
 class TestActions:

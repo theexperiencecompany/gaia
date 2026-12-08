@@ -203,6 +203,9 @@ class TestConnectTransition:
             patch(f"{MODULE}.user_integration_repository.mark_connected", AsyncMock()) as connected,
             patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
             patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
+            # The open-page announcement is another test's subject, and it reaches for a
+            # Redis client this test has no business binding to its own loop.
+            patch(f"{MODULE}.websocket_manager.announce", AsyncMock()),
         ):
             await update_user_integration_status("user-1", "linear", IntegrationStatus.EXPIRED)
 
