@@ -109,15 +109,15 @@ def sandbox_scripting(*calls: dict[str, object]) -> Iterator[list[SandboxExecute
     )
 
     @asynccontextmanager
-    async def acquire(user_id: str) -> AsyncIterator[SimpleNamespace]:
-        del user_id
+    async def acquire(user_id: str, *, lifetime_seconds: int) -> AsyncIterator[SimpleNamespace]:
+        del user_id, lifetime_seconds
         yield sandbox
 
     script_run = "app.services.sandbox.script_run"
     with (
         patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", "s" * 32),
         patch.object(settings, "SANDBOX_EXECUTE_CALLBACK_URL", "https://api.test/sandbox/execute"),
-        patch(f"{script_run}.acquire_sandbox", acquire),
+        patch(f"{script_run}.acquire_ephemeral_sandbox", acquire),
         patch(f"{script_run}.is_code_mode_enabled", AsyncMock(return_value=True)),
     ):
         yield answers

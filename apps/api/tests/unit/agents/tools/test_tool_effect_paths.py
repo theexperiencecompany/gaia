@@ -53,7 +53,11 @@ from app.models.execute_models import (
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.hil.connected_app import AppPending
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
-from app.services.sandbox.execute_client import agent_run_grant, mint_execute_env
+from app.services.sandbox.execute_client import (
+    WORKSPACE_LAYOUT,
+    agent_run_grant,
+    mint_execute_env,
+)
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import (
     AnalyticsContext,
@@ -289,7 +293,9 @@ async def _via_sandbox(probe: Probe, allowed: AllowedEffect) -> Outcome:
         run_id="bash-effect",
         scoped_tool_names=None,
     )
-    token = mint_execute_env(grant, command_timeout_seconds=60)["GAIA_EXECUTE_TOKEN"]
+    token = mint_execute_env(grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)[
+        "GAIA_EXECUTE_TOKEN"
+    ]
     with _seams(probe):
         response = await sandbox_execute(
             SandboxExecuteRequest(tool_name=probe.tool.name, data={"query": "q"}),
@@ -581,7 +587,9 @@ async def test_an_agent_runs_script_calls_stay_the_workers() -> None:
         run_id="bash-attribution",
         scoped_tool_names=None,
     )
-    token = mint_execute_env(grant, command_timeout_seconds=60)["GAIA_EXECUTE_TOKEN"]
+    token = mint_execute_env(grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)[
+        "GAIA_EXECUTE_TOKEN"
+    ]
     with _seams(read), analytics_context(worker_context(Trigger.SYSTEM)):
         await sandbox_execute(
             SandboxExecuteRequest.model_validate(_query(read)), authorization=f"Bearer {token}"

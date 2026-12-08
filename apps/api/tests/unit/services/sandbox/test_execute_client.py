@@ -19,7 +19,9 @@ from app.constants.llm import TOOL_EXECUTION_TIMEOUT_SECONDS
 from app.models.execute_models import AllowedEffect
 from app.services.sandbox import execute_client
 from app.services.sandbox.execute_client import (
-    GAIA_SANDBOX_CLIENT_SOURCE,
+    APP_RUN_LAYOUT,
+    WORKSPACE_LAYOUT,
+    SandboxLayout,
     agent_run_grant,
     mint_execute_env,
     sandbox_execute_enabled,
@@ -50,21 +52,34 @@ class TestExecuteClient:
         with patch.object(settings, "SANDBOX_EXECUTE_TOKEN_SECRET", None):
             assert sandbox_execute_enabled() is False
 
-    async def test_seed_writes_client_into_the_sandbox(self) -> None:
+    @pytest.mark.parametrize("layout", [WORKSPACE_LAYOUT, APP_RUN_LAYOUT], ids=["agent", "app"])
+    async def test_seed_writes_client_into_the_layouts_client_dir(
+        self, layout: SandboxLayout
+    ) -> None:
         sbx = AsyncMock()
-        await seed_execute_client(sbx)
+        await seed_execute_client(sbx, layout)
         path, source = sbx.files.write.await_args.args
-        assert path == f"{SANDBOX_CLIENT_DIR}/gaia.py"
+        assert path == f"{layout.client_dir}/gaia.py"
         assert "def execute(" in source
         assert "def schema(" in source
         assert "GAIA_EXECUTE_TOKEN" in source
-        assert "__TOOL_DOCS_DIR__" not in source  # placeholders resolved
+        assert f'_TOOL_DOCS_DIR = "{layout.tool_docs_dir}"' in source
+
+    def test_the_app_layout_keeps_everything_off_the_users_workspace(self) -> None:
+        assert SANDBOX_CLIENT_DIR.startswith("/workspace/")
+        for path in (
+            APP_RUN_LAYOUT.client_dir,
+            APP_RUN_LAYOUT.tool_docs_dir,
+            APP_RUN_LAYOUT.workdir,
+            APP_RUN_LAYOUT.runs_dir,
+        ):
+            assert not path.startswith("/workspace")
 
     def test_env_carries_url_token_and_pythonpath(self) -> None:
         grant = agent_run_grant(
             CONFIG, user_id="u1", run_id="run-abc", scoped_tool_names=["GMAIL_SEND_EMAIL"]
         ).model_copy(update={"sandbox_id": "sbx-9"})
-        env = mint_execute_env(grant, command_timeout_seconds=120)
+        env = mint_execute_env(grant, command_timeout_seconds=120, layout=WORKSPACE_LAYOUT)
         assert env["GAIA_EXECUTE_URL"] == URL
         assert env["GAIA_SCHEMA_URL"] == "https://api.test/api/v1/sandbox/tool-schema"
         assert env["PYTHONPATH"] == SANDBOX_CLIENT_DIR
@@ -92,7 +107,7 @@ class TestExecuteClient:
         import time
 
         grant = agent_run_grant(CONFIG, user_id="u1", run_id="run-abc", scoped_tool_names=None)
-        env = mint_execute_env(grant, command_timeout_seconds=30)
+        env = mint_execute_env(grant, command_timeout_seconds=30, layout=WORKSPACE_LAYOUT)
         claims = verify_sandbox_token(env["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
         remaining = claims.exp - int(time.time())
         assert remaining <= 30 + SANDBOX_EXECUTE_TOKEN_TTL_BUFFER_SECONDS
@@ -182,8 +197,12 @@ class TestClientTimeoutOutlivesTheHost:
         gaia = _load_client(tmp_path)
         assert gaia._REQUEST_TIMEOUT_SECONDS > TOOL_EXECUTION_TIMEOUT_SECONDS
 
-    def test_the_shipped_client_carries_the_same_bound(self) -> None:
+    @pytest.mark.parametrize("layout", [WORKSPACE_LAYOUT, APP_RUN_LAYOUT], ids=["agent", "app"])
+    async def test_the_shipped_client_carries_the_same_bound(self, layout: SandboxLayout) -> None:
         """The seeded source is what actually runs in the sandbox — an unsubstituted placeholder there is a NameError on the first tool call."""
+        sbx = AsyncMock()
+        await seed_execute_client(sbx, layout)
+        _, source = sbx.files.write.await_args.args
         expected = TOOL_EXECUTION_TIMEOUT_SECONDS + SANDBOX_EXECUTE_CLIENT_TIMEOUT_BUFFER_SECONDS
-        assert f"_REQUEST_TIMEOUT_SECONDS = {expected}" in GAIA_SANDBOX_CLIENT_SOURCE
-        assert re.search(r"__[A-Z_]+__", GAIA_SANDBOX_CLIENT_SOURCE) is None
+        assert f"_REQUEST_TIMEOUT_SECONDS = {expected}" in source
+        assert re.search(r"__[A-Z_]+__", source) is None

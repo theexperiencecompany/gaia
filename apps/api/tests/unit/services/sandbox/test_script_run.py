@@ -1,4 +1,4 @@
-"""script_run: one foreground script in the user's sandbox, with code mode's client armed."""
+"""script_run: a foreground script in a sandbox, with code mode's client armed."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import contextlib
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from e2b import CommandExitException, TimeoutException
+from e2b import AsyncSandbox, CommandExitException, TimeoutException
 from prometheus_client import REGISTRY
 import pytest
 
@@ -15,8 +15,14 @@ from app.agents.workspace.paths import WORKSPACE_ROOT, runs_log_dir
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import SANDBOX_CLIENT_DIR
-from app.constants.sandbox import BASH_DEFAULT_TIMEOUT_SECONDS, BASH_MAX_COMMAND_LENGTH
+from app.constants.sandbox import (
+    BASH_DEFAULT_TIMEOUT_SECONDS,
+    BASH_MAX_COMMAND_LENGTH,
+    EPHEMERAL_SANDBOX_GRACE_SECONDS,
+)
 from app.models.execute_models import AllowedEffect
+from app.services.sandbox import lifecycle
+from app.services.sandbox.execute_client import APP_RUN_LAYOUT, WORKSPACE_LAYOUT
 from app.services.sandbox.execute_token import (
     AppRun,
     ExecuteGrant,
@@ -68,7 +74,7 @@ def code_mode_on(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def _run(run: AsyncMock) -> tuple[ScriptExited, AsyncMock]:
     sbx = fake_sandbox(run)
-    return await run_foreground(sbx, COMMAND, {"GAIA_X": "1"}), sbx
+    return await run_foreground(sbx, COMMAND, {"GAIA_X": "1"}, layout=WORKSPACE_LAYOUT), sbx
 
 
 @pytest.mark.unit
@@ -120,7 +126,7 @@ class TestRunForeground:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         sbx = fake_sandbox(run)
         sbx.files.write.side_effect = OSError("disk full")
-        result = await run_foreground(sbx, COMMAND)
+        result = await run_foreground(sbx, COMMAND, layout=WORKSPACE_LAYOUT)
         assert result == ScriptExited(
             exit_code=0, stdout="ok", stderr="", truncated=False, log_path=log_path
         )
@@ -152,14 +158,14 @@ async def _run_script(
 ) -> tuple[ScriptResult, AsyncMock, MagicMock]:
     sbx = fake_sandbox(run)
     acquire = acquire_yielding(sbx)
-    with patch(f"{MODULE}.acquire_sandbox", new=acquire):
+    with patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire):
         result = await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
     return result, sbx, acquire
 
 
 async def _refused(error: type[AppError], script: str = "python job.py") -> AppError:
     acquire = acquire_yielding(fake_sandbox(AsyncMock()))
-    with patch(f"{MODULE}.acquire_sandbox", new=acquire), pytest.raises(error) as refused:
+    with patch(f"{MODULE}.acquire_ephemeral_sandbox", new=acquire), pytest.raises(error) as refused:
         await run_script(user_id=USER_ID, script=script, run_id="run-1", grant_id=GRANT_ID)
     acquire.assert_not_called()
     return refused.value
@@ -182,20 +188,27 @@ class TestRunScript:
         assert claims.sandbox_id == FAKE_SANDBOX_ID
         assert claims.scoped_tool_names is None
 
-    async def test_the_client_is_seeded_and_the_script_runs_at_the_workspace_root(self) -> None:
+    async def test_the_script_runs_in_a_sandbox_of_its_own_with_nothing_under_workspace(
+        self,
+    ) -> None:
         run = AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="ok", stderr=""))
         result, sbx, acquire = await _run_script(run)
-        acquire.assert_called_once_with(USER_ID)
-        assert sbx.files.write.await_args_list[0].args[0] == f"{SANDBOX_CLIENT_DIR}/gaia.py"
+        acquire.assert_called_once_with(
+            USER_ID, lifetime_seconds=BASH_DEFAULT_TIMEOUT_SECONDS + EPHEMERAL_SANDBOX_GRACE_SECONDS
+        )
+        written = [call.args[0] for call in sbx.files.write.await_args_list]
+        assert written[0] == f"{APP_RUN_LAYOUT.client_dir}/gaia.py"
+        assert not any(path.startswith(WORKSPACE_ROOT) for path in written)
         assert run.await_args.args == ("python job.py",)
-        assert run.await_args.kwargs["cwd"] == WORKSPACE_ROOT
+        assert run.await_args.kwargs["cwd"] == APP_RUN_LAYOUT.workdir
+        assert run.await_args.kwargs["envs"]["PYTHONPATH"] == APP_RUN_LAYOUT.client_dir
         assert run.await_args.kwargs["timeout"] == BASH_DEFAULT_TIMEOUT_SECONDS
         assert result == ScriptExited(
             exit_code=0,
             stdout="ok",
             stderr="",
             truncated=False,
-            log_path=f"{runs_log_dir()}/run-1.log",
+            log_path=f"{APP_RUN_LAYOUT.runs_dir}/run-1.log",
         )
 
     @pytest.mark.parametrize("error", [TimeoutException("deadline"), TimeoutError()])
@@ -204,8 +217,23 @@ class TestRunScript:
     ) -> None:
         result, _, acquire = await _run_script(AsyncMock(side_effect=error))
         assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
-        # The failure crosses acquire_sandbox, so its liveness probe can evict a dead sandbox.
         assert acquire.return_value.__aexit__.await_args.args[0] is not None
+
+    async def test_a_timed_out_scripts_sandbox_is_still_removed(self) -> None:
+        sbx = fake_sandbox(AsyncMock(side_effect=TimeoutException("deadline")))
+        with (
+            patch.object(lifecycle, "use_local_sandbox", AsyncMock(return_value=False)),
+            patch.object(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="key")),
+            patch.object(settings, "E2B_TEMPLATE_ID", "tmpl"),
+            patch.object(AsyncSandbox, "create", AsyncMock(return_value=sbx)),
+            patch.object(lifecycle, "enforce_rate_limit", AsyncMock(return_value={})),
+            patch.object(lifecycle, "enforce_cost_budget", AsyncMock()),
+        ):
+            result = await run_script(
+                user_id=USER_ID, script="sleep 999", run_id="run-1", grant_id=GRANT_ID
+            )
+        assert result == ScriptTimedOut(timeout_seconds=BASH_DEFAULT_TIMEOUT_SECONDS)
+        sbx.kill.assert_awaited_once()
 
     @pytest.mark.parametrize(
         ("script", "reason"),
@@ -258,7 +286,7 @@ class TestArmCodeMode:
             user_id=USER_ID, run_id="run-1", scoped_tool_names=None, effect=effect, app=None
         )
 
-        envs = await arm_code_mode(sbx, grant, command_timeout_seconds=60)
+        envs = await arm_code_mode(sbx, grant, command_timeout_seconds=60, layout=WORKSPACE_LAYOUT)
 
         assert sbx.files.write.await_args_list[0].args[0] == f"{SANDBOX_CLIENT_DIR}/gaia.py"
         claims = verify_sandbox_token(envs["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)

@@ -58,7 +58,7 @@ from app.services.sandbox import (
     SandboxAcquisitionError,
     acquire_sandbox,
 )
-from app.services.sandbox.execute_client import agent_run_grant
+from app.services.sandbox.execute_client import WORKSPACE_LAYOUT, agent_run_grant
 from app.services.sandbox.script_run import (
     ScriptCommand,
     ScriptTimeoutError,
@@ -208,6 +208,7 @@ async def _build_execute_env(run: _BashInvocation, sbx: CodingSandbox) -> dict[s
         sbx,
         grant,
         command_timeout_seconds=BASH_MAX_TIMEOUT_SECONDS if run.background else run.timeout,
+        layout=WORKSPACE_LAYOUT,
     )
 
 
@@ -546,6 +547,7 @@ async def _run_foreground(
             timeout_seconds=run.timeout,
         ),
         envs,
+        layout=WORKSPACE_LAYOUT,
         on_stdout=_on_stdout,
         on_stderr=_on_stderr,
     )
