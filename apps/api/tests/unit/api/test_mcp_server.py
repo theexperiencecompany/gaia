@@ -1,13 +1,12 @@
 """The /mcp tools, driven by the real MCP client through the real FastMCP app, for one injected app."""
 
-from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager
+from collections.abc import Iterator
 import json
 from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from e2b import TimeoutException
+from e2b import AsyncSandbox, TimeoutException
 from fastapi import FastAPI
 import httpx
 from mcp.types import CallToolResult, TextContent
@@ -17,8 +16,12 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
-from app.api.v1.middleware.tiered_rate_limiter import TieredRateLimiter, tiered_limiter
-from app.config.rate_limits import get_limits_for_plan
+from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
+    TieredRateLimiter,
+    tiered_limiter,
+)
+from app.config.rate_limits import FEATURE_LIMITS, RateLimitConfig, get_limits_for_plan
 from app.config.settings import settings
 from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.execute import RAN_AS_ACCOUNT_KEY
@@ -37,7 +40,9 @@ from app.models.execute_models import (
 from app.models.payment_models import PlanType
 from app.services.connected_apps import clients
 from app.services.connected_apps.access import ConnectedAppPrincipal
+from app.services.sandbox import lifecycle
 from app.services.sandbox.execute_token import AppRun, SandboxExecuteClaims, verify_sandbox_token
+from app.services.sandbox.lifecycle import SANDBOX_CREATION_FEATURE_KEY
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
 from tests.connected_app_mcp import MCP_TEST_ORIGIN, mcp_client_session, mcp_test_app
 
@@ -435,24 +440,30 @@ def code_mode(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 
 @pytest.fixture
-def sandbox() -> Iterator[SimpleNamespace]:
-    """Stand in for the user's E2B sandbox; acquired records each acquisition."""
-    sbx = SimpleNamespace(
-        sandbox_id="sbx-1",
-        commands=SimpleNamespace(
-            run=AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="done", stderr=""))
-        ),
-        files=AsyncMock(),
-        acquired=[],
+def sandbox(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
+    """Stand in for the E2B provider under the real lifecycle; created records each new sandbox."""
+    commands = SimpleNamespace(
+        run=AsyncMock(return_value=SimpleNamespace(exit_code=0, stdout="done", stderr=""))
     )
+    created: list[SimpleNamespace] = []
 
-    @asynccontextmanager
-    async def acquire(user_id: str) -> AsyncIterator[SimpleNamespace]:
-        sbx.acquired.append(user_id)
-        yield sbx
+    def create(**kwargs: Any) -> SimpleNamespace:
+        sbx = SimpleNamespace(
+            sandbox_id=f"sbx-{len(created)}",
+            user_id=kwargs["metadata"]["user_id"],
+            commands=commands,
+            files=AsyncMock(),
+            kill=AsyncMock(return_value=True),
+        )
+        created.append(sbx)
+        return sbx
 
-    with patch(f"{SCRIPT_RUN}.acquire_sandbox", acquire):
-        yield sbx
+    monkeypatch.setattr(lifecycle, "use_local_sandbox", AsyncMock(return_value=False))
+    monkeypatch.setattr(lifecycle, "_resolved_e2b_api_key", AsyncMock(return_value="e2b-key"))
+    monkeypatch.setattr(settings, "E2B_TEMPLATE_ID", "tmpl-default")
+    monkeypatch.setattr(AsyncSandbox, "create", AsyncMock(side_effect=create))
+    monkeypatch.setattr(lifecycle, "enforce_cost_budget", AsyncMock())
+    return SimpleNamespace(commands=commands, created=created)
 
 
 @pytest.mark.usefixtures("seams", "code_mode")
@@ -462,7 +473,9 @@ async def test_run_code_runs_the_script_in_the_users_sandbox_with_a_write_token(
     async with mcp_client_session(WRITE_GRANT) as session:
         result = await session.call_tool("run_code", {"script": "python job.py"})
 
-    assert sandbox.acquired == [USER_ID]
+    [sbx] = sandbox.created
+    assert sbx.user_id == USER_ID
+    sbx.kill.assert_awaited_once()
     run = sandbox.commands.run.await_args
     assert run.args == ("python job.py",)
     claims = verify_sandbox_token(run.kwargs["envs"]["GAIA_EXECUTE_TOKEN"], SandboxExecuteClaims)
@@ -498,7 +511,7 @@ async def test_a_read_grant_cannot_run_code_and_is_told_it_needs_write_access(
     async with mcp_client_session(READ_GRANT) as session:
         result = await session.call_tool("run_code", {"script": "python job.py"})
 
-    assert sandbox.acquired == []
+    assert sandbox.created == []
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "read_only"
@@ -545,7 +558,7 @@ async def test_a_blank_script_is_invalid_arguments_and_starts_no_sandbox(
     async with mcp_client_session(WRITE_GRANT) as session:
         result = await session.call_tool("run_code", {"script": "   "})
 
-    assert sandbox.acquired == []
+    assert sandbox.created == []
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "invalid_args"
@@ -561,7 +574,7 @@ async def test_run_code_with_code_mode_off_names_the_fix_and_points_at_execute(
     async with mcp_client_session(WRITE_GRANT) as session:
         result = await session.call_tool("run_code", {"script": "python job.py"})
 
-    assert sandbox.acquired == []
+    assert sandbox.created == []
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "code_mode_off"
@@ -586,17 +599,59 @@ def real_limiter() -> Iterator[None]:
 
 @pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
 async def test_run_code_past_the_users_quota_runs_nothing_and_says_so(
-    sandbox: SimpleNamespace,
+    sandbox: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     daily = get_limits_for_plan(CONNECTED_APP_RUN_CODE_FEATURE_KEY, PlanType.FREE).day
+    roomy = RateLimitConfig(day=daily + 1)  # so the run_code quota is the limit that binds
+    creation = FEATURE_LIMITS[SANDBOX_CREATION_FEATURE_KEY].model_copy(update={"free": roomy})
+    monkeypatch.setitem(FEATURE_LIMITS, SANDBOX_CREATION_FEATURE_KEY, creation)
 
     async with mcp_client_session(WRITE_GRANT) as session:
         for _ in range(daily):
             await session.call_tool("run_code", {"script": "python job.py"})
         result = await session.call_tool("run_code", {"script": "python job.py"})
 
-    assert len(sandbox.acquired) == daily
+    assert len(sandbox.created) == daily
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "limit_reached"
+    assert "run_code scripts" in _text(result)
     assert "run each tool with execute" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
+async def test_each_run_code_call_spends_a_sandbox_creation_and_past_that_limit_runs_nothing(
+    sandbox: SimpleNamespace,
+) -> None:
+    allowed = get_limits_for_plan(SANDBOX_CREATION_FEATURE_KEY, PlanType.FREE).day
+    assert allowed < get_limits_for_plan(CONNECTED_APP_RUN_CODE_FEATURE_KEY, PlanType.FREE).day
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        for _ in range(allowed):
+            ran = await session.call_tool("run_code", {"script": "python job.py"})
+            assert not ran.isError
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert len(sandbox.created) == allowed
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
+    assert "sandbox creation limit reached" in _text(result)
+    assert "run each tool with execute" in _text(result)
+
+
+@pytest.mark.usefixtures("seams", "code_mode")
+async def test_run_code_on_a_spent_cost_budget_creates_no_sandbox_and_says_so(
+    sandbox: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spent = CostBudgetExceededException(SANDBOX_CREATION_FEATURE_KEY)
+    monkeypatch.setattr(lifecycle, "enforce_cost_budget", AsyncMock(side_effect=spent))
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("run_code", {"script": "python job.py"})
+
+    assert sandbox.created == []
+    assert result.isError
+    assert result.structuredContent is not None
+    assert result.structuredContent["error"] == "limit_reached"
+    assert spent.message in _text(result)

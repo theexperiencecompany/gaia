@@ -31,7 +31,10 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app, get_current_user
-from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
+from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
+    RateLimitExceededException,
+)
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.connected_apps import (
@@ -53,6 +56,7 @@ from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.connected_apps.clients import connected_app
 from app.services.conversation.ask import ask, read_answer
+from app.services.sandbox.errors import SandboxRateLimitError
 from app.services.sandbox.script_run import (
     CodeModeDisabledError,
     InvalidScriptError,
@@ -72,7 +76,7 @@ _INSTRUCTIONS = (
     "GAIA is the user's personal assistant: their todos, memory, calendar, email and every "
     "integration they connected. Find a tool with search_tools, read its arguments with "
     "get_tool_schema, then run it with execute. For work that takes many calls, run a script "
-    "in the user's GAIA sandbox with run_code. For open-ended work that needs GAIA's own "
+    "in a fresh GAIA sandbox with run_code. For open-ended work that needs GAIA's own "
     "judgement, ask GAIA in plain words with ask_gaia, and when it answers pending, read the "
     "reply with ask_gaia_status. A tool error says what to do next."
 )
@@ -240,11 +244,12 @@ def _capped(result: ToolExecutionResult) -> str:
 
 
 async def run_code(script: str, ctx: Context) -> CallToolResult:
-    """Run a bash script in the user's GAIA sandbox, for work that takes many tool calls.
+    """Run a bash script in a fresh GAIA sandbox, for work that takes many tool calls.
 
     Python in it calls the tools search_tools finds with from gaia import execute, schema; a call
     that needs the user's approval raises with the GAIA link. Pass execute an idempotency_key
-    when retrying a call that changes data. Files under /workspace persist. Needs write access.
+    when retrying a call that changes data. Each call gets a new sandbox, deleted afterwards:
+    no files persist between calls. Needs write access.
     """
     principal = _principal(ctx)
     access = ConnectedAppAccess.of(principal.scopes)
@@ -272,15 +277,8 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
                 hint=f"{e.fix}. Until then, run each tool with execute.",
             )
         )
-    except RateLimitExceededException as e:
-        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
-        return _refusal(
-            _ToolError(
-                error=_RunCodeRefusal.LIMIT_REACHED,
-                detail="The user has used up the run_code scripts their GAIA plan allows for now.",
-                hint=f"Nothing ran. Until {until}, run each tool with execute.",
-            )
-        )
+    except (RateLimitExceededException, SandboxRateLimitError) as e:
+        return _refusal(_limit_reached(e))
     if isinstance(result, ScriptTimedOut):
         return _error(
             DispatchError(
@@ -296,9 +294,28 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
     return _ok(RootModel[ScriptExited](result))
 
 
+def _limit_reached(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
+    """Say which of the user's allowances stopped run_code: its own quota, sandboxes, or the cost budget."""
+    if isinstance(e, SandboxRateLimitError):
+        detail = f"The user has used up the sandboxes their GAIA plan allows for now ({e})."
+        until = "then"
+    else:
+        detail = (
+            e.message
+            if isinstance(e, CostBudgetExceededException)
+            else "The user has used up the run_code scripts their GAIA plan allows for now."
+        )
+        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
+    return _ToolError(
+        error=_RunCodeRefusal.LIMIT_REACHED,
+        detail=detail,
+        hint=f"Nothing ran. Until {until}, run each tool with execute.",
+    )
+
+
 _READ_ONLY_RUN_CODE = DispatchError(
     kind=DispatchErrorKind.READ_ONLY,
-    detail="run_code writes the user's GAIA workspace, and this connection may only read.",
+    detail="run_code needs write access, and this connection may only read.",
     hint=(
         "Nothing ran. Use search_tools and execute with tools that only read, or ask the "
         "user to reconnect this app with write access."
