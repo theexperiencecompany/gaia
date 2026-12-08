@@ -462,7 +462,7 @@ async def _via_run_code(probe: Probe, allowed: AllowedEffect) -> Outcome:
     )
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 @pytest.mark.parametrize(
     ("effect", "allowed", "expected"),
     [
@@ -484,7 +484,7 @@ async def test_run_code_needs_a_write_grant_and_its_script_then_reaches_write_to
 WRITE_APP = _app_principal(AllowedEffect.READ_WRITE)
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 async def test_a_run_code_scripts_call_waiting_on_approval_is_held_with_the_gaia_link() -> None:
     write = probe(ToolEffect.WRITE)
     link = ApprovalLink(approval_id="ap_1", url="https://gaia.test/c/connected-apps")
@@ -533,7 +533,7 @@ async def test_a_run_code_script_is_refused_a_tool_never_exposed_to_outside_apps
     assert answer.error.kind is DispatchErrorKind.NOT_EXPOSED
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 async def test_a_run_code_scripts_retry_under_the_same_idempotency_key_runs_once() -> None:
     write = probe(ToolEffect.WRITE)
     with (
@@ -548,7 +548,7 @@ async def test_a_run_code_scripts_retry_under_the_same_idempotency_key_runs_once
     assert retried == first
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> None:
     read = probe(ToolEffect.READ)
     with (
@@ -562,7 +562,7 @@ async def test_a_run_code_scripts_calls_are_its_apps_model_acting_over_mcp() -> 
     ]
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 async def test_an_agent_runs_script_calls_stay_the_workers() -> None:
     read = probe(ToolEffect.READ)
     grant = agent_run_grant(
