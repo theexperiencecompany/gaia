@@ -10341,6 +10341,7 @@
           "account_expired",
           "timeout",
           "interrupted",
+          "idempotency_key_reused",
           "approval_pending",
           "approval_denied",
           "approval_expired",
