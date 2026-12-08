@@ -65,7 +65,7 @@ def authorization_server_routes(addresses: AuthorizationServerAddresses) -> list
     )
     revocation = RevocationOptions(enabled=True)
     provider = GaiaAuthorizationServerProvider(addresses)
-    authenticator = GaiaClientAuthenticator(provider)
+    authenticator = GaiaClientAuthenticator()
     routes = create_auth_routes(
         provider,
         addresses.issuer,
@@ -134,6 +134,9 @@ class _ClientCredentials(BaseModel):
 
 class GaiaClientAuthenticator(ClientAuthenticator):
     """The library's client authentication, checking a registered secret against its stored SHA-256."""
+
+    def __init__(self) -> None:
+        """Take no provider: the registry's row carries the secret hash the provider's client drops."""
 
     @override
     async def authenticate_request(self, request: Request) -> OAuthClientInformationFull:
