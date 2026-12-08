@@ -457,13 +457,17 @@ cmd_regression_proof() {
   # the same file. A test claiming to pin a bug opts in by marker, and then must
   # prove it once: in the PR that introduces it. Paths are repo-root-relative from
   # git diff; node ids are made relative to apps/api for pytest.
-  local select_args=() base_copy SELECTED
+  local select_args=() base_copy base_path renames SELECTED
+  # A moved test file is compared with its old path's base copy, or every mark it
+  # carried would read as new and be proven again on a base that never moved it.
+  renames="$(git -C "$REPO_ROOT" diff --find-renames --name-status --diff-filter=R "$BASE"...HEAD)"
   # verdict.py parses each changed file for its marked tests (decorator, class,
   # pytestmark, pytest.param), so only the tests that claim to pin a bug run, and
   # an unrelated file's collection error cannot abort the lane.
   for f in "${changed[@]}"; do
     base_copy="$(mktemp -p "$BASE_COPIES")"
-    if git -C "$REPO_ROOT" show "$BASE:$f" > "$base_copy" 2>/dev/null; then
+    base_path="$(awk -F'\t' -v new="$f" '$3 == new { print $2 }' <<< "$renames")"
+    if git -C "$REPO_ROOT" show "$BASE:${base_path:-$f}" > "$base_copy" 2>/dev/null; then
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy")
     else
       select_args+=("$API_DIR/${f#apps/api/}" "$base_copy.missing")
