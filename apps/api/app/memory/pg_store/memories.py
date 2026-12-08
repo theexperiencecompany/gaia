@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.constants.memory import (
     AGENDA_CATEGORY_PATH,
     AGENDA_ITEM_TTL_DAYS,
+    EXPIRY_SWEEP_BATCH_SIZE,
     FORGET_REASON_MAX_CHARS,
     MemoryRelationType,
 )
@@ -446,25 +447,36 @@ async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory
     derived state and retire the matching vectors. user_id scopes the sweep
     for the repair script; the nightly task sweeps everyone.
     """
-    filters: list[ColumnElement[bool]] = [
+    due: list[ColumnElement[bool]] = [
         MemoryRecord.is_forgotten.is_(False),
         MemoryRecord.forget_after.is_not(None),
         MemoryRecord.forget_after <= datetime.now(UTC),
     ]
     if user_id is not None:
-        filters.append(MemoryRecord.user_id == user_id)
-    async with memory_session() as session:
-        result = await session.execute(
-            update(MemoryRecord)
-            .where(*filters)
-            .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
-            .returning(MemoryRecord.user_id, MemoryRecord.id)
+        due.append(MemoryRecord.user_id == user_id)
+    swept: list[SweptMemory] = []
+    while True:
+        batch = (
+            select(MemoryRecord.id)
+            .where(*due)
+            .order_by(MemoryRecord.forget_after)
+            .limit(EXPIRY_SWEEP_BATCH_SIZE)
+            .with_for_update(skip_locked=True)
         )
-        await session.commit()
-        return [
-            SweptMemory(user_id=owner, memory_id=str(memory_id))
-            for owner, memory_id in result.all()
-        ]
+        async with memory_session() as session:
+            result = await session.execute(
+                update(MemoryRecord)
+                .where(MemoryRecord.id.in_(batch.scalar_subquery()))
+                .values(is_forgotten=True, forget_reason=_EXPIRY_FORGET_REASON)
+                .returning(MemoryRecord.user_id, MemoryRecord.id)
+            )
+            await session.commit()
+            rows = result.all()
+        swept.extend(
+            SweptMemory(user_id=owner, memory_id=str(memory_id)) for owner, memory_id in rows
+        )
+        if len(rows) < EXPIRY_SWEEP_BATCH_SIZE:
+            return swept
 
 
 async def get_all_live_memories(user_id: str) -> list[MemoryRecord]:

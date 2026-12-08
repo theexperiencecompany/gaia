@@ -95,6 +95,12 @@ DEFAULT_RECALL_LIMIT = 8
 #: share it, and with it the recall cache key, so the executor reuses comms's recall.
 MEMORY_RECALL_BLOCK_LIMIT = 5
 
+# Rows one expiry-sweep UPDATE retires, so a backlog never holds one long cross-user write.
+EXPIRY_SWEEP_BATCH_SIZE = 500
+
+# Users whose views the nightly sweep repairs at once.
+EXPIRY_REPAIR_CONCURRENCY = 8
+
 # Final ranking blends cross-encoder relevance with fused retrieval rank —
 # the two fail on different query shapes, and the blend rescues both.
 RERANK_BLEND_WEIGHT = 0.6

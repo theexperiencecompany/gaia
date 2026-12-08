@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from tests.contracts.postgres.conftest import MakeUser
 
@@ -17,6 +18,7 @@ from app.constants.memory import (
 )
 from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
+from app.memory.pg_store import memories as memories_module
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -108,3 +110,54 @@ async def test_concurrent_document_rewrites_keep_a_distinct_version_each(
     final = await pg_store.get_document(USER, MemoryDocType.MEMORY_MD)
     assert final is not None
     assert final.version == 6
+
+
+async def test_expiry_sweep_retires_every_past_due_row_across_batches(
+    make_user: MakeUser, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = "507f1f77bcf86cd799439012"
+    await make_user(USER)
+    await make_user(other)
+    past = datetime.now(UTC) - timedelta(days=1)
+    future = datetime.now(UTC) + timedelta(days=1)
+
+    def expiring(owner: str, forget_after: datetime | None) -> MemoryRecord:
+        record = _record("a fact")
+        record.user_id = owner
+        record.forget_after = forget_after
+        return record
+
+    due = await pg_store.insert_memories(
+        [expiring(USER, past), expiring(USER, past), expiring(other, past)]
+        + [expiring(other, past), expiring(USER, past)]
+    )
+    [not_due, no_expiry] = await pg_store.insert_memories(
+        [expiring(USER, future), expiring(USER, None)]
+    )
+    monkeypatch.setattr(memories_module, "EXPIRY_SWEEP_BATCH_SIZE", 2, raising=False)
+
+    swept = await pg_store.sweep_expired_memories()
+
+    assert {row.memory_id for row in swept} == {str(record.id) for record in due}
+    assert len(swept) == len(due)
+    async with AsyncSession(pg_engine) as session:
+        forgotten = {
+            str(memory_id)
+            for (memory_id,) in await session.execute(
+                select(MemoryRecord.id).where(MemoryRecord.is_forgotten)
+            )
+        }
+    assert forgotten == {str(record.id) for record in due}
+    assert str(not_due.id) not in forgotten and str(no_expiry.id) not in forgotten
+
+
+async def test_the_expiry_sweep_is_served_by_a_partial_index_on_forget_after(
+    pg_engine: AsyncEngine,
+) -> None:
+    async with AsyncSession(pg_engine) as session:
+        definition = (
+            await session.execute(
+                text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_memories_forget_after'")
+            )
+        ).scalar_one()
+    assert "forget_after" in definition and "is_forgotten" in definition

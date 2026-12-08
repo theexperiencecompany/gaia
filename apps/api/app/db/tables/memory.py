@@ -135,6 +135,12 @@ class MemoryRecord(Base):
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),
         Index("ix_memories_search_tsv", "search_tsv", postgresql_using="gin"),
+        # The nightly expiry sweep: only rows that can still expire.
+        Index(
+            "ix_memories_forget_after",
+            "forget_after",
+            postgresql_where=text("is_forgotten IS FALSE AND forget_after IS NOT NULL"),
+        ),
         # A memory is superseded once: a second writer's child would fork its chain.
         Index(
             "uq_memories_parent",

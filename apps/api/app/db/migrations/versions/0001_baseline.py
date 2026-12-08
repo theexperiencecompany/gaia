@@ -479,6 +479,13 @@ def _create_indexes() -> None:
         if_not_exists=True,
     )
     op.create_index(
+        "ix_memories_forget_after",
+        "memories",
+        ["forget_after"],
+        postgresql_where=sa.text("is_forgotten IS FALSE AND forget_after IS NOT NULL"),
+        if_not_exists=True,
+    )
+    op.create_index(
         "uq_memories_parent",
         "memories",
         ["parent_id"],
