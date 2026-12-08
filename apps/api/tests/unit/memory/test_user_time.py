@@ -9,7 +9,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.db.repositories.users import user_repository
 from app.memory import user_time
+from app.utils.timezone import Timezone
+from tests.helpers import captured_wide_event
 
 USER = "user-1"
 
@@ -18,7 +21,7 @@ USER = "user-1"
 def _patch_user(timezone: str | None, *, missing: bool = False) -> Iterator[AsyncMock]:
     value = None if missing else SimpleNamespace(timezone=timezone)
     mock_get = AsyncMock(return_value=value)
-    with patch.object(user_time.user_repository, "get", mock_get):
+    with patch.object(user_repository, "get", mock_get):
         yield mock_get
 
 
@@ -45,6 +48,40 @@ class TestResolveUserTimezone:
         with _patch_user("Not/AZone"):
             tz = await user_time.resolve_user_timezone(USER)
         assert tz.is_utc
+
+
+@pytest.mark.unit
+class TestStoredHomeTimezone:
+    async def test_a_stored_iana_zone_is_returned(self) -> None:
+        with _patch_user("Asia/Kolkata"):
+            tz = await user_time.stored_home_timezone(USER)
+        assert tz is not None
+        assert tz.value == "Asia/Kolkata"
+
+    @pytest.mark.parametrize("stored", [None, "", "   "])
+    async def test_an_unset_zone_is_none_and_not_a_warning(self, stored: str | None) -> None:
+        async with captured_wide_event() as event:
+            with _patch_user(stored):
+                tz = await user_time.stored_home_timezone(USER)
+        assert tz is None
+        assert "warnings" not in event
+
+    async def test_a_missing_user_is_none(self) -> None:
+        with _patch_user(None, missing=True):
+            assert await user_time.stored_home_timezone(USER) is None
+
+    async def test_an_unparseable_zone_is_none_and_is_reported(self) -> None:
+        async with captured_wide_event() as event:
+            with _patch_user("Not/AZone"):
+                tz = await user_time.stored_home_timezone(USER)
+        assert tz is None
+        assert event["warnings"] == [
+            {
+                "msg": "memory_stored_timezone_unparseable",
+                "user_id": USER,
+                "error_type": "unrecognized_timezone",
+            }
+        ]
 
 
 @pytest.mark.unit
@@ -81,19 +118,15 @@ class TestLocalToday:
 class TestRepositoryFailureFallsBackToUTC:
     async def test_a_repository_error_resolves_to_utc_instead_of_raising(self) -> None:
         """Raising here crashed every retain in the real-infra suite, whose synthetic user ids are not ObjectIds."""
-        with patch.object(
-            user_time.user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))
-        ):
+        with patch.object(user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))):
             tz = await user_time.resolve_user_timezone("test-mem-notanobjectid")
 
-        assert tz == user_time.Timezone.utc()
+        assert tz == Timezone.utc()
 
     async def test_the_degraded_lookup_is_visible_in_the_wide_event(self) -> None:
         """The warning carries user id, error type, and message for diagnosis."""
         with (
-            patch.object(
-                user_time.user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))
-            ),
+            patch.object(user_repository, "get", AsyncMock(side_effect=ValueError("bad id"))),
             patch.object(user_time, "log") as mock_log,
         ):
             await user_time.resolve_user_timezone("test-mem-notanobjectid")
