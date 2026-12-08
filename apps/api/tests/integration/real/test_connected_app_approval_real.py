@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.tools import StructuredTool
@@ -304,8 +305,16 @@ async def test_a_run_code_scripts_call_waits_in_gaia_with_the_link_and_runs_noth
         scopes=frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE}),
     )
     app_client = MagicMock(client_metadata=MagicMock(client_name=APP.name, redirect_uris=[]))
+    # The grant store is Postgres, which this Mongo and Redis suite does not run; the grant is live.
+    live_grant = SimpleNamespace(
+        id=APP.grant_id, client_id=principal.client_id, scopes=list(principal.scopes)
+    )
     with (
-        patch("app.api.mcp_server.get_client", AsyncMock(return_value=app_client)),
+        patch("app.services.connected_apps.clients.get_client", AsyncMock(return_value=app_client)),
+        patch(
+            "app.api.v1.endpoints.sandbox_execute.get_active_grant",
+            AsyncMock(return_value=live_grant),
+        ),
         sandbox_scripting({"tool_name": "create_todo", "data": {"title": TITLE}}) as answers,
     ):
         async with mcp_client_session(principal) as session:
