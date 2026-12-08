@@ -745,7 +745,6 @@ class TestAccessLevelCategories:
             ConnectedAppAccess.READ_WRITE: [
                 "Your notifications",
                 "Your GAIA settings",
-                "Your tracked tasks",
                 "Your todos",
                 "Your reminders",
                 "Your workflows",
