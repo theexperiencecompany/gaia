@@ -261,6 +261,7 @@ def test_every_tracked_todo_write_is_never_exposed(registry: ToolRegistry) -> No
         ("search_todo_context", {"query": "invoice"}),
     ],
 )
+@pytest.mark.usefixtures("no_approval_asked")
 async def test_an_outside_app_still_reads_tracked_todos(
     name: str, args: dict[str, object], connected: dict[str, bool]
 ) -> None:
