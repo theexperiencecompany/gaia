@@ -81,10 +81,10 @@ async def authorize_grant(
         index_elements=[ConnectedAppGrant.user_id, ConnectedAppGrant.client_id],
         index_where=_IS_ACTIVE,
         set_={
-            "scopes": insertion.excluded.scopes,
-            "refresh_token_hash": insertion.excluded.refresh_token_hash,
-            "previous_refresh_token_hash": None,
-            "last_seen_at": insertion.excluded.last_seen_at,
+            ConnectedAppGrant.scopes: insertion.excluded.scopes,
+            ConnectedAppGrant.refresh_token_hash: insertion.excluded.refresh_token_hash,
+            ConnectedAppGrant.previous_refresh_token_hash: None,
+            ConnectedAppGrant.last_seen_at: insertion.excluded.last_seen_at,
         },
     ).returning(ConnectedAppGrant.id)
     async with get_db_session() as session:
