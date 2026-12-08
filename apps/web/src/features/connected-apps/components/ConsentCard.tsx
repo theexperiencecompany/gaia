@@ -48,9 +48,6 @@ export function ConsentCard({
             Search and read what GAIA can see for you. Always included.
           </p>
           <AllowedAreas areas={allowsFor(prompt, "read")} />
-          <p className="pt-1 text-xs text-zinc-500">
-            Plus the apps you&apos;ve connected to GAIA.
-          </p>
         </div>
 
         {canOfferWrite && (
