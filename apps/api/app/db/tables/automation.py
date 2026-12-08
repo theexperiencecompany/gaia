@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -378,6 +379,21 @@ class PlaybookRow(Base):
     )
 
 
+#: The columns each condition's subject can be stored in: a key to its kind's table, or a draft's id.
+WAIT_SUBJECT_COLUMNS: dict[WaitCondition, tuple[str, ...]] = {
+    WaitCondition.INTEGRATION_CONNECTED: ("subject_integration_id",),
+    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: ("subject_workflow_id", "subject_draft_id"),
+    WaitCondition.QUESTION_ANSWERED: ("subject_conversation_id",),
+}
+#: The column each kind of waiter is stored in: a key to its kind's table.
+WAITER_COLUMNS: dict[WaiterKind, str] = {
+    WaiterKind.CHAT: "waiter_conversation_id",
+    WaiterKind.TODO: "waiter_todo_id",
+    WaiterKind.WORKFLOW: "waiter_workflow_id",
+}
+_SUBJECT_KEYS = tuple(column for columns in WAIT_SUBJECT_COLUMNS.values() for column in columns)
+
+
 class WaitRow(Base):
     """A waiter to pick back up once the user does what GAIA asked, live for its condition's TTL per ask."""
 
@@ -386,10 +402,15 @@ class WaitRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     condition: Mapped[str] = mapped_column(Text, nullable=False)
-    subject_id: Mapped[str] = mapped_column(Text, nullable=False)
+    subject_integration_id: Mapped[str | None] = mapped_column(Text)
+    subject_workflow_id: Mapped[str | None] = mapped_column(Text)
+    subject_conversation_id: Mapped[str | None] = mapped_column(Text)
+    subject_draft_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORKFLOW_DRAFT))
     subject_name: Mapped[str] = mapped_column(Text, nullable=False)
     waiter: Mapped[str] = mapped_column(Text, nullable=False)
-    waiter_id: Mapped[str] = mapped_column(Text, nullable=False)
+    waiter_conversation_id: Mapped[str | None] = mapped_column(Text)
+    waiter_todo_id: Mapped[str | None] = mapped_column(Text)
+    waiter_workflow_id: Mapped[str | None] = mapped_column(Text)
     stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     #: A question's short number, which a reply names when several are open.
     number: Mapped[int | None] = mapped_column(Integer)
@@ -405,8 +426,62 @@ class WaitRow(Base):
         one_of("condition", members(WaitCondition)),
         one_of("waiter", members(WaiterKind)),
         CheckConstraint("(claimed_by IS NULL) = (claimed_at IS NULL)", name="claim_whole"),
-        UniqueConstraint("user_id", "condition", "subject_id", "waiter", "waiter_id"),
+        ForeignKeyConstraint(
+            ["subject_integration_id"], [INTEGRATIONS_ID], ondelete=OnDelete.CASCADE.value
+        ),
+        owned_reference("subject_workflow_id", "workflows", OnDelete.CASCADE),
+        owned_reference(
+            "subject_conversation_id",
+            "conversations",
+            OnDelete.CASCADE,
+            parent_key="conversation_id",
+        ),
+        owned_reference(
+            "waiter_conversation_id",
+            "conversations",
+            OnDelete.CASCADE,
+            parent_key="conversation_id",
+        ),
+        owned_reference("waiter_todo_id", "todos", OnDelete.CASCADE),
+        owned_reference("waiter_workflow_id", "workflows", OnDelete.CASCADE),
+        CheckConstraint(
+            f"num_nonnulls({', '.join(_SUBJECT_KEYS)}) = 1 AND "
+            + " AND ".join(
+                f"(condition = '{condition.value}' OR {column} IS NULL)"
+                for condition, columns in WAIT_SUBJECT_COLUMNS.items()
+                for column in columns
+            ),
+            name="subject_shape",
+        ),
+        CheckConstraint(
+            f"num_nonnulls({', '.join(WAITER_COLUMNS.values())}) = 1 AND "
+            + " AND ".join(
+                f"(waiter = '{kind.value}' OR {column} IS NULL)"
+                for kind, column in WAITER_COLUMNS.items()
+            ),
+            name="waiter_shape",
+        ),
+        # Nulls count as equal, so the kinds a wait does not name still repeat its key.
+        UniqueConstraint(
+            "user_id",
+            "condition",
+            *_SUBJECT_KEYS,
+            "waiter",
+            *WAITER_COLUMNS.values(),
+            name="waits_key",
+            postgresql_nulls_not_distinct=True,
+        ),
         Index("ix_waits_created_at", "created_at"),
+        # Each finder leads with the owner and one kind's key, and a parent's delete finds its waits by it.
+        *(
+            Index(
+                f"ix_waits_user_id_{column}",
+                "user_id",
+                column,
+                postgresql_where=text(f"{column} IS NOT NULL"),
+            )
+            for column in (*_SUBJECT_KEYS, *WAITER_COLUMNS.values())
+        ),
     )
 
 

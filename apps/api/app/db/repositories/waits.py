@@ -1,6 +1,7 @@
 """Repository for the waits table: who to pick back up once the user does what GAIA asked.
 
-Keyed by (user_id, condition, subject_id, waiter, waiter_id) under a unique constraint. A wait
+Keyed by (user_id, condition, subject, waiter) under a unique constraint, where the subject and
+the waiter are each stored in the column of their kind and callers name them by id. A wait
 is live for its condition's WAIT_TTL from the latest ask, read here on every query; purge_expired
 drops it once the longest of those has passed. A resume job holds its wait through the
 claimed_by / claimed_at lease until it settles it.
@@ -11,20 +12,30 @@ from datetime import UTC, datetime
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import ColumnElement, and_, delete, func, or_, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.engine import RowMapping
 
 from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
-from app.db.tables.automation import WaitRow
+from app.db.tables.automation import WAIT_SUBJECT_COLUMNS, WAITER_COLUMNS, WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
-from shared.py.ids import new_object_id
+from shared.py.ids import is_object_id, new_object_id
 
+_SUBJECT = "subject_id"
+_WAITER = "waiter_id"
+_SUBJECT_COLUMNS = [column for columns in WAIT_SUBJECT_COLUMNS.values() for column in columns]
 _KEY_COLUMNS = [
     WaitRow.user_id,
     WaitRow.condition,
-    WaitRow.subject_id,
+    *(getattr(WaitRow, column) for column in _SUBJECT_COLUMNS),
     WaitRow.waiter,
-    WaitRow.waiter_id,
+    *(getattr(WaitRow, column) for column in WAITER_COLUMNS.values()),
 ]
+
+
+def _subject_column(condition: WaitCondition, subject_id: str) -> str:
+    """Return the column a subject is kept in; a workflow trigger's draft, not yet a workflow, has a uuid for an id."""
+    workflow, *draft = WAIT_SUBJECT_COLUMNS[condition]
+    return draft[0] if draft and not is_object_id(subject_id) else workflow
 
 
 class _Lease(BaseModel):
@@ -49,6 +60,19 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     document_model = WaitDocument
     update_model = WaitUpdate
     uses_object_id = True
+    composed_fields = frozenset({_SUBJECT, _WAITER})
+
+    def _document_columns(self) -> list[ColumnElement[object]]:
+        return [
+            *super()._document_columns(),
+            func.coalesce(*(self._column(column) for column in _SUBJECT_COLUMNS)).label(_SUBJECT),
+            func.coalesce(*(self._column(column) for column in WAITER_COLUMNS.values())).label(
+                _WAITER
+            ),
+        ]
+
+    def _to_model(self, row: RowMapping) -> WaitDocument:
+        return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 
     async def keep(self, key: WaitKey, update: WaitUpdate) -> WaitDocument | None:
         """Keep the waiter on the condition and return it; a repeat ask restarts its time to live.
@@ -59,7 +83,17 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         asked = {**update.model_dump(exclude_unset=True), "created_at": func.now()}
         statement = (
             pg_insert(WaitRow)
-            .values(id=new_object_id(), **key.model_dump(mode="json"), **asked)
+            .values(
+                id=new_object_id(),
+                user_id=key.user_id,
+                condition=key.condition.value,
+                waiter=key.waiter.value,
+                **{
+                    _subject_column(key.condition, key.subject_id): key.subject_id,
+                    WAITER_COLUMNS[key.waiter]: key.waiter_id,
+                },
+                **asked,
+            )
             .on_conflict_do_update(
                 index_elements=_KEY_COLUMNS,
                 set_={**asked, "claimed_by": None, "claimed_at": None},
@@ -73,7 +107,9 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
     ) -> list[WaitDocument]:
         """Return the live waits on the subject without taking them; claim() hands each one out."""
         return await self._find(
-            WaitRow.user_id == user_id, WaitRow.subject_id == subject_id, _live(condition)
+            WaitRow.user_id == user_id,
+            self._column(_subject_column(condition, subject_id)) == subject_id,
+            _live(condition),
         )
 
     async def find_waiting(
@@ -83,7 +119,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         return await self._find(
             WaitRow.user_id == user_id,
             WaitRow.waiter == waiter.value,
-            WaitRow.waiter_id == waiter_id,
+            self._column(WAITER_COLUMNS[waiter]) == waiter_id,
             _live(condition),
             sort=[("created_at", -1)],
         )
@@ -157,14 +193,6 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             sql_update(WaitRow)
             .where(self._identity_is(wait_id), WaitRow.claimed_by == job_id)
             .values(claimed_by=None, claimed_at=None)
-        )
-
-    async def drop_subject(self, user_id: str, condition: WaitCondition, subject_id: str) -> None:
-        """Remove every wait on the subject, live or not: what it waited on is gone."""
-        await self._delete_where(
-            WaitRow.user_id == user_id,
-            WaitRow.condition == condition.value,
-            WaitRow.subject_id == subject_id,
         )
 
 
