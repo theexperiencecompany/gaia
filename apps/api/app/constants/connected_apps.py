@@ -51,3 +51,5 @@ AUTHORIZATION_SERVER_PATHS: Final[frozenset[str]] = frozenset(
 )
 # AuthenticatedUser.auth_provider for a request a connected app makes on /mcp.
 CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
+# The consent page's entry naming the user's connected integrations, whose tools an app reaches too.
+CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "

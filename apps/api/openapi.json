@@ -7261,6 +7261,28 @@
         "title": "ConnectedAppAccess",
         "type": "string"
       },
+      "ConnectedAppAccessLevel": {
+        "description": "What one access level adds to the levels below it.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/ConnectedAppAccess"
+          },
+          "allows": {
+            "description": "For read, the parts of GAIA the app can see; for read_write, the parts it can change. Each is a category of GAIA's tools, named for the person deciding, and the last, when the user has any, names their connected apps, whose tools the app reaches too",
+            "items": {
+              "type": "string"
+            },
+            "title": "Allows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "access",
+          "allows"
+        ],
+        "title": "ConnectedAppAccessLevel",
+        "type": "object"
+      },
       "ConnectedAppIdentity": {
         "description": "How an app is shown: a metadata-document app is verified by the host that serves it.",
         "properties": {
@@ -7369,6 +7391,14 @@
       "ConsentPromptResponse": {
         "description": "What the consent page shows for a pending request.",
         "properties": {
+          "access_levels": {
+            "description": "What each access level adds, read first; read_write also holds read's",
+            "items": {
+              "$ref": "#/components/schemas/ConnectedAppAccessLevel"
+            },
+            "title": "Access Levels",
+            "type": "array"
+          },
           "app": {
             "$ref": "#/components/schemas/ConnectedAppIdentity"
           },
@@ -7397,7 +7427,8 @@
           "app",
           "offered",
           "current_access",
-          "requires_upgrade"
+          "requires_upgrade",
+          "access_levels"
         ],
         "title": "ConsentPromptResponse",
         "type": "object"

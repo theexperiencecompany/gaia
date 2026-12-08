@@ -183,10 +183,14 @@ class CategoryOptions:
     # Empty by default, so a new category, or a new tool outside a named set, is unexposed.
     # Never a tool whose result reaches the user only as a chat card (dropped off the graph).
     external_tools: frozenset[str] | WholeCategory = frozenset()
+    # What the consent page calls this category, for a person deciding whether to trust an app.
+    consent_label: str | None = None
 
     def __post_init__(self) -> None:
         if self.internal and self.external_tools:
             raise ValueError("an internal category holds agent plumbing and exposes no tool")
+        if self.external_tools and not self.require_integration and self.consent_label is None:
+            raise ValueError("a category open to outside apps names itself in consent_label")
 
     def check(self, category: str, tool_names: set[str]) -> None:
         """Raise ValueError when external_tools names a tool the category does not hold."""
@@ -245,6 +249,7 @@ class ToolCategory:
         # tool/slash-command listings, but stay available to the executor.
         self.internal = options.internal
         self.external_tools = options.external_tools
+        self.consent_label = options.consent_label
         self.tools: list[Tool] = []
 
     def exposes(self, tool_name: str) -> bool:
@@ -438,7 +443,8 @@ class ToolRegistry:
             ],
             # download writes into the conversation's session workspace.
             options=CategoryOptions(
-                external_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"})
+                external_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"}),
+                consent_label="Web search",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"web_search_tool", "fetch_webpages", "deep_research"}),
@@ -457,7 +463,9 @@ class ToolRegistry:
         self._add_category(
             "notifications",
             tools=[*notification_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(
+                external_tools=WholeCategory(), consent_label="Your notifications"
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -485,7 +493,8 @@ class ToolRegistry:
                         "update_notification_settings",
                         "update_preferences",
                     }
-                )
+                ),
+                consent_label="Your GAIA settings",
             ),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )  # pragma: no mutate -- closing paren is whitespace-only (AST-equivalent)
@@ -496,7 +505,9 @@ class ToolRegistry:
             "tracked_todos",
             tools=[*tracked_todo_tools.tools, *inbox_desk_tools.tools],
             # Reads only: a tracked todo's executor runs outlive a revoke and skip the ask turn.
-            options=CategoryOptions(space="tasks", external_tools=tracked_todo_reads),
+            options=CategoryOptions(
+                space="tasks", external_tools=tracked_todo_reads, consent_label="Your tracked tasks"
+            ),
             risk=CategoryRisk(read_tools=tracked_todo_reads, destructive_tools=set()),
         )
         self._add_category(
@@ -507,6 +518,7 @@ class ToolRegistry:
                 integration_name="todos",
                 space="todos",
                 external_tools=WholeCategory(),
+                consent_label="Your todos",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset(
@@ -532,7 +544,7 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Your reminders"),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
@@ -549,6 +561,7 @@ class ToolRegistry:
                 space="skills",
                 # A skill is instructions GAIA's agent follows; writing one edits them.
                 external_tools=frozenset({"list_installed_skills"}),
+                consent_label="Your installed skills",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"list_installed_skills"}), destructive_tools=set()
@@ -571,7 +584,8 @@ class ToolRegistry:
                         "resume_workflow",
                         "search_triggers",
                     }
-                )
+                ),
+                consent_label="Your workflows",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
@@ -606,7 +620,10 @@ class ToolRegistry:
         self._add_category(
             "billing",
             tools=[*subscription_tool.tools],
-            options=CategoryOptions(external_tools=frozenset({"get_subscription_details"})),
+            options=CategoryOptions(
+                external_tools=frozenset({"get_subscription_details"}),
+                consent_label="Your GAIA plan",
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_subscription_details"}), destructive_tools=set()
             ),
@@ -614,13 +631,18 @@ class ToolRegistry:
         self._add_category(
             "manual",
             tools=[*manual_tool.tools],
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(
+                external_tools=WholeCategory(), consent_label="GAIA's help docs"
+            ),
             risk=CategoryRisk(read_tools=frozenset({"read_manual"}), destructive_tools=set()),
         )
         self._add_category(
             "memory",
             tools=memory_tools.tools,
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(
+                external_tools=WholeCategory(),
+                consent_label="What GAIA remembers about you",
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {
@@ -640,7 +662,8 @@ class ToolRegistry:
             # Connecting, publishing, pairing a device or running on one would let an
             # outside app widen its own reach.
             options=CategoryOptions(
-                external_tools=frozenset({"find_integrations", "list_devices"})
+                external_tools=frozenset({"find_integrations", "list_devices"}),
+                consent_label="Which apps and devices you have connected",
             ),
             risk=CategoryRisk(
                 read_tools=frozenset({"find_integrations", "list_devices"}),
@@ -689,19 +712,24 @@ class ToolRegistry:
                 artifact_tool.create_artifact,
             ],
             # An artifact or an image reaches the user only in the conversation it was made in.
-            options=CategoryOptions(external_tools=frozenset({"create_flowchart"})),
+            options=CategoryOptions(
+                external_tools=frozenset({"create_flowchart"}), consent_label="Diagrams"
+            ),
             risk=CategoryRisk(read_tools=frozenset({"create_flowchart"}), destructive_tools=set()),
         )
         self._add_category(
             "weather",
             tools=[weather_tool.get_weather],
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Weather"),
             risk=CategoryRisk(read_tools=frozenset({"get_weather"}), destructive_tools=set()),
         )
         self._add_category(
             "context",
             tools=[context_tool.gather_context],
-            options=CategoryOptions(external_tools=WholeCategory()),
+            options=CategoryOptions(
+                external_tools=WholeCategory(),
+                consent_label="Today's overview from your connected apps",
+            ),
             risk=CategoryRisk(read_tools=frozenset({"gather_context"}), destructive_tools=set()),
         )
         # browser_submit is gated by HIL: the user approves each final step it takes.
