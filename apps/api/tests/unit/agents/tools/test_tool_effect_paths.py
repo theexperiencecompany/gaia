@@ -299,7 +299,7 @@ PATHS: dict[str, Callable[[Probe, AllowedEffect], Awaitable[Outcome]]] = {
 }
 
 
-@pytest.mark.usefixtures("fake_redis")
+@pytest.mark.usefixtures("fake_redis", "no_stored_home_timezone")
 @pytest.mark.parametrize("path", PATHS)
 @pytest.mark.parametrize(
     ("effect", "allowed", "expected"),
