@@ -24,6 +24,14 @@ LANGGRAPH_SETUP_LOCK_ATTEMPTS = 240
 # replacing one id's stored tools: the API and the worker both store a provider's tools at boot.
 INTEGRATION_TOOLS_LOCK_CLASS = 743_001_995
 
+# The class half of the (class, hashtext(base slug)) transaction lock that serializes
+# publishing integrations that would take the same marketplace slug.
+INTEGRATION_SLUG_LOCK_CLASS = 743_001_997
+
+# The class half of the (class, hashtext(user_id:integration_id)) transaction lock that serializes
+# changing one user's account list on one integration.
+USER_INTEGRATION_ACCOUNTS_LOCK_CLASS = 743_001_998
+
 # Lets one release runner apply the post-deploy steps at a time; held for the whole release.
 RELEASE_STEPS_LOCK_ID = 743_001_996
 

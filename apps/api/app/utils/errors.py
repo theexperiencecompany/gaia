@@ -120,6 +120,11 @@ class RepositoryMisconfiguredError(AppError):
 
 
 @dataclass
+class ReminderNotArmedError(AppError):
+    """A reminder is stored but its job could not be queued, so it would fire late or never."""
+
+
+@dataclass
 class ConversationNotFoundError(AppError):
     """The conversation a write named does not exist for this user."""
 

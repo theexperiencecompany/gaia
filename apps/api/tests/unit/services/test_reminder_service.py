@@ -32,6 +32,7 @@ from app.models.scheduler_models import (
     TaskRearm,
 )
 from app.services.reminder_service import ReminderScheduler
+from app.utils.errors import ReminderNotArmedError
 from app.utils.schedule import InvalidScheduleError
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -183,6 +184,25 @@ class TestCreateReminder:
         mock_repo.create.assert_awaited_once()
         m_schedule.assert_called_once()
 
+    @pytest.mark.regression
+    async def test_a_reminder_whose_job_was_not_armed_fails_loud(
+        self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
+    ):
+        m_schedule, _m_reschedule = mock_scheduler_base
+        m_schedule.return_value = False
+        mock_repo.create.return_value = _reminder_document()
+
+        with (
+            patch("app.services.reminder_service.capture") as capture_event,
+            pytest.raises(ReminderNotArmedError),
+        ):
+            await scheduler.create_reminder(
+                CreateReminderRequest(payload=sample_payload, scheduled_at=future_time),
+                FAKE_USER_ID,
+            )
+
+        capture_event.assert_not_called()
+
     async def test_creates_recurring_reminder_with_cron(
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
@@ -326,7 +346,7 @@ class TestCreateReminderIsIdempotent:
     def _recurring(payload: StaticReminderPayload) -> CreateReminderRequest:
         return CreateReminderRequest(payload=payload, repeat="0 9 * * *", timezone="Asia/Kolkata")
 
-    async def test_an_active_twin_is_returned_and_nothing_new_is_scheduled(
+    async def test_an_active_twin_is_returned_and_its_job_re_armed(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
     ):
         m_schedule, _ = mock_scheduler_base
@@ -351,7 +371,19 @@ class TestCreateReminderIsIdempotent:
         )
         set_ns.assert_called_once_with("reminder", deduplicated=True, reminder_id=twin.id)
         mock_repo.create.assert_not_awaited()
-        m_schedule.assert_not_called()
+        m_schedule.assert_awaited_once()
+        assert m_schedule.await_args.args[0] == twin.id
+
+    @pytest.mark.regression
+    async def test_a_retry_that_finds_an_unarmed_twin_fails_loud_instead_of_reporting_it_set(
+        self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
+    ):
+        m_schedule, _ = mock_scheduler_base
+        m_schedule.return_value = False
+        mock_repo.find_active_twin.return_value = _reminder_document()
+
+        with pytest.raises(ReminderNotArmedError):
+            await scheduler.create_reminder(self._recurring(sample_payload), FAKE_USER_ID)
 
     async def test_the_lease_is_bounded_and_named_by_user_text_and_schedule(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, future_time, sample_payload

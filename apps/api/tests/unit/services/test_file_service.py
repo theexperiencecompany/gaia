@@ -446,6 +446,50 @@ class TestFileServiceUpload:
             assert exc_info.value.status_code == 500
             assert "Failed to upload file" in exc_info.value.detail
 
+    @pytest.mark.regression
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_row_write_discards_the_blob_nothing_references(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
+
+        public_id = store.put.await_args.args[1]
+        store.delete.assert_awaited_once_with(USER_ID, public_id)
+
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failure_after_the_row_is_stored_keeps_the_blob_it_points_at(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock()
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            patch(
+                "app.services.files.service.index_file",
+                AsyncMock(side_effect=Exception("vector store down")),
+            ),
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
+
+        store.delete.assert_not_awaited()
+
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_db_insertion_fails_raises_500(
         self,
@@ -646,6 +690,23 @@ class TestIndexFile:
 
 
 class TestFileServiceDelete:
+    @pytest.mark.regression
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_blob_delete_leaves_the_row_so_the_retry_finds_the_file(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
+        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
+        store = MagicMock(delete=AsyncMock(side_effect=OSError("blob store is down")))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            pytest.raises(OSError, match="blob store is down"),
+        ):
+            await FileService.delete(file_id="f-1", user_id=USER_ID)
+
+        mock_file_repo.delete_by_file_id.assert_not_awaited()
+
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_success(
         self,

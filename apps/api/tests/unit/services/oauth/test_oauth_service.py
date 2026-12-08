@@ -42,6 +42,7 @@ def mock_user_repo():
         mock_repo.get = AsyncMock()
         mock_repo.update = AsyncMock()
         mock_repo.create = AsyncMock()
+        mock_repo.get_or_create_by_email = AsyncMock()
         mock_repo.set_bio_status = AsyncMock()
         mock_repo.stamp_signup_deliveries = AsyncMock()
         yield mock_repo
@@ -259,8 +260,11 @@ class TestStoreUserInfo:
     ):
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(
-            id=uid, name="Bob", email="bob@test.com", picture="https://pic.example.com/bob.jpg"
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(
+                id=uid, name="Bob", email="bob@test.com", picture="https://pic.example.com/bob.jpg"
+            ),
+            True,
         )
 
         result = await store_user_info(
@@ -268,7 +272,7 @@ class TestStoreUserInfo:
         )
 
         assert result == (uid, True)
-        created = mock_user_repo.create.call_args.args[0]
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         assert created.name == "Bob"
         assert created.email == "bob@test.com"
         assert created.picture == "https://pic.example.com/bob.jpg"
@@ -281,7 +285,10 @@ class TestStoreUserInfo:
     ):
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=uid, name="Bob", email="bob@test.com"),
+            True,
+        )
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="GoogleOAuth")
 
@@ -306,12 +313,15 @@ class TestStoreUserInfo:
     ):
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(id=uid, name="Bob", email="bob@test.com")
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(id=uid, name="Bob", email="bob@test.com"),
+            True,
+        )
 
         result = await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
         assert result == (uid, True)
-        assert mock_user_repo.create.call_args.args[0].picture == ""
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].picture == ""
 
     @pytest.mark.regression
     async def test_new_user_without_a_workos_name_stores_none_rather_than_one_guessed_from_the_email(
@@ -323,11 +333,14 @@ class TestStoreUserInfo:
         """WorkOS sends no name for email-code signups; a name guessed from the address got greeted as theirs."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info("", "aryan.randeriya@test.com", None, auth_method=None)
 
-        assert mock_user_repo.create.call_args.args[0].name is None
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].name is None
         assert mock_track_signup.call_args.kwargs["name"] is None
         # The queued delivery reads the name back off the row, so it greets without one.
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the caller's trace id,
@@ -346,13 +359,14 @@ class TestStoreUserInfo:
         mock_track_signup,
     ):
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(
-            email="user@example.com", id=new_object_id()
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=new_object_id()),
+            True,
         )
 
         await store_user_info("Bob Vance", "bob.vance@test.com", None, auth_method=None)
 
-        assert mock_user_repo.create.call_args.args[0].name == "Bob Vance"
+        assert mock_user_repo.get_or_create_by_email.call_args.args[0].name == "Bob Vance"
 
     async def test_new_user_tracks_signup(
         self,
@@ -361,7 +375,7 @@ class TestStoreUserInfo:
     ):
         mock_user_repo.get_by_email.return_value = None
         created = UserDocument(email="user@example.com", id=new_object_id())
-        mock_user_repo.create.return_value = created
+        mock_user_repo.get_or_create_by_email.return_value = (created, True)
 
         await store_user_info("Bob", "bob@test.com", None, auth_method="Password")
 
@@ -381,14 +395,17 @@ class TestStoreUserInfo:
         """Queues the ESP round-trip on the worker; in-process it was undrained and lost on restart."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info("Bob", "bob@test.com", None, auth_method=None)
 
         # A real signup is created owing both deliveries. Stamping here instead
         # would mark them settled before the ESP was ever called, and the sweep
         # would have nothing left to recover when the queued job was lost.
-        created = mock_user_repo.create.call_args.args[0]
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         assert created.welcome_email_sent_at is None
         assert created.marketing_contact_added_at is None
         # Not assert_awaited_once_with: enqueue_worker_job also attaches the
@@ -410,13 +427,16 @@ class TestStoreUserInfo:
         """The sweep selects on a missing delivery stamp; the stamp rides in the insert itself."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
 
         await store_user_info(
             "Bob", "bob@test.com", None, auth_method=None, external_side_effects=False
         )
 
-        created = mock_user_repo.create.call_args.args[0]
+        created = mock_user_repo.get_or_create_by_email.call_args.args[0]
         # A naive local-clock stamp would land silently shifted; the stamp must be UTC.
         assert created.welcome_email_sent_at is not None
         assert created.welcome_email_sent_at.tzinfo is UTC
@@ -432,7 +452,10 @@ class TestStoreUserInfo:
     ):
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
         mock_track_signup.side_effect = Exception("PostHog unavailable")
 
         # Should not raise
@@ -448,7 +471,10 @@ class TestStoreUserInfo:
         """Redis being unreachable costs the signup emails, not a registration that already succeeded."""
         uid = new_object_id()
         mock_user_repo.get_by_email.return_value = None
-        mock_user_repo.create.return_value = UserDocument(email="user@example.com", id=uid)
+        mock_user_repo.get_or_create_by_email.return_value = (
+            UserDocument(email="user@example.com", id=uid),
+            True,
+        )
         mock_redis_pool_manager.enqueue_job.side_effect = Exception("Redis down")
 
         assert await store_user_info("Bob", "bob@test.com", None, auth_method=None) == (uid, True)

@@ -122,30 +122,35 @@ async def supersede_memory(
     new_record: MemoryRecord,
     relation_type: MemoryRelationType = MemoryRelationType.UPDATES,
 ) -> MemoryRecord | None:
-    """Chain a new version onto an existing memory, transactionally.
+    """Chain a new version onto a live memory, transactionally.
 
-    Inserts new_record with lineage derived from the old row
-    (version+1, parent, root, relation) and flips the old row's
-    is_latest to False. Returns the new row, or None when the old
-    memory does not exist for this user.
+    Retires the old head with a guarded UPDATE, so of two writers racing on one
+    head exactly one wins, then inserts new_record with lineage derived from it
+    (version+1, parent, root, relation). Returns the new row, or None when the
+    memory does not exist for this user or is no longer the live head.
     """
+    old_uuid = uuid.UUID(old_id)
     async with memory_session() as session:
-        result = await session.execute(
-            select(MemoryRecord).where(
-                MemoryRecord.id == uuid.UUID(old_id),
-                MemoryRecord.user_id == user_id,
+        retired = (
+            await session.execute(
+                update(MemoryRecord)
+                .where(
+                    MemoryRecord.id == old_uuid,
+                    MemoryRecord.user_id == user_id,
+                    MemoryRecord.is_latest.is_(True),
+                )
+                .values(is_latest=False)
+                .returning(MemoryRecord.version, MemoryRecord.root_id)
             )
-        )
-        old = result.scalar_one_or_none()
-        if old is None:
+        ).one_or_none()
+        if retired is None:
             return None
 
         new_record.user_id = user_id
-        new_record.version = old.version + 1
-        new_record.parent_id = old.id
-        new_record.root_id = old.root_id or old.id
+        new_record.version = retired.version + 1
+        new_record.parent_id = old_uuid
+        new_record.root_id = retired.root_id or old_uuid
         new_record.relation_type = relation_type.value
-        old.is_latest = False
         session.add(new_record)
         await session.commit()
     return new_record

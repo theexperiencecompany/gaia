@@ -1924,7 +1924,7 @@ class TestResumePausedFor:
         assert resumed == 1
         release.assert_awaited_once_with(TODO_ID)
 
-    async def test_held_events_that_cannot_replay_keep_the_todo_paused_for_the_retry(
+    async def test_held_events_that_cannot_replay_abort_the_unit_so_the_retry_finds_the_todo(
         self, mock_repo
     ):
         paused = _todo_doc(pause_reason="subscription_lapsed")
@@ -1944,16 +1944,11 @@ class TestResumePausedFor:
             c.kwargs["update"].model_dump(exclude_unset=True)
             for c in mock_repo.update.call_args_list
         ]
-        assert writes == [
-            {"pause_reason": None},
-            {"pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED},
-        ]
-        assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
-            ((TODO_ID,), USER_ID),
-            ((TODO_ID,), USER_ID),
-        ]
+        assert writes == [{"pause_reason": None}]
 
-    async def test_a_run_that_cannot_be_enqueued_stays_paused_for_the_retry(self, mock_repo):
+    async def test_a_run_that_cannot_be_enqueued_aborts_the_unit_so_the_retry_finds_the_todo(
+        self, mock_repo
+    ):
         paused = _todo_doc(
             pause_reason="subscription_lapsed", scheduled_at=datetime.now(UTC) - timedelta(hours=1)
         )
@@ -1974,14 +1969,7 @@ class TestResumePausedFor:
             c.kwargs["update"].model_dump(exclude_unset=True)
             for c in mock_repo.update.call_args_list
         ]
-        assert writes == [
-            {"pause_reason": None},
-            {"pause_reason": DeactivationReason.SUBSCRIPTION_LAPSED},
-        ]
-        assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
-            ((TODO_ID,), USER_ID),
-            ((TODO_ID,), USER_ID),
-        ]
+        assert writes == [{"pause_reason": None}]
 
 
 class TestACreatedTodoNeedsANextStep:

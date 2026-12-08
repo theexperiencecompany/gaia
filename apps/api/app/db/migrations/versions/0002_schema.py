@@ -673,7 +673,7 @@ def upgrade() -> None:
     op.create_index('ix_integrations_created_by', 'integrations', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_integrations_created_by_mcp_server_url_normalized', 'integrations', ['created_by', 'mcp_server_url_normalized'], unique=True, postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
     op.create_index('ix_integrations_is_public_clone_count_published_at', 'integrations', ['is_public', 'clone_count', 'published_at'], unique=False)
-    op.create_index('ix_integrations_slug', 'integrations', ['slug'], unique=False, postgresql_where=sa.text('slug IS NOT NULL'))
+    op.create_index('ix_integrations_slug', 'integrations', ['slug'], unique=True, postgresql_where=sa.text('slug IS NOT NULL AND is_public'))
     op.create_index('ix_integrations_source_is_public_created_at', 'integrations', ['source', 'is_public', 'created_at'], unique=False)
     op.create_table('integration_tools',
     sa.Column('integration_id', sa.Text(), nullable=False),
@@ -1902,7 +1902,7 @@ def downgrade() -> None:
     op.drop_table('llm_calls')
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')
     op.drop_table('integration_tools')
-    op.drop_index('ix_integrations_slug', table_name='integrations', postgresql_where=sa.text('slug IS NOT NULL'))
+    op.drop_index('ix_integrations_slug', table_name='integrations', postgresql_where=sa.text('slug IS NOT NULL AND is_public'))
     op.drop_index('ix_integrations_is_public_clone_count_published_at', table_name='integrations')
     op.drop_index('ix_integrations_created_by_mcp_server_url_normalized', table_name='integrations', postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
     op.drop_index('ix_integrations_created_by', table_name='integrations', postgresql_where=sa.text('created_by IS NOT NULL'))

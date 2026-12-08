@@ -15,11 +15,12 @@ workflows, leaving it pauses them, and each analytics event fires once per
 transition.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from functools import partial
+import inspect
 
 from app.constants.log_tags import LogTag
 from app.constants.payments import (
@@ -519,18 +520,44 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
     return SubscriptionEventResult(SubscriptionEventOutcome.CREATED, user_id)
 
 
+async def _run_every_step(*steps: Callable[[], Awaitable[None] | None]) -> None:
+    """Run each step in order even after one raised, then raise the failures together.
+
+    The unit logs the group and every effect still ran: a raise in the cache drop or the
+    analytics call must not skip the workflow pause the lapse owes.
+    """
+    failures: list[Exception] = []
+    for step in steps:
+        try:
+            outcome = step()
+            if inspect.isawaitable(outcome):
+                await outcome
+        except Exception as e:
+            failures.append(e)
+    if failures:
+        raise ExceptionGroup("subscription side effects failed", failures)
+
+
 async def _after_activation(event: SubscriptionEvent, user_id: str) -> None:
     """Fire what a newly created subscription owes, once it committed."""
-    _capture_transition(event, user_id, SubscriptionUpdate(status=SubscriptionStatus.ACTIVE))
-    identify_user(
-        UserId(user_id),
-        paid_person_properties(SubscriptionStatus.ACTIVE, cancel_at_period_end=False),
+    await _run_every_step(
+        partial(
+            _capture_transition,
+            event,
+            user_id,
+            SubscriptionUpdate(status=SubscriptionStatus.ACTIVE),
+        ),
+        partial(
+            identify_user,
+            UserId(user_id),
+            paid_person_properties(SubscriptionStatus.ACTIVE, cancel_at_period_end=False),
+        ),
+        partial(invalidate_plan_cache, user_id),
+        partial(send_welcome_email_safely, user_id),
+        partial(reactivate_workflows_safely, user_id),
+        partial(resume_paywall_pauses_safely, user_id),
+        partial(queue_inbox_desk_safely, user_id),
     )
-    await invalidate_plan_cache(user_id)
-    await send_welcome_email_safely(user_id)
-    await reactivate_workflows_safely(user_id)
-    await resume_paywall_pauses_safely(user_id)
-    await queue_inbox_desk_safely(user_id)
 
 
 async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEventResult:
@@ -611,12 +638,20 @@ async def _after_transition(
     event: SubscriptionEvent, user_id: str, changes: SubscriptionUpdate
 ) -> None:
     """Fire what an applied change owes once it committed: the cache drop, analytics, automation."""
-    await invalidate_plan_cache(user_id)
-    _capture_transition(event, user_id, changes)
+    automation: tuple[Callable[[], Awaitable[None]], ...]
     if changes.status == SubscriptionStatus.ACTIVE.value:
-        await reactivate_workflows_safely(user_id)
-        await resume_paywall_pauses_safely(user_id)
-        await queue_inbox_desk_safely(user_id)
+        automation = (
+            partial(reactivate_workflows_safely, user_id),
+            partial(resume_paywall_pauses_safely, user_id),
+            partial(queue_inbox_desk_safely, user_id),
+        )
     elif changes.status in LAPSED_STATUSES:
-        await deactivate_workflows_safely(user_id)
-    await _sync_paid_person_properties(user_id, event.data.subscription_id, changes)
+        automation = (partial(deactivate_workflows_safely, user_id),)
+    else:
+        automation = ()
+    await _run_every_step(
+        partial(invalidate_plan_cache, user_id),
+        partial(_capture_transition, event, user_id, changes),
+        *automation,
+        partial(_sync_paid_person_properties, user_id, event.data.subscription_id, changes),
+    )

@@ -46,6 +46,7 @@ from app.constants.email import SignupDelivery
 from app.constants.notifications import DEFAULT_CHANNEL_PREFERENCES
 from app.constants.user_activity import ActivityStatus
 from app.db.repositories.cache import CachePolicy, cached_query
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.tables import metadata
@@ -369,6 +370,27 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 return None
             current = rows[0][column]
             return await self._set(user_id, {column: change(dict(current or {}))})
+
+    async def get_or_create_by_email(self, doc: UserDocument) -> tuple[UserDocument, bool]:
+        """Insert doc unless its email already has a user; return that user and whether this call created it.
+
+        The email's unique index arbitrates, so of two sign-ups racing on one address exactly
+        one is told it created the user.
+        """
+        claim = (
+            self._insert_statement(doc)
+            .on_conflict_do_nothing(index_elements=[UserRow.email])
+            .returning(*self._document_columns())
+        )
+        async with unit_of_work():
+            created = await self._one(claim)
+            if created is not None:
+                await self._after_write([created], [])
+                return created, True
+            existing = await self._find_one(UserRow.email == canonical_email(doc.email))
+        if existing is None:
+            raise RepositoryError(f"user {doc.email!r} conflicted on insert but cannot be read")
+        return existing, False
 
     # ---------------------------------------------------------------- reads
 

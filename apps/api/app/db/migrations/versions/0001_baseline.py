@@ -475,6 +475,14 @@ def _create_indexes() -> None:
         postgresql_using="gin",
         if_not_exists=True,
     )
+    op.create_index(
+        "uq_memories_parent",
+        "memories",
+        ["parent_id"],
+        unique=True,
+        postgresql_where=sa.text("parent_id IS NOT NULL"),
+        if_not_exists=True,
+    )
     for name, model, dimensions in _MEMORY_HNSW_INDEXES:
         op.create_index(
             name,

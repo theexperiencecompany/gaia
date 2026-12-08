@@ -118,7 +118,12 @@ class IntegrationRow(Base):
             "created_by",
             postgresql_where=text("created_by IS NOT NULL"),
         ),
-        Index("ix_integrations_slug", "slug", postgresql_where=text("slug IS NOT NULL")),
+        Index(
+            "ix_integrations_slug",
+            "slug",
+            unique=True,
+            postgresql_where=text("slug IS NOT NULL AND is_public"),
+        ),
         Index(
             "ix_integrations_created_by_mcp_server_url_normalized",
             "created_by",
