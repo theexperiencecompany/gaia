@@ -576,7 +576,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             UserOnboardingRow.phase == OnboardingPhase.PERSONALIZATION_PENDING.value,
             UserOnboardingRow.updated_at < cutoff,
         )
-        return await self._find(UserRow.id.in_(stuck), limit=limit)
+        return await self._find(UserRow.id.in_(stuck), sort=[("id", 1)], limit=limit)
 
     def _status_where(
         self, status: ActivityStatus, among: Collection[str] | None
@@ -652,11 +652,17 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         )
         return [str(user_id) for user_id in await self._scalars(statement)]
 
-    async def list_platform_user_ids(self, platform: str, *, limit: int = 500) -> list[str]:
-        """External ids of every user linked to platform."""
+    async def list_platform_user_ids(
+        self, platform: str, *, limit: int, after: str | None = None
+    ) -> list[str]:
+        """One page of the external ids linked to platform, in id order after after (the first page when None)."""
         statement = (
             select(UserPlatformLinkRow.platform_user_id)
-            .where(UserPlatformLinkRow.platform == platform)
+            .where(
+                UserPlatformLinkRow.platform == platform,
+                *(() if after is None else (UserPlatformLinkRow.platform_user_id > after,)),
+            )
+            .order_by(UserPlatformLinkRow.platform_user_id)
             .limit(limit)
         )
         return [str(platform_user_id) for platform_user_id in await self._scalars(statement)]

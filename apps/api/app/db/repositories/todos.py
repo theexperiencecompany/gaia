@@ -626,7 +626,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def list_active_tracked_all_users(self, *, limit: int) -> list[TodoDocument]:
         """Every user's active tracked todos — the maintenance sweep's scan set."""
         return await self._find(
-            Todo.completed.is_(False), labelled(GAIA_TRACKED_LABEL), limit=limit
+            Todo.completed.is_(False),
+            labelled(GAIA_TRACKED_LABEL),
+            sort=[("activity_at", 1), ("id", 1)],
+            limit=limit,
         )
 
     async def list_tracked_for_legacy_migration(
@@ -706,6 +709,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             labelled(GAIA_TRACKED_LABEL),
             Todo.gaia_retry_count < max_retries,
             Todo.pause_reason.is_(None),
+            sort=[("scheduled_at", 1), ("id", 1)],
             limit=limit,
         )
 
@@ -714,7 +718,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     ) -> list[TodoDocument]:
         """Every user's open todos holding a subscription whose expires_at is at or before before."""
         return await self._find(
-            watching(Watch.expires_at <= before), Todo.completed.is_(False), limit=limit
+            watching(Watch.expires_at <= before),
+            Todo.completed.is_(False),
+            sort=[("id", 1)],
+            limit=limit,
         )
 
     async def find_running_tracked_for_user(self, user_id: str) -> list[TodoDocument]:

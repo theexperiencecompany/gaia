@@ -42,6 +42,9 @@ IMESSAGE_PENDING_REGISTRATION_TTL = timedelta(hours=24)
 # literal, since a key nothing spends from silently stops applying.
 PLATFORM_LINK_CODE_FEATURE_KEY = "platform_link_code"
 
+#: Linked platform ids read per query when a bot asks for all of them.
+LINKED_USERS_PAGE_SIZE = 500
+
 # Why a link was refused with 409, carried in the error body. Both are
 # resolvable conflicts but in opposite places: one on the platform side, the
 # other on the user's own GAIA account (see platform_link_completion).

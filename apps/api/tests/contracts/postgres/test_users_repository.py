@@ -706,7 +706,19 @@ class TestPlatformLinking:
         assert linked.platform_links_connected_at == {"telegram": connected_at}
         found = await repo.get_by_platform_id("telegram", "tg123")
         assert found is not None and found.id == created.id
-        assert "tg123" in await repo.list_platform_user_ids("telegram")
+        assert "tg123" in await repo.list_platform_user_ids("telegram", limit=10)
+
+    async def test_platform_user_ids_page_in_order_by_cursor(self, repo, new_user):
+        for platform_id in ("tg3", "tg1", "tg2"):
+            created = await repo.create(new_user())
+            await repo.link_platform(
+                created.id, "telegram", {"id": platform_id}, datetime(2026, 1, 1, tzinfo=UTC)
+            )
+
+        first = await repo.list_platform_user_ids("telegram", limit=2)
+        rest = await repo.list_platform_user_ids("telegram", limit=2, after=first[-1])
+
+        assert (first, rest) == (["tg1", "tg2"], ["tg3"])
         unlinked = await repo.unlink_platform(created.id, "telegram")
         assert unlinked is not None and unlinked.platform_links is None
         assert await repo.get_by_platform_id("telegram", "tg123") is None

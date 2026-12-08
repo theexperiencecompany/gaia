@@ -336,6 +336,8 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         limit: int = 0,
         skip: int = 0,
     ) -> list[TDoc]:
+        if limit and not sort:
+            raise ValueError("a limit without a sort picks arbitrary rows: name the sort")
         statement = self._document_select().where(*where).order_by(*self._order_by(sort))
         if skip:
             statement = statement.offset(skip)

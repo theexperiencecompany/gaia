@@ -332,6 +332,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
                 BotSessionRow.owed_seq > BotSessionRow.delivered_seq,
                 exists().where(_Reaction.session_id == BotSessionRow.id),
             ),
+            sort=[("id", 1)],
             limit=limit,
         )
 

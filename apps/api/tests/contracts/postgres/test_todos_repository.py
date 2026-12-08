@@ -924,6 +924,26 @@ class TestTodosRepository:
         assert len(due) == 1
         assert due[0].user_id == USER_U2
 
+    async def test_due_todos_come_oldest_first_under_a_limit(self, repo, make_doc):
+        now = datetime.now(UTC)
+        for minutes in (5, 30, 20):
+            await repo.create(
+                make_doc(
+                    user_id=USER_U2,
+                    title=f"due {minutes}",
+                    labels=[GAIA_TRACKED_LABEL],
+                    scheduled_at=now - timedelta(minutes=minutes),
+                )
+            )
+
+        due = await repo.find_due_tracked_all_users(now=now, max_retries=3, limit=2)
+
+        assert [todo.title for todo in due] == ["due 30", "due 20"]
+
+    async def test_a_limit_without_a_sort_is_refused(self, repo):
+        with pytest.raises(ValueError, match="sort"):
+            await repo._find(limit=1)
+
     async def test_a_paused_tracked_todo_is_never_due_and_is_found_by_its_reason(
         self, repo, make_doc
     ):

@@ -20,6 +20,7 @@ from app.constants.platform_links import (
     IMESSAGE_PENDING_REGISTRATION_TTL,
     LINK_CONFLICT_ACCOUNT_HAS_OTHER,
     LINK_CONFLICT_PLATFORM_TAKEN,
+    LINKED_USERS_PAGE_SIZE,
     Platform,
 )
 from app.db.redis import redis_cache
@@ -512,14 +513,18 @@ class PlatformLinkService:
     """Service for platform account linking operations."""
 
     @staticmethod
-    async def list_platform_user_ids(platform: str, limit: int = 500) -> list[str]:
+    async def list_platform_user_ids(platform: str) -> list[str]:
         """List the platform_user_ids of every account linked to the given platform.
 
         Used by bots (e.g. Discord) to pre-warm DM-channel caches on startup so
-        inbound DMs resolve even on a cold restart. Bounded by limit to keep
-        startup cost predictable.
+        inbound DMs resolve even on a cold restart. Read a page at a time.
         """
-        return await user_repository.list_platform_user_ids(platform, limit=limit)
+        ids: list[str] = []
+        while page := await user_repository.list_platform_user_ids(
+            platform, limit=LINKED_USERS_PAGE_SIZE, after=ids[-1] if ids else None
+        ):
+            ids.extend(page)
+        return ids
 
     @staticmethod
     async def ensure_linkable(
