@@ -1561,6 +1561,25 @@ class TestClaimSubscriptionRepeat:
         assert stored is not None
         assert stored.trigger_subscriptions[0].repeat_claims == {"acct-b": later}
 
+    async def test_a_prune_that_fails_leaves_no_claim_behind(
+        self, repo, make_doc, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A claim stored by a call that then raised is a slot nobody can ever give back."""
+
+        async def _explode(*_: object, **__: object) -> None:
+            raise RuntimeError("mongo down")
+
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        monkeypatch.setattr(repo, "_prune_repeat_claims", _explode)
+
+        with pytest.raises(RuntimeError):
+            await self._claim(repo, created.id, watch, datetime(2026, 12, 1, 9, tzinfo=UTC))
+
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].repeat_claims == {}
+
 
 class TestReleaseSubscriptionRepeat:
     """Giving a repeat slot back only undoes the claim the event that took it actually made."""

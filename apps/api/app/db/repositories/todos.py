@@ -921,6 +921,16 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         One atomic update, so two concurrent events about one subject never both claim it.
         """
         claim = f"repeat_claims.{subject}"
+        cutoff = now - holds_off
+        # Pruned before the claim: this call reports the slot it takes, so a failure here
+        # must leave none behind — a stranded claim holds off the subject for the window
+        # with no token to release it.
+        await self._prune_repeat_claims(
+            todo_id,
+            user_id=user_id,
+            subscription_id=subscription_id,
+            cutoff=cutoff,
+        )
         claimed = await self._apply_raw_update_unfetched(
             self._scoped_filter(todo_id, user_id),
             {"$set": {f"trigger_subscriptions.$[watch].{claim}": now}},
@@ -930,24 +940,14 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
                         "id": subscription_id,
                         "$or": [
                             {claim: {"$exists": False}},
-                            {claim: {"$lte": now - holds_off}},
+                            {claim: {"$lte": cutoff}},
                         ],
                     }
                 }
             },
             array_filters=[{"watch.id": subscription_id}],
         )
-        if not claimed:
-            return False
-        # The claims are read on every dispatch, so drop the ones that can no longer hold
-        # anything off. Filtering by value keeps a claim a concurrent event stamped meanwhile.
-        await self._prune_repeat_claims(
-            todo_id,
-            user_id=user_id,
-            subscription_id=subscription_id,
-            cutoff=now - holds_off,
-        )
-        return True
+        return claimed > 0
 
     async def release_subscription_repeat(
         self,
