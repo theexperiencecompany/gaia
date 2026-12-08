@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 import json
+import re
 from types import MethodType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -615,8 +616,13 @@ async def test_run_code_past_the_users_quota_runs_nothing_and_says_so(
     assert result.isError
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "limit_reached"
-    assert "run_code scripts" in _text(result)
-    assert "run each tool with execute" in _text(result)
+    assert result.structuredContent["detail"] == (
+        "The user has used up the run_code scripts their GAIA plan allows for now."
+    )
+    assert re.fullmatch(
+        r"Nothing ran\. Until \d{4}-\d{2}-\d{2}T\S+, run each tool with execute\.",
+        result.structuredContent["hint"],
+    )
 
 
 @pytest.mark.usefixtures("seams", "code_mode", "fake_redis", "free_plan", "real_limiter")
@@ -637,7 +643,9 @@ async def test_each_run_code_call_spends_a_sandbox_creation_and_past_that_limit_
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "limit_reached"
     assert "sandbox creation limit reached" in _text(result)
-    assert "run each tool with execute" in _text(result)
+    assert result.structuredContent["hint"] == (
+        "Nothing ran. Until the allowance resets, run each tool with execute."
+    )
 
 
 @pytest.mark.usefixtures("seams", "code_mode")

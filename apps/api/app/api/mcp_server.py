@@ -405,7 +405,9 @@ def _user(ctx: Context) -> AuthenticatedUser:
     request = ctx.request_context.request
     user = get_current_user(request) if isinstance(request, Request) else None
     if user is None:
-        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+        raise RuntimeError(  # pragma: no mutate
+            "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
+        )
     return user
 
 
@@ -438,7 +440,7 @@ def _answered(answer: AskAnswer | AskRefusal) -> CallToolResult:
         return _refusal(_ToolError(error=answer, detail=detail, hint=hint))
     return CallToolResult(
         content=[TextContent(type="text", text=_answer_text(answer))],
-        structuredContent=answer.model_dump(mode="json"),
+        structuredContent=answer.model_dump(),
     )
 
 

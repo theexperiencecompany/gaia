@@ -789,7 +789,7 @@ def _turn_charge(spent: float, quota: AsyncMock) -> Iterator[MagicMock]:
         patch("app.decorators.rate_limiting.payment_service.get_cached_plan_type", ran.plan),
         patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", ran.quota),
         patch("app.decorators.rate_limiting.get_cost", ran.cost),
-        patch("app.decorators.rate_limiting.schedule_limit_upsell"),
+        patch("app.decorators.rate_limiting.schedule_limit_upsell", ran.upsell),
     ):
         yield ran
 
@@ -829,6 +829,9 @@ class TestEnforceTurnLimits:
 
         ran.quota.assert_awaited_once()
         ran.plan.assert_awaited_once_with(USER_ID)
+        ran.upsell.assert_called_once_with(
+            USER_ID, "chat_messages", PlanType.FREE, LimitHitOrigin.INTERACTIVE
+        )
 
 
 class TestToolPlanLabelling:

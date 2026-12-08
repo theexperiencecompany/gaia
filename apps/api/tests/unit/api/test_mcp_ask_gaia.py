@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
 from unittest.mock import patch
 
@@ -207,7 +208,22 @@ async def test_an_ask_over_the_users_limit_is_a_tool_error_naming_it(
     assert result.structuredContent is not None
     assert result.structuredContent["error"] == "usage_limit"
     assert result.structuredContent["detail"] == limit.message
+    assert result.structuredContent["hint"] == (
+        "Nothing was sent to GAIA. Do not ask again until the allowance resets; tell the user "
+        "their GAIA usage limit is reached."
+    )
     assert "internal error" not in _text(result)
+
+
+async def test_an_ask_over_a_limit_with_a_reset_names_when_to_ask_again(chat: _Chat) -> None:
+    resets = datetime(2026, 12, 9, tzinfo=UTC)
+    limit = RateLimitExceededException("chat_messages", reset_time=resets, message="Spent.")
+    with patch.object(ask_service, "submit_message", side_effect=limit):
+        async with mcp_client_session(WRITE_GRANT) as session:
+            result = await session.call_tool("ask_gaia", {"message": "plan my week"})
+
+    assert result.structuredContent is not None
+    assert f"Do not ask again until {resets.isoformat()};" in result.structuredContent["hint"]
 
 
 async def test_an_ask_longer_than_a_chat_message_is_refused_naming_the_limit(chat: _Chat) -> None:
@@ -491,6 +507,17 @@ async def test_a_key_reused_for_the_same_message_in_another_conversation_is_refu
     assert reused.structuredContent["error"] == "idempotency_key_reused"
 
 
+async def test_asks_under_different_keys_each_send(chat: _Chat) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        await session.call_tool("ask_gaia", {"message": "plan my week", "idempotency_key": "k1"})
+        second = await session.call_tool(
+            "ask_gaia", {"message": "and my lunch", "idempotency_key": "k2"}
+        )
+
+    assert not second.isError
+    assert [body.text for _, _, body, _ in chat.sent] == ["plan my week", "and my lunch"]
+
+
 async def test_another_apps_ask_under_the_same_key_is_its_own(chat: _Chat) -> None:
     ask = {"message": "plan my week", "idempotency_key": "k"}
 
@@ -554,4 +581,5 @@ async def test_an_ask_still_sending_under_its_key_refuses_a_concurrent_retry(
     assert concurrent.isError
     assert concurrent.structuredContent is not None
     assert concurrent.structuredContent["error"] == "interrupted"
+    assert "A call to 'ask_gaia' under this idempotency key is still running" in _text(concurrent)
     assert len(chat.sent) == 1

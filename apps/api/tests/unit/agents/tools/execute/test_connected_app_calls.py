@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
 import pytest
 
@@ -86,6 +87,29 @@ async def _call(
         config=await dispatch_config_for(USER_ID, idempotency_key=key),
         space=space,
     )
+
+
+async def _ask_turn_call(
+    config: RunnableConfig, tool_name: str = "create_todo"
+) -> ToolExecutionResult:
+    """Dispatch as GAIA's run in a conversation an app's ask opened: in the app's space."""
+    return await dispatch_tool(
+        user_id=USER_ID,
+        tool_name=tool_name,
+        data={"title": "Buy milk"},
+        config=config,
+        space=_app_space(),
+    )
+
+
+async def test_an_unknown_tool_in_an_apps_ask_points_gaias_run_at_retrieve_tools() -> None:
+    config = await dispatch_config_for(USER_ID)
+    config["configurable"]["conversation_id"] = "conv-ask"
+    with patch(f"{MODULE}.resolve_tool", AsyncMock(return_value=None)), patch(f"{MODULE}.capture"):
+        result = await _ask_turn_call(config, "no_such_tool")
+
+    assert result.error is not None
+    assert "retrieve_tools(query=...)" in result.error.hint
 
 
 @pytest.mark.usefixtures("fake_redis", "verdict")
@@ -250,6 +274,34 @@ class TestAnIdempotencyKey:
         todo_tool.ainvoke.assert_awaited_once()
         assert reused[0].error is not None
         assert reused[0].error.kind is DispatchErrorKind.IDEMPOTENCY_KEY_REUSED
+
+    async def test_a_key_reused_for_another_call_is_counted_as_the_users_failed_call(
+        self, todo_tool: MagicMock
+    ) -> None:
+        await _call(_app_space(), key="k-1")
+
+        with patch(f"{MODULE}.capture") as captured:
+            await _call(_app_space(), key="k-1", data={"title": "Wire the rent"})
+
+        captured.assert_called_once_with(
+            UserId(USER_ID),
+            ToolExecuteFailed(tool_name="create_todo", reason="idempotency_key_reused"),
+        )
+
+    async def test_a_cut_off_call_in_an_apps_ask_is_reported_to_gaias_run(
+        self, todo_tool: MagicMock
+    ) -> None:
+        config = await dispatch_config_for(USER_ID, idempotency_key="call-1")
+        config["configurable"]["conversation_id"] = "conv-ask"
+        with patch(f"{MODULE}.invoke_tool", AsyncMock(side_effect=TimeoutError)):
+            await _ask_turn_call(config)
+
+        retried = await _ask_turn_call(config)
+
+        assert retried.error is not None
+        assert retried.error.detail == (
+            "'create_todo' was sent before this run restarted, and its result was lost."
+        )
 
     async def test_gaias_own_off_graph_callers_never_claim_on_a_key(
         self, todo_tool: MagicMock
