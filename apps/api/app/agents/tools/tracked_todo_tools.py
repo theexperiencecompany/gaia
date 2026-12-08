@@ -31,6 +31,7 @@ from app.agents.tools.tracked_todo_formatting import (
     parse_conditions,
     parse_match,
     render_catalog,
+    repeat_cooldown_of,
 )
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import GMAIL_INTEGRATION_ID
@@ -344,6 +345,11 @@ async def create_tracked_todo(
         "Integration ids its later runs depend on (e.g. ['gmail'] to watch for replies). "
         "Nothing is created while one is not connected.",
     ] = None,
+    reads_only_from_apps: Annotated[
+        bool,
+        "True when its runs must only read from the user's apps: every app tool that could "
+        "change anything is refused. Its own canvas and memory still work.",
+    ] = False,
 ) -> str:
     """
     Create a tracked todo: a GAIA-managed todo with a working-memory canvas.
@@ -403,6 +409,7 @@ async def create_tracked_todo(
                 usable creates nothing and says why.
     needs_integrations: Integration ids its later runs depend on; a promise to watch or act
                 later needs the means, so nothing is created while one is not connected.
+    reads_only_from_apps: Its runs only read from the user's apps; app writes are refused.
     """
     user_id = get_user_id(config)
     # conversation_id lives in `configurable`, not `metadata` (matching
@@ -451,6 +458,7 @@ async def create_tracked_todo(
             schedule=planned.update,
             done_when=done_when or (),
             evidence=evidence,
+            reads_only_from_apps=reads_only_from_apps,
         )
     except (
         OpenStateError,
@@ -872,6 +880,16 @@ async def subscribe_todo_to_trigger(
         "(e.g. '2026-04-01T23:00:00+05:30'), or a duration from now ('4h', '3d'). If it has "
         "never fired by then, the todo wakes so you can tell the user. Omit for no deadline.",
     ] = None,
+    ignore_repeats_of: Annotated[
+        list[str] | None,
+        "Fields from list_trigger_fields that together name what one event is about (e.g. "
+        "['integration_id', 'account_label']). With ignore_repeats_for_hours, an event about the "
+        "same thing as one that already fired this watch is dropped.",
+    ] = None,
+    ignore_repeats_for_hours: Annotated[
+        int | None,
+        "With ignore_repeats_of: how long one subject's fire holds off its repeats (at least 1).",
+    ] = None,
 ) -> str:
     """Make a tracked todo react to an integration event instead of only a schedule.
 
@@ -912,6 +930,10 @@ async def subscribe_todo_to_trigger(
     if arg_errors or parsed_action is None or parsed_match is None:  # pragma: no mutate
         return "\n".join(arg_errors)
 
+    repeat_cooldown = repeat_cooldown_of(ignore_repeats_of, ignore_repeats_for_hours)
+    if isinstance(repeat_cooldown, str):
+        return f"Error: {repeat_cooldown}"
+
     parsed_conditions, condition_error = parse_conditions(conditions or [])
     if condition_error:
         return f"Error: {condition_error}\n\n{render_catalog(trigger_name)}"
@@ -944,6 +966,7 @@ async def subscribe_todo_to_trigger(
             gate=gate,
             max_fires=max_fires,
             expires_at=parsed_expires_at,
+            repeat_cooldown=repeat_cooldown,
         )
     except SubscriptionError as e:
         # The catalog rides along on failure so the retry has what it needs.

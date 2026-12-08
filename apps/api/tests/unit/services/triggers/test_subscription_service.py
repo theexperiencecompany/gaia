@@ -17,12 +17,14 @@ import time_machine
 
 from app.constants.todos import BLOCKING_LABEL, FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
 from app.constants.trigger_gates import GateAuthor, SystemGatePreset
+from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.trigger_configs import CalendarEventStartingSoonConfig
 from app.models.trigger_gate_models import AuthoredGate, SystemGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -655,6 +657,48 @@ class TestRegisterSubscription:
             UserId(USER_ID),
             TodosSubscriptionFailed(trigger_name=INSTANCE_TRIGGER, reason="registration_failed"),
         )
+
+
+class TestRegisterAGaiaEvent:
+    """An event GAIA emits itself has no Composio side: nothing registers, and it resolves by user."""
+
+    _REPEAT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+
+    async def test_it_registers_nothing_upstream_and_stores_the_watch_by_account(self) -> None:
+        with _Harness(_todo(), []) as h:
+            subscription, outcome, created = await register_subscription(
+                todo_id=TODO_ID,
+                user_id=USER_ID,
+                trigger_name=INTEGRATION_CONNECTED_TRIGGER,
+                conditions=[
+                    SubscriptionCondition(
+                        field_name="integration_id",
+                        operator=ConditionOperator.NOT_EQUALS,
+                        value="gmail",
+                    )
+                ],
+                action=SubscriptionAction.EXECUTE,
+                repeat_cooldown=self._REPEAT,
+            )
+            h.register.assert_not_awaited()
+
+        assert outcome.ok and created
+        assert subscription.resolution is SubscriptionResolution.ACCOUNT
+        assert subscription.composio_trigger_ids == []
+        assert h.added.repeat_cooldown == self._REPEAT
+
+    async def test_a_repeat_cooldown_on_a_field_the_event_lacks_is_refused(self) -> None:
+        with _Harness(_todo(), []) as h:
+            with pytest.raises(SubscriptionError, match="'thread_id' is not a field"):
+                await register_subscription(
+                    todo_id=TODO_ID,
+                    user_id=USER_ID,
+                    trigger_name=INTEGRATION_CONNECTED_TRIGGER,
+                    conditions=[],
+                    action=SubscriptionAction.EXECUTE,
+                    repeat_cooldown=RepeatCooldown(key_fields=["thread_id"], seconds=60),
+                )
+            h.add.assert_not_awaited()
 
 
 class TestRegisterALifetime:

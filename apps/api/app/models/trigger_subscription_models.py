@@ -172,6 +172,16 @@ class SubscriptionCondition(BaseModel):
     value: bool | str | int | float
 
 
+class RepeatCooldown(BaseModel):
+    """Hold off a repeat of one subject: an event whose key fields match one that fired within seconds."""
+
+    key_fields: list[str] = Field(
+        min_length=1,
+        description="Payload fields from the trigger's matchable catalog that name what an event is about",
+    )
+    seconds: int = Field(ge=1, description="How long one subject's fire holds off its repeats")
+
+
 def stored_deadline(value: datetime) -> datetime:
     """Return a subscription deadline as it is stored: UTC, to the second, whatever the host zone."""
     return value.astimezone(UTC).replace(microsecond=0)
@@ -198,6 +208,10 @@ class TriggerSubscription(BaseModel):
         default=900,
         ge=0,
         description="Minimum gap between two fires of this subscription",
+    )
+    repeat_cooldown: RepeatCooldown | None = Field(
+        default=None,
+        description="Drops an event about a subject that already fired this watch recently",
     )
     resolution: SubscriptionResolution
     composio_trigger_ids: list[str] = Field(
@@ -230,6 +244,10 @@ class TriggerSubscription(BaseModel):
         default=0,
         ge=0,
         description="Fires so far; written only by the atomic fire claim",
+    )
+    repeat_claims: dict[str, datetime] = Field(
+        default_factory=dict,
+        description="When each subject last fired, by subject digest; written only by the atomic repeat claim",
     )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

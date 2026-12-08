@@ -24,6 +24,7 @@ from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+    PROVISION_APP_LEARNER_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
@@ -59,6 +60,7 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
@@ -139,6 +141,7 @@ _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
+_provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
 _forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
@@ -243,6 +246,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sync_workflows_for_subscription_state,
     _sync_paid_person_properties,
     _provision_inbox_desk,
+    _provision_app_learner,
     _learn_scout,
     _forget_scout,
     _resume_waiter,

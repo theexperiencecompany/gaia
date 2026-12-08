@@ -1483,6 +1483,69 @@ class TestClaimSubscriptionFire:
         assert stored.trigger_subscriptions[0].fire_count == 0
 
 
+class TestClaimSubscriptionRepeat:
+    """The repeat claim is one atomic stamp per subject that holds off its repeats for a while."""
+
+    HOLD = timedelta(days=5)
+
+    async def _claim(
+        self, repo, todo_id: str, watch: TriggerSubscription, now: datetime, subject: str = "acct-a"
+    ) -> bool:
+        return await repo.claim_subscription_repeat(
+            todo_id,
+            user_id="u1",
+            subscription_id=watch.id,
+            subject=subject,
+            now=now,
+            holds_off=self.HOLD,
+        )
+
+    async def test_concurrent_events_about_one_subject_claim_it_once(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+
+        claims = await asyncio.gather(
+            *(self._claim(repo, created.id, watch, now) for _ in range(8))
+        )
+
+        assert claims.count(True) == 1
+
+    async def test_a_repeat_is_held_off_until_the_hold_has_passed(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+
+        assert await self._claim(repo, created.id, watch, first + self.HOLD - _ONE_MS) is False
+        assert await self._claim(repo, created.id, watch, first + self.HOLD) is True
+
+    async def test_another_subject_is_not_held_off(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        assert await self._claim(repo, created.id, watch, now, subject="acct-b") is True
+
+    async def test_the_claim_is_kept_on_the_named_watch(self, repo, make_doc):
+        watch, other = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch, other]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+
+        await self._claim(repo, created.id, watch, now)
+
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert [w.repeat_claims for w in stored.trigger_subscriptions] == [{"acct-a": now}, {}]
+
+    async def test_another_users_todo_cannot_be_claimed(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u2", trigger_subscriptions=[watch]))
+
+        assert await self._claim(repo, created.id, watch, datetime.now(UTC)) is False
+
+
 class TestListWithExpiredSubscriptions:
     """The expiry safety net reads every user's open todos with a watch past its deadline."""
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
@@ -11,9 +12,13 @@ import pytest
 from app.constants.integrations import INTEGRATION_STATUS_UPDATE_EVENT, IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.scouts import LEARN_SCOUT_TASK
+from app.constants.todos import PROVISION_APP_LEARNER_TASK
+from app.constants.triggers import DISPATCH_TODO_SUBSCRIPTIONS_TASK, INTEGRATION_CONNECTED_TRIGGER
 from app.constants.waits import WaitCondition
 from app.db.repositories.errors import RepositoryError
-from app.services.briefing.scouts.lifecycle import SCOUT_INTEGRATION_HOOKS
+from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
+from app.services.integrations.hook_registry import INTEGRATION_HOOKS
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.user_integration_status import (
     publish_connected,
     reconnect_or_unknown,
@@ -24,6 +29,8 @@ from app.utils.redis_utils import RedisPoolManager
 MODULE = "app.services.integrations.user_integration_status"
 LIFECYCLE = "app.services.briefing.scouts.lifecycle"
 HOOKS = "app.services.integrations.hook_registry"
+LEARNER_HOOKS = "app.services.todos.app_learner_hooks"
+EVENTS = "app.services.integrations.integration_events"
 
 
 async def _answer(value: bool) -> bool:
@@ -58,48 +65,58 @@ class TestReconnectOrUnknown:
             await reconnect_or_unknown(_raise(RuntimeError("bug")), "gmail")
 
 
+def _connection(integration_id: str, *, newly_connected: bool = True) -> IntegrationConnection:
+    return IntegrationConnection(
+        user_id="user-1",
+        integration_id=integration_id,
+        account=IntegrationAccount(id="acct-1", connected_account_id="ca_1", label="ada@x.com"),
+        newly_connected=newly_connected,
+        reconnected=False,
+    )
+
+
 @contextmanager
 def _connect_seams(
     get_pool: AsyncMock, enqueue: AsyncMock, *, report: AsyncMock | None = None
 ) -> Iterator[AsyncMock]:
-    """Stub Redis, the ARQ enqueue and the page push; the integration hooks run for real."""
+    """Stub Redis, every hook's ARQ enqueue and the page push; the integration hooks run for real."""
     broadcast = AsyncMock()
     with (
         patch(f"{MODULE}.schedule_user_integrations_sync", MagicMock()),
         patch.object(RedisPoolManager, "get_pool", get_pool),
         patch(f"{LIFECYCLE}.enqueue_worker_job", enqueue),
+        patch(f"{LEARNER_HOOKS}.enqueue_worker_job", enqueue),
+        patch(f"{EVENTS}.enqueue_worker_job", enqueue),
         patch(f"{MODULE}.websocket_manager.broadcast_to_user", broadcast),
         patch(f"{MODULE}.report_wait_met", report or AsyncMock()),
     ):
         yield broadcast
 
 
+def _queued_tasks(enqueue: AsyncMock) -> list[str]:
+    return [queued.args[1] for queued in enqueue.await_args_list]
+
+
 class TestPublishConnected:
-    async def test_a_scout_learn_that_cannot_be_queued_is_logged_and_the_connect_stands(
-        self,
-    ) -> None:
+    async def test_every_hook_that_cannot_queue_is_logged_and_the_connect_stands(self) -> None:
         down = AsyncMock(side_effect=ConnectionError("down"))
         with (
             _connect_seams(down, AsyncMock()) as broadcast,
             patch(f"{HOOKS}.log") as log,
         ):
-            await publish_connected("user-1", "linear")
+            await publish_connected(_connection("linear"))
 
-        log.warning.assert_called_once_with(
-            f"{LogTag.INTEGRATION} An integration connect hook failed",
-            hook=SCOUT_INTEGRATION_HOOKS.name,
-            integration_id="linear",
-            error="down",
-            error_type="ConnectionError",
-        )
+        failed = [warned.kwargs["hook"] for warned in log.warning.call_args_list]
+        assert failed == [hooks.name for hooks in INTEGRATION_HOOKS]
+        assert log.warning.call_args.kwargs["error_type"] == "ConnectionError"
         broadcast.assert_awaited_once()
 
     async def test_a_new_connection_queues_that_users_scout_for_that_integration(self) -> None:
         enqueue = AsyncMock()
         with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
-            await publish_connected("user-1", "linear")
+            await publish_connected(_connection("linear"))
 
-        enqueue.assert_awaited_once_with(
+        enqueue.assert_any_await(
             sentinel.pool,
             LEARN_SCOUT_TASK,
             "user-1",
@@ -107,10 +124,46 @@ class TestPublishConnected:
             _job_id=f"{LEARN_SCOUT_TASK}:user-1:linear",
         )
 
+    async def test_a_newly_connected_app_account_provisions_the_learner_and_fires_its_event(
+        self,
+    ) -> None:
+        enqueue = AsyncMock()
+        with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
+            await publish_connected(_connection("linear"))
+
+        connected = {
+            "integration_id": "linear",
+            "integration_name": "Linear",
+            "gaia_account_id": "acct-1",
+            "gaia_account": "ada@x.com",
+            "account_label": "ada@x.com",
+            "reconnected": False,
+        }
+        enqueue.assert_any_await(sentinel.pool, PROVISION_APP_LEARNER_TASK, "user-1", connected)
+        (fired,) = [
+            q for q in enqueue.await_args_list if q.args[1] == DISPATCH_TODO_SUBSCRIPTIONS_TASK
+        ]
+        assert fired.args[2:] == ([INTEGRATION_CONNECTED_TRIGGER], None, "user-1", connected)
+
+    async def test_a_reauth_of_a_live_connection_queues_only_the_scout(self) -> None:
+        enqueue = AsyncMock()
+        with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
+            await publish_connected(_connection("linear", newly_connected=False))
+
+        assert _queued_tasks(enqueue) == [LEARN_SCOUT_TASK]
+
+    async def test_gmail_is_learned_like_any_other_app(self) -> None:
+        enqueue = AsyncMock()
+        with _connect_seams(AsyncMock(return_value=sentinel.pool), enqueue):
+            await publish_connected(_connection("gmail"))
+
+        assert PROVISION_APP_LEARNER_TASK in _queued_tasks(enqueue)
+        assert DISPATCH_TODO_SUBSCRIPTIONS_TASK in _queued_tasks(enqueue)
+
     async def test_a_connect_meets_everything_waiting_on_that_integration(self) -> None:
         report = AsyncMock()
         with _connect_seams(AsyncMock(), AsyncMock(), report=report):
-            await publish_connected("user-1", "gmail")
+            await publish_connected(_connection("gmail"))
 
         report.assert_awaited_once_with("user-1", WaitCondition.INTEGRATION_CONNECTED, "gmail")
 
@@ -119,11 +172,67 @@ class TestPublishConnected:
             _connect_seams(AsyncMock(), AsyncMock()),
             patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
         ):
-            await publish_connected("user-1", "gmail")
+            await publish_connected(_connection("gmail"))
 
         announce.assert_awaited_once_with(
             "user-1",
             {"type": INTEGRATION_STATUS_UPDATE_EVENT, "data": {"integration_id": "gmail"}},
+        )
+
+
+class TestConnectTransition:
+    @pytest.mark.parametrize(
+        ("before", "newly_connected", "reconnected"),
+        [
+            (None, True, False),
+            (
+                UserIntegrationDocument(
+                    user_id="user-1", integration_id="linear", status=IntegrationStatus.CREATED
+                ),
+                True,
+                False,
+            ),
+            (
+                UserIntegrationDocument(
+                    user_id="user-1",
+                    integration_id="linear",
+                    status=IntegrationStatus.EXPIRED,
+                    connected_at=datetime(2026, 11, 1, tzinfo=UTC),
+                ),
+                True,
+                True,
+            ),
+            (
+                UserIntegrationDocument(
+                    user_id="user-1",
+                    integration_id="linear",
+                    status=IntegrationStatus.CONNECTED,
+                    connected_at=datetime(2026, 11, 1, tzinfo=UTC),
+                ),
+                False,
+                True,
+            ),
+        ],
+    )
+    async def test_a_connected_write_tells_hooks_whether_it_was_connected_a_moment_ago(
+        self,
+        before: UserIntegrationDocument | None,
+        newly_connected: bool,
+        reconnected: bool,
+    ) -> None:
+        with (
+            patch(
+                f"{MODULE}.user_integration_repository.get_for_user", AsyncMock(return_value=before)
+            ),
+            patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
+            patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
+        ):
+            await update_user_integration_status("user-1", "linear", IntegrationStatus.CONNECTED)
+
+        (connection,) = publish.await_args.args
+        assert (connection.newly_connected, connection.reconnected) == (
+            newly_connected,
+            reconnected,
         )
 
 

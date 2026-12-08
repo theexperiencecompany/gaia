@@ -637,6 +637,7 @@ class TestUpdateUserIntegrationStatus:
     @patch("app.services.integrations.user_integration_status.user_integration_repository")
     async def test_update_status_connected_success(self, mock_repo, mock_sched, mock_ws):
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(
@@ -665,6 +666,7 @@ class TestUpdateUserIntegrationStatus:
         # read, so a broadcast failure (Redis down) mustn't fail the connection —
         # but it must still show in the wide event; silent swallowing is the risk.
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
 
         with patch.object(
             websocket_manager, "broadcast_to_user", AsyncMock(side_effect=RedisError("redis down"))
@@ -688,6 +690,7 @@ class TestUpdateUserIntegrationStatus:
         self, mock_repo, mock_sched, mock_ws
     ):
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(USER_ID, INTEGRATION_ID, "created")
@@ -715,6 +718,7 @@ class TestUpdateUserIntegrationStatus:
         # The expiry transition owns the VFS resync itself, so this chokepoint
         # must keep scheduling it only on connect.
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(
@@ -744,6 +748,7 @@ class TestUpdateUserIntegrationStatus:
         self, mock_repo: MagicMock, mock_sched: MagicMock, mock_ws: MagicMock
     ) -> None:
         mock_repo.set_status = AsyncMock(return_value=False)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(

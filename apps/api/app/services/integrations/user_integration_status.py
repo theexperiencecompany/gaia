@@ -20,6 +20,7 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import user_integration_repository
 from app.decorators.caching import CacheInvalidator
 from app.services.integrations.hook_registry import emit_connected
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.integrations_fs import schedule_user_integrations_sync
 from app.services.wait_service import report_wait_met
@@ -34,10 +35,11 @@ async def announce_integration_changed(user_id: str, integration_id: str) -> Non
     )
 
 
-async def publish_connected(user_id: str, integration_id: str) -> None:
+async def publish_connected(connection: IntegrationConnection) -> None:
     """Reflect a new connection in the workspace VFS, its hook subscribers, any open page and its waiters."""
+    user_id, integration_id = connection.user_id, connection.integration_id
     schedule_user_integrations_sync(user_id)
-    await emit_connected(user_id, integration_id)
+    await emit_connected(connection)
     await announce_integration_changed(user_id, integration_id)
     await report_wait_met(user_id, WaitCondition.INTEGRATION_CONNECTED, integration_id)
 
@@ -69,6 +71,12 @@ async def update_user_integration_status(
     """
     log.set(integration={"provider": integration_id, "action": "update_status"})
 
+    # Read before the write: an MCP client reconnecting to a live server writes CONNECTED again.
+    before = (
+        await user_integration_repository.get_for_user(user_id, integration_id)
+        if status == IntegrationStatus.CONNECTED
+        else None
+    )
     success = await user_integration_repository.set_status(
         user_id,
         integration_id,
@@ -85,7 +93,15 @@ async def update_user_integration_status(
         status=status,
     )
     if status == IntegrationStatus.CONNECTED:
-        await publish_connected(user_id, integration_id)
+        await publish_connected(
+            IntegrationConnection(
+                user_id=user_id,
+                integration_id=integration_id,
+                account=None,
+                newly_connected=before is None or before.status != IntegrationStatus.CONNECTED,
+                reconnected=before is not None and before.connected_at is not None,
+            )
+        )
     else:
         await announce_integration_changed(user_id, integration_id)
     return True

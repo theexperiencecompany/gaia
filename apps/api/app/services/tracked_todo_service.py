@@ -292,6 +292,7 @@ class TrackedTodoService:
         schedule: TodoUpdate | None = None,
         done_when: Sequence[str] = (),
         evidence: str | None = None,
+        reads_only_from_apps: bool = False,
     ) -> TrackedTodoCreation:
         """Create a todo with its canvas (done_when / evidence in their sections), activity and log.
 
@@ -337,6 +338,7 @@ class TrackedTodoService:
                     "title": title,
                     "labels": all_labels,
                     "delivery": delivery,
+                    "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
                     **{field: value for field, value in given.items() if value is not None},
                 }
@@ -407,6 +409,7 @@ class TrackedTodoService:
                 question=schedule.question,
                 if_no_reply=schedule.if_no_reply,
                 default_action=schedule.default_action,
+                reads_only_from_apps=reads_only_from_apps,
             ),
         )
 

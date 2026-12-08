@@ -39,6 +39,7 @@ from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -233,6 +234,42 @@ class TestSubscribe:
 
         assert register.await_args.kwargs["max_fires"] == 1
         assert register.await_args.kwargs["expires_at"] == datetime(2099, 12, 2, 17, 30, tzinfo=UTC)
+
+    async def test_repeats_of_one_subject_are_registered_as_its_repeat_cooldown(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=48,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=172_800
+        )
+
+    @pytest.mark.parametrize(
+        ("fields", "hours"), [(["thread_id"], None), (None, 48), (["thread_id"], 0)]
+    )
+    async def test_half_a_repeat_cooldown_is_refused_before_registering(
+        self, fields: list[str] | None, hours: int | None
+    ) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=fields,
+                ignore_repeats_for_hours=hours,
+            )
+
+        assert out.startswith("Error: ignore_repeats_of and ignore_repeats_for_hours")
+        register.assert_not_awaited()
 
     async def test_the_reply_says_how_the_new_watch_ends(self) -> None:
         stored = _subscription(max_fires=1, expires_at=datetime(2099, 12, 2, 17, 30, tzinfo=UTC))

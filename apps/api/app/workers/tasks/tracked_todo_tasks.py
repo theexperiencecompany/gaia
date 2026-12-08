@@ -967,6 +967,7 @@ async def _execute_on_executor(
                 task=prompt,
                 conversation_id=conversation_id,
                 fresh_thread=True,
+                apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
                     record_todo_activity,
                     todo_id,
@@ -1111,6 +1112,7 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
+                apps_read_only=doc.reads_only_from_apps,
             )
         )
         return f"resumed:{todo_id}"

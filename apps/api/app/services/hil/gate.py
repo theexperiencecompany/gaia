@@ -25,6 +25,7 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
+from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.constants.hil import (
@@ -85,6 +86,7 @@ from app.services.hil.policy import (
 )
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
+    APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     READ_ONLY_REFUSAL_TEMPLATE,
@@ -182,6 +184,9 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+    if configurable.get("apps_read_only") and await _writes_to_an_app(context.user_id, call):
+        log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
+        return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
 
     try:
         policy = await resolve_policy(request, context.user_id, call.name)
@@ -536,6 +541,17 @@ def _judged_call(
             tool_schema=tool_schema(tool),
         )
     return draft_send_call(sent.draft, summary)
+
+
+async def _writes_to_an_app(user_id: str, call: GatedCall) -> bool:
+    """Whether the call is an app's tool (Composio or MCP) not classified read-only.
+
+    A name nothing resolves cannot run either, so it is not a write.
+    """
+    resolved = await resolve_tool(user_id, call.name)
+    return (
+        resolved is not None and resolved.is_integration and not await is_read_only(resolved.tool)
+    )
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:

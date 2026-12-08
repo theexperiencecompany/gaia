@@ -352,6 +352,29 @@ PING_WITH_FOLLOW_THROUGH_RULE: Final[str] = (
     "A ping that GAIA must also see through is ONE tracked todo whose first run gives the "
     "ping: never a reminder beside it, and never the reminder alone."
 )
+
+
+# The standing todo that reads each newly connected app account and keeps what it learns as memories.
+APP_LEARNER_TITLE: Final[str] = "Learn from your connected apps"
+# The app learner's ref id: a user has one learner, so the id names no outside object.
+APP_LEARNER_REF_ID: Final[str] = "connected_apps"
+# The worker job an app connect queues to make sure the learner exists, watches and hears it.
+PROVISION_APP_LEARNER_TASK: Final[str] = "provision_app_learner"
+# The payload fields that name one app account across sign-ins, so its repeats are held off.
+APP_LEARNER_ACCOUNT_FIELDS: Final[tuple[str, ...]] = ("integration_id", "account_label")
+# One account connecting again within this is not learned again.
+APP_LEARNER_REPEAT_COOLDOWN: Final[timedelta] = timedelta(days=5)
+# Connects this close together ride one run.
+APP_LEARNER_EVENT_WINDOW: Final[timedelta] = timedelta(minutes=5)
+# How far back an account's first read goes.
+APP_LEARNER_FIRST_WINDOW: Final[timedelta] = timedelta(days=90)
+# Records a pattern must rest on before it is kept.
+APP_LEARNER_MIN_EVIDENCE: Final[int] = 3
+# Records a suggested rule must rest on: it changes what GAIA does, so it needs more than a fact.
+APP_LEARNER_SUGGESTION_MIN_EVIDENCE: Final[int] = 10
+# Records one account's pass reads at most, newest first.
+APP_LEARNER_MAX_RECORDS: Final[int] = 500
+
 # The one tracked todo per user that triages mail and owns its threads; its daily findings go into the morning brief.
 INBOX_DESK_TITLE: Final[str] = "Inbox desk"
 # How long before the user's daily brief the desk sweeps every day, so its report is waiting when the brief runs.

@@ -7,7 +7,7 @@ flow, failing silently.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 from types import SimpleNamespace
@@ -22,6 +22,7 @@ import time_machine
 from app.constants.notifications import NotificationKind
 from app.constants.todos import TodoActivityEvent, TodoCompleter
 from app.constants.trigger_gates import GateAuthor
+from app.db.repositories.errors import RepositoryError
 from app.models.notification.details_models import TodoTriggerFiredNotification
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
@@ -33,6 +34,7 @@ from app.models.trigger_gate_models import AuthoredGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -42,6 +44,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.triggers.subscription_dispatch import (
     dispatch_to_subscribed_todos,
+    dispatch_to_todo,
     fire_subscription,
 )
 from app.services.triggers.todo_trigger_window import TODO_TRIGGER_WINDOW_CLAIMED
@@ -129,6 +132,7 @@ def deps():
         repo.update = AsyncMock(return_value=None)
         repo.claim_subscription_fire = AsyncMock(return_value=1)
         repo.release_subscription_fire = AsyncMock(return_value=True)
+        repo.claim_subscription_repeat = AsyncMock(return_value=True)
         redis.redis = MagicMock(set=AsyncMock(return_value=True))
         hold.return_value = True
         hold_until.return_value = True
@@ -526,6 +530,81 @@ class TestGating:
         assert warning["error_type"] == "RedisError"
 
 
+class TestRepeatCooldown:
+    """A watch's repeat cooldown drops a second event about one subject, whatever else differs."""
+
+    _REPEAT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+    _NOW = datetime(2026, 12, 4, 9, 30, tzinfo=UTC)
+
+    @staticmethod
+    def _subjects(deps: SimpleNamespace) -> list[str]:
+        return [
+            call.kwargs["subject"] for call in deps.repo.claim_subscription_repeat.await_args_list
+        ]
+
+    async def test_a_subject_already_fired_within_the_cooldown_is_dropped(self, deps) -> None:
+        deps.repo.claim_subscription_repeat.return_value = False
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.enqueue.assert_not_awaited()
+        deps.hold.assert_not_awaited()
+
+    async def test_the_subject_is_claimed_on_the_watch_for_the_cooldown(self, deps) -> None:
+        sub = _subscription(repeat_cooldown=self._REPEAT)
+        todo = _todo(trigger_subscriptions=[sub])
+        deps.repo.find_active_by_user_and_trigger.return_value = [todo]
+
+        with time_machine.travel(self._NOW, tick=False):
+            await dispatch_to_subscribed_todos(
+                GMAIL, None, USER_ID, {"integration_id": "splitwise", "account_label": "ada"}
+            )
+
+        call = deps.repo.claim_subscription_repeat.await_args
+        assert call.args == (todo.id,)
+        assert {k: v for k, v in call.kwargs.items() if k != "subject"} == {
+            "user_id": USER_ID,
+            "subscription_id": sub.id,
+            "now": self._NOW,
+            "holds_off": timedelta(seconds=432_000),
+        }
+
+    async def test_a_failed_claim_fires_nothing(self, deps) -> None:
+        deps.repo.claim_subscription_repeat.side_effect = RepositoryError("mongo down")
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.enqueue.assert_not_awaited()
+        deps.hold.assert_not_awaited()
+
+    async def test_events_share_a_subject_only_when_their_key_fields_match(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+        payloads: list[dict[str, object]] = [
+            {"integration_id": "splitwise", "account_label": "ada", "reconnected": False},
+            {"integration_id": "splitwise", "account_label": "ada", "reconnected": True},
+            {"integration_id": "splitwise", "account_label": "bob"},
+            {"integration_id": "todoist", "account_label": "ada"},
+        ]
+        for payload in payloads:
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, payload)
+
+        first, same_subject, other_account, other_app = self._subjects(deps)
+        assert first == same_subject
+        assert len({first, other_account, other_app}) == 3
+
+    async def test_a_watch_without_one_claims_no_repeat_slot(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [_todo()]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 1
+        deps.repo.claim_subscription_repeat.assert_not_awaited()
+
+
 class TestActions:
     async def test_a_fire_is_on_the_todos_timeline(self, deps) -> None:
         sub = _subscription()
@@ -910,16 +989,31 @@ class TestAnalytics:
 
 
 class TestDispatchAttribution:
+    @staticmethod
+    def _recording(seen: list[AnalyticsContext]):
+        async def _record(*_args: object) -> bool:
+            seen.append(current_analytics_context())
+            return False
+
+        return patch(f"{_DISPATCH}._fire_if_matching", _record)
+
     async def test_the_fan_out_is_integration_triggered_agent_work(self) -> None:
         """Whatever request delivered the webhook, the todos it wakes are the trigger's."""
         seen: list[AnalyticsContext] = []
 
-        async def _record(*_args: object) -> list[TodoDocument]:
-            seen.append(current_analytics_context())
-            return []
-
-        with patch(f"{_DISPATCH}._resolve_subscribers", _record):
+        with (
+            patch(f"{_DISPATCH}._resolve_subscribers", AsyncMock(return_value=[_todo()])),
+            self._recording(seen),
+        ):
             await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+
+        assert seen == [worker_context(Trigger.INTEGRATION_TRIGGER)]
+
+    async def test_an_event_offered_to_one_todo_is_integration_triggered_agent_work(self) -> None:
+        seen: list[AnalyticsContext] = []
+
+        with self._recording(seen):
+            await dispatch_to_todo(_todo(), GMAIL, None, {})
 
         assert seen == [worker_context(Trigger.INTEGRATION_TRIGGER)]
 
