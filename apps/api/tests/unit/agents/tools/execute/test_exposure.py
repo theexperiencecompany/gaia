@@ -1,9 +1,11 @@
 """What an outside app (Connected apps) can reach through dispatch, and what GAIA's own callers keep."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from typing import Annotated
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from composio import Composio
+from composio_langchain import LangchainProvider
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, InjectedToolCallId, tool
 import pytest
@@ -14,10 +16,12 @@ from app.agents.tools.core.registry import (
     ToolRegistry,
     WholeCategory,
 )
-from app.agents.tools.execute.dispatch import ToolSpace, dispatch_tool
+from app.agents.tools.execute import resolver
+from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.exposure import exposed_tool_contract, needs_graph_state
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
+from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 
@@ -100,7 +104,9 @@ def connected() -> Iterator[dict[str, bool]]:
         yield statuses
 
 
-async def _dispatch(name: str, space: ToolSpace, data: dict[str, object] | None = None) -> object:
+async def _dispatch(
+    name: str, space: ToolSpace, data: dict[str, object] | None = None
+) -> ToolExecutionResult:
     with patch("app.agents.tools.execute.dispatch.capture"):
         return await dispatch_tool(
             user_id=USER_ID, tool_name=name, data=data or {}, config=CONFIG, space=space
@@ -224,6 +230,108 @@ async def test_a_connected_integration_tool_runs(connected: dict[str, bool]) -> 
         result = await _dispatch(gmail.name, EXTERNAL, {"query": "x"})
 
     assert result.ok is True
+
+
+SCHEDULE_TWEET = "TWITTER_CUSTOM_SCHEDULE_TWEET"
+GATHER_CONTEXT = "TWITTER_CUSTOM_GATHER_CONTEXT"
+
+
+@pytest.fixture(scope="module")
+def twitter_custom_tools() -> list[BaseTool]:
+    """Build the Twitter custom tools the way production Composio does, offline."""
+    composio = Composio(provider=LangchainProvider(), api_key="offline")
+    return list(composio.tools.get(tools=register_twitter_custom_tools(composio), user_id=""))
+
+
+@pytest.fixture
+def twitter_composio(twitter_custom_tools: list[BaseTool]) -> MagicMock:
+    service = MagicMock()
+    service.get_tools = AsyncMock(return_value=twitter_custom_tools)
+    service.get_tools_by_name = AsyncMock(
+        side_effect=lambda names: [t for t in twitter_custom_tools if t.name in names]
+    )
+    return service
+
+
+@pytest.fixture
+async def twitter_registry(twitter_composio: MagicMock) -> AsyncIterator[ToolRegistry]:
+    """Load the Twitter toolkit into a registry the way a provider subagent does."""
+    built = ToolRegistry()
+    built.setup()
+    with (
+        patch("app.agents.tools.core.registry.get_composio_service", return_value=twitter_composio),
+        patch.object(built, "_index_category_tools", AsyncMock(return_value=None)),
+    ):
+        await built.register_provider_tools(toolkit_name="TWITTER", space_name="twitter")
+    with patch(
+        "app.agents.tools.execute.resolver.get_tool_registry", AsyncMock(return_value=built)
+    ):
+        yield built
+
+
+async def _dispatch_twitter(
+    name: str, space: ToolSpace, connected: dict[str, bool]
+) -> tuple[ToolExecutionResult, AsyncMock]:
+    connected["twitter"] = True
+    run = AsyncMock(return_value={"ok": True})
+    with (
+        patch("app.agents.tools.execute.dispatch.invoke_tool", run),
+        patch("app.agents.tools.execute.dispatch.record_observed_shape", AsyncMock()),
+        patch(
+            "app.agents.tools.execute.account_choice.get_account_record",
+            AsyncMock(return_value=None),
+        ),
+    ):
+        result = await _dispatch(name, space, {"text": "hi", "scheduled_time": "tomorrow"})
+    return result, run
+
+
+class TestWithheldProviderTool:
+    """A whole-exposed toolkit's tool that claims an effect it does not have stays with GAIA."""
+
+    async def test_an_outside_app_is_refused_the_tweet_scheduler_that_schedules_nothing(
+        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
+    ) -> None:
+        assert twitter_registry.get_tool_meta(SCHEDULE_TWEET) is not None
+
+        result, run = await _dispatch_twitter(SCHEDULE_TWEET, EXTERNAL, connected)
+
+        assert result.error is not None
+        assert result.error.kind is DispatchErrorKind.NOT_EXPOSED
+        run.assert_not_awaited()
+
+    async def test_an_outside_app_still_runs_the_toolkits_other_tools(
+        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
+    ) -> None:
+        result, run = await _dispatch_twitter(GATHER_CONTEXT, EXTERNAL, connected)
+
+        assert result.ok is True
+        run.assert_awaited_once()
+
+    async def test_gaias_own_agent_keeps_the_tweet_scheduler(
+        self, twitter_registry: ToolRegistry, connected: dict[str, bool]
+    ) -> None:
+        result, run = await _dispatch_twitter(SCHEDULE_TWEET, INTERNAL, connected)
+
+        assert result.ok is True
+        run.assert_awaited_once()
+
+    async def test_materialized_on_demand_it_is_refused_too(
+        self, twitter_composio: MagicMock, connected: dict[str, bool]
+    ) -> None:
+        resolver._materialized_composio_tools.clear()
+        with patch(
+            "app.agents.tools.execute.resolver.get_composio_service",
+            return_value=twitter_composio,
+        ):
+            refused, refused_run = await _dispatch_twitter(SCHEDULE_TWEET, EXTERNAL, connected)
+            allowed, _ = await _dispatch_twitter(GATHER_CONTEXT, EXTERNAL, connected)
+        resolver._materialized_composio_tools.clear()
+
+        assert refused.error is not None
+        assert refused.error.kind is DispatchErrorKind.NOT_EXPOSED
+        refused_run.assert_not_awaited()
+        assert allowed.ok is True
 
 
 class TestSchemaRead:
