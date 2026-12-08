@@ -66,7 +66,10 @@ class Sent:
 
 
 async def open_conversation(
-    conversation_id: str, user: AuthenticatedUser, source: ConversationSource
+    conversation_id: str,
+    user: AuthenticatedUser,
+    source: ConversationSource,
+    connected_app_grant_id: str | None = None,
 ) -> bool:
     """Create the conversation the accept found missing; True when this call created it, False when a concurrent first send did."""
     try:
@@ -76,6 +79,7 @@ async def open_conversation(
             ConversationModel(conversation_id=conversation_id, source=source),
             user,
             artifacts_unseeded=True,
+            connected_app_grant_id=connected_app_grant_id,
         )
     except ConversationAlreadyExistsError:
         return False
@@ -160,8 +164,13 @@ async def submit_message(
     user: AuthenticatedUser,
     body: SendMessageRequest,
     surface: ConversationSource,
+    *,
+    connected_app_grant_id: str | None = None,
 ) -> MessageAccepted:
-    """Charge the day's budget, open the conversation on the step, accept the message and count it."""
+    """Charge the day's budget, open the conversation on the step, accept the message and count it.
+
+    connected_app_grant_id names the outside app whose message this is; a conversation it opens is that app's.
+    """
     await enforce_cost_budget(user.user_id, feature_key="chat_messages")
     # Only once admitted: prep spends provider calls, and overlaps the accept below.
     start_turn_prep(body.text)
@@ -169,7 +178,7 @@ async def submit_message(
     try:
         sent = await send_message(conversation_id, user, body, surface)
     except ConversationNotFoundError:
-        created = await open_conversation(conversation_id, user, surface)
+        created = await open_conversation(conversation_id, user, surface, connected_app_grant_id)
         sent = await send_message(conversation_id, user, body, surface)
     else:
         created = False

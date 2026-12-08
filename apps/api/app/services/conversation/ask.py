@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 from app.constants.chat import ConversationSource
+from app.db.repositories.conversations import conversation_repository
 from app.models.conversation_log_models import LoggedEntry, UserMessage
 from app.models.conversation_send_models import (
     AskAnswer,
@@ -17,33 +18,34 @@ from app.services.conversation.outcome import await_outcome, last_answer
 from app.services.conversation.ports import ConversationLog
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.send import submit_message
+from app.services.hil.connected_app import approval_link
 from app.utils.errors import ConversationNotFoundError
 
 
 async def ask(
-    user: AuthenticatedUser, text: str, conversation_id: str | None, wait: float
+    user: AuthenticatedUser, grant_id: str, text: str, conversation_id: str | None, wait: float
 ) -> AskAnswer | AskRefusal:
-    """Send text into the user's conversation, a new one when conversation_id is None, and answer within wait seconds."""
+    """Send the app's text into a conversation it opened, a new one when conversation_id is None, and answer within wait seconds."""
     if conversation_id is None:
         conversation_id = str(uuid4())
-    else:
-        try:
-            await runtime_ports().log.state(conversation_id, user.user_id)
-        except ConversationNotFoundError:
-            return AskRefusal.UNKNOWN_CONVERSATION
+    elif not await _opened_by(grant_id, conversation_id, user.user_id):
+        return AskRefusal.UNKNOWN_CONVERSATION
     accepted = await submit_message(
         conversation_id,
         user,
         SendMessageRequest(message_id=uuid4().hex, text=text),
         ConversationSource.MCP,
+        connected_app_grant_id=grant_id,
     )
-    return await read_answer(user.user_id, conversation_id, accepted.seq, wait)
+    return await read_answer(user.user_id, grant_id, conversation_id, accepted.seq, wait)
 
 
 async def read_answer(
-    user_id: str, conversation_id: str, seq: int, wait: float
+    user_id: str, grant_id: str, conversation_id: str, seq: int, wait: float
 ) -> AskAnswer | AskRefusal:
-    """Answer what GAIA made of the outside app's message at seq, waiting up to wait seconds for it to settle."""
+    """Answer what GAIA made of the app's message at seq, waiting up to wait seconds for it to settle."""
+    if not await _opened_by(grant_id, conversation_id, user_id):
+        return AskRefusal.UNKNOWN_CONVERSATION
     log = runtime_ports().log
     try:
         after = await log.read_after(conversation_id, user_id, seq - 1)
@@ -63,6 +65,12 @@ async def read_answer(
     return AskReplied(conversation_id=conversation_id, seq=seq, reply=outcome.text)
 
 
+async def _opened_by(grant_id: str, conversation_id: str, user_id: str) -> bool:
+    """Whether the app holding grant_id opened the conversation; another app's, or the user's own chat, is not its to read."""
+    opener = await conversation_repository.connected_app_grant_id(conversation_id, user_id=user_id)
+    return opener == grant_id
+
+
 def _asked_by_an_app(logged: LoggedEntry) -> bool:
     return isinstance(logged.entry, UserMessage) and logged.entry.surface is ConversationSource.MCP
 
@@ -70,7 +78,7 @@ def _asked_by_an_app(logged: LoggedEntry) -> bool:
 async def _pending(
     log: ConversationLog, conversation_id: str, user_id: str, asked: LoggedEntry
 ) -> AskPending:
-    """Return what GAIA has said so far, and whether the work it caused waits on the user's approval."""
+    """Return what GAIA has said so far, and the approvals the work it caused waits on."""
     state = await log.state(conversation_id, user_id)
     _, reply = last_answer(
         asked.entry.id, await log.read_after(conversation_id, user_id, asked.seq)
@@ -79,7 +87,10 @@ async def _pending(
         conversation_id=conversation_id,
         seq=asked.seq,
         reply=reply.text if reply is not None else "",
-        awaiting_approval=any(
-            work.pending_approvals for work in state.work if asked.entry.id in work.answers
-        ),
+        approvals=[
+            approval_link(approval_id, conversation_id)
+            for work in state.work
+            if asked.entry.id in work.answers
+            for approval_id in work.pending_approvals
+        ],
     )

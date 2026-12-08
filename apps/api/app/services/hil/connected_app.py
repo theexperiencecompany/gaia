@@ -253,10 +253,16 @@ def _pending(row: ApprovalLedgerDocument, name: str) -> AppPending:
     return _pending_of(row.approval_id, row.summary, row.conversation_id, name)
 
 
+def approval_link(approval_id: str, conversation_id: str) -> ApprovalLink:
+    """Return where the user decides an approval an outside app waits on: its conversation in GAIA."""
+    return ApprovalLink(approval_id=approval_id, url=FILE_LINKS.conversation_page(conversation_id))
+
+
 def _pending_of(approval_id: str, summary: str, conversation_id: str, name: str) -> AppPending:
-    url = FILE_LINKS.conversation_page(conversation_id)
+    link = approval_link(approval_id, conversation_id)
+    url = link.url
     return AppPending(
-        link=ApprovalLink(approval_id=approval_id, url=url),
+        link=link,
         error=DispatchError(
             kind=DispatchErrorKind.APPROVAL_PENDING,
             detail=f"'{name}' needs the user's approval in GAIA before it runs: {summary}.",
