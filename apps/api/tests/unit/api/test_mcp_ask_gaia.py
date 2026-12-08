@@ -191,7 +191,10 @@ async def test_an_ask_that_outlives_its_wait_is_pending_and_the_status_call_read
             "status": "pending",
             "approvals": [],
         }
-        assert conversation_id in _text(pending)
+        assert _text(pending) == (
+            "GAIA is still working on this. Call ask_gaia_status with conversation_id "
+            f"{conversation_id} and seq 1 for its answer."
+        )
         for entry in _reply(body.message_id, "Your week is planned."):
             await chat.runtime.log.append(conversation_id, USER_ID, entry)
         done = await session.call_tool(
