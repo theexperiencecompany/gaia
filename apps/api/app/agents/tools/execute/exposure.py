@@ -8,6 +8,7 @@ is exactly what it can run.
 """
 
 from collections.abc import Mapping
+from typing import cast
 
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel
@@ -25,7 +26,7 @@ from app.constants.execute import TICKET_APPROVE_NAME
 from app.constants.log_tags import LogTag
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.connected_app import ConnectedAppAccess
-from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
+from app.models.execute_models import DispatchError, DispatchErrorKind, TicketData, ToolEffect
 from app.services.integrations.integration_status import get_all_integrations_status
 from app.services.integrations.user_integrations import ConnectedIntegration, name_integrations
 from shared.py.wide_events import log
@@ -80,7 +81,8 @@ async def ask_turn_refusal(
 
 async def _approved_tool(args: Mapping[str, object], conversation_id: str | None) -> str | None:
     """Return the tool an approve ticket of this conversation would run; None when it names none."""
-    approval_id = args.get("id")
+    ticket: TicketData = cast(TicketData, args)
+    approval_id = ticket.get("id")
     if not isinstance(approval_id, str):
         return None
     row = await approval_ledger_repository.get_by_approval_id(approval_id)
