@@ -1,6 +1,5 @@
 """SQLAlchemy model for the grant a user gives an outside app, and the scopes it can hold."""
 
-from collections.abc import Iterable
 from datetime import datetime
 from enum import StrEnum
 from functools import partial
@@ -23,12 +22,6 @@ class ConnectedAppScope(StrEnum):
 
     READ = "gaia:read"
     WRITE = "gaia:write"
-
-    @classmethod
-    def granted_by(cls, requested: Iterable["ConnectedAppScope"]) -> list["ConnectedAppScope"]:
-        """The scopes a grant holds for the ones requested: read always, plus write when asked."""
-        asked = set(requested)
-        return [scope for scope in cls if scope is cls.READ or scope in asked]
 
 
 class _ScopeList(TypeDecorator[list[ConnectedAppScope]]):
