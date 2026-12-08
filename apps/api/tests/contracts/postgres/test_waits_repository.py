@@ -45,6 +45,7 @@ DEFAULT_WAITER = {
 }
 CONNECTED = WaitCondition.INTEGRATION_CONNECTED
 CONFIGURED = WaitCondition.WORKFLOW_TRIGGER_CONFIGURED
+DRAFT_CONFIGURED = WaitCondition.DRAFT_TRIGGER_CONFIGURED
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -431,19 +432,19 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
 
 
 class TestASubjectIsStoredInTheColumnOfItsKind:
-    async def test_a_workflow_and_a_draft_not_created_yet_are_told_apart_by_their_ids(
+    async def test_a_workflow_and_a_draft_not_created_yet_are_stored_by_their_condition(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
         draft = str(uuid.uuid4())
         await _keep(repo, _key(condition=CONFIGURED, subject_id=WF_1))
-        await _keep(repo, _key(condition=CONFIGURED, subject_id=draft))
+        await _keep(repo, _key(condition=DRAFT_CONFIGURED, subject_id=draft))
 
         assert await _sql(
             pg_engine,
             "SELECT subject_workflow_id, subject_draft_id FROM waits ORDER BY subject_draft_id NULLS FIRST",
         ) == [(WF_1, None), (None, draft)]
         [on_workflow] = await repo.find_met(USER, CONFIGURED, WF_1)
-        [on_draft] = await repo.find_met(USER, CONFIGURED, draft)
+        [on_draft] = await repo.find_met(USER, DRAFT_CONFIGURED, draft)
         assert (on_workflow.subject_id, on_draft.subject_id) == (WF_1, draft)
 
     async def test_each_kind_of_subject_and_waiter_comes_back_as_the_id_it_was_kept_under(
@@ -630,6 +631,11 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
                 "subject_workflow_id": WF_1,
                 "subject_draft_id": "d",
             },
+            {
+                "condition": CONFIGURED.value,
+                "subject_integration_id": None,
+                "subject_draft_id": "d",
+            },
         ],
         ids=[
             "two-subjects",
@@ -637,6 +643,7 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
             "subject-of-another-condition",
             "workflow-with-integration",
             "workflow-and-draft",
+            "draft-of-a-workflow-trigger",
         ],
     )
     async def test_a_subject_that_is_not_exactly_one_matching_the_condition_is_refused(
@@ -660,12 +667,12 @@ class TestAWaitNamesOneSubjectAndOneWaiterOfTheKindItsRowSays:
         with pytest.raises(IntegrityError, match="waits_waiter_shape_check"):
             await _insert_wait(pg_engine, **columns)
 
-    async def test_a_draft_subject_is_accepted_for_a_workflow_trigger(
+    async def test_a_draft_subject_is_accepted_for_a_draft_trigger(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
         await _insert_wait(
             pg_engine,
-            condition=CONFIGURED.value,
+            condition=DRAFT_CONFIGURED.value,
             subject_integration_id=None,
             subject_draft_id=str(uuid.uuid4()),
         )

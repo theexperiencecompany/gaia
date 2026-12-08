@@ -32,6 +32,14 @@ _KEY_COLUMNS = [
 ]
 
 
+def _kind_columns(key: WaitKey | WaitDocument) -> dict[str, str]:
+    """Return the subject and waiter ids under the columns of their kinds."""
+    return {
+        WAIT_SUBJECT_COLUMNS[key.condition]: key.subject_id,
+        WAITER_COLUMNS[key.waiter]: key.waiter_id,
+    }
+
+
 class _Lease(BaseModel):
     """The resume lease a claim takes."""
 
@@ -65,6 +73,9 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             ),
         ]
 
+    def _row_values(self, doc: WaitDocument) -> dict[str, object]:
+        return {**super()._row_values(doc), **_kind_columns(doc)}
+
     def _to_model(self, row: RowMapping) -> WaitDocument:
         return WaitDocument.model_validate({name: row[name] for name in WaitDocument.model_fields})
 
@@ -82,10 +93,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
                 user_id=key.user_id,
                 condition=key.condition.value,
                 waiter=key.waiter.value,
-                **{
-                    WAIT_SUBJECT_COLUMNS[key.condition]: key.subject_id,
-                    WAITER_COLUMNS[key.waiter]: key.waiter_id,
-                },
+                **_kind_columns(key),
                 **asked,
             )
             .on_conflict_do_update(

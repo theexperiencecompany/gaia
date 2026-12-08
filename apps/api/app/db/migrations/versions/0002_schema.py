@@ -91,6 +91,14 @@ INDEX_RENAMES: tuple[tuple[str, str], ...] = (
         "ix_memory_conversation_chunks_user_conversation",
     ),
 )
+#: (table, old name, new name) for each NOT NULL constraint, which Postgres names for its column.
+NOT_NULL_RENAMES: tuple[tuple[str, str, str], ...] = (
+    (
+        "memory_conversation_chunks",
+        "memory_conversation_chunks_source_id_not_null",
+        "memory_conversation_chunks_conversation_id_not_null",
+    ),
+)
 #: (table, column, referenced table, referenced column) for each vector's key to what it embeds.
 VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
     ("todo_embeddings", "todo_id", "todos", "id"),
@@ -1990,6 +1998,8 @@ def upgrade() -> None:
         op.alter_column(table, old, new_column_name=new)
     for old, new in INDEX_RENAMES:
         op.execute(f"ALTER INDEX {old} RENAME TO {new}")
+    for table, old, new in NOT_NULL_RENAMES:
+        op.execute(f"ALTER TABLE {table} RENAME CONSTRAINT {old} TO {new}")
     for table, column, on_delete in CONVERSATION_KEYS:
         op.create_foreign_key(
             f"{table}_{column}_user_id_fkey", table, "conversations", [column, "user_id"],
@@ -2059,6 +2069,8 @@ def downgrade() -> None:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
     for table, column, _ in CONVERSATION_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
+    for table, old, new in NOT_NULL_RENAMES:
+        op.execute(f"ALTER TABLE {table} RENAME CONSTRAINT {new} TO {old}")
     for old, new in INDEX_RENAMES:
         op.execute(f"ALTER INDEX {new} RENAME TO {old}")
     for table, old, new in CONVERSATION_KEY_RENAMES:

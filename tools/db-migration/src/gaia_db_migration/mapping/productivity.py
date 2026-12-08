@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime
 from pymongo.database import Database
 from sqlalchemy.engine import RowMapping
 
+from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.calendar import calendar_repository
 from app.db.repositories.gate_skips import WATCH_SKIPS
@@ -18,24 +19,31 @@ from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import (
+    CONVERSATION_OWNERS,
     CONVERSATIONS,
     INTEGRATION_ACCOUNTS,
+    INTEGRATIONS,
     PROJECTS,
+    TODO_OWNERS,
     TODOS,
     USERS,
+    WORKFLOW_OWNERS,
     WORKFLOWS,
 )
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
+    KeySet,
     Normaliser,
     OnMissing,
     Reference,
     Row,
     Superseded,
     TableRows,
+    When,
 )
+from shared.py.ids import is_object_id
 
 OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
 ASANA_TRIGGER = "asana_task_trigger"
@@ -193,6 +201,47 @@ def into_first_inbox(source: Database[RawDocument]) -> Normaliser:
     return todo_in_first_inbox
 
 
+def waits_draft_condition(document: RawDocument) -> RawDocument:
+    """Give a draft's trigger wait its own condition; Mongo kept it under the workflow's, told apart by its uuid."""
+    if document.get("condition") != WaitCondition.WORKFLOW_TRIGGER_CONFIGURED or is_object_id(
+        str(document.get("subject_id"))
+    ):
+        return document
+    return {**document, "condition": WaitCondition.DRAFT_TRIGGER_CONFIGURED.value}
+
+
+#: The table key each condition's subject names; a draft's subject is no row.
+WAIT_SUBJECT_KEYS: dict[WaitCondition, KeySet] = {
+    WaitCondition.INTEGRATION_CONNECTED: INTEGRATIONS,
+    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: WORKFLOW_OWNERS,
+    WaitCondition.QUESTION_ANSWERED: CONVERSATION_OWNERS,
+}
+#: The table key each kind of waiter names.
+WAITER_KEYS: dict[WaiterKind, KeySet] = {
+    WaiterKind.CHAT: CONVERSATION_OWNERS,
+    WaiterKind.TODO: TODO_OWNERS,
+    WaiterKind.WORKFLOW: WORKFLOW_OWNERS,
+}
+
+
+def _wait_reference(path: str, keys: KeySet, when: When) -> Reference:
+    """Refer to a wait's subject or waiter; a wait on or for a gone row goes with it, as its key cascades."""
+    paths = (path,) if len(keys.columns) == 1 else (path, "user_id")
+    return Reference(paths, keys, OnMissing.DROP, when=when)
+
+
+WAIT_REFERENCES: tuple[Reference, ...] = (
+    *(
+        _wait_reference("subject_id", keys, When("condition", condition.value))
+        for condition, keys in WAIT_SUBJECT_KEYS.items()
+    ),
+    *(
+        _wait_reference("waiter_id", keys, When("waiter", kind.value))
+        for kind, keys in WAITER_KEYS.items()
+    ),
+)
+
+
 def waits_lease(document: RawDocument) -> Row:
     """Carry the resume lease, which WaitsRepository keeps in columns no model declares."""
     return {
@@ -238,7 +287,11 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "waits",
         wait_repository,
-        Rules(references=(OWNED,), dropped=frozenset({"claimed_by", "claimed_at"})),
+        Rules(
+            normalisers=(waits_draft_condition,),
+            references=(OWNED, *WAIT_REFERENCES),
+            dropped=frozenset({"claimed_by", "claimed_at"}),
+        ),
         Shape(extra_columns=waits_lease, back=waits_lease_back),
     ),
     collection(

@@ -187,7 +187,7 @@ class TestCreateWorkflow:
             assert run.thread_id == "thread-123"
             assert (user_id, condition, subject_id, name) == (
                 FAKE_USER_ID,
-                WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
+                WaitCondition.DRAFT_TRIGGER_CONFIGURED,
                 draft_id,
                 "PR digest",
             )

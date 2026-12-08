@@ -2833,7 +2833,7 @@ class TestTriggerConfiguredWaits:
 
         if draft_id:
             report.assert_awaited_once_with(
-                USER_ID, WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, draft_id
+                USER_ID, WaitCondition.DRAFT_TRIGGER_CONFIGURED, draft_id
             )
         else:
             report.assert_not_awaited()
@@ -2907,9 +2907,7 @@ class TestTriggerConfiguredWaits:
         assert workflow_id and user_id == USER_ID
         _mock_get.assert_awaited_once_with(workflow_id, USER_ID)
         mock_queue.assert_not_awaited()
-        report.assert_awaited_once_with(
-            USER_ID, WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, "draft-1"
-        )
+        report.assert_awaited_once_with(USER_ID, WaitCondition.DRAFT_TRIGGER_CONFIGURED, "draft-1")
 
     @patch("app.services.workflow.service.report_wait_met", new_callable=AsyncMock)
     @patch(

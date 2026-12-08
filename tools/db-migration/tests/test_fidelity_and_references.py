@@ -7,8 +7,10 @@ from gaia_db_migration.mapping.keys import (
     ARTIFACT_OWNERS,
     BRIEFING_OWNERS,
     CONVERSATION_OWNERS,
+    INTEGRATIONS,
     TODO_OWNERS,
     USERS as ALL_USERS,
+    WORKFLOW_OWNERS,
     WORKFLOW_RUN_OWNERS,
 )
 from gaia_db_migration.references import KeyIndex, apply_references
@@ -331,3 +333,92 @@ def test_a_nested_notification_reference_clears_by_removing_its_key() -> None:
     document = {"original_request": {"conversation_id": "gone", "text": "x"}}
 
     assert apply_references(document, [reference], known) == {"original_request": {"text": "x"}}
+
+
+WAITS = next(spec for spec in SPECS if spec.collection == "waits")
+WAIT_KEYS = (INTEGRATIONS, WORKFLOW_OWNERS, CONVERSATION_OWNERS, TODO_OWNERS)
+WORKFLOW_ID = "6812f0b3c9a14e2b7d5a9101"
+
+
+def wait(**fields: object) -> dict[str, object]:
+    return {
+        "_id": "6812f0b3c9a14e2b7d5a9100",
+        "user_id": "u1",
+        "condition": "integration_connected",
+        "subject_id": "gmail",
+        "subject_name": "Gmail",
+        "waiter": "chat",
+        "waiter_id": "c1",
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+        **fields,
+    }
+
+
+def wait_index(**held: set[tuple[str, ...]]) -> KeyIndex:
+    """Every key set the waits spec names, empty unless held (by table name)."""
+    known = KeyIndex()
+    known.add(ALL_USERS, {("u1",)})
+    for keys in WAIT_KEYS:
+        known.add(keys, held.get(keys.table, set()))
+    return known
+
+
+def normalised_wait(document: dict[str, object]) -> dict[str, object]:
+    for normaliser in WAITS.normalisers:
+        document = normaliser(document)
+    return document
+
+
+def test_a_draft_trigger_wait_mongo_kept_under_the_workflow_condition_gets_its_own() -> None:
+    draft = wait(
+        condition="workflow_trigger_configured", subject_id="9b2c1f5e-1d1f-4c0e-8f1b-2e6c7d1a9f00"
+    )
+
+    assert normalised_wait(draft)["condition"] == "draft_trigger_configured"
+    workflow = wait(condition="workflow_trigger_configured", subject_id=WORKFLOW_ID)
+    assert normalised_wait(workflow)["condition"] == "workflow_trigger_configured"
+
+
+def test_a_wait_on_a_live_subject_for_a_live_waiter_moves_to_the_columns_of_its_kinds() -> None:
+    document = wait(condition="workflow_trigger_configured", subject_id=WORKFLOW_ID)
+    known = wait_index(workflows={(WORKFLOW_ID, "u1")}, conversations={("c1", "u1")})
+
+    moved = WAITS.move(apply_references(normalised_wait(document), WAITS.references, known))
+
+    (row,) = moved.rows["waits"]
+    assert (row["subject_workflow_id"], row["waiter_conversation_id"]) == (WORKFLOW_ID, "c1")
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"subject_id": "gone"},
+        {"condition": "workflow_trigger_configured", "subject_id": "6812f0b3c9a14e2b7d5a9fff"},
+        {"condition": "question_answered", "subject_id": "gone"},
+        {"waiter_id": "gone"},
+        {"waiter": "todo", "waiter_id": "gone"},
+        {"waiter": "workflow", "waiter_id": "gone"},
+    ],
+    ids=["integration", "workflow", "question-chat", "chat", "todo", "workflow-waiter"],
+)
+def test_a_wait_on_or_for_a_row_that_is_gone_goes_with_it(fields: dict[str, object]) -> None:
+    known = wait_index(
+        integrations={("gmail",)},
+        conversations={("c1", "u1")},
+        workflows={(WORKFLOW_ID, "u1")},
+    )
+
+    with pytest.raises(Quarantined, match="orphan"):
+        apply_references(normalised_wait(wait(**fields)), WAITS.references, known)
+
+
+def test_a_draft_trigger_wait_names_no_row_and_moves_as_its_draft() -> None:
+    draft_id = "9b2c1f5e-1d1f-4c0e-8f1b-2e6c7d1a9f00"
+    document = wait(condition="workflow_trigger_configured", subject_id=draft_id)
+
+    resolved = apply_references(
+        normalised_wait(document), WAITS.references, wait_index(conversations={("c1", "u1")})
+    )
+
+    (row,) = WAITS.move(resolved).rows["waits"]
+    assert (row["condition"], row["subject_draft_id"]) == ("draft_trigger_configured", draft_id)
