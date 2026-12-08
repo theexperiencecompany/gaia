@@ -11,6 +11,7 @@ from langchain_core.messages import BaseMessage
 
 from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model, with_llm_retry
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
 from app.agents.llm.vision import describe_image
 from app.agents.prompts.image_prompts import DOCUMENT_IMAGE_SUMMARY_PROMPT
 from app.constants.files import (
@@ -38,7 +39,6 @@ from app.models.files_models import DocumentPageModel, DocumentSummaryModel
 from app.services.providers.provider_credentials_service import ProviderConfig, resolved_config
 from app.utils import local_document_parser
 from app.utils.exceptions import ProviderNotConfiguredError
-from app.utils.image_codec import ImageCodec, InvalidImageError
 from shared.py.wide_events import log
 
 if TYPE_CHECKING:

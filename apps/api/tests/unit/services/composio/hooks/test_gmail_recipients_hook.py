@@ -6,9 +6,9 @@ from unittest.mock import patch
 from composio.types import ToolExecuteParams
 import pytest
 
-from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
-HOOKS = "app.utils.composio_hooks.gmail_hooks"
+HOOKS = "app.services.composio.hooks.gmail_hooks"
 
 
 def _run(tool: str, arguments: dict[str, object]) -> dict[str, object]:

@@ -1,4 +1,4 @@
-"""Contract tests for app.utils.composio_hooks.all_hooks.
+"""Contract tests for app.services.composio.hooks.all_hooks.
 
 The module exists purely for its import side effects: importing it pulls in
 every hook module so their @register_* decorators run against the global
@@ -6,8 +6,8 @@ hook_registry. These tests pin exactly that contract — the import succeeds,
 every hook module is re-exported, and the hooks actually land in the registry.
 """
 
-from app.utils.composio_hooks import all_hooks
-from app.utils.composio_hooks.registry import hook_registry
+from app.services.composio.hooks import all_hooks
+from app.services.composio.hooks.registry import hook_registry
 
 # Mirrors all_hooks.py's side-effect import list: when a hook module is added
 # there, add it here too or these tests stop proving anything.

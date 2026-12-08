@@ -1,4 +1,4 @@
-"""Unit tests for app.utils.image_codec (ImageCodec / InlineImage).
+"""Unit tests for app.agents.llm.image_codec (ImageCodec / InlineImage).
 
 The codec is the single gate every inline image passes through, so its job is to
 make a provider request safe: real image, honest MIME, bounded bytes and pixels.
@@ -15,6 +15,7 @@ import zlib
 from PIL import Image
 import pytest
 
+from app.agents.llm.image_codec import ImageCodec, InlineImage, InvalidImageError
 from app.constants.media import (
     DOWNSCALE_LONGEST_EDGE,
     JPEG_MIME,
@@ -24,7 +25,6 @@ from app.constants.media import (
     TARGET_INLINE_IMAGE_BYTES,
     WEBP_MIME,
 )
-from app.utils.image_codec import ImageCodec, InlineImage, InvalidImageError
 
 # ---------------------------------------------------------------------------
 # Helpers

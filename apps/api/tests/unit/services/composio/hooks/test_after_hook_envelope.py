@@ -9,8 +9,8 @@ from composio.types import ToolExecutionResponse
 import pytest
 
 from app.agents.core.subagents.call_record import is_error_envelope
-from app.utils.composio_hooks.registry import hook_registry, master_after_execute_hook
-from app.utils.composio_hooks.twitter_hooks import twitter_search_after_hook
+from app.services.composio.hooks.registry import hook_registry, master_after_execute_hook
+from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
 HOOKED_TOOLS = frozenset(
     {
@@ -58,9 +58,13 @@ def writer() -> Iterator[MagicMock]:
     """Capture the frontend stream every hook module writes its cards to."""
     stream = MagicMock()
     with (
-        patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer", return_value=stream),
-        patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer", return_value=stream),
-        patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer", return_value=stream),
+        patch("app.services.composio.hooks.gmail_hooks.current_stream_writer", return_value=stream),
+        patch(
+            "app.services.composio.hooks.reddit_hooks.current_stream_writer", return_value=stream
+        ),
+        patch(
+            "app.services.composio.hooks.twitter_hooks.current_stream_writer", return_value=stream
+        ),
     ):
         yield stream
 

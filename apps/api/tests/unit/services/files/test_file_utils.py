@@ -1,4 +1,4 @@
-"""Unit tests for app.utils.file_utils (DocumentProcessor & generate_file_summary)."""
+"""Unit tests for app.services.files.file_utils (DocumentProcessor & generate_file_summary)."""
 
 import base64
 import io
@@ -11,6 +11,7 @@ from langchain_core.messages import AIMessage
 from langchain_openrouter import ChatOpenRouter
 from PIL import Image
 import pytest
+from tests.helpers import captured_wide_event
 
 from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.agents.prompts.image_prompts import DOCUMENT_IMAGE_SUMMARY_PROMPT
@@ -31,9 +32,9 @@ from app.constants.files import (
 from app.constants.llm import HELPER_MAX_OUTPUT_TOKENS
 from app.constants.log_tags import LogTag
 from app.models.files_models import DocumentPageModel, DocumentSummaryModel
-from app.utils import file_utils, local_document_parser
-from app.utils.file_utils import DocumentProcessor, generate_file_summary
-from tests.helpers import captured_wide_event
+from app.services.files import file_utils
+from app.services.files.file_utils import DocumentProcessor, generate_file_summary
+from app.utils import local_document_parser
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -73,7 +74,9 @@ def _encode_image(fmt: str, size: tuple[int, int] = (16, 16)) -> bytes:
 
 def _mock_vision(description: str | None):
     """Patch the one vision call process_image makes."""
-    return patch("app.utils.file_utils.describe_image", AsyncMock(return_value=description))
+    return patch(
+        "app.services.files.file_utils.describe_image", AsyncMock(return_value=description)
+    )
 
 
 def _strip_ws(text: str) -> str:
@@ -95,7 +98,7 @@ def _slow_block(seconds: float = 0.2) -> None:
 def processor() -> DocumentProcessor:
     """Return a DocumentProcessor with mocked parser and llm."""
     with (
-        patch("app.utils.file_utils.resolve_model", return_value=_mock_llm()),
+        patch("app.services.files.file_utils.resolve_model", return_value=_mock_llm()),
     ):
         proc = DocumentProcessor(user_id="u-test")
     return proc
@@ -107,7 +110,7 @@ class TestDocumentProcessorInit:
     async def test_summarization_runs_on_the_helper_llm_the_constructor_built(self) -> None:
         helper = _mock_llm(batch_return=[AIMessage(content="Summary 1")])
         with (
-            patch("app.utils.file_utils.resolve_model", return_value=helper) as get_llm,
+            patch("app.services.files.file_utils.resolve_model", return_value=helper) as get_llm,
         ):
             proc = DocumentProcessor(user_id="u-test")
 
@@ -133,7 +136,7 @@ class TestDocumentProcessorInit:
 
     def test_user_id_is_held_for_cost_attribution(self) -> None:
         with (
-            patch("app.utils.file_utils.resolve_model", return_value=_mock_llm()),
+            patch("app.services.files.file_utils.resolve_model", return_value=_mock_llm()),
         ):
             proc = DocumentProcessor(user_id="u-billed")
 
@@ -253,7 +256,7 @@ class TestProcessImage:
     ) -> None:
         """An upload on an Ollama-only instance must still land, saying why it was not described."""
         no_vision = AsyncMock(side_effect=LLMNotConfiguredError("no vision provider"))
-        with patch("app.utils.file_utils.describe_image", no_vision):
+        with patch("app.services.files.file_utils.describe_image", no_vision):
             async with captured_wide_event() as event:
                 result = await processor.process_image(_encode_image("PNG"))
 
@@ -330,11 +333,11 @@ class TestProcessDoc:
 
         with (
             patch(
-                "app.utils.file_utils.local_document_parser.classify_pdf",
+                "app.services.files.file_utils.local_document_parser.classify_pdf",
                 return_value=local_document_parser.PdfClassification(needs_ocr=False),
             ),
             patch(
-                "app.utils.file_utils.local_document_parser.extract_pdf_pages",
+                "app.services.files.file_utils.local_document_parser.extract_pdf_pages",
                 return_value=["Page 1 content", "Page 2 content"],
             ) as mock_extract,
         ):
@@ -360,10 +363,12 @@ class TestProcessDoc:
 
         with (
             patch(
-                "app.utils.file_utils.local_document_parser.classify_pdf",
+                "app.services.files.file_utils.local_document_parser.classify_pdf",
                 return_value=local_document_parser.PdfClassification(needs_ocr=True),
             ),
-            patch("app.utils.file_utils.local_document_parser.extract_pdf_pages") as mock_extract,
+            patch(
+                "app.services.files.file_utils.local_document_parser.extract_pdf_pages"
+            ) as mock_extract,
         ):
             result = await processor.process_doc(b"scanned-pdf-bytes")
 
@@ -377,7 +382,7 @@ class TestProcessDoc:
     ) -> None:
         monkeypatch.setattr(file_utils, "resolved_config", lambda provider: None)
         with patch(
-            "app.utils.file_utils.local_document_parser.classify_pdf",
+            "app.services.files.file_utils.local_document_parser.classify_pdf",
             return_value=local_document_parser.PdfClassification(needs_ocr=True),
         ):
             async with captured_wide_event() as event:
@@ -408,7 +413,7 @@ class TestProcessDoc:
         processor.llm = _mock_llm(batch_return=[AIMessage(content="Sum")])
 
         with patch(
-            "app.utils.file_utils.local_document_parser.classify_pdf",
+            "app.services.files.file_utils.local_document_parser.classify_pdf",
             return_value=local_document_parser.PdfClassification(needs_ocr=True),
         ):
             result = await processor.process_doc(b"data")
@@ -419,7 +424,7 @@ class TestProcessDoc:
     async def test_extraction_failure_propagates(self, processor: DocumentProcessor) -> None:
         """Extraction errors propagate to the caller instead of being swallowed."""
         with patch(
-            "app.utils.file_utils.local_document_parser.classify_pdf",
+            "app.services.files.file_utils.local_document_parser.classify_pdf",
             side_effect=RuntimeError("parse fail"),
         ):
             with pytest.raises(RuntimeError, match="parse fail"):
@@ -433,11 +438,11 @@ class TestProcessDoc:
 
         with (
             patch(
-                "app.utils.file_utils.local_document_parser.classify_pdf",
+                "app.services.files.file_utils.local_document_parser.classify_pdf",
                 return_value=local_document_parser.PdfClassification(needs_ocr=False),
             ) as mock_classify,
             patch(
-                "app.utils.file_utils.local_document_parser.extract_pdf_pages",
+                "app.services.files.file_utils.local_document_parser.extract_pdf_pages",
                 return_value=["content"],
             ) as mock_extract,
         ):
@@ -449,9 +454,9 @@ class TestProcessDoc:
     async def test_local_extraction_timeout_propagates(self, processor: DocumentProcessor) -> None:
         """A local-extraction timeout surfaces as TimeoutError, not a silent hang."""
         with (
-            patch("app.utils.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
+            patch("app.services.files.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
             patch(
-                "app.utils.file_utils.local_document_parser.classify_pdf",
+                "app.services.files.file_utils.local_document_parser.classify_pdf",
                 side_effect=lambda _data: _slow_block(),
             ),
         ):
@@ -472,7 +477,7 @@ class TestProcessOfficeDocument:
         processor.llm = _mock_llm(batch_return=[AIMessage(content="Summary 1")])
 
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             return_value="# Heading One\ncontent one\n\n# Heading Two\ncontent two",
         ) as mock_extract:
             result = await processor.process_office_document(b"xlsx-bytes", suffix=".xlsx")
@@ -489,7 +494,7 @@ class TestProcessOfficeDocument:
         processor.llm = _mock_llm(batch_return=[AIMessage(content="Sum")])
 
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             return_value="flat content, no headings",
         ):
             result = await processor.process_office_document(b"data", suffix=".docx")
@@ -505,7 +510,7 @@ class TestProcessOfficeDocument:
         processor.llm = _mock_llm(batch_return=[AIMessage(content="s0")])
 
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             return_value="CONFIDENTIAL preamble\n\n# Section One\nbody one\n\n# Section Two\nbody two",
         ):
             result = await processor.process_office_document(b"data", suffix=".docx")
@@ -519,7 +524,7 @@ class TestProcessOfficeDocument:
         processor.llm = _mock_llm()
 
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             return_value="   \n\n  ",
         ):
             result = await processor.process_office_document(b"data", suffix=".csv")
@@ -532,7 +537,7 @@ class TestProcessOfficeDocument:
         processor.llm = _mock_llm(batch_return=[AIMessage(content="Sum")])
 
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             return_value="content",
         ) as mock_extract:
             await processor.process_office_document(b"xlsx-bytes", suffix=".xlsx")
@@ -541,7 +546,7 @@ class TestProcessOfficeDocument:
 
     async def test_extraction_failure_propagates(self, processor: DocumentProcessor) -> None:
         with patch(
-            "app.utils.file_utils.local_document_parser.extract_office_document",
+            "app.services.files.file_utils.local_document_parser.extract_office_document",
             side_effect=RuntimeError("anydoc fail"),
         ):
             with pytest.raises(RuntimeError, match="anydoc fail"):
@@ -550,9 +555,9 @@ class TestProcessOfficeDocument:
     async def test_office_extraction_timeout_propagates(self, processor: DocumentProcessor) -> None:
         """A local office-extraction timeout surfaces as TimeoutError."""
         with (
-            patch("app.utils.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
+            patch("app.services.files.file_utils.LOCAL_EXTRACTION_TIMEOUT_SECONDS", 0.01),
             patch(
-                "app.utils.file_utils.local_document_parser.extract_office_document",
+                "app.services.files.file_utils.local_document_parser.extract_office_document",
                 side_effect=lambda _data, _suffix: _slow_block(),
             ),
         ):
@@ -705,7 +710,7 @@ class TestProcessText:
         processor.llm = _mock_llm(invoke_return="summary")
 
         with patch(
-            "app.utils.file_utils.DocumentSummaryModel",
+            "app.services.files.file_utils.DocumentSummaryModel",
             side_effect=RuntimeError("validation boom"),
         ):
             with pytest.raises(RuntimeError, match="validation boom"):
@@ -732,7 +737,7 @@ class TestProcessText:
         """A freshly built processor summarizes with resolve_model's model."""
         helper = _mock_llm(invoke_return="Helper summary")
         with (
-            patch("app.utils.file_utils.resolve_model", return_value=helper),
+            patch("app.services.files.file_utils.resolve_model", return_value=helper),
         ):
             proc = DocumentProcessor(user_id="u-test")
 
@@ -780,7 +785,7 @@ class TestGenerateTextSummary:
 
 
 class TestGenerateFileSummary:
-    @patch("app.utils.file_utils.DocumentProcessor")
+    @patch("app.services.files.file_utils.DocumentProcessor")
     async def test_delegates_to_processor(self, mock_proc_cls: MagicMock) -> None:
         mock_instance = AsyncMock()
         mock_instance.process_file = AsyncMock(return_value="summary result")
@@ -800,7 +805,7 @@ class TestGenerateFileSummary:
         )
         assert result == "summary result"
 
-    @patch("app.utils.file_utils.DocumentProcessor")
+    @patch("app.services.files.file_utils.DocumentProcessor")
     async def test_creates_new_processor_each_call(self, mock_proc_cls: MagicMock) -> None:
         mock_instance = AsyncMock()
         mock_instance.process_file = AsyncMock(return_value="")

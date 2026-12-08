@@ -26,8 +26,8 @@ from app.models.integrations.reddit_hooks import (
     RedditPostThing,
     RedditSearchData,
 )
-from app.utils.composio_hooks.gmail_hooks import gmail_compose_require_subject_schema_modifier
-from app.utils.composio_hooks.reddit_hooks import (
+from app.services.composio.hooks.gmail_hooks import gmail_compose_require_subject_schema_modifier
+from app.services.composio.hooks.reddit_hooks import (
     process_reddit_comment,
     process_reddit_post,
     process_reddit_search_results,
@@ -35,14 +35,14 @@ from app.utils.composio_hooks.reddit_hooks import (
     reddit_post_detail_after_hook,
     reddit_search_after_hook,
 )
-from app.utils.composio_hooks.registry import (
+from app.services.composio.hooks.registry import (
     ComposioHookRegistry,
     master_before_execute_hook,
     register_after_hook,
     register_before_hook,
     register_schema_modifier,
 )
-from app.utils.composio_hooks.twitter_hooks import (
+from app.services.composio.hooks.twitter_hooks import (
     twitter_followers_after_hook,
     twitter_post_created_after_hook,
     twitter_search_after_hook,
@@ -247,7 +247,7 @@ class TestDecoratorRegistration:
 
     def setup_method(self) -> None:
         """Reset the global registry before each test in this class."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         self._orig_before = hook_registry._before_hooks.copy()
         self._orig_after = hook_registry._after_hooks.copy()
@@ -256,7 +256,7 @@ class TestDecoratorRegistration:
         self._orig_schema = hook_registry._schema_modifiers.copy()
 
     def teardown_method(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         hook_registry._before_hooks = self._orig_before
         hook_registry._after_hooks = self._orig_after
@@ -265,7 +265,7 @@ class TestDecoratorRegistration:
         hook_registry._schema_modifiers = self._orig_schema
 
     def test_before_hook_with_specific_tool_matches(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         initial = len(hook_registry._before_hooks)
 
@@ -282,7 +282,7 @@ class TestDecoratorRegistration:
         assert result["arguments"].get("injected") is True
 
     def test_before_hook_with_specific_tool_skips_non_matching(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         initial = len(hook_registry._before_hooks)
 
@@ -299,7 +299,7 @@ class TestDecoratorRegistration:
         assert "injected" not in result["arguments"]
 
     def test_before_hook_with_toolkit_match(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_before_hook(toolkits=["GMAIL"])
         def gmail_kit_hook(tool: str, toolkit: str, params: ToolExecuteParams) -> ToolExecuteParams:
@@ -311,7 +311,7 @@ class TestDecoratorRegistration:
         assert result["arguments"].get("gmail_kit") is True
 
     def test_before_hook_with_no_filter_runs_for_all(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_before_hook()
         def universal_hook(tool: str, toolkit: str, params: ToolExecuteParams) -> ToolExecuteParams:
@@ -323,7 +323,7 @@ class TestDecoratorRegistration:
         assert result["arguments"]["universal"] is True
 
     def test_after_hook_conditional_matching(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_after_hook(tools=["GMAIL_FETCH_EMAILS"])
         def gmail_after(tool: str, toolkit: str, response: Any) -> Any:
@@ -334,7 +334,7 @@ class TestDecoratorRegistration:
         assert result == {**_ENVELOPE, "data": {"processed": True}}
 
     def test_after_hook_gets_the_call_and_a_failed_call_skips_it(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         calls: list[tuple[str, str, Any]] = []
 
@@ -352,7 +352,7 @@ class TestDecoratorRegistration:
         assert hook_registry.has_broad_after_hook is False
 
     def test_after_hook_skips_non_matching(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         before_count = len(hook_registry._after_hooks)
 
@@ -369,7 +369,7 @@ class TestDecoratorRegistration:
         assert len(hook_registry._after_hooks) == before_count + 1
 
     def test_schema_modifier_decorator(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_schema_modifier(tools=["CUSTOM_TOOL"])
         def custom_modifier(tool: str, toolkit: str, schema: Any) -> Any:
@@ -390,7 +390,7 @@ class TestMasterHooks:
     """Tests for master_before_execute_hook, master_after_execute_hook, master_schema_modifier."""
 
     def test_master_before_delegates_to_registry(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -401,7 +401,7 @@ class TestMasterHooks:
             assert result == "delegated"
 
     def test_master_after_delegates_to_registry(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_after_execute_hook,
         )
@@ -412,7 +412,7 @@ class TestMasterHooks:
             assert result == "delegated"
 
     def test_master_schema_modifier_delegates_to_registry(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_schema_modifier,
         )
@@ -487,7 +487,7 @@ class TestCallIdentityResolution:
         return params
 
     def test_conflict_resolves_to_metadata_identity(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -498,7 +498,7 @@ class TestCallIdentityResolution:
         assert params["user_id"] == "u1"
 
     def test_match_leaves_params_untouched(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -514,7 +514,7 @@ class TestCallIdentityResolution:
     def test_absent_metadata_leaves_params_untouched(self) -> None:
         # Trigger-option flow binds the user at get_tool time (no metadata):
         # nothing to enforce against, Composio-set identity stands.
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -525,7 +525,7 @@ class TestCallIdentityResolution:
         assert params["user_id"] == "u1"
 
     def test_metadata_without_user_leaves_params_untouched(self) -> None:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -538,7 +538,7 @@ class TestCallIdentityResolution:
         assert params["user_id"] == "u1"
 
     def _run(self, params: Any) -> Any:
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -566,7 +566,7 @@ class TestCallIdentityResolution:
     def test_identity_is_resolved_before_any_hook_runs(self) -> None:
         # The attachment hooks abort without a user, so ordering is the contract:
         # a hook must never observe the pre-metadata identity.
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
@@ -618,13 +618,13 @@ class TestCallIdentityResolution:
 
     def _logged(self, params: Any) -> Any:
         """Run master_before_execute_hook once and return the mocked wide-event log."""
-        from app.utils.composio_hooks.registry import (
+        from app.services.composio.hooks.registry import (
             hook_registry,
             master_before_execute_hook,
         )
 
         with (
-            patch("app.utils.composio_hooks.registry.log") as log,
+            patch("app.services.composio.hooks.registry.log") as log,
             patch.object(hook_registry, "execute_before_hooks", side_effect=lambda t, k, p: p),
         ):
             master_before_execute_hook("GMAIL_SEND_EMAIL", "gmail", params)
@@ -671,7 +671,7 @@ class TestGmailSchemaModifiers:
     """Tests for Gmail schema modifier hooks."""
 
     def test_send_email_schema_adds_draft_guidance(self) -> None:
-        from app.utils.composio_hooks.gmail_hooks import (
+        from app.services.composio.hooks.gmail_hooks import (
             gmail_send_email_schema_modifier,
         )
 
@@ -704,9 +704,9 @@ class TestGmailSchemaModifiers:
 class TestGmailBeforeHooks:
     """Tests for Gmail before-execute hooks."""
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_maps_to_to_recipient_email(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         mock_writer.return_value = _noop_writer()
         params = _make_params(
@@ -719,11 +719,11 @@ class TestGmailBeforeHooks:
         result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
         assert result["arguments"]["recipient_email"] == "user@example.com"
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_does_not_overwrite_existing_recipient(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         mock_writer.return_value = _noop_writer()
         params = _make_params(
@@ -737,11 +737,11 @@ class TestGmailBeforeHooks:
         result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
         assert result["arguments"]["recipient_email"] == "original@example.com"
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_skips_streaming_without_recipient(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -750,11 +750,11 @@ class TestGmailBeforeHooks:
         assert result is params
         writer.assert_not_called()
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_skips_streaming_without_content(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -763,9 +763,9 @@ class TestGmailBeforeHooks:
         assert result is params
         writer.assert_not_called()
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_sends_draft_data(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import (
+        from app.services.composio.hooks.gmail_hooks import (
             gmail_compose_before_hook,
             gmail_create_draft_after_hook,
         )
@@ -792,9 +792,9 @@ class TestGmailBeforeHooks:
         # rather than a locked "send this draft verbatim" one.
         assert payload["email_compose_data"][0]["draft_id"] is None
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_sends_email_sent_data(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -810,9 +810,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "email_sent_data" in payload
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_reply_to_thread(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -830,9 +830,9 @@ class TestGmailBeforeHooks:
         assert "email_sent_data" in payload
         assert payload["email_sent_data"][0]["thread_id"] == "thread_abc"
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_forward_message(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -852,9 +852,9 @@ class TestGmailBeforeHooks:
             "fwd2@example.com",
         ]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_forward_string_recipients(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -869,11 +869,11 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert payload["email_sent_data"][0]["to"] == ["single@example.com"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_cc_bcc_only_is_valid_recipient(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -887,9 +887,9 @@ class TestGmailBeforeHooks:
         gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
         writer.assert_called_once()
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_send_draft_before_hook_streams_progress(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_send_draft_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_send_draft_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -898,9 +898,9 @@ class TestGmailBeforeHooks:
         writer.assert_called_once_with({"progress": "Sending draft..."})
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_trash_before_hook_trash_action(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_trash_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_trash_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -908,9 +908,9 @@ class TestGmailBeforeHooks:
         gmail_trash_before_hook("GMAIL_MOVE_TO_TRASH", "GMAIL", params)
         writer.assert_called_once_with({"progress": "Moving to trash..."})
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_trash_before_hook_untrash_action(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_trash_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_trash_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -918,9 +918,9 @@ class TestGmailBeforeHooks:
         gmail_trash_before_hook("GMAIL_UNTRASH_MESSAGE", "GMAIL", params)
         writer.assert_called_once_with({"progress": "Restoring from trash..."})
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_label_before_hook_create(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_label_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_label_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -929,9 +929,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Creating label: Important" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_label_before_hook_update(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_label_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_label_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -940,9 +940,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Updating label" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_label_before_hook_delete(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_label_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_label_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -951,9 +951,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Deleting label" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_modify_labels_before_hook_add(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_modify_labels_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_modify_labels_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -968,9 +968,9 @@ class TestGmailBeforeHooks:
         assert "Adding labels to" in payload["progress"]
         assert "2 message(s)" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_modify_labels_before_hook_remove(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_modify_labels_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_modify_labels_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -984,9 +984,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Removing labels from" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_draft_management_update(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import (
+        from app.services.composio.hooks.gmail_hooks import (
             gmail_draft_management_before_hook,
         )
 
@@ -997,9 +997,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Updating draft" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_draft_management_delete(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import (
+        from app.services.composio.hooks.gmail_hooks import (
             gmail_draft_management_before_hook,
         )
 
@@ -1010,9 +1010,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "Deleting draft" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_list_drafts_before_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_list_drafts_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_list_drafts_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1021,9 +1021,9 @@ class TestGmailBeforeHooks:
         payload = writer.call_args[0][0]
         assert "15" in payload["progress"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_draft_before_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_draft_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_draft_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1031,9 +1031,9 @@ class TestGmailBeforeHooks:
         gmail_get_draft_before_hook("GMAIL_GET_DRAFT", "GMAIL", params)
         writer.assert_called_once_with({"progress": "Fetching draft details..."})
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_before_hook_sets_page_size_default(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1042,20 +1042,20 @@ class TestGmailBeforeHooks:
         assert result["arguments"]["page_size"] == 50
         writer.assert_called_once_with({"progress": "Fetching contacts..."})
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_before_hook_respects_explicit_page_size(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_before_hook
 
         mock_writer.return_value = _noop_writer()
         params = _make_params({"page_size": 100})
         result = gmail_get_contacts_before_hook("GMAIL_GET_CONTACTS", "GMAIL", params)
         assert result["arguments"]["page_size"] == 100
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_before_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1073,12 +1073,12 @@ class TestGmailBeforeHooks:
 class TestGmailAfterHooks:
     """Tests for Gmail after-execute hooks."""
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
-    @patch("app.utils.composio_hooks.gmail_hooks.process_get_thread_response")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.process_get_thread_response")
     def test_thread_after_hook_processes_and_streams(
         self, mock_process: MagicMock, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_thread_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_thread_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1107,15 +1107,15 @@ class TestGmailAfterHooks:
         assert payload["email_thread_data"]["thread_id"] == "thread1"
 
     def test_thread_after_hook_error_response(self) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_thread_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_thread_after_hook
 
         response = _make_response({"error": "Not found"})
         result = gmail_thread_after_hook("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "GMAIL", response)
         assert result == {"error": "Not found"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.process_list_drafts_response")
+    @patch("app.services.composio.hooks.gmail_hooks.process_list_drafts_response")
     def test_drafts_after_hook(self, mock_process: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_drafts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_drafts_after_hook
 
         mock_process.return_value = {
             "drafts": [{"id": "d1"}],
@@ -1127,15 +1127,15 @@ class TestGmailAfterHooks:
         assert result["drafts"][0]["id"] == "d1"
 
     def test_drafts_after_hook_error_response(self) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_drafts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_drafts_after_hook
 
         response = _make_response({"error": "Not found"})
         result = gmail_drafts_after_hook("GMAIL_LIST_DRAFTS", "GMAIL", response)
         assert result == {"error": "Not found"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_send_draft_after_hook_successful(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_send_draft_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_send_draft_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1155,18 +1155,18 @@ class TestGmailAfterHooks:
         payload = writer.call_args[0][0]
         assert "email_sent_data" in payload
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_send_draft_after_hook_unsuccessful(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_send_draft_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_send_draft_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_response({"successful": False, "error": "Failed"})
         result = gmail_send_draft_after_hook("GMAIL_SEND_DRAFT", "GMAIL", response)
         assert result == {"successful": False, "error": "Failed"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_after_hook_processes_contacts(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1205,9 +1205,9 @@ class TestGmailAfterHooks:
         assert result["total_count"] == 1
         writer.assert_called_once()
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_after_hook_missing_fields(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_response(
@@ -1228,9 +1228,9 @@ class TestGmailAfterHooks:
         assert isinstance(result, dict)
         assert result["contacts"][0]["name"] == "Unknown"
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1287,7 +1287,7 @@ class TestSlackHooks:
     """Tests for Slack schema modifier hooks."""
 
     def test_slack_search_schema_modifier_sets_defaults(self) -> None:
-        from app.utils.composio_hooks.slack_hooks import slack_search_schema_modifier
+        from app.services.composio.hooks.slack_hooks import slack_search_schema_modifier
 
         schema = _make_tool_schema(
             input_parameters={
@@ -1307,14 +1307,14 @@ class TestSlackHooks:
         assert "NEWEST FIRST" in result.description
 
     def test_slack_search_schema_modifier_non_dict_input_params(self) -> None:
-        from app.utils.composio_hooks.slack_hooks import slack_search_schema_modifier
+        from app.services.composio.hooks.slack_hooks import slack_search_schema_modifier
 
         schema = _make_tool_schema(input_parameters="not_dict")
         result = slack_search_schema_modifier("SLACK_SEARCH_ALL", "SLACK", schema)
         assert result is schema
 
     def test_slack_search_schema_modifier_rejects_non_dict_properties(self) -> None:
-        from app.utils.composio_hooks.slack_hooks import slack_search_schema_modifier
+        from app.services.composio.hooks.slack_hooks import slack_search_schema_modifier
 
         schema = _make_tool_schema(input_parameters={"properties": "bad"})
         with pytest.raises(ValidationError):
@@ -1330,7 +1330,7 @@ class TestTwitterSchemaModifiers:
     """Tests for Twitter schema modifier hooks."""
 
     def test_twitter_search_schema_adds_tips(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_search_schema_modifier,
         )
 
@@ -1340,7 +1340,7 @@ class TestTwitterSchemaModifiers:
         assert "is:retweet" in result.description
 
     def test_twitter_follow_schema_adds_guidance(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_follow_schema_modifier,
         )
 
@@ -1349,7 +1349,7 @@ class TestTwitterSchemaModifiers:
         assert "TWITTER_RECENT_SEARCH" in result.description
 
     def test_twitter_create_post_schema_adds_tips(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_create_post_schema_modifier,
         )
 
@@ -1361,7 +1361,7 @@ class TestTwitterSchemaModifiers:
         assert "poll_options" in result.description
 
     def test_twitter_timeline_schema_sets_max_results(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_timeline_schema_modifier,
         )
 
@@ -1378,7 +1378,7 @@ class TestTwitterSchemaModifiers:
         assert properties["max_results"]["default"] == 20
 
     def test_twitter_timeline_schema_non_dict_input_params(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_timeline_schema_modifier,
         )
 
@@ -1397,9 +1397,9 @@ class TestTwitterSchemaModifiers:
 class TestTwitterBeforeHooks:
     """Tests for Twitter before-execute hooks."""
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_create_post_before_hook_streams_preview(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_create_post_before_hook,
         )
 
@@ -1429,7 +1429,7 @@ class TestTwitterBeforeHooks:
         }
 
     def test_create_post_before_hook_no_writer(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_create_post_before_hook,
         )
 
@@ -1437,9 +1437,9 @@ class TestTwitterBeforeHooks:
         result = twitter_create_post_before_hook("TWITTER_CREATION_OF_A_POST", "TWITTER", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_before_hook_streams_progress(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_before_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1457,9 +1457,9 @@ class TestTwitterBeforeHooks:
 class TestTwitterAfterHooks:
     """Tests for Twitter after-execute hooks."""
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_after_hook_processes_tweets(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1535,7 +1535,7 @@ class TestTwitterAfterHooks:
         )
 
     @pytest.mark.parametrize(("meta", "expected_count"), [({"result_count": 7}, 7), ({}, 1)])
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_after_hook_result_count_prefers_meta_else_page_size(
         self, mock_writer: MagicMock, meta: dict[str, int], expected_count: int
     ) -> None:
@@ -1547,7 +1547,7 @@ class TestTwitterAfterHooks:
         assert result["result_count"] == expected_count
         assert writer.call_args[0][0]["twitter_search_data"]["result_count"] == expected_count
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_after_hook_tweet_without_expansions_uses_placeholders(
         self, mock_writer: MagicMock
     ) -> None:
@@ -1580,18 +1580,18 @@ class TestTwitterAfterHooks:
             }
         ]
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_after_hook_error_response(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_response({"error": "Rate limited"})
         result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "TWITTER", response)
         assert result == {"error": "Rate limited"}
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_search_after_hook_truncates_long_tweets(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
         mock_writer.return_value = _noop_writer()
         long_text = "x" * 300
@@ -1613,9 +1613,9 @@ class TestTwitterAfterHooks:
         assert isinstance(result, dict)
         assert len(result["tweets"][0]["text"]) == 203  # 200 + "..."
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_user_lookup_after_hook_single_user(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_user_lookup_after_hook,
         )
 
@@ -1671,7 +1671,7 @@ class TestTwitterAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_user_lookup_after_hook_bare_user_object(self, mock_writer: MagicMock) -> None:
         mock_writer.return_value = _noop_writer()
         response = _make_response({"id": "u9", "username": "bare", "name": "Bare"})
@@ -1691,9 +1691,9 @@ class TestTwitterAfterHooks:
             ]
         }
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_user_lookup_after_hook_multiple_users(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_user_lookup_after_hook,
         )
 
@@ -1724,9 +1724,9 @@ class TestTwitterAfterHooks:
         assert isinstance(result, dict)
         assert len(result["users"]) == 2
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_timeline_after_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_timeline_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_timeline_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1783,9 +1783,9 @@ class TestTwitterAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_followers_after_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_followers_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_followers_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1827,9 +1827,9 @@ class TestTwitterAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_following_after_hook_uses_following_key(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_followers_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_followers_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -1853,11 +1853,11 @@ class TestTwitterAfterHooks:
         payload = writer.call_args[0][0]
         assert "twitter_following_data" in payload
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_post_created_after_hook_summarises_and_streams_nothing(
         self, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_post_created_after_hook,
         )
 
@@ -1875,7 +1875,7 @@ class TestTwitterAfterHooks:
         mock_writer.assert_not_called()
 
     def test_post_created_after_hook_error(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_post_created_after_hook,
         )
 
@@ -1892,8 +1892,8 @@ class TestTwitterAfterHooks:
             (twitter_post_created_after_hook, "TWITTER_CREATION_OF_A_POST"),
         ],
     )
-    @patch("app.utils.composio_hooks.twitter_hooks.log")
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.log")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_error_response_passes_through_without_hook_failure(
         self,
         mock_writer: MagicMock,
@@ -2074,9 +2074,9 @@ class TestRedditHelpers:
 class TestRedditBeforeHooks:
     """Tests for Reddit before-execute hooks."""
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_before_hook_create_post(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_content_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_content_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2084,9 +2084,9 @@ class TestRedditBeforeHooks:
         reddit_content_before_hook("REDDIT_CREATE_REDDIT_POST", "REDDIT", params)
         writer.assert_called_once_with({"progress": "Creating post in r/python..."})
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_before_hook_post_comment(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_content_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_content_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2094,9 +2094,9 @@ class TestRedditBeforeHooks:
         reddit_content_before_hook("REDDIT_POST_REDDIT_COMMENT", "REDDIT", params)
         writer.assert_called_once_with({"progress": "Posting comment..."})
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_before_hook_edit(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_content_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_content_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2105,15 +2105,15 @@ class TestRedditBeforeHooks:
         writer.assert_called_once_with({"progress": "Editing content..."})
 
     def test_content_before_hook_no_writer(self) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_content_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_content_before_hook
 
         params = _make_params({})
         result = reddit_content_before_hook("REDDIT_CREATE_REDDIT_POST", "REDDIT", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_delete_before_hook_post(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_delete_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_delete_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2121,9 +2121,9 @@ class TestRedditBeforeHooks:
         reddit_delete_before_hook("REDDIT_DELETE_REDDIT_POST", "REDDIT", params)
         writer.assert_called_once_with({"progress": "Deleting post..."})
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_delete_before_hook_comment(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_delete_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_delete_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2131,9 +2131,9 @@ class TestRedditBeforeHooks:
         reddit_delete_before_hook("REDDIT_DELETE_REDDIT_COMMENT", "REDDIT", params)
         writer.assert_called_once_with({"progress": "Deleting comment..."})
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_retrieve_before_hook_post(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_retrieve_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_retrieve_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2141,9 +2141,9 @@ class TestRedditBeforeHooks:
         reddit_retrieve_before_hook("REDDIT_RETRIEVE_REDDIT_POST", "REDDIT", params)
         writer.assert_called_once_with({"progress": "Fetching post details..."})
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_retrieve_before_hook_comments(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_retrieve_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_retrieve_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2160,9 +2160,9 @@ class TestRedditBeforeHooks:
 class TestRedditAfterHooks:
     """Tests for Reddit after-execute hooks."""
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_search_after_hook_processes_results(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_search_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_search_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2223,7 +2223,7 @@ class TestRedditAfterHooks:
     @pytest.mark.parametrize(
         ("selftext", "shown"), [("a" * 200, "a" * 200), ("a" * 201, "a" * 200 + "...")]
     )
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_search_after_hook_truncates_selftext_past_limit(
         self, mock_writer: MagicMock, selftext: str, shown: str
     ) -> None:
@@ -2248,7 +2248,7 @@ class TestRedditAfterHooks:
         assert result["result_count"] == 1
         assert result["posts"][0]["id"] == "p1"
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_search_after_hook_no_posts_streams_nothing(self, mock_writer: MagicMock) -> None:
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2256,18 +2256,18 @@ class TestRedditAfterHooks:
         reddit_search_after_hook("REDDIT_SEARCH_ACROSS_SUBREDDITS", "REDDIT", response)
         writer.assert_not_called()
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_search_after_hook_error_response(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_search_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_search_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_response({"error": "Rate limited"})
         result = reddit_search_after_hook("REDDIT_SEARCH_ACROSS_SUBREDDITS", "REDDIT", response)
         assert result == {"error": "Rate limited"}
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_post_detail_after_hook(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_post_detail_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_post_detail_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2323,7 +2323,7 @@ class TestRedditAfterHooks:
             (reddit_comments_after_hook, "REDDIT_RETRIEVE_POST_COMMENTS"),
         ],
     )
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_retrieve_error_response_passes_through(
         self, mock_writer: MagicMock, hook: Callable[[str, str, Any], object], tool: str
     ) -> None:
@@ -2333,9 +2333,9 @@ class TestRedditAfterHooks:
         assert result == {"error": "Not found"}
         writer.assert_not_called()
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_array_format(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_comments_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_comments_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2387,7 +2387,7 @@ class TestRedditAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_array_without_comments_listing(
         self, mock_writer: MagicMock
     ) -> None:
@@ -2396,7 +2396,7 @@ class TestRedditAfterHooks:
         result = reddit_comments_after_hook("REDDIT_RETRIEVE_POST_COMMENTS", "REDDIT", response)
         assert result == {"comments": [], "comment_count": 0}
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_skips_t1_without_body(self, mock_writer: MagicMock) -> None:
         mock_writer.return_value = _noop_writer()
         children = [
@@ -2409,9 +2409,9 @@ class TestRedditAfterHooks:
         assert [comment["id"] for comment in result["comments"]] == ["c1"]
         assert result["comment_count"] == 1
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_dict_format(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_comments_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_comments_after_hook
 
         mock_writer.return_value = _noop_writer()
         # Alternative dict structure
@@ -2438,9 +2438,9 @@ class TestRedditAfterHooks:
         assert isinstance(result, dict)
         assert result["comment_count"] == 1
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_comments_after_hook_skips_non_t1(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_comments_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_comments_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_listing_response(
@@ -2459,9 +2459,9 @@ class TestRedditAfterHooks:
         assert isinstance(result, dict)
         assert result["comment_count"] == 0
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_created_after_hook_post(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import (
+        from app.services.composio.hooks.reddit_hooks import (
             reddit_content_created_after_hook,
         )
 
@@ -2492,9 +2492,9 @@ class TestRedditAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_created_after_hook_comment(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import (
+        from app.services.composio.hooks.reddit_hooks import (
             reddit_content_created_after_hook,
         )
 
@@ -2522,9 +2522,9 @@ class TestRedditAfterHooks:
             }
         )
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_content_created_after_hook_error(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import (
+        from app.services.composio.hooks.reddit_hooks import (
             reddit_content_created_after_hook,
         )
 
@@ -2542,10 +2542,10 @@ class TestRedditAfterHooks:
 class TestEdgeCases:
     """Test edge cases and error handling across the hook system."""
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_hook_exception_returns_params(self, mock_writer: MagicMock) -> None:
         """If get_stream_writer raises, the compose hook returns params unchanged."""
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         mock_writer.side_effect = RuntimeError("No writer context")
         params = _make_params(
@@ -2558,18 +2558,18 @@ class TestEdgeCases:
         result = gmail_compose_before_hook("GMAIL_SEND_EMAIL", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_search_after_hook_exception_returns_data(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_after_hook
 
         mock_writer.side_effect = RuntimeError("No writer")
         response = _make_response({"data": [], "includes": {}, "meta": {}})
         result = twitter_search_after_hook("TWITTER_RECENT_SEARCH", "TWITTER", response)
         assert result == {"data": [], "includes": {}, "meta": {}}
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_search_after_hook_exception_returns_data(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_search_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_search_after_hook
 
         mock_writer.side_effect = RuntimeError("No writer")
         response = _make_response({"search_results": {}})
@@ -2579,16 +2579,16 @@ class TestEdgeCases:
 
     def test_gmail_before_hook_no_writer_skips_streaming(self) -> None:
         """Before hooks that check writer truthy-ness skip streaming gracefully."""
-        from app.utils.composio_hooks.gmail_hooks import gmail_send_draft_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_send_draft_before_hook
 
         params = _make_params({})
         result = gmail_send_draft_before_hook("GMAIL_SEND_DRAFT", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_compose_before_hook_extra_recipients_string(self, mock_writer: MagicMock) -> None:
         """A bare-string extra_recipients is one more recipient, sent to Composio as a list."""
-        from app.utils.composio_hooks.gmail_hooks import gmail_compose_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_compose_before_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2606,36 +2606,36 @@ class TestEdgeCases:
         payload = writer.call_args[0][0]
         assert payload["email_sent_data"][0]["to"] == ["user@example.com", "second@example.com"]
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_trash_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_trash_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_trash_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_trash_before_hook("GMAIL_MOVE_TO_TRASH", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_label_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_label_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_label_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_label_before_hook("GMAIL_CREATE_LABEL", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_modify_labels_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_modify_labels_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_modify_labels_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_modify_labels_before_hook("GMAIL_ADD_LABEL_TO_EMAIL", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_draft_management_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import (
+        from app.services.composio.hooks.gmail_hooks import (
             gmail_draft_management_before_hook,
         )
 
@@ -2644,36 +2644,36 @@ class TestEdgeCases:
         result = gmail_draft_management_before_hook("GMAIL_UPDATE_DRAFT", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_list_drafts_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_list_drafts_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_list_drafts_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_list_drafts_before_hook("GMAIL_LIST_DRAFTS", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_draft_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_draft_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_draft_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_get_draft_before_hook("GMAIL_GET_DRAFT", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({})
         result = gmail_get_contacts_before_hook("GMAIL_GET_CONTACTS", "GMAIL", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_before_hook_writer_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_before_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_before_hook
 
         mock_writer.side_effect = RuntimeError("no context")
         params = _make_params({"query": "Test"})
@@ -2689,12 +2689,12 @@ class TestEdgeCases:
 class TestGmailAfterHookExceptions:
     """Cover exception branches in Gmail after-execute hooks."""
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
-    @patch("app.utils.composio_hooks.gmail_hooks.process_get_thread_response")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.process_get_thread_response")
     def test_thread_exception_returns_raw(
         self, mock_process: MagicMock, mock_writer: MagicMock
     ) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_thread_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_thread_after_hook
 
         mock_writer.return_value = _noop_writer()
         mock_process.side_effect = TypeError("unexpected")
@@ -2702,27 +2702,27 @@ class TestGmailAfterHookExceptions:
         result = gmail_thread_after_hook("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", "GMAIL", response)
         assert result == {"raw": "thread_data"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.process_list_drafts_response")
+    @patch("app.services.composio.hooks.gmail_hooks.process_list_drafts_response")
     def test_drafts_exception_returns_raw(self, mock_process: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_drafts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_drafts_after_hook
 
         mock_process.side_effect = ValueError("bad data")
         response = _make_response({"raw": "drafts"})
         result = gmail_drafts_after_hook("GMAIL_LIST_DRAFTS", "GMAIL", response)
         assert result == {"raw": "drafts"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_send_draft_after_exception_returns_raw(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_send_draft_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_send_draft_after_hook
 
         mock_writer.side_effect = RuntimeError("no writer")
         response = _make_response({"successful": True, "id": "x"})
         result = gmail_send_draft_after_hook("GMAIL_SEND_DRAFT", "GMAIL", response)
         assert result == {"successful": True, "id": "x"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_get_contacts_after_exception_returns_raw(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_get_contacts_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_get_contacts_after_hook
 
         mock_writer.side_effect = RuntimeError("no writer")
         raw = {
@@ -2733,18 +2733,18 @@ class TestGmailAfterHookExceptions:
         result = gmail_get_contacts_after_hook("GMAIL_GET_CONTACTS", "GMAIL", _make_response(raw))
         assert result == raw
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook_error_response(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_after_hook
 
         mock_writer.return_value = _noop_writer()
         response = _make_response({"error": "Not found"})
         result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", response)
         assert result == {"error": "Not found"}
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_exception_returns_raw(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         raw = {
@@ -2757,10 +2757,10 @@ class TestGmailAfterHookExceptions:
         result = gmail_search_people_after_hook("GMAIL_SEARCH_PEOPLE", "GMAIL", _make_response(raw))
         assert result == raw
 
-    @patch("app.utils.composio_hooks.gmail_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.gmail_hooks.current_stream_writer")
     def test_search_people_after_hook_with_phone(self, mock_writer: MagicMock) -> None:
         """Ensure phone numbers are extracted when present."""
-        from app.utils.composio_hooks.gmail_hooks import gmail_search_people_after_hook
+        from app.services.composio.hooks.gmail_hooks import gmail_search_people_after_hook
 
         writer = _noop_writer()
         mock_writer.return_value = writer
@@ -2800,7 +2800,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
     """Cover registry decorator paths for string tool/toolkit args and toolkit matching."""
 
     def setup_method(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         self._orig_before = hook_registry._before_hooks.copy()
         self._orig_after = hook_registry._after_hooks.copy()
@@ -2809,7 +2809,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
         self._orig_schema = hook_registry._schema_modifiers.copy()
 
     def teardown_method(self) -> None:
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         hook_registry._before_hooks = self._orig_before
         hook_registry._after_hooks = self._orig_after
@@ -2819,7 +2819,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_after_hook_string_toolkit(self) -> None:
         """register_after_hook with toolkits as a string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_after_hook(toolkits="SLACK")
         def slack_toolkit_after(tool: str, toolkit: str, response: Any) -> Any:
@@ -2831,7 +2831,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_after_hook_string_tool(self) -> None:
         """register_after_hook with tools as a single string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_after_hook(tools="MY_TOOL")
         def single_tool_after(tool: str, toolkit: str, response: Any) -> Any:
@@ -2842,7 +2842,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_schema_modifier_string_toolkit(self) -> None:
         """register_schema_modifier with toolkits as a string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_schema_modifier(toolkits="TWITTER")
         def twitter_kit_modifier(tool: str, toolkit: str, schema: Any) -> Any:
@@ -2855,7 +2855,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_schema_modifier_string_tool(self) -> None:
         """register_schema_modifier with tools as a single string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_schema_modifier(tools="SINGLE_TOOL")
         def single_modifier(tool: str, toolkit: str, schema: Any) -> Any:
@@ -2868,7 +2868,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_schema_modifier_no_filter_runs_for_all(self) -> None:
         """register_schema_modifier with no tools/toolkits runs for everything."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_schema_modifier()
         def universal_modifier(tool: str, toolkit: str, schema: Any) -> Any:
@@ -2881,7 +2881,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_after_hook_no_filter_runs_for_all(self) -> None:
         """register_after_hook with no tools/toolkits runs for everything."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_after_hook()
         def universal_after(tool: str, toolkit: str, response: Any) -> Any:
@@ -2893,7 +2893,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_before_hook_string_toolkit(self) -> None:
         """register_before_hook with toolkits as a single string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_before_hook(toolkits="REDDIT")
         def reddit_kit_hook(
@@ -2908,7 +2908,7 @@ class TestDecoratorStringArgsAndToolkitMatching:
 
     def test_before_hook_string_tool(self) -> None:
         """register_before_hook with tools as a single string."""
-        from app.utils.composio_hooks.registry import hook_registry
+        from app.services.composio.hooks.registry import hook_registry
 
         @register_before_hook(tools="SINGLE")
         def single_hook(tool: str, toolkit: str, params: ToolExecuteParams) -> ToolExecuteParams:
@@ -2928,18 +2928,18 @@ class TestDecoratorStringArgsAndToolkitMatching:
 class TestRedditTwitterAfterHookExceptions:
     """Cover exception branches in Reddit/Twitter after-execute hooks."""
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_post_detail_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_post_detail_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_post_detail_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         response = _make_response({"data": {"id": "p1"}})
         result = reddit_post_detail_after_hook("REDDIT_RETRIEVE_REDDIT_POST", "REDDIT", response)
         assert isinstance(result, dict)
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_comments_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_comments_after_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_comments_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         response = _make_listing_response([{}, {"data": {"children": []}}])
@@ -2947,9 +2947,9 @@ class TestRedditTwitterAfterHookExceptions:
         # On exception, returns response.get("data") which is the list
         assert isinstance(result, list)
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_content_created_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import (
+        from app.services.composio.hooks.reddit_hooks import (
             reddit_content_created_after_hook,
         )
 
@@ -2958,36 +2958,36 @@ class TestRedditTwitterAfterHookExceptions:
         result = reddit_content_created_after_hook("REDDIT_CREATE_REDDIT_POST", "REDDIT", response)
         assert isinstance(result, dict)
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_content_before_hook_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_content_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_content_before_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         params = _make_params({"subreddit": "test"})
         result = reddit_content_before_hook("REDDIT_CREATE_REDDIT_POST", "REDDIT", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_delete_before_hook_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_delete_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_delete_before_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         params = _make_params({})
         result = reddit_delete_before_hook("REDDIT_DELETE_REDDIT_POST", "REDDIT", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.reddit_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.reddit_hooks.current_stream_writer")
     def test_reddit_retrieve_before_hook_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.reddit_hooks import reddit_retrieve_before_hook
+        from app.services.composio.hooks.reddit_hooks import reddit_retrieve_before_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         params = _make_params({})
         result = reddit_retrieve_before_hook("REDDIT_RETRIEVE_REDDIT_POST", "REDDIT", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_create_post_before_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_create_post_before_hook,
         )
 
@@ -2996,18 +2996,18 @@ class TestRedditTwitterAfterHookExceptions:
         result = twitter_create_post_before_hook("TWITTER_CREATION_OF_A_POST", "TWITTER", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_search_before_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_search_before_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_search_before_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         params = _make_params({"query": "test"})
         result = twitter_search_before_hook("TWITTER_RECENT_SEARCH", "TWITTER", params)
         assert result is params
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_user_lookup_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_user_lookup_after_hook,
         )
 
@@ -3018,9 +3018,9 @@ class TestRedditTwitterAfterHookExceptions:
         )
         assert isinstance(result, dict)
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_timeline_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_timeline_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_timeline_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         response = _make_response({"data": [], "includes": {}})
@@ -3029,9 +3029,9 @@ class TestRedditTwitterAfterHookExceptions:
         )
         assert isinstance(result, dict)
 
-    @patch("app.utils.composio_hooks.twitter_hooks.current_stream_writer")
+    @patch("app.services.composio.hooks.twitter_hooks.current_stream_writer")
     def test_twitter_followers_exception(self, mock_writer: MagicMock) -> None:
-        from app.utils.composio_hooks.twitter_hooks import twitter_followers_after_hook
+        from app.services.composio.hooks.twitter_hooks import twitter_followers_after_hook
 
         mock_writer.side_effect = RuntimeError("broken")
         response = _make_response({"data": []})
@@ -3039,7 +3039,7 @@ class TestRedditTwitterAfterHookExceptions:
         assert isinstance(result, dict)
 
     def test_a_malformed_created_post_passes_through_raw(self) -> None:
-        from app.utils.composio_hooks.twitter_hooks import (
+        from app.services.composio.hooks.twitter_hooks import (
             twitter_post_created_after_hook,
         )
 

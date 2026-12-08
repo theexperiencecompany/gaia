@@ -19,13 +19,13 @@ from pydantic import BaseModel
 import pytest
 
 from app.models.integrations.gmail import GmailComposeArguments
-from app.utils.composio_hooks import file_upload_hooks
-from app.utils.composio_hooks.file_upload_hooks import (
+from app.services.composio.hooks import file_upload_hooks
+from app.services.composio.hooks.file_upload_hooks import (
     NATIVE_UPLOAD_PARAM,
     file_upload_schema_modifier,
     resolve_tool_attachments,
 )
-from app.utils.composio_hooks.gmail_hooks import (
+from app.services.composio.hooks.gmail_hooks import (
     _compose_card,
     _compose_recipient_ready,
     _compose_recipients,
@@ -41,15 +41,15 @@ from app.utils.composio_hooks.gmail_hooks import (
     gmail_send_draft_after_hook,
     gmail_thread_after_hook,
 )
-from app.utils.composio_hooks.registry import (
+from app.services.composio.hooks.registry import (
     ComposioHookRegistry,
     HookAbortError,
     master_after_execute_hook,
 )
 from app.utils.errors import AppError
 
-HOOKS = "app.utils.composio_hooks.gmail_hooks"
-SHARED = "app.utils.composio_hooks.file_upload_hooks"
+HOOKS = "app.services.composio.hooks.gmail_hooks"
+SHARED = "app.services.composio.hooks.file_upload_hooks"
 
 
 @pytest.fixture(autouse=True)

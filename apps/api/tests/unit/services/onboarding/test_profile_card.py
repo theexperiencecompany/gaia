@@ -9,15 +9,14 @@ import pytest
 
 from app.agents.prompts.onboarding_prompts import HOLO_CARD_PROMPT
 from app.constants.profession_bios import PROFESSION_BIOS
-from app.models.onboarding_models import HoloCardLLMOutput
+from app.models.onboarding_models import HOUSES, HoloCardLLMOutput
 from app.models.user_models import (
     BioStatus,
     OnboardingPreferences,
     OnboardingSubdocument,
     UserDocument,
 )
-from app.utils.profile_card import (
-    HOUSES,
+from app.services.onboarding.profile_card import (
     assign_random_house,
     generate_holo_card_content,
     generate_profile_card_design,
@@ -183,7 +182,7 @@ class TestGetUserMetadata:
     async def test_user_found_with_valid_created_at(self) -> None:
         dt = datetime(2025, 6, 15, 12, 0, 0)
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             return_value=UserDocument(created_at=dt),
         ):
@@ -195,7 +194,7 @@ class TestGetUserMetadata:
     @pytest.mark.asyncio
     async def test_user_not_found_returns_defaults(self) -> None:
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             return_value=None,
         ):
@@ -207,7 +206,7 @@ class TestGetUserMetadata:
     @pytest.mark.asyncio
     async def test_created_at_is_none(self) -> None:
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             return_value=UserDocument(created_at=None),
         ):
@@ -230,7 +229,7 @@ class TestGetUserMetadata:
     @pytest.mark.asyncio
     async def test_exception_returns_defaults(self) -> None:
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             side_effect=Exception("DB connection lost"),
         ):
@@ -252,7 +251,7 @@ class TestGetUserMetadata:
     async def test_user_has_no_created_at_key(self) -> None:
         """User document exists but has no created_at field at all."""
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             return_value=UserDocument(name="Test"),
         ):
@@ -326,7 +325,7 @@ class TestGenerateHoloCardContentProfession:
     @pytest.mark.asyncio
     async def test_an_unknown_user_is_named_user_and_has_no_profession(self) -> None:
         with patch(
-            "app.utils.profile_card.user_repository.get",
+            "app.services.onboarding.profile_card.user_repository.get",
             new_callable=AsyncMock,
             return_value=None,
         ):
@@ -350,7 +349,7 @@ class TestGenerateHoloCardContentProfession:
             )
         )
 
-        with patch("app.utils.profile_card.ainvoke_structured", llm_output):
+        with patch("app.services.onboarding.profile_card.ainvoke_structured", llm_output):
             phrase, bio, status = await generate_holo_card_content(
                 "uid", "inbox summary", user=user
             )
@@ -369,7 +368,7 @@ class TestGenerateHoloCardContentProfession:
             return_value=HoloCardLLMOutput(personality_phrase="Quiet Builder", user_bio="Ada.")
         )
 
-        with patch("app.utils.profile_card.ainvoke_structured", llm_output):
+        with patch("app.services.onboarding.profile_card.ainvoke_structured", llm_output):
             await generate_holo_card_content("uid", "inbox summary", user=user)
 
         assert llm_output.await_args.args[1] == HOLO_CARD_PROMPT.format(

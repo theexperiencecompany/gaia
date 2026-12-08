@@ -32,6 +32,7 @@ from app.models.integration_models import (
 )
 from app.models.tool_card_registry import tool_card
 from app.services.device.bridge import online_device_ids
+from app.services.device.device_onboarding import request_device_approval, request_device_onboarding
 from app.services.device.device_service import (
     list_device_servers,
     list_devices as list_devices_service,
@@ -55,7 +56,6 @@ from app.templates.docstrings.integration_tool_docs import (
     LIST_DEVICES,
     RUN_ON_DEVICE,
 )
-from app.utils.device_onboarding import request_device_approval, request_device_onboarding
 from app.utils.errors import AppError
 from shared.py.wide_events import log
 
