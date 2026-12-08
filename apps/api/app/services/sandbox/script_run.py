@@ -220,14 +220,12 @@ async def run_foreground(
             on_stderr=on_stderr,
             timeout=command.timeout_seconds,
         )
-        exit_code = getattr(result, "exit_code", None)
-        stdout = getattr(result, "stdout", "") or ""
-        stderr = getattr(result, "stderr", "") or ""
+        exit_code, stdout, stderr = result.exit_code, result.stdout, result.stderr
     except CommandExitException as e:
         # A non-zero exit (grep no-match, failing test, linter) is a normal
         # command outcome, not a tool failure — the SDK raises instead of
         # returning, so translate it back into a result we report normally.
-        exit_code, stdout, stderr = e.exit_code, e.stdout or "", e.stderr or ""
+        exit_code, stdout, stderr = e.exit_code, e.stdout, e.stderr
     except (TimeoutException, TimeoutError) as e:
         _record_exit_code(None, timed_out=True)
         raise ScriptTimeoutError(command.timeout_seconds) from e

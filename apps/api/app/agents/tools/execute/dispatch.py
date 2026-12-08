@@ -15,7 +15,7 @@ model's mistake to correct.
 import asyncio
 from collections.abc import Container
 from dataclasses import dataclass, replace
-from typing import Any, TypedDict, cast
+from typing import Any, cast
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
@@ -49,6 +49,7 @@ from app.models.execute_models import (
     DispatchError,
     DispatchErrorKind,
     Exposure,
+    TicketData,
 )
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
@@ -83,12 +84,6 @@ class ToolExecutionResult(BaseModel):
     account: str | None = None
     # An outside app's call waiting on the user's approval in GAIA (error kind approval_pending).
     approval: ApprovalLink | None = None
-
-
-class _TicketData(TypedDict, total=False):
-    """A ticket operation's data as the model sent it; unvalidated, hence object."""
-
-    id: object
 
 
 async def dispatch_config_for(
@@ -537,7 +532,7 @@ async def _dispatch_ticket(
     caller = str(configurable.get("thread_id") or "")
     ticket_user = str(configurable.get("user_id") or user_id or "")
     conversation_id = str(configurable.get("conversation_id") or "")
-    ticket: _TicketData = cast(_TicketData, data)
+    ticket: TicketData = cast(TicketData, data)
     approval_id = ticket.get("id")
     if not isinstance(approval_id, str) or not approval_id:
         return ToolExecutionResult(

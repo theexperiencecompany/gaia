@@ -1535,21 +1535,26 @@ async def search_exposed_tools(
     """Rank the tools an outside app may call for a query, from every space the user can use.
 
     Unlike retrieve_tools, delegated spaces (todos, connected toolkits) are searched
-    directly: an outside app has no conversation to activate them in. A hit is kept
-    only when exposure_refusal admits it, the rule dispatch applies to the same app.
+    directly: an outside app has no conversation to activate them in. Each space is searched
+    past the tools it withholds, so they never crowd out the ones exposure_refusal admits.
     """
     tool_registry = await get_tool_registry()
     user_namespaces = (await get_user_available_tool_namespaces(user_id)).namespaces
-    exposed_spaces = {
+    categories = tool_registry.get_all_category_objects().values()
+    exposed_spaces = {category.space for category in categories if category.external_tools}
+    withheld = Counter(
         category.space
-        for category in tool_registry.get_all_category_objects().values()
-        if category.external_tools
-    }
+        for category in categories
+        for tool in category.tools
+        if not category.exposes(tool.name)
+    )
     namespaces = sorted((user_namespaces | exposed_spaces) - {SUBAGENTS_NAMESPACE})
     store = await get_catalog_store()
     hit_lists = cast(
         list[list[SearchItem]],
-        await store.abatch([_search_op(namespace, query, limit) for namespace in namespaces]),
+        await store.abatch(
+            [_search_op(namespace, query, limit + withheld[namespace]) for namespace in namespaces]
+        ),
     )
     hits = [
         ScoredToolHit(id=str(item.key), score=item.score) for items in hit_lists for item in items
