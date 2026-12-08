@@ -121,8 +121,7 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      # merge_group: every merge-group run (any workflow) whose group left the queue,
-      # and under a HEADGREEN queue the runs of built groups below the last one.
+      # merge_group: every merge-group run (any workflow) whose group left the queue.
       - name: Cancel superseded runs
         env:
           GITHUB_TOKEN: ${{ github.token }}

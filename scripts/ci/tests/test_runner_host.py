@@ -407,39 +407,21 @@ BUILT_RUNS: list[dict[str, object]] = [
 ]
 
 
-def test_allgreen_keeps_every_built_entrys_run(github: FakeGitHub) -> None:
-    """Under ALLGREEN every built group must pass on its own, so none of their runs is spare."""
-    proc = queue_cancel(github, BUILT_RUNS, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA))
-    assert proc.returncode == 0, proc.stderr
-    assert cancelled_runs(github) == []
+@pytest.mark.parametrize("strategy", ["ALLGREEN", "HEADGREEN"])
+def test_every_live_entrys_run_is_kept_whatever_the_grouping(
+    github: FakeGitHub, strategy: str
+) -> None:
+    """Each entry needs its own checks within the queue's timeout, even under HEADGREEN.
 
-
-def test_headgreen_cancels_the_runs_of_built_entries_behind_the_head(github: FakeGitHub) -> None:
-    """Under HEADGREEN only the last built group's checks decide the merge; the others are spare."""
+    Regression: cancelling the runs below the last built group left those entries
+    with no checks; on 2026-12-08 #2213 and #2215 timed out that way while new
+    entries kept moving the head.
+    """
     runs = [*BUILT_RUNS, {"id": 100, "status": "in_progress", "head_sha": LIVE_SHA}]
     proc = queue_cancel(
-        github, runs, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA), rules_reply("HEADGREEN")
+        github, runs, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA), rules_reply(strategy)
     )
     assert proc.returncode == 0, proc.stderr
-    # 100 is this run: its group is not the head, yet it never cancels itself.
-    assert sorted(cancelled_runs(github)) == ["90", "91"]
-
-
-def test_headgreen_leaves_entries_not_yet_built_alone(github: FakeGitHub) -> None:
-    runs = [{"id": 90, "status": "queued", "head_sha": LIVE_SHA}]
-    queue = queue_reply(LIVE_SHA, HEAD_SHA, state="QUEUED")
-    proc = queue_cancel(github, runs, queue, rules_reply("HEADGREEN"))
-    assert proc.returncode == 0, proc.stderr
-    assert cancelled_runs(github) == []
-
-
-def test_a_branch_with_no_merge_queue_rule_cancels_nothing_and_fails(github: FakeGitHub) -> None:
-    runs = [{"id": 90, "status": "in_progress", "head_sha": STALE_SHA}]
-    no_queue = Reply(200, [{"type": "required_status_checks", "parameters": {}}])
-    proc = queue_cancel(github, runs, queue_reply(LIVE_SHA), no_queue)
-    assert proc.returncode == 1
-    assert "::error::" in proc.stderr
-    assert "merge_queue rule" in proc.stderr
     assert cancelled_runs(github) == []
 
 
