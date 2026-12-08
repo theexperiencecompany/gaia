@@ -1,8 +1,8 @@
 """Unit tests for workflow_tasks ARQ worker."""
 
 import asyncio
-from collections.abc import Iterator
-from contextlib import ExitStack
+from collections.abc import AsyncIterator, Iterator
+from contextlib import ExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -2850,21 +2850,34 @@ async def test_a_fire_that_outlived_its_job_closes_as_its_run_kind_said() -> Non
     assert (closed.summary, closed.close) == (workflow_tasks.REPLAY_STOPPED_SUMMARY, close)
 
 
-async def test_a_heal_spends_its_attempt_before_the_execution_is_closed() -> None:
-    """A closeout that fails after the heal ran still counts the heal against its playbook."""
+async def test_a_heal_spends_its_attempt_in_the_unit_that_closes_its_execution() -> None:
+    """A heal counts exactly when its run closes: a failed closeout rolls the attempt back with it."""
     workflow = MagicMock(id="wf_morning", user_id=USER_ID)
     close = workflow_tasks.FireClose(
         summary=workflow_tasks.HEAL_RUN_SUMMARY,
         checks_fresh_playbook=False,
         heal=workflow_tasks.PendingHeal(playbook_id="pb-1", revision=3),
     )
-    spend = AsyncMock()
+    units: list[str] = []
+
+    @asynccontextmanager
+    async def unit() -> AsyncIterator[None]:
+        units.append("open")
+        yield
+        units.append("commit")
+
+    async def spend(*_args: object, **_kwargs: object) -> None:
+        units.append("spend")
+
+    async def complete(**_kwargs: object) -> None:
+        units.append("complete")
+
     with (
+        patch(f"{MODULE}.unit_of_work", unit),
         patch(f"{MODULE}.playbook_repository.increment_heal_attempts", spend),
-        patch(
-            f"{MODULE}.complete_execution", AsyncMock(side_effect=ConnectionError("database away"))
-        ),
-        pytest.raises(ConnectionError),
+        patch(f"{MODULE}.complete_execution", complete),
+        patch(f"{MODULE}.distrust_fresh_playbook", AsyncMock()),
+        patch(f"{MODULE}.capture"),
     ):
         await workflow_tasks._record_success(
             workflow,
@@ -2874,7 +2887,7 @@ async def test_a_heal_spends_its_attempt_before_the_execution_is_closed() -> Non
             workflow_tasks._RunClosed("conv_wf", [], close.summary, close),
         )
 
-    spend.assert_awaited_once_with("wf_morning", USER_ID, playbook_id="pb-1", revision=3)
+    assert units == ["open", "spend", "complete", "commit"]
 
 
 async def test_quiet_hours_never_make_an_ordinary_run_read_as_a_heal() -> None:

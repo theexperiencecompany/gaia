@@ -73,7 +73,7 @@ class TestScheduledFireMetrics:
 
         assert _fires("ok") == ok + 1
         assert _claims() == claims + 1
-        assert _late_seconds() - late == 90
+        assert _late_seconds() - late == pytest.approx(90)
 
     @pytest.mark.regression
     async def test_a_scheduled_fire_that_raised_counts_failed(self) -> None:
