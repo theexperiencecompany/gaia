@@ -12,7 +12,7 @@ from app.config.connected_apps import AuthorizationServerAddresses
 from app.config.settings import settings
 from app.constants.connected_apps import AUTHORIZATION_SERVER_PATHS
 from app.models.connected_app import ConnectedAppGrant, ConnectedAppScope
-from app.services.connected_apps import clients, grants
+from app.services.connected_apps import clients, consent, grants
 from app.services.refresh_credential import RetryRecordNotStored
 from tests.unit.services.connected_apps.conftest import client_row
 
@@ -140,3 +140,78 @@ class TestRevocation:
 
         assert response.status_code == 400
         assert response.json()["error"] == "invalid_request"
+
+
+CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata"
+#: Claude Code's metadata document registers its loopback callbacks without a port.
+CLAUDE_CODE_REDIRECTS = ["http://localhost/callback", "http://127.0.0.1/callback"]
+
+
+class TestLoopbackRedirects:
+    """RFC 8252 section 7.3: a loopback redirect matches its registration at any port."""
+
+    async def _authorize(
+        self, client: AsyncClient, redirect_uri: str, registered: list[str]
+    ) -> int:
+        row = client_row(
+            CLAUDE_CODE,
+            redirect_uris=registered,
+            token_endpoint_auth_method="none",
+            scope="gaia:read gaia:write",
+        )
+        with (
+            patch.object(clients, "get_client", AsyncMock(return_value=row)),
+            patch.object(consent, "open_consent", AsyncMock(return_value="request-1")),
+        ):
+            response = await client.get(
+                "/authorize",
+                params={
+                    "response_type": "code",
+                    "client_id": CLAUDE_CODE,
+                    "redirect_uri": redirect_uri,
+                    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                    "code_challenge_method": "S256",
+                    "state": "s",
+                },
+            )
+        return response.status_code
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize(
+        "redirect_uri",
+        ["http://localhost:52644/callback", "http://127.0.0.1:8123/callback"],
+    )
+    async def test_a_runtime_port_on_a_portless_loopback_registration_is_accepted(
+        self, client: AsyncClient, redirect_uri: str
+    ) -> None:
+        assert await self._authorize(client, redirect_uri, CLAUDE_CODE_REDIRECTS) == 302
+
+    @pytest.mark.parametrize(
+        "redirect_uri",
+        [
+            "http://localhost:52644/other",
+            "http://evil.example:52644/callback",
+            "https://localhost:52644/callback",
+            "http://127.0.0.2:52644/callback",
+        ],
+    )
+    async def test_another_host_path_or_scheme_is_refused(
+        self, client: AsyncClient, redirect_uri: str
+    ) -> None:
+        assert await self._authorize(client, redirect_uri, CLAUDE_CODE_REDIRECTS) == 400
+
+    async def test_a_registered_ipv6_loopback_matches_at_any_port(
+        self, client: AsyncClient
+    ) -> None:
+        assert await self._authorize(client, "http://[::1]:7000/cb", ["http://[::1]/cb"]) == 302
+
+    async def test_a_non_loopback_redirect_must_match_exactly(self, client: AsyncClient) -> None:
+        registered = ["https://claude.ai/api/mcp/auth_callback"]
+
+        assert (
+            await self._authorize(
+                client, "https://claude.ai:8443/api/mcp/auth_callback", registered
+            )
+            == 400
+        )
+        assert await self._authorize(client, registered[0], registered) == 302

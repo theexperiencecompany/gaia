@@ -201,9 +201,20 @@ class GaiaAuthorizationServerProvider(
             await access.forget_access_token(token.token)
 
 
+class _ClientInformation(OAuthClientInformationFull):
+    """An app's registration as the library reads it, matching a loopback redirect at any port."""
+
+    def validate_redirect_uri(self, redirect_uri: AnyUrl | None) -> AnyUrl:
+        if redirect_uri is not None and clients.loopback_redirect_registered(
+            str(redirect_uri), (str(uri) for uri in self.redirect_uris or [])
+        ):
+            return redirect_uri
+        return super().validate_redirect_uri(redirect_uri)
+
+
 def _client_information(stored: ConnectedAppClient) -> OAuthClientInformationFull:
     metadata = stored.client_metadata
-    return OAuthClientInformationFull(
+    return _ClientInformation(
         **metadata.model_dump(exclude={"scope"}),
         scope=metadata.scope or _EVERY_SCOPE,
         client_id=stored.client_id,

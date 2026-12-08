@@ -1,5 +1,6 @@
 """The connected-app client registry: DCR registrations and cached client metadata documents."""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlparse
@@ -297,6 +298,21 @@ def _validate_document(url: str, body: bytes) -> OAuthClientMetadata | None:
         granted = [scope for scope in metadata.scope.split() if scope in _GRANTED_SCOPES]
         metadata.scope = " ".join(granted) or None
     return metadata
+
+
+def loopback_redirect_registered(redirect_uri: str, registered: Iterable[str]) -> bool:
+    """Whether a loopback http redirect matches a registration at any port (RFC 8252 section 7.3).
+
+    Native apps bind a free port at runtime, so a registration names the host and path only.
+    """
+    asked = urlparse(redirect_uri)
+    if asked.scheme != "http" or not is_localhost_url(redirect_uri):
+        return False
+    return any(
+        (candidate.scheme, candidate.hostname, candidate.path, candidate.query)
+        == (asked.scheme, asked.hostname, asked.path, asked.query)
+        for candidate in map(urlparse, registered)
+    )
 
 
 def _redirect_uris_allowed(metadata: OAuthClientMetadata) -> bool:
