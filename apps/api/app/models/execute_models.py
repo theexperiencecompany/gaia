@@ -1,10 +1,17 @@
 """What the execute dispatch returns besides a tool's own output: its errors and the account a call ran as."""
 
 from enum import StrEnum
+from typing import TypedDict
 
 from pydantic import BaseModel, ConfigDict
 
 from app.models.agent_config import ComposioAccountSelection
+
+
+class TicketData(TypedDict, total=False):
+    """A ticket operation's data as the model sent it; unvalidated, hence object."""
+
+    id: object
 
 
 class ToolEffect(StrEnum):
