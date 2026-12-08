@@ -57,7 +57,7 @@ from app.services.quiet_hours import message_class
 from app.utils.auth_utils import require_owner
 from app.utils.user_preferences_utils import onboarding_preferences
 from shared.py.analytics.catalog.agents import AgentRunStarted
-from shared.py.analytics.context import AnalyticsContext
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 
 _COMMS_AGENT = "comms_agent"
 
@@ -67,105 +67,112 @@ async def build_comms_turn(claim: StepClaim, batch: Batch) -> CommsTurn:
     user = await require_owner(claim.user_id)
     said = [logged.entry for logged in batch.waking if isinstance(logged.entry, UserMessage)]
     fired = _workflow_run(batch)
-    texts = [message.text for message in said]
-    query = WORKFLOW_RUN_REQUEST.format(title=fired.workflow.title) if fired else "\n\n".join(texts)
-    mode: Literal["interactive", "background"] = "interactive"
-    if fired is not None:
-        user, mode = user.with_timezone(fired.timezone), "background"
-    source = await _reply_surface(claim, said)
-    pinned = next((message for message in reversed(said) if message.selected_tool), None)
-    # Work that finished with no one asking switched no surface, so it gets no presence note.
-    presence = (
-        await presence_before(claim.user_id, said[-1] if said else None) if said or fired else None
-    )
-    if said:
-        schedule_last_active_touch(claim.user_id, claim.conversation_id)
-    todo_id = await conversation_repository.get_todo_id(
-        claim.conversation_id, user_id=claim.user_id
-    )
-    context = await build_turn_context(
-        query,
-        MessageScope(
-            user_id=claim.user_id,
-            user_name=user.name,
-            user_dict=user,
-            conversation_id=claim.conversation_id,
-            source=source,
-            active_todo_id=todo_id,
-            execution_mode=mode,
-            presence=presence,
-            opens_thread=batch.start == 1,
-        ),
-    )
-    user_preferences, writing_style = onboarding_preferences(user.onboarding)
-    # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
-    # "send it") and the replies they were shown. A workflow fire is authorized by its
-    # own title and description instead.
-    before = (
-        []
-        if fired
-        else await turns_before(
-            runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
+    analytics = _analytics(said, fired)
+    # Bound here, not by the caller: the sweep that resumes an unanswered turn runs as the worker.
+    with analytics_context(analytics):
+        texts = [message.text for message in said]
+        query = (
+            WORKFLOW_RUN_REQUEST.format(title=fired.workflow.title) if fired else "\n\n".join(texts)
         )
-    )
-    config = await build_agent_config(
-        identity=AgentIdentity(
-            conversation_id=claim.conversation_id,
-            user=agent_user_context(user),
-            agent_name=_COMMS_AGENT,
-        ),
-        lane=AgentLane(role=AgentRole.COMMS),
-        turn=AgentTurn(
-            selected_tool=pinned.selected_tool if pinned else None,
-            tool_category=pinned.tool_category if pinned else None,
-            active_todo_id=todo_id,
-            execution_mode=mode,
-            source=source.value,
-            user_messages=(
-                _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
+        mode: Literal["interactive", "background"] = "interactive"
+        if fired is not None:
+            user, mode = user.with_timezone(fired.timezone), "background"
+        source = await _reply_surface(claim, said)
+        pinned = next((message for message in reversed(said) if message.selected_tool), None)
+        # Work that finished with no one asking switched no surface, so it gets no presence note.
+        presence = (
+            await presence_before(claim.user_id, said[-1] if said else None)
+            if said or fired
+            else None
+        )
+        if said:
+            schedule_last_active_touch(claim.user_id, claim.conversation_id)
+        todo_id = await conversation_repository.get_todo_id(
+            claim.conversation_id, user_id=claim.user_id
+        )
+        context = await build_turn_context(
+            query,
+            MessageScope(
+                user_id=claim.user_id,
+                user_name=user.name,
+                user_dict=user,
+                conversation_id=claim.conversation_id,
+                source=source,
+                active_todo_id=todo_id,
+                execution_mode=mode,
+                presence=presence,
+                opens_thread=batch.start == 1,
             ),
-            # A workflow fire is authorized by its own words alone, never the chat's.
-            recent_conversation=[] if fired else recent_conversation(before, texts),
-            user_request=query,
-            user_preferences=user_preferences,
-            writing_style=writing_style,
-            workflow_id=fired.workflow.id if fired else None,
-            presence=presence,
-        ),
-    )
-    configurable = cast(AgentConfigurable, config[CONF])
-    configurable["conversation_step"] = step_turn_ref(claim, batch)
-    if fired is not None:
-        _stamp_workflow_run(configurable, fired)
-    else:
-        # The attempt's run identity: the HIL gate files approvals under it, and the work
-        # it dispatches collects its cards and takes its Stop under it.
-        configurable["stream_id"] = str(uuid4())
-    return CommsTurn(
-        config=config,
-        opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
-        closing=[
-            *await _decided_note(claim, batch),
-            *await _delivery_note(claim, batch, source),
-            context.clock,
-        ],
-        analytics=_analytics(said, fired),
-        run_started=AgentRunStarted(
-            agent="comms",
-            mode=mode,
-            conversation_id=claim.conversation_id,
-            trigger_type=fired.trigger.type if fired else None,
-            source=source.value,
-        ),
-        state={
-            "query": query,
-            "intent": query,
-            "memory_user_id": claim.user_id,
-            "conversation_id": claim.conversation_id,
-            "integration_usernames": {},
-            **({"active_todo_id": todo_id} if todo_id else {}),
-        },
-    )
+        )
+        user_preferences, writing_style = onboarding_preferences(user.onboarding)
+        # What the HIL judge reads the batch in: the user's earlier turns ("draft it" before
+        # "send it") and the replies they were shown. A workflow fire is authorized by its
+        # own title and description instead.
+        before = (
+            []
+            if fired
+            else await turns_before(
+                runtime_ports().log, claim.conversation_id, claim.user_id, batch.start
+            )
+        )
+        config = await build_agent_config(
+            identity=AgentIdentity(
+                conversation_id=claim.conversation_id,
+                user=agent_user_context(user),
+                agent_name=_COMMS_AGENT,
+            ),
+            lane=AgentLane(role=AgentRole.COMMS),
+            turn=AgentTurn(
+                selected_tool=pinned.selected_tool if pinned else None,
+                tool_category=pinned.tool_category if pinned else None,
+                active_todo_id=todo_id,
+                execution_mode=mode,
+                source=source.value,
+                user_messages=(
+                    _workflow_authorization(fired) if fired else recent_user_messages(before, texts)
+                ),
+                # A workflow fire is authorized by its own words alone, never the chat's.
+                recent_conversation=[] if fired else recent_conversation(before, texts),
+                user_request=query,
+                user_preferences=user_preferences,
+                writing_style=writing_style,
+                workflow_id=fired.workflow.id if fired else None,
+                presence=presence,
+            ),
+        )
+        configurable = cast(AgentConfigurable, config[CONF])
+        configurable["conversation_step"] = step_turn_ref(claim, batch)
+        if fired is not None:
+            _stamp_workflow_run(configurable, fired)
+        else:
+            # The attempt's run identity: the HIL gate files approvals under it, and the work
+            # it dispatches collects its cards and takes its Stop under it.
+            configurable["stream_id"] = str(uuid4())
+        return CommsTurn(
+            config=config,
+            opening=[*context.chain, *(m for m in (context.presence,) if m is not None)],
+            closing=[
+                *await _decided_note(claim, batch),
+                *await _delivery_note(claim, batch, source),
+                context.clock,
+            ],
+            analytics=analytics,
+            run_started=AgentRunStarted(
+                agent="comms",
+                mode=mode,
+                conversation_id=claim.conversation_id,
+                trigger_type=fired.trigger.type if fired else None,
+                source=source.value,
+            ),
+            state={
+                "query": query,
+                "intent": query,
+                "memory_user_id": claim.user_id,
+                "conversation_id": claim.conversation_id,
+                "integration_usernames": {},
+                **({"active_todo_id": todo_id} if todo_id else {}),
+            },
+        )
 
 
 async def _decided_note(claim: StepClaim, batch: Batch) -> list[AnyMessage]:

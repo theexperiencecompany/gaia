@@ -974,6 +974,7 @@ class TestRequestAttribution:
 
         assert self._attribution(posthog_events) == ("agent", "webhook", "worker")
 
+    @pytest.mark.regression
     @pytest.mark.parametrize("path", ["/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema"])
     def test_a_sandbox_script_callback_is_the_agents_work_not_the_users(self, posthog_events, path):
         """Regression: a script's callback carries no session or header, so it read as the user on the web."""

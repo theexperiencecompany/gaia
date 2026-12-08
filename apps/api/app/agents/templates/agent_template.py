@@ -64,8 +64,9 @@ _MESSAGING_APPROVAL: Final[str] = (
 _MCP_APPROVAL: Final[str] = (
     "APPROVALS ON THIS PLATFORM:\n"
     "- When an action needs the user's approval, it does not run until they decide, and "
-    "they cannot decide from this app. GAIA sends the request to their phone and, when "
-    "one is linked, their chat app, and they approve or decline it in GAIA. Tell them "
+    "they cannot decide from this app, so they approve or decline it in GAIA, which also "
+    "sends the request to their phone when they have registered one and to their chat "
+    "app when one is linked. Tell them "
     "plainly that the action is waiting for their approval in GAIA, and never ask them "
     "to approve or reply here. Once they decide, GAIA carries the action out or leaves "
     "it undone.\n\n"
