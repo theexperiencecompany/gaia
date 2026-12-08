@@ -360,6 +360,9 @@ APP_LEARNER_MIN_EVIDENCE: Final[int] = 3
 APP_LEARNER_SUGGESTION_MIN_EVIDENCE: Final[int] = 10
 # Records one account's pass reads at most, newest first.
 APP_LEARNER_MAX_RECORDS: Final[int] = 500
+# Suffixes an account's learned-through line when its facts could not all be saved, so the
+# next run re-reads it: a line only says how far it got, so a failure must be written down.
+APP_LEARNER_RETRY_MARKER: Final[str] = "retry pending"
 
 # The one tracked todo per user that triages mail and owns its threads; its daily findings go into the morning brief.
 INBOX_DESK_TITLE: Final[str] = "Inbox desk"

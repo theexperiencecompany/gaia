@@ -9,7 +9,12 @@ import pytest
 import time_machine
 
 from app.agents.prompts.todo_prompts import APP_LEARNER_DESCRIPTION, APP_LEARNER_RUN_GUIDANCE
-from app.constants.todos import APP_LEARNER_TITLE, MAX_NEXT_CHECK_AHEAD, WaitingOn
+from app.constants.todos import (
+    APP_LEARNER_RETRY_MARKER,
+    APP_LEARNER_TITLE,
+    MAX_NEXT_CHECK_AHEAD,
+    WaitingOn,
+)
 from app.constants.triggers import INTEGRATION_CONNECTED_TRIGGER
 from app.constants.workflows import WorkflowDelivery
 from app.models.integration_event_models import IntegrationConnectedPayload
@@ -246,6 +251,39 @@ def test_every_learner_run_follows_the_learner_contract() -> None:
 
     assert guidance is not None
     assert APP_LEARNER_RUN_GUIDANCE.format(ref_id=LEARNER_REF.id) in guidance
+
+
+class TestAnAccountThatCouldNotBeSavedIsReadAgain:
+    """A learned-through line only says how far a pass got, so a failed save must say so on the line.
+
+    A stale date alone would wait for a reconnect that may never come, and the periodic
+    check would find nothing to do once every account had a line.
+    """
+
+    @staticmethod
+    def _steps() -> tuple[str, str]:
+        guidance = APP_LEARNER_RUN_GUIDANCE.format(ref_id=LEARNER_REF.id)
+        learn = guidance.split("2. An account", 1)[0]
+        checkpoint = guidance.split("4. Rewrite", 1)[1].split("5. Of all", 1)[0]
+        return learn, checkpoint
+
+    def test_the_run_selects_an_account_marked_for_retry(self) -> None:
+        learn, _ = self._steps()
+
+        assert f'ends "{APP_LEARNER_RETRY_MARKER}"' in learn
+
+    def test_the_run_marks_the_line_when_a_fact_could_not_be_saved(self) -> None:
+        _, checkpoint = self._steps()
+
+        assert f'end the line "{APP_LEARNER_RETRY_MARKER}"' in checkpoint
+        # And clears it once everything saved, so a good run stops being retried.
+        assert f'drop any "{APP_LEARNER_RETRY_MARKER}"' in checkpoint
+
+    def test_the_periodic_check_re_reads_an_account_whose_line_went_stale(self) -> None:
+        learn, _ = self._steps()
+
+        # Without this the 14-day check is a no-op: every account would already have a line.
+        assert f"older than {MAX_NEXT_CHECK_AHEAD.days} days" in learn
 
 
 def test_the_learner_reports_on_its_own_form_and_is_never_listed_as_work() -> None:
