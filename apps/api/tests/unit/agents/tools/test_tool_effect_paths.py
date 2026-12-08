@@ -25,7 +25,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, StructuredTool
 import pytest
 
-from app.agents.tools.execute.execute_tool import execute
+from app.agents.tools.execute.execute_tool import build_execute_tool, execute
 from app.api.v1.endpoints.sandbox_execute import SandboxExecuteRequest, sandbox_execute
 from app.config.settings import settings
 from app.constants.execute import EXECUTE_TOOL_NAME
@@ -223,7 +223,7 @@ def _gate_refused(result: object) -> bool:
 
 async def _via_execute(probe: Probe, allowed: AllowedEffect) -> Outcome:
     with _seams(probe):
-        reply = await execute.ainvoke(
+        reply = await build_execute_tool().ainvoke(
             _execute_call(probe), config=_run_config(_configurable(allowed))
         )
     return Outcome(ran=bool(probe.calls), refused_read_only=_execute_refused(reply))
@@ -267,27 +267,28 @@ async def _via_gate(probe: Probe, allowed: AllowedEffect) -> Outcome:
 
 
 async def _via_gate_then_execute(probe: Probe, allowed: AllowedEffect) -> Outcome:
-    """Drive the bug's composition: a read-only run's execute call through the gate into the proxy."""
+    """Drive the bug's composition: a read-only run's execute call through the gate into the proxy.
+
+    The gate leaves a proxied call to dispatch, so the model gets execute's read_only error.
+    """
     configurable = _configurable(allowed)
     call = _execute_call(probe)
+    proxy = build_execute_tool()
     request = make_request(
         name=EXECUTE_TOOL_NAME,
         args=call["args"],
         call_id=EXECUTE_CALL_ID,
-        tool=execute,
+        tool=proxy,
         configurable=configurable,
     )
 
     async def handler(req: ToolCallRequest) -> object:
         del req
-        return await execute.ainvoke(call, config=_run_config(configurable))
+        return await proxy.ainvoke(call, config=_run_config(configurable))
 
     with _seams(probe):
         result = await run_through_gate(request, handler)
-    return Outcome(
-        ran=bool(probe.calls),
-        refused_read_only=_gate_refused(result) or _execute_refused(result),
-    )
+    return Outcome(ran=bool(probe.calls), refused_read_only=_execute_refused(result))
 
 
 #: Every way a READ_ONLY caller reaches a tool today.
