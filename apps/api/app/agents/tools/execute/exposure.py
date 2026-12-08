@@ -7,18 +7,20 @@ Dispatch, discovery and the schema read all ask exposure_refusal, so what an app
 is exactly what it can run.
 """
 
+from collections.abc import Mapping
+
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel
 
 from app.agents.tools.core.registry import get_tool_registry
-from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
+from app.agents.tools.execute.resolver import ResolvedTool, resolve_registry_tool, resolve_tool
 from app.agents.tools.execute.tool_info import ToolContract, tool_contract
 from app.config.oauth_config import get_integration_by_tool_slug
 from app.config.settings import settings
-from app.constants.chat import ConversationSource
-from app.constants.connected_apps import ASK_TURN_TOOLS, CONNECTED_INTEGRATIONS_CONSENT_PREFIX
+from app.constants.connected_apps import CONNECTED_INTEGRATIONS_CONSENT_PREFIX
+from app.constants.execute import TICKET_APPROVE_NAME
 from app.constants.log_tags import LogTag
-from app.models.agent_models import AgentConfigurable
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -44,27 +46,41 @@ def needs_graph_state(tool: BaseTool) -> bool:
     return bool(set(input_schema.model_fields) - set(call_schema.model_fields))
 
 
-def is_ask_turn(configurable: AgentConfigurable) -> bool:
-    """Whether the run answers a connected app's ask_gaia: its message came in over MCP."""
-    return configurable.get("conversation_source") == ConversationSource.MCP
+async def ask_turn_refusal(
+    tool_name: str, args: Mapping[str, object], conversation_id: str | None
+) -> DispatchError | None:
+    """Refuse a registry tool a connected app's ask may not run: neither exposed to apps nor turn machinery.
 
-
-async def ask_turn_refusal(user_id: str | None, tool_name: str) -> DispatchError | None:
-    """Refuse a tool GAIA's agent may not run for a connected app's ask: one not exposed to apps."""
-    if tool_name in ASK_TURN_TOOLS:
+    A tool the registry does not hold is a graph's own (replying, delegating, the task list,
+    spawning, retrieve_tools) or the user's integration tool, which apps may call. An approve
+    ticket is held to the tool it approves.
+    """
+    if tool_name == TICKET_APPROVE_NAME:
+        approved = await _approved_tool(args, conversation_id)
+        if approved is None:
+            return None
+        tool_name = approved
+    resolved = await resolve_registry_tool(tool_name)
+    if resolved is None or resolved.exposed or resolved.turn_machinery:
         return None
-    resolved = await resolve_tool(user_id, tool_name)
-    if resolved is not None and resolved.exposed:
-        return None
-    log.warning(f"{LogTag.TOOL} tool refused in a connected app's ask", tool_name=tool_name)
+    log.warning(f"{LogTag.TOOL} tool refused in a connected app's ask", tool_name=resolved.name)
     return DispatchError(
         kind=DispatchErrorKind.NOT_EXPOSED,
-        detail=f"'{tool_name}' is not open to a request a connected app sent GAIA.",
+        detail=f"'{resolved.name}' is not available to requests from connected apps.",
         hint=(
-            "Nothing was run. Do not retry it. Tell the user this needs them in GAIA itself, "
+            "Nothing was run. Do not retry it. Tell the user they can do this in GAIA itself, "
             "and carry on with the rest of the request."
         ),
     )
+
+
+async def _approved_tool(args: Mapping[str, object], conversation_id: str | None) -> str | None:
+    """Return the tool an approve ticket of this conversation would run; None when it names none."""
+    approval_id = args.get("id")
+    if not isinstance(approval_id, str):
+        return None
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
+    return row.tool_name if row is not None and row.conversation_id == conversation_id else None
 
 
 async def exposure_refusal(user_id: str | None, resolved: ResolvedTool) -> DispatchError | None:
