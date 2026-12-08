@@ -11,6 +11,7 @@ from enum import Enum
 from pydantic import BaseModel
 
 from app.constants.browser import BROWSER_RATE_LIMIT_FEATURE
+from app.constants.connected_apps import CONNECTED_APP_RUN_CODE_FEATURE_KEY
 from app.constants.llm import (
     FREE_DAILY_COST_BUDGET_USD,
     FREE_PER_REQUEST_TOKEN_CEILING,
@@ -272,6 +273,16 @@ FEATURE_LIMITS: dict[str, TieredRateLimits] = {
         info=FeatureInfo(
             title="Shell Execution",
             description="Run shell commands in the persistent coding sandbox",
+        ),
+    ),
+    CONNECTED_APP_RUN_CODE_FEATURE_KEY: TieredRateLimits(
+        # The same sandbox compute as bash_execution, kept apart so an outside app's scripts
+        # cannot spend the budget the user's own agent runs on.
+        free=RateLimitConfig(day=10, month=100),  # TUNE
+        pro=RateLimitConfig(day=1500, month=45000),
+        info=FeatureInfo(
+            title="Connected App Scripts",
+            description="Scripts an outside AI app runs in your GAIA sandbox",
         ),
     ),
     "workspace_read": TieredRateLimits(
