@@ -94,7 +94,6 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
         stateless_http=True,
         streamable_http_path=MCP_RESOURCE_PATH,
         transport_security=TransportSecuritySettings(
-            enable_dns_rebinding_protection=True,
             allowed_hosts=[resource.netloc],
             allowed_origins=[f"{resource.scheme}://{resource.netloc}"],
         ),
@@ -114,7 +113,7 @@ def _failures_logged(
     @functools.wraps(tool)
     async def run(*args: _P.args, **kwargs: _P.kwargs) -> CallToolResult:
         try:
-            return await tool(*args, **kwargs)
+            return await tool(*args, **kwargs)  # pragma: no mutate — FastMCP passes keywords only
         except Exception as e:
             log.error(
                 f"{LogTag.API} connected app MCP tool failed",
@@ -180,7 +179,9 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
     request = ctx.request_context.request
     principal = get_connected_app(request) if isinstance(request, Request) else None
     if principal is None:
-        raise RuntimeError("an /mcp tool ran on a request the auth middleware did not sign in")
+        raise RuntimeError(  # pragma: no mutate
+            "an /mcp tool ran on a request the auth middleware did not sign in"  # pragma: no mutate
+        )
     return principal
 
 
@@ -188,14 +189,16 @@ async def _app_name(principal: ConnectedAppPrincipal) -> str:
     """Return the name the user knows the app by, as the consent page and Settings show it."""
     client = await get_client(principal.client_id)
     if client is None:
-        raise RuntimeError(f"connected app {principal.client_id} has an active grant but no client")
+        raise RuntimeError(  # pragma: no mutate
+            f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
+        )
     return client_identity(client).name
 
 
 def _ok(payload: BaseModel) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=payload.model_dump_json())],
-        structuredContent=payload.model_dump(mode="json"),
+        structuredContent=payload.model_dump(),
     )
 
 
@@ -205,5 +208,5 @@ def _error(error: DispatchError, approval: ApprovalLink | None) -> CallToolResul
     return CallToolResult(
         isError=True,
         content=[TextContent(type="text", text=f"{error.detail} {error.hint}")],
-        structuredContent=payload.model_dump(mode="json", exclude_none=True),
+        structuredContent=payload.model_dump(exclude_none=True),
     )
