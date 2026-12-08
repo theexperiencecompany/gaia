@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from enum import StrEnum
 import functools
-from typing import ParamSpec
+from typing import Annotated, ParamSpec
 from urllib.parse import urlsplit
 import uuid
 
@@ -18,7 +18,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel, RootModel
+from pydantic import BaseModel, Field, RootModel
 from starlette.requests import Request
 
 from app.agents.tools.core.retrieval import search_exposed_tools
@@ -36,6 +36,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
     RateLimitExceededException,
 )
 from app.config.connected_apps import AuthorizationServerAddresses
+from app.constants.chat import CHAT_MESSAGE_MAX_CHARS
 from app.constants.connected_apps import (
     ASK_GAIA_STATUS_WAIT_SECONDS,
     ASK_GAIA_WAIT_SECONDS,
@@ -323,7 +324,9 @@ _READ_ONLY_RUN_CODE = DispatchError(
 
 
 async def ask_gaia(
-    message: str, ctx: Context, conversation_id: str | None = None
+    message: Annotated[str, Field(max_length=CHAT_MESSAGE_MAX_CHARS)],
+    ctx: Context,
+    conversation_id: str | None = None,
 ) -> CallToolResult:
     """Ask GAIA in plain words for open-ended work: it answers as it would in its own chat.
 
