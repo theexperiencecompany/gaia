@@ -42,7 +42,7 @@ from app.db.tables.columns import (
 )
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
-from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
+from app.models.trigger_configs import TODO_TRIGGER_NAMES
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     SubscriptionAction,
@@ -330,7 +330,7 @@ class TodoTriggerSubscriptionRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("todo_id", "id"),
-        one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
+        one_of("trigger_name", TODO_TRIGGER_NAMES),
         one_of("match", members(ConditionMatch)),
         one_of("action", members(SubscriptionAction)),
         one_of("resolution", members(SubscriptionResolution)),

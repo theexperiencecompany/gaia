@@ -43,7 +43,7 @@ from app.services.onboarding.intelligence_service import (
 )
 
 MODULE = "app.services.onboarding.intelligence_service"
-USER = "user-42"
+USER = "6d894aa3ee802549d7f340e7"
 
 
 def _ctx(**overrides: Any) -> OnboardingContext:

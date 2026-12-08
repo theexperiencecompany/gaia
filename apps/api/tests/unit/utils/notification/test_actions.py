@@ -40,13 +40,15 @@ def _action() -> NotificationAction:
 
 
 def _record(details: NotificationDetails | None) -> NotificationRecord:
+    created_at = datetime.now(UTC)
     return NotificationRecord(
         id="notif-1",
         user_id=USER_ID,
-        created_at=datetime.now(UTC),
+        created_at=created_at,
         original_request=NotificationRequest(
             id="notif-1",
             user_id=USER_ID,
+            created_at=created_at,
             source=NotificationSourceEnum.AI_TODO_ADDED,
             type=NotificationType.INFO,
             content=NotificationContent(title="Title", body="Body"),

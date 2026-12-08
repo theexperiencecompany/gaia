@@ -619,7 +619,7 @@ class TestProjectGaiaTask:
 
     def test_maps_notes_and_meta(self):
         doc = _doc(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             title="Ship it",
             canvas_content="# c",
             activity_content="- a",
@@ -632,7 +632,7 @@ class TestProjectGaiaTask:
 
         projection = project_gaia_task(doc)
 
-        assert projection["id"] == "t1"
+        assert projection["id"] == "628b49d96dcde97a430dd4f5"
         assert projection["canvas"] == "# c"
         assert projection["activity"] == "- a"
         assert projection["observations"] == "## o"

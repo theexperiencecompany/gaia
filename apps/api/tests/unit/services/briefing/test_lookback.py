@@ -109,9 +109,9 @@ class TestFormatLookbackBlock:
     ) -> None:
         reads.completed.side_effect = _finished_at_cutoff(
             make_todo("Deck", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.GAIA),
-            make_todo("", GAIA_TRACKED_LABEL, id="c2"),
+            make_todo("", GAIA_TRACKED_LABEL, id="9c0abe51c6e6655d81de2d04"),
             make_todo("Gym"),
-            make_todo("", id="c4"),
+            make_todo("", id="0012a3fa000c5dc26ee658c3"),
             # Audit: GAIA's tracked work the user closed, or an event closed, read "GAIA finished".
             make_todo("Pay Acme", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.USER),
             make_todo("Sam's yes", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.TRIGGER),

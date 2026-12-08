@@ -300,7 +300,7 @@ class TestComposeFirstQuestionPrompt:
         with (
             patch(f"{MODULE}.ainvoke_structured", invoke),
         ):
-            await compose_first_question(_prefs(), None, user_id="u1")
+            await compose_first_question(_prefs(), None, user_id="bb82030dbc2bcaba32a90bf2")
 
         assert invoke.await_args.args[0] is _QuestionDraft
         assert invoke.await_args.kwargs["options"].temperature == QUESTION_TEMPERATURE
@@ -313,9 +313,9 @@ class TestComposeFirstQuestionPrompt:
         with (
             patch(f"{MODULE}.ainvoke_structured", invoke),
         ):
-            await compose_first_question(_prefs(), None, user_id="u1")
+            await compose_first_question(_prefs(), None, user_id="bb82030dbc2bcaba32a90bf2")
 
-        expected = {"configurable": {"user_id": "u1"}}
+        expected = {"configurable": {"user_id": "bb82030dbc2bcaba32a90bf2"}}
         assert invoke.await_args.kwargs["config"] == expected
 
     @pytest.mark.parametrize("user_id", [None, ""])
@@ -427,7 +427,7 @@ def _repository(stored: StartingJobs | None = None) -> MagicMock:
     repository.get = AsyncMock(
         return_value=UserDocument(
             email="user@example.com",
-            id="u1",
+            id="bb82030dbc2bcaba32a90bf2",
             onboarding=OnboardingSubdocument(starting_jobs=stored),
         )
     )
@@ -448,24 +448,24 @@ class TestSeededChips:
     async def test_the_jobs_drafted_from_these_answers_are_returned(self) -> None:
         repository = _repository(_stored())
         with patch(f"{MODULE}.user_repository", repository):
-            assert await seeded_chips("u1", _prefs()) == GOOD_CHIPS
+            assert await seeded_chips("bb82030dbc2bcaba32a90bf2", _prefs()) == GOOD_CHIPS
 
-        repository.get.assert_awaited_once_with("u1")
+        repository.get.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
 
     async def test_jobs_drafted_from_other_answers_are_not_served(self) -> None:
         """A user who went back and re-answered must not see the old answers' jobs."""
         with patch(f"{MODULE}.user_repository", _repository(_stored(_prefs(profession="student")))):
-            assert await seeded_chips("u1", _prefs()) == []
+            assert await seeded_chips("bb82030dbc2bcaba32a90bf2", _prefs()) == []
 
     async def test_no_drafted_jobs_yet_is_an_empty_list(self) -> None:
         with patch(f"{MODULE}.user_repository", _repository(None)):
-            assert await seeded_chips("u1", _prefs()) == []
+            assert await seeded_chips("bb82030dbc2bcaba32a90bf2", _prefs()) == []
 
     async def test_a_user_that_is_gone_has_no_jobs(self) -> None:
         repository = _repository()
         repository.get = AsyncMock(return_value=None)
         with patch(f"{MODULE}.user_repository", repository):
-            assert await seeded_chips("u1", _prefs()) == []
+            assert await seeded_chips("bb82030dbc2bcaba32a90bf2", _prefs()) == []
 
 
 @pytest.mark.unit
@@ -479,11 +479,11 @@ class TestPrewarmWrites:
             patch(f"{MODULE}.compose_first_question", compose),
             patch(f"{MODULE}.user_repository", repository),
         ):
-            await prewarm_first_question("u1", _prefs(), "telegram")
+            await prewarm_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), "telegram")
 
-        repository.set_starting_jobs.assert_awaited_once_with("u1", _stored())
+        repository.set_starting_jobs.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2", _stored())
         assert compose.await_args.args == (_prefs(), "telegram")
-        assert compose.await_args.kwargs == {"user_id": "u1"}
+        assert compose.await_args.kwargs == {"user_id": "bb82030dbc2bcaba32a90bf2"}
 
     async def test_a_miss_stores_nothing(self) -> None:
         """An empty entry would read as drafted jobs and suppress the one live attempt."""
@@ -492,7 +492,7 @@ class TestPrewarmWrites:
             patch(f"{MODULE}.compose_first_question", AsyncMock(return_value=None)),
             patch(f"{MODULE}.user_repository", repository),
         ):
-            await prewarm_first_question("u1", _prefs(), None)
+            await prewarm_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), None)
 
         repository.set_starting_jobs.assert_not_awaited()
 
@@ -505,11 +505,11 @@ class TestPrewarmWrites:
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            await prewarm_first_question("u1", _prefs(), None)
+            await prewarm_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), None)
 
         mock_log.warning.assert_called_once_with(
             f"{LogTag.ONBOARDING} first question prewarm failed",
-            user_id="u1",
+            user_id="bb82030dbc2bcaba32a90bf2",
             error="x" * 200,
             error_type="RuntimeError",
         )
@@ -525,7 +525,7 @@ class TestPrewarmWrites:
             patch(f"{MODULE}.user_repository", repository),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            await prewarm_first_question("u1", _prefs(), None)
+            await prewarm_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), None)
 
         assert mock_log.warning.call_args.kwargs["error_type"] == "ConnectionError"
 
@@ -541,10 +541,10 @@ class TestResolveBranches:
             patch(f"{MODULE}.user_repository", repository),
             patch(f"{MODULE}.compose_first_question", compose),
         ):
-            result = await resolve_first_question("u1", _prefs(), "telegram")
+            result = await resolve_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), "telegram")
 
         assert result == FirstQuestion(chips=GOOD_CHIPS)
-        repository.get.assert_awaited_once_with("u1")
+        repository.get.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
         compose.assert_not_awaited()
 
     async def test_a_miss_gets_one_live_attempt_on_the_six_second_ceiling_and_stores_it(
@@ -558,16 +558,16 @@ class TestResolveBranches:
             patch(f"{MODULE}.user_repository", repository),
             patch(f"{MODULE}.compose_first_question", compose),
         ):
-            result = await resolve_first_question("u1", _prefs(), "telegram")
+            result = await resolve_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), "telegram")
 
         assert result is written
         assert compose.await_args.args == (_prefs(), "telegram")
         assert compose.await_args.kwargs == {
-            "user_id": "u1",
+            "user_id": "bb82030dbc2bcaba32a90bf2",
             "timeout_seconds": LIVE_QUESTION_TIMEOUT_SECONDS,
         }
         assert LIVE_QUESTION_TIMEOUT_SECONDS == 6.0
-        repository.set_starting_jobs.assert_awaited_once_with("u1", _stored())
+        repository.set_starting_jobs.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2", _stored())
 
     async def test_a_miss_whose_live_call_misses_too_is_no_chips_and_a_warning(self) -> None:
         repository = _repository(None)
@@ -576,9 +576,12 @@ class TestResolveBranches:
             patch(f"{MODULE}.compose_first_question", AsyncMock(return_value=None)),
             patch(f"{MODULE}.log") as log,
         ):
-            assert await resolve_first_question("u1", _prefs(), None) is None
+            assert await resolve_first_question("bb82030dbc2bcaba32a90bf2", _prefs(), None) is None
 
         repository.set_starting_jobs.assert_not_awaited()
         log.warning.assert_called_once()
         assert "first question missed" in log.warning.call_args.args[0]
-        assert log.warning.call_args.kwargs == {"user_id": "u1", "outcome": "fallback"}
+        assert log.warning.call_args.kwargs == {
+            "user_id": "bb82030dbc2bcaba32a90bf2",
+            "outcome": "fallback",
+        }

@@ -48,7 +48,7 @@ def _file(file_id: str, summary: Any = None, description: str | None = None) -> 
         user_id="user-1",
         file_id=file_id,
         filename="a.pdf",
-        type="pdf",
+        type="application/pdf",
         size=10,
         url="https://x/a.pdf",
         description=description,

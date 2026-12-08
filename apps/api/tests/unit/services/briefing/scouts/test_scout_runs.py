@@ -16,7 +16,7 @@ import fakeredis.aioredis
 from langchain_core.tools import BaseTool, tool
 from prometheus_client import REGISTRY
 import pytest
-from tests.factories import make_user_id
+from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event
 import time_machine
 
@@ -120,6 +120,10 @@ _WATCH = ScoutWatch(
 )
 
 
+def _recipe_id(integration_id: str, fingerprint: str, owner: str | None) -> str:
+    return stable_object_id(f"{integration_id}:{fingerprint}:{owner}")
+
+
 def _recipe(
     integration: ScoutIntegration,
     *,
@@ -129,7 +133,7 @@ def _recipe(
 ) -> ScoutRecipeDocument:
     """Return the recipe a learn freezes, or the one a stored scout names: the user's own unless shared."""
     return ScoutRecipeDocument(
-        id=f"{integration.integration_id}:{fingerprint}:{owner}",
+        id=_recipe_id(integration.integration_id, fingerprint, owner),
         integration_id=integration.integration_id,
         tool_fingerprint=fingerprint,
         user_id=owner,
@@ -151,7 +155,9 @@ def _scout(
         integration_id=integration.integration_id,
         status=status,
         tool_fingerprint=fingerprint,
-        recipe_id=f"{integration.integration_id}:{fingerprint}:{USER_ID}" if watching else None,
+        recipe_id=_recipe_id(integration.integration_id, fingerprint, USER_ID)
+        if watching
+        else None,
         learned_at=datetime(2026, 10, 1, tzinfo=UTC),
     )
 
@@ -169,7 +175,7 @@ def _learned(
         integration_id=integration.integration_id,
         status=ScoutStatus.WATCHING,
         tool_fingerprint=fingerprint,
-        recipe_id=f"{integration.integration_id}:{fingerprint}:{owner}",
+        recipe_id=_recipe_id(integration.integration_id, fingerprint, owner),
         learned_at=at,
     )
 
@@ -321,7 +327,7 @@ class TestReplayOrLearn:
         assert (result.outcome, _ids(result)) == (ScoutOutcome.LEARNED, ["learned-1"])
         assert result.criteria == CRITERIA
         assert scouts.stored["linear"] == _learned(LINEAR)
-        assert scouts.recipes[f"linear:fp-1:{USER_ID}"].watch == _WATCH
+        assert scouts.recipes[_recipe_id("linear", "fp-1", USER_ID)].watch == _WATCH
         scouts.watch.assert_not_awaited()
 
     async def test_a_frozen_watch_replays_with_no_learn_and_carries_its_criteria(
@@ -1035,7 +1041,7 @@ class TestOneScoutFailing:
 
         assert (linear.skip_reason, linear.error) == (
             ScoutSkipReason.FAILED,
-            f"LookupError: scout recipe linear:fp-1:{USER_ID} holds no watch to replay",
+            f"LookupError: scout recipe {_recipe_id('linear', 'fp-1', USER_ID)} holds no watch to replay",
         )
 
 
@@ -1043,7 +1049,7 @@ class TestSharedRecipes:
     async def test_a_user_with_no_scout_adopts_the_shared_recipe_with_no_model_call(
         self, scouts: Scouts
     ) -> None:
-        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _shared_recipe(LINEAR)
 
         [result] = await service.run_scouts(USER)
 
@@ -1058,7 +1064,7 @@ class TestSharedRecipes:
     async def test_a_shared_recipe_with_nothing_to_watch_is_adopted_as_nothing_to_watch(
         self, scouts: Scouts
     ) -> None:
-        scouts.recipes["linear:fp-1:None"] = _recipe(LINEAR, owner=None, watch=None)
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _recipe(LINEAR, owner=None, watch=None)
 
         [result] = await service.run_scouts(USER)
 
@@ -1074,7 +1080,7 @@ class TestSharedRecipes:
     async def test_a_scout_whose_learn_failed_adopts_a_shared_recipe_instead_of_relearning(
         self, scouts: Scouts
     ) -> None:
-        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _shared_recipe(LINEAR)
         scouts.stored["linear"] = _failed(1, _NOW + timedelta(hours=1))
 
         [result] = await service.run_scouts(USER)
@@ -1091,7 +1097,7 @@ class TestSharedRecipes:
     async def test_an_adopted_recipe_whose_shape_moved_relearns_on_the_briefs_one_learn(
         self, scouts: Scouts, stored: ScoutDocument | None
     ) -> None:
-        scouts.recipes["linear:fp-1:None"] = _shared_recipe(LINEAR)
+        scouts.recipes[_recipe_id("linear", "fp-1", None)] = _shared_recipe(LINEAR)
         if stored is not None:
             scouts.stored["linear"] = stored
         scouts.watch.side_effect = PlaceholderError(message="title is a dict")
@@ -1110,7 +1116,7 @@ class TestSharedRecipes:
 
         await service.run_scouts(USER)
 
-        assert set(scouts.recipes) == {"linear:fp-1:None"}
+        assert set(scouts.recipes) == {_recipe_id("linear", "fp-1", None)}
         assert scouts.stored["linear"] == _learned(LINEAR, owner=None)
 
     async def test_an_adopted_recipe_is_relearned_only_once_enough_of_its_users_fail_it(

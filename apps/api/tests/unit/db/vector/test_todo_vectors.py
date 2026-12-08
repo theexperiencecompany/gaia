@@ -439,7 +439,7 @@ class TestHybridSearchTodos:
             assert "t2" not in result_ids
 
     async def test_priority_filter_applied_to_traditional(self) -> None:
-        high_todo = _make_todo_response(id="h1", priority=Priority.HIGH)
+        high_todo = _make_todo_response(id="33112ee14ee469c3eb52fe90", priority=Priority.HIGH)
         low_todo = _make_todo_response(id="l1", priority=Priority.LOW)
 
         with (
@@ -462,7 +462,7 @@ class TestHybridSearchTodos:
                 semantic_weight=0.7,
             )
             assert all(r.priority == Priority.HIGH for r in results)
-            assert [r.id for r in results] == ["h1"]
+            assert [r.id for r in results] == ["33112ee14ee469c3eb52fe90"]
 
     async def test_project_id_filter_applied_to_traditional(self) -> None:
         t1 = _make_todo_response(id="t1", project_id="proj_1")

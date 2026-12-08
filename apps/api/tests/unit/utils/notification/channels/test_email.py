@@ -43,12 +43,14 @@ from app.utils.notification.channels import email as email_module
 from app.utils.notification.channels.email import EmailChannelAdapter, PlainEmail
 from app.utils.notification.unsubscribe import _SALT
 
-_USER_ID = "user-1"
+_USER_ID = "c6c289e49e9c05b214586038"
 _UNSUB_SECRET = "test-unsub-secret"
 _API_HOST = "https://api.test"
 _FRONTEND_URL = "https://app.test"
 _BRIEF_URL = "https://heygaia.link/brief42short"
-_EDITION_IMAGE_URL = "https://cdn.test/briefing/editions/user-1/briefing_daily_2026-10-14.png"
+_EDITION_IMAGE_URL = (
+    "https://cdn.test/briefing/editions/c6c289e49e9c05b214586038/briefing_daily_2026-10-14.png"
+)
 
 
 def _expected_unsubscribe_url(user_id: str) -> str:

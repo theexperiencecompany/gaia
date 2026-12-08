@@ -45,7 +45,7 @@ def _wait(
     stream_id: str | None = "stream-1",
 ) -> WaitDocument:
     return WaitDocument(
-        id="w1",
+        id="60c5590f72eef292f9545afc",
         user_id=USER,
         condition=condition,
         subject_id="gmail" if condition is WaitCondition.INTEGRATION_CONNECTED else "wf-9",
@@ -125,7 +125,7 @@ class TestResumeWaiter:
         seams.claim.return_value = _wait(WaiterKind.TODO, "todo-1")
         seams.open_question.return_value = asked
 
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.open_question.assert_awaited_once_with(USER, WaiterKind.TODO, "todo-1")
         # Only what the user did: the fresh wake's read-only rule would contradict "carry on".
@@ -140,7 +140,7 @@ class TestResumeWaiter:
         seams.open_question.return_value = _wait(WaiterKind.TODO, "todo-1")
         seams.answer.return_value = False
 
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.enqueue.assert_awaited_once()
 
@@ -148,7 +148,7 @@ class TestResumeWaiter:
         self, seams: Seams
     ) -> None:
         wait = _wait()
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.accept.assert_awaited_once_with(
             seams.ports,
@@ -172,7 +172,7 @@ class TestResumeWaiter:
         self, seams: Seams
     ) -> None:
         seams.claim.return_value = _wait(WaiterKind.TODO, "todo-1")
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         pool, task, todo_id, origin = seams.enqueue.await_args.args
         assert (pool, task, todo_id) == (seams.pool, EXECUTE_TRACKED_TODO_TASK, "todo-1")
@@ -186,7 +186,7 @@ class TestResumeWaiter:
 
     async def test_a_workflow_gets_a_run_carrying_the_news(self, seams: Seams) -> None:
         seams.claim.return_value = _wait(WaiterKind.WORKFLOW, "wf-1")
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         workflow_id, user_id = seams.queue_workflow.await_args.args
         assert (workflow_id, user_id) == ("wf-1", USER)
@@ -201,7 +201,7 @@ class TestResumeWaiter:
         seams.queue_workflow.return_value = False
 
         with pytest.raises(Retry) as retry:
-            await resume_waiter({"job_id": JOB, "job_try": 3}, USER, "w1")
+            await resume_waiter({"job_id": JOB, "job_try": 3}, USER, "60c5590f72eef292f9545afc")
 
         assert isinstance(retry.value.__cause__, WorkflowNotQueuedError)
         assert "wf-1" in str(retry.value.__cause__)
@@ -211,9 +211,9 @@ class TestResumeWaiter:
         seams.capture.assert_not_called()
 
     async def test_a_resume_that_went_through_drops_the_wait_it_holds(self, seams: Seams) -> None:
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
-        seams.settle.assert_awaited_once_with("w1", job_id=JOB)
+        seams.settle.assert_awaited_once_with("60c5590f72eef292f9545afc", job_id=JOB)
         seams.release.assert_not_awaited()
 
     async def test_the_last_failed_try_releases_the_wait_and_fails_loud(self, seams: Seams) -> None:
@@ -221,9 +221,13 @@ class TestResumeWaiter:
         seams.queue_workflow.return_value = False
 
         with pytest.raises(WorkflowNotQueuedError):
-            await resume_waiter({"job_id": JOB, "job_try": RESUME_WAITER_MAX_TRIES}, USER, "w1")
+            await resume_waiter(
+                {"job_id": JOB, "job_try": RESUME_WAITER_MAX_TRIES},
+                USER,
+                "60c5590f72eef292f9545afc",
+            )
 
-        seams.release.assert_awaited_once_with("w1", job_id=JOB)
+        seams.release.assert_awaited_once_with("60c5590f72eef292f9545afc", job_id=JOB)
         seams.settle.assert_not_awaited()
 
     async def test_the_try_before_the_last_still_retries(self, seams: Seams) -> None:
@@ -231,14 +235,18 @@ class TestResumeWaiter:
         seams.queue_workflow.return_value = False
 
         with pytest.raises(Retry):
-            await resume_waiter({"job_id": JOB, "job_try": RESUME_WAITER_MAX_TRIES - 1}, USER, "w1")
+            await resume_waiter(
+                {"job_id": JOB, "job_try": RESUME_WAITER_MAX_TRIES - 1},
+                USER,
+                "60c5590f72eef292f9545afc",
+            )
 
         seams.release.assert_not_awaited()
 
     async def test_a_connect_lifts_the_asking_runs_block_on_the_integration(
         self, seams: Seams
     ) -> None:
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.unblock.assert_awaited_once_with("stream-1", "gmail")
 
@@ -251,7 +259,7 @@ class TestResumeWaiter:
             condition=WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
             subject_name="PR digest",
         )
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.unblock.assert_not_awaited()
         entry = seams.queue_workflow.await_args.kwargs["context"][WAIT_MET_CONTEXT_KEY]
@@ -262,15 +270,15 @@ class TestResumeWaiter:
     async def test_the_job_claims_the_wait_it_was_queued_for_as_its_owner(
         self, seams: Seams
     ) -> None:
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
-        seams.claim.assert_awaited_once_with("w1", user_id=USER, job_id=JOB)
+        seams.claim.assert_awaited_once_with("60c5590f72eef292f9545afc", user_id=USER, job_id=JOB)
         seams.require_owner.assert_awaited_once_with(USER)
 
     async def test_a_wait_already_picked_up_or_expired_resumes_nothing(self, seams: Seams) -> None:
         seams.claim.return_value = None
 
-        await resume_waiter(CTX, USER, "w1")
+        await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.accept.assert_not_awaited()
         seams.capture.assert_not_called()
@@ -280,7 +288,7 @@ class TestResumeWaiter:
         seams.queue_workflow.return_value = False
 
         with patch(f"{MODULE}.log") as log, pytest.raises(Retry) as retry:
-            await resume_waiter(CTX, USER, "w1")
+            await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         assert retry.value.defer_score == 30_000
         log.warning.assert_called_once_with(
@@ -298,7 +306,7 @@ class TestResumeWaiter:
         seams.accept.side_effect = asyncio.CancelledError
 
         with pytest.raises(asyncio.CancelledError):
-            await resume_waiter(CTX, USER, "w1")
+            await resume_waiter(CTX, USER, "60c5590f72eef292f9545afc")
 
         seams.settle.assert_not_awaited()
         seams.release.assert_not_awaited()

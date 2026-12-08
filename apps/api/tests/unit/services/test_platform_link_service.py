@@ -93,7 +93,7 @@ def _pending(
     user_id: str, phone: str, created_at: datetime = NOW
 ) -> PendingPlatformRegistrationDocument:
     return PendingPlatformRegistrationDocument(
-        id="pending-1",
+        id="261f9bdc35b413ccde88b69f",
         user_id=user_id,
         platform=Platform.IMESSAGE,
         platform_user_id=phone,

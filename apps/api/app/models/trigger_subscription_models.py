@@ -15,7 +15,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 
 from app.constants.todos import GAIA_WAKE_TRIGGERS
 from app.models.field_types import FiniteFloat, Int32, NonBlankStr
-from app.models.trigger_configs import TriggerName
+from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 
@@ -185,7 +185,7 @@ class TriggerSubscription(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: NonBlankStr = Field(default_factory=lambda: str(uuid4()))
-    trigger_name: TriggerName
+    trigger_name: SubscriptionTriggerName
     account_id: str | None = Field(
         default=None,
         description="GAIA id of the one connected account whose events fire it; None for every account",

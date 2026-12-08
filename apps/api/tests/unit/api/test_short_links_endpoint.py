@@ -49,8 +49,8 @@ SLUG = "abcdefghijk"
 TODO: Final = ShortLinkTargetType.TODO_DELIVERABLE
 _ENDPOINT = "app.api.v1.endpoints.short_links"
 _OPENUI_TARGET = "app.services.links.targets.openui_artifact"
-TODO_T = RecordTarget(type=TODO, id="t1")
-TODO_JSON = {"type": TODO.value, "id": "t1"}
+TODO_T = RecordTarget(type=TODO, id="628b49d96dcde97a430dd4f5")
+TODO_JSON = {"type": TODO.value, "id": "628b49d96dcde97a430dd4f5"}
 FILE_JSON = {"type": "workspace_file", "conversation_id": "conv-1", "path": "a/b.html"}
 _LINK = ShortLink(slug=SLUG, user_id="owner", target=TODO_T)
 _SIGNED_OUT = LinkViewer(user_id=None, ip="127.0.0.1", user_agent="Safari/605")
@@ -284,7 +284,7 @@ class TestShare:
             response = await client.post(BASE, json={"target": TODO_JSON})
 
         assert response.status_code == 404
-        read.assert_awaited_once_with("t1", user_id=FAKE_USER.user_id)
+        read.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id=FAKE_USER.user_id)
         repo.create.assert_not_awaited()
 
     async def test_an_unknown_setting_is_422(self, client: AsyncClient) -> None:
@@ -482,10 +482,14 @@ class TestShortLinkPdf:
         self, unauthed_client: AsyncClient, known_slug: AsyncMock
     ) -> None:
         link = _LINK.model_copy(
-            update={"target": RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="t1")}
+            update={
+                "target": RecordTarget(
+                    type=ShortLinkTargetType.OPENUI_ARTIFACT, id="628b49d96dcde97a430dd4f5"
+                )
+            }
         )
         artifact = OpenUIArtifact(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="owner",
             kind=ArtifactKind.REPORT,
             title="Q3 plan",
@@ -513,7 +517,7 @@ class TestShortLinkPdf:
         assert response.content == b"%PDF-1.7"
         assert response.headers["content-type"] == "application/pdf"
         assert response.headers["content-disposition"] == 'attachment; filename="Q3 plan.pdf"'
-        export.assert_awaited_once_with("owner", "t1")
+        export.assert_awaited_once_with("owner", "628b49d96dcde97a430dd4f5")
 
     async def test_a_type_that_prints_no_file_has_no_pdf(
         self, unauthed_client: AsyncClient, known_slug: AsyncMock

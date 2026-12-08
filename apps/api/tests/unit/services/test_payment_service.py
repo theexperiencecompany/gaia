@@ -51,6 +51,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import SubscriptionActivated
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
+from tests.factories import stable_object_id
 from tests.helpers import captured_wide_event
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
@@ -1914,7 +1915,7 @@ def _plan(
     active: bool = True,
 ) -> PlanDocument:
     return PlanDocument(
-        id=f"p_{product_id or name.lower()}",
+        id=stable_object_id(f"p_{product_id or name.lower()}"),
         dodo_product_id=product_id,
         name=name,
         plan_type=plan_type,

@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from app.constants.execute import LAB_EVENT_MAX_RAW_BYTES
 from app.db.repositories.todos import todo_repository
 from app.decorators.entitlements import SubscriptionRequiredException
-from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER, LabAccess, find_run, lab_access
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
+from app.services.agent_lab.lab_runs import LabAccess, find_run, lab_access
 from app.services.triggers.subscription_dispatch import fire_subscription
 from app.utils.errors import AppError
 from shared.py.wide_events import log

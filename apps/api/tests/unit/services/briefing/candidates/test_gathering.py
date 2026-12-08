@@ -257,10 +257,12 @@ def _tracked(todo_id: str, title: str, label: str) -> TodoDocument:
     )
 
 
-def _shown(external_id: str, state: str, times: int) -> SignalMemoryDocument:
+def _shown(
+    external_id: str, state: str, times: int, integration_id: str | None = None
+) -> SignalMemoryDocument:
     return SignalMemoryDocument(
         user_id=USER_ID,
-        integration_id=None,
+        integration_id=integration_id,
         external_id=external_id,
         first_seen=datetime(2026, 11, 8, 2, 30, tzinfo=UTC),
         times_shown=times,
@@ -500,7 +502,7 @@ def _app_signal(
     signal = found.signal.model_copy(
         update={"importance": importance, "integration_id": app.lower(), "app": app}
     )
-    memory = _shown(f"t{n}", signal.state or "", 1) if shown else None
+    memory = _shown(f"t{n}", signal.state or "", 1, app.lower()) if shown else None
     return RememberedSignal(signal=signal, memory=memory)
 
 

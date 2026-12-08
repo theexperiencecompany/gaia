@@ -16,7 +16,7 @@ import pytest
 from app.agents.tools.coding.bash_tool import _setup_lab_run
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.models.todo_models import TodoDocument
-from app.services.agent_lab import lab_runs
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from tests.e2e._harness.agent_lab import lab_world, token_from_seeded_env
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos
@@ -70,7 +70,7 @@ async def test_claude_hook_push_wakes_the_todo_that_launched_the_run(
     assert response.json() == {"ok": True, "run_id": lab.run_id}
     _, job, todo_id, origin = enqueue.await_args.args
     assert (job, todo_id) == ("execute_tracked_todo", "t1")
-    assert origin.trigger_name == lab_runs.SANDBOX_RUN_TRIGGER
+    assert origin.trigger_name == SANDBOX_RUN_TRIGGER
     assert origin.payload == {"kind": hook_body["hook_event_name"], "event": hook_body}
 
 

@@ -132,13 +132,13 @@ class TestSelectStep:
         return_value={},
     )
     async def test_returns_first_pending_step(self, *mocks) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         step = await _select_step(user, days_since_signup=1, completed=set(), now=NOW)
         assert step is not None
         assert step.key == "first_win"
 
     async def test_skipped_predicate_records_and_moves_on(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         with (
             patch(
                 "app.services.nurture.service.SKIP_PREDICATES",
@@ -158,28 +158,30 @@ class TestSelectStep:
             step = await _select_step(user, days_since_signup=2, completed=set(), now=NOW)
 
         assert step is not None and step.key == "step_b"
-        mock_record.assert_awaited_once_with("u-1", "step_a", NOW, status="skipped")
+        mock_record.assert_awaited_once_with(
+            "a24a7f55f278dd49fb1f99c5", "step_a", NOW, status="skipped"
+        )
 
     async def test_onboarding_gated_step_selected_only_once_onboarding_completed(self) -> None:
         """The gate is read off the user document, not assumed — held for a user who never finished onboarding, selected for one who did."""
         gated = replace(_STEP, key="gated", day_offset=1, requires_onboarding=True)
         with patch("app.services.nurture.service.NURTURE_STEPS", [gated]):
             onboarded = UserDocument(
-                id="u-1",
+                id="a24a7f55f278dd49fb1f99c5",
                 email="u@example.com",
                 onboarding=OnboardingSubdocument(completed=True),
             )
             assert await _select_step(onboarded, 1, set(), NOW) == gated
 
             unonboarded = UserDocument(
-                id="u-2",
+                id="1fe2696cbaaf13d5dcd4d466",
                 email="u2@example.com",
                 onboarding=OnboardingSubdocument(completed=False),
             )
             assert await _select_step(unonboarded, 1, set(), NOW) is None
 
     async def test_returns_none_when_every_step_blocked(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         with (
             patch(
                 "app.services.nurture.service.NURTURE_STEPS",
@@ -198,7 +200,7 @@ class TestSelectStep:
 
 class TestSendStep:
     async def test_sends_email_with_utm_url(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com", name="A")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com", name="A")
         step = replace(_STEP, cta_path="/c", cta_label="Go")
         with (
             patch("app.services.nurture.service.send_email", new_callable=AsyncMock) as mock_send,
@@ -220,7 +222,7 @@ class TestSendStep:
         assert render_kwargs["cta_label"] == "Go"
 
     async def test_context_builder_overrides_cta_label(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         step = replace(
             _STEP, cta_path="/c", cta_label="Default", context_builder="google_connection_status"
         )

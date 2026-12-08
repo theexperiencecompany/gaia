@@ -30,7 +30,7 @@ USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 ARMED_FOR = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
 SCHEDULED = {"trigger_type": "schedule", "scheduled_for": ARMED_FOR.timestamp()}
 QUESTION = WaitDocument(
-    id="question-1",
+    id="3187f6f0c9a8a087131fdcd8",
     user_id=USER_ID,
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="wf-conv",

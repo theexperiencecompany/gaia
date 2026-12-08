@@ -70,7 +70,7 @@ def _make_factory(request: MagicMock | None = None) -> MagicMock:
 def _existing_wf(
     key: str = "gmail_digest",
     composio_trigger_ids: list[str] | None = None,
-    trigger_name: str | None = "gmail_new_email",
+    trigger_name: str | None = "gmail_new_message",
 ) -> MagicMock:
     """Build a stand-in WorkflowDocument as get_system_workflow_for_user returns it."""
     wf = MagicMock()
@@ -507,10 +507,10 @@ class TestResetSystemWorkflowToDefault:
 
         # Mock trigger config object
         trigger_config = MagicMock()
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {
             "type": "integration",
-            "trigger_name": "gmail_new_email",
+            "trigger_name": "gmail_new_message",
         }
         mock_ensure.return_value = trigger_config
 
@@ -570,7 +570,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {}
         mock_ensure.return_value = trigger_config
 
@@ -610,7 +610,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {}
         mock_ensure.return_value = trigger_config
 
@@ -647,7 +647,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {"type": "integration"}
         mock_ensure.return_value = trigger_config
 
@@ -834,7 +834,7 @@ class TestResetSystemWorkflowToDefault:
         """The orchestrator's calls into the two trigger helpers must carry THIS reset's workflow_id and user_id, never None for either."""
         mock_repo.get_system_workflow_for_user = AsyncMock(
             return_value=_existing_wf(
-                composio_trigger_ids=["old-t1"], trigger_name="gmail_new_email"
+                composio_trigger_ids=["old-t1"], trigger_name="gmail_new_message"
             )
         )
         mock_repo.reset_system_workflow = AsyncMock()
@@ -843,7 +843,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {"type": "integration"}
         mock_ensure.return_value = trigger_config
 
@@ -866,7 +866,7 @@ class TestResetSystemWorkflowToDefault:
 
         assert result is True
         reregister.assert_awaited_once_with(trigger_config, "wf-1", "user-1")
-        unregister.assert_awaited_once_with(["old-t1"], "gmail_new_email", "wf-1", "user-1")
+        unregister.assert_awaited_once_with(["old-t1"], "gmail_new_message", "wf-1", "user-1")
 
     def _schedule_trigger_config(self) -> MagicMock:
         from datetime import datetime
@@ -1114,7 +1114,7 @@ class TestReregisterIntegrationTriggers:
     """The extracted helper that re-registers a reset's fresh integration triggers."""
 
     @staticmethod
-    def _integration_config(trigger_name: str | None = "gmail_new_email") -> MagicMock:
+    def _integration_config(trigger_name: str | None = "gmail_new_message") -> MagicMock:
         from app.models.workflow_models import TriggerType
 
         cfg = MagicMock()
@@ -1138,7 +1138,7 @@ class TestReregisterIntegrationTriggers:
         mock_trigger_svc.register_triggers.assert_awaited_once_with(
             user_id="user-1",
             owner_id="wf-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_config=cfg,
         )
 
@@ -1219,11 +1219,11 @@ class TestUnregisterOldTriggers:
             _unregister_old_triggers_for_reset,
         )
 
-        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_message", "wf-1", "user-1")
 
         mock_trigger_svc.unregister_triggers.assert_awaited_once_with(
             user_id="user-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_ids=["old-1"],
             workflow_id="wf-1",
         )
@@ -1238,7 +1238,7 @@ class TestUnregisterOldTriggers:
         )
 
         # No old ids but a trigger_name — the `and` guard means nothing to tear down.
-        await _unregister_old_triggers_for_reset([], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset([], "gmail_new_message", "wf-1", "user-1")
 
         mock_trigger_svc.unregister_triggers.assert_not_awaited()
 
@@ -1254,7 +1254,7 @@ class TestUnregisterOldTriggers:
         )
 
         # Must NOT raise — teardown failure is best-effort.
-        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_message", "wf-1", "user-1")
 
         _patch_log.warning.assert_called_once_with(
             "[WORKFLOW] Failed to unregister old triggers during reset of (non-fatal)",
@@ -1287,7 +1287,7 @@ class TestResetDefinitionAssembly:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         mock_ensure.return_value = trigger_config
 
         mock_trigger_svc.register_triggers = AsyncMock(return_value=["new-t1"])

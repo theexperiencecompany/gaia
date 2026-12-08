@@ -42,7 +42,7 @@ TODO_RUN = AgentConfigurableView(
 
 
 def _question(
-    wait_id: str = "w1",
+    wait_id: str = "60c5590f72eef292f9545afc",
     asked_at: datetime = datetime(2026, 12, 4, 11, 0, tzinfo=UTC),
     *,
     waiter: WaiterKind = WaiterKind.TODO,
@@ -88,7 +88,9 @@ class TestAsking:
 
     async def test_it_takes_the_lowest_number_no_other_open_question_holds(self) -> None:
         others = [
-            _question("w1", number=1, waiter_id="todo-9", subject_id="chat-9"),
+            _question(
+                "60c5590f72eef292f9545afc", number=1, waiter_id="todo-9", subject_id="chat-9"
+            ),
             _question("w3", number=3, waiter_id="todo-8", subject_id="chat-8"),
             # The same todo still waits in another chat: that number stays taken.
             _question("w2", number=2, subject_id="older-chat"),
@@ -158,7 +160,7 @@ class TestClosing:
         assert capture.call_args.args[1].via == "new_run"
 
     async def test_each_todo_reads_the_question_it_waits_on(self) -> None:
-        asked = [_question("w1"), _question("w2", waiter_id="todo-2")]
+        asked = [_question("60c5590f72eef292f9545afc"), _question("w2", waiter_id="todo-2")]
         with patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=asked)) as found:
             questions = await open_todo_questions(USER)
 

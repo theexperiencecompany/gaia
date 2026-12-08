@@ -1326,7 +1326,7 @@ class TestGeneratePrompt:
                     "trigger_config": {
                         "type": "schedule",
                         "cron_expression": "0 9 * * *",
-                        "trigger_name": "daily_digest",
+                        "trigger_name": "gmail_poll_inbox",
                     },
                     "existing_prompt": "Send me a report.",
                     "integration_ids": ["gmail", "slack"],
@@ -1341,7 +1341,7 @@ class TestGeneratePrompt:
                 trigger_config=PromptTriggerHint(
                     type="schedule",
                     cron_expression="0 9 * * *",
-                    trigger_name="daily_digest",
+                    trigger_name="gmail_poll_inbox",
                 ),
                 existing_prompt="Send me a report.",
                 integration_ids=["gmail", "slack"],

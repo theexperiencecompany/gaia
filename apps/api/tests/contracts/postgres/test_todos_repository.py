@@ -36,6 +36,7 @@ from app.models.todo_models import (
     TodoSearchParams,
     TodoUpdate,
 )
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_gate_models import AuthoredGate, GateSkipRecord, SystemGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
@@ -195,7 +196,10 @@ async def _insert_workflow(engine: AsyncEngine, user_id: str) -> None:
 @pytest.fixture
 def make_doc() -> Callable[..., TodoDocument]:
     def _make(**overrides: object) -> TodoDocument:
-        return TodoDocument.model_validate({"user_id": USER_USER_1, "title": "Task", **overrides})
+        done = {"completed_at": datetime.now(UTC)} if overrides.get("completed") else {}
+        return TodoDocument.model_validate(
+            {"user_id": USER_USER_1, "title": "Task", **done, **overrides}
+        )
 
     return _make
 
@@ -1024,6 +1028,16 @@ class TestTodosRepository:
         found = await repo.find_active_by_composio_trigger("ti_1")
 
         assert [t.title for t in found] == ["live"]
+
+    async def test_a_todo_watching_its_sandbox_run_is_stored_and_found_by_that_trigger(
+        self, repo, make_doc
+    ):
+        run = _subscription(trigger_name=SANDBOX_RUN_TRIGGER, trigger_data={"run_id": "run-1"})
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[run]))
+
+        found = await repo.find_active_by_user_and_trigger(USER_U1, SANDBOX_RUN_TRIGGER)
+
+        assert [t.id for t in found] == [created.id]
 
     async def test_find_active_by_user_and_trigger_is_user_scoped(self, repo, make_doc):
         gmail = _subscription()

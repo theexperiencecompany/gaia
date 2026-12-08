@@ -770,7 +770,7 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
         )
-        resolved_users.return_value = _user_doc(uid="not-a-hex-id")
+        resolved_users.return_value = _user_doc(uid="9e689b39c52e9fc9c1a70273")
 
         with (
             pytest.raises(SystemExit, match="not a 24-hex ObjectId"),

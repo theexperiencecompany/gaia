@@ -563,11 +563,11 @@ class TestCreateWorkflow:
         self, mock_create, mock_scheduler, mock_register
     ):
         mock_register.side_effect = TriggerRegistrationError(
-            "Registration failed", trigger_name="test_trigger"
+            "Registration failed", trigger_name="gmail_new_message"
         )
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
         )
 
         request = _make_create_request(trigger_config=trigger)
@@ -1044,12 +1044,12 @@ class TestUpdateWorkflow:
     ):
         old_trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="old_trigger",
+            trigger_name="slack_new_message",
             composio_trigger_ids=["old_id_1"],
         )
         new_trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="new_trigger",
+            trigger_name="slack_new_message",
         )
         wf = _make_workflow(trigger_config=old_trigger, activated=True)
         updated_wf = _make_workflow(trigger_config=new_trigger)
@@ -1360,7 +1360,7 @@ class TestDeleteWorkflow:
     ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="calendar_event",
+            trigger_name="calendar_event_created",
             composio_trigger_ids=["tid_1", "tid_2"],
         )
         wf = _make_workflow(trigger_config=trigger)
@@ -1620,11 +1620,13 @@ class TestActivateWorkflow:
     async def test_activate_trigger_registration_failure_raises(self, mock_get, mock_register):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
         )
         wf = _make_workflow(activated=False, trigger_config=trigger)
         mock_get.return_value = wf
-        mock_register.side_effect = TriggerRegistrationError("Failed", trigger_name="test_trigger")
+        mock_register.side_effect = TriggerRegistrationError(
+            "Failed", trigger_name="gmail_new_message"
+        )
 
         with pytest.raises(TriggerRegistrationError):
             await WorkflowService.activate_workflow(WORKFLOW_ID, USER_ID)
@@ -1743,7 +1745,7 @@ class TestDeactivateWorkflow:
     ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="calendar_event",
+            trigger_name="calendar_event_created",
             composio_trigger_ids=["tid_1"],
         )
         wf = _make_workflow(activated=True, trigger_config=trigger)
@@ -1935,7 +1937,7 @@ class TestRegisterIntegrationTriggers:
     )
     async def test_integration_trigger_success(self, mock_register):
         trigger = _make_trigger_config(
-            trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event"
+            trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event_created"
         )
         result = await WorkflowService._register_integration_triggers(WORKFLOW_ID, USER_ID, trigger)
         assert result == ["tid_1"]

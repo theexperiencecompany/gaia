@@ -13,7 +13,7 @@ from app.workers.tasks import proactive_delivery_tasks
 from tests.helpers import captured_wide_event
 
 MESSAGE = DeferredChatMessage(
-    user_id="user-1",
+    user_id="c6c289e49e9c05b214586038",
     source=ConversationSource.TELEGRAM,
     platform_user_id="tg-7",
     basis="priority",
@@ -40,13 +40,13 @@ class TestDeliverDeferredChatMessage:
     async def test_the_held_message_is_posted_to_its_chat_through_the_policy(self) -> None:
         async with captured_wide_event() as event:
             outcome, get_user, post = await self._deliver(
-                UserDocument(id="user-1", email="u@gaia.local", timezone="UTC")
+                UserDocument(id="c6c289e49e9c05b214586038", email="u@gaia.local", timezone="UTC")
             )
 
         assert outcome == "published"
-        get_user.assert_awaited_once_with("user-1")
+        get_user.assert_awaited_once_with("c6c289e49e9c05b214586038")
         kwargs = post.await_args.kwargs
-        assert kwargs["user"].user_id == "user-1"
+        assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["user"].email == "u@gaia.local"
         assert kwargs["user"].auth_provider is None
         assert kwargs["channel"] == ChatChannel(
@@ -69,7 +69,11 @@ class TestDeliverDeferredChatMessage:
             patch.object(
                 user_repository,
                 "get",
-                AsyncMock(return_value=UserDocument(email="user@example.com", id="user-1")),
+                AsyncMock(
+                    return_value=UserDocument(
+                        email="user@example.com", id="c6c289e49e9c05b214586038"
+                    )
+                ),
             ),
             patch.object(proactive_delivery_tasks, "post_to_platform_chat", post),
         ):
@@ -85,4 +89,4 @@ class TestDeliverDeferredChatMessage:
         post.assert_not_awaited()
         (warning,) = event["warnings"]
         assert warning["msg"] == "deferred chat message dropped: user no longer exists"
-        assert warning["user_id"] == "user-1"
+        assert warning["user_id"] == "c6c289e49e9c05b214586038"

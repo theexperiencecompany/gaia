@@ -124,6 +124,7 @@ class TestSkillModel:
 
     def test_default_target(self):
         s = Skill(
+            id="skill_new",
             user_id="u1",
             name="test",
             description="Test",
@@ -134,6 +135,7 @@ class TestSkillModel:
 
     def test_a_skill_under_an_integration_runs_on_its_agent(self):
         s = Skill(
+            id="skill_new",
             user_id="u1",
             name="test",
             description="Test",
@@ -146,6 +148,7 @@ class TestSkillModel:
 
     def test_default_fields(self):
         s = Skill(
+            id="skill_new",
             user_id="u1",
             name="test",
             description="Test",

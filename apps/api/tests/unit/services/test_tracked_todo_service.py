@@ -69,11 +69,12 @@ from app.services.tracked_todo_service import (
 from app.services.triggers.subscription_service import SubscriptionError
 from app.utils.occurrence import occurrence_stamp
 from shared.py.analytics import UserId
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 
 _MOD = "app.services.tracked_todo_service"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -92,7 +93,7 @@ def _todo_doc(**overrides: object) -> TodoDocument:
         "due_date": None,
     }
     data.update(overrides)
-    return TodoDocument.model_validate(data)
+    return TodoDocument.model_validate(closed_when_completed(data))
 
 
 def _todo_response(**overrides: object) -> TodoResponse:
@@ -1394,7 +1395,7 @@ class TestTheSummaryCollapsesSubTodos:
         assert summary.split("\n")[1] == (
             '  "Prepare Q3 report" [work] (2d old, updated 0d ago)'
             " | next check in 3d"
-            " | ID: todo-1 | files: /workspace/gaia-tasks/prepare-q3-report-todo-1/"
+            " | ID: d7071d09ca908f903e13d1b4 | files: /workspace/gaia-tasks/prepare-q3-report-d7071d09ca908f903e13d1b4/"
         )
 
     async def test_a_todo_waiting_on_the_user_shows_the_question_its_run_asked(self, mock_repo):
@@ -1595,14 +1596,14 @@ class TestGetActiveTrackedSummary:
         lines = summary.split("\n")
         assert lines[0] == "ACTIVE TRACKED TODOS:"
         assert '"Prepare Q3 report" [work]' in lines[1]
-        assert "ID: todo-1" in lines[1]
+        assert "ID: d7071d09ca908f903e13d1b4" in lines[1]
         assert "VFS" not in lines[1]
         assert USER_ID not in lines[1]
         assert lines[1].endswith("2d old, updated 0d ago") or "d old" in lines[1]
 
     async def test_active_todo_pinned_with_star(self, mock_repo):
         docs = [
-            _todo_doc(id="todo-2", title="Second"),
+            _todo_doc(id="b75e015f04bde75854281e55", title="Second"),
             _todo_doc(id="todo-3", title="Third"),
         ]
         mock_repo.list_active_tracked.return_value = docs
@@ -1618,7 +1619,11 @@ class TestGetActiveTrackedSummary:
     async def test_due_and_overdue_suffixes(self, mock_repo):
         now = datetime.now(UTC)
         docs = [
-            _todo_doc(id="todo-due", title="Due soon", due_date=now + timedelta(days=3, hours=1)),
+            _todo_doc(
+                id="b93c1a1d7785e30407cedade",
+                title="Due soon",
+                due_date=now + timedelta(days=3, hours=1),
+            ),
             _todo_doc(id="todo-late", title="Late", due_date=now - timedelta(days=3, hours=23)),
         ]
         mock_repo.list_active_tracked.return_value = docs
@@ -1853,7 +1858,7 @@ class TestResumePausedFor:
 
     async def test_one_todo_that_cannot_resume_does_not_strand_the_rest(self, mock_repo):
         stuck = _todo_doc(pause_reason="subscription_lapsed")
-        fine = _todo_doc(id="todo-2", pause_reason="subscription_lapsed")
+        fine = _todo_doc(id="b75e015f04bde75854281e55", pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[stuck, fine])
         mock_repo.update = AsyncMock(side_effect=[ConnectionError("db blip"), None])
 
@@ -1865,7 +1870,10 @@ class TestResumePausedFor:
                 USER_ID, DeactivationReason.SUBSCRIPTION_LAPSED
             )
 
-        assert [c.args[0] for c in mock_repo.update.call_args_list] == [TODO_ID, "todo-2"]
+        assert [c.args[0] for c in mock_repo.update.call_args_list] == [
+            TODO_ID,
+            "b75e015f04bde75854281e55",
+        ]
         log.warning.assert_called_once_with(
             "tracked_todo.resume_failed",
             todo_id=TODO_ID,
@@ -1880,7 +1888,7 @@ class TestResumePausedFor:
     async def test_activation_clears_the_pause_and_fires_a_missed_run_now(self, mock_repo):
         missed = datetime.now(UTC) - timedelta(hours=3)
         paused = _todo_doc(pause_reason="subscription_lapsed", scheduled_at=missed)
-        unscheduled = _todo_doc(id="todo-2", pause_reason="subscription_lapsed")
+        unscheduled = _todo_doc(id="b75e015f04bde75854281e55", pause_reason="subscription_lapsed")
         mock_repo.find_paused_for_reason = AsyncMock(return_value=[paused, unscheduled])
         schedule = AsyncMock(return_value=True)
         before = datetime.now(UTC)
@@ -1897,7 +1905,7 @@ class TestResumePausedFor:
         )
         assert [(c.args, c.kwargs["user_id"]) for c in mock_repo.update.call_args_list] == [
             ((TODO_ID,), USER_ID),
-            (("todo-2",), USER_ID),
+            (("b75e015f04bde75854281e55",), USER_ID),
         ]
         mock_repo.find_paused_for_reason.assert_awaited_once_with(
             USER_ID, DeactivationReason.SUBSCRIPTION_LAPSED

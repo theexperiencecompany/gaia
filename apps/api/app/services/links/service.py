@@ -12,7 +12,7 @@ never the URL.
 Per-type facts live in the registry; nothing here branches on a target type.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import secrets
@@ -134,25 +134,24 @@ async def _release_snapshot(user_id: str, snapshot: LinkSnapshot | None) -> None
     await delete_snapshot(user_id, snapshot)
 
 
-async def _insert(link_fields: ShortLink) -> ShortLink | None:
-    """Insert under a fresh slug; None when a concurrent mint already made the target's live link."""
+async def _insert(user_id: str, with_slug: Callable[[str], ShortLink]) -> ShortLink | None:
+    """Insert the link with_slug makes under a fresh slug; None when a concurrent mint already made the target's live link."""
     for _ in range(MAX_SLUG_ATTEMPTS):
-        minted = await short_link_repository.insert_unless_taken(
-            link_fields.model_copy(update={"slug": _random_slug()})
-        )
+        candidate = with_slug(_random_slug())
+        minted = await short_link_repository.insert_unless_taken(candidate)
         if minted is None:
             # A deleted target's cleared key never conflicts, so its conflict was the slug.
-            target = link_fields.live_target
+            target = candidate.live_target
             if target is not None and await short_link_repository.get_live_for_target(
-                link_fields.user_id, target
+                user_id, target
             ):
                 return None
             continue
         LINK_MINT_TOTAL.labels(LinkMintOutcome.MINTED).inc()
         return minted
-    log.error("short_link.slug_exhausted", user_id=link_fields.user_id)
+    log.error("short_link.slug_exhausted", user_id=user_id)
     raise ShortLinkExhaustedError(
-        f"Could not mint a unique slug for user {link_fields.user_id} after {MAX_SLUG_ATTEMPTS} attempts"
+        f"Could not mint a unique slug for user {user_id} after {MAX_SLUG_ATTEMPTS} attempts"
     )
 
 
@@ -183,16 +182,19 @@ async def share(
     if existing is not None:
         return existing
     snapshot = await _snapshot_for(user_id, target)
-    candidate = ShortLink(
-        slug="",  # pragma: no mutate — _insert mints the slug before any write
-        user_id=user_id,
-        target=target,
-        access=link_settings.access,
-        expires_at=link_settings.expires_at,
-        snapshot=snapshot,
-    )
+
+    def fresh_link(slug: str) -> ShortLink:
+        return ShortLink(
+            slug=slug,
+            user_id=user_id,
+            target=target,
+            access=link_settings.access,
+            expires_at=link_settings.expires_at,
+            snapshot=snapshot,
+        )
+
     try:
-        minted = await _insert(candidate)
+        minted = await _insert(user_id, fresh_link)
     except Exception:
         # The bytes were published for this link alone; nothing will ever point at them.
         await _release_snapshot(user_id, snapshot)
@@ -309,15 +311,17 @@ async def rotate(user_id: str, slug: str) -> ShortLink:
         raise LinkTargetNotFoundError(message="Link not found")
     # The revoked doc, not the read before it: a refresh in between may have moved the file on.
     minted = await _insert(
-        revoked.model_copy(
+        user_id,
+        lambda new_slug: revoked.model_copy(
             update={
+                "slug": new_slug,
                 "created_at": _now(),
                 "updated_at": None,
                 "revoked": False,
                 "revoked_at": None,
                 "revoked_reason": None,
             }
-        )
+        ),
     )
     if minted is None:
         raise AppError(

@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+import hashlib
 from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -33,17 +34,31 @@ def make_user_id() -> str:
     return new_object_id()
 
 
+def stable_object_id(label: str) -> str:
+    """Return the ObjectId-format id a label always maps to, so a test names its rows by a readable label."""
+    return hashlib.sha256(label.encode()).hexdigest()[: len(new_object_id())]
+
+
 def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:
-    """Build a todo titled title, its id the title unless fields name one; open unless fields say."""
+    """Build a todo titled title, its id the title's stable id unless fields name one; open unless fields say."""
     return TodoDocument.model_validate(
-        {
-            "id": title,
-            "user_id": user_id or make_user_id(),
-            "title": title,
-            "labels": list(labels),
-            **fields,
-        }
+        closed_when_completed(
+            {
+                "id": stable_object_id(title),
+                "user_id": user_id or make_user_id(),
+                "title": title,
+                "labels": list(labels),
+                **fields,
+            }
+        )
     )
+
+
+def closed_when_completed(fields: dict[str, Any]) -> dict[str, Any]:
+    """Return todo fields that, when they mark it completed, also say when: the two always travel together."""
+    if fields.get("completed") and fields.get("completed_at") is None:
+        return {**fields, "completed_at": datetime.now(UTC)}
+    return fields
 
 
 def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
@@ -251,7 +266,9 @@ def make_oauth_integration(**overrides: object) -> OAuthIntegration:
     return OAuthIntegration.model_validate(params)
 
 
-def make_reply_item(text: str, *, reply_id: str = "r1", seq: int = 1) -> ReplyItem:
+def make_reply_item(
+    text: str, *, reply_id: str = "82f3e9c695dc6b8d1b11818d", seq: int = 1
+) -> ReplyItem:
     """Build a settled reply's screen item carrying only its text, as one bubble."""
     return ReplyItem(
         id=reply_id,

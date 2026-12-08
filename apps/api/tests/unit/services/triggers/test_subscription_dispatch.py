@@ -63,7 +63,7 @@ pytestmark = pytest.mark.unit
 _MOD = "app.services.triggers.subscription_dispatch"
 _LIFETIME = "app.services.triggers.subscription_lifetime"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 GMAIL = "gmail_new_message"
 SLACK = "slack_new_message"
 
@@ -220,20 +220,21 @@ class TestResolution:
         # error carrying which todo, which subscription, which trigger, and the failure itself.
         deps.notify.side_effect = [RuntimeError("notify boom"), None]
         sub_a = _subscription(action=SubscriptionAction.NOTIFY)
-        todo_a = _todo(id="todo-a", trigger_subscriptions=[sub_a])
+        todo_a = _todo(id="58afedd7697690e5ee20c00c", trigger_subscriptions=[sub_a])
         todo_b = _todo(
-            id="todo-b", trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)]
+            id="3dc5a52edb221d081629862d",
+            trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)],
         )
         deps.repo.find_active_by_user_and_trigger.return_value = [todo_a, todo_b]
 
         async with captured_wide_event() as event:
             fired = await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
 
-        assert fired == 1  # todo-b still fired despite todo-a raising
+        assert fired == 1  # 3dc5a52edb221d081629862d still fired despite todo-a raising
         assert deps.notify.await_count == 2
         (error,) = event["errors"]
         assert error["msg"] == "todo_subscription.fire_failed"
-        assert error["todo_id"] == "todo-a"
+        assert error["todo_id"] == "58afedd7697690e5ee20c00c"
         assert error["subscription_id"] == sub_a.id
         assert error["trigger_name"] == GMAIL
         assert error["error"] == "notify boom"
@@ -266,10 +267,12 @@ class TestResolution:
         # The dedupe must SKIP the repeat and keep scanning — stopping at the
         # first duplicate would silently drop every todo behind it.
         todo_a = _todo(
-            id="todo-a", trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)]
+            id="58afedd7697690e5ee20c00c",
+            trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)],
         )
         todo_b = _todo(
-            id="todo-b", trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)]
+            id="3dc5a52edb221d081629862d",
+            trigger_subscriptions=[_subscription(action=SubscriptionAction.NOTIFY)],
         )
         deps.repo.find_active_by_composio_trigger.return_value = [todo_a]
         deps.repo.find_active_by_user_and_trigger.return_value = [todo_a, todo_b]

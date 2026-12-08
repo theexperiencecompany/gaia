@@ -50,6 +50,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     _send_user_dormant_digest,
     maintenance_sweep_tracked_todos,
 )
+from tests.factories import closed_when_completed
 
 MODULE = "app.workers.tasks.maintenance_sweep_tasks"
 
@@ -58,14 +59,14 @@ NOW = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
 
 def _doc(**overrides) -> TodoDocument:
     fields: dict = {
-        "id": "todo-1",
+        "id": "d7071d09ca908f903e13d1b4",
         "user_id": "user-1",
         "title": "Follow up with the client",
         "labels": [],
         "activity_at": NOW - timedelta(days=10),
     }
     fields.update(overrides)
-    return TodoDocument(**fields)
+    return TodoDocument(**closed_when_completed(fields))
 
 
 def _pool(**overrides) -> MagicMock:
@@ -217,33 +218,37 @@ class TestClassifyTrackedTodos:
     async def test_buckets_expired_overdue_and_dormant(self):
         pool = _pool()
         todos = [
-            _doc(id="exp", expires_at=NOW - timedelta(hours=1), activity_at=NOW),
-            _doc(id="due", due_date=NOW - timedelta(days=1), activity_at=NOW),
-            _doc(id="dor", activity_at=NOW - timedelta(days=10)),
+            _doc(
+                id="dd7a946de80abf4179703633", expires_at=NOW - timedelta(hours=1), activity_at=NOW
+            ),
+            _doc(id="458a4770df2b51b57769fc80", due_date=NOW - timedelta(days=1), activity_at=NOW),
+            _doc(id="f3cf3f52140e146702cb77f0", activity_at=NOW - timedelta(days=10)),
             _doc(id="fine", activity_at=NOW),
         ]
         expired, overdue, dormant = await self._classify(pool, todos)
 
         assert [t.id for t in expired] == ["exp"]
-        assert [t.id for t in overdue] == ["due"]
-        assert [t.id for t in dormant] == ["dor"]
+        assert [t.id for t in overdue] == ["458a4770df2b51b57769fc80"]
+        assert [t.id for t in dormant] == ["f3cf3f52140e146702cb77f0"]
 
     async def test_todo_in_cooldown_is_skipped(self):
         pool = _pool()
-        pool.exists = AsyncMock(side_effect=lambda key: 1 if "todo-1" in key else 0)
+        pool.exists = AsyncMock(
+            side_effect=lambda key: 1 if "d7071d09ca908f903e13d1b4" in key else 0
+        )
         todos = [
-            _doc(id="todo-1", expires_at=NOW - timedelta(hours=1)),
-            _doc(id="todo-2", expires_at=NOW - timedelta(hours=1)),
+            _doc(id="d7071d09ca908f903e13d1b4", expires_at=NOW - timedelta(hours=1)),
+            _doc(id="b75e015f04bde75854281e55", expires_at=NOW - timedelta(hours=1)),
         ]
         expired, _overdue, _dormant = await self._classify(pool, todos)
 
-        assert [t.id for t in expired] == ["todo-2"]
+        assert [t.id for t in expired] == ["b75e015f04bde75854281e55"]
 
     async def test_due_todo_with_upcoming_schedule_is_not_overdue(self):
         pool = _pool()
         todos = [
             _doc(
-                id="sched",
+                id="fcce4108ea679f58257505f2",
                 due_date=NOW - timedelta(days=1),
                 scheduled_at=NOW + timedelta(hours=1),
             )
@@ -287,9 +292,11 @@ class TestHealthCheckExpired:
         assert outcome == "archived"
         # The model call is metered to the todo's owner.
         assert verdict.await_args.args[0] == "user-1"
-        archive.assert_awaited_once_with("todo-1", "user-1", "everything resolved itself")
+        archive.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", "user-1", "everything resolved itself"
+        )
         pool.set.assert_awaited_once_with(
-            "gaia_maintenance_notified:todo-1", "1", ex=SECONDS_PER_DAY
+            "gaia_maintenance_notified:d7071d09ca908f903e13d1b4", "1", ex=SECONDS_PER_DAY
         )
 
     # 02:00 on the 16th in Kolkata is still the 15th in UTC: the id is dated in UTC.
@@ -310,18 +317,28 @@ class TestHealthCheckExpired:
 
         assert outcome == "notified"
         activity.assert_awaited_once_with(
-            "todo-1", "user-1", TodoActivityEvent.MAINTENANCE, "told the user this todo expired"
+            "d7071d09ca908f903e13d1b4",
+            "user-1",
+            TodoActivityEvent.MAINTENANCE,
+            "told the user this todo expired",
         )
         request = notify.await_args.args[0]
-        assert request.id == notification_id("user-1", "todo_health", "todo-1", "2026-01-15")
+        assert request.id == notification_id(
+            "user-1", "todo_health", "d7071d09ca908f903e13d1b4", "2026-01-15"
+        )
         assert request.user_id == "user-1"
         assert request.source == NotificationSourceEnum.BACKGROUND_JOB
         assert request.type == NotificationType.WARNING
         assert request.content.title == "Expired: Ship the report"
         assert request.content.body == "Your todo expired and needs a decision."
         assert request.content.actions[0].label == "View todo"
-        assert request.content.actions[0].config.redirect.url == "/todos?todoId=todo-1"
-        assert request.details == TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
+        assert (
+            request.content.actions[0].config.redirect.url
+            == "/todos?todoId=d7071d09ca908f903e13d1b4"
+        )
+        assert request.details == TodoNotification(
+            kind=NotificationKind.TODO, todo_id="d7071d09ca908f903e13d1b4"
+        )
 
     async def test_muted_todo_after_backoff_is_exhausted_sends_nothing(self):
         pool = _pool()
@@ -385,21 +402,25 @@ class TestHealthCheckDormant:
         assert verdict.await_args.args[0] == "user-1"
         run_at = schedule.await_args.args[1]
         assert before <= run_at <= after + timedelta(seconds=120)
-        assert schedule.await_args.args[0] == "todo-1"
+        assert schedule.await_args.args[0] == "d7071d09ca908f903e13d1b4"
         # Stored on the todo too: a run drops a fire its scheduled_at doesn't
         # name, and only a stored time lets the safety net recover a lost job.
-        assert store.await_args.args == ("todo-1",)
+        assert store.await_args.args == ("d7071d09ca908f903e13d1b4",)
         assert store.await_args.kwargs["user_id"] == "user-1"
         assert store.await_args.kwargs["update"].model_dump(exclude_unset=True) == {
             "scheduled_at": run_at
         }
         syslog.assert_awaited_once()
         todo_id, user_id, event, detail = syslog.await_args.args
-        assert (todo_id, user_id, event) == ("todo-1", "user-1", TodoActivityEvent.MAINTENANCE)
+        assert (todo_id, user_id, event) == (
+            "d7071d09ca908f903e13d1b4",
+            "user-1",
+            TodoActivityEvent.MAINTENANCE,
+        )
         assert detail.startswith("re-queued after ")
         assert detail.endswith(" idle days to: send the follow-up email")
         pool.set.assert_awaited_once_with(
-            "gaia_maintenance_notified:todo-1", "1", ex=SECONDS_PER_DAY
+            "gaia_maintenance_notified:d7071d09ca908f903e13d1b4", "1", ex=SECONDS_PER_DAY
         )
 
     async def test_needs_attention_does_not_touch_the_schedule(self):
@@ -459,9 +480,11 @@ class TestNotifyOverdue:
         request = notify.await_args.args[0]
         assert request.content.title == "Overdue: Pay the invoice"
         assert "2 days ago" in request.content.body
-        add_labels.assert_awaited_once_with("todo-1", user_id="user-1", labels=["needs-follow-up"])
+        add_labels.assert_awaited_once_with(
+            "d7071d09ca908f903e13d1b4", user_id="user-1", labels=["needs-follow-up"]
+        )
         activity.assert_awaited_once_with(
-            "todo-1",
+            "d7071d09ca908f903e13d1b4",
             "user-1",
             TodoActivityEvent.MAINTENANCE,
             "told the user it is 2 day(s) overdue with nothing scheduled",
@@ -489,15 +512,15 @@ class TestNotifyOverdue:
 class TestRegisterNotification:
     async def test_first_strike_sets_a_one_day_cooldown(self):
         pool = _pool()
-        assert await _register_notification(pool, "todo-1") is True
+        assert await _register_notification(pool, "d7071d09ca908f903e13d1b4") is True
 
         calls = [(c.args, c.kwargs) for c in pool.set.await_args_list]
         assert (
-            ("gaia_maintenance_strikes:todo-1", "1"),
+            ("gaia_maintenance_strikes:d7071d09ca908f903e13d1b4", "1"),
             {"ex": STRIKE_TTL_DAYS * SECONDS_PER_DAY},
         ) in calls
         assert (
-            ("gaia_maintenance_notified:todo-1", "1"),
+            ("gaia_maintenance_notified:d7071d09ca908f903e13d1b4", "1"),
             {"ex": NOTIFICATION_BACKOFF_DAYS[0] * SECONDS_PER_DAY},
         ) in calls
 
@@ -508,19 +531,21 @@ class TestRegisterNotification:
     async def test_strikes_escalate_through_the_ladder(self, strike, expected_ex):
         pool = _pool()
         pool.get = AsyncMock(return_value=strike)
-        assert await _register_notification(pool, "todo-1") is True
+        assert await _register_notification(pool, "d7071d09ca908f903e13d1b4") is True
 
         last_call = pool.set.await_args_list[-1]
-        assert last_call.args[0] == "gaia_maintenance_notified:todo-1"
+        assert last_call.args[0] == "gaia_maintenance_notified:d7071d09ca908f903e13d1b4"
         assert last_call.kwargs["ex"] == expected_ex
 
     async def test_exhausted_ladder_mutes_for_a_month(self):
         pool = _pool()
         pool.get = AsyncMock(return_value="3")
-        assert await _register_notification(pool, "todo-1") is False
+        assert await _register_notification(pool, "d7071d09ca908f903e13d1b4") is False
 
         pool.set.assert_awaited_once_with(
-            "gaia_maintenance_notified:todo-1", "1", ex=NOTIFICATION_MUTE_DAYS * SECONDS_PER_DAY
+            "gaia_maintenance_notified:d7071d09ca908f903e13d1b4",
+            "1",
+            ex=NOTIFICATION_MUTE_DAYS * SECONDS_PER_DAY,
         )
 
 
@@ -547,7 +572,10 @@ class TestSendUserDormantDigest:
         assert request.details == DormantTodosNotification(
             kind=NotificationKind.DORMANT_TODOS, todo_count=1
         )
-        assert request.content.actions[0].config.redirect.url == "/todos?todoId=todo-1"
+        assert (
+            request.content.actions[0].config.redirect.url
+            == "/todos?todoId=d7071d09ca908f903e13d1b4"
+        )
 
     async def test_multi_todo_digest_counts_and_links_to_the_list(self):
         notify = AsyncMock()
@@ -555,8 +583,12 @@ class TestSendUserDormantDigest:
             await _send_user_dormant_digest(
                 "user-1",
                 [
-                    _doc(id="a", title="One"),
-                    _doc(id="b", title="Two", activity_at=NOW - timedelta(days=3)),
+                    _doc(id="ca978112ca1bbdcafac231b3", title="One"),
+                    _doc(
+                        id="3e23e8160039594a33894f65",
+                        title="Two",
+                        activity_at=NOW - timedelta(days=3),
+                    ),
                 ],
                 NOW,
             )
@@ -617,7 +649,7 @@ class TestMigrateAllLegacyCanvases:
 
     async def test_short_first_page_stops_immediately(self):
         """A first page shorter than the size is the whole scan — the loop must stop without a second fetch."""
-        finder = AsyncMock(side_effect=[[_doc(id="only", activity_at=NOW)]])
+        finder = AsyncMock(side_effect=[[_doc(id="f905b19542ed08c9a9c26543", activity_at=NOW)]])
         with (
             patch(
                 f"{MODULE}.todo_repository.list_tracked_for_legacy_migration",
@@ -637,7 +669,10 @@ class TestMigrateLegacyCanvases:
     async def test_counts_each_migrated_todo(self):
         from app.workers.tasks.maintenance_sweep_tasks import _normalize_stored_canvases
 
-        todos = [_doc(id="a", activity_at=NOW), _doc(id="b", activity_at=NOW)]
+        todos = [
+            _doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW),
+            _doc(id="3e23e8160039594a33894f65", activity_at=NOW),
+        ]
         with patch(
             f"{MODULE}.tracked_todo_service.normalize_stored_canvas",
             AsyncMock(side_effect=[True, True]),
@@ -653,7 +688,12 @@ class TestMigrateLegacyCanvases:
             f"{MODULE}.tracked_todo_service.normalize_stored_canvas",
             AsyncMock(return_value=False),
         ):
-            assert await _normalize_stored_canvases([_doc(id="a", activity_at=NOW)]) == 0
+            assert (
+                await _normalize_stored_canvases(
+                    [_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]
+                )
+                == 0
+            )
 
     async def test_a_failing_todo_is_logged_and_skipped(self):
         """One todo raising must not abort the batch, and the failure is logged with the todo id and the error."""
@@ -666,11 +706,16 @@ class TestMigrateLegacyCanvases:
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
-            assert await _normalize_stored_canvases([_doc(id="a", activity_at=NOW)]) == 0
+            assert (
+                await _normalize_stored_canvases(
+                    [_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]
+                )
+                == 0
+            )
 
         mock_log.warning.assert_called_once_with(
             "maintenance_sweep.canvas_normalization_failed",
-            todo_id="a",
+            todo_id="ca978112ca1bbdcafac231b3",
             error_type="RuntimeError",
             error="boom",
         )
@@ -684,7 +729,10 @@ class TestMigrateLegacyCanvases:
         ) as migrate:
             assert (
                 await _normalize_stored_canvases(
-                    [_doc(id="a", activity_at=NOW), _doc(id="b", activity_at=NOW)]
+                    [
+                        _doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW),
+                        _doc(id="3e23e8160039594a33894f65", activity_at=NOW),
+                    ]
                 )
                 == 1
             )
@@ -695,12 +743,18 @@ class TestMigrateLegacyCanvases:
 class TestMaintenanceSweep:
     async def test_every_tracked_todo_gets_the_legacy_canvas_migration(self):
         """The one-shot split rides the sweep over ALL tracked todos — active or completed — not just the active page the tiers classify."""
-        todos = [_doc(id="a", activity_at=NOW), _doc(id="b", completed=True, activity_at=NOW)]
+        todos = [
+            _doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW),
+            _doc(id="3e23e8160039594a33894f65", completed=True, activity_at=NOW),
+        ]
         with _sweep(migration=todos) as (pool, mocks):
             pool.exists = AsyncMock(return_value=1)
             await maintenance_sweep_tracked_todos({})
 
-        assert [c.args[0].id for c in mocks["migrate"].await_args_list] == ["a", "b"]
+        assert [c.args[0].id for c in mocks["migrate"].await_args_list] == [
+            "ca978112ca1bbdcafac231b3",
+            "3e23e8160039594a33894f65",
+        ]
         # Pins the scan bound: a changed literal would widen or unbind the page.
         mocks["list"].assert_awaited_once_with(limit=200)
 
@@ -708,7 +762,7 @@ class TestMaintenanceSweep:
         """The migration cursor walks every page to a short page, so a legacy todo past the first 200 still migrates, while classification keeps the active-only list."""
         from app.workers.tasks.maintenance_sweep_tasks import _MIGRATION_PAGE_SIZE
 
-        active = [_doc(id="active-1", activity_at=NOW)]
+        active = [_doc(id="c8bd34cafdf6022f702ce29b", activity_at=NOW)]
         first_page = [_doc(id=f"migr-{i}", activity_at=NOW) for i in range(_MIGRATION_PAGE_SIZE)]
         last_page = [_doc(id="done-legacy", completed=True, activity_at=NOW)]
         finder = AsyncMock(side_effect=[first_page, last_page])
@@ -748,10 +802,14 @@ class TestMaintenanceSweep:
     async def test_a_dormant_owners_todos_are_not_swept(self):
         """The health checks call the LLM and notify; for an absent user both are spend nobody reads."""
         away = _doc(
-            id="away", user_id="user-away", expires_at=datetime.now(UTC) - timedelta(hours=1)
+            id="378ce56a9d146d5174c89d1c",
+            user_id="user-away",
+            expires_at=datetime.now(UTC) - timedelta(hours=1),
         )
         here = _doc(
-            id="here", user_id="user-here", expires_at=datetime.now(UTC) - timedelta(hours=1)
+            id="fcec91509759ad995c2cd14b",
+            user_id="user-here",
+            expires_at=datetime.now(UTC) - timedelta(hours=1),
         )
         with (
             _sweep(list=[away, here], health="ARCHIVE: done") as (_pool, mocks),
@@ -764,10 +822,13 @@ class TestMaintenanceSweep:
 
         find.assert_awaited_once_with(ActivityStatus.DORMANT, among={"user-away", "user-here"})
         assert summary.startswith("archived:1 ")
-        assert [c.args[0] for c in mocks["archive"].await_args_list] == ["here"]
+        assert [c.args[0] for c in mocks["archive"].await_args_list] == ["fcec91509759ad995c2cd14b"]
 
     async def test_migration_failure_does_not_abort_the_sweep(self):
-        with _sweep(migration=[_doc(id="a", activity_at=NOW)]) as (_pool, mocks):
+        with _sweep(migration=[_doc(id="ca978112ca1bbdcafac231b3", activity_at=NOW)]) as (
+            _pool,
+            mocks,
+        ):
             mocks["migrate"].side_effect = RuntimeError("database hiccup")
             summary = await maintenance_sweep_tracked_todos({})
 
@@ -775,7 +836,11 @@ class TestMaintenanceSweep:
 
     async def test_expired_todo_archived_by_the_health_check(self):
         with _sweep(
-            list=[_doc(id="exp-1", expires_at=datetime.now(UTC) - timedelta(hours=1))],
+            list=[
+                _doc(
+                    id="6e20a742343bae1f14d088e7", expires_at=datetime.now(UTC) - timedelta(hours=1)
+                )
+            ],
             health="ARCHIVE: done",
         ) as (pool, mocks):
             summary = await maintenance_sweep_tracked_todos({})
@@ -788,7 +853,12 @@ class TestMaintenanceSweep:
 
     async def test_dormant_todo_needing_attention_lands_in_the_digest(self):
         with _sweep(
-            list=[_doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10))],
+            list=[
+                _doc(
+                    id="31f060ffc4c020a70be53405",
+                    activity_at=datetime.now(UTC) - timedelta(days=10),
+                )
+            ],
             health="NEEDS_ATTENTION: waiting on the user",
         ) as (_pool, mocks):
             summary = await maintenance_sweep_tracked_todos({})
@@ -802,10 +872,14 @@ class TestMaintenanceSweep:
 
     async def test_todo_inside_its_cooldown_is_skipped_entirely(self):
         def _exists(key: str) -> int:
-            return 1 if "quiet-1" in key else 0
+            return 1 if "d5416878714c5e105a05db3e" in key else 0
 
         with _sweep(
-            list=[_doc(id="quiet-1", expires_at=datetime.now(UTC) - timedelta(hours=1))]
+            list=[
+                _doc(
+                    id="d5416878714c5e105a05db3e", expires_at=datetime.now(UTC) - timedelta(hours=1)
+                )
+            ]
         ) as (pool, mocks):
             pool.exists = AsyncMock(side_effect=_exists)
             summary = await maintenance_sweep_tracked_todos({})
@@ -962,8 +1036,8 @@ class TestSweepSurvivesOneFailingTodo:
         # The dormant loop had no per-todo guard, so anything raising inside one
         # health check took the whole cron down with it.
         todos = [
-            _doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10)),
-            _doc(id="dor-2", activity_at=datetime.now(UTC) - timedelta(days=10)),
+            _doc(id="31f060ffc4c020a70be53405", activity_at=datetime.now(UTC) - timedelta(days=10)),
+            _doc(id="ff482e15f3661af2ae270368", activity_at=datetime.now(UTC) - timedelta(days=10)),
         ]
         with _sweep(list=todos) as (_p, mocks), patch(f"{MODULE}.log") as log:
             mocks["health"].side_effect = [
@@ -979,13 +1053,16 @@ class TestSweepSurvivesOneFailingTodo:
         # strength of a check that never produced a verdict.
         request = mocks["notify"].await_args.args[0]
         assert request.content.title == "1 dormant todo needs attention"
-        assert request.content.actions[0].config.redirect.url == "/todos?todoId=dor-2"
+        assert (
+            request.content.actions[0].config.redirect.url
+            == "/todos?todoId=ff482e15f3661af2ae270368"
+        )
 
         # Failing loud is the other half of the fix — a silent skip would hide
         # the next oversized canvas exactly as long as this one hid.
         log.error.assert_called_once_with(
             "maintenance_sweep.dormant_health_check_error",
-            todo_id="dor-1",
+            todo_id="31f060ffc4c020a70be53405",
             user_id="user-1",
             error_type="RuntimeError",
         )
@@ -1018,8 +1095,8 @@ class TestExpiredTierContainment:
         # Mirror of the dormant containment: one expired todo's failure must not
         # cost every later todo its sweep, and the failure must be loud.
         expired = [
-            _doc(id="exp-1", expires_at=datetime.now(UTC) - timedelta(hours=1)),
-            _doc(id="exp-2", expires_at=datetime.now(UTC) - timedelta(hours=1)),
+            _doc(id="6e20a742343bae1f14d088e7", expires_at=datetime.now(UTC) - timedelta(hours=1)),
+            _doc(id="75cff5fbfd6f3fdffc0ff0bb", expires_at=datetime.now(UTC) - timedelta(hours=1)),
         ]
         with _sweep(list=expired) as (_p, mocks), patch(f"{MODULE}.log") as log:
             mocks["health"].side_effect = [RuntimeError("boom"), "ARCHIVE: done"]
@@ -1028,17 +1105,21 @@ class TestExpiredTierContainment:
         assert (
             summary == "archived:1 notified_expired:0 notified_overdue:0 requeued:0 digest_items:0"
         )
-        mocks["archive"].assert_awaited_once_with("exp-2", "user-1", "done")
+        mocks["archive"].assert_awaited_once_with("75cff5fbfd6f3fdffc0ff0bb", "user-1", "done")
         log.error.assert_called_once_with(
             "maintenance_sweep.expired_health_check_error",
-            todo_id="exp-1",
+            todo_id="6e20a742343bae1f14d088e7",
             user_id="user-1",
             error_type="RuntimeError",
         )
 
     async def test_a_notifying_expired_check_is_counted_as_notified(self) -> None:
         with _sweep(
-            list=[_doc(id="exp-1", expires_at=datetime.now(UTC) - timedelta(hours=1))],
+            list=[
+                _doc(
+                    id="6e20a742343bae1f14d088e7", expires_at=datetime.now(UTC) - timedelta(hours=1)
+                )
+            ],
             health="NOTIFY: this one needs a decision",
         ) as (_p, mocks):
             summary = await maintenance_sweep_tracked_todos({})
@@ -1055,7 +1136,7 @@ class TestOverdueTier:
         return _doc(id=todo_id, due_date=datetime.now(UTC) - timedelta(days=2))
 
     async def test_an_overdue_todo_is_notified_labelled_and_counted(self) -> None:
-        with _sweep(list=[self._overdue("due-1")]) as (_p, mocks):
+        with _sweep(list=[self._overdue("d4c532879b41de5d2d5835a7")]) as (_p, mocks):
             summary = await maintenance_sweep_tracked_todos({})
 
         assert (
@@ -1064,11 +1145,11 @@ class TestOverdueTier:
         request = mocks["notify"].await_args.args[0]
         assert request.content.title == "Overdue: Follow up with the client"
         mocks["add_labels"].assert_awaited_once_with(
-            "due-1", user_id="user-1", labels=["needs-follow-up"]
+            "d4c532879b41de5d2d5835a7", user_id="user-1", labels=["needs-follow-up"]
         )
 
     async def test_a_muted_overdue_todo_is_not_counted(self) -> None:
-        with _sweep(list=[self._overdue("due-1")]) as (pool, mocks):
+        with _sweep(list=[self._overdue("d4c532879b41de5d2d5835a7")]) as (pool, mocks):
             pool.get = AsyncMock(return_value=b"4")
             summary = await maintenance_sweep_tracked_todos({})
 
@@ -1082,7 +1163,12 @@ class TestOverdueTier:
     ) -> None:
         notify_overdue = AsyncMock(side_effect=[RuntimeError("boom"), True])
         with (
-            _sweep(list=[self._overdue("due-1"), self._overdue("due-2")]) as (_p, _mocks),
+            _sweep(
+                list=[
+                    self._overdue("d4c532879b41de5d2d5835a7"),
+                    self._overdue("58e3d50ae1adfdf3a89016cd"),
+                ]
+            ) as (_p, _mocks),
             patch(f"{MODULE}._notify_overdue", notify_overdue),
             patch(f"{MODULE}.log") as log,
         ):
@@ -1093,7 +1179,7 @@ class TestOverdueTier:
         )
         log.error.assert_called_once_with(
             "maintenance_sweep.overdue_error",
-            todo_id="due-1",
+            todo_id="d4c532879b41de5d2d5835a7",
             user_id="user-1",
             error_type="RuntimeError",
         )
@@ -1149,7 +1235,12 @@ class TestDormantTierDetails:
         # cooldown lands in Redis; losing it means the todo is re-processed on
         # the very next sweep, before its scheduled run has happened.
         with _sweep(
-            list=[_doc(id="dor-1", activity_at=datetime.now(UTC) - timedelta(days=10))],
+            list=[
+                _doc(
+                    id="31f060ffc4c020a70be53405",
+                    activity_at=datetime.now(UTC) - timedelta(days=10),
+                )
+            ],
             health="EXECUTE: send the follow-up email",
         ) as (pool, mocks):
             summary = await maintenance_sweep_tracked_todos({})

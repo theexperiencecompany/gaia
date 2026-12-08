@@ -44,6 +44,7 @@ from app.services.tracked_todo_service import TrackedTodoService, starting_canva
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosInboxDeskProvisioned
 from tests.brief_schedule_helpers import make_schedule
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event, local_timezone
 
 MODULE = "app.services.todos.inbox_desk"
@@ -66,7 +67,7 @@ def _desk(**overrides: object) -> TodoDocument:
         "external_ref": DESK_REF,
     }
     fields.update(overrides)
-    return TodoDocument.model_validate(fields)
+    return TodoDocument.model_validate(closed_when_completed(fields))
 
 
 def _at_7_in_kolkata(moment: datetime) -> bool:

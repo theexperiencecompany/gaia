@@ -16,7 +16,7 @@ class TestGatherArtifacts:
             "## Standing rules\n- Do not resume the OAuth test.\n\n## Current State\n- Paused.\n"
         )
         work = TrackedWork(
-            running=[make_todo("running", canvas_content=canvas)],
+            running=[make_todo("c071cf5f5ed6f884cc70155b", canvas_content=canvas)],
             blocked=[make_todo("blocked", canvas_content=canvas)],
             failed=[make_todo("failed", canvas_content=canvas)],
         )
@@ -132,7 +132,7 @@ class TestGatherArtifacts:
     def test_only_what_waits_on_the_user_is_marked_as_an_action(self) -> None:
         work = TrackedWork(
             completed=[make_todo("done")],
-            running=[make_todo("running")],
+            running=[make_todo("c071cf5f5ed6f884cc70155b")],
             blocked=[make_todo("blocked")],
             failed=[make_todo("failed")],
         )
@@ -141,7 +141,7 @@ class TestGatherArtifacts:
 
         assert {todo_id: fact.action for todo_id, fact in facts.items()} == {
             "done": False,
-            "running": False,
+            "c071cf5f5ed6f884cc70155b": False,
             "blocked": True,
             "failed": False,
         }

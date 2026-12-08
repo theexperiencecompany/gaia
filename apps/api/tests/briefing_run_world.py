@@ -145,7 +145,7 @@ from tests.briefing_store_fakes import (
     InMemoryWorkflows,
     install,
 )
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
 
 USER = make_user_id()
 TZ = "Asia/Kolkata"
@@ -368,12 +368,14 @@ def salvaged(event: dict[str, Any], call_name: str) -> list[dict[str, Any]]:
 
 def tracked(todo_id: str, title: str, **fields: Any) -> TodoDocument:
     """Return one of GAIA's tracked todos for the user."""
-    return make_todo(title, GAIA_TRACKED_LABEL, id=todo_id, user_id=USER, **fields)
+    return make_todo(
+        title, GAIA_TRACKED_LABEL, id=stable_object_id(todo_id), user_id=USER, **fields
+    )
 
 
 def own(todo_id: str, title: str, **fields: Any) -> TodoDocument:
     """Return one of the user's own todos."""
-    return make_todo(title, id=todo_id, user_id=USER, **fields)
+    return make_todo(title, id=stable_object_id(todo_id), user_id=USER, **fields)
 
 
 def brief_work() -> TrackedWork:
@@ -464,6 +466,7 @@ def failed_run(world: World, *, started_at: datetime = NOW - timedelta(days=1)) 
             user_id=USER,
             status="failed",
             started_at=started_at,
+            **run_outcome("failed", started_at),
             error_message="HubSpot token expired",
         )
     )

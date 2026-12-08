@@ -79,8 +79,8 @@ class TestDescribeTrigger:
         assert _describe_trigger(trigger) == "when the user runs it"
 
     def test_integration_names_its_event(self) -> None:
-        trigger = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
-        assert _describe_trigger(trigger) == "on the gmail_new_email event"
+        trigger = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
+        assert _describe_trigger(trigger) == "on the gmail_new_message event"
 
     def test_integration_without_a_name_says_integration(self) -> None:
         assert (

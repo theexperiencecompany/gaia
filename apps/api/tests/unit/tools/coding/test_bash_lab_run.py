@@ -32,6 +32,7 @@ from app.constants.execute import SANDBOX_LAB_MAX_RUN_SECONDS
 from app.constants.sandbox import SANDBOX_USER_HOME
 from app.constants.todos import FAILED_LABEL, GAIA_TRACKED_LABEL, TodoActivityEvent
 from app.models.todo_models import TodoDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionResolution,
@@ -91,8 +92,14 @@ def _acquire(sbx: AsyncMock) -> MagicMock:
 
 def _todo(**overrides: object) -> TodoDocument:
     return TodoDocument.model_validate(
-        {"id": "t1", "user_id": USER_ID, "title": "Lab task", "labels": [GAIA_TRACKED_LABEL]}
+        {
+            "id": "628b49d96dcde97a430dd4f5",
+            "user_id": USER_ID,
+            "title": "Lab task",
+            "labels": [GAIA_TRACKED_LABEL],
+        }
         | overrides
+        | ({"completed_at": datetime.now(UTC)} if overrides.get("completed") else {})
     )
 
 
@@ -148,7 +155,9 @@ class TestLabGate:
         sbx = _sbx()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, lab_enabled=False):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out.startswith("Error: agent lab is disabled")
         assert sbx.commands.run.await_count == 0
         todos.get.assert_not_awaited()
@@ -168,7 +177,9 @@ class TestLabGate:
             _lab_stack(sbx, todos, todo=_todo()),
             patch(f"{MODULE}.lab_events_url", new=sandbox_setup.lab_events_url),
         ):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert "sandbox_run_id:" in out
         assert sbx.commands.run.await_count == 2
         envs = sbx.commands.run.await_args_list[1].kwargs["envs"]
@@ -184,7 +195,9 @@ class TestLabGate:
             _lab_stack(sbx, todos, todo=_todo()),
             patch(f"{LAB_RUNS}.is_paid", AsyncMock(return_value=False), create=True),
         ):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out.startswith("Error:") and "paid plan" in out
         assert sbx.commands.run.await_count == 0
         todos.add_trigger_subscription.assert_not_awaited()
@@ -193,8 +206,10 @@ class TestLabGate:
         sbx = _sbx()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=None):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
-        assert "t1" in out and "not found" in out
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
+        assert "628b49d96dcde97a430dd4f5" in out and "not found" in out
         assert sbx.commands.run.await_count == 0
 
     async def test_unresolvable_todo_id_rejects_loud(self) -> None:
@@ -231,7 +246,9 @@ class TestLabGate:
         sbx = _sbx()
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=todo):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out.startswith("Error:") and reason in out and "ran nothing" in out
         assert sbx.commands.run.await_count == 0
         todos.add_trigger_subscription.assert_not_awaited()
@@ -243,7 +260,9 @@ class TestLabGate:
         )
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out.startswith("Error: lab seed failed")
         assert sbx.commands.run.await_count == 1
         todos.add_trigger_subscription.assert_not_awaited()
@@ -255,7 +274,9 @@ class TestLabHappyPath:
         sbx = _sbx(_ok("seeded"), _ok("hi"))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         seed_call, cmd_call = sbx.commands.run.await_args_list
         run_id = _subscribed_run_id(todos)
         assert run_dir(run_id) in seed_call.args[0]
@@ -272,8 +293,14 @@ class TestLabHappyPath:
         sbx = _sbx(_ok("seeded"), _ok("hi"))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()) as activity:
-            await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
-        assert activity.await_args.args[:3] == ("t1", USER_ID, TodoActivityEvent.WATCH_ADDED)
+            await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
+        assert activity.await_args.args[:3] == (
+            "628b49d96dcde97a430dd4f5",
+            USER_ID,
+            TodoActivityEvent.WATCH_ADDED,
+        )
         assert _subscribed_run_id(todos) in activity.await_args.args[3]
 
     async def test_vanished_todo_at_subscribe_runs_nothing(self) -> None:
@@ -281,7 +308,9 @@ class TestLabHappyPath:
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             todos.add_trigger_subscription = AsyncMock(return_value=None)
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out.startswith("Error: subscribing todo t1")
         assert sbx.commands.run.await_count == 1
 
@@ -305,7 +334,9 @@ class TestLabHappyPath:
         ):
             todos.get = AsyncMock(return_value=_todo())
             todos.add_trigger_subscription = _appending(_todo())
-            await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         envs = sbx.commands.run.await_args_list[1].kwargs["envs"]
         assert envs["GAIA_EXECUTE_TOKEN"] == "tok-exec"
         assert envs[LAB_TOKEN_VAR] == "tok-lab"
@@ -315,7 +346,11 @@ class TestLabHappyPath:
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await bash.ainvoke(
-                {"command": "sleep 99", "background": True, "run_todo_id": "t1"},
+                {
+                    "command": "sleep 99",
+                    "background": True,
+                    "run_todo_id": "628b49d96dcde97a430dd4f5",
+                },
                 config=CONFIG,
             )
         assert sbx.commands.run.await_count == 2
@@ -343,7 +378,9 @@ class TestLabSeedExecutes:
             patch(f"{SUBSCRIPTIONS}.todo_repository", new=todos),
             patch(f"{SUBSCRIPTIONS}.record_todo_activity", new=AsyncMock(return_value=True)),
         ):
-            lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake)
+            lab = await _setup_lab_run(
+                user_id=USER_ID, run_todo_id="628b49d96dcde97a430dd4f5", sbx=fake
+            )
         assert not isinstance(lab, str)
         assert lab.env[LAB_TOKEN_VAR]
         assert lab.env[LAB_CALLBACK_URL_VAR] == EVENTS_URL
@@ -403,12 +440,16 @@ class TestFailedLaunchUnsubscribes:
             patch(f"{SUBSCRIPTIONS}.record_todo_activity", AsyncMock()),
         ):
             out = await bash.ainvoke(
-                {"command": "claude -p hi", "run_todo_id": "t1", "background": True},
+                {
+                    "command": "claude -p hi",
+                    "run_todo_id": "628b49d96dcde97a430dd4f5",
+                    "background": True,
+                },
                 config=CONFIG,
             )
         assert "failed to start background command" in out
         assert "sandbox_run_id" not in out
-        stored = await todos.get("t1", user_id=USER_ID)
+        stored = await todos.get("628b49d96dcde97a430dd4f5", user_id=USER_ID)
         assert stored is not None
         assert lab_runs.run_subscriptions(stored) == []
 
@@ -438,9 +479,11 @@ class TestLabRunSubscribesTodo:
         sbx = _sbx(_ok("seeded"), _ok("hi"))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         subscription = _subscribed(todos)
-        assert subscription.trigger_name == lab_runs.SANDBOX_RUN_TRIGGER
+        assert subscription.trigger_name == SANDBOX_RUN_TRIGGER
         assert subscription.action == SubscriptionAction.EXECUTE
         assert subscription.cooldown_seconds == 0
         run_id = subscription.trigger_data[lab_runs.RUN_ID_KEY]
@@ -453,18 +496,22 @@ class TestLabRunSubscribesTodo:
             _lab_stack(sbx, todos, todo=_todo()),
             patch(f"{SUBSCRIPTIONS}.capture") as capture,
         ):
-            await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         distinct_id, event = capture.call_args.args
         assert distinct_id == UserId(USER_ID)
         assert isinstance(event, TodosSubscriptionRegistered)
-        assert event.trigger_name == lab_runs.SANDBOX_RUN_TRIGGER
+        assert event.trigger_name == SANDBOX_RUN_TRIGGER
 
     async def test_command_env_points_both_clis_at_the_shared_hooks(self) -> None:
         """The CLI runs in its project folder, so hooks must load by path, not by cwd."""
         sbx = _sbx(_ok("seeded"), _ok("hi"))
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
-            await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         envs = sbx.commands.run.await_args_list[1].kwargs["envs"]
         assert envs["OPENCODE_CONFIG_DIR"] == agents_home.OPENCODE_CONFIG_DIR
         assert envs["GAIA_LAB_CLAUDE_SETTINGS"] == agents_home.CLAUDE_SETTINGS_PATH
@@ -477,7 +524,7 @@ class TestLabRunToolContract:
         todos = AsyncMock()
         with _lab_stack(sbx, todos, todo=_todo()):
             out = await build_bash_tool().ainvoke(
-                {"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
             )
         run_id = _subscribed_run_id(todos)
         assert out == (
@@ -498,21 +545,25 @@ class TestLabRunToolContract:
             _lab_stack(sbx, todos, todo=_todo()),
             patch(f"{MODULE}.mint_lab_hooks_token", return_value="tok-lab") as mint,
         ):
-            await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         run_id = _subscribed_run_id(todos)
         seed_call = sbx.commands.run.await_args_list[0]
         assert seed_call == call(
             build_seed_command(EVENTS_URL, "tok-lab", run_id), timeout=LAB_SEED_TIMEOUT_SECONDS
         )
         mint.assert_called_once_with(USER_ID, run_id)
-        assert todos.get.await_args_list[0] == call("t1", user_id=USER_ID)
+        assert todos.get.await_args_list[0] == call("628b49d96dcde97a430dd4f5", user_id=USER_ID)
 
     async def test_lab_access_is_checked_for_the_invoking_user(self) -> None:
         sbx = _sbx()
         todos = AsyncMock()
         access = AsyncMock(return_value=LabAccess.FLAG_OFF)
         with _lab_stack(sbx, todos, todo=_todo()), patch(f"{MODULE}.lab_access", new=access):
-            out = await bash.ainvoke({"command": "echo hi", "run_todo_id": "t1"}, config=CONFIG)
+            out = await bash.ainvoke(
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
+            )
         assert out == (
             "Error: agent lab is disabled for this user (run_todo_id needs the AGENT_LAB flag)"
         )
@@ -526,7 +577,8 @@ class TestLabRunToolContract:
             patch(f"{MODULE}.safe_emit") as emit,
         ):
             out = await bash.ainvoke(
-                {"command": "echo hi", "run_todo_id": "t1"}, config=SESSION_CONFIG
+                {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"},
+                config=SESSION_CONFIG,
             )
         run_id = emit.call_args_list[0].args[0]["bash_data"]["id"]
         error = {"id": run_id, "status": "error", "exit_code": None, "stream": "stderr"}
@@ -545,9 +597,16 @@ class TestLabRunToolContract:
             patch(f"{MODULE}.unregister_subscription", new=unregister),
         ):
             await bash.ainvoke(
-                {"command": "sleep 9", "run_todo_id": "t1", "background": True}, config=CONFIG
+                {
+                    "command": "sleep 9",
+                    "run_todo_id": "628b49d96dcde97a430dd4f5",
+                    "background": True,
+                },
+                config=CONFIG,
             )
-        unregister.assert_awaited_once_with("t1", USER_ID, _subscribed(todos).id)
+        unregister.assert_awaited_once_with(
+            "628b49d96dcde97a430dd4f5", USER_ID, _subscribed(todos).id
+        )
 
 
 @pytest.mark.unit
@@ -568,7 +627,10 @@ class TestLabRuns:
         ("age_seconds", "expected"),
         [
             (SANDBOX_LAB_MAX_RUN_SECONDS, RunCapStatus(live=True, capped_todo_ids=[])),
-            (SANDBOX_LAB_MAX_RUN_SECONDS + 1, RunCapStatus(live=False, capped_todo_ids=["t1"])),
+            (
+                SANDBOX_LAB_MAX_RUN_SECONDS + 1,
+                RunCapStatus(live=False, capped_todo_ids=["628b49d96dcde97a430dd4f5"]),
+            ),
         ],
         ids=["at-cap", "past-cap"],
     )
@@ -577,7 +639,7 @@ class TestLabRuns:
     ) -> None:
         now = datetime(2026, 1, 1, 12, tzinfo=UTC)
         watch = TriggerSubscription(
-            trigger_name=lab_runs.SANDBOX_RUN_TRIGGER,
+            trigger_name=SANDBOX_RUN_TRIGGER,
             action=SubscriptionAction.EXECUTE,
             resolution=SubscriptionResolution.ACCOUNT,
             trigger_data={lab_runs.RUN_ID_KEY: "r1"},
@@ -593,14 +655,12 @@ class TestLabRuns:
         with patch(f"{LAB_RUNS}.todo_repository", new=todos):
             status = await lab_runs.lab_run_status(USER_ID)
         assert status == RunCapStatus(live=False, capped_todo_ids=[])
-        todos.find_active_by_user_and_trigger.assert_awaited_once_with(
-            USER_ID, lab_runs.SANDBOX_RUN_TRIGGER
-        )
+        todos.find_active_by_user_and_trigger.assert_awaited_once_with(USER_ID, SANDBOX_RUN_TRIGGER)
 
     async def test_subscribing_stores_a_fresh_watch_naming_the_run_folder(self) -> None:
         todo = _todo()
         stored = TriggerSubscription(
-            trigger_name=lab_runs.SANDBOX_RUN_TRIGGER,
+            trigger_name=SANDBOX_RUN_TRIGGER,
             action=SubscriptionAction.EXECUTE,
             resolution=SubscriptionResolution.ACCOUNT,
         )

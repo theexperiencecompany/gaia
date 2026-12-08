@@ -342,7 +342,9 @@ class TestReadOnly:
 
         monkeypatch.setattr(read_only_module, "tool_read_only_verdict_repository", repository)
         monkeypatch.setattr(read_only_module, "ainvoke_structured", judge)
-        monkeypatch.setattr(read_only_module, "classifier_fingerprint", lambda: "judge")
+        monkeypatch.setattr(
+            read_only_module, "classifier_fingerprint", lambda: f"test:judge:{'0' * 64}"
+        )
 
         result = await scout_tools(USER_ID, CUSTOM_MCP)
 

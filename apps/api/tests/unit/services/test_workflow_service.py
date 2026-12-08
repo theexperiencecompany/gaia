@@ -32,6 +32,7 @@ from app.services.workflow.execution_service import (
 )
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.services.workflow.validators import WorkflowValidator
+from tests.factories import run_outcome
 from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
@@ -80,6 +81,7 @@ def _make_execution(
         "user_id": USER_ID,
         "status": status,
         "started_at": started_at or datetime.now(UTC),
+        **run_outcome(status, started_at or datetime.now(UTC)),
         "duration_seconds": duration_seconds,
     }
     data.update(overrides)

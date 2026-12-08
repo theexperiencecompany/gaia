@@ -93,7 +93,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
         return (
             [
                 PendingBriefItemDocument(
-                    id="h1",
+                    id="33112ee14ee469c3eb52fe90",
                     user_id=uid,
                     source=BriefItemSource.WORKFLOW,
                     workflow_id="wf_digest",
@@ -221,7 +221,7 @@ class TestReleaseAfterDailyRun:
             seams.user.id,
             "Digest: Three new leads",
         )
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h1"])
+        seams.consume.assert_awaited_once_with(seams.user.id, ["33112ee14ee469c3eb52fe90"])
 
     async def test_a_sent_brief_on_a_live_loop_leaves_the_rest_for_tomorrow(
         self, seams: _Seams
@@ -236,7 +236,7 @@ class TestReleaseOnTellMeNow:
     async def test_moving_a_held_workflow_to_now_releases_what_it_held(self, seams: _Seams) -> None:
         await held.release_on_tell_me_now(seams.user.id, ["wf_digest"], WorkflowDelivery.NOW)
 
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h1"])
+        seams.consume.assert_awaited_once_with(seams.user.id, ["33112ee14ee469c3eb52fe90"])
 
     async def test_moving_another_workflow_to_now_leaves_this_one_held(self, seams: _Seams) -> None:
         await held.release_on_tell_me_now(seams.user.id, ["wf_other"], WorkflowDelivery.NOW)
@@ -261,7 +261,10 @@ class TestReleaseHeldItems:
             )
 
         stored = AsyncMock(
-            return_value=[doc("h2", "Digest", "Three new leads"), doc("h1", "Invoices", "All paid")]
+            return_value=[
+                doc("h2", "Digest", "Three new leads"),
+                doc("33112ee14ee469c3eb52fe90", "Invoices", "All paid"),
+            ]
         )
         monkeypatch.setattr(pending_brief_items_repository, "list_for_user", stored)
 
@@ -271,4 +274,4 @@ class TestReleaseHeldItems:
         request = seams.notify.await_args.args[0]
         assert request.id == notification_id(seams.user.id, "held_release", "h1,h2")
         assert request.content.body == "Digest: Three new leads\nInvoices: All paid"
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h2", "h1"])
+        seams.consume.assert_awaited_once_with(seams.user.id, ["h2", "33112ee14ee469c3eb52fe90"])

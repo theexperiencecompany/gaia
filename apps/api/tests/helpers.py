@@ -353,7 +353,9 @@ def trigger_gate_seams(tz: Timezone, *, now: datetime | None = None) -> Iterator
     ):
         if now is not None:
             clock.enter_context(time_machine.travel(now, tick=False))
-        owner = UserDocument(email="user@example.com", id="gate-owner", timezone=tz.value)
+        owner = UserDocument(
+            email="user@example.com", id="d052d5912053f4603f062863", timezone=tz.value
+        )
         users.get = AsyncMock(return_value=owner)
         yield SimpleNamespace(
             jev=router.post(decisions_url(None)),

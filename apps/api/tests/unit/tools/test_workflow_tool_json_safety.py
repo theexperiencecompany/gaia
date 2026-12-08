@@ -209,7 +209,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
         from app.utils.workflow_utils import create_workflow_directly
 
         workflow = _make_real_workflow()
-        workflow.trigger_config.trigger_name = "daily_digest"
+        workflow.trigger_config.trigger_name = "gmail_poll_inbox"
         workflow.integration_ids = ["gmail"]
         writer = MagicMock()
         draft = FinalizedOutput(
@@ -240,7 +240,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                     "trigger_config": {
                         "type": "schedule",
                         "cron_expression": "0 16 * * *",
-                        "trigger_name": "daily_digest",
+                        "trigger_name": "gmail_poll_inbox",
                         "timezone": "Asia/Kolkata",
                     },
                     "integration_ids": ["gmail"],

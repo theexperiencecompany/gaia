@@ -35,7 +35,7 @@ def _make_db_user(
         id=user_id,
         email=email,
         name=name,
-        last_active_at=last_active.replace(tzinfo=None),
+        last_active_at=last_active,
     )
 
 
@@ -115,7 +115,7 @@ class TestShouldSendInactiveEmail:
         now = datetime.now(UTC)
         user = UserDocument(
             email="user@example.com",
-            last_active_at=(now - timedelta(days=10)).replace(tzinfo=None),
+            last_active_at=now - timedelta(days=10),
             last_inactive_email_sent=None,
         )
         assert _should_send_inactive_email(user, now) is True
@@ -125,7 +125,7 @@ class TestShouldSendInactiveEmail:
         user = UserDocument(
             email="user@example.com",
             last_active_at=now - timedelta(days=10),
-            last_inactive_email_sent=(now - timedelta(days=2)).replace(tzinfo=None),
+            last_inactive_email_sent=now - timedelta(days=2),
         )
         assert _should_send_inactive_email(user, now) is False
 
@@ -150,8 +150,8 @@ class TestCheckInactiveUsers:
 
     async def test_sends_email_for_each_inactive_user(self, ctx):
         users = [
-            _make_db_user("alice@example.com", "Alice", "id_1"),
-            _make_db_user("bob@example.com", "Bob", "id_2"),
+            _make_db_user("alice@example.com", "Alice", "ceea601f13973e430c6778c1"),
+            _make_db_user("bob@example.com", "Bob", "6b188d8dd0a9adcc6f000002"),
         ]
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=users),
@@ -170,7 +170,7 @@ class TestCheckInactiveUsers:
         assert "2 emails" in result
 
     async def test_email_called_with_correct_arguments(self, ctx):
-        user = _make_db_user("carol@example.com", "Carol", "id_carol")
+        user = _make_db_user("carol@example.com", "Carol", "a11d5f594df957cf3ad3a131")
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[user]),
             patch(_RECORD, new_callable=AsyncMock),
@@ -181,10 +181,12 @@ class TestCheckInactiveUsers:
         ):
             await check_inactive_users(ctx)
 
-        mock_email.assert_awaited_once_with("carol@example.com", "id_carol", "Carol")
+        mock_email.assert_awaited_once_with(
+            "carol@example.com", "a11d5f594df957cf3ad3a131", "Carol"
+        )
 
     async def test_sent_email_records_tracking(self, ctx):
-        user = _make_db_user("carol@example.com", "Carol", "id_carol")
+        user = _make_db_user("carol@example.com", "Carol", "a11d5f594df957cf3ad3a131")
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[user]),
             patch(_RECORD, new_callable=AsyncMock) as mock_record,
@@ -193,12 +195,12 @@ class TestCheckInactiveUsers:
             await check_inactive_users(ctx)
 
         # First send in a fresh episode → counter set to 1.
-        mock_record.assert_awaited_once_with("id_carol", 1)
+        mock_record.assert_awaited_once_with("a11d5f594df957cf3ad3a131", 1)
 
     async def test_failed_email_does_not_count_in_total(self, ctx):
         users = [
-            _make_db_user("ok@example.com", "OK User", "id_ok"),
-            _make_db_user("fail@example.com", "Fail User", "id_fail"),
+            _make_db_user("ok@example.com", "OK User", "6f2356b77f1bff71b10f2d64"),
+            _make_db_user("fail@example.com", "Fail User", "6b188d8dd0a9adcc6f00000f"),
         ]
 
         async def selective_send(user_email, user_id, user_name=None):
@@ -221,8 +223,8 @@ class TestCheckInactiveUsers:
 
     async def test_recently_emailed_user_skipped(self, ctx):
         """A user who got an inactive email 2 days ago is skipped by the throttle."""
-        user = _make_db_user("ghost@example.com", "Ghost", "id_ghost")
-        user.last_inactive_email_sent = (datetime.now(UTC) - timedelta(days=2)).replace(tzinfo=None)
+        user = _make_db_user("ghost@example.com", "Ghost", "bd6a6745697c78d6bba8171e")
+        user.last_inactive_email_sent = datetime.now(UTC) - timedelta(days=2)
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[user]),
             patch(
@@ -253,7 +255,7 @@ class TestCheckInactiveUsers:
     async def test_multiple_users_all_succeed_count_matches(self, ctx):
         count = 5
         users = [
-            _make_db_user(f"user{i}@example.com", f"User {i}", f"id_{i}") for i in range(count)
+            _make_db_user(f"user{i}@example.com", f"User {i}", f"{i:024x}") for i in range(count)
         ]
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=users),
@@ -276,7 +278,7 @@ class TestReactivateUserTask:
         with patch(
             "app.workers.tasks.user_tasks.user_repository.get",
             new_callable=AsyncMock,
-            return_value=UserDocument(email="user@example.com", id="u1"),
+            return_value=UserDocument(email="user@example.com", id="bb82030dbc2bcaba32a90bf2"),
         ) as get:
             yield get
 
@@ -285,10 +287,10 @@ class TestReactivateUserTask:
     ) -> None:
         _user_exists.return_value = None
         with patch(_REACTIVATE, new_callable=AsyncMock) as reactivate, patch(_LOG) as log:
-            result = await reactivate_user_task({"job_try": 1}, "u1")
+            result = await reactivate_user_task({"job_try": 1}, "bb82030dbc2bcaba32a90bf2")
 
         reactivate.assert_not_awaited()
-        _user_exists.assert_awaited_once_with("u1")
+        _user_exists.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
         log.set_ns.assert_called_once_with("reactivation", outcome="user_gone")
         assert result == "user u1 is gone: nothing to resume"
 
@@ -297,17 +299,17 @@ class TestReactivateUserTask:
             patch(_REACTIVATE, new_callable=AsyncMock, side_effect=LookupError("gone")),
             pytest.raises(LookupError),
         ):
-            await reactivate_user_task({"job_try": 1}, "u1")
+            await reactivate_user_task({"job_try": 1}, "bb82030dbc2bcaba32a90bf2")
 
     async def test_it_resumes_the_users_paused_work(self):
         with (
             patch(_REACTIVATE, new_callable=AsyncMock, return_value=3) as reactivate,
             patch(_LOG) as log,
         ):
-            result = await reactivate_user_task({"job_try": 1}, "u1")
+            result = await reactivate_user_task({"job_try": 1}, "bb82030dbc2bcaba32a90bf2")
 
-        reactivate.assert_awaited_once_with("u1")
-        log.set.assert_called_once_with(user=UserContext(id="u1"))
+        reactivate.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
+        log.set.assert_called_once_with(user=UserContext(id="bb82030dbc2bcaba32a90bf2"))
         assert result == "reactivated u1: resumed 3"
 
     @pytest.mark.parametrize(("ctx", "tries_before"), [({}, 0), ({"job_try": 3}, 2)])
@@ -319,12 +321,12 @@ class TestReactivateUserTask:
             patch(_LOG) as log,
             pytest.raises(Retry) as retry,
         ):
-            await reactivate_user_task(ctx, "u1")
+            await reactivate_user_task(ctx, "bb82030dbc2bcaba32a90bf2")
 
         assert retry.value.defer_score == int(defer.total_seconds() * 1000)
         log.warning.assert_called_once_with(
             "user.reactivation_incomplete",
-            user_id="u1",
+            user_id="bb82030dbc2bcaba32a90bf2",
             error="composio down",
             error_type="RuntimeError",
             defer_seconds=defer.total_seconds(),

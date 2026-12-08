@@ -15,6 +15,7 @@ from app.constants.execute import SANDBOX_LAB_MAX_RUN_SECONDS
 from app.db.repositories.todos import todo_repository
 from app.decorators.entitlements import is_paid
 from app.models.todo_models import TodoDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionResolution,
@@ -24,9 +25,6 @@ from app.services.agent_lab.agents_home import AGENTS_RUNS_DIR
 from app.services.feature_flags import is_agent_lab_enabled
 from app.services.triggers.subscription_service import store_subscription
 from app.utils.errors import AppError
-
-#: Trigger name of a todo's subscription to one of its sandbox runs.
-SANDBOX_RUN_TRIGGER: Final[str] = "sandbox_run"
 
 #: Key in the subscription's trigger_data naming the run it watches.
 RUN_ID_KEY: Final[str] = "run_id"

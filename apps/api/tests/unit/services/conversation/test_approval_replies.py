@@ -118,7 +118,7 @@ async def test_a_numbered_yes_with_nothing_waiting_is_no_answer() -> None:
 
 _ANSWER = "app.services.conversation.approval_replies.answer_from_bot_reply"
 _ASKED = WaitDocument(
-    id="w1",
+    id="60c5590f72eef292f9545afc",
     user_id="u1",
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="todo-chat",

@@ -56,7 +56,7 @@ from shared.py.analytics.context import (
 )
 
 MODULE = "app.services.onboarding.intelligence_service"
-USER = "user-42"
+USER = "6d894aa3ee802549d7f340e7"
 
 # Everything the refactor removed. Each of these was a node the pipeline used to
 # run; a re-import of any of them silently reinstates work the user must clean up.
@@ -563,7 +563,7 @@ class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
 # The announcement tail
 # ---------------------------------------------------------------------------
 
-CARD_URL = "https://app.example.test/profile/user-42"
+CARD_URL = "https://app.example.test/profile/6d894aa3ee802549d7f340e7"
 
 
 @pytest.fixture
@@ -595,7 +595,9 @@ class TestHoloCardUrl:
         frontend = MagicMock()
         frontend.FRONTEND_URL = "https://app.example.test/X/"
         with patch(f"{MODULE}.settings", frontend):
-            assert holo_card_url(USER) == "https://app.example.test/X/profile/user-42"
+            assert (
+                holo_card_url(USER) == "https://app.example.test/X/profile/6d894aa3ee802549d7f340e7"
+            )
 
 
 class TestHoloCardMessage:

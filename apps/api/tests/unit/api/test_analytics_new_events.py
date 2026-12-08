@@ -1001,7 +1001,7 @@ class TestTodoNewEvents:
         from app.models.todo_models import SubTask, TodoDocument
 
         base: dict = {
-            "id": "todo-1",
+            "id": "d7071d09ca908f903e13d1b4",
             "user_id": UID,
             "title": "Test",
             "created_at": datetime(2025, 1, 1, tzinfo=UTC),
@@ -1018,7 +1018,9 @@ class TestTodoNewEvents:
             patch(_TODOS_CAPTURE) as mock_capture,
         ):
             m.return_value = self._doc()
-            resp = await client.post("/api/v1/todos/todo-1/subtasks", json={"title": "Milk"})
+            resp = await client.post(
+                "/api/v1/todos/d7071d09ca908f903e13d1b4/subtasks", json={"title": "Milk"}
+            )
         assert resp.status_code == 201
         mock_capture.assert_called_once_with(UserId(UID), TodosUpdated(is_subtask=True))
 

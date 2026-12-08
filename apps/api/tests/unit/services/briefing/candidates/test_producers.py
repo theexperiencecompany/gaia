@@ -76,7 +76,7 @@ NOW = datetime(2026, 11, 10, 2, 30, tzinfo=UTC)
 #: When the last stored brief ran, before which every passed-over row was first read.
 SINCE = NOW - timedelta(hours=20)
 CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW)
-DESK_ID = "desk-1"
+DESK_ID = "dd9b8562f3ff0dd3eec8147c"
 
 
 class TestTrackedTodos:
@@ -87,7 +87,7 @@ class TestTrackedTodos:
         due = NOW + timedelta(days=2)
         rule = "Do not make a payment without explicit approval."
         work = TrackedWork(
-            blocked=[make_todo("Pay the invoice", description=rule, due_date=due)],
+            blocked=[make_todo("a9e05a2bdc20e58abff2bee7", description=rule, due_date=due)],
             running=[make_todo("Draft the memo", description=rule)],
         )
 
@@ -99,8 +99,16 @@ class TestTrackedTodos:
 
     def test_what_waits_on_the_user_comes_first_then_what_failed(self) -> None:
         work = TrackedWork(
-            blocked=[make_todo("Approve the Priya reply", WAITING_FOR_APPROVAL_LABEL, id="b1")],
-            failed=[make_todo("Book the Lisbon flights", FAILED_LABEL, id="f1")],
+            blocked=[
+                make_todo(
+                    "Approve the Priya reply",
+                    WAITING_FOR_APPROVAL_LABEL,
+                    id="7dc96f776c8423e57a278548",
+                )
+            ],
+            failed=[
+                make_todo("Book the Lisbon flights", FAILED_LABEL, id="3f524cdc07a11d7c6220bdb0")
+            ],
         )
 
         found = waiting_candidates(work)
@@ -109,14 +117,14 @@ class TestTrackedTodos:
             (
                 "Approve the Priya reply",
                 "you",
-                "b1",
+                "7dc96f776c8423e57a278548",
                 "GAIA",
                 BriefAction.APPROVE,
             ),
             (
                 "Book the Lisbon flights",
                 "failed",
-                "f1",
+                "3f524cdc07a11d7c6220bdb0",
                 "GAIA",
                 BriefAction.RETRY,
             ),
@@ -133,7 +141,9 @@ class TestTrackedTodos:
     )
     def test_a_waiting_todo_asks_what_its_label_says(self, label: str, action: BriefAction) -> None:
         """Live brief: an approval read as "review", so "To approve" over it was refused."""
-        [found] = waiting_candidates(TrackedWork(blocked=[make_todo("Priya's venues", label)]))
+        [found] = waiting_candidates(
+            TrackedWork(blocked=[make_todo("6fc40aa047f7746158dcb6da", label)])
+        )
 
         assert found.action is action
 
@@ -142,7 +152,10 @@ class TestTrackedTodos:
         work = TrackedWork(
             blocked=[
                 make_todo(
-                    "Reply to Dan about the lease", NEEDS_REPLY_LABEL, external_ref=thread, id="t1"
+                    "Reply to Dan about the lease",
+                    NEEDS_REPLY_LABEL,
+                    external_ref=thread,
+                    id="628b49d96dcde97a430dd4f5",
                 ),
                 make_todo("Reply to Dan again", NEEDS_REPLY_LABEL, external_ref=thread),
             ]
@@ -150,31 +163,38 @@ class TestTrackedTodos:
 
         [found] = waiting_candidates(work)
 
-        assert (found.app, found.source, found.count, found.todo_id) == ("Gmail", "gmail", 2, "t1")
+        assert (found.app, found.source, found.count, found.todo_id) == (
+            "Gmail",
+            "gmail",
+            2,
+            "628b49d96dcde97a430dd4f5",
+        )
 
     def test_only_a_gmail_todo_carries_a_ref_to_its_thread(self) -> None:
         thread = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18c2f")
         desk = ExternalRef(source=ExternalRefSource.INBOX_DESK, id="int-9")
         work = TrackedWork(
             blocked=[
-                make_todo("Reply to Dan", external_ref=thread, id="t1"),
-                make_todo("Triage the mailbox", external_ref=desk, id="t2"),
-                make_todo("Plain todo", id="t3"),
+                make_todo("Reply to Dan", external_ref=thread, id="628b49d96dcde97a430dd4f5"),
+                make_todo("Triage the mailbox", external_ref=desk, id="c44474038d459e40e4714afe"),
+                make_todo("Plain todo", id="cece8a9cecfb6c7e7ee4f334"),
             ]
         )
 
         found = waiting_candidates(work)
 
         assert [(c.todo_id, c.ref) for c in found] == [
-            ("t1", OutsideRef(integration_id="gmail", external_id="18c2f")),
-            ("t2", None),
-            ("t3", None),
+            ("628b49d96dcde97a430dd4f5", OutsideRef(integration_id="gmail", external_id="18c2f")),
+            ("c44474038d459e40e4714afe", None),
+            ("cece8a9cecfb6c7e7ee4f334", None),
         ]
 
     def test_gaias_finished_work_then_its_running_work(self) -> None:
         work = TrackedWork(
             completed=[
-                make_todo("Investor update", completed=True, completed_by=TodoCompleter.GAIA),
+                make_todo(
+                    "ce8d04864f35ae9d92f65443", completed=True, completed_by=TodoCompleter.GAIA
+                ),
                 make_todo(
                     "Wait for Sam's yes",
                     completed=True,
@@ -187,7 +207,7 @@ class TestTrackedTodos:
         found = gaia_work_candidates(work)
 
         assert [(c.title, c.state, c.outcome, c.finished_by) for c in found] == [
-            ("Investor update", "lookback", BriefOutcome.FINISHED, TodoCompleter.GAIA),
+            ("ce8d04864f35ae9d92f65443", "lookback", BriefOutcome.FINISHED, TodoCompleter.GAIA),
             ("Wait for Sam's yes", "lookback", BriefOutcome.FINISHED, TodoCompleter.TRIGGER),
             ("Vet the Q4 leads", "gaia", BriefOutcome.STARTED, None),
         ]
@@ -242,7 +262,7 @@ class TestTrackedTodos:
         self, fields: dict[str, Any], stands: str, outcome: BriefOutcome | None
     ) -> None:
         """Audit: work waiting on a reply, paused or never planned read as "in progress | started"."""
-        doc = make_todo("Chase the venue", GAIA_TRACKED_LABEL, **fields)
+        doc = make_todo("6510093bcebde4a26cddd81a", GAIA_TRACKED_LABEL, **fields)
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
 
@@ -260,7 +280,10 @@ class TestTrackedTodos:
         self, fields: dict[str, Any]
     ) -> None:
         doc = make_todo(
-            "Chase the venue", GAIA_TRACKED_LABEL, scheduled_at=NOW + timedelta(days=2), **fields
+            "6510093bcebde4a26cddd81a",
+            GAIA_TRACKED_LABEL,
+            scheduled_at=NOW + timedelta(days=2),
+            **fields,
         )
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
@@ -270,7 +293,10 @@ class TestTrackedTodos:
     def test_work_waiting_on_a_time_is_back_the_day_it_is_scheduled(self) -> None:
         back = NOW + timedelta(days=2)
         doc = make_todo(
-            "Chase the venue", GAIA_TRACKED_LABEL, waiting_on=WaitingOn.TIME, scheduled_at=back
+            "6510093bcebde4a26cddd81a",
+            GAIA_TRACKED_LABEL,
+            waiting_on=WaitingOn.TIME,
+            scheduled_at=back,
         )
 
         [found] = gaia_work_candidates(TrackedWork(running=[doc]))
@@ -279,7 +305,7 @@ class TestTrackedTodos:
 
     def test_what_waits_on_the_user_never_says_where_gaias_work_stands(self) -> None:
         asked = make_todo(
-            "Pick the venue",
+            "7594abd6742c19933e2b9a03",
             WAITING_FOR_REPLY_LABEL,
             waiting_on=WaitingOn.TIME,
             scheduled_at=NOW + timedelta(days=2),
@@ -290,7 +316,7 @@ class TestTrackedTodos:
         assert (found.standing, found.back_at) == (None, None)
 
     def test_a_question_gaia_asked_waits_on_the_user_as_a_reply(self) -> None:
-        asked = make_todo("Pick the venue", description="Book only after the user picks.")
+        asked = make_todo("7594abd6742c19933e2b9a03", description="Book only after the user picks.")
 
         [found] = waiting_candidates(
             TrackedWork(blocked=[asked], questions={asked.id: "Lisbon or Porto?"})
@@ -304,8 +330,8 @@ class TestTrackedTodos:
 
     def test_what_the_user_finished_is_an_update_one_per_subject(self) -> None:
         done = [
-            make_todo("Send the deck to Priya", completed=True, id="u1"),
-            make_todo("send the deck to priya", completed=True, id="u2"),
+            make_todo("Send the deck to Priya", completed=True, id="bb82030dbc2bcaba32a90bf2"),
+            make_todo("send the deck to priya", completed=True, id="6ca202c88e549dff68c09bfa"),
             make_todo("File the VAT return", completed=True, id="u3"),
         ]
 
@@ -315,7 +341,7 @@ class TestTrackedTodos:
         assert {c.finished_by for c in found} == {TodoCompleter.USER}
 
         assert [(c.title, c.state, c.todo_id, c.count) for c in found] == [
-            ("Send the deck to Priya", "lookback", "u1", 2),
+            ("Send the deck to Priya", "lookback", "bb82030dbc2bcaba32a90bf2", 2),
             ("File the VAT return", "lookback", "u3", 1),
         ]
         assert {c.outcome for c in found} == {BriefOutcome.FINISHED}
@@ -327,9 +353,16 @@ class TestOwnTodos:
     ) -> None:
         overdue = NOW - timedelta(days=3)
         open_own = [
-            make_todo("Renew the passport", due_date=NOW, id="o2"),
-            make_todo("File the VAT return", description="Q3", due_date=overdue, id="o1"),
-            make_todo("Book the dentist", due_date=NOW + timedelta(days=2), id="late"),
+            make_todo("Renew the passport", due_date=NOW, id="9250b9912ee91d6b46e23299"),
+            make_todo(
+                "File the VAT return",
+                description="Q3",
+                due_date=overdue,
+                id="2352da7280f1decc3acf1ba8",
+            ),
+            make_todo(
+                "Book the dentist", due_date=NOW + timedelta(days=2), id="089001a35679a33ef3db0ca3"
+            ),
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=20), TrackedWork())
@@ -341,13 +374,13 @@ class TestOwnTodos:
         assert {(c.state, c.action, c.app) for c in found} == {("you", BriefAction.ATTEND, "GAIA")}
 
     def test_a_todo_due_exactly_at_the_cutoff_is_not_the_briefs(self) -> None:
-        open_own = [make_todo("File the VAT return", due_date=NOW, id="o1")]
+        open_own = [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         assert own_todo_candidates(open_own, NOW, TrackedWork()) == []
 
     def test_a_naive_due_date_is_read_as_utc(self) -> None:
         naive = (NOW - timedelta(minutes=1)).replace(tzinfo=None)
-        open_own = [make_todo("File the VAT return", due_date=naive, id="o1")]
+        open_own = [make_todo("File the VAT return", due_date=naive, id="2352da7280f1decc3acf1ba8")]
 
         assert [c.todo_id for c in own_todo_candidates(open_own, NOW, TrackedWork())] == ["o1"]
 
@@ -366,7 +399,7 @@ class TestOwnTodos:
         open_own = [
             make_todo(f"Someday {n}", created_at=NOW - timedelta(days=n), id=f"n{n}")
             for n in range(UNDATED_TODO_CANDIDATES_LIMIT + 2)
-        ] + [make_todo("File the VAT return", due_date=NOW, id="o1")]
+        ] + [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
@@ -381,25 +414,34 @@ class TestOwnTodos:
         self,
     ) -> None:
         open_own = [
-            make_todo("Approve the Priya reply", due_date=NOW, id="b1"),
-            make_todo("draft the MEMO", due_date=NOW, id="u9"),
-            make_todo("Call the bank", due_date=NOW, id="u1"),
-            make_todo("Draft the memo", id="n9"),
-            make_todo("Sort the garage", id="n1"),
+            make_todo("Approve the Priya reply", due_date=NOW, id="7dc96f776c8423e57a278548"),
+            make_todo("draft the MEMO", due_date=NOW, id="553f26abeeebe4be18603f3c"),
+            make_todo("Call the bank", due_date=NOW, id="bb82030dbc2bcaba32a90bf2"),
+            make_todo("Draft the memo", id="9d109e0c6a5ccedf2cd060f1"),
+            make_todo("Sort the garage", id="676b8bb84ce7267dd520deca"),
         ]
         work = TrackedWork(
-            blocked=[make_todo("Approve the Priya reply", WAITING_FOR_APPROVAL_LABEL, id="b1")],
+            blocked=[
+                make_todo(
+                    "Approve the Priya reply",
+                    WAITING_FOR_APPROVAL_LABEL,
+                    id="7dc96f776c8423e57a278548",
+                )
+            ],
             running=[make_todo("Draft the memo")],
         )
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), work)
 
-        assert [c.todo_id for c in found] == ["u1", "n1"]
+        assert [c.todo_id for c in found] == [
+            "bb82030dbc2bcaba32a90bf2",
+            "676b8bb84ce7267dd520deca",
+        ]
 
     def test_an_undated_todo_on_a_due_ones_subject_is_counted_into_it(self) -> None:
         open_own = [
-            make_todo("call the BANK", id="n1"),
-            make_todo("Call the bank", due_date=NOW, id="o1"),
+            make_todo("call the BANK", id="676b8bb84ce7267dd520deca"),
+            make_todo("Call the bank", due_date=NOW, id="2352da7280f1decc3acf1ba8"),
         ]
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
@@ -431,7 +473,11 @@ class TestHeldResults:
         monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", find_desk)
         held = [
             _held(
-                "h1", BriefItemSource.TODO, DESK_ID, "Inbox desk", "Stripe payout of $2,400 landed"
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                DESK_ID,
+                "Inbox desk",
+                "Stripe payout of $2,400 landed",
             ),
             _held(
                 "h2",
@@ -445,7 +491,12 @@ class TestHeldResults:
         found = await held_candidates(USER_ID, held)
 
         assert [(c.app, c.title, c.origin, c.outcome) for c in found] == [
-            ("Gmail", "Stripe payout of $2,400 landed", HeldResult(id="h1"), None),
+            (
+                "Gmail",
+                "Stripe payout of $2,400 landed",
+                HeldResult(id="33112ee14ee469c3eb52fe90"),
+                None,
+            ),
             (
                 "GAIA",
                 "Research digest: 3 new papers on retrieval",
@@ -463,7 +514,13 @@ class TestHeldResults:
             todo_repository, "find_latest_by_external_ref", AsyncMock(return_value=None)
         )
         held = [
-            _held("h1", BriefItemSource.TODO, "t-1", "Book the venue", "Could not reach the venue")
+            _held(
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                "t-1",
+                "Book the venue",
+                "Could not reach the venue",
+            )
         ]
 
         (found,) = await held_candidates(USER_ID, held)
@@ -479,7 +536,13 @@ class TestHeldResults:
             AsyncMock(return_value=make_todo("Inbox desk", id=DESK_ID)),
         )
         held = [
-            _held("h1", BriefItemSource.TODO, "other-todo", "Weekly review", "Wrote the summary"),
+            _held(
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.TODO,
+                "other-todo",
+                "Weekly review",
+                "Wrote the summary",
+            ),
             _held("h2", BriefItemSource.WORKFLOW, DESK_ID, "Research digest", "Three new papers"),
         ]
 
@@ -500,7 +563,11 @@ class TestHeldResults:
         )
         held = [
             _held(
-                "h1", BriefItemSource.WORKFLOW, "wf-1", "Research digest", "\n  \n  Papers  \nmore"
+                "33112ee14ee469c3eb52fe90",
+                BriefItemSource.WORKFLOW,
+                "wf-1",
+                "Research digest",
+                "\n  \n  Papers  \nmore",
             ),
             _held("h2", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
             _held("h3", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
@@ -928,14 +995,17 @@ class TestApprovals:
             return_value=[
                 _ledger("ap_1"),
                 _ledger(
-                    "ap_2", summary="Post the launch tweet", owner_run_type="todo", owner_id="b1"
+                    "ap_2",
+                    summary="Post the launch tweet",
+                    owner_run_type="todo",
+                    owner_id="7dc96f776c8423e57a278548",
                 ),
                 _ledger("ap_3", tool_name="create_reminder", summary=""),
             ]
         )
         monkeypatch.setattr(approval_ledger_repository, "list_pending_for_user", ledger)
 
-        found = await approval_candidates(USER_ID, {"b1"})
+        found = await approval_candidates(USER_ID, {"7dc96f776c8423e57a278548"})
 
         assert [(c.app, c.title, c.state) for c in found] == [
             ("Gmail", "Send the invoice to Acme", "you"),
@@ -983,14 +1053,14 @@ class TestApprovals:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         rows = [
-            _ledger("ap_1", owner_run_type="todo", owner_id="b1"),
+            _ledger("ap_1", owner_run_type="todo", owner_id="7dc96f776c8423e57a278548"),
             _ledger("ap_2", owner_run_type="todo", owner_id="b2"),
         ]
         monkeypatch.setattr(
             approval_ledger_repository, "list_pending_for_user", AsyncMock(return_value=rows)
         )
 
-        found = await approval_candidates(USER_ID, {"b1"})
+        found = await approval_candidates(USER_ID, {"7dc96f776c8423e57a278548"})
 
         assert [str(c.seen_as) for c in found] == ["approval:ap_2"]
 
@@ -1001,7 +1071,7 @@ class TestReminders:
     ) -> None:
         start, end = NOW - timedelta(hours=2), NOW + timedelta(hours=22)
         due = ReminderDocument(
-            id="rem-1",
+            id="372e8b17bc19492f1db55df7",
             user_id=USER_ID,
             payload=StaticReminderPayload(
                 title="Call the dentist", body="Six-month cleaning appointment"

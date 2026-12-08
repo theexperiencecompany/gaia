@@ -90,8 +90,10 @@ class TestReadWork:
             "list_completed_since",
             AsyncMock(
                 return_value=[
-                    make_todo("Research", GAIA_TRACKED_LABEL, id="c1", **at_cutoff),
-                    make_todo("Groceries", id="c2", **at_cutoff),
+                    make_todo(
+                        "Research", GAIA_TRACKED_LABEL, id="d0f631ca1ddba8db3bcfcb9e", **at_cutoff
+                    ),
+                    make_todo("Groceries", id="9c0abe51c6e6655d81de2d04", **at_cutoff),
                     make_todo(
                         "Book flights",
                         GAIA_TRACKED_LABEL,
@@ -109,17 +111,17 @@ class TestReadWork:
                 return_value=[
                     make_todo("Sync", GAIA_TRACKED_LABEL, FAILED_LABEL, BLOCKING_LABEL, id="f1"),
                     make_todo("Reply", GAIA_TRACKED_LABEL, BLOCKING_LABEL, id="b1"),
-                    make_todo("Plan", GAIA_TRACKED_LABEL, id="r1"),
+                    make_todo("Plan", GAIA_TRACKED_LABEL, id="82f3e9c695dc6b8d1b11818d"),
                 ]
             ),
         )
 
         work = await _tracked(since)
 
-        assert [d.id for d in work.completed] == ["c1"]
+        assert [d.id for d in work.completed] == ["d0f631ca1ddba8db3bcfcb9e"]
         assert [d.id for d in work.failed] == ["f1"]
         assert [d.id for d in work.blocked] == ["b1"]
-        assert [d.id for d in work.running] == ["r1"]
+        assert [d.id for d in work.running] == ["82f3e9c695dc6b8d1b11818d"]
         assert not work.is_empty
 
     async def test_a_thread_the_user_owes_needs_them_and_one_awaiting_others_does_not(
@@ -131,15 +133,26 @@ class TestReadWork:
             "list_active_tracked",
             AsyncMock(
                 return_value=[
-                    make_todo("Priya · pitch deck", GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, id="n1"),
                     make_todo(
-                        "Add Arjun call", GAIA_TRACKED_LABEL, WAITING_FOR_APPROVAL_LABEL, id="a1"
+                        "Priya · pitch deck",
+                        GAIA_TRACKED_LABEL,
+                        NEEDS_REPLY_LABEL,
+                        id="676b8bb84ce7267dd520deca",
+                    ),
+                    make_todo(
+                        "Add Arjun call",
+                        GAIA_TRACKED_LABEL,
+                        WAITING_FOR_APPROVAL_LABEL,
+                        id="f55ff16f66f43360266b95db",
                     ),
                     make_todo(
                         "Kotak · card declined", GAIA_TRACKED_LABEL, ACTION_NEEDED_LABEL, id="k1"
                     ),
                     make_todo(
-                        "Dhruv · offer", GAIA_TRACKED_LABEL, WAITING_FOR_REPLY_LABEL, id="w1"
+                        "Dhruv · offer",
+                        GAIA_TRACKED_LABEL,
+                        WAITING_FOR_REPLY_LABEL,
+                        id="60c5590f72eef292f9545afc",
                     ),
                 ]
             ),
@@ -147,8 +160,12 @@ class TestReadWork:
 
         work = await _tracked(datetime.now(UTC))
 
-        assert [d.id for d in work.blocked] == ["n1", "a1", "k1"]
-        assert [d.id for d in work.running] == ["w1"]
+        assert [d.id for d in work.blocked] == [
+            "676b8bb84ce7267dd520deca",
+            "f55ff16f66f43360266b95db",
+            "k1",
+        ]
+        assert [d.id for d in work.running] == ["60c5590f72eef292f9545afc"]
 
     async def test_a_todo_whose_run_asked_the_user_waits_on_them_with_its_question(
         self, monkeypatch: pytest.MonkeyPatch
@@ -159,20 +176,20 @@ class TestReadWork:
             "list_active_tracked",
             AsyncMock(
                 return_value=[
-                    make_todo("Sync Notion", GAIA_TRACKED_LABEL, id="q1"),
-                    make_todo("Plan", GAIA_TRACKED_LABEL, id="r1"),
+                    make_todo("Sync Notion", GAIA_TRACKED_LABEL, id="c75de8c1b7c3ae5252091267"),
+                    make_todo("Plan", GAIA_TRACKED_LABEL, id="82f3e9c695dc6b8d1b11818d"),
                 ]
             ),
         )
-        asked = AsyncMock(return_value={"q1": "Which database?"})
+        asked = AsyncMock(return_value={"c75de8c1b7c3ae5252091267": "Which database?"})
         monkeypatch.setattr(work_module, "open_todo_questions", asked)
 
         work = await _tracked(datetime.now(UTC))
 
         asked.assert_awaited_once_with(USER_ID)
-        assert [d.id for d in work.blocked] == ["q1"]
-        assert [d.id for d in work.running] == ["r1"]
-        assert work.questions == {"q1": "Which database?"}
+        assert [d.id for d in work.blocked] == ["c75de8c1b7c3ae5252091267"]
+        assert [d.id for d in work.running] == ["82f3e9c695dc6b8d1b11818d"]
+        assert work.questions == {"c75de8c1b7c3ae5252091267": "Which database?"}
         assert (work.open_subjects.blocked, work.open_subjects.running) == (1, 1)
 
     async def test_the_inbox_desk_is_reported_through_its_findings_not_as_work(
@@ -189,14 +206,19 @@ class TestReadWork:
             AsyncMock(
                 return_value=[
                     desk,
-                    make_todo("Priya · pitch deck", GAIA_TRACKED_LABEL, NEEDS_REPLY_LABEL, id="n1"),
+                    make_todo(
+                        "Priya · pitch deck",
+                        GAIA_TRACKED_LABEL,
+                        NEEDS_REPLY_LABEL,
+                        id="676b8bb84ce7267dd520deca",
+                    ),
                 ]
             ),
         )
 
         work = await _tracked(datetime.now(UTC))
 
-        assert ([d.id for d in work.blocked], work.running) == (["n1"], [])
+        assert ([d.id for d in work.blocked], work.running) == (["676b8bb84ce7267dd520deca"], [])
 
     async def test_the_open_totals_count_past_the_read_limit_each_subject_once(
         self, monkeypatch: pytest.MonkeyPatch
@@ -204,8 +226,18 @@ class TestReadWork:
         """Regression: 35 running todos were voiced as 20, the read's limit."""
         running = [make_todo(f"Research {i}", GAIA_TRACKED_LABEL) for i in range(35)]
         waiting = [
-            make_todo("Approve the MSA", GAIA_TRACKED_LABEL, WAITING_FOR_APPROVAL_LABEL, id="w1"),
-            make_todo("Approve the MSA", GAIA_TRACKED_LABEL, WAITING_FOR_APPROVAL_LABEL, id="w2"),
+            make_todo(
+                "Approve the MSA",
+                GAIA_TRACKED_LABEL,
+                WAITING_FOR_APPROVAL_LABEL,
+                id="60c5590f72eef292f9545afc",
+            ),
+            make_todo(
+                "Approve the MSA",
+                GAIA_TRACKED_LABEL,
+                WAITING_FOR_APPROVAL_LABEL,
+                id="06f8faea3b5f697691b6d063",
+            ),
         ]
         monkeypatch.setattr(
             todo_repository, "list_active_tracked", AsyncMock(return_value=[*running, *waiting])
@@ -228,7 +260,7 @@ class TestCountWeek:
         # Newest completion first, as list_completed_since returns them.
         completed = _by_owner(
             [
-                done("Memo", "2026-10-18T09:00", GAIA_TRACKED_LABEL),
+                done("64cecb8a6ef3f808e1ce6938", "2026-10-18T09:00", GAIA_TRACKED_LABEL),
                 done("Deck", "2026-10-12T10:00", GAIA_TRACKED_LABEL),
                 done("Gym", "2026-10-12T23:30"),
             ]
@@ -256,7 +288,9 @@ class TestCountWeek:
             [
                 make_todo("Next week", completed_at=datetime(2026, 10, 19, 1, tzinfo=tz)),
                 make_todo(
-                    "Memo", GAIA_TRACKED_LABEL, completed_at=datetime(2026, 10, 13, 2, tzinfo=tz)
+                    "64cecb8a6ef3f808e1ce6938",
+                    GAIA_TRACKED_LABEL,
+                    completed_at=datetime(2026, 10, 13, 2, tzinfo=tz),
                 ),
                 make_todo("Never"),
                 make_todo(
