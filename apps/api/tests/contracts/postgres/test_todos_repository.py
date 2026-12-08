@@ -1096,8 +1096,6 @@ class TestTodosRepository:
         ]
         assert stored_gate == {
             "kind": "system",
-            "recent_skips": [],
-            "skipped_count": 0,
             "preset": "inbox_desk",
             "enabled": False,
         }

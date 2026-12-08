@@ -179,11 +179,13 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "todo_inbox_desk_accounts": "todo_id",
     "todo_inbox_desk_questions": "todo_id",
     "todo_trigger_subscriptions": "todo_id",
+    "todo_watch_gate_skips": "todo_id",
     "notes": "id",
     "reminders": "id",
     "calendar": "id",
     "workflows": "id",
     "workflow_steps": "workflow_id",
+    "workflow_gate_skips": "workflow_id",
     "workflow_executions": "execution_id",
     "playbooks": "playbook_id",
     "waits": "id",
@@ -1048,7 +1050,8 @@ def upgrade() -> None:
     sa.Column('trigger_cron_expression', sa.Text(), nullable=True),
     sa.Column('trigger_timezone', sa.Text(), nullable=True),
     sa.Column('trigger_next_run', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('gate', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The authored or system gate (a kind-discriminated union with a condition tree)'),
+    sa.Column('gate', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The authored or system gate (a kind-discriminated union with a condition tree), written whole; its skip count and recent skips are gate_skipped_count and workflow_gate_skips'),
+    sa.Column('gate_skipped_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('activated', sa.Boolean(), server_default='true', nullable=False),
     sa.Column('deactivated_reason', sa.Text(), nullable=True),
     sa.Column('delivery', sa.Text(), nullable=False),
@@ -1069,6 +1072,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("deactivated_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('workflows_deactivated_reason_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflows_delivery_check')),
+    sa.CheckConstraint('gate_skipped_count >= 0', name=op.f('workflows_gate_skipped_count_not_negative_check')),
     sa.CheckConstraint('NOT (is_explore AND activated)', name=op.f('workflows_explore_never_activated_check')),
     sa.CheckConstraint('user_id IS NOT NULL OR is_explore', name=op.f('workflows_owner_unless_explore_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('workflows_status_check')),
@@ -1559,6 +1563,17 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('workflow_id', 'position', name=op.f('workflow_steps_pkey')),
     sa.UniqueConstraint('workflow_id', 'id', name=op.f('workflow_steps_workflow_id_id_key'))
     )
+    op.create_table('workflow_gate_skips',
+    sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
+    sa.Column('workflow_id', sa.Text(), nullable=False),
+    sa.Column('event', sa.Text(), nullable=False),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('certainty', sa.Float(), nullable=True),
+    sa.CheckConstraint('certainty BETWEEN 0 AND 1', name=op.f('workflow_gate_skips_certainty_is_a_probability_check')),
+    sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('workflow_gate_skips_workflow_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('workflow_gate_skips_pkey'))
+    )
+    op.create_index('ix_workflow_gate_skips_workflow_id_id', 'workflow_gate_skips', ['workflow_id', 'id'], unique=False)
     op.create_table('bot_session_owed_reactions',
     sa.Column('session_id', sa.Text(), nullable=False),
     sa.Column('message_id', sa.Text(), nullable=False),
@@ -1621,7 +1636,8 @@ def upgrade() -> None:
     sa.Column('resolution', sa.Text(), nullable=False),
     sa.Column('composio_trigger_ids', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('trigger_data', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment="The trigger's provider-specific config, shaped by trigger_name, read whole"),
-    sa.Column('gate', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The authored or system gate (a kind-discriminated union with a condition tree)'),
+    sa.Column('gate', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The authored or system gate (a kind-discriminated union with a condition tree), written whole; its skip count and recent skips are gate_skipped_count and todo_watch_gate_skips'),
+    sa.Column('gate_skipped_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('status', sa.Text(), server_default='active', nullable=False),
     sa.Column('max_fires', sa.Integer(), nullable=True),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
@@ -1635,6 +1651,7 @@ def upgrade() -> None:
     sa.CheckConstraint("status IN ('active', 'paused')", name=op.f('todo_trigger_subscriptions_status_check')),
     sa.CheckConstraint('cooldown_seconds >= 0', name=op.f('todo_trigger_subscriptions_cooldown_seconds_not_negative_check')),
     sa.CheckConstraint('fire_count >= 0', name=op.f('todo_trigger_subscriptions_fire_count_not_negative_check')),
+    sa.CheckConstraint('gate_skipped_count >= 0', name=op.f('todo_trigger_subscriptions_gate_skipped_count_not_negative_check')),
     sa.ForeignKeyConstraint(['account_id'], ['user_integration_accounts.id'], name=op.f('todo_trigger_subscriptions_account_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['todo_id'], ['todos.id'], name=op.f('todo_trigger_subscriptions_todo_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('todo_id', 'id', name=op.f('todo_trigger_subscriptions_pkey'))
@@ -1644,6 +1661,18 @@ def upgrade() -> None:
     op.create_index('ix_todo_trigger_subscriptions_expires_at', 'todo_trigger_subscriptions', ['expires_at'], unique=False, postgresql_where=sa.text('expires_at IS NOT NULL'))
     op.create_index('ix_todo_trigger_subscriptions_id', 'todo_trigger_subscriptions', ['id'], unique=False)
     op.create_index('ix_todo_trigger_subscriptions_trigger_name_status', 'todo_trigger_subscriptions', ['trigger_name', 'status'], unique=False)
+    op.create_table('todo_watch_gate_skips',
+    sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('subscription_id', sa.Text(), nullable=False),
+    sa.Column('event', sa.Text(), nullable=False),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('certainty', sa.Float(), nullable=True),
+    sa.CheckConstraint('certainty BETWEEN 0 AND 1', name=op.f('todo_watch_gate_skips_certainty_is_a_probability_check')),
+    sa.ForeignKeyConstraint(['todo_id', 'subscription_id'], ['todo_trigger_subscriptions.todo_id', 'todo_trigger_subscriptions.id'], name=op.f('todo_watch_gate_skips_todo_id_subscription_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('todo_watch_gate_skips_pkey'))
+    )
+    op.create_index('ix_todo_watch_gate_skips_todo_id_subscription_id_id', 'todo_watch_gate_skips', ['todo_id', 'subscription_id', 'id'], unique=False)
     op.create_table('user_onboarding_steps',
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('step', sa.Text(), nullable=False),
@@ -1807,6 +1836,8 @@ def downgrade() -> None:
     op.drop_table('user_nurture_events')
     op.drop_table('user_hil_tool_overrides')
     op.drop_table('user_standing_permissions')
+    op.drop_index('ix_todo_watch_gate_skips_todo_id_subscription_id_id', table_name='todo_watch_gate_skips')
+    op.drop_table('todo_watch_gate_skips')
     op.drop_index('ix_todo_trigger_subscriptions_trigger_name_status', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_id', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_expires_at', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('expires_at IS NOT NULL'))
@@ -1819,6 +1850,8 @@ def downgrade() -> None:
     op.drop_table('notification_channels')
     op.drop_index('ix_bot_session_owed_reactions_owed_at', table_name='bot_session_owed_reactions')
     op.drop_table('bot_session_owed_reactions')
+    op.drop_index('ix_workflow_gate_skips_workflow_id_id', table_name='workflow_gate_skips')
+    op.drop_table('workflow_gate_skips')
     op.drop_table('workflow_steps')
     op.drop_index('ix_workflow_executions_workflow_id_user_id_started_at', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_with_trace', table_name='workflow_executions', postgresql_where=sa.text(TRACED_RUN))

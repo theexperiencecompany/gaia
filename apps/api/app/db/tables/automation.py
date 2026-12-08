@@ -3,12 +3,14 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Computed,
     DateTime,
     Float,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -88,8 +90,10 @@ class WorkflowRow(Base):
     trigger_next_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     gate: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
-        comment="The authored or system gate (a kind-discriminated union with a condition tree)",
+        comment="The authored or system gate (a kind-discriminated union with a condition tree), "
+        "written whole; its skip count and recent skips are gate_skipped_count and workflow_gate_skips",
     )
+    gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     activated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     deactivated_reason: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False)
@@ -128,6 +132,7 @@ class WorkflowRow(Base):
         one_of("delivery", members(WorkflowDelivery)),
         CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
         CheckConstraint("user_id IS NOT NULL OR is_explore", name="owner_unless_explore"),
+        CheckConstraint("gate_skipped_count >= 0", name="gate_skipped_count_not_negative"),
         Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
         Index(
@@ -203,6 +208,25 @@ class WorkflowStepRow(Base):
         PrimaryKeyConstraint("workflow_id", "position"),
         UniqueConstraint("workflow_id", "id"),
         CheckConstraint("id <> ''", name="id_not_empty"),
+    )
+
+
+class WorkflowGateSkipRow(Base):
+    """One event a workflow's gate kept from running it; only the newest few are kept."""
+
+    __tablename__ = "workflow_gate_skips"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    workflow_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
+    )
+    event: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    certainty: Mapped[float | None] = mapped_column(Float)
+
+    __table_args__ = (
+        CheckConstraint("certainty BETWEEN 0 AND 1", name="certainty_is_a_probability"),
+        Index("ix_workflow_gate_skips_workflow_id_id", "workflow_id", "id"),
     )
 
 

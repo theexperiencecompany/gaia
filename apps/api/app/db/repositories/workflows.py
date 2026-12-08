@@ -18,34 +18,29 @@ import re
 from typing import ClassVar
 
 from sqlalchemy import (
-    ARRAY,
     ColumnClause,
     ColumnElement,
-    Integer,
     Select,
     Text,
-    cast,
-    column,
     delete,
     exists,
     func,
     insert,
-    literal,
     literal_column,
     null,
     or_,
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by
+from sqlalchemy.dialects.postgresql import Insert, aggregate_order_by
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import WORKFLOW_LIMIT_NOTICE_PREFIX, WORKFLOW_LIMIT_NOTICE_TTL
-from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
 from app.db.repositories.errors import RepositoryError
+from app.db.repositories.gate_skips import WORKFLOW_SKIPS, starts_fresh, stored_gate
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow, WorkflowStepRow
 from app.db.tables.identity import UserRow
@@ -74,6 +69,7 @@ from shared.py.wide_events import log
 
 _STEPS = "steps"
 _TRIGGER_CONFIG = "trigger_config"
+_GATE = "gate"
 _Step = WorkflowStepRow
 #: The enclosing statement's workflows.id, named outright: a child subquery in an INSERT's or
 #: UPDATE's RETURNING list is not auto-correlated.
@@ -100,10 +96,6 @@ _MOST_RUN_FIRST = [(_TOTAL_EXECUTIONS, DESCENDING), ("updated_at", DESCENDING)]
 _CREATOR_ID = "creator_id"
 _CREATOR_NAME = "creator_name"
 _CREATOR_PICTURE = "creator_picture"
-_JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
-#: The stored gate's members remember_gate_skip writes.
-_RECENT_SKIPS = "recent_skips"
-_SKIPPED_COUNT = "skipped_count"
 
 # Cron-driven workflows alone carry a trigger cron; a manual, integration or todo workflow
 # defaults to status scheduled with none, so the due scan leaves it out or it would re-run the
@@ -219,42 +211,20 @@ def _rearm_values(rearm: TaskRearm) -> dict[str, object]:
     return values
 
 
-def _skip_remembered(skip: GateSkipRecord) -> ColumnElement[object]:
-    """Return the gate with skip appended to its newest few skips and its count raised by one."""
-    skips = func.coalesce(WorkflowRow.gate[_RECENT_SKIPS], _JSON_EMPTY_ARRAY).op("||")(
-        func.jsonb_build_array(cast(literal(skip.model_dump_json()), JSONB))
-    )
-    kept = (
-        func.jsonb_array_elements(skips)
-        .table_valued(column("value", JSONB), with_ordinality="position")
-        .render_derived("kept")
-    )
-    newest = select(
-        func.coalesce(
-            func.jsonb_agg(aggregate_order_by(kept.c.value, kept.c.position)), _JSON_EMPTY_ARRAY
-        )
-    ).where(kept.c.position > func.jsonb_array_length(skips) - GATE_RECENT_SKIPS_KEPT)
-    count = func.coalesce(cast(WorkflowRow.gate[_SKIPPED_COUNT].astext, Integer), 0) + 1
-    return func.jsonb_set(
-        func.jsonb_set(
-            WorkflowRow.gate,
-            literal([_RECENT_SKIPS], ARRAY(Text)),
-            newest.scalar_subquery(),
-            type_=JSONB,
-        ),
-        literal([_SKIPPED_COUNT], ARRAY(Text)),
-        func.to_jsonb(count),
-        type_=JSONB,
-    )
-
-
 class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     table = WorkflowRow
     document_model = WorkflowDocument
     update_model = WorkflowUpdate
     uses_object_id = False
     composed_fields: ClassVar[frozenset[str]] = frozenset(
-        {_STEPS, _TRIGGER_CONFIG, _TOTAL_EXECUTIONS, _SUCCESSFUL_EXECUTIONS, _LAST_EXECUTED_AT}
+        {
+            _STEPS,
+            _TRIGGER_CONFIG,
+            _GATE,
+            _TOTAL_EXECUTIONS,
+            _SUCCESSFUL_EXECUTIONS,
+            _LAST_EXECUTED_AT,
+        }
     )
 
     # ------------------------------------------------- row <-> document mapping
@@ -264,6 +234,9 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             *super()._document_columns(),
             *(self._column(name) for name in _TRIGGER_COLUMNS.values()),
             _steps_subquery(),
+            WORKFLOW_SKIPS.composed(
+                WorkflowRow.gate, WorkflowRow.gate_skipped_count, [_OUTER_WORKFLOW_ID]
+            ).label(_GATE),
             *_run_statistics(),
         ]
 
@@ -294,13 +267,19 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             }
         )
         fields[_TRIGGER_CONFIG] = _trigger_config_of(row)
+        fields[_GATE] = row[_GATE]
         return fields
 
     def _to_model(self, row: RowMapping) -> WorkflowDocument:
         return WorkflowDocument.model_validate(self._document_fields(row))
 
     def _row_values(self, doc: WorkflowDocument) -> dict[str, object]:
-        values = {**self._dump(doc), **_trigger_values(doc.trigger_config)}
+        values = {
+            **self._dump(doc),
+            **_trigger_values(doc.trigger_config),
+            "gate": stored_gate(doc.gate),
+            "gate_skipped_count": 0 if doc.gate is None else doc.gate.skipped_count,
+        }
         if doc.user_id == SYSTEM_USER_ID:
             values["user_id"] = None
         return values
@@ -352,6 +331,8 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             await self._rowcount(statement)
             if doc.steps:
                 await self._insert_steps(doc.id, doc.steps)
+            if (skips := WORKFLOW_SKIPS.insert_all([doc.id], doc.gate)) is not None:
+                await self._rowcount(skips)
             return await self._reread(doc.id)
 
     async def _insert_steps(self, workflow_id: str, steps: Sequence[WorkflowStep]) -> None:
@@ -398,6 +379,10 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         values = self._dump(update, exclude_unset=True)
         if update.trigger_config is not None:
             values.update(_trigger_values(update.trigger_config))
+        if "gate" in update.model_fields_set:
+            values["gate"] = stored_gate(update.gate)
+            if starts_fresh(update.gate):
+                values["gate_skipped_count"] = 0
         if not values and update.steps is None:
             raise EmptyUpdateError(
                 message="update contains no fields to set",
@@ -409,9 +394,16 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def _apply_update(
         self, doc_id: str, update: WorkflowUpdate, *where: ColumnElement[bool]
     ) -> WorkflowDocument | None:
-        return await self._write_with_steps(
-            self._update_values(update), update.steps, self._identity_is(doc_id), *where
-        )
+        async with unit_of_work():
+            stored = await self._write_with_steps(
+                self._update_values(update), update.steps, self._identity_is(doc_id), *where
+            )
+            if stored is None or not (
+                "gate" in update.model_fields_set and starts_fresh(update.gate)
+            ):
+                return stored
+            await self._rowcount(WORKFLOW_SKIPS.clear([stored.id]))
+            return await self._reread(stored.id)
 
     def _of_user(self, workflow_id: str, user_id: str) -> tuple[ColumnElement[bool], ...]:
         return (self._identity_is(workflow_id), _owned_by(user_id))
@@ -726,11 +718,15 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         self, workflow_id: str, user_id: str, skip: GateSkipRecord
     ) -> None:
         """Count skip on the user's workflow gate and keep it among the newest few."""
-        await self._write(
-            {"gate": _skip_remembered(skip)},
-            *self._of_user(workflow_id, user_id),
-            WorkflowRow.gate.is_not(None),
-        )
+        async with unit_of_work():
+            counted = await self._rowcount(
+                sql_update(WorkflowRow)
+                .where(*self._of_user(workflow_id, user_id), WorkflowRow.gate.is_not(None))
+                .values(gate_skipped_count=WorkflowRow.gate_skipped_count + 1)
+            )
+            if counted:
+                await self._rowcount(WORKFLOW_SKIPS.insert_one([workflow_id], skip))
+                await self._rowcount(WORKFLOW_SKIPS.trim([workflow_id]))
 
     async def set_error_message(
         self, workflow_id: str, user_id: str, message: str

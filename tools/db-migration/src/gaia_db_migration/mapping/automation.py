@@ -6,6 +6,7 @@ from sqlalchemy.engine import RowMapping
 
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.gate_skips import WORKFLOW_SKIPS
 from app.db.repositories.playbooks import playbook_repository
 from app.db.repositories.skills import skill_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -137,7 +138,11 @@ def use_case_categories_back(document: RawDocument, row: RowMapping) -> RawDocum
 
 
 def workflow_steps(doc: WorkflowDocument, row: Row) -> TableRows:
-    return {"workflow_steps": _step_rows(str(row["id"]), doc.steps)}
+    workflow_id = str(row["id"])
+    return {
+        "workflow_steps": _step_rows(workflow_id, doc.steps),
+        "workflow_gate_skips": WORKFLOW_SKIPS.rows([workflow_id], doc.gate),
+    }
 
 
 def trace_without_subagent(document: RawDocument) -> RawDocument:
@@ -210,7 +215,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
             extra_columns=use_case_categories,
             back=use_case_categories_back,
             children=workflow_steps,
-            child_tables=("workflow_steps",),
+            child_tables=("workflow_steps", "workflow_gate_skips"),
             # Counted from workflow_executions and generated from source_todo_id now.
             not_compared=frozenset(
                 {
