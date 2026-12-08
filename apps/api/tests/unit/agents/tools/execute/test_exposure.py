@@ -395,7 +395,7 @@ class TestNeedsGraphState:
 class TestDeclaration:
     def test_an_internal_category_cannot_expose_a_tool(self) -> None:
         with pytest.raises(ValueError, match="internal category"):
-            CategoryOptions(internal=True, external_tools=WholeCategory.EXPOSED)
+            CategoryOptions(internal=True, external_tools=WholeCategory())
 
     def test_a_named_exposed_tool_must_belong_to_the_category(self) -> None:
         @tool
