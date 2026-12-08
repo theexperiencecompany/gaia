@@ -10377,7 +10377,8 @@
           "approval_pending",
           "approval_denied",
           "approval_expired",
-          "approval_not_run"
+          "approval_not_run",
+          "app_disconnected"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -24836,6 +24837,18 @@
             "additionalProperties": true,
             "title": "Data",
             "type": "object"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
           },
           "tool_name": {
             "pattern": "^[A-Za-z0-9_.:/#+~=\\-]{1,256}$",

@@ -6,15 +6,18 @@ user, so tamper, expiry and unconfigured-secret all fail loud.
 
 from unittest.mock import patch
 
+from pydantic import ConfigDict
 import pytest
 
 from app.config.settings import settings
 from app.constants.execute import SANDBOX_EXECUTE_TOKEN_SECRET_MIN_CHARS
-from app.models.execute_models import AllowedEffect
+from app.models.execute_models import AllowedEffect, ConnectedApp
 from app.services.sandbox import execute_token
 from app.services.sandbox.execute_token import (
+    AppRun,
     ExecuteGrant,
     SandboxExecuteClaims,
+    SandboxRunClaims,
     mint_execute_token,
     verify_sandbox_token,
 )
@@ -41,6 +44,7 @@ class TestExecuteToken:
                 stream_id="s7",
                 workflow_id="wf7",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -57,6 +61,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -79,6 +84,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -88,6 +94,7 @@ class TestExecuteToken:
                 user_id="attacker",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -102,6 +109,7 @@ class TestExecuteToken:
                 user_id="u1",
                 run_id="run-9",
                 scoped_tool_names=None,
+                app=None,
             ),
             ttl_seconds=-1,
         )
@@ -117,6 +125,7 @@ class TestExecuteToken:
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
+                    app=None,
                 ),
                 ttl_seconds=60,
             )
@@ -144,6 +153,7 @@ class TestExecuteToken:
                     user_id="u1",
                     run_id="run-9",
                     scoped_tool_names=None,
+                    app=None,
                 ),
                 ttl_seconds=60,
             )
@@ -164,7 +174,11 @@ class TestEffectClaim:
     def test_the_round_trip_preserves_the_effect(self) -> None:
         token = mint_execute_token(
             ExecuteGrant(
-                user_id="u1", run_id="run-9", scoped_tool_names=None, effect=AllowedEffect.READ_ONLY
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=AllowedEffect.READ_ONLY,
+                app=None,
             ),
             ttl_seconds=60,
         )
@@ -173,7 +187,13 @@ class TestEffectClaim:
     def test_a_signed_payload_without_an_effect_is_rejected(self) -> None:
         """A token minted before the claim existed must never read as read-write."""
         token = signed_sandbox_token(
-            {"user_id": "u1", "run_id": "run-9", "scoped_tool_names": None, "exp": _FAR_FUTURE}
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "app": None,
+                "exp": _FAR_FUTURE,
+            }
         )
         with pytest.raises(AppError) as err:
             verify_sandbox_token(token, SandboxExecuteClaims)
@@ -186,8 +206,109 @@ class TestEffectClaim:
                 "run_id": "run-9",
                 "scoped_tool_names": None,
                 "effect": "read_only",
+                "app": None,
                 "exp": _FAR_FUTURE,
                 "admin": True,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
+
+class _PreviousReleaseClaims(SandboxRunClaims):
+    """The execute claims as the release before live-grant reads shipped them (8b2623a7d2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    stream_id: str | None = None
+    workflow_id: str | None = None
+    subagent_id: str | None = None
+    sandbox_id: str | None = None
+    scoped_tool_names: list[str] | None
+    effect: AllowedEffect
+    app: ConnectedApp | None
+
+
+@pytest.mark.unit
+class TestAppClaim:
+    def test_an_app_token_carries_its_grant_and_no_effect_of_its_own(self) -> None:
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=None,
+                app=AppRun(grant_id="grant-claude"),
+            ),
+            ttl_seconds=60,
+        )
+        claims = verify_sandbox_token(token, SandboxExecuteClaims)
+        assert claims.app == AppRun(grant_id="grant-claude")
+        assert claims.effect is None
+
+    @pytest.mark.parametrize(
+        ("effect", "app"),
+        [("read_write", {"grant_id": "grant-claude"}), (None, None)],
+        ids=["an-effect-beside-a-grant", "neither"],
+    )
+    def test_a_token_must_be_an_agent_runs_or_an_apps_never_both_or_neither(
+        self, effect: str | None, app: dict[str, str] | None
+    ) -> None:
+        token = signed_sandbox_token(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": effect,
+                "app": app,
+                "exp": _FAR_FUTURE,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
+    def test_an_app_token_of_the_release_that_froze_its_effect_is_rejected(self) -> None:
+        token = signed_sandbox_token(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_write",
+                "app": {"grant_id": "grant-claude", "name": "Claude"},
+                "exp": _FAR_FUTURE,
+            }
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, SandboxExecuteClaims)
+        assert err.value.status_code == 401
+
+    def test_the_release_that_froze_an_apps_effect_refuses_this_ones_app_token(self) -> None:
+        """Mid-rollout an old pod must refuse an app's token, never dispatch it as GAIA's own."""
+        token = mint_execute_token(
+            ExecuteGrant(
+                user_id="u1",
+                run_id="run-9",
+                scoped_tool_names=None,
+                effect=None,
+                app=AppRun(grant_id="grant-claude"),
+            ),
+            ttl_seconds=60,
+        )
+        with pytest.raises(AppError) as err:
+            verify_sandbox_token(token, _PreviousReleaseClaims)
+        assert err.value.status_code == 401
+
+    def test_a_signed_payload_without_an_app_claim_is_rejected(self) -> None:
+        """An app's token must never read as GAIA's own."""
+        token = signed_sandbox_token(
+            {
+                "user_id": "u1",
+                "run_id": "run-9",
+                "scoped_tool_names": None,
+                "effect": "read_write",
+                "exp": _FAR_FUTURE,
             }
         )
         with pytest.raises(AppError) as err:

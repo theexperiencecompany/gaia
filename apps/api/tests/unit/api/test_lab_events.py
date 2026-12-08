@@ -53,7 +53,11 @@ def _secret() -> Iterator[None]:
 def _bearer(user_id: str = USER_ID, run_id: str = "run-1") -> str:
     token = mint_execute_token(
         ExecuteGrant(
-            effect=AllowedEffect.READ_WRITE, user_id=user_id, run_id=run_id, scoped_tool_names=[]
+            effect=AllowedEffect.READ_WRITE,
+            user_id=user_id,
+            run_id=run_id,
+            scoped_tool_names=[],
+            app=None,
         ),
         ttl_seconds=60,
     )
@@ -465,7 +469,11 @@ class TestLabTokenTtl:
         assert mint.call_args.kwargs["ttl_seconds"] == SANDBOX_LAB_EVENTS_TOKEN_TTL_SECONDS
         (grant,) = mint.call_args.args
         assert grant == ExecuteGrant(
-            effect=AllowedEffect.READ_ONLY, user_id=USER_ID, run_id="lab-1", scoped_tool_names=[]
+            effect=AllowedEffect.READ_ONLY,
+            user_id=USER_ID,
+            run_id="lab-1",
+            scoped_tool_names=[],
+            app=None,
         )
 
 

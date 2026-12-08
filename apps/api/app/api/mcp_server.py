@@ -7,16 +7,18 @@ the app's model can act on; only the auth 401 is the middleware's HTTP answer.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from enum import StrEnum
 import functools
 from typing import ParamSpec
 from urllib.parse import urlsplit
+import uuid
 
 from fastapi import FastAPI
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel
+from pydantic import BaseModel, RootModel
 from starlette.requests import Request
 
 from app.agents.tools.core.retrieval import search_exposed_tools
@@ -29,20 +31,31 @@ from app.agents.tools.execute.dispatch import (
 from app.agents.tools.execute.execute_tool import output_for_model
 from app.agents.tools.execute.exposure import exposed_tool_contract
 from app.api.v1.middleware.auth import get_connected_app
+from app.api.v1.middleware.tiered_rate_limiter import (
+    CostBudgetExceededException,
+    RateLimitExceededException,
+)
 from app.config.connected_apps import AuthorizationServerAddresses
 from app.constants.connected_apps import MCP_RESOURCE_PATH
 from app.constants.log_tags import LogTag
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
     ApprovalLink,
-    ConnectedApp,
     DispatchError,
     DispatchErrorKind,
     ExposedTool,
     Exposure,
 )
 from app.services.connected_apps.access import ConnectedAppPrincipal
-from app.services.connected_apps.clients import client_identity, get_client
+from app.services.connected_apps.clients import connected_app
+from app.services.sandbox.errors import SandboxRateLimitError
+from app.services.sandbox.script_run import (
+    CodeModeDisabledError,
+    InvalidScriptError,
+    ScriptExited,
+    ScriptTimedOut,
+    run_script,
+)
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES, truncate_head_tail
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.wide_events import log
@@ -52,7 +65,8 @@ _SERVER_NAME = "GAIA"
 _INSTRUCTIONS = (
     "GAIA is the user's personal assistant: their todos, memory, calendar, email and every "
     "integration they connected. Find a tool with search_tools, read its arguments with "
-    "get_tool_schema, then run it with execute. A tool error says what to do next."
+    "get_tool_schema, then run it with execute. For work that takes many calls, run a script "
+    "in a fresh GAIA sandbox with run_code. A tool error says what to do next."
 )
 #: All an outside app learns of an unexpected failure; its detail can name hosts and credentials.
 _UNEXPECTED_FAILURE = "GAIA hit an internal error running this tool. Try again in a moment."
@@ -67,8 +81,15 @@ class _FoundTools(BaseModel):
     tools: list[ExposedTool]
 
 
+class _RunCodeRefusal(StrEnum):
+    """Why run_code started no script, where no dispatch error says it."""
+
+    CODE_MODE_OFF = "code_mode_off"
+    LIMIT_REACHED = "limit_reached"
+
+
 class _ToolError(BaseModel):
-    error: DispatchErrorKind
+    error: DispatchErrorKind | _RunCodeRefusal
     detail: str
     hint: str
     approval: ApprovalLink | None = None
@@ -97,7 +118,7 @@ async def running_mcp_sessions(app: FastAPI) -> AsyncIterator[None]:
 
 
 def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
-    """Build the server, answering only on the resource's own host, with the three code-mode tools."""
+    """Build the server, answering only on the resource's own host, with the code-mode tools."""
     resource = urlsplit(str(addresses.resource))
     server = FastMCP(
         _SERVER_NAME,
@@ -113,6 +134,7 @@ def _mcp_server(addresses: AuthorizationServerAddresses) -> FastMCP:
     server.tool(annotations=read_only)(_failures_logged(search_tools))
     server.tool(annotations=read_only)(_failures_logged(get_tool_schema))
     server.tool()(_failures_logged(execute))
+    server.tool()(_failures_logged(run_code))
     return server
 
 
@@ -175,7 +197,7 @@ async def execute(
         space=ToolSpace(
             effect=ConnectedAppAccess.of(principal.scopes).effect,
             exposure=Exposure.EXTERNAL,
-            app=ConnectedApp(grant_id=principal.grant_id, name=await _app_name(principal)),
+            app=await connected_app(principal.grant_id, principal.client_id),
         ),
     )
     if result.error is not None:
@@ -190,6 +212,86 @@ def _capped(result: ToolExecutionResult) -> str:
     return capped if capped == text else f"{_TRUNCATED_NOTE}\n{capped}"
 
 
+async def run_code(script: str, ctx: Context) -> CallToolResult:
+    """Run a bash script in a fresh GAIA sandbox, for work that takes many tool calls.
+
+    Python in it calls the tools search_tools finds with from gaia import execute, schema; a call
+    that needs the user's approval raises with the GAIA link. Pass execute an idempotency_key
+    when retrying a call that changes data. Each call gets a new sandbox, deleted afterwards:
+    no files persist between calls. Needs write access.
+    """
+    principal = _principal(ctx)
+    access = ConnectedAppAccess.of(principal.scopes)
+    if not access.can_write:
+        return _error(_READ_ONLY_RUN_CODE, None)
+    run_id = uuid.uuid4().hex
+    log.set(mcp_run_code={"run_id": run_id, "grant_id": principal.grant_id})
+    try:
+        result = await run_script(
+            user_id=principal.user_id,
+            script=script,
+            run_id=run_id,
+            grant_id=principal.grant_id,
+        )
+    except InvalidScriptError as e:
+        return _error(
+            DispatchError(kind=DispatchErrorKind.INVALID_ARGS, detail=e.message, hint=f"{e.fix}."),
+            None,
+        )
+    except CodeModeDisabledError as e:
+        return _refusal(
+            _ToolError(
+                error=_RunCodeRefusal.CODE_MODE_OFF,
+                detail=e.message,
+                hint=f"{e.fix}. Until then, run each tool with execute.",
+            )
+        )
+    except (RateLimitExceededException, SandboxRateLimitError) as e:
+        return _refusal(_limit_reached(e))
+    if isinstance(result, ScriptTimedOut):
+        return _error(
+            DispatchError(
+                kind=DispatchErrorKind.TIMEOUT,
+                detail=f"The script was still running after {result.timeout_seconds}s and was stopped.",
+                hint=(
+                    "Tool calls it made before then may have run, so check before you retry. "
+                    "Split long work into shorter scripts."
+                ),
+            ),
+            None,
+        )
+    return _ok(RootModel[ScriptExited](result))
+
+
+def _limit_reached(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
+    """Say which of the user's allowances stopped run_code: its own quota, sandboxes, or the cost budget."""
+    if isinstance(e, SandboxRateLimitError):
+        detail = f"The user has used up the sandboxes their GAIA plan allows for now ({e})."
+        until = "then"
+    else:
+        detail = (
+            e.message
+            if isinstance(e, CostBudgetExceededException)
+            else "The user has used up the run_code scripts their GAIA plan allows for now."
+        )
+        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
+    return _ToolError(
+        error=_RunCodeRefusal.LIMIT_REACHED,
+        detail=detail,
+        hint=f"Nothing ran. Until {until}, run each tool with execute.",
+    )
+
+
+_READ_ONLY_RUN_CODE = DispatchError(
+    kind=DispatchErrorKind.READ_ONLY,
+    detail="run_code needs write access, and this connection may only read.",
+    hint=(
+        "Nothing ran. Use search_tools and execute with tools that only read, or ask the "
+        "user to reconnect this app with write access."
+    ),
+)
+
+
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
     """Return the app the auth middleware signed this request in as; it admits no /mcp call without one."""
     request = ctx.request_context.request
@@ -201,16 +303,6 @@ def _principal(ctx: Context) -> ConnectedAppPrincipal:
     return principal
 
 
-async def _app_name(principal: ConnectedAppPrincipal) -> str:
-    """Return the name the user knows the app by, as the consent page and Settings show it."""
-    client = await get_client(principal.client_id)
-    if client is None:
-        raise RuntimeError(  # pragma: no mutate
-            f"connected app {principal.client_id} has an active grant but no client"  # pragma: no mutate
-        )
-    return client_identity(client).name
-
-
 def _ok(payload: BaseModel) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=payload.model_dump_json())],
@@ -220,9 +312,14 @@ def _ok(payload: BaseModel) -> CallToolResult:
 
 def _error(error: DispatchError, approval: ApprovalLink | None) -> CallToolResult:
     """Answer a refusal as a tool error naming the fix, and the approval page when one waits."""
-    payload = _ToolError(error=error.kind, detail=error.detail, hint=error.hint, approval=approval)
+    return _refusal(
+        _ToolError(error=error.kind, detail=error.detail, hint=error.hint, approval=approval)
+    )
+
+
+def _refusal(payload: _ToolError) -> CallToolResult:
     return CallToolResult(
         isError=True,
-        content=[TextContent(type="text", text=f"{error.detail} {error.hint}")],
-        structuredContent=payload.model_dump(exclude_none=True),
+        content=[TextContent(type="text", text=f"{payload.detail} {payload.hint}")],
+        structuredContent=payload.model_dump(mode="json", exclude_none=True),
     )

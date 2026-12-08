@@ -31,6 +31,7 @@ from app.models.execute_models import AllowedEffect
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
 from app.services.links.placeholders import link_placeholder
 from app.services.sandbox import SandboxAcquisitionError
+from app.services.sandbox.execute_client import WORKSPACE_LAYOUT
 from app.services.storage import ArtifactInfo, FsOps, fs_timer
 from shared.py.wide_events import log
 
@@ -68,7 +69,7 @@ class TestBashExecuteEnv:
             _code_mode_on(mint) as seed,
         ):
             await bash.ainvoke({"command": "python3 script.py", "timeout": 45}, config=CONFIG)
-        seed.assert_awaited_once_with(sbx)
+        seed.assert_awaited_once_with(sbx, WORKSPACE_LAYOUT)
         run_kwargs = sbx.commands.run.await_args.kwargs
         assert run_kwargs["envs"]["GAIA_EXECUTE_TOKEN"] == "tok-1"
         grant = mint.call_args.args[0]
