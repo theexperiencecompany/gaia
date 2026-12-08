@@ -69,7 +69,9 @@ class TestConsentPrompt:
         }
         with (
             patch(f"{_ENDPOINT}.consent.consent_prompt", AsyncMock(return_value=prompt)) as read,
-            patch(f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)),
+            patch(
+                f"{_ENDPOINT}.access_level_categories", AsyncMock(return_value=levels)
+            ) as categories,
         ):
             async with captured_wide_event() as live:
                 response = await client.get(f"{BASE}/consent/req-1")
@@ -87,6 +89,7 @@ class TestConsentPrompt:
             ],
         }
         read.assert_awaited_once_with("req-1", FAKE_USER.user_id)
+        categories.assert_awaited_once_with(FAKE_USER.user_id)
         assert event["connected_app"] == {"operation": "consent_prompt", "client_id": CIMD_CLIENT}
         assert event["user"] == USER
 
