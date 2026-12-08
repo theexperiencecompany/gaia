@@ -698,6 +698,28 @@ class TestAppRevocation:
 
         captured.assert_not_called()
 
+    async def test_an_app_revokes_only_the_grant_it_names(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str
+    ) -> None:
+        named = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        other = await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
+
+        assert await grants.revoke_grant_by_app(named.grant_id) is True
+
+        assert (await _row(sessions, other.grant_id)).status == ConnectedAppGrantStatus.ACTIVE
+
+    async def test_an_app_revoking_an_idle_grant_leaves_it_to_expire_as_idle(
+        self, sessions: async_sessionmaker[AsyncSession], user_id: str, captured: MagicMock
+    ) -> None:
+        idle = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        await _set(sessions, idle.grant_id, last_seen_at=_JUST_PAST_THE_IDLE_LIMIT)
+        captured.reset_mock()
+
+        assert await grants.revoke_grant_by_app(idle.grant_id) is False
+
+        assert (await _row(sessions, idle.grant_id)).revoke_reason is None
+        captured.assert_not_called()
+
 
 class TestNarrowing:
     async def test_dropping_write_leaves_a_read_only_grant_with_its_app(
@@ -751,3 +773,11 @@ class TestLiveGrantForApp:
 
         assert await grants.live_grant_for_app(user_id, CLIENT) is None
         assert await grants.live_grant_for_app(user_id, "app-one") is None
+
+    async def test_a_live_grant_to_another_app_or_of_another_user_is_not_this_ones(
+        self, user_id: str
+    ) -> None:
+        await grants.authorize_grant(user_id, "app-one", [READ], "dcr")
+        await grants.authorize_grant(str(ObjectId()), CLIENT, [READ], "dcr")
+
+        assert await grants.live_grant_for_app(user_id, CLIENT) is None

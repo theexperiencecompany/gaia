@@ -23,6 +23,7 @@ from app.services.connected_apps.consent import (
     IssuedCode,
     PendingAuthorization,
 )
+from shared.py.analytics import UserId
 from shared.py.analytics.catalog.connected_apps import ConnectedAppConsentDeclined
 from tests.helpers import captured_wide_event
 from tests.refresh_credential_fakes import NOON_UTC
@@ -181,6 +182,17 @@ class TestApprove:
         redirect = await consent.approve(request_id, user_id, ConnectedAppAccess.READ)
         assert "code" in _query(redirect)
 
+    async def test_an_empty_parameter_in_the_apps_redirect_survives_the_code(
+        self, user_id: str
+    ) -> None:
+        request_id = await consent.open_consent(
+            _pending(redirect_uri="https://claude.ai/api/mcp/auth_callback?app=1&session=")
+        )
+
+        redirect = await consent.approve(request_id, user_id, ConnectedAppAccess.READ)
+
+        assert parse_qs(urlsplit(redirect).query, keep_blank_values=True)["session"] == [""]
+
     async def test_an_app_that_sent_no_state_gets_none_back(self, user_id: str) -> None:
         request_id = await consent.open_consent(_pending(state=None))
 
@@ -200,8 +212,9 @@ class TestDecline:
 
         assert _query(redirect) == {"app": ["1"], "error": ["access_denied"], "state": ["xyz"]}
         assert await fake_redis.exists(f"{CONNECTED_APP_PENDING_PREFIX}{request_id}") == 0
-        captured.assert_called_once()
-        assert captured.call_args.args[1] == ConnectedAppConsentDeclined(registration="cimd")
+        captured.assert_called_once_with(
+            UserId(user_id), ConnectedAppConsentDeclined(registration="cimd")
+        )
         with pytest.raises(ConsentRequestExpired):
             await consent.decline(request_id, user_id)
 

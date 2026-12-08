@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from mcp.server.auth.provider import (
     AccessToken,
+    AuthorizationCode,
     AuthorizationParams,
     AuthorizeError,
     RegistrationError,
@@ -24,11 +25,11 @@ from app.models.connected_app import (
     ConnectedAppRevokeReason,
     ConnectedAppScope,
 )
-from app.services.connected_apps import access, consent, grants
+from app.services.connected_apps import access, clients, consent, grants
 from app.services.connected_apps.provider import GaiaAuthorizationServerProvider, GrantRefreshToken
 from app.services.refresh_credential import RetryRecordNotStored
 from tests.helpers import users_get
-from tests.refresh_credential_fakes import RotationRetryCache
+from tests.refresh_credential_fakes import NOON_UTC, RotationRetryCache
 from tests.unit.services.connected_apps.conftest import client_row
 
 pytestmark = pytest.mark.unit
@@ -144,6 +145,46 @@ class TestClients:
             )
 
         assert refused.value.error == "invalid_client_metadata"
+        assert (
+            refused.value.error_description
+            == "an https client_id is a metadata document, not a registration"
+        )
+        assert isinstance(refused.value.__cause__, clients.ClientNotRegistrable)
+
+    @pytest.mark.parametrize("redirect_uris", [["javascript:alert(1)//"], None])
+    async def test_registering_a_redirect_a_browser_would_run_or_none_at_all_is_refused(
+        self, provider: GaiaAuthorizationServerProvider, redirect_uris: list[str] | None
+    ) -> None:
+        with pytest.raises(RegistrationError) as refused:
+            await provider.register_client(
+                OAuthClientInformationFull.model_validate(
+                    {
+                        "client_id": DCR_CLIENT,
+                        "client_id_issued_at": 1,
+                        "redirect_uris": redirect_uris,
+                    }
+                )
+            )
+
+        assert refused.value.error == "invalid_redirect_uri"
+        assert (
+            refused.value.error_description
+            == "a redirect URI must be https, loopback http, or an app's own scheme"
+        )
+        assert isinstance(refused.value.__cause__, clients.RedirectUriRefused)
+
+    async def test_a_registered_app_carries_its_secret_and_issue_time_to_the_library(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        row = client_row(DCR_CLIENT, token_endpoint_auth_method="client_secret_post")
+        row.client_secret = "s3cret"
+        row.client_id_issued_at = NOON_UTC
+        with patch.object(clients, "get_client", AsyncMock(return_value=row)):
+            client = await provider.get_client(DCR_CLIENT)
+
+        assert client is not None
+        assert client.client_secret == "s3cret"
+        assert client.client_id_issued_at == int(NOON_UTC.timestamp())
 
 
 @pytest.mark.usefixtures("fake_redis")
@@ -177,6 +218,27 @@ class TestAuthorize:
             )
 
         assert refused.value.error == "invalid_request"
+        assert refused.value.error_description == "resource must be this server's MCP endpoint"
+
+    async def test_a_client_the_library_could_not_identify_is_unauthorized(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        nameless = OAuthClientInformationFull(redirect_uris=[AnyUrl(REDIRECT)])
+
+        with pytest.raises(AuthorizeError) as refused:
+            await provider.authorize(nameless, _params(None))
+
+        assert refused.value.error == "unauthorized_client"
+
+    async def test_the_apps_state_comes_back_with_the_code(
+        self, provider: GaiaAuthorizationServerProvider, user_id: str
+    ) -> None:
+        location = await provider.authorize(await _client(provider), _params(None))
+        request_id = parse_qs(urlsplit(location).query)[CONSENT_REQUEST_PARAM][0]
+
+        redirect = await consent.approve(request_id, user_id, ConnectedAppAccess.READ)
+
+        assert parse_qs(urlsplit(redirect).query)["state"] == ["s"]
 
     async def test_naming_this_resource_is_fine(
         self, provider: GaiaAuthorizationServerProvider
@@ -231,6 +293,25 @@ class TestCodeExchange:
         assert caller is not None and caller.principal.grant_id == grant.id
         assert (await grants.rotate(tokens.refresh_token)).credential_id == grant.id
 
+    async def test_a_code_that_names_no_user_is_an_invalid_grant(
+        self, provider: GaiaAuthorizationServerProvider
+    ) -> None:
+        orphan = AuthorizationCode(
+            code="c",
+            scopes=["gaia:read"],
+            expires_at=NOON_UTC.timestamp(),
+            client_id=CIMD_CLIENT,
+            code_challenge=CHALLENGE,
+            redirect_uri=AnyUrl(REDIRECT),
+            redirect_uri_provided_explicitly=True,
+        )
+
+        with pytest.raises(TokenError) as refused:
+            await provider.exchange_authorization_code(await _client(provider), orphan)
+
+        assert refused.value.error == "invalid_grant"
+        assert refused.value.error_description == "authorization code names no user"
+
 
 @pytest.fixture
 async def connected(
@@ -284,6 +365,20 @@ class TestRefresh:
         caller = await access.resolve_access(tokens.access_token)
         assert caller is not None and caller.principal.scopes == frozenset({ConnectedAppScope.READ})
 
+    async def test_a_refresh_within_every_scope_names_them_all_for_an_hour(
+        self,
+        provider: GaiaAuthorizationServerProvider,
+        connected: tuple[OAuthClientInformationFull, str, str],
+    ) -> None:
+        client, _, refresh_token = connected
+        loaded = await provider.load_refresh_token(client, refresh_token)
+        assert loaded is not None
+
+        tokens = await provider.exchange_refresh_token(client, loaded, loaded.scopes)
+
+        assert tokens.scope == "gaia:read gaia:write"
+        assert tokens.expires_in == 3600
+
     async def test_a_replayed_refresh_token_still_loads_so_its_exchange_revokes_the_grant(
         self,
         provider: GaiaAuthorizationServerProvider,
@@ -319,6 +414,7 @@ class TestRefresh:
             await provider.exchange_refresh_token(client, loaded, loaded.scopes)
 
         assert refused.value.error == "invalid_grant"
+        assert refused.value.error_description == "refresh token is no longer valid"
 
     async def test_a_rotation_whose_retry_record_was_not_stored_is_a_server_error_and_keeps_the_grant(
         self,
@@ -374,6 +470,8 @@ class TestRevocation:
         assert isinstance(loaded, AccessToken)
         assert loaded.scopes == ["gaia:read", "gaia:write"]
         assert loaded.resource == str(ADDRESSES.resource)
+        record = await access.load_access_token(token)
+        assert record is not None and loaded.expires_at == record.expires_at
 
         await provider.revoke_token(loaded)
 
