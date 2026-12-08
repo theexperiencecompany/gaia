@@ -248,7 +248,7 @@ async def test_a_bot_session_with_history_keeps_its_conversation(
         platform_message_id="901",
         is_dm=True,
     )
-    with patch("app.services.conversation.send.charge_bot_turn", new_callable=AsyncMock):
+    with patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock):
         accepted = await submit_bot_message(body, user)
     assert accepted.conversation_id == before
     assert accepted.seq == _LOGGED + 1
@@ -265,7 +265,7 @@ async def test_a_bot_message_is_counted_once_after_it_is_accepted_and_never_on_a
         platform_message_id="902",
         is_dm=True,
     )
-    with patch("app.services.conversation.send.charge_bot_turn", new_callable=AsyncMock):
+    with patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock):
         first = await submit_bot_message(body, user)
         again = await submit_bot_message(body, user)
     assert first.seq == again.seq
@@ -387,7 +387,7 @@ async def test_a_bot_message_follows_from_what_its_session_still_owes(sends: Sen
         platform_message_id="903",
         is_dm=True,
     )
-    with patch("app.services.conversation.send.charge_bot_turn", new_callable=AsyncMock):
+    with patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock):
         first = await submit_bot_message(body, user)
     # Nothing was ever owed: the follow starts just before the message.
     assert (first.after_seq, first.partial_reply) == (first.seq - 1, None)
@@ -412,7 +412,7 @@ async def test_a_bot_message_follows_from_what_its_session_still_owes(sends: Sen
         for logged in await runtime_ports().log.read_after(bot_chat, user.user_id, 0)
         if isinstance(logged.entry, Notice)
     ]
-    with patch("app.services.conversation.send.charge_bot_turn", new_callable=AsyncMock):
+    with patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock):
         later = await submit_bot_message(
             body.model_copy(update={"platform_message_id": "904"}), user
         )
@@ -436,7 +436,7 @@ async def test_a_reaction_the_bot_has_not_placed_stays_owed_past_its_cursor_unti
         platform_message_id="905",
         is_dm=True,
     )
-    with patch("app.services.conversation.send.charge_bot_turn", new_callable=AsyncMock):
+    with patch("app.services.conversation.send.charge_turn", new_callable=AsyncMock):
         sent = await submit_bot_message(body, user)
     assert await bot_session_repository.record_delivered(
         bot_chat, platform="telegram", delivered_seq=sent.seq, partial_reply=None

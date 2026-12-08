@@ -91,6 +91,7 @@ class RateLimitExceededException(HTTPException):
         # agent-facing exception conversion) can still read the gate and reset.
         self.plan_required = plan_required
         self.reset_time = reset_time
+        self.message = detail["message"]
 
         super().__init__(status_code=429, detail=detail)
 
@@ -117,7 +118,6 @@ class CostBudgetExceededException(RateLimitExceededException):
         if plan_required:
             budget_message += f" Upgrade to {plan_required.capitalize()} for higher limits."
         self.period = period
-        self.message = budget_message
         super().__init__(
             feature, plan_required, reset_time, message=budget_message, current_plan=current_plan
         )
