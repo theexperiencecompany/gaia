@@ -63,7 +63,7 @@ class Reference:
 
 
 class Superseded(Exception):
-    """Another source collection already holds this document's key, and wins: a decided drop."""
+    """A decided drop: another document holds this one's key, or it records nothing the schema keeps."""
 
 
 class Quarantined(Exception):

@@ -1,6 +1,7 @@
 """Automation: workflows (with steps), their runs, playbooks, and skills."""
 
 from collections.abc import Mapping
+import re
 
 from sqlalchemy.engine import RowMapping
 
@@ -13,14 +14,24 @@ from app.db.repositories.workflows import _step_rows, workflow_repository
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_configs import CalendarEventCreatedConfig, GmailNewMessageConfig
 from app.models.workflow_models import TriggerType, WorkflowDocument
+from app.services.workflow.execution_service import WorkflowFireInterrupted
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, TODOS, USERS, WORKFLOWS
 from gaia_db_migration.mapping.productivity import asana_project_gid
 from gaia_db_migration.normalise import drop_fields, iso_dates, parse_iso
 from gaia_db_migration.source import RawDocument
-from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    OnMissing,
+    Reference,
+    Row,
+    Superseded,
+    TableRows,
+)
 
 TRIGGER_CONFIG = "trigger_config"
+#: The plan-quota refusal a fire recorded as a failed run before the quota was charged ahead of it.
+REFUSED_FIRE_ERROR = re.compile(r"^429: .*'feature': 'trigger_workflow_executions'")
 #: extra="allow" leftovers in trigger_config: no code reads them (design note, workflows).
 DEAD_TRIGGER_KEYS = ("calendar_patterns", "trigger_slug", "integration_id")
 #: Keys of the first step format, which the model has ignored on every read since it changed.
@@ -117,6 +128,35 @@ def workflow_steps(doc: WorkflowDocument, row: Row) -> TableRows:
     return {"workflow_steps": _step_rows(str(row["id"]), doc.steps)}
 
 
+def drop_refused_fire(document: RawDocument) -> RawDocument:
+    """Drop a fire the run quota refused: it never ran, and a refusal records no run today."""
+    error = document.get("error_message")
+    if (
+        document.get("status") == "failed"
+        and isinstance(error, str)
+        and REFUSED_FIRE_ERROR.match(error)
+        and not document.get("conversation_id")
+        and not document.get("trace")
+    ):
+        raise Superseded("workflow_executions: a quota refusal, not a run")
+    return document
+
+
+def close_dead_run(document: RawDocument) -> RawDocument:
+    """Close a run its worker left running as interrupted, at its start: when it stopped is unknown.
+
+    No run outlives the cutover's stopped workers, and Mongo's retries never closed theirs.
+    """
+    if document.get("status") != "running":
+        return document
+    return {
+        **document,
+        "status": "failed",
+        "completed_at": document["started_at"],
+        "error_message": str(WorkflowFireInterrupted()),
+    }
+
+
 def trace_without_subagent(document: RawDocument) -> RawDocument:
     """Drop the recorded calls' legacy subagent key (subagent_id replaced it) and store [] for no trace."""
     trace = document.get("trace")
@@ -201,7 +241,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
         "workflow_executions",
         workflow_executions_repository,
         Rules(
-            normalisers=(trace_without_subagent,),
+            normalisers=(drop_refused_fire, close_dead_run, trace_without_subagent),
             references=(
                 Reference(("workflow_id",), WORKFLOWS, OnMissing.DROP),
                 Reference(("user_id",), USERS, OnMissing.DROP),

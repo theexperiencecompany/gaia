@@ -229,6 +229,19 @@ class TestTheFireTakesTheBriefingPath:
         pipelines.run.assert_awaited_once()
         open_conversation.assert_not_awaited()
 
+    async def test_a_briefing_fire_is_not_charged_a_workflow_run(
+        self, pipelines: _Pipelines
+    ) -> None:
+        """The run quota meters the user's own workflows; a brief is GAIA's pipeline."""
+        harness = _FireHarness(_briefing_workflow(DAILY_BRIEFING_WORKFLOW_KEY))
+        quota = AsyncMock()
+
+        with patch(f"{MODULE}.enforce_tiered_limit", quota):
+            await _fire(harness, pipelines)
+
+        pipelines.run.assert_awaited_once()
+        quota.assert_not_awaited()
+
     async def test_an_ordinary_fire_is_admitted_to_its_workflow_conversation(
         self, pipelines: _Pipelines
     ) -> None:

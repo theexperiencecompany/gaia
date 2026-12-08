@@ -2,6 +2,8 @@ from datetime import UTC, datetime
 
 from bson import ObjectId
 from gaia_db_migration.mapping.automation import (
+    close_dead_run,
+    drop_refused_fire,
     playbook_steps_today,
     retired_trigger_to_successor,
     skill_updated_at,
@@ -51,6 +53,7 @@ from gaia_db_migration.mapping.leaf import (
 )
 from gaia_db_migration.mapping.productivity import (
     asana_project_gid,
+    surplus_inboxes,
     todo_activity_at,
     todo_delivery_from_notify_flag,
     todo_watch_asana,
@@ -65,10 +68,11 @@ from gaia_db_migration.normalise import (
     null_empty,
     parse_iso,
 )
-from gaia_db_migration.spec import Quarantined
+from gaia_db_migration.spec import Quarantined, Superseded
 import pytest
 
 from app.models.user_models import UserDocument
+from app.services.workflow.execution_service import WorkflowFireInterrupted
 
 T0 = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 OID = ObjectId("694d0b9fbfd9a1b7237e7e8f")
@@ -321,6 +325,64 @@ def test_trace_without_subagent() -> None:
     assert trace_without_subagent({"trace": [{"tool_name": "a", "subagent": "s"}]}) == {
         "trace": [{"tool_name": "a"}]
     }
+
+
+REFUSED = {
+    "status": "failed",
+    "error_message": "429: {'error': 'rate_limit_exceeded', 'feature': 'trigger_workflow_executions'}",
+}
+
+
+def test_a_quota_refused_fire_is_dropped() -> None:
+    with pytest.raises(Superseded):
+        drop_refused_fire(REFUSED)
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        {**REFUSED, "conversation_id": "conv_1"},
+        {**REFUSED, "trace": [{"tool_name": "a"}]},
+        {**REFUSED, "status": "success"},
+        {**REFUSED, "error_message": "429: {'feature': 'web_search'}"},
+        {"status": "failed", "error_message": None},
+    ],
+    ids=["ran-in-a-chat", "made-calls", "succeeded", "another-feature", "no-error"],
+)
+def test_a_run_that_did_anything_is_kept(kept: dict[str, object]) -> None:
+    assert drop_refused_fire(kept) == kept
+
+
+def test_a_run_its_worker_left_running_is_closed_as_interrupted_when_it_began() -> None:
+    started = datetime(2026, 12, 2, 17, 5, tzinfo=UTC)
+
+    closed = close_dead_run({"status": "running", "started_at": started, "summary": None})
+
+    assert closed == {
+        "status": "failed",
+        "started_at": started,
+        "completed_at": started,
+        "summary": None,
+        "error_message": str(WorkflowFireInterrupted()),
+    }
+
+
+def test_a_closed_run_keeps_its_outcome() -> None:
+    finished = {"status": "success", "error_message": None}
+
+    assert close_dead_run(finished) == finished
+
+
+def test_each_users_later_inboxes_fold_into_their_oldest() -> None:
+    early, late = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 2, 1, tzinfo=UTC)
+    inboxes = [
+        {"_id": "b", "user_id": "u1", "created_at": late},
+        {"_id": "a", "user_id": "u1", "created_at": early},
+        {"_id": "c", "user_id": "u1", "created_at": late},
+        {"_id": "d", "user_id": "u2", "created_at": late},
+    ]
+
+    assert surplus_inboxes(inboxes) == {"b": "a", "c": "a"}
 
 
 def test_playbook_steps_strip_the_old_call_defaults_at_any_depth() -> None:

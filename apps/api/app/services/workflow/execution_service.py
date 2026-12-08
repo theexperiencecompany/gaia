@@ -5,6 +5,7 @@ Service functions for tracking workflow execution history.
 """
 
 from datetime import UTC, datetime
+from hashlib import sha256
 from uuid import uuid4
 
 from app.constants.log_tags import LogTag
@@ -30,6 +31,16 @@ class WorkflowFireTimedOut(Exception):
             "run is unaffected."
         )
         self.limit_seconds = limit_seconds
+
+
+class WorkflowFireInterrupted(Exception):
+    """A try of a fire whose worker stopped mid-run, closed by a later try of the same job."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "This run stopped partway because the server running it restarted. Anything it "
+            "had started before then may already have happened."
+        )
 
 
 class WorkflowRunContinues(Exception):
@@ -104,9 +115,19 @@ class WorkflowTurnFailed(WorkflowRunFailed):
     """
 
 
+_EXECUTION_ID_PREFIX = "exec_"
+_EXECUTION_ID_HEX = 12
+
+
 def new_execution_id() -> str:
     """Mint a workflow execution id: once per fire, by whoever starts it."""
-    return f"exec_{uuid4().hex[:12]}"
+    return f"{_EXECUTION_ID_PREFIX}{uuid4().hex[:_EXECUTION_ID_HEX]}"
+
+
+def execution_id_for_try(job_id: str, enqueued_at: datetime, job_try: int) -> str:
+    """Derive the execution id one try of a queued fire runs under, so a later try can find its run."""
+    digest = sha256(f"{job_id}:{enqueued_at.isoformat()}:{job_try}".encode()).hexdigest()
+    return f"{_EXECUTION_ID_PREFIX}{digest[:_EXECUTION_ID_HEX]}"
 
 
 async def create_execution(
@@ -158,20 +179,24 @@ async def record_skipped_execution(
     conversation_id: str | None = None,
     execution_id: str | None = None,
 ) -> WorkflowExecution:
-    """Record a fire that never ran, so run history shows it and why instead of a silent gap."""
-    execution = await create_execution(
-        workflow_id=workflow_id,
-        user_id=user_id,
-        trigger_type=trigger_type,
-        execution_id=execution_id,
+    """Record a fire that never ran, so run history shows it and why instead of a silent gap.
+
+    Written once, already closed: a running row a second write had to close could outlive it.
+    """
+    now = datetime.now(UTC)
+    return await workflow_executions_repository.create(
+        WorkflowExecutionDocument(
+            execution_id=execution_id or new_execution_id(),
+            workflow_id=workflow_id,
+            user_id=user_id,
+            status="skipped",
+            started_at=now,
+            completed_at=now,
+            trigger_type=trigger_type,
+            conversation_id=conversation_id,
+            summary=summary,
+        )
     )
-    await complete_execution(
-        execution_id=execution.execution_id,
-        status="skipped",
-        summary=summary,
-        conversation_id=conversation_id,
-    )
-    return execution
 
 
 async def complete_execution(

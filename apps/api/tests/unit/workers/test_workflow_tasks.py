@@ -2071,6 +2071,7 @@ class _FirePatches:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.create_execution = AsyncMock(return_value=self.execution)
+        self.skipped_row = AsyncMock(side_effect=lambda document: document)
         self.chat = AsyncMock(return_value=("conv_1", []))
         self.cost_budget = AsyncMock()
         self.drain = AsyncMock(return_value=[{"event": "one"}])
@@ -2087,8 +2088,7 @@ class _FirePatches:
             patch(f"{MODULE}.create_execution", self.create_execution),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
             # A fire that never ran is recorded through execution_service's own helper.
-            patch(f"{EXECUTION_SERVICE}.create_execution", self.create_execution),
-            patch(f"{EXECUTION_SERVICE}.complete_execution", self.complete_execution),
+            patch(f"{EXECUTION_SERVICE}.workflow_executions_repository.create", self.skipped_row),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.enforce_cost_budget", self.cost_budget),
             patch(f"{MODULE}.drain_trigger_batch", self.drain),
@@ -2221,6 +2221,92 @@ class TestTheByIdTaskThreadsItsIdsThrough:
             UserId(workflow.user_id),
             WorkflowExecuted(workflow_id=workflow.id, trigger_type=TriggerType.INTEGRATION.value),
         )
+
+
+#: What ARQ hands every try of one queued fire: the job's id and when it was enqueued.
+FIRE_JOB = {
+    "job_id": "execute_workflow_by_id:9f2c41",
+    "enqueue_time": datetime(2026, 12, 2, 17, 0, tzinfo=UTC),
+}
+MANUAL_FIRE = {"trigger_type": TriggerType.MANUAL.value, "execution_id": "exec_manual"}
+
+
+async def _fire_try(
+    workflow, job: dict[str, object], context: dict[str, object] | None = None, *, claimed=True
+) -> tuple[_FirePatches, AsyncMock]:
+    """Run one try of a queued fire; return its seams and the close of runs earlier tries left open."""
+    seams = _FirePatches(workflow)
+    seams.scheduler.claim_task_for_execution = AsyncMock(return_value=claimed)
+    closed = AsyncMock(return_value=[])
+    with ExitStack() as stack:
+        seams.enter(stack)
+        stack.enter_context(
+            patch.object(workflow_executions_repository, "close_interrupted", closed)
+        )
+        await execute_workflow_by_id(job, workflow.id, context)
+    return seams, closed
+
+
+def _opened_id(seams: _FirePatches) -> str | None:
+    return seams.create_execution.await_args.kwargs["execution_id"]
+
+
+class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
+    """A worker that dies mid-run cannot close its run; the next try of the same job can."""
+
+    @pytest.mark.regression
+    async def test_a_retry_closes_the_run_its_first_try_left_running(self):
+        """Dec 2: a deploy killed try 1, try 2 ran under a new id, and try 1 read "running" for good."""
+        workflow = _make_workflow()
+        first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1})
+        second, closed = await _fire_try(workflow, {**FIRE_JOB, "job_try": 2})
+
+        assert _opened_id(first) is not None
+        assert _opened_id(second) not in (None, _opened_id(first))
+        assert closed.await_args.args[0] == [_opened_id(first)]
+
+    @pytest.mark.regression
+    async def test_a_scheduled_retry_its_claim_refuses_still_closes_the_dead_try(self):
+        """Try 1 claimed the occurrence before it died, so try 2 stops at the claim, before any run."""
+        workflow = _make_workflow()
+        first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1}, SCHEDULED_FIRE)
+        second, closed = await _fire_try(
+            workflow, {**FIRE_JOB, "job_try": 2}, SCHEDULED_FIRE, claimed=False
+        )
+
+        assert closed.await_args.args[0] == [_opened_id(first)]
+        second.create_execution.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_retried_manual_run_closes_the_id_it_was_started_with(self):
+        workflow = _make_workflow()
+        first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1}, MANUAL_FIRE)
+        _, closed = await _fire_try(workflow, {**FIRE_JOB, "job_try": 3}, MANUAL_FIRE)
+
+        earlier = closed.await_args.args[0]
+        assert _opened_id(first) == "exec_manual"
+        assert earlier[0] == "exec_manual"
+        assert len(earlier) == 2
+        assert earlier[1] != "exec_manual"
+
+    async def test_a_first_try_and_a_fire_outside_any_job_close_nothing(self):
+        workflow = _make_workflow()
+        _, closed_first = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1})
+        _, closed_bare = await _fire_try(workflow, {})
+
+        closed_first.assert_not_awaited()
+        closed_bare.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_the_same_job_enqueued_again_is_a_new_run(self):
+        """The recovery scan re-enqueues an occurrence under its old job id; that is a new fire."""
+        workflow = _make_workflow()
+        later = FIRE_JOB["enqueue_time"] + timedelta(hours=1)
+        first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1})
+        again, _ = await _fire_try(workflow, {**FIRE_JOB, "enqueue_time": later, "job_try": 1})
+
+        assert _opened_id(first) is not None
+        assert _opened_id(again) not in (None, _opened_id(first))
 
 
 class TestTheCoalescedBatchIsTakenUnderItsOwnKey:
@@ -2471,7 +2557,7 @@ class TestFireAttribution:
     ) -> None:
         seen: list[AnalyticsContext] = []
 
-        async def _record(workflow_id: str, fire_context: object) -> str:
+        async def _record(workflow_id: str, fire_context: object, execution_id: object) -> str:
             seen.append(current_analytics_context())
             return "done"
 

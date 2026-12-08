@@ -154,6 +154,23 @@ class TestCore:
     ) -> None:
         assert await repo.complete("exec_missing", status="success") is None
 
+    @pytest.mark.regression
+    async def test_close_interrupted_fails_only_the_runs_still_running(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        dead = await repo.create(_execution(workflow_id))
+        finished = await repo.create(_execution(workflow_id, status="success"))
+
+        closed = await repo.close_interrupted(
+            [dead.execution_id, finished.execution_id, "exec_never_opened"], "stopped partway"
+        )
+
+        assert [run.execution_id for run in closed] == [dead.execution_id]
+        assert (closed[0].status, closed[0].error_message) == ("failed", "stopped partway")
+        assert closed[0].completed_at is not None
+        assert await repo.get(dead.execution_id) == closed[0]
+        assert await repo.get(finished.execution_id) == finished
+
 
 class TestTraceReads:
     async def test_find_recent_with_trace_is_the_newest_finished_runs_that_recorded_one(

@@ -58,6 +58,18 @@ class WorkflowExecutionsRepository(
     uses_object_id = True
     identity_field = "execution_id"
 
+    async def close_interrupted(
+        self, execution_ids: Sequence[str], error_message: str
+    ) -> list[WorkflowExecutionDocument]:
+        """Fail those of execution_ids still running; a run that already closed keeps its outcome."""
+        statement = (
+            sql_update(_Run)
+            .where(_Run.execution_id.in_(list(execution_ids)), _Run.status == "running")
+            .values(status="failed", completed_at=datetime.now(UTC), error_message=error_message)
+            .returning(*self._document_columns())
+        )
+        return await self._all(statement)
+
     async def complete(
         self,
         execution_id: str,

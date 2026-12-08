@@ -26,6 +26,7 @@ from app.agents.prompts.playbook_prompts import (
 )
 from app.agents.tools.playbook_tools import read_run_record as read_run_record_tool
 from app.agents.tools.run_record import append_call
+from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.agents import (
     PLAYBOOK_FALLBACK_CONTEXT_KEY,
     PLAYBOOK_HEAL_ATTEMPT_LIMIT,
@@ -55,7 +56,7 @@ from app.models.playbook_models import (
     ToolStep,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.models.workflow_execution_models import RecordedCall
+from app.models.workflow_execution_models import RecordedCall, WorkflowExecutionDocument
 from app.models.workflow_models import (
     PlaybookDiscard,
     TriggerConfig,
@@ -194,6 +195,8 @@ class _Harness:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.create_execution = AsyncMock(return_value=self.execution)
+        #: The one insert that records a fire that never ran, already closed.
+        self.skipped_row = AsyncMock(side_effect=lambda document: document)
         self.chat = _agent_run("agent_tool")
         self.playbook_run = AsyncMock()
         self.get_for_workflow = AsyncMock(return_value=None)
@@ -252,8 +255,7 @@ class _Harness:
             patch(f"{MODULE}.create_execution", self.create_execution),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
             # A fire that never ran is recorded through execution_service's own helper.
-            patch(f"{EXECUTION_SERVICE}.create_execution", self.create_execution),
-            patch(f"{EXECUTION_SERVICE}.complete_execution", self.complete_execution),
+            patch(f"{EXECUTION_SERVICE}.workflow_executions_repository.create", self.skipped_row),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.execute_workflow_as_playbook", self.playbook_run),
             patch(
@@ -321,7 +323,14 @@ class _Harness:
 
     def summary(self) -> str:
         """Report what the execution record says this fire did."""
+        if self.skipped_row.await_args:
+            return str(self.skipped().summary)
         return str(self.complete_execution.await_args.kwargs["summary"])
+
+    def skipped(self) -> WorkflowExecutionDocument:
+        """Return the row recorded for a fire that never ran."""
+        self.skipped_row.assert_awaited_once()
+        return self.skipped_row.await_args.args[0]
 
     def discard_record(self) -> PlaybookDiscard:
         """Report what this fire wrote onto the workflow about the shortcut it dropped."""
@@ -1591,13 +1600,11 @@ class TestTheFireIsAdmittedToItsConversation:
 
         await _fire(harness)
 
-        harness.complete_execution.assert_awaited_once()
-        kwargs = harness.complete_execution.await_args.kwargs
-        assert kwargs["status"] == "skipped"
-        assert kwargs["summary"] == OVERLAPPED_SUMMARY
-        assert kwargs["conversation_id"] == "conv_1"
-        assert kwargs.get("trace") is None, "nothing ran, so there is nothing to replay from"
-        assert "stream_9:task_9" not in kwargs["summary"]
+        skipped = harness.skipped()
+        assert (skipped.status, skipped.summary) == ("skipped", OVERLAPPED_SUMMARY)
+        assert skipped.conversation_id == "conv_1"
+        assert skipped.trace == [], "nothing ran, so there is nothing to replay from"
+        harness.complete_execution.assert_not_awaited()
 
     async def test_a_held_lock_tells_the_user_nothing(self) -> None:
         """The run holding the lock delivers the result; a second notification of either kind would be the very duplicate this lock exists to stop."""
@@ -1972,6 +1979,27 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
             call(USER_ID, "trigger_workflow_executions")
         ]
 
+    @pytest.mark.regression
+    async def test_a_fire_over_its_run_quota_records_no_failed_run_and_keeps_its_batch(
+        self,
+    ) -> None:
+        """222k quota refusals were stored as failed runs, and each one had already drained its trigger events."""
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.tiered_limit = AsyncMock(
+            side_effect=RateLimitExceededException(
+                feature="trigger_workflow_executions", plan_required="pro"
+            )
+        )
+
+        result = await _fire_with_context(harness, {"trigger_batch_key": "batch_1"})
+
+        assert "skipped" in result
+        harness.create_execution.assert_not_awaited()
+        harness.complete_execution.assert_not_awaited()
+        harness.drain.assert_not_awaited()
+        harness.chat.assert_not_awaited()
+
     async def test_the_shortcut_is_looked_up_for_this_workflow_and_this_user(
         self,
     ) -> None:
@@ -2048,7 +2076,7 @@ class TestDiscardingAShortcutSaysWhichOneAndWhy:
         await _fire(harness)
 
         harness.log.warning.assert_any_call(
-            f"{LogTag.WORKER} Playbook delete failed; it stays on file for now",
+            f"{LogTag.WORKER} Playbook discard failed; it stays on file for now",
             workflow_id="wf_1",
             playbook_id="pb_1",
             reason="stale_workflow_hash",
@@ -2466,14 +2494,12 @@ class TestTheReplayRunsAsTheWorkflowsOwnerInItsOwnConversation:
             lock_holder="stream_9:task_9",
             holder_awaiting_approval=False,
         )
-        assert harness.complete_execution.await_args_list == [
-            call(
-                execution_id="exec_1",
-                status="skipped",
-                summary=OVERLAPPED_SUMMARY,
-                conversation_id="conv_1",
-            )
-        ]
+        skipped = harness.skipped()
+        assert (skipped.status, skipped.summary, skipped.conversation_id) == (
+            "skipped",
+            OVERLAPPED_SUMMARY,
+            "conv_1",
+        )
 
 
 @pytest.mark.asyncio
@@ -2747,8 +2773,8 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
             "suspect_reason": "the mail body was empty",
         }
 
-    async def test_a_write_that_fails_is_named_and_never_fails_the_fire(self) -> None:
-        """The record is an explanation, not a precondition: losing it costs the answer six months from now, never the run happening today."""
+    async def test_a_record_that_fails_keeps_the_shortcut_and_never_fails_the_fire(self) -> None:
+        """The delete and its record land together, so a failed record leaves the shortcut on file; the run goes on."""
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
@@ -2759,7 +2785,7 @@ class TestADiscardedShortcutLeavesARecordOnTheWorkflow:
         harness.chat.assert_awaited_once()
         assert harness.summary() == SHORTCUT_DISCARDED_SUMMARY
         harness.log.warning.assert_any_call(
-            f"{LogTag.WORKER} Playbook discard not recorded on the workflow",
+            f"{LogTag.WORKER} Playbook discard failed; it stays on file for now",
             workflow_id="wf_1",
             playbook_id="pb_1",
             reason="stale_workflow_hash",
@@ -2786,7 +2812,7 @@ class TestAnAgentFireOverlapsToo:
 
         harness.chat.assert_not_awaited()
         harness.playbook_run.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["status"] == "skipped"
+        assert harness.skipped().status == "skipped"
 
     async def test_two_fires_admitted_at_once_take_turns(self) -> None:
         """The log refuses an overlapping run only after the quota charge; the admission key stops it before."""
@@ -2800,7 +2826,7 @@ class TestAnAgentFireOverlapsToo:
         assert harness.acquire.await_args.kwargs["nx"] is True
         harness.chat.assert_not_awaited()
         harness.tiered_limit.assert_not_awaited()
-        assert harness.complete_execution.await_args.kwargs["status"] == "skipped"
+        assert harness.skipped().status == "skipped"
 
     async def test_a_busy_conversation_gives_the_admission_back_at_once(self) -> None:
         workflow = _workflow()
@@ -2848,18 +2874,18 @@ class TestAnAgentFireOverlapsToo:
         workflow = _workflow()
         harness = _Harness(workflow)
         harness.hold("task_9")
-        create = AsyncMock(return_value=harness.execution)
-        harness.extra.append(patch(f"{EXECUTION_SERVICE}.create_execution", create))
 
         await _fire(harness)
 
-        create.assert_awaited_once_with(
-            workflow_id="wf_1",
-            user_id=USER_ID,
-            trigger_type=TriggerType.MANUAL.value,
-            execution_id=None,
+        row = harness.skipped()
+        assert (row.workflow_id, row.user_id, row.trigger_type, row.status) == (
+            "wf_1",
+            USER_ID,
+            TriggerType.MANUAL.value,
+            "skipped",
         )
-        assert harness.complete_execution.await_args.kwargs["execution_id"] == "exec_1"
+        assert row.completed_at == row.started_at
+        harness.complete_execution.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -3176,12 +3202,10 @@ class TestTheAdmissionNamesWhatHoldsTheConversation:
     async def test_a_manual_fire_that_overlaps_keeps_the_id_it_answered_with(self) -> None:
         harness = _Harness(_workflow())
         harness.hold("task_9")
-        create = AsyncMock(return_value=harness.execution)
-        harness.extra.append(patch(f"{EXECUTION_SERVICE}.create_execution", create))
 
         await _fire_with_context(harness, {"execution_id": "exec_manual"})
 
-        assert create.await_args.kwargs["execution_id"] == "exec_manual"
+        assert harness.skipped().execution_id == "exec_manual"
 
 
 def _cancelled_replay() -> tuple[str, PlaybookRunResult]:
