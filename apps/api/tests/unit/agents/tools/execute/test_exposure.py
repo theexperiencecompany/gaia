@@ -11,27 +11,29 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, InjectedToolCallId, StructuredTool, tool
 import pytest
 
+from app.agents.core.graph_builder.build_graph import comms_tools, executor_tool_dict
+from app.agents.core.subagents.base_subagent import build_scoped_tool_dict
+from app.agents.middleware.subagent import SubagentMiddleware
 from app.agents.tools.core.registry import (
     CategoryOptions,
     CategoryRisk,
     ToolRegistry,
     WholeCategory,
 )
+from app.agents.tools.core.retrieval import get_retrieve_tools_function
 from app.agents.tools.execute import resolver
 from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.exposure import (
     access_level_categories,
     ask_turn_refusal,
     exposed_tool_contract,
-    is_ask_turn,
     needs_graph_state,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
+from app.agents.tools.todo_tools import create_todo_tools
 from app.config.settings import settings
-from app.constants.chat import ConversationSource
-from app.constants.connected_apps import ASK_TURN_TOOLS
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
@@ -42,6 +44,7 @@ from app.models.execute_models import (
     Exposure,
     ToolEffect,
 )
+from app.models.hil_models import ApprovalLedgerDocument
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -822,35 +825,114 @@ class TestAccessLevelCategories:
 
 # GAIA's own agent answering an outside app's ask_gaia (decision A): the same exposed set.
 
-
-@pytest.mark.parametrize("name", sorted(set(NEVER_EXPOSED) - ASK_TURN_TOOLS))
-async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
-    refusal = await ask_turn_refusal(USER_ID, name)
-
-    assert refusal is not None
-    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
-    assert refusal.detail == f"'{name}' is not open to a request a connected app sent GAIA."
+CONVERSATION = "conv-asked"
 
 
-async def test_an_ask_turn_runs_the_exposed_tools_and_its_own_machinery() -> None:
-    assert await ask_turn_refusal(USER_ID, "create_todo") is None
-    assert await ask_turn_refusal(USER_ID, "create_reminder_tool") is None
-    for name in ASK_TURN_TOOLS:
-        assert await ask_turn_refusal(USER_ID, name) is None
+def _graph_bound_tools(registry: ToolRegistry) -> set[str]:
+    """Every tool the comms, executor, spawned and integration-subagent graphs bind."""
+    subagent, _ = build_scoped_tool_dict(registry, "general", include_finish_task=True)
+    return {
+        *comms_tools(),
+        *executor_tool_dict(registry),
+        *(spawn.name for spawn in SubagentMiddleware().tools),
+        *subagent,
+        *(todo.name for todo in create_todo_tools()),
+        get_retrieve_tools_function().__name__,
+    }
 
 
-async def test_an_unknown_tool_is_refused_to_an_ask_turn() -> None:
-    refusal = await ask_turn_refusal(USER_ID, "a_tool_nobody_registered")
+def _turn_machinery(registry: ToolRegistry) -> set[str]:
+    """Return the bound tools that are the turn's own: outside the registry, or turn machinery in it."""
+    return {
+        name
+        for name in _graph_bound_tools(registry)
+        if (meta := registry.get_tool_meta(name)) is None
+        or registry.get_category(registry.get_category_of_tool(meta.name)).turn_machinery
+    }
 
-    assert refusal is not None
-    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
+
+def test_the_turn_machinery_is_what_the_graphs_bind_to_run_a_turn(registry: ToolRegistry) -> None:
+    """A tool joining this set runs in every app's ask: review that it reaches no user data."""
+    assert _turn_machinery(registry) == {
+        "activate_integration",
+        "answered",
+        "ask_user",
+        "call_executor",
+        "cancel_executor",
+        "cancel_subagent",
+        "execute",
+        "finish_task",
+        "get_tool_schema",
+        "list_running_subagents",
+        "message_subagent",
+        "plan_tasks",
+        "react",
+        "retrieve_tools",
+        "search_public_workflows",
+        "spawn_subagent",
+        "stay_silent",
+        "update_tasks",
+    }
+
+
+async def test_an_ask_turn_runs_every_tool_of_the_turn_machinery(registry: ToolRegistry) -> None:
+    for name in _turn_machinery(registry):
+        assert await ask_turn_refusal(name, {}, CONVERSATION) is None, name
 
 
 @pytest.mark.parametrize(
-    ("source", "ask_turn"),
-    [(ConversationSource.MCP, True), (ConversationSource.WEB, False), (None, False)],
+    "name", sorted(set(NEVER_EXPOSED) - {"finish_task", "execute", "get_tool_schema"})
 )
-def test_only_a_run_answering_an_mcp_message_is_an_ask_turn(
-    source: ConversationSource | None, ask_turn: bool
+async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
+    refusal = await ask_turn_refusal(name, {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
+    assert refusal.detail == f"'{name}' is not available to requests from connected apps."
+    assert "they can do this in GAIA itself" in refusal.hint
+
+
+async def test_an_ask_turn_runs_the_exposed_tools() -> None:
+    assert await ask_turn_refusal("create_todo", {}, CONVERSATION) is None
+    assert await ask_turn_refusal("create_reminder_tool", {}, CONVERSATION) is None
+
+
+async def test_an_alias_of_a_never_exposed_tool_is_refused_to_an_ask_turn() -> None:
+    refusal = await ask_turn_refusal("set-approval-rule", {}, CONVERSATION)
+
+    assert refusal is not None
+    assert refusal.detail == "'set_approval_rule' is not available to requests from connected apps."
+
+
+def _approval(tool_name: str, conversation_id: str = CONVERSATION) -> ApprovalLedgerDocument:
+    return ApprovalLedgerDocument(
+        approval_id="ap_1",
+        conversation_id=conversation_id,
+        fingerprint="fp-1",
+        tool_name=tool_name,
+    )
+
+
+@pytest.mark.parametrize(
+    ("approved", "refused"), [("set_approval_rule", True), ("create_todo", False)]
+)
+async def test_an_approve_ticket_in_an_ask_turn_is_held_to_the_tool_it_approves(
+    approved: str, refused: bool
 ) -> None:
-    assert is_ask_turn({"conversation_source": source}) is ask_turn
+    with patch(
+        "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
+        AsyncMock(return_value=_approval(approved)),
+    ):
+        refusal = await ask_turn_refusal(TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+
+    assert (refusal is not None) is refused
+
+
+async def test_an_approve_ticket_of_another_conversation_names_no_tool_of_it() -> None:
+    with patch(
+        "app.agents.tools.execute.exposure.approval_ledger_repository.get_by_approval_id",
+        AsyncMock(return_value=_approval("set_approval_rule", "conv-other")),
+    ):
+        refusal = await ask_turn_refusal(TICKET_APPROVE_NAME, {"id": "ap_1"}, CONVERSATION)
+
+    assert refusal is None
