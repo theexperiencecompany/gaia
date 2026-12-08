@@ -35,9 +35,12 @@ from app.constants.log_tags import LogTag
 from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
+from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
+
+pytestmark = pytest.mark.usefixtures("no_stored_home_timezone")
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -323,7 +326,7 @@ class TestAccountChoice:
                 user_id=USER_ID,
                 tool_name="GMAIL_SEND_EMAIL",
                 data={"recipient": "a@b.c", "subject": "hi"},
-                config=dispatch_config_for(USER_ID),
+                config=await dispatch_config_for(USER_ID),
                 account="Personal",
                 space=ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.INTERNAL),
             )
@@ -1524,3 +1527,41 @@ def test_a_stored_effect_keeps_its_account_and_writes_an_opaque_output_as_text()
     assert effect == StoredEffect(
         resolved_name="GMAIL_SEND_EMAIL", output={"sent": "opaque"}, account="Personal"
     )
+
+
+class TestDispatchConfigTimezone:
+    """A call outside any graph run has no run config, so its home zone comes from the profile."""
+
+    async def test_a_dispatch_outside_any_run_reads_the_users_home_timezone(self) -> None:
+        user = MagicMock(timezone="Asia/Kolkata")
+        with patch(
+            "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)
+        ) as profile:
+            config = await dispatch_config_for(USER_ID)
+
+        assert home_timezone_from_config(config).value == "Asia/Kolkata"
+        profile.assert_awaited_once_with(USER_ID)
+
+    async def test_a_run_that_carries_its_timezone_keeps_it_and_reads_no_profile(self) -> None:
+        run: RunnableConfig = {"configurable": {"user_timezone": "America/New_York"}}
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock()) as profile:
+            config = await dispatch_config_for(USER_ID, run)
+
+        assert home_timezone_from_config(config).value == "America/New_York"
+        profile.assert_not_awaited()
+
+    @pytest.mark.parametrize("stored", ["Mars/Olympus", None])
+    async def test_a_profile_zone_that_does_not_parse_is_left_out_not_stamped_utc(
+        self, stored: str | None
+    ) -> None:
+        user = MagicMock(timezone=stored)
+        with patch("app.memory.user_time.user_repository.get", new=AsyncMock(return_value=user)):
+            config = await dispatch_config_for(USER_ID)
+
+        assert "user_timezone" not in config["configurable"]
+
+    async def test_a_failed_profile_read_fails_the_dispatch(self) -> None:
+        lookup = AsyncMock(side_effect=ConnectionError("mongo down"))
+        with patch("app.memory.user_time.user_repository.get", new=lookup):
+            with pytest.raises(ConnectionError, match="mongo down"):
+                await dispatch_config_for(USER_ID)

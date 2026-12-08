@@ -386,6 +386,14 @@ def onboarding_finish_on_link() -> Iterator[AsyncMock]:
 
 
 @pytest.fixture
+def no_stored_home_timezone() -> Iterator[AsyncMock]:
+    with patch(
+        "app.memory.user_time.user_repository.get", new=AsyncMock(return_value=None)
+    ) as lookup:
+        yield lookup
+
+
+@pytest.fixture
 async def fake_redis(
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[fakeredis.aioredis.FakeRedis]:
