@@ -817,6 +817,60 @@ def _uvx_violations() -> list[Violation]:
     return out
 
 
+# ── PEP 723 scripts: every inline dependency is exact ─────────────────────────
+# The llm stub declared fastapi>=0.115; uv resolved fastapi 0.165.1 with an
+# opentelemetry-api it could not call, and every stub request returned 500.
+INLINE_SCRIPTS = tuple(
+    REPO_ROOT / name
+    for name in subprocess.run(
+        ["git", "grep", "-l", "^# /// script$", "--", "*.py"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+)
+# The reference regex from PEP 723.
+_INLINE_METADATA = re.compile(r"(?m)^# /// script$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
+_EXACT_REQUIREMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*(\[[^\]]*\])?==[^,;\s*]+$")
+
+
+def _inline_script_violations() -> list[Violation]:
+    """Flag a PEP 723 dependency given as a range: each new script env resolves it afresh."""
+    out = []
+    for script in INLINE_SCRIPTS:
+        text = script.read_text(encoding="utf-8")
+        block = _INLINE_METADATA.search(text)
+        if block is None:
+            out.append(
+                Violation(
+                    path=script,
+                    line=1,
+                    detail="opens a `# /// script` block that never closes",
+                    fix="end the inline metadata with a `# ///` line",
+                )
+            )
+            continue
+        metadata = tomllib.loads(
+            "".join(
+                line[2:] if line.startswith("# ") else line[1:]
+                for line in block["content"].splitlines(keepends=True)
+            )
+        )
+        out.extend(
+            Violation(
+                path=script,
+                line=text[: block.start()].count("\n") + 1,
+                detail=f"inline dependency {dep!r} is not pinned to one version",
+                fix="pin it with == (the version uv.lock resolves, when it locks one), "
+                "then refresh its lock with `uv lock --script <script>`",
+            )
+            for dep in metadata.get("dependencies", [])
+            if not _EXACT_REQUIREMENT.match(dep)
+        )
+    return out
+
+
 # prek's workspace mode runs every nested config, one directory per project.
 HOOK_CONFIGS = tuple(
     REPO_ROOT / name
@@ -896,6 +950,7 @@ def main(argv: list[str]) -> int:
     violations.extend(_unpinned_action_violations())
     violations.extend(_runner_label_violations())
     violations.extend(_uvx_violations())
+    violations.extend(_inline_script_violations())
     violations.extend(_hook_toolchain_violations())
 
     if violations:

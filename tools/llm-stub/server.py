@@ -1,8 +1,8 @@
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
-#     "fastapi>=0.115",
-#     "uvicorn>=0.30",
+#     "fastapi==0.139.0",
+#     "uvicorn==0.40.0",
 # ]
 # ///
 """Scripted, deterministic LLM stub — an OpenAI/OpenRouter-compatible server.
