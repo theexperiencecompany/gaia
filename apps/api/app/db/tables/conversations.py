@@ -7,6 +7,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     ColumnElement,
+    Computed,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -17,7 +18,6 @@ from sqlalchemy import (
     UniqueConstraint,
     and_,
     column,
-    func,
     literal_column,
     or_,
     text as sql_text,
@@ -44,18 +44,9 @@ from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import EntryKind
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
-
-def _state_list_nonempty(key: str) -> ColumnElement[bool]:
-    # Literals, not binds: the planner proves a partial index's predicate only against constants.
-    listed = column("state", JSONB).op("->")(literal_column(f"'{key}'"))
-    return func.jsonb_array_length(listed) > literal_column("0")
-
-
 #: A head the sweep must visit: inputs no reply answered, or live work. The sweep index's predicate,
-#: so the sweep's query states it word for word; an expression, so it parenthesizes itself when joined.
-SWEEP_DUE: ColumnElement[bool] = or_(
-    _state_list_nonempty("unsettled_waking"), _state_list_nonempty("work")
-)
+#: so the sweep's query states it word for word.
+SWEEP_DUE: ColumnElement[bool] = or_(column("has_unsettled_waking"), column("has_work"))
 #: An entry still holding tool cards the retention sweep has not cut: its index's predicate.
 OUTPUTS_TO_DROP = "NOT outputs_dropped AND jsonb_array_length(tool_data) > 0"
 #: An approval that still holds its call: undecided, or approved and not yet started. The live
@@ -108,8 +99,29 @@ class ConversationRow(Base):
         JSONB,
         comment=(
             "The log runtime's ConversationState, replaced whole under compare-and-set on"
-            " log_head and state.comms; read inside only for existence (sweep, approvals)"
+            " log_head and comms; SQL reads it through the generated columns below"
         ),
+    )
+    comms: Mapped[str | None] = mapped_column(Text, Computed("state ->> 'comms'", persisted=True))
+    has_unsettled_waking: Mapped[bool] = mapped_column(
+        Boolean,
+        Computed(
+            "coalesce(jsonb_array_length(state -> 'unsettled_waking') > 0, false)", persisted=True
+        ),
+        nullable=False,
+    )
+    has_work: Mapped[bool] = mapped_column(
+        Boolean,
+        Computed("coalesce(jsonb_array_length(state -> 'work') > 0, false)", persisted=True),
+        nullable=False,
+    )
+    awaiting_approval: Mapped[bool] = mapped_column(
+        Boolean,
+        Computed(
+            "coalesce(jsonb_path_exists(state, '$.work[*].pending_approvals[0]'::jsonpath), false)",
+            persisted=True,
+        ),
+        nullable=False,
     )
     runner_epoch: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     runner_held_epoch: Mapped[int | None] = mapped_column(Integer)

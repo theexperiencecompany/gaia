@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, Text, func, insert, select, type_coerce, update as sql_update
+from sqlalchemy import ColumnElement, func, insert, select, update as sql_update
 
 from app.db.repositories.conversation_entries import ENTRIES, current_state, entry_values
 from app.db.repositories.conversations import ConversationRepository, entries_of, head_is
@@ -130,4 +130,4 @@ def _comms_as_read(comms: CommsPhase | None) -> ColumnElement[bool]:
     # set_comms writes state.comms outside an append: an append computed against an older phase must not undo it.
     if comms is None:
         return _Head.state.is_(None)
-    return type_coerce(_Head.state["comms"].astext, Text) == comms.value
+    return _Head.comms == comms.value

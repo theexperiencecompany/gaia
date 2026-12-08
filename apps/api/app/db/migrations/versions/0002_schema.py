@@ -560,7 +560,11 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('activity_at', sa.DateTime(timezone=True), nullable=True, comment='Last conversation activity (Mongo updatedAt); unlike updated_at, not every write'),
     sa.Column('log_head', sa.Integer(), nullable=True),
-    sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The log runtime's ConversationState, replaced whole under compare-and-set on log_head and state.comms; read inside only for existence (sweep, approvals)"),
+    sa.Column('state', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="The log runtime's ConversationState, replaced whole under compare-and-set on log_head and comms; SQL reads it through the generated columns below"),
+    sa.Column('comms', sa.Text(), sa.Computed("state ->> 'comms'", persisted=True), nullable=True),
+    sa.Column('has_unsettled_waking', sa.Boolean(), sa.Computed("coalesce(jsonb_array_length(state -> 'unsettled_waking') > 0, false)", persisted=True), nullable=False),
+    sa.Column('has_work', sa.Boolean(), sa.Computed("coalesce(jsonb_array_length(state -> 'work') > 0, false)", persisted=True), nullable=False),
+    sa.Column('awaiting_approval', sa.Boolean(), sa.Computed("coalesce(jsonb_path_exists(state, '$.work[*].pending_approvals[0]'::jsonpath), false)", persisted=True), nullable=False),
     sa.Column('runner_epoch', sa.Integer(), server_default='0', nullable=False),
     sa.Column('runner_held_epoch', sa.Integer(), nullable=True),
     sa.Column('runner_alive_key', sa.Text(), nullable=True),
@@ -572,7 +576,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('conversation_id', name=op.f('conversations_pkey')),
     sa.UniqueConstraint('conversation_id', 'user_id', name=op.f('conversations_conversation_id_user_id_key'))
     )
-    op.create_index('ix_conversations_sweep_due', 'conversations', ['conversation_id'], unique=False, postgresql_where=sa.text("jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"))
+    op.create_index('ix_conversations_sweep_due', 'conversations', ['conversation_id'], unique=False, postgresql_where=sa.text('has_unsettled_waking OR has_work'))
     op.create_index('ix_conversations_todo_id', 'conversations', ['todo_id'], unique=False)
     op.create_index('ix_conversations_user_id_created_at', 'conversations', ['user_id', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_conversations_user_id_starred_created_at', 'conversations', ['user_id', 'starred', sa.literal_column('created_at DESC')], unique=False)
@@ -1906,7 +1910,7 @@ def downgrade() -> None:
     op.drop_index('ix_conversations_user_id_starred_created_at', table_name='conversations')
     op.drop_index('ix_conversations_user_id_created_at', table_name='conversations')
     op.drop_index('ix_conversations_todo_id', table_name='conversations')
-    op.drop_index('ix_conversations_sweep_due', table_name='conversations', postgresql_where=sa.text("jsonb_array_length(state -> 'unsettled_waking') > 0 OR jsonb_array_length(state -> 'work') > 0"))
+    op.drop_index('ix_conversations_sweep_due', table_name='conversations', postgresql_where=sa.text('has_unsettled_waking OR has_work'))
     op.drop_table('conversations')
     op.drop_index(op.f('ix_composio_toolkits_created_by'), table_name='composio_toolkits')
     op.drop_table('composio_toolkits')

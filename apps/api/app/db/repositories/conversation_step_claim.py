@@ -59,7 +59,7 @@ class StepClaimRepository(ConversationRepository):
             .where(
                 *head_is(conversation_id, user_id),
                 _Head.runner_held_epoch == epoch,
-                func.coalesce(func.jsonb_array_length(_Head.state["unsettled_waking"]), 0) == 0,
+                _Head.has_unsettled_waking.is_(False),
             )
             .values(runner_held_epoch=None, runner_alive_key=None)
             .returning(_Head.conversation_id)
