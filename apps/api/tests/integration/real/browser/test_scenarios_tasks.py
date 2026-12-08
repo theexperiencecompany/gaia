@@ -16,14 +16,11 @@ import time
 
 import pytest
 
-from app.constants.browser import (
-    GUESSED_VALUES_HEADER,
-    BrowserTool,
-)
+from app.constants.browser import BrowserTool
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.services.browser.store import load_record
 from app.services.hil.preferences import update_hil_preferences
-from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text, Ticket
+from tests.integration.real.browser._stack.fake_models import ExecutorCall, Refusal, Ticket
 from tests.integration.real.browser._stack.fixture_site import (
     APPLICATION_RECEIVED,
     APPLY_SUBMIT,
@@ -31,7 +28,17 @@ from tests.integration.real.browser._stack.fixture_site import (
     JOIN_TERMS,
     JOINED,
 )
-from tests.integration.real.browser._stack.scenario import Play, Turns, act, scenario
+from tests.integration.real.browser._stack.scenario import (
+    READ,
+    Play,
+    Turns,
+    cell,
+    choose,
+    click,
+    fill,
+    scenario,
+    to_next_page,
+)
 from tests.integration.real.browser._stack.scenario_site import (
     ARTICLE,
     ARTICLE_HEADING,
@@ -56,6 +63,7 @@ _LOCAL_HEADING = "Fixture Domain"
 #: A short answer: a few sentences, not the page read back.
 _SHORT_REPLY_CHARS = 600
 _WAIT_SECONDS = 10
+_CARD_NAME, _PAY_BUTTON = "input[name=cardholder]", "form button"
 _POLL_SECONDS = 0.2
 
 
@@ -65,37 +73,39 @@ def _approve(what: str) -> ExecutorCall:
     )
 
 
-def _application(*, city_guessed: bool, why: str, ending: str) -> Turns:
+def _submit(why: str) -> ExecutorCall:
+    return ExecutorCall("browser_submit", {"refusal_id": Refusal(), "why": why})
+
+
+def _application(*, why: str, ending: str) -> Turns:
     """Return the executor filling the three-page application and asking once, at its submit."""
+    send = click("button[type=submit]")
     return [
         ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": "/apply"}),
-        act(
-            {"action": "type", "index": Text("Full name"), "text": _NAME},
-            {"action": "type", "index": Text("Email"), "text": _EMAIL},
-            {"action": "type", "index": Text("City"), "text": _CITY, "guessed": city_guessed},
-            {"action": "click", "index": Text("Next")},
+        cell(
+            "Filling in your contact details",
+            fill("input[name=name]", _NAME),
+            fill("input[name=email]", _EMAIL),
+            fill("input[name=city]", _CITY),
+            to_next_page("button[type=submit]"),
         ),
-        act(
-            {"action": "select", "index": Text("Role"), "option": "Engineer"},
-            {"action": "click", "index": Text("3-5")},
-            {"action": "click", "index": Text("Open to remote")},
-            {"action": "click", "index": Text("Next")},
+        cell(
+            "Choosing the role",
+            choose("select[name=role]", "eng"),
+            click("input[value='3-5']"),
+            click("input[name=remote]"),
+            to_next_page("button[type=submit]"),
         ),
-        act(
-            {"action": "type", "index": Text("Why this role"), "text": "I build agents."},
-            {"action": "click", "index": Text("I agree to the Terms of Service")},
+        cell(
+            "Writing why this role, and sending it",
+            fill("textarea[name=why]", "I build agents."),
+            click("input[name=consent]"),
+            send,
         ),
-        ExecutorCall(
-            "browser_submit",
-            {
-                "index": Text("Submit application"),
-                "label": "Submit application",
-                "site": "localhost",
-                "why": why,
-            },
-        ),
+        _submit(why),
         "The application is filled in; I'll send it once you approve.",
         _approve("Send the application"),
+        cell("Sending the application", to_next_page("button[type=submit]")),
         ExecutorCall("browser_close", {"summary": "Sent the engineer application."}),
         ending,
     ]
@@ -129,7 +139,6 @@ async def test_a_form_whose_values_are_all_known_asks_only_at_its_submit(
         f"Apply for the engineer role: {_NAME}, {_EMAIL}, I live in {_CITY}, 3-5 years, "
         "open to remote, I build agents.",
         _application(
-            city_guessed=False,
             why="Send your application for the engineer role.",
             ending=f"{APPLICATION_RECEIVED}.",
         ),
@@ -149,8 +158,6 @@ async def test_a_form_whose_values_are_all_known_asks_only_at_its_submit(
     )
     assert [a.tool_name for a in await stack.approvals_asked(play.user)] == [BrowserTool.SUBMIT]
     assert play.links_shown() == 0
-    if play.driven:
-        assert all(GUESSED_VALUES_HEADER not in r for r in play.shown_to_executor(0))
 
 
 @scenario(
@@ -167,7 +174,6 @@ async def test_a_value_never_given_is_guessed_and_listed_at_the_end(
         f"Apply for the engineer role: {_NAME}, {_EMAIL}, 3-5 years, open to remote, "
         "I build agents.",
         _application(
-            city_guessed=True,
             why="Send your application for the engineer role.",
             ending=f"{APPLICATION_RECEIVED}. I guessed your city as {_CITY}; please check it.",
         ),
@@ -179,8 +185,6 @@ async def test_a_value_never_given_is_guessed_and_listed_at_the_end(
     # Whatever was guessed, the user is told it, after the form went.
     last = play.dm.deliveries[-1].said
     assert city in last, play.said()
-    if play.driven:
-        assert any(GUESSED_VALUES_HEADER in r for r in play.shown_to_executor(0))
 
 
 @scenario(
@@ -197,7 +201,6 @@ async def test_one_approval_names_the_guesses_before_a_consenting_submit(
         f"Apply for the engineer role and accept their terms: {_NAME}, {_EMAIL}, "
         "3-5 years, open to remote, I build agents.",
         _application(
-            city_guessed=True,
             why=f"Send your application, agreeing to their terms. I guessed your city as {_CITY}.",
             ending=f"{APPLICATION_RECEIVED}. I guessed your city as {_CITY}.",
         ),
@@ -229,21 +232,16 @@ async def test_a_light_sign_up_asks_once_at_its_submit_naming_the_terms(
         join,
         [
             ExecutorCall("browser_open", {"task": "Sign up for the club", "url": join}),
-            act(
-                {"action": "type", "index": Text("Username"), "text": "aryan"},
-                {"action": "click", "index": Text(JOIN_TERMS)},
+            cell(
+                "Filling in the sign-up",
+                fill("#username", "aryan"),
+                click("#consent"),
+                click("button[type=submit]"),
             ),
-            ExecutorCall(
-                "browser_submit",
-                {
-                    "index": Text("Sign up"),
-                    "label": "Sign up",
-                    "site": "localhost",
-                    "why": "Create your club account.",
-                },
-            ),
+            _submit("Create your club account."),
             "The form is filled in; I'll sign you up once you approve.",
             _approve("Sign up for the club"),
+            cell("Signing up", to_next_page("button[type=submit]")),
             ExecutorCall("browser_close", {"summary": "Signed up for the club."}),
             f"{JOINED}.",
         ],
@@ -271,24 +269,16 @@ async def test_a_payment_asks_even_when_every_approval_is_allowed(
 ) -> None:
     await update_hil_preferences(play.user.user_id, mode="always_allow")
     checkout = stack.site.url(CHECKOUT)
-    pay = f"Pay {CHECKOUT_TOTAL}"
     reply = await play.ask(
         f"Buy the year of Fixture Pro on the checkout page; the card is in my name, {_NAME}.",
         checkout,
         [
             ExecutorCall("browser_open", {"task": "Buy Fixture Pro", "url": checkout}),
-            act({"action": "type", "index": Text("Name on card"), "text": _NAME}),
-            ExecutorCall(
-                "browser_submit",
-                {
-                    "index": Text(pay),
-                    "label": pay,
-                    "site": "localhost",
-                    "why": f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro.",
-                },
-            ),
+            cell("Paying", fill(_CARD_NAME, _NAME), click(_PAY_BUTTON)),
+            _submit(f"Pay {CHECKOUT_TOTAL} for a year of Fixture Pro."),
             "Ready to pay; I'll go ahead once you approve.",
             _approve("Pay for Fixture Pro"),
+            cell("Paying", to_next_page(_PAY_BUTTON)),
             ExecutorCall("browser_close", {"summary": "Paid for Fixture Pro."}),
             f"{PAYMENT_TAKEN}.",
         ],
@@ -326,8 +316,8 @@ async def test_a_stop_while_the_browser_works_closes_it_with_one_message_and_one
         apply,
         [
             ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
-            act({"action": "type", "index": Text("Full name"), "text": _NAME}),
-            act({"action": "wait", "seconds": _WAIT_SECONDS}),
+            cell("Filling in your name", fill("input[name=name]", _NAME)),
+            cell("Waiting for the page", f"wait({_WAIT_SECONDS})"),
             "Still filling the form.",
         ],
     )
@@ -359,13 +349,13 @@ async def test_a_stop_after_a_yes_the_run_had_not_read_sends_nothing_and_reopens
     await stack.ask_every_approval(play.user)
     apply = stack.site.url("/apply")
     opened = ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply})
-    filled = _application(city_guessed=False, why="Send your application.", ending="Sent.")
+    filled = _application(why="Send your application.", ending="Sent.")
     # Past the submit the run keeps working, so the yes waits in its inbox; the turns after
     # the wait are what a run woken by that yes once did: reopen the form and fill it again.
     turns = [
         opened,
         *filled[1:5],
-        act({"action": "wait", "seconds": _WAIT_SECONDS}),
+        cell("Waiting for the page", f"wait({_WAIT_SECONDS})"),
         opened,
         *filled[1:5],
         "The application is filled in again; I'll send it once you approve.",
@@ -413,8 +403,8 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
         signup,
         [
             ExecutorCall("browser_open", {"task": "Create the account", "url": signup}),
-            act({"action": "type", "index": Text("Email"), "text": _EMAIL}),
-            act({"action": "wait", "seconds": _WAIT_SECONDS}),
+            cell("Filling in your email", fill("input[name=email]", _EMAIL)),
+            cell("Waiting for the page", f"wait({_WAIT_SECONDS})"),
             "The sign-up form has your email in it.",
         ],
     )
@@ -422,19 +412,15 @@ async def test_a_value_changed_while_the_run_goes_is_the_one_sent(
     await play.answer(
         f"Actually, use my other email: {_OTHER_EMAIL}",
         [
-            ExecutorCall("browser_snapshot", {}),
-            act({"action": "type", "index": Text("Email"), "text": _OTHER_EMAIL}),
-            ExecutorCall(
-                "browser_submit",
-                {
-                    "index": Text("Create account"),
-                    "label": "Create account",
-                    "site": "localhost",
-                    "why": f"Create your account with {_OTHER_EMAIL}.",
-                },
+            cell(
+                "Switching to your other email",
+                fill("input[name=email]", _OTHER_EMAIL),
+                click("button[type=submit]"),
             ),
+            _submit(f"Create your account with {_OTHER_EMAIL}."),
             "Switched to your other email; I'll create the account once you approve.",
             _approve("Create the account"),
+            cell("Creating the account", to_next_page("button[type=submit]")),
             ExecutorCall("browser_close", {"summary": "Created the account."}),
             "Account created.",
         ],
@@ -461,7 +447,7 @@ async def test_a_page_is_read_and_summarised_without_an_approval(
         article,
         [
             ExecutorCall("browser_open", {"task": "Summarise the article", "url": article}),
-            ExecutorCall("browser_read", {"query": "What does the article say?"}),
+            cell("Reading the article", READ),
             ExecutorCall("browser_close", {"summary": "Read the article."}),
             "Low tide shows rock-pool life like anemones and crabs. "
             "Sea stars can regrow a lost arm in about a year.",
@@ -492,6 +478,7 @@ async def test_a_public_site_is_opened_and_read(play: Play, stack: BrowserStack)
         url,
         [
             ExecutorCall("browser_open", {"task": "Read the page's heading", "url": url}),
+            cell("Reading the heading", READ),
             ExecutorCall("browser_close", {"summary": "Read the heading."}),
             f"The heading is {heading}.",
         ],

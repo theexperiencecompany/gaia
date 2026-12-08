@@ -19,7 +19,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.browser_host import host as host_mod, proxy, storage
+from app.browser_host import context_filter, host as host_mod, storage
 from app.browser_host.cdp_mux import CdpCommandError, CdpMux, sinks_for
 from app.browser_host.engine import ChromiumBinary, Engine
 from app.browser_host.host import BrowserHost, HostSession, LaunchEngine, MemoryProbe
@@ -36,7 +36,7 @@ Sink = Callable[[dict[str, Any]], None]
 @pytest.fixture(autouse=True)
 def _no_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the proxy's DNS-resolving guard so no unit test touches real DNS."""
-    monkeypatch.setattr(proxy, "assert_public_http_url", AsyncMock())
+    monkeypatch.setattr(context_filter, "assert_public_http_url", AsyncMock())
 
 
 @pytest.fixture(autouse=True)
@@ -78,8 +78,26 @@ class FakeMux:
         "Target.createTarget": {"targetId": "t-low"},
         "Target.getTargets": {"targetInfos": []},
         "Storage.getCookies": {"cookies": []},
-        "Runtime.evaluate": {"result": {"value": None}},
+        "Runtime.evaluate": {"result": {"value": []}},
     }
+
+    #: The params a command is refused without, as alternatives: one set must all be present.
+    _REQUIRED: ClassVar[dict[str, tuple[frozenset[str], ...]]] = {
+        "DOM.getNodeForLocation": (frozenset({"x", "y"}),),
+        **{
+            method: tuple(frozenset({key}) for key in ("nodeId", "backendNodeId", "objectId"))
+            for method in ("DOM.describeNode", "DOM.resolveNode", "DOM.getBoxModel")
+        },
+        "Runtime.evaluate": (frozenset({"expression"}),),
+        "Runtime.callFunctionOn": (
+            frozenset({"functionDeclaration", "objectId"}),
+            frozenset({"functionDeclaration", "executionContextId"}),
+        ),
+        "Input.insertText": (frozenset({"text"}),),
+        "Target.attachToTarget": (frozenset({"targetId"}),),
+    }
+    #: Domains only a page target serves: sent on the browser connection, Chrome has no such method.
+    _PAGE_DOMAINS = ("DOM.", "Runtime.", "Page.", "Input.")
 
     def __init__(
         self,
@@ -107,6 +125,18 @@ class FakeMux:
         self.close_count = 0
         self.close_signal = asyncio.Event()
         self._attach_ids = 0
+        #: Runtime.evaluate replies by expression, ahead of the per-method map.
+        self.evaluations: dict[str, dict[str, Any]] = {}
+        #: The client commands the proxy sent the engine itself (exchange), and how it answers.
+        self.exchanged: list[dict[str, Any]] = []
+        self.exchange_reply: dict[str, Any] = {"result": {"result": {"value": 1}}}
+        self.exchange_replies: list[dict[str, Any]] = []
+        #: Set to hold every exchange until the engine is told to answer.
+        self.answer: asyncio.Event | None = None
+        self.cancelled = 0
+        self.exchange_started = asyncio.Event()
+        self._forwarded: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self._reply_sinks: list[Sink] = []
 
     async def _hang(self) -> None:
         """Never answer, counting the calls left hanging."""
@@ -177,15 +207,65 @@ class FakeMux:
         self.calls.append((method, params, session_id))
         if self.send_error is not None:
             raise self.send_error
+        self._refuse_as_chrome_would(method, params or {}, session_id)
         if method == self.hang_on:
             await self._hang()
         queue = self.queues.get(method)
-        if queue:
-            return queue.pop(0)
-        return self.responses.get(method, {})
+        evaluated = self.evaluations.get((params or {}).get("expression", ""))
+        if method == "Runtime.evaluate" and evaluated is not None:
+            reply = evaluated
+        else:
+            reply = queue.pop(0) if queue else self.responses.get(method, {})
+        return self._by_reference_unless_asked(method, params or {}, reply)
+
+    def _refuse_as_chrome_would(
+        self, method: str, params: dict[str, Any], session_id: str | None
+    ) -> None:
+        if method.startswith(self._PAGE_DOMAINS) and not isinstance(session_id, str):
+            raise CdpCommandError({"code": -32601, "message": f"'{method}' wasn't found"})
+        required = self._REQUIRED.get(method)
+        given = {key for key, value in params.items() if value is not None}
+        if required and not any(keys <= given for keys in required):
+            raise CdpCommandError({"code": -32602, "message": "Invalid parameters"})
+
+    @staticmethod
+    def _by_reference_unless_asked(
+        method: str, params: dict[str, Any], reply: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Return an object result as a remote reference, as V8 does without returnByValue."""
+        result = reply.get("result")
+        if (
+            method not in ("Runtime.evaluate", "Runtime.callFunctionOn")
+            or params.get("returnByValue") is True
+            or not isinstance(result, dict)
+        ):
+            return reply
+        if not isinstance(result.get("value"), dict | list):
+            return reply
+        return {**reply, "result": {"type": "object", "objectId": "by-reference"}}
 
     async def forward(self, frame: dict[str, Any], reply_to: Sink) -> None:
         self.forwarded.append(frame)
+        self._forwarded.put_nowait(frame)
+        self._reply_sinks.append(reply_to)
+
+    async def next_forwarded(self) -> dict[str, Any]:
+        return await asyncio.wait_for(self._forwarded.get(), timeout=1.0)
+
+    def reply(self, frame: dict[str, Any]) -> None:
+        """Answer the last forwarded command, as the engine's reply reaches its sink."""
+        self._reply_sinks[-1](frame)
+
+    async def exchange(self, frame: dict[str, Any]) -> dict[str, Any]:
+        self.exchanged.append(frame)
+        self.exchange_started.set()
+        if self.answer is not None:
+            try:
+                await self.answer.wait()
+            except asyncio.CancelledError:
+                self.cancelled += 1
+                raise
+        return self.exchange_replies.pop(0) if self.exchange_replies else dict(self.exchange_reply)
 
     @property
     def methods(self) -> list[str]:
@@ -325,7 +405,16 @@ class FakeEngine(FakeMux):
         page = self.pages.get(params["targetId"])
         if page is None:
             raise CdpCommandError({"message": "No target with given id found"})
-        return {"targetInfo": {"url": page["url"], "title": page["title"]}}
+        target_id = params["targetId"]
+        return {
+            "targetInfo": {
+                "targetId": target_id,
+                "type": "page",
+                "url": page["url"],
+                "title": page["title"],
+                "browserContextId": page["context"],
+            }
+        }
 
     def _Page_enable(self, params: dict[str, Any], session_id: str | None) -> dict[str, Any]:
         self._page_for(session_id)
@@ -504,6 +593,7 @@ def make_session(
         page_session="host-page",
         mux=cast(CdpMux, mux if mux is not None else FakeMux()),
         engine=as_engine(engine if engine is not None else StubEngine()),
-        token="tok",
+        cdp_token="cdp-tok",
+        live_token="live-tok",
         focused_target_id=target_id,
     )

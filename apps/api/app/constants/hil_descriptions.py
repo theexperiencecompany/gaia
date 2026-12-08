@@ -10,7 +10,8 @@ from enum import StrEnum
 
 from app.constants.browser import (
     SUBMIT_KIND_ARGUMENT,
-    SUBMIT_TERMS_ARGUMENT,
+    SUBMIT_SITE_ARGUMENT,
+    SUBMIT_STEP_ARGUMENT,
     BrowserTool,
 )
 
@@ -161,13 +162,12 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
     BrowserTool.SUBMIT: ToolDescription(
         "Finish a step in the browser",
-        ("click", " {title}", " on {place}"),
-        "click it",
+        ("finish", " {title}", " on {place}"),
+        "let it through",
         (
-            DetailField("Button", ("label",), DetailRole.TITLE),
-            DetailField("Site", ("site",), DetailRole.PLACE),
+            DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
+            DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
             DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
-            DetailField("Accepts the terms", (SUBMIT_TERMS_ARGUMENT,)),
             DetailField("What it does", ("why",), DetailRole.CONTENT),
         ),
     ),

@@ -330,13 +330,14 @@ class TestCuratedPhrases:
 
 
 class TestBrowserSubmit:
-    def test_the_approval_names_the_button_the_site_and_what_it_does(self) -> None:
+    def test_the_approval_names_the_step_the_site_and_what_it_does(self) -> None:
         described = describe(
             "browser_submit",
             {
-                "index": 7,
-                "label": "Submit application",
+                "refusal_id": "r1",
+                "step": 'Click "Submit application"',
                 "site": "jobs.acme.test",
+                "kind": "submit",
                 "why": "Send the Acme application; city guessed as Pune.",
             },
         )
@@ -344,23 +345,6 @@ class TestBrowserSubmit:
         assert "Submit application" in (described.question or "")
         assert "jobs.acme.test" in (described.question or "")
         assert "city guessed as Pune" in every_word(described)
-
-    def test_a_submit_that_accepts_terms_says_so_naming_them(self) -> None:
-        described = describe(
-            "browser_submit",
-            {
-                "index": 7,
-                "label": "Sign up",
-                "site": "acme.test",
-                "kind": "submit",
-                "terms": ["I agree to the Terms of Service"],
-                "why": "Create your Acme account.",
-            },
-        )
-
-        assert ("Accepts the terms", "I agree to the Terms of Service") in [
-            (d.label, d.value) for d in described.details
-        ]
 
 
 def test_a_standing_permission_question_names_what_stops_being_asked() -> None:

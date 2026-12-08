@@ -72,6 +72,7 @@ BOUNDARY_MODULES: dict[str, str] = {
     "apps/api/app/browser_host/engine.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/storage.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/proxy.py": "the CDP wire: Chrome owns every command and result shape",
+    "apps/api/app/browser_host/context_filter.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/browser_host/screencast.py": "the CDP wire: Chrome owns every command and result shape",
     "apps/api/app/services/conversation/tool_cards.py": "the tool-card boundary: each tool owns the "
     "JSON its card carries (ToolDataEntry.data is open), folded into FoldedCards here once",
@@ -120,33 +121,6 @@ EXTERNAL_TYPEDDICT_PATHS = frozenset(
         "playwright.async_api.FloatRect",
         "playwright.sync_api.StorageState",
         "playwright.sync_api.StorageStateCookie",
-        "cdp_use.cdp.dom.commands.DescribeNodeReturns",
-        "cdp_use.cdp.dom.commands.ResolveNodeReturns",
-        "cdp_use.cdp.dom.types.Node",
-        "cdp_use.cdp.domsnapshot.commands.CaptureSnapshotReturns",
-        "cdp_use.cdp.domsnapshot.types.DocumentSnapshot",
-        "cdp_use.cdp.domsnapshot.types.NodeTreeSnapshot",
-        "cdp_use.cdp.domsnapshot.types.RareBooleanData",
-        "cdp_use.cdp.domsnapshot.types.RareStringData",
-        "cdp_use.cdp.network.events.LoadingFailedEvent",
-        "cdp_use.cdp.network.events.LoadingFinishedEvent",
-        "cdp_use.cdp.network.events.RequestWillBeSentEvent",
-        "cdp_use.cdp.page.commands.CaptureScreenshotReturns",
-        "cdp_use.cdp.page.commands.GetLayoutMetricsReturns",
-        "cdp_use.cdp.page.commands.GetNavigationHistoryReturns",
-        "cdp_use.cdp.page.events.FrameNavigatedEvent",
-        "cdp_use.cdp.page.events.FrameRequestedNavigationEvent",
-        "cdp_use.cdp.page.events.FrameStartedNavigatingEvent",
-        "cdp_use.cdp.page.events.FrameStoppedLoadingEvent",
-        "cdp_use.cdp.page.types.Frame",
-        "cdp_use.cdp.page.types.NavigationEntry",
-        "cdp_use.cdp.page.types.VisualViewport",
-        "cdp_use.cdp.runtime.commands.CallFunctionOnReturns",
-        "cdp_use.cdp.runtime.commands.EvaluateReturns",
-        "cdp_use.cdp.runtime.types.ExceptionDetails",
-        "cdp_use.cdp.runtime.types.RemoteObject",
-        "cdp_use.cdp.target.events.TargetCreatedEvent",
-        "cdp_use.cdp.target.types.TargetInfo",
     }
 )
 # Collections whose one type argument is the element a loop over them yields.
@@ -268,8 +242,50 @@ def _annotation_ids(tree: ast.AST) -> set[int]:
     return {id(inner) for annotation in annotations for inner in ast.walk(annotation)}
 
 
+def _union_arms(annotation: ast.expr) -> list[ast.expr]:
+    """Return the types a union names: A | B, Union[A, B] and Annotated[A | B, ...] all give A and B."""
+    if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
+        return [*_union_arms(annotation.left), *_union_arms(annotation.right)]
+    if isinstance(annotation, ast.Subscript) and _base_name(annotation.value) in (
+        "Annotated",
+        "Union",
+    ):
+        inner = annotation.slice
+        arms = list(inner.elts) if isinstance(inner, ast.Tuple) else [inner]
+        return (
+            _union_arms(arms[0])
+            if _base_name(annotation.value) == "Annotated"
+            else [arm for item in arms for arm in _union_arms(item)]
+        )
+    return [annotation]
+
+
+def _typeddict_aliases(trees: list[ast.AST], names: set[str]) -> set[str]:
+    """Module-level ``X = A | B`` aliases whose every arm but None is one of ``names``."""
+    found: set[str] = set()
+    for tree in trees:
+        for node in getattr(tree, "body", []):
+            if not (
+                isinstance(node, ast.Assign)
+                and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name)
+            ):
+                continue
+            arms = [
+                arm
+                for arm in _union_arms(node.value)
+                if not (isinstance(arm, ast.Constant) and arm.value is None)
+            ]
+            if arms and all(
+                isinstance(arm, ast.Name | ast.Attribute) and _base_name(arm) in names
+                for arm in arms
+            ):
+                found.add(node.targets[0].id)
+    return found
+
+
 def typeddict_names(trees: list[ast.AST]) -> set[str]:
-    """Every TypedDict class name in ``trees``, subclasses included, plus the external ones."""
+    """Every TypedDict class name in ``trees``, subclasses and union aliases included, plus the external ones."""
     classes = [node for tree in trees for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
     names = {"TypedDict", *EXTERNAL_TYPEDDICTS, *_imported_external_typeddicts(trees)}
     grew = True
@@ -278,7 +294,7 @@ def typeddict_names(trees: list[ast.AST]) -> set[str]:
             node.name
             for node in classes
             if node.name not in names and any(_base_name(base) in names for base in node.bases)
-        }
+        } | (_typeddict_aliases(trees, names - {"TypedDict"}) - names)
         names |= found
         grew = bool(found)
     return names - {"TypedDict"}
