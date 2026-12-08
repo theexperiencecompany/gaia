@@ -92,7 +92,7 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
         "NULL is a brief with no delivery plan; the delivery_whole CHECK ties it to the plan's other members"
     ),
     "columns_with_nullable_boolean: integrations | False | boolean | mcp_requires_auth": (
-        "NULL is an integration with no MCP server, and the mcp_server_url CHECK ties the two"
+        "NULL is an integration with no MCP server; the mcp_config_whole CHECK ties it to mcp_server_url"
     ),
     "columns_with_nullable_boolean: short_links | False | boolean | snapshot_has_thumbnail": (
         "NULL is a link that pins no file; the snapshot_whole CHECK sets every snapshot field or none"
