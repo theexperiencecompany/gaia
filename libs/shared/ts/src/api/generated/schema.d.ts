@@ -13443,6 +13443,8 @@ export interface components {
         LoadedConversation: {
             /** Artifacts */
             artifacts: components["schemas"]["ArtifactRegistryEntry"][];
+            /** Connected App Grant Id */
+            connected_app_grant_id: string | null;
             /** Conversation Id */
             conversation_id: string;
             /** Createdat */
