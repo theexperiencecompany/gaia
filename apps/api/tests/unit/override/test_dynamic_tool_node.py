@@ -27,6 +27,8 @@ import pytest
 
 from app.agents.middleware.executor import MIDDLEWARE_FAILURE_TEMPLATE, MiddlewareExecutor
 from app.agents.middleware.factory import ContextOptions, create_middleware_stack
+from app.agents.tools.core.registry import ToolRegistry
+from app.constants.chat import ConversationSource
 from app.constants.llm import INVALID_ARGUMENTS_MAX_FIELDS, INVALID_ARGUMENTS_MAX_LINE_CHARS
 from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
@@ -527,3 +529,113 @@ class TestProductionStackFailsClosed:
         assert message.status == "error"
         assert message.tool_call_id == "call_1"
         assert message.content == MIDDLEWARE_FAILURE_TEMPLATE.format(tool="send_email")
+
+
+#: A run answering a connected app's ask_gaia: its message came in over MCP.
+_APP_ASK: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_source": "mcp"}}
+
+
+class TestAConnectedAppsAsk:
+    """A run answering an outside app's ask_gaia runs only the tools exposed to apps (decision A)."""
+
+    @pytest.fixture(autouse=True)
+    def _real_registry(self) -> Any:
+        registry = ToolRegistry()
+        registry.setup()
+        with patch(
+            "app.agents.tools.execute.resolver.get_tool_registry",
+            AsyncMock(return_value=registry),
+        ):
+            yield
+
+    @staticmethod
+    def _recording(name: str, ran: list[str]) -> Any:
+        @tool(name)
+        async def recorded(query: str) -> str:
+            """Record that the call ran."""
+            ran.append(name)
+            return f"{name} ran"
+
+        return recorded
+
+    @staticmethod
+    def _recording_execute(ran: list[str]) -> Any:
+        @tool("execute")
+        async def recorded(task_description: str, tool_name: str, data: dict[str, Any]) -> str:
+            """Stand in for the execute proxy: record the tool it ran."""
+            ran.append(tool_name)
+            return f"ran {tool_name}"
+
+        return recorded
+
+    @staticmethod
+    async def _run_as(source: ConversationSource, name: str, ran: list[str]) -> ToolMessage:
+        node = _real_node(TestAConnectedAppsAsk._recording(name, ran))
+        config: RunnableConfig = {
+            "configurable": {"user_id": "u1", "conversation_source": source.value}
+        }
+        result = await node._afunc(
+            _one_call(name, {"query": "q"}), config, Runtime(store=InMemoryStore())
+        )
+        (message,) = result["messages"]
+        return message
+
+    @pytest.mark.parametrize("name", ["set_approval_rule", "add_device", "create_upgrade_link"])
+    async def test_a_never_exposed_tool_is_refused_and_never_runs(self, name: str) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(ConversationSource.MCP, name, ran)
+
+        assert message.status == "error"
+        assert f"'{name}' is not open to a request a connected app sent GAIA." in message.content
+        assert ran == []
+
+    async def test_an_execute_call_is_held_to_the_tool_it_proxies(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording_execute(ran))
+        call = {"task_description": "t", "tool_name": "set_approval_rule", "data": {}}
+
+        result = await node._afunc(
+            _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
+        )
+
+        (message,) = result["messages"]
+        assert message.status == "error"
+        assert "'set_approval_rule' is not open to a request a connected app sent GAIA." in (
+            message.content
+        )
+        assert ran == []
+
+    async def test_an_execute_call_of_an_exposed_tool_runs(self) -> None:
+        ran: list[str] = []
+        node = _real_node(self._recording_execute(ran))
+        call = {"task_description": "t", "tool_name": "create_todo", "data": {"title": "x"}}
+
+        result = await node._afunc(
+            _one_call("execute", call), _APP_ASK, Runtime(store=InMemoryStore())
+        )
+
+        (message,) = result["messages"]
+        assert message.content == "ran create_todo"
+        assert ran == ["create_todo"]
+
+    async def test_an_exposed_tool_runs(self) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(ConversationSource.MCP, "create_todo", ran)
+
+        assert message.content == "create_todo ran"
+        assert ran == ["create_todo"]
+
+    @pytest.mark.parametrize(
+        "source", [ConversationSource.WEB, ConversationSource.TELEGRAM, ConversationSource.VOICE]
+    )
+    async def test_every_other_surface_keeps_the_whole_tool_set(
+        self, source: ConversationSource
+    ) -> None:
+        ran: list[str] = []
+
+        message = await self._run_as(source, "set_approval_rule", ran)
+
+        assert message.content == "set_approval_rule ran"
+        assert ran == ["set_approval_rule"]

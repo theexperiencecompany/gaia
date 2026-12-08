@@ -21,13 +21,17 @@ from app.agents.tools.execute import resolver
 from app.agents.tools.execute.dispatch import ToolExecutionResult, ToolSpace, dispatch_tool
 from app.agents.tools.execute.exposure import (
     access_level_categories,
+    ask_turn_refusal,
     exposed_tool_contract,
+    is_ask_turn,
     needs_graph_state,
 )
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.config.settings import settings
+from app.constants.chat import ConversationSource
+from app.constants.connected_apps import ASK_TURN_TOOLS
 from app.constants.execute import TICKET_APPROVE_NAME
 from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import (
@@ -777,3 +781,39 @@ class TestAccessLevelCategories:
                 "What GAIA remembers about you",
             ],
         }
+
+
+# GAIA's own agent answering an outside app's ask_gaia (decision A): the same exposed set.
+
+
+@pytest.mark.parametrize("name", sorted(set(NEVER_EXPOSED) - ASK_TURN_TOOLS))
+async def test_an_ask_turn_is_refused_every_never_exposed_tool(name: str) -> None:
+    refusal = await ask_turn_refusal(USER_ID, name)
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
+    assert refusal.detail == f"'{name}' is not open to a request a connected app sent GAIA."
+
+
+async def test_an_ask_turn_runs_the_exposed_tools_and_its_own_machinery() -> None:
+    assert await ask_turn_refusal(USER_ID, "create_todo") is None
+    assert await ask_turn_refusal(USER_ID, "create_reminder_tool") is None
+    for name in ASK_TURN_TOOLS:
+        assert await ask_turn_refusal(USER_ID, name) is None
+
+
+async def test_an_unknown_tool_is_refused_to_an_ask_turn() -> None:
+    refusal = await ask_turn_refusal(USER_ID, "a_tool_nobody_registered")
+
+    assert refusal is not None
+    assert refusal.kind is DispatchErrorKind.NOT_EXPOSED
+
+
+@pytest.mark.parametrize(
+    ("source", "ask_turn"),
+    [(ConversationSource.MCP, True), (ConversationSource.WEB, False), (None, False)],
+)
+def test_only_a_run_answering_an_mcp_message_is_an_ask_turn(
+    source: ConversationSource | None, ask_turn: bool
+) -> None:
+    assert is_ask_turn({"conversation_source": source}) is ask_turn
