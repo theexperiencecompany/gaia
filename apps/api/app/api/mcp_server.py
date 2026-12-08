@@ -7,6 +7,7 @@ the app's model can act on; only the auth 401 is the middleware's HTTP answer.
 
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from enum import StrEnum
 import functools
 from typing import Annotated, ParamSpec
@@ -285,7 +286,7 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
             )
         )
     except (RateLimitExceededException, SandboxRateLimitError) as e:
-        return _refusal(_limit_reached(e))
+        return _refusal(_run_code_limit(e))
     if isinstance(result, ScriptTimedOut):
         return _error(
             DispatchError(
@@ -301,23 +302,32 @@ async def run_code(script: str, ctx: Context) -> CallToolResult:
     return _ok(RootModel[ScriptExited](result))
 
 
-def _limit_reached(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
+def _run_code_limit(e: RateLimitExceededException | SandboxRateLimitError) -> _ToolError:
     """Say which of the user's allowances stopped run_code: its own quota, sandboxes, or the cost budget."""
     if isinstance(e, SandboxRateLimitError):
         detail = f"The user has used up the sandboxes their GAIA plan allows for now ({e})."
-        until = "then"
-    else:
-        detail = (
-            e.message
-            if isinstance(e, CostBudgetExceededException)
-            else "The user has used up the run_code scripts their GAIA plan allows for now."
-        )
-        until = "the allowance resets" if e.reset_time is None else e.reset_time.isoformat()
-    return _ToolError(
-        error=_RunCodeRefusal.LIMIT_REACHED,
-        detail=detail,
-        hint=f"Nothing ran. Until {until}, run each tool with execute.",
+        return _limit_reached(_RunCodeRefusal.LIMIT_REACHED, detail, None, _RUN_CODE_LIMIT_HINT)
+    detail = (
+        e.message
+        if isinstance(e, CostBudgetExceededException)
+        else "The user has used up the run_code scripts their GAIA plan allows for now."
     )
+    return _limit_reached(_RunCodeRefusal.LIMIT_REACHED, detail, e.reset_time, _RUN_CODE_LIMIT_HINT)
+
+
+def _limit_reached(
+    error: _RunCodeRefusal | AskRefusal, detail: str, reset_time: datetime | None, hint: str
+) -> _ToolError:
+    """Refuse a call a spent allowance stopped; hint names its reset time as {until}."""
+    until = "the allowance resets" if reset_time is None else reset_time.isoformat()
+    return _ToolError(error=error, detail=detail, hint=hint.format(until=until))
+
+
+_RUN_CODE_LIMIT_HINT = "Nothing ran. Until {until}, run each tool with execute."
+_ASK_LIMIT_HINT = (
+    "Nothing was sent to GAIA. Do not ask again until {until}; tell the user their GAIA "
+    "usage limit is reached."
+)
 
 
 _READ_ONLY_RUN_CODE = DispatchError(
@@ -358,7 +368,9 @@ async def ask_gaia(
                 idempotency_key,
             )
     except RateLimitExceededException as e:
-        return _refusal(_usage_limit(e))
+        return _refusal(
+            _limit_reached(AskRefusal.USAGE_LIMIT, e.message, e.reset_time, _ASK_LIMIT_HINT)
+        )
     except EffectKeyReused:
         return _error(key_reused(ASK_GAIA_TOOL_NAME), None)
     except EffectInterrupted:
@@ -375,17 +387,6 @@ async def ask_gaia_status(conversation_id: str, seq: int, ctx: Context) -> CallT
         principal.user_id, principal.grant_id, conversation_id, seq, ASK_GAIA_STATUS_WAIT_SECONDS
     )
     return _answered(answer)
-
-
-def _usage_limit(limit: RateLimitExceededException) -> _ToolError:
-    """Refuse an ask the user's spent quota or budget stopped before GAIA saw it, naming when it resets."""
-    until = f" before {limit.reset_time.isoformat()}" if limit.reset_time is not None else ""
-    return _ToolError(
-        error=AskRefusal.USAGE_LIMIT,
-        detail=limit.message,
-        hint=f"Nothing was sent to GAIA. Do not ask again{until}; tell the user their GAIA "
-        "usage limit is reached.",
-    )
 
 
 def _principal(ctx: Context) -> ConnectedAppPrincipal:
