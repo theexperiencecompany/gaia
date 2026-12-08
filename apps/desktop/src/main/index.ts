@@ -21,7 +21,7 @@
  */
 
 import { electronApp, optimizer } from "@electron-toolkit/utils";
-import { app, globalShortcut, session } from "electron";
+import { app, autoUpdater, globalShortcut, session } from "electron";
 import { getApiOrigin } from "./api-origin";
 import { applyPersistedAppIcon } from "./app-icon";
 import { getBridgeHost } from "./bridge/host";
@@ -87,9 +87,20 @@ let backgroundSurfacesCreated = false;
  * booted. A `--hidden` login launch defers this until the user opens GAIA. */
 let mainSurfaceBooted = false;
 
-/** Set on before-quit. The deferred popup must not be created after it: its
+/** Set once a quit starts. The deferred popup must not be created after it: its
  * close handler dismisses instead of closing, which would cancel the quit. */
 let quitting = false;
+
+/** Tear down what would block or outlive a quit. Runs before windows close. */
+function prepareForQuit(): void {
+  quitting = true;
+  destroyAssistantPopup();
+  destroyWakeListenerWindow();
+  // Drop the device offline so the backend sees a clean disconnect.
+  getBridgeHost()
+    .stop()
+    .catch((err) => console.error("[Main] Bridge stop on quit failed:", err));
+}
 
 /** Grace period before the splash is force-swapped if the renderer never
  * signals ready (covers page load + hydration). */
@@ -310,13 +321,8 @@ if (!gotTheLock) {
     globalShortcut.unregisterAll();
   });
 
-  app.on("before-quit", () => {
-    quitting = true;
-    destroyAssistantPopup();
-    destroyWakeListenerWindow();
-    // Drop the device offline so the backend sees a clean disconnect.
-    getBridgeHost()
-      .stop()
-      .catch((err) => console.error("[Main] Bridge stop on quit failed:", err));
-  });
+  app.on("before-quit", prepareForQuit);
+  // Squirrel.Mac closes every window before before-quit fires, so the
+  // popup's dismiss-on-close guard would cancel "Restart to update".
+  autoUpdater.on("before-quit-for-update", prepareForQuit);
 }
