@@ -3,13 +3,17 @@ from datetime import UTC, datetime
 from bson import ObjectId
 from gaia_db_migration.mapping.automation import (
     close_dead_run,
+    disabled_integration_trigger_stays_off,
     drop_refused_fire,
     explore_templates_inactive,
     playbook_steps_today,
     retired_trigger_to_successor,
+    run_end_reason,
+    run_mode_from,
     skill_updated_at,
     trace_without_subagent,
     workflow_delivery_from_notify_flag,
+    workflow_origin,
     workflow_prompt_from_description,
     workflow_schedule_in_trigger,
     workflow_steps_today,
@@ -58,6 +62,7 @@ from gaia_db_migration.mapping.productivity import (
     asana_project_gid,
     surplus_inboxes,
     todo_activity_at,
+    todo_completion_in_step,
     todo_delivery_from_notify_flag,
     todo_watch_asana,
     todo_watches_in_read_order,
@@ -75,7 +80,7 @@ from gaia_db_migration.spec import Quarantined, Superseded
 import pytest
 
 from app.models.user_models import UserDocument
-from app.services.workflow.execution_service import WorkflowFireInterrupted
+from app.services.workflow.execution_service import WorkflowFireInterrupted, WorkflowFireTimedOut
 
 T0 = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 OID = ObjectId("694d0b9fbfd9a1b7237e7e8f")
@@ -416,6 +421,7 @@ def test_a_run_its_worker_left_running_is_closed_as_interrupted_when_it_began() 
         "completed_at": started,
         "summary": None,
         "error_message": str(WorkflowFireInterrupted()),
+        "end_reason": "interrupted",
     }
 
 
@@ -423,6 +429,108 @@ def test_a_closed_run_keeps_its_outcome() -> None:
     finished = {"status": "success", "error_message": None}
 
     assert close_dead_run(finished) == finished
+
+
+STARTED = datetime(2026, 12, 2, 17, 5, tzinfo=UTC)
+ENDED = datetime(2026, 12, 2, 17, 9, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (str(WorkflowFireInterrupted()), "interrupted"),
+        (str(WorkflowFireTimedOut(1800)), "timed_out"),
+        ("LLM provider returned 500", "agent_error"),
+        (None, "agent_error"),
+    ],
+    ids=["interrupted", "timed-out", "unclassified", "no-error"],
+)
+def test_a_failed_runs_end_reason_comes_from_its_error(error: str | None, reason: str) -> None:
+    failed = {
+        "status": "failed",
+        "started_at": STARTED,
+        "completed_at": ENDED,
+        "error_message": error,
+    }
+
+    assert run_end_reason(failed) == {**failed, "end_reason": reason}
+
+
+def test_a_skipped_run_is_an_overlap_closed_when_it_began() -> None:
+    skipped = {"status": "skipped", "started_at": STARTED, "completed_at": ENDED}
+
+    assert run_end_reason(skipped) == {
+        "status": "skipped",
+        "started_at": STARTED,
+        "completed_at": STARTED,
+        "end_reason": "overlapped",
+    }
+
+
+def test_a_closed_run_without_its_time_is_closed_when_it_began() -> None:
+    closed = run_end_reason({"status": "failed", "started_at": STARTED, "completed_at": None})
+
+    assert closed["completed_at"] == STARTED
+
+
+def test_a_successful_run_has_no_end_reason() -> None:
+    succeeded = {"status": "success", "started_at": STARTED, "completed_at": ENDED}
+
+    assert run_end_reason(succeeded) == succeeded
+
+
+def test_a_runs_mode_is_system_then_replay_then_agent() -> None:
+    run_mode = run_mode_from(replayed={"exec_replayed", "exec_both"}, system_workflows={"wf_brief"})
+
+    def mode(execution_id: str, workflow_id: str) -> object:
+        return run_mode({"execution_id": execution_id, "workflow_id": workflow_id})["run_mode"]
+
+    assert mode("exec_both", "wf_brief") == "system"
+    assert mode("exec_replayed", "wf_mail") == "replay"
+    assert mode("exec_agent", "wf_mail") == "agent"
+
+
+def test_a_disabled_integration_trigger_switches_the_workflow_off() -> None:
+    disabled = {"activated": True, "trigger_config": {"type": "integration", "enabled": False}}
+    assert disabled_integration_trigger_stays_off(disabled)["activated"] is False
+
+    enabled = {"activated": True, "trigger_config": {"type": "integration", "enabled": True}}
+    assert disabled_integration_trigger_stays_off(enabled) == enabled
+    # Only the integration finders read enabled: a schedule ran on activated alone.
+    schedule = {"activated": True, "trigger_config": {"type": "schedule", "enabled": False}}
+    assert disabled_integration_trigger_stays_off(schedule) == schedule
+
+
+def test_the_trigger_loses_its_enabled_flag() -> None:
+    moved = workflow_trigger_today({"trigger_config": {"type": "manual", "enabled": True}})
+
+    assert moved["trigger_config"] == {"type": "manual"}
+
+
+def test_a_workflows_origin_is_named_where_its_fields_say() -> None:
+    assert workflow_origin({"system_workflow_key": "gmail:triage"})["created_via"] == "system"
+    assert workflow_origin({"source_todo_id": "t1"})["created_via"] == "todo_requested"
+    assert workflow_origin({"title": "Mine"}) == {"title": "Mine"}
+
+
+def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:
+    updated = datetime(2026, 3, 4, tzinfo=UTC)
+
+    dated = todo_completion_in_step({"completed": True, "updated_at": updated})
+
+    assert dated["completed_at"] == updated
+
+
+def test_a_completed_todo_keeps_its_own_completion_time() -> None:
+    done = {"completed": True, "completed_at": STARTED, "updated_at": ENDED}
+
+    assert todo_completion_in_step(done) == done
+
+
+def test_an_open_todo_loses_a_completion_time() -> None:
+    reopened = todo_completion_in_step({"completed": False, "completed_at": STARTED})
+
+    assert reopened == {"completed": False, "completed_at": None}
 
 
 def test_each_users_later_inboxes_fold_into_their_oldest() -> None:

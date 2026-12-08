@@ -44,7 +44,6 @@ def _meeting_prep() -> CreateWorkflowRequest:
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
             trigger_name="calendar_event_starting_soon",
-            enabled=True,
             trigger_data=CalendarEventStartingSoonConfig(
                 calendar_ids=["all"],
                 minutes_before_start=60,
@@ -106,7 +105,6 @@ def _meeting_reminder() -> CreateWorkflowRequest:
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
             trigger_name="calendar_event_starting_soon",
-            enabled=True,
             trigger_data=CalendarEventStartingSoonConfig(
                 calendar_ids=["all"],
                 minutes_before_start=10,

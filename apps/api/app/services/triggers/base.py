@@ -20,6 +20,7 @@ from app.constants.log_tags import LogTag
 from app.constants.trigger_gates import QUIET_HOURS_CONTEXT_KEY, GateOwner
 from app.constants.triggers import TRIGGER_OCCURRENCE_KEY, TRIGGER_OCCURRENCE_TTL_SECONDS
 from app.db.redis import redis_cache
+from app.db.repositories.workflows import workflow_repository
 from app.models.trigger_config import TriggerOption, TriggerOptionGroup, TriggerOptionsQuery
 from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
 from app.services.composio.composio_service import get_composio_service
@@ -446,6 +447,8 @@ class TriggerHandler(ABC):
                 todo_dispatch_queued=todos_queued,
             )
             return TriggerEventResult(status="success", message="No matching workflows")
+
+        await workflow_repository.note_trigger_event([workflow.id for workflow in workflows])
 
         # Tracked-todo signal context is identical for a given user, so compute it once
         # per user_id and reuse — avoids repeated database + VFS reads across workflows.

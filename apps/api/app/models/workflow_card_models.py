@@ -29,7 +29,6 @@ class WorkflowCreatedTriggerConfig(ResponseModel):
     type: TriggerType
     cron_expression: str | None
     trigger_name: str | None
-    enabled: bool
     timezone: str | None
 
 

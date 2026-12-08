@@ -107,6 +107,18 @@ def todo_activity_at(document: RawDocument) -> RawDocument:
     return {**document, "activity_at": document.get("updated_at") or document.get("created_at")}
 
 
+def todo_completion_in_step(document: RawDocument) -> RawDocument:
+    """Date a completed todo that lacks its time by its last update, and clear an open todo's."""
+    if document.get("completed"):
+        if document.get("completed_at") is not None:
+            return document
+        completed_at = document.get("updated_at") or document.get("created_at")
+        return {**document, "completed_at": completed_at}
+    if document.get("completed_at") is None:
+        return document
+    return {**document, "completed_at": None}
+
+
 def todo_children(doc: TodoDocument, row: Row) -> TableRows:
     """Return a todo's subtasks (in their order), watches and Inbox desk progress as their rows."""
     todo_id = str(row["id"])
@@ -240,6 +252,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 todo_watch_asana,
                 todo_watches_in_read_order,
                 todo_activity_at,
+                todo_completion_in_step,
             ),
             references=(
                 OWNED,

@@ -4,7 +4,7 @@ Clean and lean workflow models for GAIA workflow system.
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Annotated, Any, TypedDict
 import uuid
 
@@ -53,6 +53,21 @@ class TriggerType(str, Enum):
     INTEGRATION = "integration"
     SCHEDULED_TODO = "scheduled_todo"
     TODO_TRIGGER = "todo_trigger"
+
+
+def new_workflow_id() -> str:
+    """Mint a workflow id: by the model's default, or by a creator that needs it before the insert."""
+    return f"wf_{uuid.uuid4().hex[:12]}"
+
+
+class WorkflowOrigin(StrEnum):
+    """What created a workflow; WorkflowCreated's origin plus the provisioner's system."""
+
+    USER_CREATED = "user_created"
+    CHAT_AGENT = "chat_agent"
+    TODO_CONVERTED = "todo_converted"
+    TODO_REQUESTED = "todo_requested"
+    SYSTEM = "system"
 
 
 class IntegrationRef(BaseModel):
@@ -105,7 +120,6 @@ class TriggerConfig(BaseModel):
     model_config = ConfigDict(extra="ignore", json_schema_extra={"additionalProperties": True})
 
     type: TriggerType = Field(description="Type of trigger")
-    enabled: bool = Field(default=True, description="Whether the trigger is enabled")
 
     # Specific trigger slug (e.g., "calendar_event_created", "github_commit_event")
     # Used by frontend to identify which trigger is selected
@@ -194,7 +208,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
 
     # Override ID generation for workflows - always generate ID
     id: str = Field(
-        default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}",
+        default_factory=new_workflow_id,
         description="Unique identifier",
     )
 
@@ -781,7 +795,7 @@ class WorkflowDocument(Workflow, StoredDocument):
     """
 
     # Resolves the Workflow.id vs StoredDocument.id diamond: a stored workflow always has its wf_ id.
-    id: str = Field(default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}")
+    id: str = Field(default_factory=new_workflow_id)
 
     #: What a blocked run named as missing when it paused this workflow —
     #: not always what compute_required_integrations reads off the declared
@@ -790,6 +804,14 @@ class WorkflowDocument(Workflow, StoredDocument):
     #: Why the worker last dropped this workflow's playbook, so a workflow that
     #: quietly went back to full agent cost can say what happened to it.
     last_playbook_discard: PlaybookDiscard | None = None
+    #: When it was last switched off, by the user or the system; None while activated.
+    deactivated_at: datetime | None = None
+    #: None on a workflow created before origins were recorded.
+    created_via: WorkflowOrigin | None = None
+    #: The chat the agent created it from.
+    source_conversation_id: str | None = None
+    #: When an event last matched its integration trigger, to within the write throttle.
+    trigger_last_event_at: datetime | None = None
 
 
 class WorkflowCreatorInfo(BaseModel):

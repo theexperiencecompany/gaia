@@ -1,11 +1,13 @@
 from collections.abc import Callable, Mapping
 from datetime import datetime
+from enum import StrEnum
 import json
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.agents import TOOL_RESULT_FETCHED_AT_KEY, TOOL_RESULT_NOTE_SEPARATOR
+from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import Document
 from app.schemas.common import ResponseModel
 
@@ -286,6 +288,48 @@ def largest_list_len(value: object) -> int | None:
 WorkflowExecutionStatus = Literal["running", "success", "failed", "skipped"]
 
 
+class RunEndReason(StrEnum):
+    """Why a run that did not succeed ended; a successful or running one has none."""
+
+    OVERLAPPED = "overlapped"
+    UNPAID = "unpaid"
+    OWNER_DORMANT = "owner_dormant"
+    ONBOARDING_INCOMPLETE = "onboarding_incomplete"
+    AWAITING_ANSWER = "awaiting_answer"
+    NOT_CONNECTED = "not_connected"
+    QUOTA_EXHAUSTED = "quota_exhausted"
+    COST_BUDGET = "cost_budget"
+    TIMED_OUT = "timed_out"
+    INTERRUPTED = "interrupted"
+    AGENT_ERROR = "agent_error"
+    PLAYBOOK_FALLBACK_FAILED = "playbook_fallback_failed"
+
+
+#: The reasons a fire was refused before it ran: exactly what a skipped run may carry.
+SKIP_END_REASONS: frozenset[RunEndReason] = frozenset(
+    {
+        RunEndReason.OVERLAPPED,
+        RunEndReason.UNPAID,
+        RunEndReason.OWNER_DORMANT,
+        RunEndReason.ONBOARDING_INCOMPLETE,
+        RunEndReason.AWAITING_ANSWER,
+        RunEndReason.NOT_CONNECTED,
+        RunEndReason.QUOTA_EXHAUSTED,
+        RunEndReason.COST_BUDGET,
+    }
+)
+
+
+class RunMode(StrEnum):
+    """Which path carried a run: the agent, a playbook replay, or a system pipeline."""
+
+    REPLAY = "replay"
+    AGENT = "agent"
+    HEAL = "heal"
+    REPLAY_FALLBACK = "replay_fallback"
+    SYSTEM = "system"
+
+
 class RunMoment(BaseModel):
     """When one execution started and how it stands: what a per-day run count reads."""
 
@@ -346,6 +390,28 @@ class WorkflowExecution(ResponseModel):
     trigger_type: str = Field(
         default="manual",
         description="What triggered the execution: manual, schedule, or integration name",
+    )
+    end_reason: RunEndReason | None = Field(
+        default=None,
+        description="Why the run failed or was skipped; None while it runs or succeeded",
+    )
+    run_mode: RunMode = Field(
+        default=RunMode.AGENT, description="Which path carried the run; agent until one is chosen"
+    )
+    playbook_id: str | None = Field(
+        default=None, description="The playbook the run replayed or healed"
+    )
+    playbook_reason: str | None = Field(
+        default=None, description="Why the run took its path, as the playbook check decided"
+    )
+    scheduled_for: datetime | None = Field(
+        default=None, description="The schedule occurrence the run fired for"
+    )
+    delivery: WorkflowDelivery | None = Field(
+        default=None, description="How the result reached the user; None when nothing was delivered"
+    )
+    notification_id: str | None = Field(
+        default=None, description="The notification that carried the result"
     )
     #: What this run did, in order. Replaces the LangGraph checkpoint as how a
     #: workflow remembers itself: the previous run's trace is injected into the

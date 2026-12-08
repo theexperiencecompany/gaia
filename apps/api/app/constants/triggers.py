@@ -1,5 +1,6 @@
 """Trigger identifiers shared by the integration catalog and the handlers that route them."""
 
+from datetime import timedelta
 from typing import Final
 
 # Composio's sent-mail poll trigger (its slug is also the webhook event type) and
@@ -23,3 +24,7 @@ PER_EMAIL_TRIGGER_NAMES: Final = frozenset(
 # One workflow run per real-world occurrence (e.g. a meeting seen on several calendars).
 TRIGGER_OCCURRENCE_KEY: Final = "trigger_occurrence:{workflow_id}:{occurrence}"
 TRIGGER_OCCURRENCE_TTL_SECONDS: Final = 24 * 60 * 60
+
+#: How often a matched event may restamp a workflow's or a watch's last-event time: a busy
+#: trigger writes once per window.
+TRIGGER_EVENT_STAMP_INTERVAL: Final = timedelta(minutes=15)

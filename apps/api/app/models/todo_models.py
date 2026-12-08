@@ -651,6 +651,8 @@ class TodoDocument(UserScopedDocument):
     delivery: WorkflowDelivery = WorkflowDelivery.NOW
     #: Why the system paused this tracked todo's runs; None while it runs normally.
     pause_reason: DeactivationReason | None = None
+    #: When the system paused it; the repository keeps it with pause_reason.
+    paused_at: datetime | None = None
     # A tracked todo's open state: what it waits for until scheduled_at (see open_state.py).
     waiting_on: WaitingOn | None = None
     completed_at: datetime | None = None
