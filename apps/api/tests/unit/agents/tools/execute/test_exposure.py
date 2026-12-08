@@ -25,7 +25,13 @@ from app.agents.tools.execute.tool_info import ToolContract
 from app.agents.tools.integrations.twitter_tool import register_twitter_custom_tools
 from app.config.settings import settings
 from app.constants.execute import TICKET_APPROVE_NAME
-from app.models.execute_models import AllowedEffect, DispatchError, DispatchErrorKind, Exposure
+from app.models.execute_models import (
+    AllowedEffect,
+    DispatchError,
+    DispatchErrorKind,
+    Exposure,
+    ToolEffect,
+)
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 CONFIG: RunnableConfig = {"configurable": {"user_id": USER_ID}}
@@ -77,6 +83,12 @@ NEVER_EXPOSED = [
     "generate_image",
     "create_workflow",
     "create_support_ticket",
+    # a tracked todo's recurring executor runs outlive a revoke and skip the ask-turn limit
+    "complete_tracked_todo",
+    "create_tracked_todo",
+    "subscribe_todo_to_trigger",
+    "unsubscribe_todo_from_trigger",
+    "update_tracked_todo",
 ]
 
 
@@ -137,16 +149,7 @@ EXPOSED_BY_CATEGORY: dict[str, frozenset[str] | WholeCategory] = {
     "skills": frozenset({"list_installed_skills"}),
     "todos": WholeCategory(),
     "tracked_todos": frozenset(
-        {
-            "complete_tracked_todo",
-            "create_tracked_todo",
-            "list_tracked_todos",
-            "list_trigger_fields",
-            "search_todo_context",
-            "subscribe_todo_to_trigger",
-            "unsubscribe_todo_from_trigger",
-            "update_tracked_todo",
-        }
+        {"list_tracked_todos", "list_trigger_fields", "search_todo_context"}
     ),
     "weather": WholeCategory(),
     "workflows": frozenset(
@@ -226,6 +229,45 @@ async def test_an_outside_app_runs_an_exposed_tool(connected: dict[str, bool]) -
 
     assert result.ok is True
     assert result.output == [{"title": "Buy milk"}]
+
+
+def test_every_tracked_todo_write_is_never_exposed(registry: ToolRegistry) -> None:
+    category = registry.get_category("tracked_todos")
+    assert category is not None
+    writes = {t.name for t in category.tools if t.effect is ToolEffect.WRITE}
+
+    assert writes
+    assert writes <= set(NEVER_EXPOSED)
+
+
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        ("list_tracked_todos", {}),
+        ("list_trigger_fields", {"trigger_name": "gmail_new_message"}),
+        ("search_todo_context", {"query": "invoice"}),
+    ],
+)
+async def test_an_outside_app_still_reads_tracked_todos(
+    name: str, args: dict[str, object], connected: dict[str, bool]
+) -> None:
+    run = AsyncMock(return_value="[]")
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch(name, EXTERNAL, args)
+
+    assert result.ok is True
+    run.assert_awaited_once()
+
+
+async def test_gaias_own_agent_still_creates_a_tracked_todo() -> None:
+    run = AsyncMock(return_value="created")
+
+    with patch("app.agents.tools.execute.dispatch.invoke_tool", run):
+        result = await _dispatch("create_tracked_todo", INTERNAL, {"title": "Chase the invoice"})
+
+    assert result.ok is True
+    run.assert_awaited_once()
 
 
 async def test_an_injected_state_tool_in_an_exposed_category_is_refused_by_its_signature(
