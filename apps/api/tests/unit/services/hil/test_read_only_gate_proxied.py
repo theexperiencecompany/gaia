@@ -1,6 +1,5 @@
 """A read-only run judges the tool an execute call runs, never the execute proxy itself."""
 
-from typing import Any
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.tools import BaseTool
@@ -10,6 +9,7 @@ from app.agents.tools.execute.execute_tool import execute
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import HIL_STATUS_KWARG
+from app.models.agent_config import AgentConfigurable
 from app.models.hil_models import HILPreferences
 from app.services.hil.gate import decide_tool_call
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
@@ -17,7 +17,7 @@ from tests.factories import make_tool
 
 from .conftest import CONVERSATION_ID, STREAM_ID, USER_ID, make_request
 
-READ_ONLY_RUN: dict[str, Any] = {
+READ_ONLY_RUN: AgentConfigurable = {
     "stream_id": STREAM_ID,
     "user_id": USER_ID,
     "conversation_id": CONVERSATION_ID,
