@@ -39,11 +39,14 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
 )
+from app.constants.connected_apps import CONNECTED_APP_AUTH_PROVIDER
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.request_context import get_authenticated_user
+from app.models.connected_app import ConnectedAppScope
 from app.models.user_models import AuthenticatedUser, Impersonator, UserDocument
 from app.services.analytics_service import capture
+from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.turn_timings import TurnPhase, TurnStep, begin_turn_timings
 from app.utils.auth_utils import clear_session_cookie
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE, SESSION_TTL_SECONDS
@@ -899,6 +902,7 @@ class TestRequestAttribution:
         @app.post("/api/v1/payments/webhooks/dodo")
         @app.post("/api/v1/sandbox/execute")
         @app.post("/api/v1/sandbox/tool-schema")
+        @app.post("/mcp")
         async def route() -> dict:
             capture(UserId(GAIA_USER_ID), CHAT_TURN)
             return {"ok": True}
@@ -980,6 +984,18 @@ class TestRequestAttribution:
         self._client({}).post(path)
 
         assert self._attribution(posthog_events) == ("agent", "system", "worker")
+
+    def test_a_connected_apps_call_is_its_models_work_on_the_mcp_surface(self, posthog_events):
+        principal = ConnectedAppPrincipal(
+            grant_id="grant-1",
+            user_id=GAIA_USER_ID,
+            client_id="7b4f2d3e-1a2b-4c5d-8e9f-0a1b2c3d4e5f",
+            scopes=frozenset({ConnectedAppScope.READ}),
+        )
+        user = AuthenticatedUser(user_id=GAIA_USER_ID, auth_provider=CONNECTED_APP_AUTH_PROVIDER)
+        self._client({"user": user, "connected_app": principal}).post("/mcp")
+
+        assert self._attribution(posthog_events) == ("agent", "interactive", "mcp")
 
     def test_a_malformed_session_header_joins_no_session(self, posthog_events):
         user = AuthenticatedUser(user_id=GAIA_USER_ID)
