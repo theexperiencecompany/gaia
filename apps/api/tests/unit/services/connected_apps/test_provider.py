@@ -22,6 +22,7 @@ from app.constants.connected_apps import CONSENT_REQUEST_PARAM
 from app.db.repositories.users import user_repository
 from app.models.connected_app import (
     ConnectedAppAccess,
+    ConnectedAppGrant,
     ConnectedAppGrantStatus,
     ConnectedAppRevokeReason,
     ConnectedAppScope,
@@ -454,7 +455,7 @@ class TestRevocation:
 
         assert await grants.get_active_grant(grant_id) is None
         async with sessions() as session:
-            row = await session.get(grants.ConnectedAppGrant, grant_id)
+            row = await session.get(ConnectedAppGrant, grant_id)
         assert row is not None and row.revoke_reason == ConnectedAppRevokeReason.CLIENT
 
     async def test_revoking_an_access_token_forgets_that_token_alone(

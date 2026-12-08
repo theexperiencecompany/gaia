@@ -144,7 +144,7 @@ class TestConnectedAppClientTable:
         now = datetime.now(UTC)
         row = ConnectedAppClient(
             client_id="https://claude.ai/.well-known/oauth-client",
-            client_metadata=OAuthClientMetadata(redirect_uris=["https://claude.ai/cb"]),
+            client_metadata=OAuthClientMetadata(redirect_uris=[AnyUrl("https://claude.ai/cb")]),
             client_id_issued_at=now,
             refreshed_at=now,
         )
