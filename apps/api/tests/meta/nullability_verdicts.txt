@@ -1,0 +1,3 @@
+# A column and its model field that disagree on NULL, on purpose. One "table.column: reason" per line; the file only shrinks.
+skills.user_id: a system skill has no owner row; NULL is the table's form of SYSTEM_USER_ID
+workflows.user_id: a system workflow has no owner row; NULL is the table's form of SYSTEM_USER_ID

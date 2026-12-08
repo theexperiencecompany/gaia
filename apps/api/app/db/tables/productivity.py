@@ -12,6 +12,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -24,6 +25,7 @@ from app.db.tables.columns import (
     OnDelete,
     created_at_column,
     members,
+    not_blank,
     object_id,
     one_of,
     owned_reference,
@@ -33,6 +35,7 @@ from app.db.tables.columns import (
 )
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
+from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     SubscriptionAction,
@@ -59,6 +62,7 @@ class ProjectRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        not_blank("description"),
         owner_key(),
         object_id(),
         Index("ix_projects_user_id_created_at", "user_id", text("created_at DESC")),
@@ -116,12 +120,16 @@ class TodoRow(Base):
     external_ref_account: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
-    activity_at: Mapped[datetime | None] = mapped_column(
+    activity_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
         comment="When the user or GAIA last acted on the todo; a note repair leaves it",
     )
 
     __table_args__ = (
+        not_blank("description"),
+        not_blank("activity_content"),
         owner_key(),
         owned_reference(
             "source_conversation_id",
@@ -228,7 +236,7 @@ class TodoSubtaskRow(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -275,11 +283,12 @@ class TodoTriggerSubscriptionRow(Base):
     max_fires: Mapped[int | None] = mapped_column(Integer)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fire_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         PrimaryKeyConstraint("todo_id", "id"),
+        one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("match", members(ConditionMatch)),
         one_of("action", members(SubscriptionAction)),
         one_of("resolution", members(SubscriptionResolution)),
@@ -342,7 +351,7 @@ class ReminderRow(Base):
         comment="What the reminder says (title and body for a static reminder), written whole",
     )
     pause_reason: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

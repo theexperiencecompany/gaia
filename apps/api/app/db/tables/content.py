@@ -23,7 +23,9 @@ from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
     canonical_email,
+    created_at_column,
     members,
+    not_blank,
     object_id,
     one_of,
     owned_reference,
@@ -90,10 +92,11 @@ class FileRow(Base):
     sandbox_path: Mapped[str | None] = mapped_column(Text)
     # A chat's files and artifacts go with the chat.
     conversation_id: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        not_blank("description"),
         UniqueConstraint("public_id"),
         owner_key("file_id"),
         owned_reference(
@@ -120,7 +123,7 @@ class ArtifactRow(Base):
     brief_hash: Mapped[str] = mapped_column(Text, nullable=False)
     model: Mapped[str] = mapped_column(Text, nullable=False)
     repairs: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -148,7 +151,7 @@ class ShortLinkRow(Base):
     # No foreign key: a link outlives its chat as the tombstone that answers 410 for it.
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
     target_path: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_reason: Mapped[str | None] = mapped_column(Text)
@@ -238,7 +241,7 @@ class LinkReportRow(Base):
     reporter_key: Mapped[str] = mapped_column(Text, nullable=False)
     signed_in: Mapped[bool] = mapped_column(Boolean, nullable=False)
     trusted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -261,7 +264,10 @@ class SearchUrlRow(Base):
     website_image: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (PrimaryKeyConstraint("url"),)
+    __table_args__ = (
+        not_blank("description"),
+        PrimaryKeyConstraint("url"),
+    )
 
 
 class SupportRequestRow(Base):
@@ -279,7 +285,7 @@ class SupportRequestRow(Base):
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="open")
     priority: Mapped[str] = mapped_column(Text, nullable=False, server_default="medium")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     attachments: Mapped[list[dict[str, object]]] = mapped_column(

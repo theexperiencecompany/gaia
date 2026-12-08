@@ -43,6 +43,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     OnDelete,
+    created_at_column,
     members,
     one_of,
     owned_reference,
@@ -113,9 +114,7 @@ class MemoryRecord(Base):
         Computed(_MEMORY_SEARCH_TSV, persisted=True),
         nullable=True,
     )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -147,9 +146,7 @@ class MemoryEmbedding(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -187,9 +184,7 @@ class MemoryEntity(Base):
     # uniqueness constraint is case-insensitive ("Nadia" == "nadia").
     name_lower: Mapped[str] = mapped_column(Text, nullable=False)
     entity_type: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
         owner_key(),
@@ -231,9 +226,7 @@ class MemoryGraphEdge(Base):
     target_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     relationship: Mapped[str] = mapped_column(Text, nullable=False)
     memory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
         # Behind the foreign keys: deleting a memory or an entity finds its edges without a scan.
@@ -272,9 +265,7 @@ class MemoryEpisode(Base):
         comment="Entries of the day in ingestion order, each {time, text, source}; appended whole.",
     )
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -294,9 +285,7 @@ class MemoryEpisodeEmbedding(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
         owned_reference("episode_id", "memory_episodes", OnDelete.CASCADE),
@@ -320,9 +309,7 @@ class MemoryConversationChunk(Base):
     date: Mapped[date] = mapped_column(Date, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
         Index("ix_memory_conversation_chunks_user_model", "user_id", "model"),

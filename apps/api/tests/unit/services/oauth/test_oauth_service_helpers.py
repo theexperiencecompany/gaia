@@ -67,6 +67,14 @@ class TestReturningUserProfile:
         assert update_fields == {"name": "Alice"}
         assert stored_name == "Alice"
 
+    def test_a_login_with_no_picture_writes_none_instead_of_an_empty_string(self):
+        """Regression: an empty string stood for "no picture" beside NULL; the column now refuses it."""
+        existing_user = UserDocument(id=new_object_id(), email="alice@test.com", name="Alice")
+
+        update_fields, _ = _returning_user_profile(existing_user, "Alice", None)
+
+        assert "picture" not in update_fields
+
 
 # ---------------------------------------------------------------------------
 # _run_signup_side_effects

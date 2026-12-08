@@ -84,6 +84,8 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     #: Document fields with no column of their own: the subclass composes them from several
     #: columns or child rows in _document_columns and _to_model, and writes them in named methods.
     composed_fields: ClassVar[frozenset[str]] = frozenset()
+    #: Nullable text columns where "" and NULL both meant absent: a write stores NULL for "".
+    blank_is_null: ClassVar[frozenset[str]] = frozenset()
     _table: ClassVar[Table]
     _columns: ClassVar[dict[str, SqlColumn[object]]]
     _generated_columns: ClassVar[frozenset[str]]
@@ -124,6 +126,15 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             raise RepositoryMisconfiguredError(
                 message=f"{cls.__name__}: {', '.join(unmapped)} have no column in {cls._table.name}",
                 fix="add the columns in a migration, or drop the fields from the document",
+            )
+        not_nullable_text = sorted(
+            name
+            for name in cls.blank_is_null
+            if name not in cls._columns or not cls._columns[name].nullable
+        )
+        if not_nullable_text:
+            raise RepositoryMisconfiguredError(
+                message=f"{cls.__name__}.blank_is_null names {', '.join(not_nullable_text)}, not nullable columns of {cls._table.name}"
             )
         if cls.identity_field not in cls._columns:
             raise RepositoryMisconfiguredError(
@@ -198,6 +209,9 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
             for name in values
             if name in self._columns and isinstance(self._columns[name].type, JSONB)
         }
+        for name in self.blank_is_null:
+            if values.get(name) == "":
+                values[name] = None
         if json_columns:
             dumped = model.model_dump(
                 mode="json", exclude_unset=exclude_unset, include=json_columns

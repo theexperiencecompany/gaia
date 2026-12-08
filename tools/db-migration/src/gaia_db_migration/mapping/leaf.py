@@ -77,7 +77,11 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         deploy_steps_repository,
         Rules(normalisers=(finished_step,), dropped=frozenset({"claimed_by", "claimed_at"})),
     ),
-    collection("subscription_plans", plan_repository),
+    collection(
+        "subscription_plans",
+        plan_repository,
+        Rules(normalisers=(null_empty("dodo_product_id"),)),
+    ),
     collection(
         "subscriptions",
         subscription_repository,
@@ -108,14 +112,22 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         "files",
         file_repository,
         Rules(
-            normalisers=(drop_fields("embedding"), file_type_from_content_type),
+            normalisers=(
+                drop_fields("embedding"),
+                file_type_from_content_type,
+                null_empty("description"),
+            ),
             references=(OWNED, OF_CONVERSATION),
         ),
     ),
     collection("artifacts", openui_artifact_repository, Rules(references=(OWNED, OF_CONVERSATION))),
     collection("support_requests", support_request_repository, Rules(references=(OWNED,))),
     collection(
-        "search_urls", search_url_repository, Rules(dedupe=Dedupe(keys=("url",), newest_by="_id"))
+        "search_urls",
+        search_url_repository,
+        Rules(
+            normalisers=(null_empty("description"),), dedupe=Dedupe(keys=("url",), newest_by="_id")
+        ),
     ),
     collection(
         "hil_tool_risk",

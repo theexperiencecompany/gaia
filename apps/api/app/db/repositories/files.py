@@ -17,6 +17,7 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
     table = FileRow
     document_model = FileDocument
     update_model = FileUpdate
+    blank_is_null = frozenset(("description",))
     uses_object_id = True
     identity_field = "file_id"
 

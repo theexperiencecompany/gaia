@@ -10,7 +10,7 @@ To add a new trigger:
 3. Add the class to the TriggerConfigData union
 """
 
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal, Union, get_args
 
 from pydantic import BaseModel, Discriminator, Field
 
@@ -372,3 +372,18 @@ TriggerConfigData = Annotated[
     ],
     Discriminator("trigger_name"),
 ]
+
+
+def trigger_config_classes() -> dict[str, type[BaseTriggerConfigData]]:
+    """Map each trigger name to the config class that owns it, from the union."""
+    classes: dict[str, type[BaseTriggerConfigData]] = {}
+    for member in get_args(get_args(TriggerConfigData)[0]):
+        for field_name, field in member.model_fields.items():
+            if field_name == "trigger_name":
+                classes[field.default] = member
+                break
+    return classes
+
+
+#: Every trigger a workflow or todo may name: the owned registry the trigger_name CHECKs admit.
+TRIGGER_CONFIG_CLASSES = trigger_config_classes()

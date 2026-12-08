@@ -28,13 +28,16 @@ from app.db.tables.columns import (
     each_one_of,
     literal_members,
     members,
+    not_blank,
     object_id,
     one_of,
     owned_reference,
     updated_at_column,
     user_id_column,
 )
+from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
 from app.models.device_token_models import PlatformType
+from app.models.onboarding_models import ProfileCardDesign
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase, UserDocument
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
@@ -90,8 +93,11 @@ class UserRow(Base):
     )
 
     __table_args__ = (
+        not_blank("name"),
+        not_blank("picture"),
         object_id(),
         one_of("role", members(InstanceRole)),
+        each_one_of("chat_channel_priority", CHAT_CHANNEL_VALUES),
         one_of("highest_activity_tier", literal_members(UserDocument, "highest_activity_tier")),
         CheckConstraint(
             "(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL)"
@@ -189,6 +195,7 @@ class UserOnboardingRow(Base):
         one_of("bio_status", members(BioStatus)),
         one_of("heard_from", members(HeardFrom)),
         each_one_of("needs", members(OnboardingNeed)),
+        one_of("house", literal_members(ProfileCardDesign, "house")),
         CheckConstraint(
             "(starting_jobs_fingerprint IS NULL) = (starting_jobs_chips IS NULL)",
             name="starting_jobs_whole",
@@ -299,7 +306,7 @@ class PendingPlatformRegistrationRow(Base):
     user_id: Mapped[str] = user_id_column()
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     platform_user_id: Mapped[str] = mapped_column(Text, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -321,7 +328,7 @@ class DeviceTokenRow(Base):
     platform: Mapped[str] = mapped_column(Text, nullable=False)
     device_id: Mapped[str | None] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

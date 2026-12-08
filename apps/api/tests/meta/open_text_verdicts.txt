@@ -1,0 +1,19 @@
+# A text column named for a closed set that stays open, and why. One "table.column: reason" per line; the file only shrinks.
+bridge_device_mcp_servers.kind: the connect daemon's server type; a newer daemon may report a kind this API predates
+bridge_devices.platform: the OS the connect daemon reports, free text
+composio_toolkits.auth_scheme: Composio's own auth scheme names; the set is theirs
+composio_toolkits.category: Composio's category labels; the set is theirs
+files.type: the MIME type of an upload; the set is the internet's
+integrations.category: a label a custom integration's creator picks
+llm_calls.provider: provider ids of models reached through external gateways
+processed_webhooks.event_type: Dodo's webhook event names; the set is theirs
+signal_memory.last_state: each signal defines its own state vocabulary
+skills.target: "executor" or the agent_name of any integration, open-ended
+subscription_plans.currency: an ISO 4217 code from Dodo
+subscriptions.currency: an ISO 4217 code from Dodo
+subscriptions.payment_frequency_interval: Dodo's interval names; the set is theirs
+subscriptions.subscription_period_interval: Dodo's interval names; the set is theirs
+tool_output_shapes.scope: "global" or an integration id
+tool_read_only_verdicts.classifier: the classifier's own model and prompt version string
+user_instructions.scope: "global" or an integration id
+workflow_steps.category: the routing label an LLM authors for a step, validated by no registry

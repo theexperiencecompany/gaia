@@ -9,21 +9,15 @@ comparing the enum with the schema.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from enum import Enum
-import importlib
-import pkgutil
 import re
-import types
-from typing import Literal, Union, get_args, get_origin, get_type_hints
+from typing import get_args, get_type_hints
 
 import pytest
 from sqlalchemy import CheckConstraint, Enum as SqlEnum, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.db import repositories
 from app.db.postgresql import Base
-from app.db.repositories.postgres_base import PostgresRepository
 from app.db.tables import metadata
 from app.db.tables.columns import EnumText
 
@@ -91,41 +85,6 @@ def test_values_compare_regardless_of_how_postgres_spells_the_check(
     model_sql: str, database_sql: str, *, equal: bool
 ) -> None:
     assert (_quoted_values(model_sql) == _quoted_values(database_sql)) is equal
-
-
-def _is_closed(annotation: object) -> bool:
-    """Whether a field holds a closed value set: an Enum or Literal, alone, optional or in a list."""
-    origin = get_origin(annotation)
-    if origin in (Union, types.UnionType) or origin in _COLLECTIONS:
-        return any(_is_closed(arg) for arg in get_args(annotation) if arg is not type(None))
-    return origin is Literal or (isinstance(annotation, type) and issubclass(annotation, Enum))
-
-
-def _repositories() -> Iterator[type[PostgresRepository]]:
-    for module in pkgutil.iter_modules(repositories.__path__):
-        importlib.import_module(f"{repositories.__name__}.{module.name}")
-    pending: list[type[PostgresRepository]] = list(PostgresRepository.__subclasses__())
-    while pending:
-        repository = pending.pop()
-        pending.extend(repository.__subclasses__())
-        if "_table" in vars(repository):
-            yield repository
-
-
-def test_every_closed_field_has_a_check_on_its_column() -> None:
-    unchecked: set[str] = set()
-    for repository in _repositories():
-        table = repository._table
-        checked = {
-            match.group(1)
-            for constraint in table.constraints
-            if isinstance(constraint, CheckConstraint)
-            for match in _CHECKED_COLUMN.finditer(str(constraint.sqltext))
-        }
-        for name, field in repository.document_model.model_fields.items():
-            if name in repository._columns and _is_closed(field.annotation) and name not in checked:
-                unchecked.add(f"{table.name}.{name}")
-    assert sorted(unchecked) == []
 
 
 def test_no_column_uses_a_native_enum_type() -> None:

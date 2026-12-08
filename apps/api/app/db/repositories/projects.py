@@ -16,6 +16,7 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
     table = ProjectRow
     document_model = ProjectDocument
     update_model = ProjectUpdate
+    blank_is_null = frozenset(("description",))
     uses_object_id = True
     cache_policy = CachePolicy(prefix=PROJECT_CACHE_PREFIX)
 

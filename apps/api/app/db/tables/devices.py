@@ -10,13 +10,13 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column
-from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
     EnumText,
     OnDelete,
+    created_at_column,
     members,
     one_of,
     owned_reference,
@@ -53,9 +53,7 @@ class Device(Base):
     refresh_token_hash: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     previous_refresh_token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (owner_key(), one_of("status", members(DeviceStatus)))
@@ -90,9 +88,7 @@ class DeviceMCPServer(Base):
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     tools_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
-    )
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

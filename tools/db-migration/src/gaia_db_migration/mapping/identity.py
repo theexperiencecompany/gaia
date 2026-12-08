@@ -17,6 +17,7 @@ from app.db.repositories.pending_platform_registrations import (
 from app.db.repositories.user_instructions import user_instructions_repository
 from app.db.repositories.users import user_repository
 from app.models.auth_models import ADMIN_CREDENTIAL_SLOT
+from app.models.chat_channel_models import CHAT_CHANNEL_VALUES
 from app.models.user_instructions_models import GLOBAL_INSTRUCTIONS_SCOPE
 from app.models.user_models import (
     BioStatus,
@@ -29,7 +30,7 @@ from app.models.user_models import (
 from app.utils.email_utils import canonical_email
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import CONVERSATIONS, USERS
-from gaia_db_migration.normalise import drop_fields, parse_iso
+from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
@@ -86,6 +87,17 @@ def canonical_user_email(document: RawDocument) -> RawDocument:
     if isinstance(email, str) and email != canonical_email(email):
         return {**document, "email": canonical_email(email)}
     return document
+
+
+def known_chat_channels(document: RawDocument) -> RawDocument:
+    """Drop chat_channel_priority entries naming no bot platform, as every reader of the list already does."""
+    priority = document.get("chat_channel_priority")
+    if not isinstance(priority, list):
+        return document
+    return {
+        **document,
+        "chat_channel_priority": [entry for entry in priority if entry in CHAT_CHANNEL_VALUES],
+    }
 
 
 def platform_links_as_records(document: RawDocument) -> RawDocument:
@@ -308,7 +320,9 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
         Rules(
             normalisers=(
                 drop_fields(*DEAD_USER_FIELDS),
+                null_empty("name", "picture"),
                 canonical_user_email,
+                known_chat_channels,
                 platform_links_as_records,
                 platform_link_times,
                 retired_feature_flags,

@@ -239,6 +239,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     table = UserRow
     document_model = UserDocument
     update_model = UserUpdate
+    blank_is_null = frozenset(("name", "picture"))
     uses_object_id = True
     cache_policy = CachePolicy(prefix=USER_CACHE_PREFIX)
     composed_fields: ClassVar[frozenset[str]] = frozenset(

@@ -25,6 +25,7 @@ from app.constants.llm import BackgroundCostChannel
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
+    created_at_column,
     literal_members,
     members,
     object_id,
@@ -42,7 +43,7 @@ class LLMCallRow(Base):
     __tablename__ = "llm_calls"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
     agent_name: Mapped[str] = mapped_column(Text, nullable=False)
     background: Mapped[bool] = mapped_column(Boolean, nullable=False)
@@ -163,7 +164,7 @@ class UsageSnapshotRow(Base):
         comment="FeatureUsage per feature and period; replaced whole on every hourly merge",
     )
     snapshot_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
