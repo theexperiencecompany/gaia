@@ -8,7 +8,7 @@ from mcp.server.auth.errors import stringify_pydantic_error
 from mcp.server.auth.handlers.metadata import MetadataHandler
 from mcp.server.auth.json_response import PydanticJSONResponse
 from mcp.server.auth.middleware.client_auth import AuthenticationError, ClientAuthenticator
-from mcp.server.auth.provider import AccessToken, RefreshToken
+from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.routes import (
     REVOCATION_PATH,
     build_metadata,
@@ -30,7 +30,10 @@ from app.constants.connected_apps import (
     AUTHORIZATION_SERVER_PATHS,
 )
 from app.models.connected_app import ConnectedAppScope
-from app.services.connected_apps.provider import GaiaAuthorizationServerProvider
+from app.services.connected_apps.provider import (
+    GaiaAuthorizationServerProvider,
+    GrantRefreshToken,
+)
 
 _SCOPES = [scope.value for scope in ConnectedAppScope]
 _RESOURCE_NAME = "GAIA"
@@ -139,10 +142,13 @@ def _revocation(
                     error="invalid_request", error_description=stringify_pydantic_error(invalid)
                 ),
             )
-        loaders = [provider.load_access_token, partial(provider.load_refresh_token, client)]
+        loaders: list[Callable[[str], Awaitable[AccessToken | GrantRefreshToken | None]]] = [
+            provider.load_access_token,
+            partial(provider.load_refresh_token, client),
+        ]
         if form.token_type_hint == "refresh_token":
             loaders.reverse()
-        found: AccessToken | RefreshToken | None = None
+        found: AccessToken | GrantRefreshToken | None = None
         for load in loaders:
             found = await load(form.token)
             if found is not None:
