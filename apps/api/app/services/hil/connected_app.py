@@ -216,8 +216,9 @@ def _ended_at(row: ApprovalLedgerDocument) -> datetime:
     """Return when a declined or expired ask ended: its decision, else its lapse."""
     if row.decided_at is not None:
         return row.decided_at
-    asked = row.created_at or datetime.now(UTC)
-    return asked + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+    if row.created_at is None:
+        raise ValueError(f"approval {row.approval_id} has no created_at, so its lapse is unknown")
+    return row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
 
 
 def _still_answers(row: ApprovalLedgerDocument) -> bool:
