@@ -9,7 +9,12 @@ from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
 )
-from app.constants.email import SIGNUP_EMAIL_TASK
+from app.constants.email import (
+    SIGNUP_EMAIL_TASK,
+    SUPPORT_EMAIL_MAX_TRIES,
+    SUPPORT_TEAM_EMAIL_TASK,
+    SUPPORT_USER_EMAIL_TASK,
+)
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
 )
@@ -78,6 +83,7 @@ from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
+from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
     execute_tracked_todo,
@@ -166,6 +172,17 @@ _deliver_signup_emails = func(
     keep_result=0,
 )
 _sweep_undelivered_signup_emails = arq_task(sweep_undelivered_signup_emails)
+# Named from the constants the support service enqueues by; each retries itself, bounded by max_tries.
+_send_support_team_email = func(
+    arq_task(send_support_team_email),
+    name=SUPPORT_TEAM_EMAIL_TASK,
+    max_tries=SUPPORT_EMAIL_MAX_TRIES,
+)
+_send_support_user_email = func(
+    arq_task(send_support_user_email),
+    name=SUPPORT_USER_EMAIL_TASK,
+    max_tries=SUPPORT_EMAIL_MAX_TRIES,
+)
 _warm_device_servers = arq_task(warm_device_servers)
 # Named from the constant delivery enqueues by; finish_tracked_todo_run bounds its own tries.
 _finish_tracked_todo_run = func(
@@ -237,6 +254,8 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
     _sweep_undelivered_signup_emails,
+    _send_support_team_email,
+    _send_support_user_email,
     _warm_device_servers,
     _sync_workflows_for_subscription_state,
     _sync_paid_person_properties,

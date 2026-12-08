@@ -9,6 +9,7 @@ from app.constants.email import (
     DISCORD_URL,
     FOUNDER_MEETING_URL,
     FOUNDER_SENDER,
+    SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
     SUPPORT_SENDER,
     TWITTER_URL,
     WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE,
@@ -31,92 +32,71 @@ def _support_request_type_label(request_type: SupportRequestType) -> str:
 
 
 async def send_support_team_notification(
-    notification_data: SupportEmailNotification,
+    notification_data: SupportEmailNotification, support_email: str
 ) -> None:
-    """Email the support team when a new support/feature request is created."""
+    """Email one support address that a new support/feature request was created."""
     log.set(
         ticket_id=notification_data.ticket_id,
         request_type=notification_data.type.value,
         user_email=notification_data.user_email,
     )
-    try:
-        subject = f"[{notification_data.ticket_id}] New {notification_data.type.value.title()} Request: {notification_data.title}"
-        html_content = render_email_template(
-            "support_to_admin.html",
-            request_type_label=_support_request_type_label(notification_data.type),
-            ticket_id=notification_data.ticket_id,
-            title=notification_data.title,
-            description=notification_data.description,
-            user_name=notification_data.user_name,
-            user_email=notification_data.user_email,
-            admin_url=f"{settings.FRONTEND_URL}/admin/support/{notification_data.ticket_id}",
-            attachments=notification_data.attachments,
+    subject = f"[{notification_data.ticket_id}] New {notification_data.type.value.title()} Request: {notification_data.title}"
+    html_content = render_email_template(
+        "support_to_admin.html",
+        request_type_label=_support_request_type_label(notification_data.type),
+        ticket_id=notification_data.ticket_id,
+        title=notification_data.title,
+        description=notification_data.description,
+        user_name=notification_data.user_name,
+        user_email=notification_data.user_email,
+        admin_url=f"{settings.FRONTEND_URL}/admin/support/{notification_data.ticket_id}",
+        attachments=notification_data.attachments,
+    )
+    await send_email(
+        EmailMessage(
+            sender=SUPPORT_SENDER,
+            to=[support_email],
+            subject=subject,
+            html=html_content,
+            reply_to=notification_data.user_email,
+            idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                ticket_id=notification_data.ticket_id, recipient=support_email
+            ),
         )
-
-        for support_email in notification_data.support_emails:
-            try:
-                await send_email(
-                    EmailMessage(
-                        sender=SUPPORT_SENDER,
-                        to=[support_email],
-                        subject=subject,
-                        html=html_content,
-                        reply_to=notification_data.user_email,
-                    )
-                )
-                log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
-            except Exception as e:
-                log.error(
-                    f"{LogTag.MAIL} Failed to send support email to",
-                    support_email=support_email,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MAIL} Error sending support team notifications",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
+    )
+    log.info(f"{LogTag.MAIL} Support notification sent to", support_email=support_email)
 
 
 async def send_support_to_user_email(
     notification_data: SupportEmailNotification,
 ) -> None:
     """Email the user confirming their support request was received."""
-    try:
-        subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
-        html_content = render_email_template(
-            "support_to_user.html",
-            request_type_label=_support_request_type_label(notification_data.type),
-            user_name=notification_data.user_name,
-            ticket_id=notification_data.ticket_id,
-            title=notification_data.title,
-            description=notification_data.description,
-            expected_response_time="24 hours",
-            attachments=notification_data.attachments,
+    subject = f"[{notification_data.ticket_id}] Your {notification_data.type.value} request has been received"
+    html_content = render_email_template(
+        "support_to_user.html",
+        request_type_label=_support_request_type_label(notification_data.type),
+        user_name=notification_data.user_name,
+        ticket_id=notification_data.ticket_id,
+        title=notification_data.title,
+        description=notification_data.description,
+        expected_response_time="24 hours",
+        attachments=notification_data.attachments,
+    )
+    await send_email(
+        EmailMessage(
+            sender=SUPPORT_SENDER,
+            to=[notification_data.user_email],
+            subject=subject,
+            html=html_content,
+            idempotency_key=SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE.format(
+                ticket_id=notification_data.ticket_id, recipient="user"
+            ),
         )
-
-        await send_email(
-            EmailMessage(
-                sender=SUPPORT_SENDER,
-                to=[notification_data.user_email],
-                subject=subject,
-                html=html_content,
-            )
-        )
-        log.info(
-            f"{LogTag.MAIL} Confirmation email sent to user",
-            user_email=notification_data.user_email,
-        )
-    except Exception as e:
-        log.error(
-            f"{LogTag.MAIL} Failed to send confirmation email to user",
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-        raise
+    )
+    log.info(
+        f"{LogTag.MAIL} Confirmation email sent to user",
+        user_email=notification_data.user_email,
+    )
 
 
 async def send_pro_subscription_email(user_name: str, user_email: str, *, user_id: str) -> None:

@@ -6486,12 +6486,6 @@ export interface components {
             status?: "success";
         };
         /**
-         * AgentType
-         * @description Agent type handling the reminder task.
-         * @enum {string}
-         */
-        AgentType: "static";
-        /**
          * ApiCallConfig
          * @description Configuration for an action that issues an HTTP request when invoked.
          */
@@ -8882,11 +8876,6 @@ export interface components {
             /** Error Message */
             error_message?: string | null;
             /**
-             * Retry Count
-             * @default 0
-             */
-            retry_count?: number;
-            /**
              * Skipped
              * @default false
              */
@@ -9865,14 +9854,12 @@ export interface components {
          * @description Request model for creating a new reminder.
          */
         CreateReminderRequest: {
-            /** @description Agent handling the reminder task (static only) */
-            agent: components["schemas"]["AgentType"];
             /**
              * Max Occurrences
              * @description Maximum number of executions (optional)
              */
             max_occurrences?: number | null;
-            /** @description Task-specific data for static reminder */
+            /** @description The title and body the user reads */
             payload: components["schemas"]["StaticReminderPayload"];
             /**
              * Repeat
@@ -14584,8 +14571,7 @@ export interface components {
          * NotificationChannelView
          * @description One channel's delivery outcome as it appears on the wire.
          *
-         *     A narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is
-         *     internal and deliberately not serialized.
+         *     A narrower projection of ``ChannelDeliveryStatus``.
          */
         NotificationChannelView: {
             /** Channel Type */
@@ -14725,8 +14711,6 @@ export interface components {
              * @default 3
              */
             priority?: number;
-            /** Scheduled For */
-            scheduled_for?: string | null;
             source: components["schemas"]["NotificationSourceEnum"];
             /** @default info */
             type?: components["schemas"]["NotificationType"];
@@ -17141,8 +17125,6 @@ export interface components {
          *     call site: it is a property of this model, not of one conversion.
          */
         ReminderResponse: {
-            /** @description Agent responsible for this reminder task */
-            agent: components["schemas"]["AgentType"];
             /**
              * Created At
              * @description Creation timestamp
@@ -18514,7 +18496,7 @@ export interface components {
         };
         /**
          * StaticReminderPayload
-         * @description Payload for STATIC agent reminders.
+         * @description What a reminder delivers: the message the user reads.
          */
         StaticReminderPayload: {
             /**
@@ -18644,8 +18626,11 @@ export interface components {
          *     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
          */
         SubscriptionDocument: {
-            /** Cancel At Next Billing Date */
-            cancel_at_next_billing_date?: boolean | null;
+            /**
+             * Cancel At Next Billing Date
+             * @default false
+             */
+            cancel_at_next_billing_date?: boolean;
             /** Cancelled At */
             cancelled_at?: string | null;
             /**
@@ -18954,12 +18939,6 @@ export interface components {
             total: number;
         };
         /**
-         * SupportRequestPriority
-         * @description Priority levels for support requests.
-         * @enum {string}
-         */
-        SupportRequestPriority: "low" | "medium" | "high" | "urgent";
-        /**
          * SupportRequestResponse
          * @description Response model for support requests.
          */
@@ -18993,25 +18972,10 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
-             * @description Priority level
-             * @default medium
-             */
-            priority?: components["schemas"]["SupportRequestPriority"];
-            /**
-             * Resolved At
-             * @description Resolution timestamp
-             */
-            resolved_at?: string | null;
-            /**
              * @description Current status
              * @default open
              */
             status?: components["schemas"]["SupportRequestStatus"];
-            /**
-             * Tags
-             * @description Tags for categorization
-             */
-            tags?: string[];
             /**
              * Ticket Id
              * @description Human-readable ticket ID
@@ -20717,8 +20681,6 @@ export interface components {
          * @description Request model for updating an existing reminder.
          */
         UpdateReminderRequest: {
-            /** @description Agent handling the reminder task (optional) */
-            agent?: components["schemas"]["AgentType"] | null;
             /**
              * Max Occurrences
              * @description Maximum number of executions
@@ -21811,8 +21773,7 @@ export interface components {
             description: string;
             /**
              * Id
-             * @description Unique identifier for the step
-             * @default
+             * @description Identifies the step within its workflow
              */
             id?: string;
             /**
@@ -21839,8 +21800,7 @@ export interface components {
             description: string;
             /**
              * Id
-             * @description Unique identifier for the step
-             * @default
+             * @description Identifies the step within its workflow
              */
             id: string;
             /**
@@ -22190,7 +22150,6 @@ export type ActivityDay = components['schemas']['ActivityDay'];
 export type AddIntegrationResponse = components['schemas']['AddIntegrationResponse'];
 export type AddUserIntegrationRequest = components['schemas']['AddUserIntegrationRequest'];
 export type AddUserIntegrationResponse = components['schemas']['AddUserIntegrationResponse'];
-export type AgentType = components['schemas']['AgentType'];
 export type ApiCallConfig = components['schemas']['ApiCallConfig'];
 export type ApprovalDecider = components['schemas']['ApprovalDecider'];
 export type ApprovalDecisionRequest = components['schemas']['ApprovalDecisionRequest'];
@@ -22896,7 +22855,6 @@ export type SupportRateLimitWindow = components['schemas']['SupportRateLimitWind
 export type SupportRequestCreate = components['schemas']['SupportRequestCreate'];
 export type SupportRequestListResponse = components['schemas']['SupportRequestListResponse'];
 export type SupportRequestPagination = components['schemas']['SupportRequestPagination'];
-export type SupportRequestPriority = components['schemas']['SupportRequestPriority'];
 export type SupportRequestResponse = components['schemas']['SupportRequestResponse'];
 export type SupportRequestStatus = components['schemas']['SupportRequestStatus'];
 export type SupportRequestSubmissionResponse = components['schemas']['SupportRequestSubmissionResponse'];

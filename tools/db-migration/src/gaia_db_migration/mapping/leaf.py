@@ -131,7 +131,14 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         ),
     ),
     collection("artifacts", openui_artifact_repository, Rules(references=(OWNED, OF_CONVERSATION))),
-    collection("support_requests", support_request_repository, Rules(references=(OWNED,))),
+    collection(
+        "support_requests",
+        support_request_repository,
+        Rules(
+            normalisers=(drop_fields("priority", "tags", "resolved_at"),),
+            references=(OWNED,),
+        ),
+    ),
     collection(
         "search_urls",
         search_url_repository,

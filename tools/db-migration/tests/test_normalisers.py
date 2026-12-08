@@ -48,6 +48,7 @@ from gaia_db_migration.mapping.integrations import (
     refuse_public_without_slug,
 )
 from gaia_db_migration.mapping.leaf import (
+    LEAF_SPECS,
     file_type_from_content_type,
     llm_call_without_usage_failed,
 )
@@ -240,6 +241,33 @@ def test_global_instructions_carries_the_trimmed_text_at_revision_one() -> None:
     assert record["user_id"] == str(OID)
     assert (record["scope"], record["content"], record["revision"]) == ("global", "be brief", 1)
     assert record["updated_at"] == T0
+
+
+# ---- support requests ----
+
+
+def test_a_support_request_stored_with_priority_tags_and_resolution_still_moves() -> None:
+    spec = next(s for s in LEAF_SPECS if s.collection == "support_requests")
+    stored = {
+        "_id": "7c5b1a0e-0000-4000-8000-000000000001",
+        "user_id": "6ac74a19fa5dfaf1f5770471",
+        "ticket_id": "GAIA-20260101-ABCD1234",
+        "user_email": "u@example.com",
+        "type": "support",
+        "title": "t",
+        "description": "d",
+        "status": "resolved",
+        "priority": "medium",
+        "tags": ["billing"],
+        "resolved_at": T0,
+        "created_at": T0,
+        "updated_at": T0,
+    }
+    for normalise in spec.normalisers:
+        stored = normalise(stored)
+
+    assert not {"priority", "tags", "resolved_at"} & stored.keys()
+    assert spec.move(stored) is not None
 
 
 # ---- todos ----

@@ -169,6 +169,19 @@ SIGNUP_EMAIL_SWEEP_LOOKBACK_DAYS = 7
 # stamps make the next run resume with whoever is left.
 SIGNUP_EMAIL_SWEEP_MAX_USERS_PER_RUN = 200
 
+# A support request's emails: one ARQ job per email, so a retry resends only the email that failed.
+SUPPORT_TEAM_EMAIL_TASK = "send_support_team_email"
+SUPPORT_USER_EMAIL_TASK = "send_support_user_email"
+# The job id is what makes a duplicate enqueue a no-op: one job per ticket and recipient.
+SUPPORT_TEAM_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:team:{support_email}"
+SUPPORT_USER_EMAIL_JOB_ID_TEMPLATE = "supportmail:{ticket_id}:user"
+# Resend drops a repeat send under this key for 24h, so a job that sent but died before
+# finishing does not mail the same person twice when ARQ runs it again.
+SUPPORT_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "support-email:{ticket_id}:{recipient}"
+SUPPORT_EMAIL_RETRY_DELAY = timedelta(seconds=30)
+# Delays double from the first (30s, 1m, 2m, 4m, 8m): about 15 minutes of provider outage is covered.
+SUPPORT_EMAIL_MAX_TRIES = 6
+
 # Email profile previews (email links in chat markdown)
 MAILTO_PREFIX = "mailto:"
 EMAIL_PROFILE_CACHE_TTL_SECONDS = 24 * 60 * 60
