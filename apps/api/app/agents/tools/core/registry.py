@@ -544,9 +544,7 @@ class ToolRegistry:
         self._add_category(
             "reminders",
             tools=[*reminder_tool.tools],
-            options=CategoryOptions(
-                external_tools=WholeCategory(), consent_label="Your reminders"
-            ),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Your reminders"),
             risk=CategoryRisk(
                 read_tools=frozenset(
                     {"get_reminder_tool", "list_user_reminders_tool", "search_reminders_tool"}
