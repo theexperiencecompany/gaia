@@ -778,6 +778,59 @@ class TestMonthlyCostBudget:
             await rl.enforce_cost_budget(USER_ID, "chat_messages")
 
 
+@contextmanager
+def _turn_charge(spent: float, quota: AsyncMock) -> Iterator[MagicMock]:
+    """Charge a turn against a mocked quota and spend; yields the seams in the order they ran."""
+    ran = MagicMock()
+    ran.plan = AsyncMock(return_value=PlanType.FREE)
+    ran.quota = quota
+    ran.cost = AsyncMock(return_value=spent)
+    with (
+        patch("app.decorators.rate_limiting.payment_service.get_cached_plan_type", ran.plan),
+        patch("app.decorators.rate_limiting.tiered_limiter.check_and_increment", ran.quota),
+        patch("app.decorators.rate_limiting.get_cost", ran.cost),
+        patch("app.decorators.rate_limiting.schedule_limit_upsell"),
+    ):
+        yield ran
+
+
+class TestEnforceTurnLimits:
+    """One chat turn: its message quota, then the cost budget, against one read of the plan."""
+
+    async def test_the_plan_is_read_once_for_the_quota_and_the_budget(self) -> None:
+        with _turn_charge(0.0, AsyncMock()) as ran:
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.plan.assert_awaited_once_with(USER_ID)
+        ran.quota.assert_awaited_once_with(
+            user_id=USER_ID,
+            feature_key="chat_messages",
+            user_plan=PlanType.FREE,
+            origin=LimitHitOrigin.INTERACTIVE,
+        )
+        assert ran.cost.await_count == 2
+
+    async def test_a_spent_quota_refuses_the_turn_before_its_budget_is_read(self) -> None:
+        spent = AsyncMock(side_effect=RateLimitExceededException("chat_messages"))
+        with (
+            _turn_charge(0.0, spent) as ran,
+            pytest.raises(RateLimitExceededException),
+        ):
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.cost.assert_not_awaited()
+
+    async def test_a_spent_budget_refuses_the_turn_its_quota_charged(self) -> None:
+        with (
+            _turn_charge(FREE_DAILY_COST_BUDGET_USD, AsyncMock()) as ran,
+            pytest.raises(CostBudgetExceededException),
+        ):
+            await rl.enforce_turn_limits(USER_ID, "chat_messages")
+
+        ran.quota.assert_awaited_once()
+        ran.plan.assert_awaited_once_with(USER_ID)
+
+
 class TestToolPlanLabelling:
     """Both of plan_label's call sites: the stashed response context and the inline card a blocked call streams."""
 

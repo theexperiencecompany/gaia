@@ -8,7 +8,6 @@ from unittest.mock import AsyncMock, MagicMock, call, patch
 from prometheus_client import REGISTRY
 import pytest
 
-from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
 from app.constants.chat import ConversationSource
 from app.models.bot_models import BotChatRequest, BotDelivery, BotSessionDocument, PartialReply
 from app.models.calendar_models import GoogleCalendarEventDateTime
@@ -25,7 +24,6 @@ from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser
 from app.services.conversation.ports import Appended
 from app.services.conversation.send import (
-    charge_turn,
     submit_barge_in,
     submit_bot_message,
     submit_message,
@@ -96,15 +94,13 @@ class World:
     spawn: MagicMock
     wide: MagicMock
     bots: MagicMock
-    quota: AsyncMock
-    budget: AsyncMock
+    charge: AsyncMock
     token: MagicMock
     prep: MagicMock
     adopt: AsyncMock
 
     def assert_charged_once(self) -> None:
-        self.quota.assert_awaited_once_with(USER, "chat_messages")
-        self.budget.assert_awaited_once_with(USER, feature_key="chat_messages")
+        self.charge.assert_awaited_once_with(USER, "chat_messages")
 
     async def entries(self) -> list[Entry]:
         return [logged.entry for logged in await self.log.read_after(CONVERSATION, USER, 0)]
@@ -139,8 +135,7 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         spawn=MagicMock(),
         wide=MagicMock(),
         bots=bots,
-        quota=AsyncMock(),
-        budget=AsyncMock(),
+        charge=AsyncMock(),
         token=MagicMock(return_value="session-token"),
         prep=MagicMock(),
         adopt=AsyncMock(return_value=0),
@@ -155,8 +150,7 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
         patch(f"{SEND}.spawn_background_task", world.spawn),
         patch(f"{SEND}.log", world.wide),
         patch(f"{SEND}.BotService", bots),
-        patch(f"{SEND}.enforce_tiered_limit", world.quota),
-        patch(f"{SEND}.enforce_cost_budget", world.budget),
+        patch(f"{SEND}.enforce_turn_limits", world.charge),
         patch(f"{SEND}.create_bot_session_token", world.token),
         patch(f"{SEND}.start_turn_prep", world.prep),
         patch(
@@ -304,35 +298,6 @@ async def test_an_apps_send_is_charged_the_message_quota_and_budget_once(world: 
     )
 
     world.assert_charged_once()
-
-
-async def test_a_turn_is_charged_its_message_then_the_days_budget() -> None:
-    charged = MagicMock()
-    with (
-        patch(f"{SEND}.enforce_tiered_limit", AsyncMock(side_effect=charged.quota)),
-        patch(f"{SEND}.enforce_cost_budget", AsyncMock(side_effect=charged.budget)),
-    ):
-        await charge_turn(USER)
-
-    assert charged.mock_calls == [
-        call.quota(USER, "chat_messages"),
-        call.budget(USER, feature_key="chat_messages"),
-    ]
-
-
-async def test_a_spent_message_quota_refuses_the_turn_before_its_budget_is_read() -> None:
-    budget = AsyncMock()
-    with (
-        patch(
-            f"{SEND}.enforce_tiered_limit",
-            AsyncMock(side_effect=RateLimitExceededException("chat_messages")),
-        ),
-        patch(f"{SEND}.enforce_cost_budget", budget),
-        pytest.raises(RateLimitExceededException),
-    ):
-        await charge_turn(USER)
-
-    budget.assert_not_awaited()
 
 
 async def test_a_spoken_first_send_opens_the_conversation_in_the_app_it_was_spoken_in(
@@ -519,7 +484,7 @@ async def test_a_barge_in_is_logged_against_its_reply_and_a_resend_keeps_its_seq
 async def test_an_admitted_send_starts_its_prep_once_charged(world: World) -> None:
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
-    world.quota.side_effect = lambda *_args: order.append("charge")
+    world.charge.side_effect = lambda *_args: order.append("charge")
     world.prep.side_effect = lambda text: order.append(f"prep:{text}")
 
     await submit_message(
@@ -533,7 +498,7 @@ async def test_an_admitted_send_starts_its_prep_once_charged(world: World) -> No
 
 
 async def test_a_refused_send_starts_no_prep(world: World) -> None:
-    world.quota.side_effect = RuntimeError("over quota")
+    world.charge.side_effect = RuntimeError("over quota")
 
     with pytest.raises(RuntimeError):
         await submit_message(
@@ -549,7 +514,7 @@ async def test_a_refused_send_starts_no_prep(world: World) -> None:
 async def test_a_bot_message_starts_its_prep_only_once_charged(world: World) -> None:
     world.log.opened.add(CONVERSATION)
     order: list[str] = []
-    world.quota.side_effect = lambda *_args: order.append("charge")
+    world.charge.side_effect = lambda *_args: order.append("charge")
     world.prep.side_effect = lambda text: order.append(f"prep:{text}")
 
     await submit_bot_message(_bot_request(), world.user)
