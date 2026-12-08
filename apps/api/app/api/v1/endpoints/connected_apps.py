@@ -46,7 +46,7 @@ async def get_consent_prompt(
         requires_upgrade=prompt.requires_upgrade,
         access_levels=[
             ConnectedAppAccessLevel(access=access, allows=categories)
-            for access, categories in (await access_level_categories()).items()
+            for access, categories in (await access_level_categories(user_id)).items()
         ],
     )
 
