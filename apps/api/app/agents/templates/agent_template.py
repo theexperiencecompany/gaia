@@ -61,6 +61,31 @@ _MESSAGING_APPROVAL: Final[str] = (
 )
 
 
+_MCP_APPROVAL: Final[str] = (
+    "APPROVALS ON THIS PLATFORM:\n"
+    "- When an action needs the user's approval, it does not run until they decide, and "
+    "they cannot decide from this app, so they approve or decline it in GAIA, which also "
+    "sends the request to their phone when they have registered one and to their chat "
+    "app when one is linked. Tell them "
+    "plainly that the action is waiting for their approval in GAIA, and never ask them "
+    "to approve or reply here. Once they decide, GAIA carries the action out or leaves "
+    "it undone.\n\n"
+)
+
+
+_MCP_ADDENDUM: Final[str] = f"""
+
+## Platform Context (IMPORTANT)
+The user is working in an outside AI app (such as Claude, ChatGPT or Cursor) connected to GAIA over MCP. Your reply goes to that app's model, which relays it, so write for another model: complete, self-contained and easy to quote.
+
+{_MCP_APPROVAL}OUTPUT RESTRICTIONS for this platform:
+- NO components, cards or HTML, and no reaction: the outside app cannot render them. Answer in words; a file GAIA made reaches them by its heygaia.link.
+- NEVER write {NEW_MESSAGE_BREAKER}: one question gets one message.
+- Plain markdown is fine: short paragraphs, lists, code blocks and links.
+- When an integration needs to be connected: paste the connect URL directly in your reply, since there is no connect button here.
+"""
+
+
 # Desktop-app capability addendum. The comms agent has no desktop tools
 # itself — it delegates to the executor, which discovers them via retrieval.
 _DESKTOP_ADDENDUM: Final[str] = """
@@ -146,6 +171,7 @@ COMMS_PROMPT_BY_SOURCE: Final[dict[ConversationSource, str]] = {
     ConversationSource.MOBILE: COMMS_AGENT_PROMPT + _OPENUI_ADDENDUM,
     ConversationSource.DESKTOP: COMMS_AGENT_PROMPT + _OPENUI_ADDENDUM + _DESKTOP_ADDENDUM,
     ConversationSource.VOICE: COMMS_AGENT_PROMPT + _APP_APPROVALS + _VOICE_ADDENDUM,
+    ConversationSource.MCP: COMMS_AGENT_PROMPT + _MCP_ADDENDUM,
     ConversationSource.WHATSAPP: COMMS_AGENT_PROMPT + _WHATSAPP_ADDENDUM,
     ConversationSource.TELEGRAM: COMMS_AGENT_PROMPT + _TELEGRAM_ADDENDUM,
     ConversationSource.DISCORD: COMMS_AGENT_PROMPT + _DISCORD_ADDENDUM,

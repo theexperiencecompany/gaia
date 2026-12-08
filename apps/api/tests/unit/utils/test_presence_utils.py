@@ -55,6 +55,12 @@ class TestNoteIsDue:
             is False
         )
 
+    def test_an_outside_apps_turn_is_never_due_a_note_even_opening_a_thread(self) -> None:
+        assert (
+            note_is_due(SAME_SURFACE, "mcp", "interactive", True, entry_surface=EntrySurface.MCP)
+            is False
+        )
+
     def test_a_background_run_started_from_a_call_is_still_due_a_note(self) -> None:
         assert (
             note_is_due(SAME_SURFACE, None, "background", False, entry_surface=EntrySurface.VOICE)

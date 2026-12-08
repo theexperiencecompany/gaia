@@ -240,6 +240,16 @@ class TestExecutorPlatform:
         rendered = await section("executor_platform").fetch(ctx(AgentTier.EXECUTOR, source=source))
         assert rendered == expected
 
+    async def test_an_outside_app_gets_plain_text_and_files_by_their_link(self) -> None:
+        rendered = await section("executor_platform").fetch(ctx(AgentTier.EXECUTOR, source="mcp"))
+
+        assert rendered == (
+            "The user is in an outside AI app connected over MCP, and your reply reaches them "
+            "through that app's model as plain text. You MAY generate document files (PDF, "
+            "DOCX, PPTX, XLSX, CSV) in `artifacts/` and hand each over by its heygaia.link; "
+            "do NOT create HTML pages, rich cards or components."
+        )
+
     async def test_desktop_also_names_its_tools(self) -> None:
         rendered = await section("executor_platform").fetch(
             ctx(AgentTier.EXECUTOR, source="desktop")

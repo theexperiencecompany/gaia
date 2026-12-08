@@ -218,6 +218,16 @@ class TestPresenceBeforeAMessage:
         assert before["last_seen"] == {"web": NOW - 1500}
         assert await fake_redis.hgetall(KEY) == {"web": str(NOW - 1500)}
 
+    async def test_an_outside_app_cannot_be_messaged_so_it_stamps_nothing(
+        self, fake_redis: AsyncRedisCommands
+    ) -> None:
+        await fake_redis.hset(KEY, mapping={"web": str(NOW - 1500)})
+
+        before = await presence_before(USER_ID, _said(ConversationSource.MCP))
+
+        assert before["last_seen"] == {"web": NOW - 1500}
+        assert await fake_redis.hgetall(KEY) == {"web": str(NOW - 1500)}
+
     async def test_a_turn_no_one_typed_stamps_nothing(self, fake_redis: AsyncRedisCommands) -> None:
         await presence_before(USER_ID, None)
         await presence_before(USER_ID, _said(ConversationSource.BACKGROUND))

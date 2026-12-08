@@ -59,6 +59,7 @@ const ConversationSourceSchema = z.enum([
   "whatsapp",
   "imessage",
   "voice",
+  "mcp",
   "workflow_system",
   "background",
 ]) satisfies z.ZodType<ConversationSource>;

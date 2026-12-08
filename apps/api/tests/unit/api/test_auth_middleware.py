@@ -897,6 +897,8 @@ class TestRequestAttribution:
 
         @app.post("/api/v1/conversations/conv-1/messages")
         @app.post("/api/v1/payments/webhooks/dodo")
+        @app.post("/api/v1/sandbox/execute")
+        @app.post("/api/v1/sandbox/tool-schema")
         async def route() -> dict:
             capture(UserId(GAIA_USER_ID), CHAT_TURN)
             return {"ok": True}
@@ -971,6 +973,14 @@ class TestRequestAttribution:
         self._client({}).post("/api/v1/payments/webhooks/dodo")
 
         assert self._attribution(posthog_events) == ("agent", "webhook", "worker")
+
+    @pytest.mark.regression
+    @pytest.mark.parametrize("path", ["/api/v1/sandbox/execute", "/api/v1/sandbox/tool-schema"])
+    def test_a_sandbox_script_callback_is_the_agents_work_not_the_users(self, posthog_events, path):
+        """Regression: a script's callback carries no session or header, so it read as the user on the web."""
+        self._client({}).post(path)
+
+        assert self._attribution(posthog_events) == ("agent", "system", "worker")
 
     def test_a_malformed_session_header_joins_no_session(self, posthog_events):
         user = AuthenticatedUser(user_id=GAIA_USER_ID)
