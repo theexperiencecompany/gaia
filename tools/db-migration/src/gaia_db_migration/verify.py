@@ -26,6 +26,8 @@ from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_wit
 from gaia_db_migration import load
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.mapping.integrations import platform_integrations
+from gaia_db_migration.mapping.keys import INTEGRATIONS
 from gaia_db_migration.normalise import parse_iso
 from gaia_db_migration.pipeline import BATCH, Prepared, prepare
 from gaia_db_migration.plan import load_order, referenced_keys
@@ -152,10 +154,13 @@ async def verify_spec(
 
 
 async def table_counts(
-    connection: AsyncConnection, specs: Sequence[CollectionSpec], verdict: Verdict
+    connection: AsyncConnection,
+    specs: Sequence[CollectionSpec],
+    verdict: Verdict,
+    seeded: Mapping[str, int],
 ) -> None:
-    """Each spec's parent table holds exactly the rows its specs moved, no more."""
-    moved: Counter[str] = Counter()
+    """Each spec's parent table holds exactly the rows its specs moved and the transfer seeded, no more."""
+    moved: Counter[str] = Counter(seeded)
     for spec in specs:
         if (
             spec.tables[0] == load.table(spec.tables[0]).name
@@ -213,7 +218,12 @@ async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdic
             flush=True,
         )
     async with engine.connect() as connection:
-        await table_counts(connection, specs, verdict)
+        await table_counts(
+            connection,
+            specs,
+            verdict,
+            {INTEGRATIONS.table: len(platform_integrations(source))},
+        )
         await foreign_keys(connection, verdict)
     return verdict
 

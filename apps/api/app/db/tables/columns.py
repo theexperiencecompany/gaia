@@ -35,6 +35,7 @@ FILES_FILE_ID = "files.file_id"
 
 #: The users table's key, which every user-owned row references.
 USERS_ID = "users.id"
+INTEGRATIONS_ID = "integrations.integration_id"
 OWNER = "user_id"
 
 

@@ -201,7 +201,7 @@ async def test_a_delivered_brief_is_a_notice_with_its_edition_card_in_the_briefi
         ("notice", "brief:brief_2", "A quiet day."),
     ]
     assert [(entry["tool_name"], entry["data"]) for entry in item_cards(items[0])] == [
-        ("briefing_data", card.model_dump())
+        ("briefing_data", card.model_dump(mode="json"))
     ]
     assert item_cards(items[1]) == ()
     state = await log.state(conversation_id, user_id)

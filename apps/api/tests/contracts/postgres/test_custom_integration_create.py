@@ -23,9 +23,11 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 SERVER_URL = "https://mcp.example.com/mcp"
 
 
-async def _integration_rows(engine: AsyncEngine) -> int:
+async def _custom_integration_rows(engine: AsyncEngine) -> int:
     async with engine.connect() as connection:
-        counted = await connection.execute(text("SELECT count(*) FROM integrations"))
+        counted = await connection.execute(
+            text("SELECT count(*) FROM integrations WHERE source = 'custom'")
+        )
         return int(counted.scalar_one())
 
 
@@ -55,7 +57,7 @@ async def test_a_failed_link_leaves_no_integration(
             user_id, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
         )
 
-    assert await _integration_rows(pg_engine) == 0
+    assert await _custom_integration_rows(pg_engine) == 0
 
 
 async def test_a_second_create_at_one_url_returns_the_first(make_user: MakeUser) -> None:
@@ -93,3 +95,27 @@ async def test_a_cache_filled_before_the_create_commits_is_cleared_after_it(
     )
 
     assert await redis.get(namespaces_key) is None
+
+
+async def test_deleting_an_integration_unlinks_every_member_and_clears_their_caches(
+    make_user: MakeUser, redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    creator, member = await make_user(new_object_id()), await make_user(new_object_id())
+    dropped: list[tuple[str, list[str]]] = []
+
+    async def drop_local_sessions(integration_id: str, user_ids: list[str]) -> None:
+        dropped.append((integration_id, sorted(user_ids)))
+
+    monkeypatch.setattr(custom_crud, "drop_local_sessions", drop_local_sessions)
+    created = await custom_crud.create_custom_integration(
+        creator, CreateCustomIntegrationRequest(name="Acme", server_url=SERVER_URL)
+    )
+    await add_user_integration(member, created.integration_id)
+    await set_cache(f"tool_namespaces:{member}", ["acme"])
+
+    assert await custom_crud.delete_custom_integration(creator, created.integration_id) is True
+
+    assert await user_integration_repository.get_for_user(member, created.integration_id) is None
+    assert await user_integration_repository.list_for_user(member) == []
+    assert await redis.get(f"tool_namespaces:{member}") is None
+    assert dropped == [(created.integration_id, sorted([creator, member]))]

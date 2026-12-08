@@ -282,16 +282,13 @@ class TestCreateServerIntegration:
 class TestRemoveServerCloudMirror:
     async def test_drops_doc_link_and_caches(self) -> None:
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
             await device_service._remove_server_cloud_mirror("u1", "int-1")
         delete_mock.assert_awaited_once_with("int-1")
-        remove_mock.assert_awaited_once_with("u1", "int-1")
         invalidate_mock.assert_awaited_once_with("u1")
 
 
@@ -574,7 +571,6 @@ class TestDeregisterScopesToDevice:
         # Same server_key on two devices: dropping the device_id predicate
         # would delete the stranger's row too.
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
         invalidate_mock = AsyncMock()
         async with sqlite_session() as s:
             s.add(_server("dev1", "fs", "int-1"))
@@ -582,7 +578,6 @@ class TestDeregisterScopesToDevice:
             await s.commit()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
             patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
         ):
             assert (
@@ -726,17 +721,17 @@ class TestTeardownRevokedDevice:
             s.add(_server("dev2", "b", "int-b"))
             await s.commit()
         delete_mock = AsyncMock()
-        remove_mock = AsyncMock()
+        invalidate_mock = AsyncMock()
         revoke_mock = AsyncMock()
         with (
             patch.object(integration_repository, "delete", delete_mock),
-            patch.object(device_service, "remove_user_integration", remove_mock),
+            patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
             patch.object(device_service, "request_revoke", revoke_mock),
         ):
             await device_service._teardown_revoked_device("u1", "dev1", ["int-a"])
-        # Every integration passed is dropped (doc + user link), in order.
+        # Every integration passed is dropped (its user link cascades), then the user's caches.
         assert [c.args[0] for c in delete_mock.await_args_list] == ["int-a"]
-        assert [c.args for c in remove_mock.await_args_list] == [("u1", "int-a")]
+        invalidate_mock.assert_awaited_once_with("u1")
         # Only dev1's server rows are cleared; dev2's remain. Revoke is fanned out.
         async with sqlite_session() as s:
             remaining = (await s.execute(select(DeviceMCPServer.device_id))).scalars().all()

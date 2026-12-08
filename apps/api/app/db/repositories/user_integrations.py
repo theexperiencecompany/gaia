@@ -217,6 +217,10 @@ class UserIntegrationsRepository(
     async def list_for_user_newest_first(self, user_id: str) -> list[UserIntegrationDocument]:
         return await self.list_for_user(user_id, sort=[("created_at", -1)])
 
+    async def delete_for_integrations(self, integration_ids: Sequence[str]) -> int:
+        """Delete every user's record of the integrations, refreshing each owner's cache."""
+        return await self._delete_where(UserIntegrationRow.integration_id.in_(integration_ids))
+
     async def delete_for_user(self, user_id: str, integration_id: str) -> bool:
         """Delete the user's record; its accounts go with it (ON DELETE CASCADE)."""
         return await self.delete(integration_id, user_id=user_id)

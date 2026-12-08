@@ -56,7 +56,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationToolkitAdded,
     IntegrationToolkitEnabled,
 )
-from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.composio_toolkit_fakes import FakeIntegrationRegistry, FakeToolkitsRepository
 from tests.helpers import captured_wide_event
 
 ADMIN = "a" * 24
@@ -178,6 +178,7 @@ class FakeComposio:
     def __init__(self) -> None:
         self.created: list[tuple[str, dict[str, object]]] = []
         self.store = FakeInstanceSettings()
+        self.registry = FakeIntegrationRegistry()
         self.index_toolkit_tools = AsyncMock()
 
     async def list_toolkits(self) -> list[ToolkitListItem]:
@@ -199,6 +200,8 @@ async def composio(
     monkeypatch.setattr(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
     fake = FakeComposio()
     monkeypatch.setattr(instance_toolkits, "instance_settings_repository", fake.store)
+    monkeypatch.setattr(instance_toolkits, "integration_repository", fake.registry)
+    monkeypatch.setattr(user_toolkits, "integration_repository", fake.registry)
     monkeypatch.setattr(auth_config_resolver, "instance_settings_repository", fake.store)
     monkeypatch.setattr(toolkit_catalog, "get_composio_service", lambda: fake)
     monkeypatch.setattr(

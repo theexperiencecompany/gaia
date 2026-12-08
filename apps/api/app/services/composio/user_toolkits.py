@@ -9,11 +9,13 @@ from datetime import UTC, datetime
 
 from app.config.oauth_config import (
     all_integrations,
+    known_integrations,
     set_user_toolkit_integrations,
     shadowing_ids,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.composio_toolkits import InsertOutcome, composio_toolkits_repository
+from app.db.repositories.integrations import integration_repository
 from app.models.composio_toolkit_models import ComposioToolkitDoc, ToolkitRecord
 from app.services.composio.instance_toolkits import build_toolkit_integration
 from app.services.runtime.config_updates import USER_TOOLKITS_SCOPE, publish_config_update
@@ -62,6 +64,7 @@ async def save_user_toolkit(
         )
     )
     await load_user_toolkits()
+    await integration_repository.register_platform(known_integrations())
     await publish_config_update(USER_TOOLKITS_SCOPE)
     return outcome
 

@@ -22,6 +22,7 @@ from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.constants.providers import CredentialProviderName
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    INTEGRATIONS_ID,
     USERS_ID,
     literal_members,
     members,
@@ -48,7 +49,7 @@ _MCP_OPTIONAL_COLUMNS = (
 
 
 class IntegrationRow(Base):
-    """A custom or published MCP integration; platform integrations are defined in code, not here."""
+    """One row per integration id: a custom integration, or the identity row of a platform one defined elsewhere."""
 
     __tablename__ = "integrations"
 
@@ -132,8 +133,12 @@ class IntegrationToolRow(Base):
 
     __tablename__ = "integration_tools"
 
-    # No FK: platform integrations' ids name code-defined integrations, not integrations rows.
-    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    # Deferred: an integration's create writes its tools before its row, so RETURNING reads them.
+    integration_id: Mapped[str] = mapped_column(
+        Text,
+        ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE", deferrable=True, initially="DEFERRED"),
+        nullable=False,
+    )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -151,8 +156,9 @@ class UserIntegrationRow(Base):
     __tablename__ = "user_integrations"
 
     user_id: Mapped[str] = user_id_column()
-    # No FK: also names code-defined platform integrations that are not integrations rows.
-    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    integration_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="created")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

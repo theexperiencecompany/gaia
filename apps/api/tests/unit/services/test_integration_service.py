@@ -1817,7 +1817,6 @@ class TestDeleteCustomIntegration:
                 "app.services.integrations.custom_crud.remove_public_integration",
                 new_callable=AsyncMock,
             ) as remove_public,
-            patch("app.services.integrations.custom_crud.get_db_session") as get_db,
             patch(
                 "app.services.integrations.custom_crud.cleanup_integration_catalog",
                 new_callable=AsyncMock,
@@ -1838,28 +1837,23 @@ class TestDeleteCustomIntegration:
                 "app.services.integrations.custom_crud.drop_local_sessions",
                 new_callable=AsyncMock,
             ) as drop_sessions,
+            patch(
+                "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+                new_callable=AsyncMock,
+            ) as invalidate_user_caches,
         ):
             yield SimpleNamespace(
                 repo=repo,
                 user_repo=user_repo,
                 remove_user=remove_user,
                 remove_public=remove_public,
-                get_db=get_db,
                 catalog=catalog,
                 deregister=deregister,
                 delete_cache=delete_cache,
                 invalidate_pages=invalidate_pages,
                 drop_sessions=drop_sessions,
+                invalidate_user_caches=invalidate_user_caches,
             )
-
-    def _db_session(self, seams) -> AsyncMock:
-        """Wire a mock Postgres session into the seams; returns the session."""
-        session = AsyncMock()
-        ctx = AsyncMock()
-        ctx.__aenter__ = AsyncMock(return_value=session)
-        ctx.__aexit__ = AsyncMock(return_value=False)
-        seams.get_db.return_value = ctx
-        return session
 
     async def test_delete_as_creator_success(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -1867,12 +1861,9 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
 
-        # The service asks the repo for every affected user, then calls
-        # remove_user_integration(affected_user_id, integration_id) per user.
+        # Members are read before the delete: their records cascade with the row.
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID])
-        seams.remove_user.return_value = True
         seams.deregister.return_value = False
-        session = self._db_session(seams)
 
         async with captured_wide_event() as event:
             result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
@@ -1891,7 +1882,8 @@ class TestDeleteCustomIntegration:
         # Affected-user fan-out is keyed by THIS integration — a None lookup
         # would unlink nobody (or everybody, depending on the backend).
         seams.user_repo.user_ids_with_integration.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
-        seams.remove_user.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+        seams.invalidate_user_caches.assert_awaited_once_with(USER_ID)
+        seams.remove_user.assert_not_called()
         # Private: the marketplace store is untouched, but the tools cache for
         # every user is still busted.
         seams.remove_public.assert_not_called()
@@ -1901,18 +1893,6 @@ class TestDeleteCustomIntegration:
         seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
         # Not a device server: no daemon teardown.
         seams.deregister.assert_not_called()
-        # The Postgres credential purge is scoped to this integration only.
-        session.execute.assert_awaited_once()
-        rendered = str(
-            session.execute.await_args.args[0].compile(
-                compile_kwargs={"literal_binds": True},
-            ),
-        )
-        assert CUSTOM_INTEGRATION_ID in rendered
-        # An inverted predicate (!=) would wipe every OTHER integration's
-        # credentials — the operator is load-bearing, not just the id.
-        assert "!=" not in rendered
-        session.commit.assert_awaited_once()
 
     async def test_delete_public_integration_removes_from_store(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -1923,7 +1903,6 @@ class TestDeleteCustomIntegration:
         # No affected users in this test scenario
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.remove_user.return_value = True
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -1998,10 +1977,12 @@ class TestDeleteCustomIntegration:
         doc = _make_custom_integration(created_by=USER_ID)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=False)
+        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID])
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is False
+        seams.invalidate_user_caches.assert_not_called()
 
     @patch(
         "app.services.integrations.custom_crud.remove_user_integration",
@@ -2031,7 +2012,6 @@ class TestDeleteCustomIntegration:
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.deregister.return_value = True
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -2046,7 +2026,6 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.remove_public.side_effect = Exception("store down")
-        self._db_session(seams)
 
         with pytest.raises(Exception, match="store down"):
             await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
@@ -2054,26 +2033,17 @@ class TestDeleteCustomIntegration:
         seams.remove_public.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
         seams.repo.delete_custom.assert_not_awaited()
 
-    async def test_delete_unlinks_every_affected_user_despite_one_failure(
-        self, _delete_seams
-    ) -> None:
+    async def test_delete_busts_the_caches_of_every_affected_user(self, _delete_seams) -> None:
         seams = _delete_seams
-        # Per-user unlinking is independent: one user's failure must not skip
-        # the rest, and the overall delete still reports success.
         doc = _make_custom_integration(created_by=USER_ID, is_public=False)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID, USER_ID_2])
-        seams.remove_user.side_effect = [Exception("gone"), True]
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        assert seams.remove_user.await_args_list == [
-            call(USER_ID, CUSTOM_INTEGRATION_ID),
-            call(USER_ID_2, CUSTOM_INTEGRATION_ID),
-        ]
+        assert seams.invalidate_user_caches.await_args_list == [call(USER_ID), call(USER_ID_2)]
 
     async def test_delete_drops_the_live_sessions_of_every_affected_user(
         self, _delete_seams
@@ -2084,34 +2054,11 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID, USER_ID_2])
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
         seams.drop_sessions.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, [USER_ID, USER_ID_2])
-
-    async def test_delete_credential_purge_failure_still_deletes(self, _delete_seams) -> None:
-        seams = _delete_seams
-        # The Postgres credential purge is best-effort: its failure must not
-        # undo an already-deleted catalog row, but it stays observable.
-        doc = _make_custom_integration(created_by=USER_ID, is_public=False)
-        seams.repo.get_custom = AsyncMock(return_value=doc)
-        seams.repo.delete_custom = AsyncMock(return_value=True)
-        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        seams.get_db.side_effect = Exception("pg down")
-
-        async with captured_wide_event() as event:
-            result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
-
-        assert result is True
-        seams.repo.delete_custom.assert_awaited_once()
-        (warning,) = event["warnings"]
-        assert "Failed to delete MCP credentials" in warning["msg"]
-        assert warning["integration_id"] == CUSTOM_INTEGRATION_ID
-        assert warning["user_id"] == USER_ID
-        assert warning["error"] == "pg down"
-        assert warning["error_type"] == "Exception"
 
     async def test_delete_catalog_cleanup_failure_still_deletes(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -2120,7 +2067,6 @@ class TestDeleteCustomIntegration:
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.catalog.side_effect = Exception("catalog down")
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -2137,7 +2083,6 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 

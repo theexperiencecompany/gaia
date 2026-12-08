@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 
-from app.constants.payments import CLAIMED_STATUS
+from app.constants.payments import CLAIMED_STATUS, ClaimedStatus
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.retention import RETENTIONS, purge_expired
@@ -22,7 +22,9 @@ NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 webhooks = ProcessedWebhooksRepository()
 
 
-async def _webhook(webhook_id: str, *, age: timedelta, status: str) -> None:
+async def _webhook(
+    webhook_id: str, *, age: timedelta, status: WebhookProcessingStatus | ClaimedStatus
+) -> None:
     await webhooks.create(
         ProcessedWebhookDocument(webhook_id=webhook_id, status=status, processed_at=NOW - age)
     )

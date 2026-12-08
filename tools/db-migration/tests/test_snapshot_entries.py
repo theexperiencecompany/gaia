@@ -5,10 +5,11 @@ from gaia_db_migration.anonymise import Anonymiser, fake_words
 from gaia_db_migration.model_policy import collection_models, policy_for
 from gaia_db_migration.pii import PiiGuard
 from gaia_db_migration.stored_models import ENTRY_ADAPTER, ENTRY_VARIANTS, StoredEntryEnvelope
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 import pytest
 from tests.unit.services.conversation import log_helpers
 
+from app.constants.integrations import IntegrationStatus
 from app.models.conversation_log_models import ConversationSource, WaitCondition, WaitMet
 
 ENVELOPE = {"_id", *StoredEntryEnvelope.model_fields}
@@ -107,6 +108,20 @@ def test_a_timestamp_held_as_text_stays_a_timestamp(anonymiser: Anonymiser) -> N
     stored = {"createdAt": "2026-03-07T09:41:12.334392+00:00"}
 
     assert anonymiser.document(stored, policy_for((_Head,))) == stored
+
+
+def test_a_stored_copy_of_a_derived_enum_keeps_its_member(anonymiser: Anonymiser) -> None:
+    class _Account(BaseModel):
+        expired_at: datetime | None = None
+
+        @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+        @property
+        def status(self) -> IntegrationStatus:
+            return IntegrationStatus.CONNECTED
+
+    stored = {"status": "connected"}
+
+    assert anonymiser.document(stored, policy_for((_Account,))) == stored
 
 
 @pytest.mark.parametrize("length", range(1, 120))

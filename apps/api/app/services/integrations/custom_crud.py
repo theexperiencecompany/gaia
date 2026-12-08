@@ -214,10 +214,11 @@ async def update_custom_integration(
 
 
 async def _delete_owned_integration(doc: Integration, user_id: str, integration_id: str) -> bool:
-    """Creator-side delete: drop the catalog row and cascade every cleanup."""
+    """Creator-side delete: the row goes, and every member's record, tools and credentials with it."""
     if doc.is_public:
         await remove_public_integration(integration_id)
 
+    affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
     deleted = await integration_repository.delete_custom(integration_id, user_id)
     if not deleted:
         return False
@@ -232,38 +233,11 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
     if doc.category == DEVICE_CATEGORY:
         await deregister_device_server_for_integration(integration_id, notify_device=True)
 
-    affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
-
-    # Remove each user's link through the canonical mutator so the row
-    # delete and its cache invalidation stay coupled per user.
     for affected_user_id in affected_user_ids:
-        try:
-            await remove_user_integration(affected_user_id, integration_id)
-        except Exception as e:
-            log.debug(
-                f"{LogTag.INTEGRATION} Failed to remove integration for user",
-                affected_user_id=affected_user_id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
+        await invalidate_user_integration_caches(affected_user_id)
 
     # Live sessions outlive the rows above and would keep forcing the deleted server's tool-name prefix.
     await drop_local_sessions(integration_id, affected_user_ids)
-
-    try:
-        async with get_db_session() as session:
-            await session.execute(
-                delete(MCPCredential).where(MCPCredential.integration_id == integration_id)
-            )
-            await session.commit()
-    except Exception as e:
-        log.warning(
-            f"{LogTag.INTEGRATION} Failed to delete MCP credentials",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-            integration_id=integration_id,
-        )
 
     try:
         await invalidate_mcp_tools_cache()

@@ -45,7 +45,7 @@ _EAGER_ENTRYPOINTS = (
     "init_reminder_service",
     "init_workflow_service",
     "init_system_subtree",
-    "load_user_toolkits",
+    "load_integration_catalogue",
     "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
     "init_websocket_broadcast_listener",
@@ -129,13 +129,13 @@ class TestBlockingStartupHonorsStrategy:
         auto_init_spy.assert_awaited_once()
 
 
-class TestBootRequiresTheInstanceToolkits:
-    async def test_instance_toolkits_failing_to_load_aborts_the_boot_by_name(
+class TestBootRequiresTheIntegrationCatalogue:
+    async def test_the_catalogue_failing_to_load_aborts_the_boot_by_name(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
             provider_registration,
-            "load_instance_toolkits",
+            "load_integration_catalogue",
             AsyncMock(side_effect=RuntimeError("database down")),
         )
 
@@ -143,25 +143,7 @@ class TestBootRequiresTheInstanceToolkits:
             await unified_startup()
 
         assert str(raised.value.__cause__) == (
-            "Failed to initialize required services: ['instance_toolkits']"
-        )
-
-
-class TestBootRequiresTheUserToolkits:
-    async def test_user_toolkits_failing_to_load_aborts_the_boot_by_name(
-        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            provider_registration,
-            "load_user_toolkits",
-            AsyncMock(side_effect=RuntimeError("database down")),
-        )
-
-        with pytest.raises(RuntimeError, match="^startup failed$") as raised:
-            await unified_startup()
-
-        assert str(raised.value.__cause__) == (
-            "Failed to initialize required services: ['user_toolkits']"
+            "Failed to initialize required services: ['integration_catalogue']"
         )
 
 

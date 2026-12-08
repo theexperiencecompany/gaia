@@ -27,13 +27,18 @@ from tests.helpers import (
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
+from app.config.oauth_config import OAUTH_INTEGRATIONS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.conversation_log import ConversationLogRepository
+from app.db.repositories.integrations import integration_repository
 from app.db.tables import metadata
+from app.models.oauth_models import OAuthIntegration
 from app.services.conversation.log_store import ConversationLogStore
 
 #: Inserts the users row a user-owned row's foreign key needs, returning its id.
 MakeUser = Callable[[str], Awaitable[str]]
+#: Registers the platform integrations row a record naming an id outside the catalogue needs.
+MakeIntegration = Callable[[str], Awaitable[str]]
 
 
 @pytest.fixture
@@ -50,6 +55,8 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngin
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    # What every pod registers at startup: the row each code-catalogue id's records reference.
+    await integration_repository.register_platform(OAUTH_INTEGRATIONS)
     recorder = StatementRecorder()
     event.listen(engine.sync_engine, "before_cursor_execute", recorder)
     yield engine
@@ -59,6 +66,29 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngin
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
     )
+
+
+@pytest.fixture
+def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
+    """Return a registrar of platform integration rows for ids outside the code catalogue."""
+
+    async def register(integration_id: str) -> str:
+        await integration_repository.register_platform(
+            [
+                OAuthIntegration(
+                    id=integration_id,
+                    name=integration_id,
+                    description="",
+                    category="test",
+                    provider=integration_id,
+                    scopes=[],
+                    managed_by="internal",
+                )
+            ]
+        )
+        return integration_id
+
+    return register
 
 
 @pytest.fixture

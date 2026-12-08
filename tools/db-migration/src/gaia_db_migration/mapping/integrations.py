@@ -1,4 +1,9 @@
-"""Integrations (with tools), the tools-only stubs of platform integrations, and user integrations."""
+"""Integrations: the platform registry, custom integrations with tools, platform tool lists, user records.
+
+Every integration id a row names must be registered first: the platform rows (the code catalogue
+and the source's toolkits) are seeded after the truncate, and a retired spelling is rewritten to
+the id it was renamed to. A record or tool list naming an id with neither row is quarantined.
+"""
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -6,17 +11,21 @@ from datetime import UTC, datetime
 from pydantic import BaseModel
 from pymongo.database import Database
 
+from app.config.oauth_config import OAUTH_INTEGRATIONS, canonical_integration_id
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import account_values, user_integration_repository
 from app.helpers.integration_helpers import dedup_server_url_key
+from app.models.composio_toolkit_models import ComposioToolkitDoc, ToolkitRecord
 from app.models.integration_models import (
     Integration,
     StoredIntegrationTool,
     UserIntegrationDocument,
 )
+from app.models.oauth_models import OAuthIntegration
+from app.services.composio.instance_toolkits import TOOLKITS_SETTING_KEY, build_toolkit_integration
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
-from gaia_db_migration.mapping.keys import USERS
+from gaia_db_migration.mapping.keys import INTEGRATIONS, USERS
 from gaia_db_migration.normalise import default_fields, drop_fields
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
@@ -27,10 +36,11 @@ from gaia_db_migration.spec import (
     Quarantined,
     Reference,
     Row,
+    Superseded,
     TableRows,
 )
 
-#: A full integration has a managed_by; a tools-only stub (store_tools' platform cache) has not.
+#: A custom integration has a managed_by; a platform integration's stored tool list has not.
 FULL = {"managed_by": {"$exists": True}}
 STUB = {"managed_by": {"$exists": False}}
 MCP_CONFIG = "mcp_config"
@@ -39,7 +49,7 @@ CUSTOM = "custom"
 
 
 class ToolsStub(BaseModel):
-    """A platform integration's stored tool list: no integrations row, only integration_tools."""
+    """A platform integration's stored tool list: integration_tools rows under its seeded row."""
 
     integration_id: str
     tools: list[StoredIntegrationTool]
@@ -56,6 +66,63 @@ def tool_rows(integration_id: str, tools: Sequence[StoredIntegrationTool]) -> li
         }
         for position, tool in enumerate(tools)
     ]
+
+
+def platform_integrations(source: Database[RawDocument]) -> list[OAuthIntegration]:
+    """Return every integration defined outside the table: the code catalogue, then the source's toolkits.
+
+    A toolkit the catalogue (or an instance toolkit) already defines is the earlier entry's id,
+    as the app's toolkit loaders resolve it.
+    """
+    settings = source["instance_settings"].find_one({"key": TOOLKITS_SETTING_KEY})
+    instance = [
+        build_toolkit_integration(ToolkitRecord.model_validate(record), origin="instance")
+        for _, record in sorted(((settings or {}).get("value") or {}).items())
+    ]
+    user = [
+        build_toolkit_integration(
+            ComposioToolkitDoc.model_validate({k: v for k, v in doc.items() if k != "_id"}),
+            origin="user",
+            auth_config_id=doc.get("auth_config_id"),
+        )
+        for doc in source["composio_toolkits"].find().sort("slug", 1)
+    ]
+    registered: dict[str, OAuthIntegration] = {}
+    for integration in (*OAUTH_INTEGRATIONS, *instance, *user):
+        registered.setdefault(integration.id, integration)
+    return list(registered.values())
+
+
+def current_spelling(document: RawDocument) -> RawDocument:
+    """Rewrite a retired integration id to the id it was renamed to."""
+    current = canonical_integration_id(str(document["integration_id"]))
+    if current == document["integration_id"]:
+        return document
+    return {**document, "integration_id": current}
+
+
+def records_under_current_spelling(source: Database[RawDocument]) -> Normaliser:
+    """Rewrite a record's retired spelling; drop it when its user also holds the current id."""
+    retired = {
+        legacy: integration.id
+        for integration in OAUTH_INTEGRATIONS
+        for legacy in integration.legacy_ids
+    }
+    held = {
+        (str(doc["user_id"]), str(doc["integration_id"]))
+        for doc in source["user_integrations"].find(
+            {"integration_id": {"$in": sorted(set(retired.values()))}},
+            {"user_id": 1, "integration_id": 1},
+        )
+    }
+
+    def superseded_spelling(document: RawDocument) -> RawDocument:
+        current = retired.get(str(document["integration_id"]))
+        if current is not None and (str(document["user_id"]), current) in held:
+            raise Superseded(f"user_integrations already holds the current id {current}")
+        return current_spelling(document)
+
+    return superseded_spelling
 
 
 def integration_tools(doc: Integration, _row: Row) -> TableRows:
@@ -167,8 +234,8 @@ INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
         label="integrations.tools_stubs",
         selects=STUB,
         tables=("integration_tools",),
-        normalisers=(),
-        references=(),
+        normalisers=(current_spelling,),
+        references=(Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),),
         move=_move_stub,
         expect=_expect_stub,
         read_back=_read_stubs,
@@ -178,7 +245,11 @@ INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
         user_integration_repository,
         Rules(
             normalisers=(refuse_legacy_connected_account,),
-            references=(Reference(("user_id",), USERS, OnMissing.DROP),),
+            context=records_under_current_spelling,
+            references=(
+                Reference(("user_id",), USERS, OnMissing.DROP),
+                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
+            ),
         ),
         Shape(children=integration_accounts, child_tables=("user_integration_accounts",)),
     ),

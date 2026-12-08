@@ -6,7 +6,7 @@ failed collection leaves nothing half-loaded. Foreign keys stay enforced through
 names a missing row fails its COPY, which is the backstop behind the reference rules.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import Enum
 
@@ -212,7 +212,13 @@ async def _without_update_stamp(connection: AsyncConnection, name: str, enable: 
     )
 
 
-async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row], key: str) -> None:
+async def upsert(
+    connection: AsyncConnection,
+    name: str,
+    rows: Sequence[Row],
+    key: str,
+    seeded: Collection[str] = (),
+) -> None:
     """Load rows into a table unowned tables hang rows under, replacing in place, never deleting.
 
     Truncating or deleting it would cascade into rows the transfer does not own (memories under
@@ -239,7 +245,10 @@ async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row], ke
         await connection.execute(
             select(func.count())
             .select_from(target)
-            .where(~exists().where(staging.c[key] == target.c[key]))
+            .where(
+                ~exists().where(staging.c[key] == target.c[key]),
+                target.c[key].not_in(list(seeded)),
+            )
         )
     ).scalar_one()
     if stale:

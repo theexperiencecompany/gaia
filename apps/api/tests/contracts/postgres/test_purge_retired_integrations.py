@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime
 
 import pytest
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.config.oauth_config import OAUTH_INTEGRATIONS, set_user_toolkit_integrations
 from app.constants.integrations import IntegrationStatus
@@ -43,11 +43,18 @@ def _clear_user_toolkits() -> Iterator[None]:
     set_user_toolkit_integrations([])
 
 
-async def _stub(integration_id: str = RETIRED) -> None:
-    await integration_repository.store_tools(integration_id, TOOLS)
+@pytest.fixture
+def retired(make_integration: MakeIntegration) -> Callable[[str], Awaitable[None]]:
+    """Return a maker of a platform row the catalogue no longer defines, with stored tools."""
+
+    async def make(integration_id: str = RETIRED) -> None:
+        await make_integration(integration_id)
+        await integration_repository.store_tools(integration_id, TOOLS)
+
+    return make
 
 
-async def _full_row(integration_id: str = RETIRED) -> None:
+async def _custom_row(integration_id: str) -> None:
     await integration_repository.create(
         Integration.model_validate(
             {
@@ -78,25 +85,28 @@ def _args(**overrides: object) -> argparse.Namespace:
     return argparse.Namespace(**{"apply": False, "retired_ids": [RETIRED], **overrides})
 
 
+Retire = Callable[[str], Awaitable[None]]
+
+
 class TestPurgeRetiredIntegrations:
     async def test_a_dry_run_reports_and_deletes_nothing(
-        self, pg_engine: AsyncEngine, capsys: pytest.CaptureFixture[str]
+        self, retired: Retire, pg_engine: AsyncEngine, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        await _stub()
+        await retired(RETIRED)
         await _link(RETIRED, U1, U2)
 
         await script._run(_args())
 
-        assert await _count(pg_engine, "SELECT count(*) FROM integration_tools") == 1
+        assert await integration_repository.get_tools(RETIRED) == TOOLS
         assert await _count(pg_engine, "SELECT count(*) FROM user_integrations") == 2
         out = capsys.readouterr().out
-        assert f"{RETIRED}: 2 user row(s), tools-only stub: yes" in out
+        assert f"{RETIRED}: 2 user row(s)" in out
         assert out.endswith("\ndry run: nothing deleted. Re-run with --apply.\n")
 
-    async def test_apply_deletes_the_rows_and_the_stub_and_a_second_run_finds_nothing(
-        self, capsys: pytest.CaptureFixture[str]
+    async def test_apply_deletes_the_row_and_what_names_it_and_a_second_run_finds_nothing(
+        self, retired: Retire, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        await _stub()
+        await retired(RETIRED)
         await _link(RETIRED, U1, U2)
         await _link(LIVE_ID, U1)
 
@@ -104,41 +114,34 @@ class TestPurgeRetiredIntegrations:
         first = capsys.readouterr().out
         await script._run(_args(apply=True))
 
-        assert "deleted 2 user row(s), stub deleted: yes" in first
+        assert "  row deleted: yes" in first
         assert await integration_repository.get_tools(RETIRED) == []
+        assert await user_integration_repository.user_ids_with_integration(RETIRED) == []
         assert await user_integration_repository.user_ids_with_integration(LIVE_ID) == [U1]
-        assert f"{RETIRED}: 0 user row(s), tools-only stub: no" in capsys.readouterr().out
+        second = capsys.readouterr().out
+        assert f"{RETIRED}: 0 user row(s)" in second
+        assert "  row deleted: no" in second
 
-    async def test_apply_reports_when_there_was_no_stub_to_delete(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        await _link(RETIRED, U1)
-
-        await script._run(_args(apply=True))
-
-        assert "  deleted 1 user row(s), stub deleted: no\n" in capsys.readouterr().out
-
-    async def test_an_id_with_an_integrations_row_is_refused_and_nothing_is_deleted(
+    async def test_a_custom_integration_is_refused_and_nothing_is_deleted(
         self, pg_engine: AsyncEngine
     ) -> None:
-        await _full_row()
-        await _full_row("other-full")
-        await _stub("stub-only")
-        await _link(RETIRED, U1)
+        await _custom_row("custom-one")
+        await _custom_row("custom-two")
+        await _link("custom-one", U1)
 
         with pytest.raises(ValueError) as refused:
-            await script._run(_args(retired_ids=[RETIRED, "stub-only", "other-full"], apply=True))
+            await script._run(_args(retired_ids=[RETIRED, "custom-one", "custom-two"], apply=True))
 
         assert str(refused.value) == (
-            f"still have an integrations row, not retired: {RETIRED}, other-full"
+            "custom integrations, not retired built-ins: custom-one, custom-two"
         )
-        assert await integration_repository.get_tools(RETIRED) == TOOLS
+        assert await integration_repository.get_tools("custom-one") == TOOLS
         assert await _count(pg_engine, "SELECT count(*) FROM user_integrations") == 1
 
-    async def test_purge_never_deletes_the_tools_of_an_integrations_row(self) -> None:
-        await _full_row()
+    async def test_purge_never_deletes_a_custom_integration(self) -> None:
+        await _custom_row(RETIRED)
 
-        assert await script.purge(script.RetiredIntegration(RETIRED, [], True)) == (0, False)
+        assert await script.purge(script.RetiredIntegration(RETIRED, [])) is False
         assert await integration_repository.get_tools(RETIRED) == TOOLS
 
     async def test_every_live_id_is_named_in_the_refusal(self) -> None:
@@ -151,7 +154,9 @@ class TestPurgeRetiredIntegrations:
             f"still in OAUTH_INTEGRATIONS, not retired: {first}, {second}"
         )
 
-    async def test_a_toolkit_a_user_added_is_live_and_refused(self) -> None:
+    async def test_a_toolkit_a_user_added_is_live_and_refused(
+        self, make_integration: MakeIntegration
+    ) -> None:
         await composio_toolkits_repository.insert_if_absent(
             ComposioToolkitDoc(
                 slug="splitwise",
@@ -164,6 +169,7 @@ class TestPurgeRetiredIntegrations:
                 created_at=datetime(2026, 1, 1, tzinfo=UTC),
             )
         )
+        await make_integration("splitwise")
         await _link("splitwise", U1)
 
         with pytest.raises(ValueError, match="not retired: splitwise"):
@@ -171,7 +177,9 @@ class TestPurgeRetiredIntegrations:
 
         assert await user_integration_repository.user_ids_with_integration("splitwise") == [U1]
 
-    async def test_apply_busts_the_per_user_and_global_tool_caches(self, redis: Redis) -> None:
+    async def test_apply_busts_the_per_user_and_global_tool_caches(
+        self, retired: Retire, redis: Redis
+    ) -> None:
         keys = [
             f"tools:user:{U1}:integration_capabilities",
             f"tool_namespaces:{U1}",
@@ -179,7 +187,7 @@ class TestPurgeRetiredIntegrations:
         ]
         for key in keys:
             await redis.set(key, "stale")
-        await _stub()
+        await retired(RETIRED)
         await _link(RETIRED, U1)
 
         await script._run(_args(apply=True))
@@ -187,30 +195,32 @@ class TestPurgeRetiredIntegrations:
         assert [await redis.exists(key) for key in keys] == [0, 0, 0]
 
 
-class TestOrphanStubReport:
-    async def test_only_stubs_outside_the_catalog_are_reported_with_their_user_counts(
-        self,
+class TestRetiredRowReport:
+    async def test_only_rows_outside_the_catalog_are_reported_with_their_users(
+        self, retired: Retire
     ) -> None:
-        await _stub(LIVE_ID)
-        await _stub()
-        await _stub("~retired-last")
+        await retired(RETIRED)
+        await retired("~retired-last")
         await _link(RETIRED, U1, U2)
         await _link(LIVE_ID, U3)
 
-        orphans = await script.find_orphan_stubs()
+        leftovers = await script.find_retired_rows()
 
-        assert orphans == [script.OrphanStub(RETIRED, 2), script.OrphanStub("~retired-last", 0)]
+        assert [(r.integration_id, sorted(r.user_ids)) for r in leftovers] == [
+            (RETIRED, [U1, U2]),
+            ("~retired-last", []),
+        ]
 
-    async def test_the_dry_run_lists_orphans_beyond_the_ids_named(
-        self, capsys: pytest.CaptureFixture[str]
+    async def test_the_dry_run_lists_leftovers_beyond_the_ids_named(
+        self, retired: Retire, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        await _stub()
-        await _stub("gone-too")
+        await retired(RETIRED)
+        await retired("gone-too")
         await _link("gone-too", U1)
 
         await script._run(_args())
 
         assert await integration_repository.get_tools("gone-too") == TOOLS
         out = capsys.readouterr().out
-        assert "tools-only stubs outside OAUTH_INTEGRATIONS: 2" in out
+        assert "platform rows outside OAUTH_INTEGRATIONS: 2" in out
         assert "gone-too: 1 user row(s)" in out

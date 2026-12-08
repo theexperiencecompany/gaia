@@ -17,6 +17,7 @@ from app.config.oauth_config import (
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
+from app.db.repositories.integrations import integration_repository
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.mcp_config import ComposioConfig, SubAgentConfig
 from app.models.oauth_models import IntegrationOrigin, OAuthIntegration
@@ -103,6 +104,7 @@ async def save_toolkit(record: ToolkitRecord) -> OAuthIntegration:
     integration = get_integration_by_toolkit(record.slug)
     if integration is None:
         raise RuntimeError(f"Toolkit {record.slug!r} was saved but did not load")
+    await integration_repository.register_platform([integration])
     return integration
 
 

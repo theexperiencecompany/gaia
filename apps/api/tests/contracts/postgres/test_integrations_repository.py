@@ -7,12 +7,15 @@ from datetime import UTC, datetime
 import uuid
 
 import pytest
+from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
-from app.db.repositories.errors import AlreadyExistsError
+from app.config.oauth_config import get_integration_by_id
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.integrations import IntegrationsRepository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import (
@@ -20,6 +23,7 @@ from app.models.integration_models import (
     Integration,
     IntegrationUpdate,
     StoredIntegrationTool,
+    UserIntegrationDocument,
 )
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import IntegrationContent
@@ -196,14 +200,16 @@ class TestFinders:
         assert (await repo.get_by_creator(pub, owner)) is not None
         assert await repo.get_by_creator(pub, new_object_id()) is None
 
-    async def test_find_by_ids_and_public_by_ids(self) -> None:
-        a, b, stub = _iid("a"), _iid("b"), _iid("stub")
+    async def test_find_by_ids_reads_custom_integrations_only(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        a, b = _iid("a"), _iid("b")
+        platform = await make_integration(_iid("platform"))
         await repo.create(_integration(a, "A"))
-        await repo.create(_integration(b, "B", source="platform", is_public=True))
-        await repo.store_tools(stub, [StoredIntegrationTool(name="t1")])
+        await repo.create(_integration(b, "B", is_public=True))
 
-        found = await repo.find_by_ids([a, b, stub, _iid("missing")])
-        public = await repo.find_public_by_ids([a, b])
+        found = await repo.find_by_ids([a, b, platform, "gmail", _iid("missing")])
+        public = await repo.find_public_by_ids([a, b, platform])
 
         assert {i.integration_id for i in found} == {a, b}
         assert [i.integration_id for i in public] == [b]
@@ -462,8 +468,10 @@ class TestCreatorJoin:
 
 
 class TestStoredTools:
-    async def test_store_tools_replaces_and_keeps_order(self) -> None:
-        iid = _iid("tools")
+    async def test_store_tools_replaces_and_keeps_order(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        iid = await make_integration(_iid("tools"))
         many = [StoredIntegrationTool(name=f"tool_{n:03d}") for n in range(790)]
 
         await repo.store_tools(iid, [StoredIntegrationTool(name="old")])
@@ -472,9 +480,11 @@ class TestStoredTools:
         assert await repo.get_tools(iid) == many
         assert await repo.get_tools(_iid("absent")) == []
 
-    async def test_a_store_racing_an_uncommitted_store_of_the_same_id_replaces_it(self) -> None:
+    async def test_a_store_racing_an_uncommitted_store_of_the_same_id_replaces_it(
+        self, make_integration: MakeIntegration
+    ) -> None:
         """Regression: the API and the worker store one provider's tools at boot; the loser hit a duplicate key."""
-        iid = _iid("boot")
+        iid = await make_integration(_iid("boot"))
         first_tools = [StoredIntegrationTool(name=f"first_{n}") for n in range(3)]
         second_tools = [StoredIntegrationTool(name="second")]
         holding = asyncio.Event()
@@ -492,8 +502,10 @@ class TestStoredTools:
 
         assert await repo.get_tools(iid) == second_tools
 
-    async def test_concurrent_batches_over_shared_ids_all_land_without_deadlock(self) -> None:
-        ids = [_iid("batch") for _ in range(4)]
+    async def test_concurrent_batches_over_shared_ids_all_land_without_deadlock(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        ids = [await make_integration(_iid("batch")) for _ in range(4)]
         batches = [
             [(iid, [StoredIntegrationTool(name=f"w{writer}")]) for iid in order]
             for writer, order in enumerate([ids, list(reversed(ids)), ids[1:] + ids[:1]])
@@ -515,8 +527,8 @@ class TestStoredTools:
         got = await repo.get(iid)
         assert got is not None and [t.name for t in got.tools] == ["fresh"]
 
-    async def test_all_with_tools_and_tools_by_ids(self) -> None:
-        a, b, empty = _iid("ba"), _iid("bb"), _iid("empty")
+    async def test_all_with_tools_and_tools_by_ids(self, make_integration: MakeIntegration) -> None:
+        a, b, empty = _iid("ba"), await make_integration(_iid("bb")), _iid("empty")
         await repo.create(_integration(a, "Aname", icon_url="https://a.png"))
         await repo.create(_integration(empty, "Empty"))
         await repo.store_tools_batch(
@@ -528,20 +540,12 @@ class TestStoredTools:
 
         assert set(records) == {a, b}
         assert (records[a].name, records[a].icon_url) == ("Aname", "https://a.png")
-        assert (records[b].name, [t.name for t in records[b].tools]) == (None, ["tb"])
+        assert (records[b].name, [t.name for t in records[b].tools]) == (b, ["tb"])
         assert (asked.integration_id, [t.name for t in asked.tools]) == (a, ["ta"])
 
-    async def test_stub_ids_are_tools_with_no_integration_row(self) -> None:
-        full, stub = _iid("full"), _iid("stub")
-        await repo.create(_integration(full, "Full", tools=[StoredIntegrationTool(name="f")]))
-        await repo.store_tools(stub, [StoredIntegrationTool(name="s")])
-
-        assert await repo.tools_stub_ids() == [stub]
-        assert await repo.full_document_ids([full, stub]) == [full]
-        assert await repo.delete_tools_stub(full) is False
-        assert await repo.delete_tools_stub(stub) is True
-        assert await repo.get_tools(full) == [StoredIntegrationTool(name="f")]
-        assert await repo.get_tools(stub) == []
+    async def test_tools_naming_no_integration_are_refused(self) -> None:
+        with pytest.raises(RepositoryError):
+            await repo.store_tools(_iid("unregistered"), [StoredIntegrationTool(name="s")])
 
     async def test_deleting_an_integration_deletes_its_tools(
         self, make_user: MakeUser, pg_engine: AsyncEngine
@@ -561,8 +565,10 @@ class TestStoredTools:
             == 0
         )
 
-    async def test_a_tools_only_id_does_not_resolve_as_an_integration(self) -> None:
-        stub, custom = _iid("stub"), _iid("custom")
+    async def test_a_platform_row_does_not_resolve_as_a_custom_integration(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        stub, custom = await make_integration(_iid("stub")), _iid("custom")
         await repo.store_tools(stub, [StoredIntegrationTool(name="t1")])
         await repo.create(_integration(custom, "Mine"))
 
@@ -570,6 +576,66 @@ class TestStoredTools:
 
         assert await IntegrationResolver.resolve(stub) is None
         assert resolved is not None and (resolved.source, resolved.name) == ("custom", "Mine")
+
+
+class TestPlatformRegistry:
+    async def test_every_code_catalogue_id_is_registered_as_a_platform_row(self) -> None:
+        gmail = get_integration_by_id("gmail")
+        assert gmail is not None
+
+        assert "gmail" in await repo.platform_ids()
+        assert await repo.get_custom("gmail") is None
+
+    async def test_registering_again_refreshes_the_catalogue_copy(self) -> None:
+        gmail = get_integration_by_id("gmail")
+        assert gmail is not None
+
+        await repo.register_platform([gmail.model_copy(update={"name": "Renamed"})])
+
+        stored = await repo.get("gmail")
+        assert stored is not None and (stored.name, stored.source) == ("Renamed", "platform")
+
+    async def test_registering_never_touches_a_custom_row_of_that_id(self) -> None:
+        iid = _iid("custom")
+        await repo.create(_integration(iid, "Mine"))
+        gmail = get_integration_by_id("gmail")
+        assert gmail is not None
+
+        await repo.register_platform([gmail.model_copy(update={"id": iid, "name": "Hijack"})])
+
+        stored = await repo.get(iid)
+        assert stored is not None and (stored.name, stored.source) == ("Mine", "custom")
+
+    async def test_deleting_a_platform_row_cascades_to_what_names_it(
+        self, make_integration: MakeIntegration, make_user: MakeUser, redis: Redis
+    ) -> None:
+        user = await make_user(new_object_id())
+        iid = await make_integration(_iid("retired"))
+        await repo.store_tools(iid, [StoredIntegrationTool(name="t")])
+        await user_integration_repository.create(
+            UserIntegrationDocument(user_id=user, integration_id=iid, created_at=datetime.now(UTC))
+        )
+        assert [
+            r.integration_id for r in await user_integration_repository.list_for_user(user)
+        ] == [iid]
+
+        assert await repo.delete_platform(iid) is True
+
+        assert await repo.get_tools(iid) == []
+        assert await user_integration_repository.get_for_user(user, iid) is None
+        assert await user_integration_repository.list_for_user(user) == []
+        assert iid not in await repo.platform_ids()
+
+    async def test_delete_platform_refuses_a_custom_integration(self) -> None:
+        iid = _iid("custom")
+        await repo.create(_integration(iid, "Mine"))
+
+        assert await repo.delete_platform(iid) is False
+        assert await repo.get(iid) is not None
+
+    async def test_a_name_search_never_resolves_a_platform_row(self) -> None:
+        assert await repo.find_by_id_prefix_or_name("gm") is None
+        assert await repo.find_by_id_prefix_or_name("Gmail") is None
 
 
 class TestCustomServerUrlDedup:

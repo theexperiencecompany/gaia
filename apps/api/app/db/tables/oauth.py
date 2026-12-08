@@ -14,7 +14,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
-from app.db.tables.columns import USERS_ID, EnumText, members, one_of, updated_at_column
+from app.db.tables.columns import (
+    INTEGRATIONS_ID,
+    USERS_ID,
+    EnumText,
+    members,
+    one_of,
+    updated_at_column,
+)
 from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 
 
@@ -52,7 +59,9 @@ class MCPCredential(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    integration_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    integration_id: Mapped[str] = mapped_column(
+        String(100), ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
     auth_type: Mapped[MCPAuthType] = mapped_column(EnumText(MCPAuthType), nullable=False)
     status: Mapped[MCPCredentialStatus] = mapped_column(
         EnumText(MCPCredentialStatus), nullable=False, default=MCPCredentialStatus.PENDING

@@ -26,10 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.config.settings import settings
 from app.db.postgresql import create_postgres_engine
+from app.db.repositories.integrations import platform_upsert
 from app.db.schema_migrations import alembic_config
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
 from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.mapping.integrations import platform_integrations
+from gaia_db_migration.mapping.keys import INTEGRATIONS
 from gaia_db_migration.pipeline import Prepared, prepare
 from gaia_db_migration.plan import check_decided, load_order, referenced_keys, writers_of
 from gaia_db_migration.quarantine import Quarantine, read_accepted, write_accept_draft
@@ -80,6 +83,8 @@ class Run:
     wanted: set[KeySet] = field(default_factory=set)
     #: Tables an unowned table references (users): upserted whole, never truncated.
     external: set[str] = field(default_factory=set)
+    #: Row keys the run wrote from outside the source (the platform integrations), by table.
+    seeded: dict[str, set[str]] = field(default_factory=dict)
     #: (table, column, target) -> row key -> referenced key, for the deferred references.
     links: dict[tuple[str, str, KeySet], dict[str, str]] = field(
         default_factory=lambda: defaultdict(dict)
@@ -260,7 +265,13 @@ async def _copy_rows(
             continue
         started = time.perf_counter()
         if table in run.external:
-            await load.upsert(connection, table, rows, key="id")
+            await load.upsert(
+                connection,
+                table,
+                rows,
+                key=load.row_key(load.table(table)).name,
+                seeded=run.seeded.get(table, set()),
+            )
         else:
             await load.copy(connection, table, rows)
         run.timings[table].seconds += time.perf_counter() - started
@@ -274,6 +285,18 @@ async def link_deferred(connection: AsyncConnection, run: Run) -> None:
         live = {key: value for key, value in by_key.items() if run.index.holds(target, (value,))}
         run.index.resolved[f"null {table}.{column} -> {target.table}"] += len(by_key) - len(live)
         await load.link(connection, table, column, live)
+
+
+async def seed_platform_integrations(
+    engine: AsyncEngine, source: Database[RawDocument], run: Run
+) -> None:
+    """Register every platform integration id before anything that names one loads."""
+    seeded = platform_integrations(source)
+    async with engine.begin() as connection:
+        await connection.execute(platform_upsert(seeded))
+    run.index.add(INTEGRATIONS, ((integration.id,) for integration in seeded))
+    run.seeded[INTEGRATIONS.table] = {integration.id for integration in seeded}
+    print(f"integrations.platform: {len(seeded)} registered", flush=True)
 
 
 async def transfer(
@@ -302,6 +325,8 @@ async def transfer(
     for keyset in run.wanted:
         if keyset.table in cleared:
             run.index.add(keyset, ())
+    if INTEGRATIONS.table in cleared:
+        await seed_platform_integrations(engine, source, run)
     for spec in load_order(specs):
         spec_started = time.perf_counter()
         prepared = prepare(spec, source)

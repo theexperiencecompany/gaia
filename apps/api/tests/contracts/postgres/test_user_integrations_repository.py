@@ -56,12 +56,12 @@ class TestUserIntegrationsRepository:
         assert await repo.exists(INTRUDER, "slack") is False
 
     async def test_list_newest_first(self, repo):
-        await repo.create(_ui(U, "old", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
-        await repo.create(_ui(U, "new", created_at=datetime(2026, 2, 1, tzinfo=UTC)))
-        await repo.create(_ui(OTHER, "theirs"))
+        await repo.create(_ui(U, "notion", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
+        await repo.create(_ui(U, "slack", created_at=datetime(2026, 2, 1, tzinfo=UTC)))
+        await repo.create(_ui(OTHER, "gmail"))
 
         listed = await repo.list_for_user_newest_first(U)
-        assert [d.integration_id for d in listed] == ["new", "old"]  # created_at desc
+        assert [d.integration_id for d in listed] == ["slack", "notion"]  # created_at desc
 
     async def test_delete_for_user_is_scoped(self, repo):
         await repo.create(_ui(U, "slack"))

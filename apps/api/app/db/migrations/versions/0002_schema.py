@@ -241,15 +241,6 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.PrimaryKeyConstraint('key', name=op.f('instance_settings_pkey'))
     )
-    op.create_table('integration_tools',
-    sa.Column('integration_id', sa.Text(), nullable=False),
-    sa.Column('position', sa.Integer(), nullable=False),
-    sa.Column('name', sa.Text(), nullable=False),
-    sa.Column('description', sa.Text(), nullable=True),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.PrimaryKeyConstraint('integration_id', 'position', name=op.f('integration_tools_pkey')),
-    sa.UniqueConstraint('integration_id', 'name', name=op.f('integration_tools_integration_id_name_key')),
-    )
     op.create_table('processed_webhooks',
     sa.Column('webhook_id', sa.Text(), nullable=False),
     sa.Column('event_type', sa.Text(), nullable=True),
@@ -679,6 +670,16 @@ def upgrade() -> None:
     op.create_index('ix_integrations_is_public_clone_count_published_at', 'integrations', ['is_public', 'clone_count', 'published_at'], unique=False)
     op.create_index('ix_integrations_slug', 'integrations', ['slug'], unique=False, postgresql_where=sa.text('slug IS NOT NULL'))
     op.create_index('ix_integrations_source_is_public_created_at', 'integrations', ['source', 'is_public', 'created_at'], unique=False)
+    op.create_table('integration_tools',
+    sa.Column('integration_id', sa.Text(), nullable=False),
+    sa.Column('position', sa.Integer(), nullable=False),
+    sa.Column('name', sa.Text(), nullable=False),
+    sa.Column('description', sa.Text(), nullable=True),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['integration_id'], ['integrations.integration_id'], name=op.f('integration_tools_integration_id_fkey'), ondelete='CASCADE', initially='DEFERRED', deferrable=True),
+    sa.PrimaryKeyConstraint('integration_id', 'position', name=op.f('integration_tools_pkey')),
+    sa.UniqueConstraint('integration_id', 'name', name=op.f('integration_tools_integration_id_name_key')),
+    )
     op.create_table('llm_calls',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
@@ -994,6 +995,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("status IN ('connected', 'created', 'expired')", name=op.f('user_integrations_status_check')),
     sa.CheckConstraint("tools_setup IN ('failed', 'ready', 'running')", name=op.f('user_integrations_tools_setup_check')),
+    sa.ForeignKeyConstraint(['integration_id'], ['integrations.integration_id'], name=op.f('user_integrations_integration_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_integrations_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'integration_id', name=op.f('user_integrations_pkey'))
     )
@@ -1702,9 +1704,17 @@ def upgrade() -> None:
         )
     # LangGraph's key-value store, set up at boot and never read: graphs use CatalogStore.
     op.execute("DROP TABLE IF EXISTS store, store_migrations")
+    # mcp_credentials predates this revision and holds rows naming integrations the copy has not
+    # loaded yet: NOT VALID now, validated by the transfer once every integration row exists.
+    op.execute(
+        "ALTER TABLE mcp_credentials ADD CONSTRAINT mcp_credentials_integration_id_fkey "
+        "FOREIGN KEY (integration_id) REFERENCES integrations (integration_id) "
+        "ON DELETE CASCADE NOT VALID"
+    )
 
 
 def downgrade() -> None:
+    op.drop_constraint("mcp_credentials_integration_id_fkey", "mcp_credentials", type_="foreignkey")
     for table, column, _, _ in VECTOR_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
     for table, column, _ in CONVERSATION_KEYS:
@@ -1875,6 +1885,7 @@ def downgrade() -> None:
     op.drop_index('ix_llm_calls_backfill_key', table_name='llm_calls', postgresql_where=sa.text('backfill_key IS NOT NULL'))
     op.drop_table('llm_calls')
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')
+    op.drop_table('integration_tools')
     op.drop_index('ix_integrations_slug', table_name='integrations', postgresql_where=sa.text('slug IS NOT NULL'))
     op.drop_index('ix_integrations_is_public_clone_count_published_at', table_name='integrations')
     op.drop_index('ix_integrations_created_by_mcp_server_url_normalized', table_name='integrations', postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
@@ -1933,7 +1944,6 @@ def downgrade() -> None:
     op.drop_index('ix_processed_webhooks_processed_at_claimed', table_name='processed_webhooks', postgresql_where=sa.text("status = 'processing'"))
     op.drop_index('ix_processed_webhooks_processed_at', table_name='processed_webhooks')
     op.drop_table('processed_webhooks')
-    op.drop_table('integration_tools')
     op.drop_table('instance_settings')
     op.drop_table('hil_tool_risk')
     # ### end Alembic commands ###

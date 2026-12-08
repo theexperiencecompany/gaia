@@ -60,7 +60,6 @@ from app.services.device.device_auth import (
 from app.services.integrations.user_integrations import (
     add_user_integration,
     invalidate_user_integration_caches,
-    remove_user_integration,
 )
 from app.utils.errors import create_error
 from app.utils.redis_utils import RedisPoolManager
@@ -527,12 +526,11 @@ async def _ensure_server_integration(user_id: str, server: DeviceMCPServer) -> N
 
 
 async def _remove_server_cloud_mirror(user_id: str, integration_id: str) -> None:
-    """Drop a device server's cloud-side mirror: the integration doc, user link, and caches.
+    """Drop a device server's cloud-side mirror: the integration row (its user link cascades) and caches.
 
     The Postgres row is deleted by callers, not here.
     """
     await integration_repository.delete(integration_id)
-    await remove_user_integration(user_id, integration_id)
     await invalidate_user_integration_caches(user_id)
 
 
@@ -766,7 +764,7 @@ async def _teardown_revoked_device(
     """Drop the device's server integrations and fan out a revoke to close its live socket."""
     for integration_id in integration_ids:
         await integration_repository.delete(integration_id)
-        await remove_user_integration(user_id, integration_id)
+    await invalidate_user_integration_caches(user_id)
     # Drop the device's server rows too, so a revoked device leaves nothing
     # dangling behind (the FK cascade only fires on a hard device delete).
     async with get_db_session() as session:

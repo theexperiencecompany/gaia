@@ -2,9 +2,9 @@
 
 Global, addressed by the business key integration_id. An integration is read in one statement:
 its columns, the mcp_* and composio_* columns composed back into mcp_config and composio_config,
-and its stored tools as an ordered JSON subquery. integration_tools is keyed by integration id
-with no foreign key, because a code-defined platform integration (OAUTH_INTEGRATIONS) has stored
-tools but no integrations row; those are the tools-only entries.
+and its stored tools as an ordered JSON subquery. Every integration id has a row: a custom one is
+the integration itself, a platform one (the code catalogue, an instance or user toolkit) is the
+identity row register_platform keeps, which every table naming an integration references.
 
 The marketplace reads join the creator's users row, so a listing is one query, and a deleted
 creator (created_by NULL, or no such user) reads as creator None.
@@ -30,7 +30,7 @@ from sqlalchemy import (
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
+from sqlalchemy.dialects.postgresql import JSONB, Insert, aggregate_order_by, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
@@ -38,6 +38,7 @@ from app.constants.db import INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.identity import UserRow
 from app.db.tables.integrations import IntegrationRow, IntegrationToolRow
 from app.db.unit_of_work import unit_of_work
@@ -53,7 +54,7 @@ from app.models.integration_models import (
     StoredIntegrationTool,
 )
 from app.models.mcp_config import MCPConfig
-from app.models.oauth_models import IntegrationContent
+from app.models.oauth_models import IntegrationContent, OAuthIntegration
 
 # Community browse sort options; "popular" is the default.
 _POPULAR_COMMUNITY_SORT: list[tuple[str, int]] = [
@@ -79,6 +80,9 @@ _Tool = IntegrationToolRow
 _OUTER_INTEGRATION_ID: ColumnClause[str] = literal_column(
     f"{IntegrationRow.__tablename__}.integration_id", Text
 )
+_PLATFORM = "platform"
+#: What a platform row copies from its catalogue entry, which stays the owner of every runtime read.
+_CATALOGUE_COLUMNS = ("name", "description", "category", "managed_by", "icon_url")
 _CREATOR_ID = "creator_id"
 _CREATOR_NAME = "creator_name"
 _CREATOR_PICTURE = "creator_picture"
@@ -106,11 +110,6 @@ def _tools_subquery() -> ColumnElement[object]:
         .scalar_subquery()
         .label(_TOOLS)
     )
-
-
-def _tools_without_row() -> ColumnElement[bool]:
-    """Match stored tools whose id has no integrations row: a tools-only stub."""
-    return ~exists().where(IntegrationRow.integration_id == _Tool.integration_id)
 
 
 def _in_category(category: str | None) -> tuple[ColumnElement[bool], ...]:
@@ -176,6 +175,14 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ------------------------------------------------- write primitives
 
+    async def register_platform(self, integrations: Sequence[OAuthIntegration]) -> None:
+        """Upsert the identity row of each integration defined outside this table; a custom row is never touched."""
+        if not integrations:
+            return
+        upsert = platform_upsert(integrations).returning(*self._document_columns())
+        async with unit_of_work():
+            await self._after_write(await self._all(upsert), [])
+
     async def create(self, doc: Integration) -> Integration:
         """Insert the integration with its tools in one unit; the tools land first so RETURNING reads them."""
         async with unit_of_work():
@@ -200,16 +207,13 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         return stored
 
     async def _delete_returning(self, *where: ColumnElement[bool]) -> list[Integration]:
-        """Delete the integrations and, in the same unit, the tools stored under their ids."""
+        """Delete the integrations, removing their user records first so that cache sees it; the rest cascade."""
         async with unit_of_work():
-            removed = await super()._delete_returning(*where)
-            if removed:
-                await self._rowcount(
-                    delete(_Tool).where(
-                        _Tool.integration_id.in_([doc.integration_id for doc in removed])
-                    )
-                )
-        return removed
+            doomed = await self._distinct(self.identity_field, *where)
+            if not doomed:
+                return []
+            await user_integration_repository.delete_for_integrations(doomed)
+            return await super()._delete_returning(self._column(self.identity_field).in_(doomed))
 
     async def _replace_tools(
         self, integration_id: str, tools: Sequence[StoredIntegrationTool]
@@ -252,6 +256,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 IntegrationRow.integration_id.istartswith(search, autoescape=True),
                 func.lower(IntegrationRow.name) == search.lower(),
             ),
+            _is_custom(),
             sort=[("created_at", 1)],
         )
 
@@ -281,6 +286,14 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             IntegrationRow.mcp_server_url_normalized == key,
         )
 
+    async def platform_ids(self) -> list[str]:
+        """Every registered platform integration id, whether or not the catalogue still defines it."""
+        return await self._distinct(self.identity_field, IntegrationRow.source == _PLATFORM)
+
+    async def delete_platform(self, integration_id: str) -> bool:
+        """Delete a platform integration's row; the user records, tools and credentials naming it cascade."""
+        return await self._remove(integration_id, IntegrationRow.source == _PLATFORM)
+
     async def delete_custom(self, integration_id: str, created_by: str) -> bool:
         """Delete a custom integration only if created_by owns it (creator-only)."""
         return await self._remove(
@@ -303,8 +316,10 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
 
     async def find_by_ids(self, integration_ids: Collection[str]) -> list[Integration]:
-        """Integrations for the given ids, any source or visibility (workspace hydration)."""
-        return await self._find(IntegrationRow.integration_id.in_(list(integration_ids)))
+        """Read the custom integrations among the given ids, any visibility (workspace hydration)."""
+        return await self._find(
+            IntegrationRow.integration_id.in_(list(integration_ids)), _is_custom()
+        )
 
     async def get_public(self, integration_id: str) -> Integration | None:
         """Return a published integration by id (the public add-to-workspace read)."""
@@ -508,10 +523,10 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         )
         return stored is not None
 
-    # ---- stored MCP tool metadata (frontend display), for catalogue rows and platform ids alike ----
+    # ---- stored MCP tool metadata (frontend display), for custom and platform integrations alike ----
 
     async def store_tools(self, integration_id: str, tools: list[StoredIntegrationTool]) -> None:
-        """Replace the stored tools for an integration id, refreshing its integration when it has a row."""
+        """Replace the stored tools for an integration id and refresh its cached integration."""
         async with unit_of_work():
             await self._replace_tools(integration_id, tools)
             stored = await self._fetch(integration_id)
@@ -538,27 +553,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             StoredIntegrationTool(name=row["name"], description=row["description"]) for row in rows
         ]
 
-    async def tools_stub_ids(self) -> list[str]:
-        """Ids with stored tools and no integrations row: a platform id's, or a retired one's."""
-        return await self._stored_tool_ids(_tools_without_row())
-
-    async def _stored_tool_ids(self, *where: ColumnElement[bool]) -> list[str]:
-        ids = await self._scalars(select(_Tool.integration_id).where(*where).distinct())
-        return [str(integration_id) for integration_id in ids]
-
-    async def full_document_ids(self, integration_ids: list[str]) -> list[str]:
-        """Those of integration_ids that have an integrations row (not just stored tools)."""
-        return await self._distinct(
-            self.identity_field, IntegrationRow.integration_id.in_(integration_ids)
-        )
-
-    async def delete_tools_stub(self, integration_id: str) -> bool:
-        """Delete the stored tools of an id with no integrations row; an integration's tools are never touched."""
-        deleted = await self._rowcount(
-            delete(_Tool).where(_Tool.integration_id == integration_id, _tools_without_row())
-        )
-        return deleted > 0
-
     def _tools_records_select(self) -> Select[tuple[str, str, str, object]]:
         return (
             select(
@@ -568,7 +562,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 _tools_json().label(_TOOLS),
             )
             .select_from(
-                _Tool.__table__.outerjoin(
+                _Tool.__table__.join(
                     IntegrationRow, IntegrationRow.integration_id == _Tool.integration_id
                 )
             )
@@ -594,6 +588,29 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     async def tools_by_ids(self, integration_ids: Collection[str]) -> list[IntegrationToolsRecord]:
         """Those of integration_ids that have stored tools, shaped like all_with_tools."""
         return await self._tools_records(_Tool.integration_id.in_(list(integration_ids)))
+
+
+def platform_upsert(integrations: Sequence[OAuthIntegration]) -> Insert:
+    """Return the upsert of each integration's platform identity row; a custom row is never touched."""
+    rows = [
+        {
+            "integration_id": integration.id,
+            "name": integration.name,
+            "description": integration.description,
+            "category": integration.category,
+            "managed_by": integration.managed_by,
+            "icon_url": integration.icon_url,
+            "source": _PLATFORM,
+            "created_at": func.now(),
+        }
+        for integration in integrations
+    ]
+    insert_rows = pg_insert(IntegrationRow).values(rows)
+    return insert_rows.on_conflict_do_update(
+        index_elements=[IntegrationRow.integration_id],
+        set_={column: insert_rows.excluded[column] for column in _CATALOGUE_COLUMNS},
+        where=IntegrationRow.source == _PLATFORM,
+    )
 
 
 def _is_custom() -> ColumnElement[bool]:

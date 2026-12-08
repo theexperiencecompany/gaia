@@ -49,9 +49,14 @@ def schema_keys(inventory: Mapping[str, Any]) -> frozenset[tuple[str, str, str]]
     return frozenset(found)
 
 
-#: Ids the code itself defines (a platform integration such as "gmail"): they name code, never
-#: a person, and a snapshot that fakes them holds no user of any real integration.
-CODE_DEFINED_IDS = frozenset(integration.id for integration in OAUTH_INTEGRATIONS)
+#: Ids the code itself defines (a platform integration such as "gmail", or a retired spelling of
+#: one): they name code, never a person, and a snapshot that fakes them holds no user of any
+#: real integration.
+CODE_DEFINED_IDS = frozenset(
+    spelling
+    for integration in OAUTH_INTEGRATIONS
+    for spelling in (integration.id, *integration.legacy_ids)
+)
 
 
 @dataclass

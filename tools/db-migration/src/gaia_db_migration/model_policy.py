@@ -178,6 +178,13 @@ def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
             walk.rules[path] = StringRule.KEEP
         else:
             _collect(info.annotation, path, stored, walk)
+    # A document stores what a computed field derives (an account's status); its value is the
+    # model's to check, so it keeps the same rules a declared field of its type would.
+    for name, computed in model.model_computed_fields.items():
+        stored = computed.alias or name
+        path = f"{prefix}{stored}"
+        walk.declared.add(path)
+        _collect(computed.return_type, path, stored, walk)
     walk.visiting.discard(model)
 
 

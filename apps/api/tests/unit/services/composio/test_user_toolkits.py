@@ -21,7 +21,7 @@ from app.services.composio.user_toolkits import (
     save_user_toolkit,
 )
 from app.services.runtime.config_updates import USER_TOOLKITS_SCOPE
-from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.composio_toolkit_fakes import FakeIntegrationRegistry, FakeToolkitsRepository
 from tests.helpers import captured_wide_event
 
 ATTIO = ToolkitRecord(
@@ -57,6 +57,13 @@ def published(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def _store(monkeypatch: pytest.MonkeyPatch, *docs: ComposioToolkitDoc) -> FakeToolkitsRepository:
     fake = FakeToolkitsRepository(list(docs))
     monkeypatch.setattr(user_toolkits, "composio_toolkits_repository", fake)
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def registry(monkeypatch: pytest.MonkeyPatch) -> FakeIntegrationRegistry:
+    fake = FakeIntegrationRegistry()
+    monkeypatch.setattr(user_toolkits, "integration_repository", fake)
     return fake
 
 
@@ -110,7 +117,7 @@ async def test_a_definition_the_admin_since_enabled_is_skipped(
 
 
 async def test_saving_stores_applies_locally_and_publishes_the_scope(
-    monkeypatch: pytest.MonkeyPatch, published: list[str]
+    monkeypatch: pytest.MonkeyPatch, published: list[str], registry: FakeIntegrationRegistry
 ) -> None:
     fake = _store(monkeypatch)
 
@@ -120,6 +127,7 @@ async def test_saving_stores_applies_locally_and_publishes_the_scope(
     assert fake.docs["attio"].created_by == "u1"
     assert fake.docs["attio"].created_at.utcoffset() == timedelta(0)
     assert get_integration_by_id("attio") is not None
+    assert "attio" in registry.registered
     assert published == [USER_TOOLKITS_SCOPE]
 
 

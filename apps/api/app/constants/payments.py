@@ -113,7 +113,8 @@ DEV_PRO_TERM_DAYS = 365
 
 # The state a delivery's idempotency record carries between "claimed" and an
 # outcome. A record left in it means the handler died mid-flight.
-CLAIMED_STATUS = "processing"
+ClaimedStatus = Literal["processing"]
+CLAIMED_STATUS: Final[ClaimedStatus] = "processing"
 
 #: How long a delivery's idempotency record is kept: past Dodo's retry window, a
 #: redelivery of the same id can no longer arrive.
