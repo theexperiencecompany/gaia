@@ -1,32 +1,15 @@
-"""Connected app events: an outside AI app authorized to act on a user's GAIA, or disconnected."""
+"""Connected app events: an outside AI app that lost its access to a user's GAIA."""
 
 from typing import ClassVar, Literal
 
 from shared.py.analytics.catalog.base import ServerEvent
 
 __all__ = [
-    "ConnectedAppAccessName",
-    "ConnectedAppAuthorized",
-    "ConnectedAppRegistrationName",
     "ConnectedAppRevoked",
     "ConnectedAppRevokeReasonName",
 ]
 
-#: How the app introduced itself: dynamic client registration, or a client metadata document.
-ConnectedAppRegistrationName = Literal["dcr", "cimd"]
-ConnectedAppAccessName = Literal["read", "read_write"]
 ConnectedAppRevokeReasonName = Literal["user", "refresh_reuse", "idle", "member_removed"]
-
-
-class ConnectedAppAuthorized(ServerEvent):
-    """A user approved a connected app; reauthorized when the app already held a grant."""
-
-    event: ClassVar[str] = "connected_app:authorized"
-    budget_per_user_day: ClassVar[int] = 50
-
-    registration: ConnectedAppRegistrationName
-    access: ConnectedAppAccessName
-    reauthorized: bool
 
 
 class ConnectedAppRevoked(ServerEvent):
