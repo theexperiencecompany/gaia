@@ -175,6 +175,7 @@ class UserIntegrationRow(Base):
                 "user_integration_accounts.integration_id",
                 "user_integration_accounts.id",
             ],
+            ondelete="SET NULL (primary_account_id)",
             deferrable=True,
             initially="DEFERRED",
             use_alter=True,

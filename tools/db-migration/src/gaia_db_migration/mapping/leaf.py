@@ -28,7 +28,7 @@ from app.models.llm_call_models import carries_usage
 from gaia_db_migration.build import Rules, collection
 from gaia_db_migration.mapping.integrations import current_spelling
 from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, SHORT_LINKS, USERS
-from gaia_db_migration.normalise import drop_fields, iso_dates, null_empty
+from gaia_db_migration.normalise import default_fields, drop_fields, iso_dates, null_empty
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Quarantined, Reference
 
@@ -103,6 +103,7 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
                     "previous_billing_date",
                     "cancelled_at",
                 ),
+                default_fields(cancel_at_next_billing_date=False),
             ),
             references=(OWNED,),
             dropped=frozenset({"metadata"}),

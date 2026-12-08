@@ -72,7 +72,7 @@ class TestCreate:
                 workflow_execution_id="exec_wf-1_ab12cd34",
                 job_id="job-9",
                 task_name="run_workflow",
-                duration_ms=1843.5,
+                duration_ms=1843,
             )
         )
 
@@ -102,7 +102,7 @@ class TestCreate:
             "exec_wf-1_ab12cd34",
             "job-9",
             "run_workflow",
-            pytest.approx(1843.5),
+            1843,
             METERED_AT,
             None,
             False,

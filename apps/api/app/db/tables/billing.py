@@ -81,7 +81,9 @@ class SubscriptionRow(Base):
     subscription_period_interval: Mapped[str | None] = mapped_column(Text)
     subscription_period_count: Mapped[int | None] = mapped_column(Integer)
     recurring_pre_tax_amount: Mapped[int | None] = mapped_column(Integer)
-    cancel_at_next_billing_date: Mapped[bool | None] = mapped_column(Boolean)
+    cancel_at_next_billing_date: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     next_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

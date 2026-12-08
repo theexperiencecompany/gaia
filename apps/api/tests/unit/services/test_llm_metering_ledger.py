@@ -64,7 +64,7 @@ CONTEXT = LLMCallContext(
     conversation_id=CONVERSATION,
     thread_id=f"executor_{CONVERSATION}",
     workflow_id="wf-1",
-    duration_ms=1843.5,
+    duration_ms=1843,
     finish_reason="stop",
     channel=ConversationSource.WEB,
 )
@@ -151,7 +151,7 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "job_id": None,
         "task_name": None,
         "channel": "web",
-        "duration_ms": 1843.5,
+        "duration_ms": 1843,
         "finish_reason": "stop",
         "status": "ok",
         "error_family": None,
@@ -515,7 +515,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
-            context=replace(CONTEXT, duration_ms=1200.0),
+            context=replace(CONTEXT, duration_ms=1200),
         )
         await _drain()
 
@@ -528,7 +528,7 @@ async def test_a_failed_call_books_no_money_and_no_tokens() -> None:
     assert (doc.cached_tokens, doc.reasoning_tokens) == (0, 0)
     # Latency to the failure is the whole point — a slow failure and a fast one
     # are different incidents.
-    assert doc.duration_ms == 1200.0
+    assert doc.duration_ms == 1200
     # The budget and the durable rollup are untouched: nothing was spent.
     paid.assert_not_awaited()
 
@@ -687,7 +687,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
             user_id="u1",
             model_name="deepseek/deepseek-v4-flash",
             error=TimeoutError("no answer"),
-            context=replace(CONTEXT, duration_ms=1200.0),
+            context=replace(CONTEXT, duration_ms=1200),
         )
         await _drain()
 
@@ -700,7 +700,7 @@ async def test_a_failed_call_emits_a_wide_event_like_any_other_call() -> None:
     assert fields["agent_name"] == "executor_agent"
     assert fields["model"] == "deepseek/deepseek-v4-flash"
     assert fields["user_id"] == "u1"
-    assert fields["duration_ms"] == 1200.0
+    assert fields["duration_ms"] == 1200
 
 
 async def test_the_failure_event_books_no_spend() -> None:
@@ -902,7 +902,7 @@ async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() 
                 "channel": "web",
                 "generation_id": "gen-abc123",
                 "finish_reason": "stop",
-                "duration_ms": 1843.5,
+                "duration_ms": 1843,
                 "step_index": 3,
                 "input_tokens": 1200,
                 "cached_tokens": 800,

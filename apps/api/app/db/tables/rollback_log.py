@@ -26,6 +26,8 @@ CREATE_FUNCTIONS: tuple[str, ...] = (
     END
     $$
     """,
+    "COMMENT ON FUNCTION rollback_log_delete() IS "
+    "'Writes a row_tombstones entry for each deleted row so a cutover can roll back to Mongo'",
 )
 DROP_FUNCTIONS: tuple[str, ...] = (f"DROP FUNCTION {LOG_DELETE}()",)
 

@@ -27,7 +27,7 @@ from app.db.deploy_steps import release_lock
 from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
-from app.db.schema_migrations import upgrade_to_head
+from app.db.schema_migrations import not_valid_constraints, upgrade_to_head, validate_constraints
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
@@ -70,9 +70,28 @@ async def require_chunk_migration(**_: bool) -> None:
         raise RuntimeError(CHUNK_MIGRATION_MESSAGE)
 
 
+async def validate_not_valid_constraints(*, apply: bool) -> None:
+    """Check every row against the keys a migration added NOT VALID, now that their parents are loaded."""
+    engine = create_postgres_engine(
+        settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL, poolclass=NullPool
+    )
+    try:
+        async with engine.begin() as connection:
+            if apply:
+                validated = await connection.run_sync(validate_constraints)
+            else:
+                validated = [
+                    " ".join(pair) for pair in await connection.run_sync(not_valid_constraints)
+                ]
+    finally:
+        await engine.dispose()
+    print(f"  {len(validated)} constraints {'validated' if apply else 'to validate'}")
+
+
 #: Order matters: activity is backfilled before dormancy reads it, and briefs are provisioned
 #: before the desk follows them. A migration reads only the fields it rewrites, never a whole old row.
 POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
+    ("validate_not_valid_constraints", validate_not_valid_constraints),
     ("backfill_last_active_at", backfill_last_active_at),
     ("provision_daily_briefings", provision_daily_briefings),
     ("clear_email_derived_names", clear_email_derived_names),

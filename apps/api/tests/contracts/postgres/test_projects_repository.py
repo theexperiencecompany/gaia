@@ -10,7 +10,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.db.repositories.errors import RepositoryError
 from app.db.repositories.projects import ProjectsRepository
 from app.models.todo_models import ProjectDocument, ProjectUpdate, ProjectWithCount
 
@@ -145,11 +144,15 @@ class TestProjectDeletes:
         assert await repo.list_for_user(OWNER) == []
         assert await repo.get(kept.id, user_id=OTHER) == kept
 
-    async def test_a_project_still_holding_todos_cannot_be_deleted(self, repo, pg_engine):
+    async def test_deleting_a_project_still_holding_todos_leaves_them_in_no_project(
+        self, repo, pg_engine
+    ):
         project = await repo.create(_project())
         await _insert_todo(pg_engine, "6812f0b3c9a14e2b7d5a9c04", OWNER, project.id)
 
-        with pytest.raises(RepositoryError):
-            await repo.delete(project.id, user_id=OWNER)
+        await repo.delete(project.id, user_id=OWNER)
 
-        assert await repo.get(project.id, user_id=OWNER) == project
+        assert await repo.get(project.id, user_id=OWNER) is None
+        async with pg_engine.connect() as connection:
+            kept = await connection.execute(text("SELECT project_id FROM todos"))
+        assert kept.scalar_one() is None

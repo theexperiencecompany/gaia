@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.config.settings import settings
 from app.db.postgresql import create_postgres_engine
 from app.db.repositories.integrations import platform_upsert
-from app.db.schema_migrations import alembic_config
+from app.db.schema_migrations import alembic_config, validate_constraints
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
 from gaia_db_migration.mapping import SPECS
@@ -353,8 +353,7 @@ async def transfer(
             f"{len(unaccepted)} quarantined documents are not in the accept file; see {report}"
         )
     async with engine.begin() as connection:
-        for table, constraint in await load.not_valid_constraints(connection):
-            await load.validate(connection, table, constraint)
+        await connection.run_sync(validate_constraints)
         await load.reset_sequences(connection, list(writers))
     run.seconds = time.perf_counter() - started
     return run

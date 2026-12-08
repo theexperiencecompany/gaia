@@ -80,7 +80,7 @@ def _row(**overrides: Any) -> SubscriptionDocument:
         "recurring_pre_tax_amount": 999,
         "next_billing_date": SUBSCRIPTION_DATA_PAYLOAD["next_billing_date"],
         "previous_billing_date": SUBSCRIPTION_DATA_PAYLOAD["previous_billing_date"],
-        "cancel_at_next_billing_date": None,
+        "cancel_at_next_billing_date": False,
         "last_event_at": datetime.fromisoformat(RECOVERED_AT),
     }
     base.update(overrides)

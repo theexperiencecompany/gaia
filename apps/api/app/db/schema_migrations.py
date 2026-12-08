@@ -6,7 +6,7 @@ from alembic import command
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 #: The env.py key a caller that already holds a connection passes it under.
@@ -25,6 +25,29 @@ def upgrade_to_head(connection: Connection) -> None:
     config = alembic_config()
     config.attributes[CONNECTION_ATTRIBUTE] = connection
     command.upgrade(config, "head")
+
+
+NOT_VALID_CONSTRAINTS = text(
+    "SELECT conrelid::regclass::text, quote_ident(conname) FROM pg_constraint "
+    "WHERE NOT convalidated AND connamespace = 'public'::regnamespace ORDER BY 1, 2"
+)
+
+
+def not_valid_constraints(connection: Connection) -> list[tuple[str, str]]:
+    """Return each (table, constraint) a migration added NOT VALID that no one has validated yet."""
+    return [(str(table), str(name)) for table, name in connection.execute(NOT_VALID_CONSTRAINTS)]
+
+
+def validate_constraints(connection: Connection) -> list[str]:
+    """Validate every NOT VALID constraint, a no-op once none is left; return "table constraint" names.
+
+    Migrations add a key NOT VALID when rows written before it may name a parent the data copy
+    has not loaded yet, so every new write is checked and the old rows are checked here, once.
+    """
+    pending = not_valid_constraints(connection)
+    for table, name in pending:
+        connection.execute(text(f"ALTER TABLE {table} VALIDATE CONSTRAINT {name}"))
+    return [f"{table} {name}" for table, name in pending]
 
 
 class SchemaBehindError(RuntimeError):

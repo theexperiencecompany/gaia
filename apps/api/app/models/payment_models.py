@@ -260,7 +260,7 @@ class SubscriptionDocument(StoredDocument):
     subscription_period_interval: str | None = None
     subscription_period_count: int | None = None
     recurring_pre_tax_amount: int | None = None
-    cancel_at_next_billing_date: bool | None = None
+    cancel_at_next_billing_date: bool = False
     next_billing_date: datetime | None = None
     previous_billing_date: datetime | None = None
     cancelled_at: datetime | None = None

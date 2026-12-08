@@ -311,13 +311,13 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
 
     # 50.1234 ms of provider time. Deliberately not a round number: a value
-    # that survives rounding to 2dp is what distinguishes the real
+    # that survives rounding to whole milliseconds is what distinguishes the real
     # measurement from one scaled, offset or rounded differently.
     with _metered_env([100.0, 100.0501234]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args.kwargs["context"].duration_ms == 50.12
+    assert record.await_args.kwargs["context"].duration_ms == 50
 
 
 async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time() -> None:
@@ -337,7 +337,7 @@ async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time
         await mw.aafter_model(_state(_ai()), None)
 
     (line,) = [record for record in records if record["message"] == "llm_call"]
-    assert line["extra"]["duration_ms"] == 50.12
+    assert line["extra"]["duration_ms"] == 50
 
 
 async def test_the_dev_unlimited_flag_lets_the_model_call_through(
@@ -373,7 +373,7 @@ async def test_the_latency_is_consumed_by_the_call_it_measured() -> None:
         await mw.aafter_model(_state(_ai()), None)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args_list[0].kwargs["context"].duration_ms == 50.12
+    assert record.await_args_list[0].kwargs["context"].duration_ms == 50
     assert record.await_args_list[1].kwargs["context"].duration_ms is None
 
 
@@ -387,8 +387,8 @@ async def test_overlapping_stamps_do_not_clobber() -> None:
         await mw.aafter_model(_state(_ai()), None)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args_list[0].kwargs["context"].duration_ms == 50.12
-    assert record.await_args_list[1].kwargs["context"].duration_ms == 50.12
+    assert record.await_args_list[0].kwargs["context"].duration_ms == 50
+    assert record.await_args_list[1].kwargs["context"].duration_ms == 50
     assert "executor_conv-1" not in mw._invoke_ms
     assert "executor_conv-1" not in mw._start_ts
 
@@ -450,8 +450,8 @@ async def test_metered_call_records_the_exact_provider_seconds() -> None:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
-    # 50.12 ms of provider time -> 0.05012 s.
-    assert REGISTRY.get_sample_value("llm_call_seconds_sum", labels) == before + 50.12 / 1000.0
+    # 50 ms of provider time -> 0.05 s.
+    assert REGISTRY.get_sample_value("llm_call_seconds_sum", labels) == before + 50 / 1000.0
 
 
 async def test_the_metered_call_carries_the_request_tree_it_belongs_to() -> None:

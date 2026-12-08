@@ -1235,7 +1235,7 @@ def _invoke_context(
     label: str,
     *,
     background: bool,
-    duration_ms: float | None,
+    duration_ms: int | None,
 ) -> LLMCallContext:
     """Build the ledger identity of a call made through this seam.
 
@@ -1400,7 +1400,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=opts.meter_auxiliary,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
             )
             # The deadline fires outside the provider call, so a hung provider is counted here.
@@ -1419,7 +1419,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=True,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
                 facts=(generation_handler.facts if generation_handler else ResponseFacts()),
                 failure=failure,

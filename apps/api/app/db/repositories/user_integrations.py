@@ -308,11 +308,7 @@ class UserIntegrationsRepository(
             await self._upsert(
                 user_id,
                 integration_id,
-                {
-                    "primary_account_id": primary_account_id,
-                    "status": status,
-                    **_status_stamps(status, expired_reason, datetime.now(UTC)),
-                },
+                {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))},
             )
             await self._rowcount(
                 delete(_Account).where(
@@ -321,7 +317,10 @@ class UserIntegrationsRepository(
             )
             if accounts:
                 await self._insert_accounts(user_id, integration_id, accounts)
-            return await self._refresh(user_id, integration_id)
+            # After the reinsert: deleting the old accounts clears a primary that pointed at one.
+            return await self._upsert(
+                user_id, integration_id, {"primary_account_id": primary_account_id}
+            )
 
     async def set_account_nickname(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None

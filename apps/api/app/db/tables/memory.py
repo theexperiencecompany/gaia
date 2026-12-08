@@ -181,7 +181,7 @@ class MemoryEntity(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     # Lowercase-normalized copy of name, maintained at write time, so the
@@ -224,7 +224,7 @@ class MemoryGraphEdge(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     source_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     target_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
@@ -233,10 +233,9 @@ class MemoryGraphEdge(Base):
     created_at: Mapped[datetime] = created_at_column()
 
     __table_args__ = (
-        # Behind the foreign keys: deleting a memory or an entity finds its edges without a scan.
+        # Behind the foreign keys: deleting an entity finds its edges without a scan.
         Index("ix_memory_graph_edges_source_entity_id", "source_entity_id"),
         Index("ix_memory_graph_edges_target_entity_id", "target_entity_id"),
-        Index("ix_memory_graph_edges_memory_id", "memory_id"),
         owned_reference("memory_id", "memories", OnDelete.SET_NULL),
         owned_reference("target_entity_id", "memory_entities", OnDelete.CASCADE),
         owned_reference("source_entity_id", "memory_entities", OnDelete.CASCADE),
@@ -259,7 +258,7 @@ class MemoryEpisode(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     entries: Mapped[list["MemoryEpisodeEntry"]] = relationship(
@@ -348,7 +347,7 @@ class MemoryDocument(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     doc_type: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)

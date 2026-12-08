@@ -18,7 +18,7 @@ import pgvector.sqlalchemy.vector
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-from app.db.tables.touch import CREATE_TOUCH_FUNCTION, DROP_TOUCH_FUNCTION, touch_trigger
+from app.db.tables.touch import CREATE_TOUCH_FUNCTIONS, DROP_TOUCH_FUNCTION, touch_trigger
 
 revision: str = "0001_baseline"
 down_revision: str | Sequence[str] | None = None
@@ -134,7 +134,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "mcp_credentials",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("id", sa.Integer(), sa.Identity(always=True), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("integration_id", sa.Text(), nullable=False),
         sa.Column("auth_type", sa.Text(), nullable=False),
@@ -234,7 +234,7 @@ def _create_tables() -> None:
     )
     op.create_table(
         "bridge_device_mcp_servers",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
+        sa.Column("id", sa.Integer(), sa.Identity(always=True), nullable=False),
         sa.Column("device_id", sa.Text(), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("integration_id", sa.Text(), nullable=False),
@@ -435,26 +435,19 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_bridge_devices_previous_refresh_token_hash", "bridge_devices", ("previous_refresh_token_hash",)),
     ("ix_bridge_devices_refresh_token_hash", "bridge_devices", ("refresh_token_hash",)),
     ("ix_bridge_devices_user_id", "bridge_devices", ("user_id",)),
-    ("ix_mcp_credentials_user_id", "mcp_credentials", ("user_id",)),
     ("ix_memories_category_path", "memories", ("category_path",)),
     ("ix_memories_user_category", "memories", ("user_id", "category_path")),
     ("ix_memories_user_created", "memories", ("user_id", "created_at")),
     ("ix_memories_user_latest", "memories", ("user_id", "is_latest")),
-    ("ix_memory_documents_user_id", "memory_documents", ("user_id",)),
-    ("ix_memory_entities_user_id", "memory_entities", ("user_id",)),
-    ("ix_memory_episodes_user_id", "memory_episodes", ("user_id",)),
-    ("ix_bridge_device_mcp_servers_device_id", "bridge_device_mcp_servers", ("device_id",)),
     (
         "ix_bridge_device_mcp_servers_integration_id",
         "bridge_device_mcp_servers",
         ("integration_id",),
     ),
     ("ix_bridge_device_mcp_servers_user_id", "bridge_device_mcp_servers", ("user_id",)),
-    ("ix_memory_graph_edges_user_id", "memory_graph_edges", ("user_id",)),
-    # Behind the foreign keys: deleting a memory or an entity finds its edges without a scan.
+    # Behind the foreign keys: deleting an entity finds its edges without a scan.
     ("ix_memory_graph_edges_source_entity_id", "memory_graph_edges", ("source_entity_id",)),
     ("ix_memory_graph_edges_target_entity_id", "memory_graph_edges", ("target_entity_id",)),
-    ("ix_memory_graph_edges_memory_id", "memory_graph_edges", ("memory_id",)),
     ("ix_memory_embeddings_user_model", "memory_embeddings", ("user_id", "model")),
     ("ix_memory_episode_embeddings_user_model", "memory_episode_embeddings", ("user_id", "model")),
     ("ix_memory_episode_entries_episode", "memory_episode_entries", ("episode_id", "id")),
@@ -470,7 +463,6 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_todo_embeddings_user_model", "todo_embeddings", ("user_id", "model")),
     ("ix_canvas_embeddings_user_model", "canvas_embeddings", ("user_id", "model")),
     ("ix_document_embeddings_user_model", "document_embeddings", ("user_id", "model")),
-    ("ix_document_embeddings_file_id", "document_embeddings", ("file_id",)),
     ("ix_public_integration_embeddings_model", "public_integration_embeddings", ("model",)),
 )
 
@@ -609,6 +601,44 @@ def _drop_retired_documents() -> None:
     op.execute(f"DELETE FROM memory_documents WHERE doc_type NOT IN ({allowed})")
 
 
+#: Indexes older builds made that a unique key now leads with the same columns as, so they only cost writes.
+_REDUNDANT_INDEXES = (
+    "ix_mcp_credentials_user_id",
+    "ix_memory_documents_user_id",
+    "ix_memory_entities_user_id",
+    "ix_memory_episodes_user_id",
+    "ix_bridge_device_mcp_servers_device_id",
+    "ix_memory_graph_edges_user_id",
+    "ix_memory_graph_edges_memory_id",
+    "ix_document_embeddings_file_id",
+)
+
+
+def _drop_redundant_indexes() -> None:
+    for index in _REDUNDANT_INDEXES:
+        op.execute(f"DROP INDEX IF EXISTS {index}")
+
+
+#: Tables whose integer key an older build made a serial, which becomes an identity column.
+_IDENTITY_TABLES = ("mcp_credentials", "bridge_device_mcp_servers")
+
+
+def _adopt_identity_keys() -> None:
+    """Make a serial key GENERATED ALWAYS AS IDENTITY, starting past its largest value."""
+    for table in _IDENTITY_TABLES:
+        op.execute(
+            "DO $$ DECLARE next_id bigint; BEGIN "
+            "IF (SELECT is_identity FROM information_schema.columns "
+            f"WHERE table_name = '{table}' AND column_name = 'id') = 'NO' THEN "
+            f"SELECT coalesce(max(id), 0) + 1 INTO next_id FROM {table}; "
+            f"ALTER TABLE {table} ALTER COLUMN id DROP DEFAULT; "
+            f"DROP SEQUENCE IF EXISTS {table}_id_seq; "
+            f"EXECUTE format('ALTER TABLE {table} ALTER COLUMN id "
+            "ADD GENERATED ALWAYS AS IDENTITY (START WITH %s)', next_id); "
+            "END IF; END $$"
+        )
+
+
 #: Defaults an older build wrote as varchar literals, restated once the columns are text.
 _TEXT_DEFAULTS: tuple[tuple[str, str, str], ...] = (
     ("memories", "shelf_life", "durable"),
@@ -663,7 +693,8 @@ def _adopt_closed_sets() -> None:
 
 def _own_updated_at() -> None:
     """Hand updated_at to the touch_updated_at trigger; an INSERT takes the default."""
-    op.execute(CREATE_TOUCH_FUNCTION)
+    for statement in CREATE_TOUCH_FUNCTIONS:
+        op.execute(statement)
     for table in _TOUCHED_TABLES:
         op.execute(f"ALTER TABLE {table} ALTER COLUMN updated_at SET DEFAULT now()")
         op.execute(touch_trigger(table))
@@ -707,8 +738,10 @@ def upgrade() -> None:
     op.execute("DROP TABLE IF EXISTS memory_vectors")
     _create_tables()
     _create_indexes()
+    _drop_redundant_indexes()
     _adopt_legacy_columns()
     _adopt_text_columns()
+    _adopt_identity_keys()
     _adopt_owned_shape()
     _adopt_episode_entries()
     _drop_retired_documents()

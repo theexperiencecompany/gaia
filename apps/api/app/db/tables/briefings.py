@@ -209,7 +209,6 @@ class PendingBriefItemRow(Base):
         one_of("source", members(BriefItemSource)),
         Index("ix_pending_brief_items_user_id_created_at", "user_id", "created_at"),
         Index("ix_pending_brief_items_created_at", "created_at"),
-        Index("ix_pending_brief_items_conversation_id", "conversation_id"),
     )
 
 

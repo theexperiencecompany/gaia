@@ -80,7 +80,7 @@ class ConversationRow(Base):
     )
     starred: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     todo_id: Mapped[str | None] = mapped_column(Text)
-    workflow_id: Mapped[str | None] = mapped_column(Text, index=True)
+    workflow_id: Mapped[str | None] = mapped_column(Text)
     artifacts: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB,
         nullable=False,

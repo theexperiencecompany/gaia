@@ -134,7 +134,6 @@ class ArtifactRow(Base):
         object_id(),
         one_of("kind", members(ArtifactKind)),
         Index("ix_artifacts_user_id_created_at", "user_id", "created_at"),
-        Index("ix_artifacts_conversation_id", "conversation_id"),
     )
 
 

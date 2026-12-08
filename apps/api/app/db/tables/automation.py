@@ -7,10 +7,10 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     DateTime,
-    Float,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
@@ -47,7 +47,7 @@ _WORKFLOWS_ID = "workflows.id"
 #: The predicate of ix_workflow_executions_with_trace; a query reads it verbatim to use the index.
 TRACED_RUN = "jsonb_array_length(trace) > 0"
 #: A run's duration, derived so it can never disagree with its two timestamps.
-RUN_DURATION_SECONDS = "extract(epoch FROM completed_at - started_at)::double precision"
+RUN_DURATION_SECONDS = "extract(epoch FROM completed_at - started_at)"
 
 
 def _system_owned_user_id() -> MappedColumn[str | None]:
@@ -164,6 +164,7 @@ class WorkflowRow(Base):
         Index(
             "ix_workflows_source_todo_id",
             "source_todo_id",
+            "user_id",
             postgresql_where=text("source_todo_id IS NOT NULL"),
         ),
         Index(
@@ -218,7 +219,7 @@ class WorkflowExecutionRow(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_seconds: Mapped[float | None] = mapped_column(
-        Float, Computed(RUN_DURATION_SECONDS, persisted=True)
+        Numeric(asdecimal=False), Computed(RUN_DURATION_SECONDS, persisted=True)
     )
     conversation_id: Mapped[str | None] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)

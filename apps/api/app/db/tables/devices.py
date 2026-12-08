@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Identity,
     Integer,
     Text,
     UniqueConstraint,
@@ -71,8 +72,8 @@ class DeviceMCPServer(Base):
 
     __tablename__ = "bridge_device_mcp_servers"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    device_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )

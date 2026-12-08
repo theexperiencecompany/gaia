@@ -55,7 +55,9 @@ class LLMCallRow(Base):
     cached_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     reasoning_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    audio_seconds: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
+    audio_seconds: Mapped[float] = mapped_column(
+        Numeric(asdecimal=False), nullable=False, server_default="0"
+    )
     # Exact in the database so a sum over a month never drifts; read back as a float.
     cost_usd: Mapped[float] = mapped_column(
         Numeric(asdecimal=False), nullable=False, server_default="0"
@@ -73,7 +75,7 @@ class LLMCallRow(Base):
     job_id: Mapped[str | None] = mapped_column(Text)
     task_name: Mapped[str | None] = mapped_column(Text)
     channel: Mapped[str | None] = mapped_column(Text)
-    duration_ms: Mapped[float | None] = mapped_column(Double)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
     backfill_key: Mapped[str | None] = mapped_column(Text)
     backfilled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = updated_at_column()
