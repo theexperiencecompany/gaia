@@ -146,12 +146,13 @@ def repo(monkeypatch) -> FakeCredentialsRepo:
 
 @pytest.fixture
 def fixed_secret(monkeypatch):
-    """Stub get_instance_secret so no Postgres is touched by these tests."""
+    """Stub the instance secret, for encrypt and decrypt, so no Postgres is touched by these tests."""
 
     async def _fake_get_instance_secret() -> str:
         return INSTANCE_SECRET
 
     monkeypatch.setattr(service_module, "get_instance_secret", _fake_get_instance_secret)
+    monkeypatch.setattr(service_module, "existing_instance_secret", _fake_get_instance_secret)
 
 
 @pytest.fixture

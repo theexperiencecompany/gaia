@@ -31,6 +31,7 @@ from app.models.auth_models import (
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.schemas.errors import error_responses
 from app.services.members_service import admit_member, redeem_admission
+from app.services.runtime.secrets_store import get_instance_secret
 from app.utils.auth_utils import build_user_context, set_session_cookie
 from app.utils.local_auth_utils import (
     LOCAL_SESSION_COOKIE,
@@ -180,6 +181,8 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     name = body.name or email.split("@")[0]
 
     async with unit_of_work():
+        # The first account creates the instance secret its session is signed with.
+        await get_instance_secret()
         if not admin_exists:
             # Fast-path pre-check only — the authoritative gate is the claim below.
             user = await user_repository.create(

@@ -112,7 +112,7 @@ async def test_a_cold_process_reads_the_instance_secret_once(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     load = AsyncMock(return_value=TEST_SECRET)
-    monkeypatch.setattr(local_auth_utils, "get_instance_secret", load)
+    monkeypatch.setattr(local_auth_utils, "existing_instance_secret", load)
     monkeypatch.setattr(local_auth_utils, "_resolved_secret", None)
 
     token = await issue_session_token("u1", 0)

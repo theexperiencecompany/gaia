@@ -20,9 +20,14 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName, CredentialSource
 from app.core.lazy_loader import providers
 from app.db.repositories.provider_credentials import provider_credentials_repository
+from app.db.unit_of_work import unit_of_work
 from app.services.providers.provider_registry import PROVIDER_SPECS
 from app.services.runtime.config_updates import PROVIDER_SCOPE_PREFIX, publish_config_update
-from app.services.runtime.secrets_store import fernet_key_from, get_instance_secret
+from app.services.runtime.secrets_store import (
+    existing_instance_secret,
+    fernet_key_from,
+    get_instance_secret,
+)
 from shared.py.wide_events import log
 
 _CACHE_TTL_SECONDS = 60.0
@@ -164,8 +169,9 @@ def _credential_of(config: ProviderConfig) -> tuple[str | None, ...]:
 async def upsert(provider: CredentialProviderName, config: ProviderConfig) -> None:
     """Store (or replace) a provider's encrypted credential and fan out invalidation."""
     _ensure_writable()
-    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
-    await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
+    async with unit_of_work():
+        data_encrypted = await _encrypt(json.dumps(config.model_dump()))
+        await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
     log.info(
         f"{LogTag.API} Provider credential updated",
         provider=provider,
@@ -269,9 +275,17 @@ async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:
 
     An InvalidToken means the instance secret changed since the row was written;
     that is recoverable by re-entering credentials, so it degrades with a loud
-    error rather than raising out of every consumer's hot path.
+    error rather than raising out of every consumer's hot path. With no secret yet, nothing
+    was ever encrypted under it, so the row reads the same way.
     """
-    secret = await get_instance_secret()
+    secret = await existing_instance_secret()
+    if secret is None:
+        log.error(
+            f"{LogTag.API} Stored provider credential cannot be decrypted",
+            reason="no instance secret exists to decrypt it",
+            fix="re-enter the provider credentials; the old ciphertext is unreadable",
+        )
+        return None
     try:
         plaintext = Fernet(fernet_key_from(secret)).decrypt(data_encrypted.encode())
     except InvalidToken as e:

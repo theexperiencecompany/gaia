@@ -16,7 +16,7 @@ from app.constants.log_tags import LogTag
 from app.db.repositories.local_credentials import local_credentials_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import AuthenticatedUser
-from app.services.runtime.secrets_store import get_instance_secret
+from app.services.runtime.secrets_store import existing_instance_secret
 from app.utils.auth_utils import build_user_context
 from shared.py.wide_events import log
 
@@ -42,11 +42,11 @@ class SessionClaims(BaseModel):
     ver: int = 0
 
 
-async def _session_secret() -> str:
-    """Resolve the signing secret once per process (env override or the instance settings table)."""
+async def _session_secret() -> str | None:
+    """Resolve the signing secret once per process; None before the first account created it."""
     global _resolved_secret
     if _resolved_secret is None:
-        _resolved_secret = await get_instance_secret()
+        _resolved_secret = await existing_instance_secret()
     return _resolved_secret
 
 
@@ -57,6 +57,8 @@ async def issue_session_token(user_id: str, token_version: int) -> str:
     invalidates prior tokens; legacy tokens without ver read as zero.
     """
     secret = await _session_secret()
+    if secret is None:
+        raise RuntimeError("no instance secret to sign a session with; signup creates it")
     now = datetime.now(UTC)
     payload = {
         "sub": user_id,
@@ -88,7 +90,8 @@ async def resolve_session_token(token: str) -> str | None:
 
     Returns the user id, or None for an invalid, expired, or revoked token.
     """
-    session = _decode_session(token, await _session_secret())
+    secret = await _session_secret()
+    session = _decode_session(token, secret) if secret is not None else None
     if session is None:
         return None
     user_id = session.user_id

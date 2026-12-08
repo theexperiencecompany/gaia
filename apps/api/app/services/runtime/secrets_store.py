@@ -24,8 +24,8 @@ def fernet_key_from(instance_secret: str) -> bytes:
     return urlsafe_b64encode(sha256(instance_secret.encode()).digest())
 
 
-async def get_instance_secret() -> str:
-    """Return the instance's root secret: env value, else the stored one, else generate and store it."""
+async def existing_instance_secret() -> str | None:
+    """Return the instance's root secret if one exists yet; never creates it, so a decrypt never writes."""
     # Annotated locally: settings attrs resolve to Any for mypy without the
     # pydantic plugin's help.
     env_secret: str | None = settings.INSTANCE_SECRET
@@ -33,24 +33,32 @@ async def get_instance_secret() -> str:
         return env_secret
 
     stored = await instance_settings_repository.find_by_key(SECRETS_DOC_KEY)
-    if stored is not None:
-        existing = _secret_value(stored.value)
-        if existing is not None:
-            return existing
-        raise AppError(
-            message=(
-                f"The '{SECRETS_DOC_KEY}' instance-settings document carries no "
-                f"'{_INSTANCE_SECRET_FIELD}' value"
-            ),
-            why=(
-                "regenerating the secret here would orphan every credential "
-                "encrypted and session signed under the previous one"
-            ),
-            fix=(
-                f"restore '{_INSTANCE_SECRET_FIELD}' into the '{SECRETS_DOC_KEY}' document "
-                "(or set INSTANCE_SECRET in the environment to the original secret)"
-            ),
-        )
+    if stored is None:
+        return None
+    existing = _secret_value(stored.value)
+    if existing is not None:
+        return existing
+    raise AppError(
+        message=(
+            f"The '{SECRETS_DOC_KEY}' instance-settings document carries no "
+            f"'{_INSTANCE_SECRET_FIELD}' value"
+        ),
+        why=(
+            "regenerating the secret here would orphan every credential "
+            "encrypted and session signed under the previous one"
+        ),
+        fix=(
+            f"restore '{_INSTANCE_SECRET_FIELD}' into the '{SECRETS_DOC_KEY}' document "
+            "(or set INSTANCE_SECRET in the environment to the original secret)"
+        ),
+    )
+
+
+async def get_instance_secret() -> str:
+    """Return the instance's root secret: env value, else the stored one, else generate and store it."""
+    existing = await existing_instance_secret()
+    if existing is not None:
+        return existing
 
     generated = secrets.token_urlsafe(48)
     won_insert = await instance_settings_repository.set_if_absent(

@@ -204,6 +204,7 @@ def selfhost_credential_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMem
     monkeypatch.setattr(settings, "AUTH_MODE", "local")
     monkeypatch.setattr(provider_credentials_service, "provider_credentials_repository", store)
     monkeypatch.setattr(provider_credentials_service, "get_instance_secret", _secret)
+    monkeypatch.setattr(provider_credentials_service, "existing_instance_secret", _secret)
     saved_snapshot = dict(provider_credentials_service.resolved_configs)
     provider_credentials_service._cache.clear()
     provider_credentials_service.resolved_configs.clear()
