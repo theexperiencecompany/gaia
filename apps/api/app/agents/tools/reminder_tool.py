@@ -12,7 +12,6 @@ from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
 from app.decorators import with_doc, with_rate_limiting
 from app.models.agent_models import read_agent_configurable
 from app.models.reminder_models import (
-    AgentType,
     CreateReminderToolRequest,
     ReminderStatus,
     ReminderUpdate,
@@ -39,11 +38,8 @@ async def create_reminder_tool(
     config: RunnableConfig,
     payload: Annotated[
         StaticReminderPayload,
-        "Static reminder data with title and body",
+        "The title and body the user reads",
     ],
-    agent: Annotated[
-        AgentType, "The agent type creating the reminder (static only)"
-    ] = AgentType.STATIC,
     repeat: Annotated[
         str | None,
         "5-field cron (minute hour day month weekday) for recurring reminders; fires at most once an hour",
@@ -90,7 +86,6 @@ async def create_reminder_tool(
 
         # Create the tool request model which handles all validation and conversion
         tool_request = CreateReminderToolRequest(
-            agent=agent,
             payload=payload,
             repeat=repeat,
             delay_seconds=delay_seconds,

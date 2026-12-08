@@ -47,7 +47,6 @@ def _reminder_mock(**overrides: Any) -> MagicMock:
     defaults = {
         "id": "rem-1",
         "user_id": FAKE_USER_ID,
-        "agent": "static",
         "payload": {"title": "Test", "body": "Body"},
         "status": "scheduled",
     }

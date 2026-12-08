@@ -98,7 +98,6 @@ class TestStorage:
             type=NotificationType.WARNING,
             priority=1,
             channels=[ChannelConfig(channel_type="telegram", priority=2)],
-            scheduled_for=datetime(2026, 12, 1, tzinfo=UTC),
             message_class=ProactiveMessageClass.USER_TIMED,
             conversation_id=CONVERSATION_ID,
             message="Your todo finished.",

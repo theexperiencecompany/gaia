@@ -6,7 +6,6 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
-    String,
     Text,
     UniqueConstraint,
 )
@@ -38,23 +37,21 @@ class Device(Base):
 
     __tablename__ = "bridge_devices"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    platform: Mapped[str | None] = mapped_column(String(60), nullable=True)
-    daemon_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    platform: Mapped[str | None] = mapped_column(Text, nullable=True)
+    daemon_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Which host paired the device: "desktop" (in-app self-pair) or "cli" (the
     # gaia bridge daemon). NULL for devices paired before the column existed.
-    client: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    client: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[DeviceStatus] = mapped_column(
         EnumText(DeviceStatus), nullable=False, default=DeviceStatus.ACTIVE
     )
-    refresh_token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    previous_refresh_token_hash: Mapped[str | None] = mapped_column(
-        String(64), nullable=True, index=True
-    )
+    refresh_token_hash: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    previous_refresh_token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
@@ -76,20 +73,18 @@ class DeviceMCPServer(Base):
     __tablename__ = "bridge_device_mcp_servers"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    device_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    device_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    integration_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    integration_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     # Daemon-local identifier for this server (the --name slug, or "filesystem"
     # for the built-in server). Unique per device; the frame's server field.
-    server_key: Mapped[str] = mapped_column(String(120), nullable=False)
-    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    # The daemon's ServerConfig.type (stdio | url | filesystem). Plain String,
+    server_key: Mapped[str] = mapped_column(Text, nullable=False)
+    display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    # The daemon's ServerConfig.type (stdio | url | filesystem). Plain text,
     # not SQLEnum, to avoid a Postgres enum ALTER when a new kind appears.
-    kind: Mapped[str] = mapped_column(
-        String(20), nullable=False, default="stdio", server_default="stdio"
-    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False, default="stdio", server_default="stdio")
     status: Mapped[DeviceServerStatus] = mapped_column(
         EnumText(DeviceServerStatus), nullable=False, default=DeviceServerStatus.CONNECTED
     )

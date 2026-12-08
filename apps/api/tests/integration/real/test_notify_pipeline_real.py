@@ -36,7 +36,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
-from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
+from app.models.reminder_models import ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.models.user_models import UserDocument
@@ -54,7 +54,7 @@ from app.services.integrations.integration_expiry import AccountExpired, announc
 from app.services.platform_link_service import PlatformLinkService
 from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
-from app.tasks.reminder_tasks import _execute_static_reminder
+from app.tasks.reminder_tasks import _deliver_reminder
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
@@ -209,7 +209,6 @@ def _reminder(user_id: str) -> ReminderModel:
     return ReminderModel(
         id=new_object_id(),
         user_id=user_id,
-        agent=AgentType.STATIC,
         payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
         repeat=None,
         scheduled_at=datetime.now(UTC) + timedelta(hours=1),
@@ -225,8 +224,8 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
 ) -> None:
     reminder = _reminder(str(LINKED_OID))
 
-    await _execute_static_reminder(reminder)
-    await _execute_static_reminder(reminder)
+    await _deliver_reminder(reminder)
+    await _deliver_reminder(reminder)
 
     (stored,) = await _notifications(str(LINKED_OID))
     assert stored.status == NotificationStatus.DELIVERED

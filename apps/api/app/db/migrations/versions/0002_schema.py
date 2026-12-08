@@ -49,7 +49,6 @@ USER_OWNED_TABLES = (
     "memory_documents",
     "bridge_devices",
     "bridge_device_mcp_servers",
-    "oauth_tokens",
     "mcp_credentials",
 )
 #: (table, column, ON DELETE) for each key to conversations(conversation_id). A row that
@@ -469,6 +468,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('browser_profiles_id_object_id_check')),
     sa.CheckConstraint("source IN ('import')", name=op.f('browser_profiles_source_check')),
+    sa.CheckConstraint('source IS NOT NULL OR (source_browser IS NULL AND source_ip IS NULL)', name=op.f('browser_profiles_provenance_only_when_imported_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('browser_profiles_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('browser_profiles_pkey')),
     sa.UniqueConstraint('user_id', 'domain', name=op.f('browser_profiles_user_id_domain_key'))
@@ -695,7 +695,7 @@ def upgrade() -> None:
     sa.Column('output_tokens', sa.Integer(), server_default='0', nullable=False),
     sa.Column('reasoning_tokens', sa.Integer(), server_default='0', nullable=False),
     sa.Column('audio_seconds', sa.Double(), server_default='0', nullable=False),
-    sa.Column('cost_usd', sa.Double(), server_default='0', nullable=False),
+    sa.Column('cost_usd', sa.Numeric(), server_default='0', nullable=False),
     sa.Column('cost_source', sa.Text(), nullable=False),
     sa.Column('generation_id', sa.Text(), nullable=True),
     sa.Column('finish_reason', sa.Text(), nullable=True),
@@ -729,7 +729,6 @@ def upgrade() -> None:
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('plaintext', sa.Text(), nullable=False),
     sa.Column('auto_created', sa.Boolean(), server_default='false', nullable=False),
-    sa.Column('needs_reindex', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('notes_id_object_id_check')),
@@ -1000,6 +999,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('user_id', 'integration_id', name=op.f('user_integrations_pkey'))
     )
     op.create_index('ix_user_integrations_user_id_created_at', 'user_integrations', ['user_id', 'created_at'], unique=False)
+    op.create_index('ix_user_integrations_integration_id', 'user_integrations', ['integration_id'], unique=False)
     op.create_index('ix_user_integrations_user_id_status_created_at', 'user_integrations', ['user_id', 'status', 'created_at'], unique=False)
     op.create_table('user_platform_links',
     sa.Column('user_id', sa.Text(), nullable=False),
@@ -1289,7 +1289,6 @@ def upgrade() -> None:
     sa.Column('request_channels', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment='The ChannelConfig list the producer asked for, read whole when routing'),
     sa.Column('request_content', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment='NotificationContent (title, body, actions, rich content), rewritten whole when an action runs'),
     sa.Column('request_details', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='The kind-discriminated NotificationDetails card payload, written once and read whole'),
-    sa.Column('request_scheduled_for', sa.DateTime(timezone=True), nullable=True),
     sa.Column('request_message_class', sa.Text(), server_default='routine', nullable=False),
     sa.Column('request_conversation_id', sa.Text(), nullable=True),
     sa.Column('request_message', sa.Text(), nullable=True),
@@ -1350,7 +1349,6 @@ def upgrade() -> None:
     op.create_table('reminders',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
-    sa.Column('agent', sa.Text(), nullable=False),
     sa.Column('repeat', sa.Text(), nullable=True),
     sa.Column('scheduled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('status', sa.Text(), server_default='scheduled', nullable=False),
@@ -1363,7 +1361,6 @@ def upgrade() -> None:
     sa.Column('pause_reason', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("agent IN ('static')", name=op.f('reminders_agent_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('reminders_id_object_id_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('reminders_pause_reason_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('reminders_status_check')),
@@ -1562,13 +1559,15 @@ def upgrade() -> None:
     op.create_table('workflow_steps',
     sa.Column('workflow_id', sa.Text(), nullable=False),
     sa.Column('position', sa.Integer(), nullable=False),
-    sa.Column('id', sa.Text(), server_default='', nullable=False),
+    sa.Column('id', sa.Text(), nullable=False),
     sa.Column('title', sa.Text(), nullable=False),
     sa.Column('category', sa.Text(), server_default='general', nullable=False),
     sa.Column('description', sa.Text(), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("id <> ''", name=op.f('workflow_steps_id_not_empty_check')),
     sa.ForeignKeyConstraint(['workflow_id'], ['workflows.id'], name=op.f('workflow_steps_workflow_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('workflow_id', 'position', name=op.f('workflow_steps_pkey'))
+    sa.PrimaryKeyConstraint('workflow_id', 'position', name=op.f('workflow_steps_pkey')),
+    sa.UniqueConstraint('workflow_id', 'id', name=op.f('workflow_steps_workflow_id_id_key'))
     )
     op.create_table('bot_session_owed_reactions',
     sa.Column('session_id', sa.Text(), nullable=False),
@@ -1586,7 +1585,6 @@ def upgrade() -> None:
     sa.Column('status', sa.Text(), nullable=False),
     sa.Column('delivered_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('error_message', sa.Text(), nullable=True),
-    sa.Column('retry_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('skipped', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("channel_type IN ('conversation', 'discord', 'email', 'imessage', 'inapp', 'push', 'slack', 'telegram', 'whatsapp')", name=op.f('notification_channels_channel_type_check')),
@@ -1703,7 +1701,8 @@ def upgrade() -> None:
             [referenced_column, "user_id"], ondelete="CASCADE", postgresql_not_valid=True,
         )
     # LangGraph's key-value store, set up at boot and never read: graphs use CatalogStore.
-    op.execute("DROP TABLE IF EXISTS store, store_migrations")
+    # oauth_tokens held the self-managed Google OAuth path's tokens; #1738 removed that path.
+    op.execute("DROP TABLE IF EXISTS store, store_migrations, oauth_tokens")
     # mcp_credentials predates this revision and holds rows naming integrations the copy has not
     # loaded yet: NOT VALID now, validated by the transfer once every integration row exists.
     op.execute(
@@ -1711,9 +1710,11 @@ def upgrade() -> None:
         "FOREIGN KEY (integration_id) REFERENCES integrations (integration_id) "
         "ON DELETE CASCADE NOT VALID"
     )
+    op.create_index("ix_mcp_credentials_integration_id", "mcp_credentials", ["integration_id"])
 
 
 def downgrade() -> None:
+    op.drop_index("ix_mcp_credentials_integration_id", table_name="mcp_credentials")
     op.drop_constraint("mcp_credentials_integration_id_fkey", "mcp_credentials", type_="foreignkey")
     for table, column, _, _ in VECTOR_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
@@ -1842,6 +1843,7 @@ def downgrade() -> None:
     op.drop_table('waits')
     op.drop_table('user_platform_links')
     op.drop_index('ix_user_integrations_user_id_status_created_at', table_name='user_integrations')
+    op.drop_index('ix_user_integrations_integration_id', table_name='user_integrations')
     op.drop_index('ix_user_integrations_user_id_created_at', table_name='user_integrations')
     op.drop_table('user_integrations')
     op.drop_table('user_instructions')

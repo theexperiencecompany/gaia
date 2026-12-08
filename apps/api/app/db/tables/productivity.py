@@ -31,7 +31,6 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
-from app.models.reminder_models import AgentType
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
 from app.models.trigger_subscription_models import (
@@ -312,7 +311,6 @@ class NoteRow(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     plaintext: Mapped[str] = mapped_column(Text, nullable=False)
     auto_created: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    needs_reindex: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -330,7 +328,6 @@ class ReminderRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    agent: Mapped[str] = mapped_column(Text, nullable=False)
     repeat: Mapped[str | None] = mapped_column(Text)
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
@@ -356,7 +353,6 @@ class ReminderRow(Base):
             parent_key="conversation_id",
         ),
         object_id(),
-        one_of("agent", members(AgentType)),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("pause_reason", members(DeactivationReason)),
         Index("ix_reminders_user_id_status", "user_id", "status"),

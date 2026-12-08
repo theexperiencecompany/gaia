@@ -11,7 +11,7 @@ from app.constants.payments import (
     SUBSCRIPTION_WORKFLOW_SYNC_TASK,
     SubscriptionWorkflowSync,
 )
-from app.models.reminder_models import AgentType, ReminderDocument, StaticReminderPayload
+from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.services.payments.subscription_events import resume_paywall_pauses_safely
 from app.services.workflow.subscription_pause import SubscriptionWorkflowSyncIncomplete
@@ -31,7 +31,6 @@ def _paused_reminder(reminder_id: str) -> ReminderDocument:
     return ReminderDocument(
         id=reminder_id,
         user_id=USER_ID,
-        agent=AgentType.STATIC,
         payload=StaticReminderPayload(title="Meds", body="Take them"),
         status=ScheduledTaskStatus.PAUSED,
         pause_reason=DeactivationReason.SUBSCRIPTION_LAPSED,

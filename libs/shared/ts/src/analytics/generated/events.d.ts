@@ -1287,7 +1287,6 @@ export interface EventProperties {
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
     "reminder_id": string;
-    "agent": string;
     "destination"?: "chat_app" | "in_app";
     "destination_basis"?: "recent_activity" | "priority" | "active_in_app" | "no_chat_app";
   };

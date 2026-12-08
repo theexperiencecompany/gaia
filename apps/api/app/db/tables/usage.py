@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     Text,
     UniqueConstraint,
     text,
@@ -54,7 +55,10 @@ class LLMCallRow(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     reasoning_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     audio_seconds: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
-    cost_usd: Mapped[float] = mapped_column(Double, nullable=False, server_default="0")
+    # Exact in the database so a sum over a month never drifts; read back as a float.
+    cost_usd: Mapped[float] = mapped_column(
+        Numeric(asdecimal=False), nullable=False, server_default="0"
+    )
     cost_source: Mapped[str] = mapped_column(Text, nullable=False)
     generation_id: Mapped[str | None] = mapped_column(Text)
     finish_reason: Mapped[str | None] = mapped_column(Text)

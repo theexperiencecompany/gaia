@@ -533,16 +533,16 @@ run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lin
 description = "Migrate a scratch database (gaia_schema_scratch on POSTGRES_URL's server, local by default) from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment and every Mongo-born table its rollback triggers"
 env = { LOG_LEVEL = "ERROR" }
 run = """
-dsn=$(uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py fresh)
+dsn=$(uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py fresh)
 tbls lint --config config/tbls.yml --dsn "$dsn?sslmode=disable"
-uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py check
+uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py check
 """
 
 [tasks."db:erd"]
 description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, into .agents/db-migration/erd/"
 env = { LOG_LEVEL = "ERROR" }
 run = """
-dsn=$(uv run --project apps/api --frozen --group backend python scripts/dev/schema_db.py fresh)
+dsn=$(uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py fresh)
 tbls doc --config config/tbls.yml --er-format mermaid --force "$dsn?sslmode=disable" .agents/db-migration/erd/mermaid
 tbls doc --config config/tbls.yml --er-format svg --force "$dsn?sslmode=disable" .agents/db-migration/erd/svg
 """

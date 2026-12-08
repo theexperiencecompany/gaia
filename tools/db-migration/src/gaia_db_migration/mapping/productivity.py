@@ -130,7 +130,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
         "reminders",
         reminder_repository,
         Rules(
-            normalisers=(drop_fields("conversation_id"),),
+            normalisers=(drop_fields("conversation_id", "agent"),),
             references=(
                 OWNED,
                 Reference(("source_conversation_id",), CONVERSATIONS, OnMissing.NULL),

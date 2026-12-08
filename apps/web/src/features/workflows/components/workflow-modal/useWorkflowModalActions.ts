@@ -273,7 +273,7 @@ export function useWorkflowModalActions({
       // regenerating a fresh plan.
       steps: hasPredefinedSteps
         ? predefinedSteps?.map((step) => ({
-            id: step.id ?? "",
+            id: step.id,
             title: step.title,
             description: step.description,
             category: step.category,

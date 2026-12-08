@@ -301,7 +301,6 @@ def scenario() -> list[Step]:
             "POST",
             "/reminders",
             body={
-                "agent": "static",
                 "payload": {"title": "stand up", "body": "stretch"},
                 "scheduled_at": remind_at,
             },
@@ -312,7 +311,6 @@ def scenario() -> list[Step]:
             "POST",
             "/reminders",
             body={
-                "agent": "static",
                 "payload": {"title": "water", "body": "drink"},
                 "repeat": "0 9 * * *",
                 "max_occurrences": 5,

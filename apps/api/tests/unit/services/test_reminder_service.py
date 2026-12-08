@@ -15,7 +15,6 @@ from app.constants.reminders import (
 )
 from app.db.redis import redis_cache
 from app.models.reminder_models import (
-    AgentType,
     CreateReminderRequest,
     ReminderCreation,
     ReminderDocument,
@@ -103,7 +102,6 @@ def _reminder_document(**overrides) -> ReminderDocument:
     data = {
         "id": new_object_id(),
         "user_id": FAKE_USER_ID,
-        "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Test Reminder", body="Don't forget!"),
         "scheduled_at": datetime.now(UTC) + timedelta(hours=1),
         "status": ScheduledTaskStatus.SCHEDULED,
@@ -145,7 +143,6 @@ def sample_reminder_doc(future_time, sample_payload):
     return {
         "id": str(oid),
         "user_id": FAKE_USER_ID,
-        "agent": AgentType.STATIC,
         "payload": sample_payload.model_dump(),
         "repeat": None,
         "scheduled_at": future_time,
@@ -178,9 +175,7 @@ class TestCreateReminder:
         oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         creation = await scheduler.create_reminder(request, FAKE_USER_ID)
 
@@ -195,7 +190,6 @@ class TestCreateReminder:
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -211,7 +205,6 @@ class TestCreateReminder:
         """The schedule timezone is persisted so handle_recurring_task computes the next occurrence in that zone, not UTC."""
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -230,7 +223,6 @@ class TestCreateReminder:
         """No timezone on the request => None persisted => recurrence stays UTC."""
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -251,7 +243,6 @@ class TestCreateReminder:
 
         with time_machine.travel(now, tick=False):
             request = CreateReminderRequest(
-                agent=AgentType.STATIC,
                 payload=sample_payload,
                 scheduled_at=future_time,
                 repeat="0 9 * * *",
@@ -269,7 +260,6 @@ class TestCreateReminder:
         mock_repo.create.return_value = _reminder_document()
         stop_after = future_time + timedelta(days=3)
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -292,7 +282,6 @@ class TestCreateReminder:
         request.stop_after = None
         request.timezone = None
         request.model_dump.return_value = {
-            "agent": "static",
             "payload": {"title": "Test", "body": "Body"},
             "scheduled_at": None,
             "repeat": None,
@@ -311,9 +300,7 @@ class TestCreateReminder:
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         future = datetime.now(UTC) + timedelta(hours=2)
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, repeat="0 9 * * *"
-        )
+        request = CreateReminderRequest(payload=sample_payload, repeat="0 9 * * *")
         with patch("app.services.reminder_service.get_next_run_time", return_value=future):
             creation = await scheduler.create_reminder(request, FAKE_USER_ID)
 
@@ -337,9 +324,7 @@ class TestCreateReminderIsIdempotent:
 
     @staticmethod
     def _recurring(payload: StaticReminderPayload) -> CreateReminderRequest:
-        return CreateReminderRequest(
-            agent=AgentType.STATIC, payload=payload, repeat="0 9 * * *", timezone="Asia/Kolkata"
-        )
+        return CreateReminderRequest(payload=payload, repeat="0 9 * * *", timezone="Asia/Kolkata")
 
     async def test_an_active_twin_is_returned_and_nothing_new_is_scheduled(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
@@ -377,7 +362,7 @@ class TestCreateReminderIsIdempotent:
             redis_client.lock.reset_mock()
             payload = StaticReminderPayload(title=title, body=sample_payload.body)
             request = CreateReminderRequest(
-                agent=AgentType.STATIC, payload=payload, scheduled_at=future_time, repeat=repeat
+                payload=payload, scheduled_at=future_time, repeat=repeat
             )
             await scheduler.create_reminder(request, user_id)
             (name,), kwargs = redis_client.lock.call_args
@@ -399,9 +384,7 @@ class TestCreateReminderIsIdempotent:
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, future_time, sample_payload
     ):
         redis_client.lock.return_value.acquire.return_value = False
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         with pytest.raises(
             RuntimeError,
@@ -567,7 +550,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             return_value=TaskOutcome.EXECUTED,
         ):
@@ -582,7 +565,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             return_value=TaskOutcome.ENTITLEMENT_BLOCKED,
         ):
@@ -605,7 +588,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             side_effect=Exception("agent crashed"),
         ):
@@ -844,7 +827,6 @@ class TestGetPendingTask:
     async def test_returns_pending_reminders(self, scheduler, future_time, sample_payload):
         reminder = ReminderModel(
             user_id=FAKE_USER_ID,
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
         )
@@ -914,7 +896,6 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
     ):
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=StaticReminderPayload(title="Water", body="Drink"),
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
             repeat=repeat,
@@ -930,9 +911,7 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
         self, scheduler, mock_repo, mock_capture, sample_payload, future_time
     ):
         mock_repo.find_active_twin.return_value = _reminder_document()
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         await scheduler.create_reminder(request, FAKE_USER_ID)
 

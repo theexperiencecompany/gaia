@@ -3,7 +3,6 @@ Reminder models for task scheduling system.
 """
 
 from datetime import UTC, datetime, timedelta
-from enum import Enum
 from typing import NamedTuple
 
 from pydantic import (
@@ -33,14 +32,8 @@ ReminderStatus = ScheduledTaskStatus
 ACTIVE_REMINDER_STATUSES = (ReminderStatus.SCHEDULED, ReminderStatus.EXECUTING)
 
 
-class AgentType(str, Enum):
-    """Agent type handling the reminder task."""
-
-    STATIC = "static"
-
-
 class StaticReminderPayload(BaseModel):
-    """Payload for STATIC agent reminders."""
+    """What a reminder delivers: the message the user reads."""
 
     title: str = Field(
         ...,
@@ -64,7 +57,6 @@ class StaticReminderPayload(BaseModel):
 class ReminderModel(BaseScheduledTask):
     """Reminder document model (one-time or recurring)."""
 
-    agent: AgentType = Field(..., description="Agent responsible for this reminder task")
     source_conversation_id: str | None = Field(
         default=None,
         description=(
@@ -91,7 +83,6 @@ class ReminderModel(BaseScheduledTask):
 class CreateReminderRequest(BaseModel):
     """Request model for creating a new reminder."""
 
-    agent: AgentType = Field(..., description="Agent handling the reminder task (static only)")
     repeat: RecurringSchedule | None = Field(
         default=None, description="Cron expression for recurring tasks (optional)"
     )
@@ -105,9 +96,7 @@ class CreateReminderRequest(BaseModel):
         default=None,
         description="Stop executing after this date (optional); defaults to 180 days after creation",
     )
-    payload: StaticReminderPayload = Field(
-        ..., description="Task-specific data for static reminder"
-    )
+    payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
     timezone: str | None = Field(
         default=None,
         description=(
@@ -187,13 +176,7 @@ class CreateReminderRequest(BaseModel):
 class CreateReminderToolRequest(BaseModel):
     """Request model for create_reminder_tool with timezone handling and validation."""
 
-    agent: AgentType = Field(
-        default=AgentType.STATIC,
-        description="Agent handling the reminder task (static only)",
-    )
-    payload: StaticReminderPayload = Field(
-        ..., description="Task-specific data for static reminder"
-    )
+    payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
     repeat: RecurringSchedule | None = Field(
         None, description="Cron expression for recurring tasks (optional)"
     )
@@ -310,7 +293,6 @@ class CreateReminderToolRequest(BaseModel):
         reminder_timezone = self.timezone_offset or self.home_timezone
 
         return CreateReminderRequest(
-            agent=self.agent,
             payload=self.payload,
             repeat=self.repeat,
             scheduled_at=processed_scheduled_at,
@@ -324,7 +306,6 @@ class CreateReminderToolRequest(BaseModel):
 class UpdateReminderRequest(BaseModel):
     """Request model for updating an existing reminder."""
 
-    agent: AgentType | None = Field(None, description="Agent handling the reminder task (optional)")
     repeat: RecurringSchedule | None = Field(
         None, description="Cron expression for recurring tasks"
     )
@@ -385,7 +366,6 @@ class ReminderResponse(BaseModel):
 
     id: str = Field(..., description="Reminder ID")
     user_id: str = Field(..., description="User ID who owns this reminder")
-    agent: AgentType = Field(..., description="Agent responsible for this reminder task")
     repeat: str | None = Field(None, description="Cron expression for recurring tasks")
     scheduled_at: datetime = Field(..., description="Next scheduled execution time")
     status: ReminderStatus = Field(..., description="Current status")
@@ -456,7 +436,6 @@ class ReminderUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
-    agent: AgentType | None = None
     repeat: RecurringSchedule | None = None
     scheduled_at: datetime | None = None
     status: ReminderStatus | None = None

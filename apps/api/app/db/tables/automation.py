@@ -198,13 +198,17 @@ class WorkflowStepRow(Base):
         Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
     )
     position: Mapped[int] = mapped_column(Integer, nullable=False)
-    id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    id: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     category: Mapped[str] = mapped_column(Text, nullable=False, server_default="general")
     description: Mapped[str] = mapped_column(Text, nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (PrimaryKeyConstraint("workflow_id", "position"),)
+    __table_args__ = (
+        PrimaryKeyConstraint("workflow_id", "position"),
+        UniqueConstraint("workflow_id", "id"),
+        CheckConstraint("id <> ''", name="id_not_empty"),
+    )
 
 
 class WorkflowExecutionRow(Base):

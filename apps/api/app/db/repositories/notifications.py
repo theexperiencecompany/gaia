@@ -57,7 +57,6 @@ _REQUEST_COLUMNS = {
     "request_channels": "channels",
     "request_content": "content",
     "request_details": "details",
-    "request_scheduled_for": "scheduled_for",
     "request_message_class": "message_class",
     "request_conversation_id": "conversation_id",
     "request_message": "message",
@@ -74,8 +73,6 @@ def _channels_subquery() -> ColumnElement[object]:
         _Channel.delivered_at,
         "error_message",
         _Channel.error_message,
-        "retry_count",
-        _Channel.retry_count,
         "skipped",
         _Channel.skipped,
     )
@@ -97,7 +94,6 @@ def _request_values(request: NotificationRequest) -> dict[str, object]:
         "request_channels": as_json["channels"],
         "request_content": as_json["content"],
         "request_details": null() if request.details is None else as_json["details"],
-        "request_scheduled_for": request.scheduled_for,
         "request_message_class": request.message_class.value,
         "request_conversation_id": request.conversation_id,
         "request_message": request.message,
@@ -247,7 +243,6 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
                 status=outcome.status.value,
                 delivered_at=outcome.delivered_at,
                 error_message=outcome.error_message,
-                retry_count=outcome.retry_count,
                 skipped=outcome.skipped,
             )
         )

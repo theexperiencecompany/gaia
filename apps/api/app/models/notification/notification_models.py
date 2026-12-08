@@ -182,7 +182,6 @@ class NotificationRequest(BaseModel):
     channels: list[ChannelConfig] = Field(default_factory=list)
     content: NotificationContent
     details: NotificationDetails | None = None
-    scheduled_for: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: Whether the user's quiet hours may hold its chat-platform copy (in-app is never held).
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
@@ -206,7 +205,6 @@ class ChannelDeliveryStatus(BaseModel):
     status: NotificationStatus
     delivered_at: datetime | None = None
     error_message: str | None = None
-    retry_count: int = 0
     skipped: bool = False
 
     @property
@@ -280,8 +278,7 @@ class NotificationContentView(BaseModel):
 class NotificationChannelView(BaseModel):
     """One channel's delivery outcome as it appears on the wire.
 
-    A narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is
-    internal and deliberately not serialized.
+    A narrower projection of ``ChannelDeliveryStatus``.
     """
 
     channel_type: DeliveryChannelType

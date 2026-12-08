@@ -1,7 +1,7 @@
 """A fired reminder as the user experiences it: badge, platform ping, one delivery.
 
 Unit tests prove each hop with the neighbours mocked (scheduler with
-execute_reminder_by_agent patched out, execute_reminder_by_agent with the
+execute_reminder patched out, execute_reminder with the
 notification service patched out), and test_platform_delivery_recording_e2e
 only checks the recording text landed in a thread. Nothing proved the whole
 chain with the real scheduler in the middle: ARQ task -> claim -> execute ->
@@ -9,7 +9,7 @@ one notify call -> COMPLETED, exactly once even when
 two workers race, and paused after one blocked tick until the subscription returns.
 
 Real: ReminderScheduler.process_task_execution (claim/execute/status),
-ReminderScheduler.execute_task, execute_reminder_by_agent's static branch.
+ReminderScheduler.execute_task, execute_reminder's static branch.
 Doubled: the repository (in-memory, with real claim semantics), the delivery
 edges (notification service, conversation + platform delivery), plan reads.
 """
@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
+from app.models.reminder_models import ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus, TaskOutcome
 from app.services.delivery.chat_channel import InApp
 from app.services.payments.subscription_events import resume_paywall_pauses_safely
@@ -48,7 +48,6 @@ def _make_reminder(**overrides) -> ReminderModel:
     data = {
         "id": new_object_id(),
         "user_id": USER_ID,
-        "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Standup", body="Join now").model_dump(),
         "repeat": None,
         "scheduled_at": datetime.now(UTC) + timedelta(hours=1),

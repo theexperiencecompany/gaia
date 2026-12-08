@@ -54,7 +54,6 @@ _TOUCHED_TABLES: tuple[str, ...] = (
     "bridge_devices",
     "bridge_device_mcp_servers",
     "mcp_credentials",
-    "oauth_tokens",
     "memories",
     "memory_documents",
     "memory_embeddings",
@@ -69,9 +68,9 @@ _TOUCHED_TABLES: tuple[str, ...] = (
 # Columns later builds added to tables that already existed; NOT NULL ones carry the
 # default the old bootstrap gave existing rows.
 _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
-    ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
-    ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
-    ("bridge_devices", "client", "varchar(20)"),
+    ("memories", "shelf_life", "text NOT NULL DEFAULT 'durable'"),
+    ("bridge_device_mcp_servers", "kind", "text NOT NULL DEFAULT 'stdio'"),
+    ("bridge_devices", "client", "text"),
 )
 
 #: Each memory embedding model's approximate index, as (index, model, dimensions).
@@ -86,9 +85,6 @@ _MEMORY_HNSW_INDEXES: tuple[tuple[str, str, int], ...] = (
 
 # Columns early builds created as naive timestamps holding UTC wall-clock time.
 _TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("oauth_tokens", "expires_at"),
-    ("oauth_tokens", "created_at"),
-    ("oauth_tokens", "updated_at"),
     ("mcp_credentials", "token_expires_at"),
     ("mcp_credentials", "connected_at"),
     ("mcp_credentials", "created_at"),
@@ -98,18 +94,24 @@ _TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (
 _TEXT_TIMESTAMPTZ_COLUMNS: tuple[tuple[str, str], ...] = (("canvas_embeddings", "revision"),)
 
 
+_MEMORIES_SEARCH_TSV = (
+    "setweight(to_tsvector('english', content), 'A') || "
+    "setweight(to_tsvector('english', replace(category_path, '/', ' ')), 'B')"
+)
+
+
 def _create_tables() -> None:
     op.create_table(
         "bridge_devices",
-        sa.Column("id", sa.String(length=36), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("name", sa.String(length=120), nullable=False),
-        sa.Column("platform", sa.String(length=60), nullable=True),
-        sa.Column("daemon_version", sa.String(length=40), nullable=True),
-        sa.Column("client", sa.String(length=20), nullable=True),
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("platform", sa.Text(), nullable=True),
+        sa.Column("daemon_version", sa.Text(), nullable=True),
+        sa.Column("client", sa.Text(), nullable=True),
         sa.Column("status", sa.Text(), nullable=False),
-        sa.Column("refresh_token_hash", sa.String(length=64), nullable=False),
-        sa.Column("previous_refresh_token_hash", sa.String(length=64), nullable=True),
+        sa.Column("refresh_token_hash", sa.Text(), nullable=False),
+        sa.Column("previous_refresh_token_hash", sa.Text(), nullable=True),
         sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
@@ -119,8 +121,8 @@ def _create_tables() -> None:
     op.create_table(
         "mcp_credentials",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("integration_id", sa.String(length=100), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("integration_id", sa.Text(), nullable=False),
         sa.Column("auth_type", sa.Text(), nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("access_token", sa.Text(), nullable=True),
@@ -138,11 +140,11 @@ def _create_tables() -> None:
     op.create_table(
         "memories",
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("kind", sa.String(length=20), nullable=False),
-        sa.Column("shelf_life", sa.String(length=20), server_default="durable", nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("kind", sa.Text(), nullable=False),
+        sa.Column("shelf_life", sa.Text(), server_default="durable", nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("category_path", sa.String(length=255), nullable=False),
+        sa.Column("category_path", sa.Text(), nullable=False),
         sa.Column("occurred_start", sa.DateTime(timezone=True), nullable=True),
         sa.Column("occurred_end", sa.DateTime(timezone=True), nullable=True),
         sa.Column("mentioned_at", sa.DateTime(timezone=True), nullable=False),
@@ -150,21 +152,17 @@ def _create_tables() -> None:
         sa.Column("is_latest", sa.Boolean(), nullable=False),
         sa.Column("parent_id", sa.UUID(), nullable=True),
         sa.Column("root_id", sa.UUID(), nullable=True),
-        sa.Column("relation_type", sa.String(length=20), nullable=True),
+        sa.Column("relation_type", sa.Text(), nullable=True),
         sa.Column("is_forgotten", sa.Boolean(), nullable=False),
         sa.Column("forget_after", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("forget_reason", sa.String(length=200), nullable=True),
-        sa.Column("source_type", sa.String(length=20), nullable=False),
-        sa.Column("source_id", sa.String(), nullable=True),
+        sa.Column("forget_reason", sa.Text(), nullable=True),
+        sa.Column("source_type", sa.Text(), nullable=False),
+        sa.Column("source_id", sa.Text(), nullable=True),
         sa.Column("importance", sa.Float(), nullable=False),
         sa.Column(
             "search_tsv",
             postgresql.TSVECTOR(),
-            sa.Computed(
-                "setweight(to_tsvector('english', content), 'A') || "
-                "setweight(to_tsvector('english', replace(category_path, '/', ' ')), 'B')",
-                persisted=True,
-            ),
+            sa.Computed(_MEMORIES_SEARCH_TSV, persisted=True),
             nullable=True,
         ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
@@ -175,8 +173,8 @@ def _create_tables() -> None:
     op.create_table(
         "memory_documents",
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("doc_type", sa.String(length=20), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("doc_type", sa.Text(), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("history", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
@@ -188,10 +186,10 @@ def _create_tables() -> None:
     op.create_table(
         "memory_entities",
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("name", sa.String(length=255), nullable=False),
-        sa.Column("name_lower", sa.String(length=255), nullable=False),
-        sa.Column("entity_type", sa.String(length=50), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("name", sa.Text(), nullable=False),
+        sa.Column("name_lower", sa.Text(), nullable=False),
+        sa.Column("entity_type", sa.Text(), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="memory_entities_pkey"),
         sa.UniqueConstraint("user_id", "name_lower", name="uq_memory_entities_user_name"),
@@ -200,7 +198,7 @@ def _create_tables() -> None:
     op.create_table(
         "memory_episodes",
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("date", sa.Date(), nullable=False),
         sa.Column("entries", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("summary", sa.Text(), nullable=True),
@@ -211,29 +209,14 @@ def _create_tables() -> None:
         if_not_exists=True,
     )
     op.create_table(
-        "oauth_tokens",
-        sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("provider", sa.String(length=50), nullable=False),
-        sa.Column("access_token", sa.Text(), nullable=False),
-        sa.Column("refresh_token", sa.Text(), nullable=True),
-        sa.Column("token_data", sa.Text(), nullable=False, comment="JSON serialized token data"),
-        sa.Column("scopes", sa.Text(), nullable=True, comment="Space-separated OAuth scopes"),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
-        sa.PrimaryKeyConstraint("id", name="oauth_tokens_pkey"),
-        if_not_exists=True,
-    )
-    op.create_table(
         "bridge_device_mcp_servers",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
-        sa.Column("device_id", sa.String(length=36), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("integration_id", sa.String(length=100), nullable=False),
-        sa.Column("server_key", sa.String(length=120), nullable=False),
-        sa.Column("display_name", sa.String(length=120), nullable=False),
-        sa.Column("kind", sa.String(length=20), server_default="stdio", nullable=False),
+        sa.Column("device_id", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("integration_id", sa.Text(), nullable=False),
+        sa.Column("server_key", sa.Text(), nullable=False),
+        sa.Column("display_name", sa.Text(), nullable=False),
+        sa.Column("kind", sa.Text(), server_default="stdio", nullable=False),
         sa.Column("status", sa.Text(), nullable=False),
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("tools_synced_at", sa.DateTime(timezone=True), nullable=True),
@@ -271,10 +254,10 @@ def _create_tables() -> None:
     op.create_table(
         "memory_graph_edges",
         sa.Column("id", sa.UUID(), server_default=sa.text("uuidv7()"), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("source_entity_id", sa.UUID(), nullable=False),
         sa.Column("target_entity_id", sa.UUID(), nullable=False),
-        sa.Column("relationship", sa.String(length=255), nullable=False),
+        sa.Column("relationship", sa.Text(), nullable=False),
         sa.Column("memory_id", sa.UUID(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(
@@ -321,8 +304,8 @@ def _create_vector_tables() -> None:
     op.create_table(
         "memory_embeddings",
         sa.Column("memory_id", sa.UUID(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
         _vector("embedding"),
         _stamp("created_at"),
         _stamp("updated_at"),
@@ -335,8 +318,8 @@ def _create_vector_tables() -> None:
     op.create_table(
         "memory_episode_embeddings",
         sa.Column("episode_id", sa.UUID(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
         _vector("embedding"),
         _stamp("created_at"),
         sa.ForeignKeyConstraint(
@@ -350,10 +333,10 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "memory_conversation_chunks",
-        sa.Column("id", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("source_id", sa.String(), nullable=False),
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("source_id", sa.Text(), nullable=False),
         sa.Column("date", sa.Date(), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         _vector("embedding"),
@@ -363,11 +346,11 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "catalog_embeddings",
-        sa.Column("namespace", sa.String(), nullable=False),
-        sa.Column("key", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("namespace", sa.Text(), nullable=False),
+        sa.Column("key", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
         sa.Column("value", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
-        sa.Column("content_hash", sa.String(length=64), nullable=False),
+        sa.Column("content_hash", sa.Text(), nullable=False),
         _vector("embedding"),
         _stamp("created_at"),
         _stamp("updated_at"),
@@ -376,12 +359,12 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "todo_embeddings",
-        sa.Column("todo_id", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
+        sa.Column("todo_id", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("completed", sa.Boolean(), nullable=False),
-        sa.Column("priority", sa.String(length=16), nullable=False),
-        sa.Column("project_id", sa.String(), nullable=True),
+        sa.Column("priority", sa.Text(), nullable=False),
+        sa.Column("project_id", sa.Text(), nullable=True),
         _vector("embedding"),
         _stamp("updated_at"),
         sa.PrimaryKeyConstraint("todo_id", "model", name="todo_embeddings_pkey"),
@@ -389,10 +372,10 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "canvas_embeddings",
-        sa.Column("todo_id", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("title", sa.String(), nullable=False),
+        sa.Column("todo_id", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("title", sa.Text(), nullable=False),
         sa.Column("completed", sa.Boolean(), nullable=False),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revision", sa.DateTime(timezone=True), nullable=True),
@@ -404,10 +387,10 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "document_embeddings",
-        sa.Column("id", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("file_id", sa.String(), nullable=False),
+        sa.Column("id", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
+        sa.Column("user_id", sa.Text(), nullable=False),
+        sa.Column("file_id", sa.Text(), nullable=False),
         sa.Column("page_number", sa.Integer(), nullable=True),
         _vector("embedding"),
         _stamp("updated_at"),
@@ -416,8 +399,8 @@ def _create_vector_tables() -> None:
     )
     op.create_table(
         "public_integration_embeddings",
-        sa.Column("integration_id", sa.String(), nullable=False),
-        sa.Column("model", sa.String(length=64), nullable=False),
+        sa.Column("integration_id", sa.Text(), nullable=False),
+        sa.Column("model", sa.Text(), nullable=False),
         _vector("embedding"),
         _stamp("updated_at"),
         sa.PrimaryKeyConstraint("integration_id", "model", name="public_integration_embeddings_pkey"),
@@ -436,7 +419,6 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("ix_memory_documents_user_id", "memory_documents", ("user_id",)),
     ("ix_memory_entities_user_id", "memory_entities", ("user_id",)),
     ("ix_memory_episodes_user_id", "memory_episodes", ("user_id",)),
-    ("ix_oauth_tokens_user_id", "oauth_tokens", ("user_id",)),
     ("ix_bridge_device_mcp_servers_device_id", "bridge_device_mcp_servers", ("device_id",)),
     (
         "ix_bridge_device_mcp_servers_integration_id",
@@ -584,6 +566,37 @@ def _drop_retired_documents() -> None:
     op.execute(f"DELETE FROM memory_documents WHERE doc_type NOT IN ({allowed})")
 
 
+#: Defaults an older build wrote as varchar literals, restated once the columns are text.
+_TEXT_DEFAULTS: tuple[tuple[str, str, str], ...] = (
+    ("memories", "shelf_life", "durable"),
+    ("bridge_device_mcp_servers", "kind", "stdio"),
+)
+
+
+def _adopt_text_columns() -> None:
+    """Retype every varchar column an older build left to text; memories.search_tsv is rebuilt around it."""
+    # Postgres refuses to retype a column a generated column reads (search_tsv reads category_path).
+    op.execute(
+        "DO $$ BEGIN IF (SELECT data_type FROM information_schema.columns WHERE table_name = 'memories' "
+        "AND column_name = 'category_path') = 'character varying' THEN "
+        "ALTER TABLE memories DROP COLUMN search_tsv; END IF; END $$"
+    )
+    op.execute(
+        "DO $$ DECLARE c record; BEGIN FOR c IN SELECT table_name, column_name "
+        "FROM information_schema.columns WHERE table_schema = 'public' "
+        "AND data_type = 'character varying' AND table_name <> 'alembic_version' LOOP "
+        "EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE text', c.table_name, c.column_name); "
+        "END LOOP; END $$"
+    )
+    op.execute(
+        "ALTER TABLE memories ADD COLUMN IF NOT EXISTS search_tsv tsvector "
+        f"GENERATED ALWAYS AS ({_MEMORIES_SEARCH_TSV}) STORED"
+    )
+    op.execute("CREATE INDEX IF NOT EXISTS ix_memories_search_tsv ON memories USING gin (search_tsv)")
+    for table, column, value in _TEXT_DEFAULTS:
+        op.execute(f"ALTER TABLE {table} ALTER COLUMN {column} SET DEFAULT '{value}'")
+
+
 def _adopt_closed_sets() -> None:
     """Store each closed set as text with a CHECK; an older build's native enum type is dropped."""
     for table, column, values, enum_type in _CLOSED_SETS:
@@ -596,9 +609,9 @@ def _adopt_closed_sets() -> None:
             )
         name = f"{table}_{column}_check"
         allowed = ", ".join(f"'{value}'" for value in sorted(values))
-        op.execute(
-            _once(name, f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ({column} IN ({allowed})) NOT VALID")
-        )
+        # Rebuilt, not kept: one an older build wrote over varchar compares through a cast.
+        op.execute(f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {name}")
+        op.execute(f"ALTER TABLE {table} ADD CONSTRAINT {name} CHECK ({column} IN ({allowed})) NOT VALID")
         op.execute(f"ALTER TABLE {table} VALIDATE CONSTRAINT {name}")
     for _, _, _, enum_type in _CLOSED_SETS:
         if enum_type:
@@ -648,6 +661,7 @@ def upgrade() -> None:
     _create_tables()
     _create_indexes()
     _adopt_legacy_columns()
+    _adopt_text_columns()
     _adopt_owned_shape()
     _drop_retired_documents()
     _adopt_closed_sets()
@@ -669,7 +683,6 @@ def downgrade() -> None:
         "memory_graph_edges",
         "memory_entity_links",
         "bridge_device_mcp_servers",
-        "oauth_tokens",
         "memory_episodes",
         "memory_entities",
         "memory_documents",

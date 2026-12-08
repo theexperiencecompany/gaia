@@ -1,4 +1,4 @@
-"""Reminder task handlers for static reminders only."""
+"""Fire a due reminder."""
 
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.decorators.entitlements import capture_paywall_block, is_paid
@@ -10,7 +10,6 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.reminder_models import (
-    AgentType,
     ReminderModel,
     StaticReminderPayload,
 )
@@ -36,8 +35,8 @@ def _reminder_result_text(payload: StaticReminderPayload) -> str:
     return "\n".join(segments)
 
 
-async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget | None:
-    """Fire a static reminder through the one notify pipeline; return where routing found the user.
+async def _deliver_reminder(reminder: ReminderModel) -> ProactiveTarget | None:
+    """Fire a reminder through the one notify pipeline; return where routing found the user.
 
     The id is the reminder's occurrence, so a retried job sends nothing twice.
     """
@@ -64,16 +63,15 @@ async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget |
     return notified.target
 
 
-async def execute_reminder_by_agent(
+async def execute_reminder(
     reminder: ReminderModel,
 ) -> TaskOutcome:
-    """Execute a static reminder task; the only agent type handled here is STATIC."""
-    log.info("Executing reminder", reminder_id=reminder.id, agent=reminder.agent)
+    """Deliver a due reminder to its owner, unless their plan lapsed."""
+    log.info("Executing reminder", reminder_id=reminder.id)
 
     if not reminder.id:
         log.error(
             "Reminder has no ID, skipping execution",
-            agent=reminder.agent,
             user_id=reminder.user_id,
         )
         raise ValueError(f"Reminder {reminder.id} has no ID, skipping execution.")
@@ -92,17 +90,12 @@ async def execute_reminder_by_agent(
         return TaskOutcome.ENTITLEMENT_BLOCKED
 
     try:
-        if reminder.agent == AgentType.STATIC:
-            target = await _execute_static_reminder(reminder)
-        else:
-            raise ValueError(f"Unknown agent type: {reminder.agent}")
-
-        log.info("Reminder executed successfully", reminder_id=reminder.id, agent=reminder.agent)
+        target = await _deliver_reminder(reminder)
+        log.info("Reminder executed successfully", reminder_id=reminder.id)
         capture(
             UserId(reminder.user_id),
             ReminderCompleted(
                 reminder_id=reminder.id,
-                agent=reminder.agent.value,
                 **proactive_destination(target),
             ),
         )

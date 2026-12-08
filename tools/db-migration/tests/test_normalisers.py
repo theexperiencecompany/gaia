@@ -385,6 +385,19 @@ def test_notification_request_takes_the_rows_id_user_and_time() -> None:
     assert request["details"]["kind"] == "todo"
 
 
+def test_a_notifications_unset_dead_fields_are_dropped_and_set_ones_quarantined() -> None:
+    document = {
+        "original_request": {"scheduled_for": None},
+        "channels": [{"channel_type": "email", "retry_count": 0}],
+    }
+    assert "scheduled_for" not in notification_request_today(document)["original_request"]
+    assert notification_channels_unique(document)["channels"] == [{"channel_type": "email"}]
+    with pytest.raises(Quarantined):
+        notification_request_today({"original_request": {"scheduled_for": T0}})
+    with pytest.raises(Quarantined):
+        notification_channels_unique({"channels": [{"channel_type": "email", "retry_count": 2}]})
+
+
 def test_a_null_notification_status_is_derived() -> None:
     assert notification_status_derived({"status": None, "read_at": T0})["status"] == "read"
     delivered = {"status": None, "channels": [{"status": "delivered"}]}

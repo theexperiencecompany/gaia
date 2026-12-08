@@ -65,7 +65,11 @@ class IntegrationRef(BaseModel):
 class WorkflowStep(ResponseModel):
     """A single step in a workflow."""
 
-    id: str = Field(default="", description="Unique identifier for the step")
+    id: str = Field(
+        default_factory=lambda: str(uuid.uuid4()),
+        min_length=1,
+        description="Identifies the step within its workflow",
+    )
     title: str = Field(description="Clear, actionable title for the step")
     category: str = Field(
         default="general",

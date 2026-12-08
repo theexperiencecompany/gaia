@@ -187,6 +187,8 @@ class UserIntegrationRow(Base):
         ),
         Index("ix_user_integrations_user_id_status_created_at", "user_id", "status", "created_at"),
         Index("ix_user_integrations_user_id_created_at", "user_id", "created_at"),
+        # Deleting an integration cascades to its members, found by integration alone.
+        Index("ix_user_integrations_integration_id", "integration_id"),
     )
 
 

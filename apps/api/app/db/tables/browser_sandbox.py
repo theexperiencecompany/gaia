@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Index, Integer, Text, UniqueConstraint
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -40,6 +40,10 @@ class BrowserProfileRow(Base):
     __table_args__ = (
         object_id(),
         one_of("source", members(BrowserLoginSource)),
+        CheckConstraint(
+            "source IS NOT NULL OR (source_browser IS NULL AND source_ip IS NULL)",
+            name="provenance_only_when_imported",
+        ),
         UniqueConstraint("user_id", "domain"),
         Index("ix_browser_profiles_updated_at", "updated_at"),
     )

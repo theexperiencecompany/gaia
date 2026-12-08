@@ -284,7 +284,7 @@ class ReminderScheduler(BaseSchedulerService):
             # Import here to avoid circular imports
             # Deferred import: breaks circular import: app.tasks.reminder_tasks reaches back into this service
             from app.tasks.reminder_tasks import (  # noqa: PLC0415 -- deferred
-                execute_reminder_by_agent,
+                execute_reminder,
             )
 
             # Ensure task is a ReminderModel
@@ -293,7 +293,7 @@ class ReminderScheduler(BaseSchedulerService):
                     outcome=TaskOutcome.FAILED, message="Task is not a ReminderModel"
                 )
 
-            outcome = await execute_reminder_by_agent(task)
+            outcome = await execute_reminder(task)
 
             return TaskExecutionResult(
                 outcome=outcome, message=f"Reminder {task.id}: {outcome.value}"

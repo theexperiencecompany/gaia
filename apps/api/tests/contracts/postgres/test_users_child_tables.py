@@ -190,7 +190,7 @@ class TestOwnership:
 
         owned = set(await repo.count_rows_deleted_with(user.id))
 
-        assert {"memories", "oauth_tokens", "mcp_credentials", "bridge_devices"} <= owned
+        assert {"memories", "mcp_credentials", "bridge_devices"} <= owned
 
     async def test_onboarding_names_its_getting_started_conversation(
         self, pg_engine: AsyncEngine

@@ -187,7 +187,7 @@ class TestScheduledFireAttribution:
         }
 
         async def _remind(task_id: str, occurrence: object) -> None:
-            capture(REMINDER_OWNER, ReminderCompleted(reminder_id=task_id, agent="static"))
+            capture(REMINDER_OWNER, ReminderCompleted(reminder_id=task_id))
 
         with patch("app.workers.tasks.reminder_tasks.reminder_scheduler") as scheduler:
             scheduler.process_task_execution = AsyncMock(side_effect=_remind)

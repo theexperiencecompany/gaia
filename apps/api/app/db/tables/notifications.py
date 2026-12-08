@@ -63,7 +63,6 @@ class NotificationRow(Base):
         JSONB,
         comment="The kind-discriminated NotificationDetails card payload, written once and read whole",
     )
-    request_scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     request_message_class: Mapped[str] = mapped_column(
         Text, nullable=False, server_default="routine"
     )
@@ -110,7 +109,6 @@ class NotificationChannelRow(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error_message: Mapped[str | None] = mapped_column(Text)
-    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     skipped: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = updated_at_column()
 

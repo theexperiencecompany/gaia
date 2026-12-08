@@ -20,7 +20,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    String,
     Text,
     UniqueConstraint,
     cast,
@@ -33,7 +32,6 @@ from sqlalchemy.sql import func
 from app.constants.memory import (
     DEFAULT_MEMORY_IMPORTANCE,
     EMBEDDING_MODELS,
-    FORGET_REASON_MAX_CHARS,
     MemoryDocType,
     MemoryEntityType,
     MemoryKind,
@@ -78,20 +76,20 @@ class MemoryRecord(Base):
     )
     # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
     # MemoryShelfLife. Decides expiry (see ingestion._forget_after) and which
     # rows may feed a core document — a value that was only true "as of" a
     # moment must never be consolidated into the always-injected identity doc.
     shelf_life: Mapped[str] = mapped_column(
-        String(20),
+        Text,
         nullable=False,
         default=MemoryShelfLife.DURABLE.value,
         server_default=MemoryShelfLife.DURABLE.value,
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    category_path: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    category_path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     occurred_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     occurred_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     mentioned_at: Mapped[datetime] = mapped_column(
@@ -101,16 +99,12 @@ class MemoryRecord(Base):
     is_latest: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     root_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    relation_type: Mapped[str | None] = mapped_column(
-        String(20), nullable=True
-    )  # MemoryRelationType
+    relation_type: Mapped[str | None] = mapped_column(Text, nullable=True)  # MemoryRelationType
     is_forgotten: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     forget_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    forget_reason: Mapped[str | None] = mapped_column(
-        String(FORGET_REASON_MAX_CHARS), nullable=True
-    )
-    source_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    source_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    forget_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     importance: Mapped[float] = mapped_column(
         Float, default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
     )
@@ -148,9 +142,9 @@ class MemoryEmbedding(Base):
     __tablename__ = "memory_embeddings"
 
     memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    model: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -186,13 +180,13 @@ class MemoryEntity(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
     # Lowercase-normalized copy of name, maintained at write time, so the
     # uniqueness constraint is case-insensitive ("Nadia" == "nadia").
-    name_lower: Mapped[str] = mapped_column(String(255), nullable=False)
-    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    name_lower: Mapped[str] = mapped_column(Text, nullable=False)
+    entity_type: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
@@ -231,11 +225,11 @@ class MemoryGraphEdge(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
     source_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     target_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    relationship: Mapped[str] = mapped_column(String(255), nullable=False)
+    relationship: Mapped[str] = mapped_column(Text, nullable=False)
     memory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
@@ -268,7 +262,7 @@ class MemoryEpisode(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
     date: Mapped[date] = mapped_column(Date, nullable=False)
     entries: Mapped[list[dict[str, Any]]] = mapped_column(
@@ -295,9 +289,9 @@ class MemoryEpisodeEmbedding(Base):
     __tablename__ = "memory_episode_embeddings"
 
     episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
-    model: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -316,12 +310,12 @@ class MemoryConversationChunk(Base):
     __tablename__ = "memory_conversation_chunks"
 
     #: {user_id}:{source_id}:{index}, the id ingestion has always given a chunk.
-    id: Mapped[str] = mapped_column(String, primary_key=True)
-    model: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    source_id: Mapped[str] = mapped_column(String, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
     #: The user's local date the conversation happened.
     date: Mapped[date] = mapped_column(Date, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -345,9 +339,9 @@ class MemoryDocument(Base):
         UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
     )
     user_id: Mapped[str] = mapped_column(
-        String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    doc_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    doc_type: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     # Last N previous versions: [{version, content, updated_at}], newest first.

@@ -41,7 +41,7 @@ from app.models.brief_models import PendingBriefItemDocument
 from app.models.brief_payload_models import BriefingEvent
 from app.models.calendar_models import CalendarResponse
 from app.models.hil_models import ApprovalLedgerDocument
-from app.models.reminder_models import AgentType, ReminderDocument, StaticReminderPayload
+from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import DeactivationReason
 from app.models.scout_models import (
     RememberedSignal,
@@ -1002,7 +1002,6 @@ class TestReminders:
         due = ReminderDocument(
             id="rem-1",
             user_id=USER_ID,
-            agent=AgentType.STATIC,
             payload=StaticReminderPayload(
                 title="Call the dentist", body="Six-month cleaning appointment"
             ),

@@ -50,6 +50,9 @@ KIND_BY_KEYS_AND_SOURCE: dict[tuple[frozenset[str], object], NotificationKind] =
 }
 #: The reminder's own copy of the notification's created_at, which its details do not repeat.
 DROPPED_METADATA_KEYS = frozenset({"created_at"})
+#: Fields no producer ever set, dropped with their columns; a set one is quarantined, not lost.
+DEAD_REQUEST_FIELD = "scheduled_for"
+DEAD_CHANNEL_FIELD = "retry_count"
 DETAILS_ADAPTER: TypeAdapter[NotificationDetails] = TypeAdapter(NotificationDetails)
 
 
@@ -98,7 +101,9 @@ def notification_request_today(document: RawDocument) -> RawDocument:
     request = document.get(REQUEST)
     if not isinstance(request, Mapping):
         return document
-    fields = {k: v for k, v in request.items() if k != METADATA}
+    if request.get(DEAD_REQUEST_FIELD) is not None:
+        raise Quarantined(f"{REQUEST}.{DEAD_REQUEST_FIELD}: set, but nothing reads it")
+    fields = {k: v for k, v in request.items() if k not in (METADATA, DEAD_REQUEST_FIELD)}
     if fields.get(DETAILS) is None and isinstance(request.get(METADATA), Mapping):
         fields[DETAILS] = details_from_metadata(request[METADATA], request.get("source"))
     fields.update(
@@ -139,7 +144,11 @@ def notification_channels_unique(document: RawDocument) -> RawDocument:
     for channel in channels:
         if not isinstance(channel, Mapping):
             raise Quarantined("channels: an entry is not a channel status")
-        by_type[str(channel.get("channel_type"))] = channel
+        if channel.get(DEAD_CHANNEL_FIELD):
+            raise Quarantined(f"channels: {DEAD_CHANNEL_FIELD} set, but nothing reads it")
+        by_type[str(channel.get("channel_type"))] = {
+            k: v for k, v in channel.items() if k != DEAD_CHANNEL_FIELD
+        }
     return {**document, "channels": [by_type[kind] for kind in sorted(by_type)]}
 
 

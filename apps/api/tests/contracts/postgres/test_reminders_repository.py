@@ -15,7 +15,6 @@ from tests.helpers import ensure_postgres_conversation
 
 from app.db.repositories.reminders import RemindersRepository
 from app.models.reminder_models import (
-    AgentType,
     CreateReminderRequest,
     ReminderDocument,
     ReminderStatus,
@@ -37,7 +36,6 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 def _reminder(**overrides: object) -> ReminderDocument:
     data: dict[str, object] = {
         "user_id": OWNER,
-        "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Drink water", body="stay hydrated"),
         "scheduled_at": datetime.now(UTC) + timedelta(hours=1),
         "status": ReminderStatus.SCHEDULED,
@@ -342,7 +340,6 @@ class TestRemindersUpdate:
 
 def _create_request(title: str = "Drink water", **overrides: object) -> CreateReminderRequest:
     data: dict[str, object] = {
-        "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title=title, body="stay hydrated"),
         "scheduled_at": datetime(2099, 1, 1, 9, 0, tzinfo=UTC),
     }
