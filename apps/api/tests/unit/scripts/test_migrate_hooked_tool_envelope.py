@@ -1,5 +1,6 @@
 """The audit of playbook placeholders that read a hooked tool's output."""
 
+from collections.abc import Mapping
 from unittest.mock import patch
 
 import pytest
@@ -10,12 +11,12 @@ from scripts.migrate_hooked_tool_envelope import (
     playbook_references,
 )
 
-from app.utils.composio_hooks.registry import hook_registry
+from app.services.composio.hooks.registry import hook_registry
 
 HOOKED = frozenset({"TWITTER_RECENT_SEARCH", "GMAIL_GET_CONTACTS"})
 
 
-def _playbook(*steps: dict[str, object]) -> dict[str, object]:
+def _playbook(*steps: Mapping[str, object]) -> dict[str, object]:
     return {"steps": list(steps)}
 
 

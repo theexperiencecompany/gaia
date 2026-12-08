@@ -59,10 +59,10 @@ from app.services.briefing.message import (
 )
 from app.services.briefing.view import briefing_card
 from app.services.delivery.chat_channel import ChatChannel, resolve_proactive_target
+from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.notification_service import notification_service
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
-from app.utils.notification.channel_preferences import normalize_channel_preferences
 from shared.py.wide_events import log
 
 

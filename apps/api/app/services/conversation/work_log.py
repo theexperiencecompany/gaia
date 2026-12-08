@@ -20,8 +20,9 @@ from app.models.conversation_log_models import (
     WorkStarted,
 )
 from app.models.work_cancel_models import WorkCancelled
-from app.services.conversation.log import accept, publish_appended
+from app.services.conversation.log import accept, publish_appended, run_effect
 from app.services.conversation.ports import ClaimLost, EntryRejected
+from app.services.conversation.reducer import stop_covers
 from app.services.conversation.reply_analytics import capture_unanswered_stop, stopped_waking
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.screen import approval_status
@@ -84,7 +85,6 @@ class WorkReport:
     nothing_for_user: bool = False
     image: ImageData | None = None
     awaits_decision: bool = False
-    blocked: bool = False
 
 
 async def record_work_finished(
@@ -113,7 +113,6 @@ async def record_work_finished(
         image=report.image,
         continued_by_decision=continued_by_decision,
         awaits_decision=report.awaits_decision,
-        blocked=report.blocked,
     )
     await accept(runtime_ports(), conversation_id, user_id, entry)
 
@@ -205,6 +204,17 @@ async def logged_decision(
     return (acted or decisions or [None])[0]
 
 
+async def stopped_since_decided(conversation_id: str, user_id: str, approval_id: str) -> bool:
+    """Return whether a Stop logged after the approval's decision covers it, so the work it would carry on is stopped."""
+    decided = await conversation_log_repository.read_log(
+        conversation_id, user_id=user_id, ids=[decision_entry_id(approval_id)]
+    )
+    if not decided:
+        return False
+    state = await runtime_ports().log.state(conversation_id, user_id)
+    return stop_covers(state.stopped_through, decided[0].seq)
+
+
 async def logged_request(
     conversation_id: str, user_id: str, approval_id: str
 ) -> ApprovalRequested | None:
@@ -272,7 +282,7 @@ async def record_work_carried(
     """Append WorkStarted for work started outside a step, answering a logged cause, else caused by everything logged so far.
 
     False when a Stop since refuses it, or other work refuses exclusive work, so nothing dispatches; the
-    step narrates its WorkFinished unless the work is detached (a subagent, a browser job, a replay).
+    step narrates its WorkFinished unless the work is detached (a subagent, a replay).
     """
     ports = runtime_ports()
     if isinstance(cause, LoggedEntry):
@@ -321,8 +331,8 @@ async def record_gaia_stop(
     appended = await ports.log.append_fenced(claim, entry)
     await publish_appended(ports.frames, conversation_id, appended)
     cancelled = WorkCancelled()
-    for cancel in (e for e in appended.effects if isinstance(e, CancelWork)):
-        cancelled = await ports.effects.cancel_work(conversation_id, user_id, cancel)
+    for effect in appended.effects:
+        cancelled = await run_effect(ports.effects, conversation_id, user_id, effect) or cancelled
     return cancelled
 
 

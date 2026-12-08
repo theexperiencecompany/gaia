@@ -138,12 +138,37 @@ class TestProvisionAppLearner:
         assert kwargs["external_ref"] == LEARNER_REF
         assert kwargs["delivery"] is WorkflowDelivery.BRIEF
         assert kwargs["reads_only_from_apps"] is True
+        assert kwargs["reopen_completed"] is False
         assert (kwargs["schedule"].waiting_on, kwargs["schedule"].scheduled_at) == (
             WaitingOn.EVENT,
             NOW + MAX_NEXT_CHECK_AHEAD,
         )
         assert kwargs["initial_canvas"] == starting_canvas(APP_LEARNER_TITLE)
         seams.capture.assert_called_once_with(UserId(USER_ID), TodosAppLearnerProvisioned())
+
+    async def test_a_lost_race_to_a_live_learner_uses_the_winners(
+        self, seams: SimpleNamespace
+    ) -> None:
+        winner = _learner(id=WINNER_ID)
+        seams.create.side_effect = ExternalRefTakenError(winner)
+        seams.repo.get.side_effect = lambda todo_id, user_id: (
+            winner if todo_id == WINNER_ID else None
+        )
+
+        await _provision()
+
+        assert seams.register.await_args.kwargs["todo_id"] == WINNER_ID
+        seams.capture.assert_not_called()
+
+    async def test_a_lost_race_to_a_completed_learner_leaves_it_stopped(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.create.side_effect = ExternalRefTakenError(_learner(completed=True))
+
+        assert (await _provision())["outcome"] == "stopped_by_user"
+        seams.register.assert_not_awaited()
+        seams.dispatch.assert_not_awaited()
+        seams.capture.assert_not_called()
 
     async def test_the_first_schedule_is_one_a_tracked_todo_may_be_created_with(
         self, seams: SimpleNamespace
@@ -166,7 +191,7 @@ class TestProvisionAppLearner:
         assert kwargs["action"] is SubscriptionAction.EXECUTE
         assert kwargs["conditions"] == []
         assert kwargs["repeat_cooldown"] == RepeatCooldown(
-            key_fields=["integration_id", "account_label"],
+            key_fields=["integration_id", "gaia_account_id"],
             seconds=int(timedelta(days=5).total_seconds()),
         )
 

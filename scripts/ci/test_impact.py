@@ -7,13 +7,14 @@ three files. This script turns a coverage database recorded WITH dynamic
 contexts (``--cov-context=test``) into a source-file -> test-ids map, and then
 turns a diff into the subset of tests that can actually see the change.
 
-Four subcommands:
+Five subcommands:
 
   record --coverage-db .coverage.unit --out test-impact-map-unit.json
       Read a coverage DB and emit the map.
 
   fetch
-      Download the newest AVAILABLE map artifact for this slice into $MAP_DIR:
+      Download the newest AVAILABLE map artifact for this slice into the
+      per-job map dir ($MAP_DIR, else $RUNNER_TEMP/test-impact-map):
       the newest trusted master or merge-queue run is tried first, then each older one in
       order until a map lands. One run whose artifact is missing (deleted,
       expired, or a recording that did not upload) must not force the whole
@@ -29,9 +30,14 @@ Four subcommands:
       per-job, so a selection an earlier job left in the box's persistent
       workspace can never narrow a later run; apps/api/.test-impact off one.
 
-`fetch` and `select` read their inputs from the environment (SLICE_NAME,
+  retry-scope --lastfailed <pytest cache file> --out <file>
+      In the merge queue, decide whether a red slice's failed tests are all
+      out of the diff's reach; if so write them to --out for ONE isolated
+      retry, which `pytest.sh slice` runs. Every doubt means no retry.
+
+`fetch`, `select` and `retry-scope` read their inputs from the environment (SLICE_NAME,
 SLICE_PATHS, SLICE_IGNORE, MAP_DIR, TEST_IMPACT_ENABLED,
-GITHUB_REPOSITORY) so a workflow step stays one command
+GITHUB_REPOSITORY, GITHUB_EVENT_NAME) so a workflow step stays one command
 line; every input also has an explicit flag, which is how the tests drive it.
 
 Safety is one-directional: every case we are not sure about widens to ALL.
@@ -110,8 +116,7 @@ INERT_DIRS = ("docs/",)
 #
 # The whole of scripts/ci/ counts, not a hand-picked few: EVERY script in there
 # shapes the environment the suite runs in — the services it talks to
-# (test-services.sh), the sidecar it embeds against (embedding-sidecar.sh), the
-# parallelism it gets (runner.py parallel), the image digests those pull
+# (test-services.sh), the parallelism it gets (runner.py parallel), the image digests those pull
 # (lib/service-images.sh). Naming individual files meant a change to any of the
 # others left the map trusted, and a stale map's answer is a silently narrower
 # test run. Widening is cheap; being wrong here is a green PR on a broken tree.
@@ -424,6 +429,19 @@ def selection_file(slice_name: str) -> Path:
     return base / f"selected-{slice_name}.txt"
 
 
+def map_dir() -> Path:
+    """Return where `fetch` lands maps and `select` and `retry-scope` read them.
+
+    Per-job on a runner: the box's workspace persists, and the record step leaves
+    each run's own unverified map in the checkout's .test-impact-map.
+    """
+    override = os.environ.get("MAP_DIR")
+    if override:
+        return Path(override)
+    runner_temp = os.environ.get("RUNNER_TEMP")
+    return Path(runner_temp) / "test-impact-map" if runner_temp else Path(DEFAULT_MAP_DIR)
+
+
 def cmd_selection_path(args: argparse.Namespace) -> int:
     slice_name = args.slice or os.environ.get("SLICE_NAME", "")
     if not slice_name:
@@ -518,8 +536,7 @@ def cmd_select(args: argparse.Namespace) -> int:
         _emit(slice_name, "all", f"disabled by TEST_IMPACT_ENABLED={value}, running ALL")
         return 0
 
-    map_dir = Path(os.environ.get("MAP_DIR", DEFAULT_MAP_DIR))
-    map_paths = args.map or [str(map_dir / f"{ARTIFACT_PREFIX}{slice_name}.json")]
+    map_paths = args.map or [str(map_dir() / f"{ARTIFACT_PREFIX}{slice_name}.json")]
     if not all(Path(p).is_file() for p in map_paths):
         out.write_text(f"{ALL_MARKER}\n")
         _emit(slice_name, "all", f"ran ALL (no map artifact for slice {slice_name} yet)")
@@ -539,26 +556,7 @@ def cmd_select(args: argparse.Namespace) -> int:
             return 0
         changed = found
 
-    # tests/contracts is the API contract and always runs; the bridge slice
-    # never reaches this command at all (see ci.yml).
-    restrict_to = args.restrict_to or os.environ.get("SLICE_PATHS", "").split()
-    exclude = args.exclude or _parse_ignore(os.environ.get("SLICE_IGNORE", ""))
-
-    files, test_files = load_maps(map_paths)
-    if not files:
-        node_ids, reason, n, total = [ALL_MARKER], "no map available", 0, 0
-    else:
-        node_ids, reason, n, total = select_tests(
-            changed,
-            files,
-            test_files,
-            repo_root=Path(args.repo_root),
-            scope=SliceScope.of(
-                paths=restrict_to,
-                always=args.always or ["tests/contracts"],
-                exclude=exclude,
-            ),
-        )
+    node_ids, reason, n, total = _select_for(changed, map_paths, args)
 
     out.write_text("".join(f"{i}\n" for i in node_ids))
     if node_ids == [ALL_MARKER]:
@@ -568,6 +566,113 @@ def cmd_select(args: argparse.Namespace) -> int:
         summary = f"selected {n} of {total} tests ({reason})"
         mode = "selected"
     _emit(slice_name, mode, summary)
+    return 0
+
+
+def _select_for(
+    changed: list[str], map_paths: list[str], args: argparse.Namespace
+) -> tuple[list[str], str, int, int]:
+    """Run `select_tests` over the maps for this slice's scope: the env, unless flags say."""
+    files, test_files = load_maps(map_paths)
+    if not files:
+        return [ALL_MARKER], "no map available", 0, 0
+    # tests/contracts is the API contract and always runs; the bridge slice
+    # never reaches this command at all (see ci.yml).
+    return select_tests(
+        changed,
+        files,
+        test_files,
+        repo_root=Path(args.repo_root),
+        scope=SliceScope.of(
+            paths=args.restrict_to or os.environ.get("SLICE_PATHS", "").split(),
+            always=args.always or ["tests/contracts"],
+            exclude=args.exclude or _parse_ignore(os.environ.get("SLICE_IGNORE", "")),
+        ),
+    )
+
+
+# ── merge-queue retry ────────────────────────────────────────────────────────
+
+# Only the queue: on a PR push a human is there to stabilise a flake, and a
+# retry would hide it from the one person who can fix it.
+RETRY_EVENT = "merge_group"
+# More failures than this is a broken service or tree rather than a flake, and a
+# serial retry of all of them could outrun the slice's job cap.
+RETRY_MAX_TESTS = 25
+
+
+def retry_decision(
+    failed: list[str], selection: list[str], selection_reason: str
+) -> tuple[list[str], str]:
+    """Return (tests to retry, why); no tests when any failure may be the diff's doing."""
+    if not failed:
+        return [], "pytest failed with no failed test recorded (a crash, a timeout or coverage)"
+    uncollected = [t for t in failed if "::" not in t]
+    if uncollected:
+        return [], f"{len(uncollected)} file(s) failed to collect: {', '.join(uncollected)}"
+    if len(failed) > RETRY_MAX_TESTS:
+        return [], f"{len(failed)} tests failed, over the {RETRY_MAX_TESTS} a retry covers"
+    if selection == [ALL_MARKER]:
+        return [], f"the diff reaches this whole slice ({selection_reason})"
+    reached_files = {i.split("::", 1)[0] for i in selection}
+    reached = [t for t in failed if t.split("::", 1)[0] in reached_files]
+    if reached:
+        return [], f"the diff reaches {len(reached)} failed test(s): {', '.join(reached)}"
+    return failed, f"the diff reaches none of the {len(failed)} failed test(s)"
+
+
+def _failed_tests(lastfailed: Path) -> list[str]:
+    """Read pytest's lastfailed cache: the node ids that failed or errored, sorted."""
+    if not lastfailed.is_file():
+        return []
+    return sorted(json.loads(lastfailed.read_text()))
+
+
+def _retry_selection(
+    map_paths: list[str], args: argparse.Namespace, scratch: Path
+) -> tuple[list[str], str] | str:
+    """Return the diff's selection and its reason, or why the diff's reach is unknown."""
+    if not all(Path(p).is_file() for p in map_paths):
+        return "no test-impact map landed for this slice, so the diff's reach is unknown"
+    if args.changed:
+        changed = [line for line in Path(args.changed).read_text().splitlines() if line.strip()]
+    else:
+        found = _changed_since_the_maps(map_paths, scratch)
+        if found is None:
+            return "the map's commit could not be fetched, so the diff is unknown"
+        changed = found
+    selection, reason, _, _ = _select_for(changed, map_paths, args)
+    return selection, reason
+
+
+def cmd_retry_scope(args: argparse.Namespace) -> int:
+    slice_name = args.slice or os.environ.get("SLICE_NAME", "")
+    if not slice_name:
+        raise SystemExit("retry-scope: SLICE_NAME (or --slice) is required")
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    label = f"test impact retry ({slice_name})"
+
+    if os.environ.get("GITHUB_EVENT_NAME") != RETRY_EVENT:
+        print(f"{label}: no retry — only a {RETRY_EVENT} run retries")
+        return 0
+    failed = _failed_tests(Path(args.lastfailed))
+    map_paths = args.map or [str(map_dir() / f"{ARTIFACT_PREFIX}{slice_name}.json")]
+    found = (
+        _retry_selection(map_paths, args, out.parent / "retry-changed-files.txt")
+        if failed
+        else ([], "")
+    )
+    if isinstance(found, str):
+        print(f"{label}: no retry — {found}")
+        return 0
+    tests, why = retry_decision(failed, *found)
+    if not tests:
+        print(f"{label}: no retry — {why}")
+        return 0
+    out.write_text("".join(f"{t}\n" for t in tests))
+    print(f"{label}: retrying {len(tests)} test(s) once — {why}")
     return 0
 
 
@@ -608,8 +713,10 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 
     repo = os.environ["GITHUB_REPOSITORY"]
     artifact = f"{ARTIFACT_PREFIX}{slice_name}"
-    map_dir = Path(os.environ.get("MAP_DIR", DEFAULT_MAP_DIR))
-    map_dir.mkdir(parents=True, exist_ok=True)
+    target_dir = map_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    # A map an earlier job left is no answer: only one this fetch lands is read.
+    (target_dir / f"{artifact}.json").unlink(missing_ok=True)
 
     try:
         runs = _trusted_runs(repo)
@@ -623,7 +730,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"test impact ({slice_name}): no trusted master run with a map yet")
         return 0
     for run_id, created in runs:
-        if _download_map(repo, artifact, run_id, map_dir):
+        if _download_map(repo, artifact, run_id, target_dir):
             print(f"test impact ({slice_name}): map from run {run_id} ({created})")
             return 0
     newest_run_id = runs[0][0]
@@ -667,8 +774,8 @@ def _trusted_runs(repo: str) -> list[tuple[int, str]]:
     return sorted(runs.items(), key=lambda run: run[1], reverse=True)
 
 
-def _download_map(repo: str, artifact: str, run_id: int, map_dir: Path) -> bool:
-    """Try to land <artifact>.json from ``run_id`` into ``map_dir``.
+def _download_map(repo: str, artifact: str, run_id: int, target_dir: Path) -> bool:
+    """Try to land <artifact>.json from ``run_id`` into ``target_dir``.
 
     Returns True when the artifact downloaded to a non-empty file. A missing
     or empty artifact is NOT an error — the caller walks the next-newest
@@ -685,13 +792,13 @@ def _download_map(repo: str, artifact: str, run_id: int, map_dir: Path) -> bool:
             "--name",
             artifact,
             "--dir",
-            str(map_dir),
+            str(target_dir),
         ],
         capture_output=True,
         text=True,
         check=False,
     )
-    landed = map_dir / f"{artifact}.json"
+    landed = target_dir / f"{artifact}.json"
     if proc.returncode == 0 and landed.is_file() and landed.stat().st_size > 0:
         return True
     landed.unlink(missing_ok=True)
@@ -718,31 +825,40 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Every input defaults from the environment so the workflow step is one
     # command line; the flags exist so the tests can drive it hermetically.
-    sel = sub.add_parser("select", help="impact map + diff -> node ids")
-    sel.add_argument("--slice", default="", help="defaults to $SLICE_NAME")
-    sel.add_argument("--map", action="append", help="defaults to $MAP_DIR/<artifact>.json")
-    sel.add_argument("--changed", help="defaults to the diff from the map's commit")
-    sel.add_argument("--out", help="defaults to the path `selection-path` prints")
-    sel.add_argument("--repo-root", default="apps/api", help="for existence checks")
-    sel.add_argument(
+    scope = argparse.ArgumentParser(add_help=False)
+    scope.add_argument("--slice", default="", help="defaults to $SLICE_NAME")
+    scope.add_argument("--map", action="append", help="defaults to the map dir's <artifact>.json")
+    scope.add_argument("--changed", help="defaults to the diff from the map's commit")
+    scope.add_argument("--repo-root", default="apps/api", help="for existence checks")
+    scope.add_argument(
         "--restrict-to",
         action="append",
         default=[],
         help="only emit ids under these paths (one slice's share of the suite)",
     )
-    sel.add_argument(
+    scope.add_argument(
         "--exclude",
         action="append",
         default=[],
         help="paths this slice does NOT run; defaults to $SLICE_IGNORE",
     )
-    sel.add_argument(
+    scope.add_argument(
         "--always",
         action="append",
         default=[],
         help="paths that always run, e.g. tests/contracts",
     )
+
+    sel = sub.add_parser("select", parents=[scope], help="impact map + diff -> node ids")
+    sel.add_argument("--out", help="defaults to the path `selection-path` prints")
     sel.set_defaults(func=cmd_select)
+
+    retry = sub.add_parser(
+        "retry-scope", parents=[scope], help="the queue's failed tests the diff cannot reach"
+    )
+    retry.add_argument("--lastfailed", required=True, help="pytest's v/cache/lastfailed")
+    retry.add_argument("--out", required=True, help="written only when a retry is allowed")
+    retry.set_defaults(func=cmd_retry_scope)
 
     path = sub.add_parser("selection-path", help="where select writes this slice's selection")
     path.add_argument("--slice", default="", help="defaults to $SLICE_NAME")

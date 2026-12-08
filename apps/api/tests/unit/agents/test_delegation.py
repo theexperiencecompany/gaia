@@ -17,6 +17,7 @@ import fakeredis.aioredis
 from langchain_core.messages import AIMessage, ToolMessage
 import pytest
 
+from app.agents.core.agent_utils import IntegrationMetadata
 from app.agents.core.background import session
 from app.agents.core.background.running_registry import RunningSubagents
 from app.agents.core.background.session import RunKind
@@ -25,6 +26,7 @@ from app.agents.core.subagents.delegation import (
     SUBAGENT_STREAM_ID_PREFIX,
     Delegation,
     SubagentDisplay,
+    _drive,
     delegate,
     runs_in_background,
 )
@@ -51,7 +53,6 @@ from app.services.conversation import work_log
 from app.services.conversation.runtime import install_runtime_ports
 from app.services.conversation.tool_cards import FoldedCards
 from app.utils import background_tasks
-from app.utils.agent_utils import IntegrationMetadata
 from shared.py.conversation_wire import ImageData, ToolDataEntry
 from shared.py.wide_events import log
 from tests.helpers import WideEventRecorder, captured_wide_event
@@ -260,11 +261,38 @@ class TestABlockingRun:
         assert 'GMAIL_SEND({"to":"a@b.c"})' in result
 
     async def test_a_failed_run_frees_its_thread_and_closes_its_row(self, redis: Any) -> None:
-        with _blocking([RuntimeError("graph exploded")]) as h, pytest.raises(RuntimeError):
+        crash = RuntimeError("graph exploded")
+        with _blocking([crash, crash]) as h, pytest.raises(RuntimeError):
             await delegate(_delegation(), background=False)
 
         assert not await _thread_held()
         assert _events(h.writer) == ["subagent_start", "subagent_end"]
+
+    async def test_a_crashed_run_is_resumed_once_on_its_thread_not_redone(self, redis: Any) -> None:
+        delegation = replace(
+            _delegation(), integration_metadata=IntegrationMetadata(integration_id="gmail")
+        )
+        with (
+            _blocking([RuntimeError("provider dropped"), SubagentOutcome(text="done")]) as h,
+            patch(f"{MODULE}.thread_messages", AsyncMock(return_value=[])),
+        ):
+            result = await delegate(delegation, background=False)
+
+        assert result == "done"
+        first_call, resumed_call = h.execute.await_args_list
+        first, resumed = first_call.kwargs["ctx"], resumed_call.kwargs["ctx"]
+        # The resume streams to the same row under the same subagent, with the same metadata.
+        assert {k: v for k, v in resumed_call.kwargs.items() if k != "ctx"} == {
+            k: v for k, v in first_call.kwargs.items() if k != "ctx"
+        }
+        assert resumed_call.kwargs["subagent_id"] == delegation.subagent_id
+        assert resumed_call.kwargs["integration_metadata"] == IntegrationMetadata(
+            integration_id="gmail"
+        )
+        assert resumed_call.kwargs["stream_writer"] is h.writer
+        assert first is delegation.ctx
+        assert resumed.initial_state is None
+        assert resumed.config is delegation.ctx.config
 
     async def test_a_held_thread_refuses_in_whole_sentences(self, redis: Any) -> None:
         await RunningSubagents(CONVERSATION).claim(
@@ -826,3 +854,24 @@ class TestABackgroundRunsStreamLifecycle:
             await _drain()
 
         assert seen["stream_id"] == seen["own"]
+
+
+async def test_a_resumed_runs_call_record_holds_every_call_on_its_thread() -> None:
+    """The crashed attempt's calls never reach the resumed stream; its thread holds them all."""
+    delegation = _delegation()
+    thread = [
+        AIMessage(content="", tool_calls=[{"name": "GMAIL_SEND", "args": {}, "id": "c1"}]),
+        ToolMessage(content="sent", tool_call_id="c1", name="GMAIL_SEND"),
+    ]
+    resumed = SubagentOutcome(text="done", run_messages=())
+    with (
+        patch(
+            f"{MODULE}.execute_subagent_stream", AsyncMock(side_effect=[RuntimeError("x"), resumed])
+        ),
+        patch(f"{MODULE}.thread_messages", AsyncMock(return_value=thread)) as read,
+    ):
+        outcome = await _drive(delegation, delegation.ctx, MagicMock())
+
+    assert outcome.run_messages == tuple(thread)
+    assert outcome.text == "done"
+    read.assert_awaited_once_with(delegation.ctx)

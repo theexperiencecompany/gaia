@@ -415,8 +415,7 @@ async def sweep_expired_memories(user_id: str | None = None) -> list[SweptMemory
     """Forget every row whose forget_after has passed; returns the swept rows.
 
     Each row comes back as (owner, id) so the caller can repair those users'
-    derived state and retire the matching Chroma vectors (Postgres alone
-    flipping is_forgotten leaves them matchable). user_id scopes the sweep
+    derived state and retire the matching vectors. user_id scopes the sweep
     for the repair script; the nightly task sweeps everyone.
     """
     filters: list[ColumnElement[bool]] = [

@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-08)
+
+
+### Features
+
+* **desktop:** load heygaia.io instead of a bundled web app; working restart-to-update ([#2184](https://github.com/theexperiencecompany/gaia/issues/2184)) ([8dc6b7c](https://github.com/theexperiencecompany/gaia/commit/8dc6b7ccc14934bba3d55b812cb7d41ac18f259c))
+
+## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.8.0...desktop-v0.9.0) (2026-12-05)
+
+
+### Features
+
+* **conversation:** the conversation-runtime redesign (stack [#1716](https://github.com/theexperiencecompany/gaia/issues/1716)–[#1723](https://github.com/theexperiencecompany/gaia/issues/1723), landed as one) ([#1723](https://github.com/theexperiencecompany/gaia/issues/1723)) ([8ff2293](https://github.com/theexperiencecompany/gaia/commit/8ff2293d14eb97e6fba582ba1b1fdb9dc3a99730))
+
+
+### Bug Fixes
+
+* **deps:** close the open npm Dependabot alerts ([#1630](https://github.com/theexperiencecompany/gaia/issues/1630)) ([7b2c8cd](https://github.com/theexperiencecompany/gaia/commit/7b2c8cdfb6e9b7553ea0d025a139368a46a30b53))
+
 ## [0.8.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.7.1...desktop-v0.8.0) (2026-10-26)
 
 

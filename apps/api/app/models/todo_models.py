@@ -8,10 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from app.constants.general import MAX_PAGE_NUMBER
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
+    LEGACY_WAITING_ON_USER,
     TODO_RECURRENCE_SHORTCUTS,
     TODO_UPCOMING_DAYS,
     InboxDeskAsk,
-    NoReplyPlan,
     TodoCompleter,
     WaitingOn,
 )
@@ -164,6 +164,13 @@ class TodoBase(BaseModel):
             "Where a tracked todo's scheduled or triggered run result goes: now to the "
             "user's chat platform (comms may hold one that can wait for the brief), into "
             "the next brief, or nowhere. Unrelated to the todo being marked completed."
+        ),
+    )
+    reads_only_from_apps: bool = Field(
+        default=False,
+        description=(
+            "On a tracked todo, its runs only read from the user's apps: every tool that "
+            "could write to, send from or change one is refused."
         ),
     )
 
@@ -676,14 +683,20 @@ class TodoDocument(UserScopedDocument):
     pause_reason: DeactivationReason | None = None
     # A tracked todo's open state: what it waits for until scheduled_at (see open_state.py).
     waiting_on: WaitingOn | None = None
-    question: str | None = None
-    if_no_reply: NoReplyPlan | None = None
-    default_action: str | None = None
-    reasks_used: int = 0
-    hold_checks: int = 0
     completed_at: datetime | None = None
     #: Who closed it; None while open, and on completions recorded before it was.
     completed_by: TodoCompleter | None = None
+
+    @field_validator("waiting_on", mode="before")
+    @classmethod
+    def _read_legacy_user_wait(cls, value: object) -> object:
+        """Read a todo the previous release left waiting on the user as waiting on time.
+
+        The previous release still serves while fold_todo_questions runs. contract_moved_fields
+        folds what it wrote meanwhile, and this read goes with that contract.
+        """
+        return WaitingOn.TIME if value == LEGACY_WAITING_ON_USER else value
+
     # Canvas, activity, observations and log bodies for tracked todos live on the document itself.
     canvas_content: str | None = None
     activity_content: str | None = None
@@ -739,11 +752,6 @@ class TodoUpdate(BaseModel):
     reads_only_from_apps: bool | None = None
     pause_reason: DeactivationReason | None = None
     waiting_on: WaitingOn | None = None
-    question: str | None = None
-    if_no_reply: NoReplyPlan | None = None
-    default_action: str | None = None
-    reasks_used: int | None = None
-    hold_checks: int | None = None
     completed_at: datetime | None = None
     completed_by: TodoCompleter | None = None
     canvas_content: str | None = None

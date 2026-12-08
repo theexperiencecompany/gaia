@@ -71,7 +71,6 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("memories", "shelf_life", "varchar(20) NOT NULL DEFAULT 'durable'"),
     ("bridge_device_mcp_servers", "kind", "varchar(20) NOT NULL DEFAULT 'stdio'"),
     ("bridge_devices", "client", "varchar(20)"),
-    ("memory_vectors", "updated_at", "timestamptz NOT NULL DEFAULT now()"),
 )
 
 
@@ -137,6 +136,8 @@ async def bootstrap_schema(conn: AsyncConnection) -> None:
     await conn.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SCHEMA_BOOTSTRAP_LOCK_ID}
     )
+    # Memory embeddings are pgvector columns; the server image must ship the extension.
+    await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     await conn.run_sync(Base.metadata.create_all)
     await conn.run_sync(_ensure_added_columns)
     await conn.run_sync(_ensure_timestamptz_columns)

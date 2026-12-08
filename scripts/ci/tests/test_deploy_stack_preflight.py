@@ -23,7 +23,7 @@ DOCKER_STUB = """\
 case "$*" in
   *"stack config"*) cat "$STATE/rendered.yml" ;;
   "manifest inspect "*) grep -qxF "$3" "$STATE/registry" ;;
-  *"stack deploy"*) echo deployed >> "$STATE/deploys" ;;
+  *"stack deploy"*) echo "$*" >> "$STATE/deploys" ;;
   *) echo "unexpected docker call: $*" >&2; exit 1 ;;
 esac
 """
@@ -32,12 +32,12 @@ RENDERED = f"""\
 services:
   gaia-backend:
     image: {NS}/gaia:2612.02.abc
-  arq_worker:
+  voice-agent-worker:
     image: {NS}/gaia:2612.02.abc
   browser-host-fallback:
     image: {NS}/gaia-fortress:2612.02.abc
-  chromadb:
-    image: chromadb/chroma:1.5.1@sha256:ccc
+  redis:
+    image: redis:8@sha256:ccc
 """
 
 
@@ -105,7 +105,7 @@ def test_every_missing_image_is_named_in_one_failure(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert f"{NS}/gaia:2612.02.abc" in output
     assert f"{NS}/gaia-fortress:2612.02.abc" in output
-    assert "chromadb" not in output
+    assert "redis" not in output
     assert not deploys.exists()
 
 
@@ -114,4 +114,14 @@ def test_a_stack_whose_images_all_exist_is_deployed(tmp_path: Path) -> None:
         tmp_path, [f"{NS}/gaia:2612.02.abc", f"{NS}/gaia-fortress:2612.02.abc"]
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert deploys.read_text() == "deployed\n"
+    assert len(deploys.read_text().splitlines()) == 1
+
+
+@pytest.mark.regression
+def test_a_service_dropped_from_the_stack_file_is_pruned(tmp_path: Path) -> None:
+    """Regression: arq_worker and embedding-sidecar kept running after the stack file dropped them."""
+    result, deploys = _deploy(
+        tmp_path, [f"{NS}/gaia:2612.02.abc", f"{NS}/gaia-fortress:2612.02.abc"]
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "--prune" in deploys.read_text().split()

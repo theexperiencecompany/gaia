@@ -7,30 +7,39 @@ work is the run's write-up, which todo_run_delivery sends on.
 
 The chat is reused across runs, but each new run starts from an empty executor
 thread: what it needs of earlier runs comes from the todo's canvas and activity,
-never from a replayed checkpoint. Only an approval resume continues the thread.
+never from a replayed checkpoint. An approval resume continues the thread, and so does
+a run that ran past its time slot: it pauses, and a fresh job resumes its checkpoint.
 """
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import timedelta
 import time
 from typing import cast
 from uuid import uuid4
 
 from langgraph.constants import CONF
+from pydantic import BaseModel
 
 from app.agents.core.background.executor_queue import (
     build_lock_value,
     claim_conversation,
     release_lock_if_owned,
 )
-from app.agents.core.background.executor_runner import run_executor_background
+from app.agents.core.background.executor_runner import (
+    RunCut,
+    end_paused_work,
+    hold_paused_work,
+    paused_work_open,
+    run_executor_background,
+)
 from app.agents.core.background.running_registry import stop_stream
 from app.agents.core.background.session import (
     ExecutorRun,
     RunIdentity,
     RunKind,
-    mark_executor_failed,
+    mark_executor_paused,
     mark_executor_spawned,
 )
 from app.agents.core.background.todo_run_delivery import (
@@ -45,6 +54,7 @@ from app.constants.cache import (
     TODO_RUN_STOP_REQUEST_SECONDS,
 )
 from app.constants.log_tags import LogTag
+from app.constants.todos import CONTINUE_TRACKED_TODO_TASK
 from app.helpers.agent_helpers import (
     AgentIdentity,
     AgentLane,
@@ -52,7 +62,7 @@ from app.helpers.agent_helpers import (
     background_authorization,
     build_agent_config,
 )
-from app.models.agent_config import AgentConfigurable
+from app.models.agent_config import AgentConfigurable, AgentConfigurableView
 from app.models.agent_models import agent_user_context
 from app.models.conversation_log_models import LoggedEntry, TodoRun, TodoWoke, WorkOutcome
 from app.models.user_models import AuthenticatedUser
@@ -63,7 +73,9 @@ from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.work_log import record_work_carried
 from app.utils.background_tasks import spawn_background_task
 from app.utils.errors import ConversationNotFoundError
+from app.utils.redis_utils import RedisPoolManager
 from app.utils.user_preferences_utils import onboarding_preferences
+from app.workers.queue import enqueue_worker_job
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
 
@@ -82,6 +94,24 @@ class TodoRunCancelledError(RuntimeError):
     """The user stopped the run from its chat before it finished."""
 
 
+class PausedTodoRun(BaseModel):
+    """A tracked todo run that ran past its time slot: what the job continuing it picks up."""
+
+    todo_id: str
+    user_id: str
+    todo_run: TodoRun
+    task: str
+    conversation_id: str
+    #: The work the run is doing, still open in the todo's chat.
+    task_id: str
+    #: The wake that work answers, whose outcome the continuation delivers.
+    woke: LoggedEntry
+    #: The paused run's stream, whose hold on the chat the continuation takes over.
+    paused_stream_id: str
+    #: The run's request id: every slot spends one per-request token ceiling.
+    root_request_id: str | None
+
+
 @dataclass(frozen=True)
 class TodoRunRequest:
     """One tracked todo run: whose, which run of which todo, the brief, and the todo's chat it runs in."""
@@ -96,6 +126,8 @@ class TodoRunRequest:
     #: Awaited once the chat's executor lock is this run's, so a run that finds
     #: the chat busy never reads as started.
     on_started: Callable[[], Awaitable[object]] | None = None
+    #: The paused run this request continues, on its thread and under its work.
+    continues: PausedTodoRun | None = None
     #: The todo only reads from the user's apps, so its whole run tree does.
     apps_read_only: bool = False
 
@@ -104,26 +136,33 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
     """Run the brief on the executor through to its write-up and delivery, and return what it finished as.
 
     Raises TodoRunFailedError on failure. A run parked on an approval returns None with nothing
-    delivered: the run its approval resumes reports it.
+    delivered: the run its approval resumes reports it. So does a run past its time slot: the
+    job continuing it reports it.
     """
+    paused = request.continues
     stream_id = str(uuid4())
-    task_id = str(uuid4())
+    task_id = paused.task_id if paused is not None else str(uuid4())
     conversation_id = request.conversation_id
     user_id = request.user.user_id
     configurable = await _todo_run_configurable(request, stream_id)
+    if paused is not None:
+        configurable["root_request_id"] = paused.root_request_id
+    paused_lock = None if paused is None else build_lock_value(paused.paused_stream_id, task_id)
 
-    if not await claim_conversation(conversation_id, build_lock_value(stream_id, task_id)):
+    if not await claim_conversation(
+        conversation_id, build_lock_value(stream_id, task_id), taking_over=paused_lock
+    ):
         raise ExecutorBusyError(
             f"the executor is already running in conversation {conversation_id}"
         )
 
+    if paused is not None and not await paused_work_open(conversation_id, user_id, task_id):
+        # A Stop ended the work while it was paused: nothing runs for it.
+        await release_lock_if_owned(conversation_id, stream_id, task_id)
+        log.set_ns("tracked_todo", continuation_stopped=True)
+        return None
     try:
-        if request.on_started is not None:
-            await request.on_started()
-        # Under the lock: no other executor can be writing the threads it drops.
-        if request.fresh_thread:
-            await _reset_executor_threads(conversation_id)
-        woke = await _log_the_wake(request, task_id)
+        woke = paused.woke if paused is not None else await _start_the_run(request, task_id)
     except Exception:
         # No run owns the lock yet, so nothing else would ever release it.
         await release_lock_if_owned(conversation_id, stream_id, task_id)
@@ -139,30 +178,37 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
             task_id=task_id,
             user_message_id=None,
             t_dispatch_perf=time.perf_counter(),
+            resumes=paused is not None,
         ),
     )
     run_task = spawn_background_task(
-        run_executor_background(run=run, task=request.task, configurable=configurable),
+        run_executor_background(
+            run=replace(run, owner_continues=True), task=request.task, configurable=configurable
+        ),
         name=TODO_EXECUTOR_TASK_NAME,
     )
-    try:
-        # Shielded so it is marked abandoned, or stopped, before it is cancelled.
-        await asyncio.wait_for(asyncio.shield(run_task), BACKGROUND_EXECUTOR_WAIT_TIMEOUT)
-    except asyncio.CancelledError:
-        # The job was cancelled (a worker shutting down): a run left going would hold the
-        # chat past this process, so the job's retry finds it busy.
-        await _stop_with_the_job(conversation_id, stream_id, run_task)
-        raise
-    except TimeoutError:
-        reason = f"the executor did not finish within {BACKGROUND_EXECUTOR_WAIT_TIMEOUT}s"
-        # Abandoned, so the finalize the cancel triggers logs no result.
-        mark_executor_failed(
-            stream_id, reason
-        )  # pragma: no mutate — the reason dies with the session torn down below
-        # Stopped, or it keeps calling tools while the worker's retry runs the todo again.
-        run_task.cancel()
-        await asyncio.wait({run_task})
-        raise TodoRunFailedError(reason) from None
+    if await _wait_for_the_run(conversation_id, stream_id, run_task) is RunCut.PAUSED:
+        try:
+            await hand_paused_run_to_job(
+                PausedTodoRun(
+                    todo_id=request.todo_run.todo_id,
+                    user_id=user_id,
+                    todo_run=request.todo_run,
+                    task=request.task,
+                    conversation_id=conversation_id,
+                    task_id=task_id,
+                    woke=woke,
+                    paused_stream_id=stream_id,
+                    root_request_id=AgentConfigurableView.model_validate(
+                        configurable
+                    ).root_request_id,
+                )
+            )
+        except Exception as e:
+            # Nothing else would ever continue it: its work ends, and the job's attempt fails.
+            await end_paused_work(conversation_id, user_id, task_id, stream_id)
+            raise TodoRunFailedError("the paused run's continuation could not be queued") from e
+        return None
     log_port = runtime_ports().log
     try:
         state = await log_port.state(conversation_id, user_id)
@@ -182,8 +228,56 @@ async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | Non
     return finished
 
 
+async def _start_the_run(request: TodoRunRequest, task_id: str) -> LoggedEntry:
+    """Open a new run under the chat's lock: its start hook, a fresh thread when asked, its wake."""
+    if request.on_started is not None:
+        await request.on_started()
+    # Under the lock: no other executor can be writing the threads it drops.
+    if request.fresh_thread:
+        await _reset_executor_threads(conversation_id=request.conversation_id)
+    return await _log_the_wake(request, task_id)
+
+
+async def _wait_for_the_run(
+    conversation_id: str, stream_id: str, run_task: asyncio.Task[RunCut | None]
+) -> RunCut | None:
+    """Wait out the run's time slot and return how it was cut short, if it was.
+
+    A run still mid-step when the wait ends is cut there, as paused: its checkpoint holds
+    every step it finished, and the job continuing it resumes from that one.
+    """
+    try:
+        # Shielded so it is marked paused, or stopped, before it is cancelled.
+        return await asyncio.wait_for(asyncio.shield(run_task), BACKGROUND_EXECUTOR_WAIT_TIMEOUT)
+    except asyncio.CancelledError:
+        # The job was cancelled (a worker shutting down): a run left going would hold the
+        # chat past this process, so the job's retry finds it busy.
+        await _stop_with_the_job(conversation_id, stream_id, run_task)
+        raise
+    except TimeoutError:
+        mark_executor_paused(stream_id)
+        run_task.cancel()
+        await asyncio.wait({run_task})
+        return RunCut.PAUSED
+
+
+async def hand_paused_run_to_job(
+    paused: PausedTodoRun, *, attempt: int = 0, after: timedelta = timedelta(0)
+) -> None:
+    """Queue the job that continues the paused run on its thread and delivers what it finishes as."""
+    await hold_paused_work(paused.conversation_id, paused.task_id, after)
+    await enqueue_worker_job(
+        await RedisPoolManager.get_pool(),
+        CONTINUE_TRACKED_TODO_TASK,
+        paused,
+        attempt,
+        _defer_by=after,
+    )
+    log.set_ns("tracked_todo", paused="ran past its time slot")
+
+
 async def _stop_with_the_job(
-    conversation_id: str, stream_id: str, run_task: asyncio.Task[None]
+    conversation_id: str, stream_id: str, run_task: asyncio.Task[RunCut | None]
 ) -> None:
     """Stop the run as a Stop would and wait, bounded, for its finalize to free the chat and log its work.
 
@@ -245,7 +339,7 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         write_up=outcome.text,
         reply=outcome.settled.outcome,
         nothing_for_user=work.nothing_for_user,
-        blocked=work.blocked,
+        asked=work.awaits_decision,
         message_class=run.message_class,
     )
 

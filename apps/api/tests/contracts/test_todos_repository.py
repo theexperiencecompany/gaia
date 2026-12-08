@@ -1545,6 +1545,88 @@ class TestClaimSubscriptionRepeat:
 
         assert await self._claim(repo, created.id, watch, datetime.now(UTC)) is False
 
+    async def test_a_claim_that_can_no_longer_hold_anything_off_is_dropped(
+        self, repo, make_doc
+    ) -> None:
+        """Otherwise the map grows one entry per account the user ever connected, forever."""
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+
+        later = first + self.HOLD
+        await self._claim(repo, created.id, watch, later, subject="acct-b")
+
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].repeat_claims == {"acct-b": later}
+
+
+class TestReleaseSubscriptionRepeat:
+    """Giving a repeat slot back only undoes the claim the event that took it actually made."""
+
+    HOLD = timedelta(days=5)
+
+    @staticmethod
+    async def _claim(repo, todo_id: str, watch: TriggerSubscription, now: datetime) -> None:
+        assert (
+            await repo.claim_subscription_repeat(
+                todo_id,
+                user_id="u1",
+                subscription_id=watch.id,
+                subject="acct-a",
+                now=now,
+                holds_off=TestReleaseSubscriptionRepeat.HOLD,
+            )
+            is True
+        )
+
+    async def test_the_event_that_took_the_slot_gives_it_back(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        released = await repo.release_subscription_repeat(
+            created.id, user_id="u1", subscription_id=watch.id, subject="acct-a", claimed_at=now
+        )
+
+        assert released is True
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].repeat_claims == {}
+
+    async def test_a_slot_a_newer_event_holds_is_not_given_back(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        older = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, older)
+        newer = older + self.HOLD
+        assert (
+            await repo.claim_subscription_repeat(
+                created.id,
+                user_id="u1",
+                subscription_id=watch.id,
+                subject="acct-a",
+                now=newer,
+                holds_off=self.HOLD,
+            )
+            is True
+        )
+
+        released = await repo.release_subscription_repeat(
+            created.id,
+            user_id="u1",
+            subscription_id=watch.id,
+            subject="acct-a",
+            claimed_at=older,
+        )
+
+        assert released is False
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].repeat_claims == {"acct-a": newer}
+
 
 class TestListWithExpiredSubscriptions:
     """The expiry safety net reads every user's open todos with a watch past its deadline."""

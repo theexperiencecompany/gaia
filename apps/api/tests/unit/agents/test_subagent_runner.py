@@ -1,6 +1,8 @@
 """Unit tests for subagent_runner.py."""
 
+from collections.abc import Iterator
 from contextlib import contextmanager
+import time
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -22,6 +24,7 @@ from app.agents.core.background.session import RunKind, StreamSession, create_se
 from app.agents.core.background.session_writer import make_session_writer
 from app.agents.core.background.subagent_channel import SubagentCancel
 from app.agents.core.graph_manager import GraphUnavailableError
+from app.agents.core.run_progress import StallSignal
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
@@ -34,6 +37,9 @@ from app.agents.core.subagents.subagent_runner import (
     build_initial_messages,
     execute_subagent_stream,
     prepare_executor_execution,
+    resume_subagent,
+    thread_messages,
+    thread_state,
 )
 from app.agents.llm.lane import AgentRole
 from app.agents.prompts.workflow_prompts import WORKFLOW_DELIVERY_SECTIONS
@@ -46,10 +52,11 @@ from app.constants.agents import (
 from app.constants.general import EXECUTOR_INTEGRATION_ID
 from app.constants.graphs import GraphName
 from app.constants.llm import (
-    BUDGET_STOP_METADATA_KEY,
     DEV_MODEL_OPTIONS,
     EXECUTOR_SEGMENT_STEPS,
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_SIGNAL_KWARG,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread
@@ -832,7 +839,7 @@ class TestProcessUpdatesPayload:
     async def test_a_budget_stop_is_the_runs_answer_not_a_silent_end(self):
         """The wall answers without a model, so no token streams: its stop text must still be the result."""
         stop = "You've used this month's AI usage allowance, so chat, workflows and tracked todos are paused until December 8, when it resets."
-        wall = AIMessage(content=stop, response_metadata={BUDGET_STOP_METADATA_KEY: True})
+        wall = AIMessage(content=stop, response_metadata={STOP_ANSWER_METADATA_KEY: True})
         run = _make_run()
 
         with patch("app.agents.core.subagents.subagent_runner.log"), self._entries([]):
@@ -841,6 +848,22 @@ class TestProcessUpdatesPayload:
 
         assert outcome.text == stop
         assert outcome.answered
+
+    @pytest.mark.asyncio
+    async def test_only_a_models_own_message_marked_as_a_stop_is_the_stop_answer(self):
+        """An ordinary reply is no stop's text, and a marker on anything but an AI message names none."""
+        reply = AIMessage(content="an ordinary reply")
+        marked_tool = ToolMessage(
+            content="not a model's words",
+            tool_call_id="tc-1",
+            response_metadata={STOP_ANSWER_METADATA_KEY: True},
+        )
+        run = _make_run()
+
+        with patch("app.agents.core.subagents.subagent_runner.log"), self._entries([]):
+            await _process_updates_payload(run, {"agent": {"messages": [reply, marked_tool]}})
+
+        assert run.stop_answer is None
 
     @pytest.mark.asyncio
     async def test_only_tool_bearing_messages_are_captured(self):
@@ -2142,7 +2165,7 @@ async def test_an_executor_runs_custom_mcp_tool_card_names_the_integration_it_ca
     with (
         patch("app.agents.core.subagents.subagent_runner.log"),
         patch(
-            "app.utils.agent_utils.get_tool_registry",
+            "app.agents.core.agent_utils.get_tool_registry",
             new_callable=AsyncMock,
             return_value=_UnknownToolRegistry(),
         ),
@@ -2152,12 +2175,12 @@ async def test_an_executor_runs_custom_mcp_tool_card_names_the_integration_it_ca
             return_value=_ColdMcpClient(),
         ),
         patch(
-            "app.utils.agent_utils.get_mcp_client",
+            "app.agents.core.agent_utils.get_mcp_client",
             new_callable=AsyncMock,
             return_value=_ColdMcpClient(),
         ),
         patch(
-            "app.utils.agent_utils._integration_display",
+            "app.agents.core.agent_utils._integration_display",
             new_callable=AsyncMock,
             return_value=("https://weather.example/icon.png", "Bundle Weather"),
         ),
@@ -2306,3 +2329,240 @@ def test_each_stamped_result_of_the_run_itself_counts_once() -> None:
         _process_messages_payload(run, (message, {}))
 
     assert run.progress == 2
+
+
+@pytest.fixture
+def _no_tool_cards() -> Iterator[None]:
+    """Announce no tool cards: these runs are about turns and segments, not what the UI shows."""
+    with patch(
+        "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+        AsyncMock(return_value=[]),
+    ):
+        yield
+
+
+def _turn(*names: str) -> _StreamEvent:
+    """One agent-node update whose model turn called names, with its token count."""
+    message = AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": {}, "id": f"{name}-c"} for name in names],
+        usage_metadata={"input_tokens": 100, "output_tokens": 1, "total_tokens": 101},
+    )
+    return ("updates", {"agent": {"messages": [message]}})
+
+
+def _signalled(signal: StallSignal) -> _StreamEvent:
+    message = ToolMessage(
+        content="r",
+        tool_call_id="c",
+        name="look",
+        additional_kwargs={LOOP_GUARD_SIGNAL_KWARG: signal.value},
+    )
+    return ("messages", (message, {"agent_thread_id": "t1"}))
+
+
+async def _stalled_event(graph: _SegmentedGraph) -> dict[str, Any]:
+    with patch("app.agents.core.subagents.subagent_runner.log") as log:
+        await execute_subagent_stream(_make_ctx(subagent_graph=graph), subagent_id="sub-1")
+    (stalled,) = [
+        c.kwargs["run_stalled"] for c in log.set.call_args_list if "run_stalled" in c.kwargs
+    ]
+    return stalled
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAStalledRunsTelemetry:
+    """What a stalled run was stuck on goes on its wide event, never into its result."""
+
+    async def test_the_loop_guards_latest_signal_names_the_stall(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _signalled(StallSignal.SAME_RESULT)], True),
+            ([_turn("look"), _signalled(StallSignal.IDENTICAL_FAILURE)], True),
+            ([_reply("report")], False),
+        )
+        graph.aget_state = AsyncMock(
+            return_value=MagicMock(
+                values={
+                    "todos": [
+                        {"id": "a", "content": "x", "status": "pending", "created_at": ""},
+                        {"id": "b", "content": "y", "status": "completed", "created_at": ""},
+                    ]
+                }
+            )
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert stalled == {
+            "signal": StallSignal.IDENTICAL_FAILURE.value,
+            "segments": 2,
+            "input_tokens": 200,
+            "open_items": 1,
+        }
+
+    async def test_with_no_signal_a_stall_is_no_new_state(self) -> None:
+        graph = _SegmentedGraph(
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("report")], False),
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert (stalled["signal"], stalled["open_items"]) == (StallSignal.NO_NEW_STATE.value, 0)
+
+    async def test_progress_clears_an_old_segments_signal(self) -> None:
+        graph = _SegmentedGraph(
+            ([_signalled(StallSignal.SAME_RESULT)], True),
+            ([_tool_result(progress=True)], True),
+            ([_tool_result(progress=False)], True),
+            ([_tool_result(progress=False)], True),
+            ([_reply("report")], False),
+        )
+
+        stalled = await _stalled_event(graph)
+
+        assert stalled["signal"] == StallSignal.NO_NEW_STATE.value
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAStuckSegment:
+    async def test_a_turn_repeated_three_times_ends_its_segment_early(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("look"), _turn("look"), _turn("never-reached")], False),
+            ([_turn("look"), _turn("look"), _turn("look")], False),
+            ([_reply("report")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert outcome.stalled is True
+        assert len(graph.calls) == 3
+        assert graph.calls[1][0] is None
+
+    async def test_a_cycle_is_looked_for_within_one_segment(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("look"), _tool_result(progress=True)], True),
+            ([_turn("look"), _reply("done")], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert (outcome.text, outcome.stalled) == ("done", False)
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestARunsTimeSlot:
+    async def test_a_run_past_its_slot_pauses_after_the_step_under_way(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _turn("never-reached")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert (outcome.paused, outcome.stalled, outcome.text) == (True, False, "")
+
+    async def test_a_run_inside_its_slot_runs_on(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _reply("done")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=time.monotonic() + 3600)
+
+        assert (outcome.paused, outcome.stalled, len(graph.calls)) == (False, False, 1)
+
+
+def test_a_resumed_run_continues_its_checkpoint_with_no_new_input() -> None:
+    ctx = _make_ctx(subagent_graph=MagicMock())
+
+    resumed = resume_subagent(ctx)
+
+    assert resumed.initial_state is None
+    assert (resumed.config, resumed.subagent_graph) == (ctx.config, ctx.subagent_graph)
+    assert ctx.initial_state is not None
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestTheRunsTurns:
+    async def test_different_turns_in_a_row_are_work_not_a_cycle(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn("look"), _turn("read"), _turn("send"), _tool_result(progress=True)], False),
+        )
+
+        outcome = await _run_segments(graph)
+
+        assert (outcome.stalled, len(graph.calls)) == (False, 1)
+
+    async def test_a_paused_run_keeps_the_calls_it_announced_and_is_metered_paused(self) -> None:
+        graph = _SegmentedGraph(([_turn("look"), _turn("never-reached")], False))
+        with (
+            patch("app.agents.core.subagents.subagent_runner.observe_subagent_run") as observe,
+            patch("app.agents.core.subagents.subagent_runner.time.monotonic", return_value=50.0),
+        ):
+            outcome = await _run_segments(graph, slot_ends_at=50.0)
+
+        assert outcome.paused is True
+        announced = [m for m in outcome.run_messages if isinstance(m, AIMessage)]
+        assert [m.tool_calls[0]["name"] for m in announced] == ["look"]
+        assert observe.call_args.kwargs == {"subagent_id": "test", "status": "paused"}
+        assert 0 <= observe.call_args.args[0] < 60
+
+
+@pytest.mark.unit
+class TestAFinishTheGateRefused:
+    def test_its_result_answers_nothing(self) -> None:
+        run = _StreamRun(
+            ctx=_make_ctx(), stream_writer=None, integration_metadata=None, subagent_id=None
+        )
+        refused = ToolMessage(
+            content="Not finished: open items",
+            tool_call_id="f1",
+            name="finish_task",
+            status="error",
+        )
+
+        _process_messages_payload(run, (refused, {}))
+
+        assert run.finish_result is None
+
+
+@pytest.mark.unit
+class TestAThreadReadBack:
+    async def test_its_state_and_messages_come_from_the_runs_own_checkpoint(self) -> None:
+        message = HumanMessage(content="hi")
+        graph = MagicMock()
+        graph.aget_state = AsyncMock(return_value=MagicMock(values={"messages": [message]}))
+        ctx = _make_ctx(subagent_graph=graph)
+
+        assert await thread_state(ctx) == {"messages": [message]}
+        assert await thread_messages(ctx) == [message]
+        graph.aget_state.assert_awaited_with(ctx.config)
+
+    @pytest.mark.parametrize("values", [{}, None, "not a channel map"])
+    async def test_a_thread_that_never_ran_holds_nothing(self, values: object) -> None:
+        graph = MagicMock()
+        graph.aget_state = AsyncMock(return_value=MagicMock(values=values))
+        ctx = _make_ctx(subagent_graph=graph)
+
+        assert await thread_state(ctx) == {}
+        assert await thread_messages(ctx) == []
+
+
+@pytest.mark.unit
+@pytest.mark.usefixtures("_no_tool_cards")
+class TestAnAnswerPastTheSlot:
+    async def test_a_final_answer_after_the_slot_is_delivered_not_paused(self) -> None:
+        """A run that answers after its slot ended has finished: its answer must not be lost."""
+        answer = ("updates", {"agent": {"messages": [AIMessage(content="all done")]}})
+        graph = _SegmentedGraph(([answer, _reply("all done")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert outcome.paused is False
+
+    async def test_a_finish_after_the_slot_is_delivered_not_paused(self) -> None:
+        graph = _SegmentedGraph(([_turn("finish_task"), _reply("finished")], False))
+
+        outcome = await _run_segments(graph, slot_ends_at=0.0)
+
+        assert outcome.paused is False

@@ -1713,6 +1713,16 @@
             ],
             "title": "Impersonated"
           },
+          "impersonator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Impersonator"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "inactive_email_count": {
             "anyOf": [
               {
@@ -4515,8 +4525,14 @@
         "description": "The agent paused at a sensitive step and needs the human to take over.",
         "properties": {
           "category": {
-            "$ref": "#/components/schemas/SensitiveCategory",
-            "default": "none"
+            "$ref": "#/components/schemas/SensitiveCategory"
+          },
+          "chat_ask": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Chat Ask",
+            "type": "array"
           },
           "handoff_id": {
             "title": "Handoff Id",
@@ -4539,6 +4555,21 @@
             ],
             "default": null,
             "title": "Live View Url"
+          },
+          "login_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Login Note"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/HandoffMode"
           },
           "reason": {
             "title": "Reason",
@@ -4567,6 +4598,8 @@
         },
         "required": [
           "handoff_id",
+          "category",
+          "mode",
           "reason",
           "status"
         ],
@@ -4724,13 +4757,6 @@
             "title": "Kind",
             "type": "string"
           },
-          "redirects": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Redirects",
-            "type": "array"
-          },
           "replay_url": {
             "anyOf": [
               {
@@ -4758,13 +4784,6 @@
           "summary": {
             "title": "Summary",
             "type": "string"
-          },
-          "user_notes": {
-            "items": {
-              "type": "string"
-            },
-            "title": "User Notes",
-            "type": "array"
           }
         },
         "required": [
@@ -4824,9 +4843,10 @@
         "type": "object"
       },
       "BrowserSessionStatus": {
-        "description": "Lifecycle state of a browser session: working, then how it ended.",
+        "description": "Lifecycle state of a browser session: working, waiting on the user, then how it ended.",
         "enum": [
           "running",
+          "awaiting_user",
           "completed",
           "failed",
           "cancelled"
@@ -4925,15 +4945,6 @@
         ],
         "title": "BrowserStepSnapshot",
         "type": "object"
-      },
-      "BrowserStopOutcome": {
-        "description": "What a stop came to, as the job's ending of record says.",
-        "enum": [
-          "stopped",
-          "already_ended"
-        ],
-        "title": "BrowserStopOutcome",
-        "type": "string"
       },
       "BrowserTaskDataCard": {
         "description": "One tool card: stored on messages and log entries, and streamed in frames.\n\nEvery key an emitter stamps is declared, because Pydantic drops undeclared keys on dump.\ndata is open on purpose: each tool owns the JSON its card reads.",
@@ -5103,7 +5114,7 @@
         "type": "object"
       },
       "BrowserTaskFrame": {
-        "description": "One recap frame: a step screenshot plus what the agent was doing.",
+        "description": "One recap frame: a step screenshot plus what the browser was doing.",
         "properties": {
           "caption": {
             "anyOf": [
@@ -10128,7 +10139,8 @@
           "out_of_scope",
           "unknown_account",
           "account_expired",
-          "timeout"
+          "timeout",
+          "interrupted"
         ],
         "title": "DispatchErrorKind",
         "type": "string"
@@ -13094,6 +13106,15 @@
         "title": "HandoffDecisionResponse",
         "type": "object"
       },
+      "HandoffMode": {
+        "description": "How the user settles a handoff: on the page in the live browser, or by replying in chat.",
+        "enum": [
+          "take_over",
+          "reply"
+        ],
+        "title": "HandoffMode",
+        "type": "string"
+      },
       "HandoffStatus": {
         "description": "State of a live-view handoff: pending, completed, cancelled, expired, or failed.",
         "enum": [
@@ -13269,6 +13290,26 @@
           "response"
         ],
         "title": "ImageToTextResponse",
+        "type": "object"
+      },
+      "Impersonator": {
+        "additionalProperties": false,
+        "description": "The WorkOS dashboard member signed in as this user, and the reason they gave.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "reason"
+        ],
+        "title": "Impersonator",
         "type": "object"
       },
       "ImportTokenResponse": {
@@ -14533,6 +14574,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "rule_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value of the tool's gate-computed argument this row's rule covers (send, submit, ...); null when it covers the whole tool.",
+            "title": "Rule Value"
           }
         },
         "required": [
@@ -15280,6 +15333,14 @@
         "title": "LiveTask",
         "type": "object"
       },
+      "LiveViewCloseCode": {
+        "description": "Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.",
+        "enum": [
+          4404
+        ],
+        "title": "LiveViewCloseCode",
+        "type": "integer"
+      },
       "LiveViewTokenResponse": {
         "description": "A short-lived takeover token for opening the cross-origin live view.",
         "properties": {
@@ -15288,6 +15349,11 @@
             "title": "Expires In",
             "type": "integer"
           },
+          "session_gone_code": {
+            "$ref": "#/components/schemas/LiveViewCloseCode",
+            "default": 4404,
+            "description": "The close code the live view ends with once the session is gone: never redial it."
+          },
           "token": {
             "title": "Token",
             "type": "string"
@@ -15295,7 +15361,8 @@
         },
         "required": [
           "token",
-          "expires_in"
+          "expires_in",
+          "session_gone_code"
         ],
         "title": "LiveViewTokenResponse",
         "type": "object"
@@ -17395,7 +17462,7 @@
         "properties": {
           "degraded": {
             "default": false,
-            "description": "Whether the embedding sidecar failed fast and recall ran without dense search or the reranker; such a result is never cached",
+            "description": "Whether the embedder or reranker failed fast and recall ran without dense search or the reranker; such a result is never cached",
             "title": "Degraded",
             "type": "boolean"
           },
@@ -18745,6 +18812,7 @@
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
+                    "question": "#/components/schemas/QuestionNotification",
                     "reminder": "#/components/schemas/ReminderNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "todo": "#/components/schemas/TodoNotification",
@@ -18801,6 +18869,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ApprovalNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuestionNotification"
                   }
                 ]
               },
@@ -19067,6 +19138,7 @@
                     "gmail_personalized": "#/components/schemas/GmailPersonalizedNotification",
                     "integration_expired": "#/components/schemas/IntegrationExpiredNotification",
                     "memory_ready": "#/components/schemas/MemoryReadyNotification",
+                    "question": "#/components/schemas/QuestionNotification",
                     "reminder": "#/components/schemas/ReminderNotification",
                     "system_workflows_provisioned": "#/components/schemas/SystemWorkflowsProvisionedNotification",
                     "todo": "#/components/schemas/TodoNotification",
@@ -19123,6 +19195,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/ApprovalNotification"
+                  },
+                  {
+                    "$ref": "#/components/schemas/QuestionNotification"
                   }
                 ]
               },
@@ -21042,7 +21117,8 @@
           "routine",
           "user_timed",
           "user_triggered",
-          "urgent"
+          "urgent",
+          "expiring"
         ],
         "title": "ProactiveMessageClass",
         "type": "string"
@@ -22446,6 +22522,27 @@
           "message"
         ],
         "title": "PushTokenResponse",
+        "type": "object"
+      },
+      "QuestionNotification": {
+        "additionalProperties": false,
+        "description": "A run waiting on the user's answer, in the conversation it asked in.",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "question",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "conversation_id"
+        ],
+        "title": "QuestionNotification",
         "type": "object"
       },
       "QuietHours": {
@@ -26802,7 +26899,7 @@
         "type": "object"
       },
       "StandingPermission": {
-        "description": "A permission the user granted, on an approval card, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
+        "description": "A permission the user granted, on a card or by a plain yes as their next message, to run calls without asking.\n\nTASK reaches only runs of todo_id; APP reaches every run. It names one tool or one\nintegration. grant is the user's words, the only text the judge reads to match a call.",
         "properties": {
           "grant": {
             "maxLength": 500,
@@ -33866,13 +33963,11 @@
             "title": "Approval Ids",
             "type": "array"
           },
-          "browser_jobs": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/BrowserStopOutcome"
-            },
-            "description": "Browser jobs reached, with what each stop came to.",
-            "title": "Browser Jobs",
-            "type": "object"
+          "browser_closed": {
+            "default": false,
+            "description": "The conversation's live browser was closed.",
+            "title": "Browser Closed",
+            "type": "boolean"
           },
           "executor_spared": {
             "default": false,
@@ -33930,8 +34025,8 @@
           "pending_task_ids",
           "subagent_ids",
           "approval_ids",
-          "browser_jobs",
-          "replay_ids"
+          "replay_ids",
+          "browser_closed"
         ],
         "title": "WorkCancelled",
         "type": "object"
@@ -58533,7 +58628,7 @@
     },
     "/api/v1/{file_id}": {
       "delete": {
-        "description": "Delete a file from Cloudinary, MongoDB, and ChromaDB.",
+        "description": "Delete a file from the blob store, MongoDB, and the vector index.",
         "operationId": "file_delete_file_endpoint",
         "parameters": [
           {

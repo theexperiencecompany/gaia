@@ -25,8 +25,8 @@ from app.models.presence_models import PresenceSnapshot
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.delivery.presence import active_surface, read_presence
+from app.services.notification.channel_preferences import normalize_channel_preferences
 from app.services.platform_link_service import linked_platforms_of
-from app.utils.notification.channel_preferences import normalize_channel_preferences
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.delivery import ProactiveDestination
 from shared.py.analytics.catalog.settings import SettingsChatChannelPriorityUpdated
@@ -69,6 +69,11 @@ async def set_chat_channel_priority(user_id: str, priority: Sequence[str]) -> No
 
 #: Why a platform was chosen: the user wrote there within the active window, or it led their order.
 ChatChannelBasis = Literal["recent_activity", "priority"]
+
+
+def bot_chat_address(source: ConversationSource, user_id: str) -> str:
+    """Name the user's own chat on a bot platform, where a reply to anything GAIA sent there arrives."""
+    return f"{source.value}:{user_id}"
 
 
 @dataclass(frozen=True, slots=True)

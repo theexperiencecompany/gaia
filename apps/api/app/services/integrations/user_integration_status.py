@@ -17,7 +17,7 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.core.websocket_manager import websocket_manager
 from app.db.repositories.errors import RepositoryError
-from app.db.repositories.user_integrations import user_integration_repository
+from app.db.repositories.user_integrations import ConnectTransition, user_integration_repository
 from app.decorators.caching import CacheInvalidator
 from app.services.integrations.hook_registry import emit_connected
 from app.services.integrations.hooks import IntegrationConnection
@@ -71,20 +71,20 @@ async def update_user_integration_status(
     """
     log.set(integration={"provider": integration_id, "action": "update_status"})
 
-    # Read before the write: an MCP client reconnecting to a live server writes CONNECTED again.
-    before = (
-        await user_integration_repository.get_for_user(user_id, integration_id)
-        if status == IntegrationStatus.CONNECTED
-        else None
-    )
-    success = await user_integration_repository.set_status(
-        user_id,
-        integration_id,
-        status=status,
-        expired_reason=expired_reason,
-    )
-    if not success:
-        return False
+    # One conditional write decides the transition, so two callbacks landing together
+    # cannot both report a new connect and queue two learner runs.
+    transition: ConnectTransition | None = None
+    if status == IntegrationStatus.CONNECTED:
+        transition = await user_integration_repository.mark_connected(user_id, integration_id)
+    else:
+        success = await user_integration_repository.set_status(
+            user_id,
+            integration_id,
+            status=status,
+            expired_reason=expired_reason,
+        )
+        if not success:
+            return False
 
     log.info(
         f"{LogTag.INTEGRATION} Updated user integration status to",
@@ -92,14 +92,14 @@ async def update_user_integration_status(
         integration_id=integration_id,
         status=status,
     )
-    if status == IntegrationStatus.CONNECTED:
+    if transition is not None:
         await publish_connected(
             IntegrationConnection(
                 user_id=user_id,
                 integration_id=integration_id,
                 account=None,
-                newly_connected=before is None or before.status != IntegrationStatus.CONNECTED,
-                reconnected=before is not None and before.connected_at is not None,
+                newly_connected=transition.newly_connected,
+                reconnected=transition.reconnected,
             )
         )
     else:

@@ -131,3 +131,22 @@ export const overlayVariants = tv({
   },
   defaultVariants: { surface: "default", backdrop: "none" },
 });
+
+/** v2's checkbox sizes (v3 has one, 16px), and an unchecked control drawn as a dashed ring in a status colour (v2's todo circle); gaia.css. */
+export const checkboxVariants = tv({
+  variants: {
+    size: {
+      sm: "",
+      md: "gaia-checkbox-md",
+      lg: "gaia-checkbox-lg",
+    },
+    ring: {
+      none: "",
+      danger: "gaia-checkbox-ring gaia-checkbox-ring-danger",
+      warning: "gaia-checkbox-ring gaia-checkbox-ring-warning",
+      accent: "gaia-checkbox-ring gaia-checkbox-ring-accent",
+      muted: "gaia-checkbox-ring gaia-checkbox-ring-muted",
+    },
+  },
+  defaultVariants: { size: "sm", ring: "none" },
+});

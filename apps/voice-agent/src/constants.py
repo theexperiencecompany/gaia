@@ -42,8 +42,8 @@ TTS_FINAL_MIN_CHARS = 1
 OPEN_TAG_DEFER_CAP = 4
 
 # Prometheus metrics server (lk_agents_* worker metrics, scraped by the
-# observability stack). 9102 avoids the ARQ worker's 9100 when both run
-# natively on one host. The multiproc dir lets prometheus_client aggregate
+# observability stack). 9102 stays off 9100, the conventional
+# node_exporter port. The multiproc dir lets prometheus_client aggregate
 # metrics from LiveKit's forked job processes into the main worker's /metrics.
 PROMETHEUS_METRICS_PORT = 9102
 # World-readable metric shards only — nothing sensitive lands in this directory.

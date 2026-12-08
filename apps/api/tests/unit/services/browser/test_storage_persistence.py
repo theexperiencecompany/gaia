@@ -10,8 +10,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from cryptography.fernet import Fernet
+from playwright.sync_api import StorageState
 import pytest
 
+from app.browser_host.storage_state_types import OriginState
+from app.config.settings import settings
+from app.db.repositories.browser_profiles import browser_profile_repository
 from app.services.browser import storage_persistence as sp
 from app.services.browser.storage_persistence import (
     load_storage_state,
@@ -39,9 +43,9 @@ class _Profiles:
 @pytest.fixture(autouse=True)
 def profiles(monkeypatch: pytest.MonkeyPatch) -> _Profiles:
     store = _Profiles()
-    monkeypatch.setattr(sp.browser_profile_repository, "get_for_domain", store.get_for_domain)
+    monkeypatch.setattr(browser_profile_repository, "get_for_domain", store.get_for_domain)
     monkeypatch.setattr(
-        sp.browser_profile_repository, "upsert_storage_state_blob", store.upsert_storage_state_blob
+        browser_profile_repository, "upsert_storage_state_blob", store.upsert_storage_state_blob
     )
     return store
 
@@ -49,13 +53,13 @@ def profiles(monkeypatch: pytest.MonkeyPatch) -> _Profiles:
 @pytest.fixture(autouse=True)
 def _key_and_state(monkeypatch: pytest.MonkeyPatch) -> str:
     key = Fernet.generate_key().decode()
-    monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", key)
-    monkeypatch.setattr(sp.settings, "BROWSER_PERSIST_LOGINS", True)
+    monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", key)
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
     sp._cipher = None
     return key
 
 
-def _storage_state() -> dict:
+def _storage_state() -> StorageState:
     return {
         "cookies": [{"name": "sid", "value": "abc", "domain": "example.com", "path": "/"}],
         "origins": [],
@@ -89,7 +93,7 @@ async def test_load_falls_back_to_the_parent_domains_login(
     """An imported .example.com cookie is saved under example.com; a task at www still gets it."""
     await save_storage_state("u1", "example.com", _storage_state())
     get_for_domain = AsyncMock(side_effect=profiles.get_for_domain)
-    monkeypatch.setattr(sp.browser_profile_repository, "get_for_domain", get_for_domain)
+    monkeypatch.setattr(browser_profile_repository, "get_for_domain", get_for_domain)
 
     loaded = await load_storage_state("u1", "www.example.com")
 
@@ -99,9 +103,7 @@ async def test_load_falls_back_to_the_parent_domains_login(
 
 
 async def test_load_none_when_nothing_saved(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        sp.browser_profile_repository, "get_for_domain", AsyncMock(return_value=None)
-    )
+    monkeypatch.setattr(browser_profile_repository, "get_for_domain", AsyncMock(return_value=None))
     assert await load_storage_state("u1", "example.com") is None
 
 
@@ -111,10 +113,10 @@ async def test_load_drops_the_row_and_returns_none_when_the_blob_is_undecryptabl
     """A blob encrypted under a rotated BROWSER_STATE_ENCRYPTION_KEY must not brick every future task for this user+domain -- an unreadable blob is "nothing to seed with", same as no record at all."""
     record = MagicMock(storage_state_blob="not-a-valid-fernet-token", domain="example.com")
     monkeypatch.setattr(
-        sp.browser_profile_repository, "get_for_domain", AsyncMock(return_value=record)
+        browser_profile_repository, "get_for_domain", AsyncMock(return_value=record)
     )
     delete = AsyncMock(return_value=1)
-    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", delete)
+    monkeypatch.setattr(browser_profile_repository, "delete_for_user", delete)
 
     loaded = await load_storage_state("u1", "example.com")
 
@@ -127,9 +129,9 @@ async def test_an_unreadable_saved_login_is_a_warning_naming_its_domain_and_the_
 ) -> None:
     record = MagicMock(storage_state_blob="not-a-valid-fernet-token", domain="example.com")
     monkeypatch.setattr(
-        sp.browser_profile_repository, "get_for_domain", AsyncMock(return_value=record)
+        browser_profile_repository, "get_for_domain", AsyncMock(return_value=record)
     )
-    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", AsyncMock())
+    monkeypatch.setattr(browser_profile_repository, "delete_for_user", AsyncMock())
 
     async with captured_wide_event() as event:
         await load_storage_state("u1", "example.com")
@@ -142,7 +144,7 @@ async def test_an_unreadable_saved_login_is_a_warning_naming_its_domain_and_the_
 
 async def test_load_none_without_user_or_domain(monkeypatch: pytest.MonkeyPatch) -> None:
     get_for_domain = AsyncMock()
-    monkeypatch.setattr(sp.browser_profile_repository, "get_for_domain", get_for_domain)
+    monkeypatch.setattr(browser_profile_repository, "get_for_domain", get_for_domain)
 
     # Missing user_id alone is enough to short-circuit, even with a valid domain.
     assert await load_storage_state("", "example.com") is None
@@ -154,22 +156,22 @@ async def test_load_none_without_user_or_domain(monkeypatch: pytest.MonkeyPatch)
 
 async def test_save_noop_without_user_or_domain(monkeypatch: pytest.MonkeyPatch) -> None:
     upsert = AsyncMock()
-    monkeypatch.setattr(sp.browser_profile_repository, "upsert_storage_state_blob", upsert)
+    monkeypatch.setattr(browser_profile_repository, "upsert_storage_state_blob", upsert)
     await save_storage_state("", "example.com", _storage_state())
     await save_storage_state("u1", None, _storage_state())
     upsert.assert_not_awaited()
 
 
 async def test_save_noop_when_persistence_opted_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sp.settings, "BROWSER_PERSIST_LOGINS", False)
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", False)
     upsert = AsyncMock()
-    monkeypatch.setattr(sp.browser_profile_repository, "upsert_storage_state_blob", upsert)
+    monkeypatch.setattr(browser_profile_repository, "upsert_storage_state_blob", upsert)
     await save_storage_state("u1", "example.com", _storage_state())
     upsert.assert_not_awaited()
 
 
 def test_missing_key_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", None)
+    monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", None)
     sp._cipher = None
     with pytest.raises(ValueError) as exc_info:
         sp._get_cipher()
@@ -180,12 +182,12 @@ def test_missing_key_fails_loud(monkeypatch: pytest.MonkeyPatch) -> None:
 
 async def test_forget_deletes_and_returns_count(monkeypatch: pytest.MonkeyPatch) -> None:
     delete = AsyncMock(return_value=1)
-    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", delete)
+    monkeypatch.setattr(browser_profile_repository, "delete_for_user", delete)
     deleted = await sp.forget_browser_logins("u1", "example.com")
     assert deleted == 1
     delete.assert_awaited_once_with("u1", "example.com")
     # no user -> 0 without a repository call
-    monkeypatch.setattr(sp.browser_profile_repository, "delete_for_user", AsyncMock())
+    monkeypatch.setattr(browser_profile_repository, "delete_for_user", AsyncMock())
     assert await sp.forget_browser_logins("", "example.com") == 0
 
 
@@ -282,14 +284,16 @@ class TestSplitStorageStateByHost:
         assert [o["origin"] for o in slices["github.com"]["origins"]] == ["https://github.com"]
 
 
-@pytest.mark.unit
-async def _saved(profiles: _Profiles, domain: str) -> dict:
+async def _saved(profiles: _Profiles, domain: str) -> StorageState:
     record = await profiles.get_for_domain("u1", domain)
     assert record is not None
     return sp._decrypt_state(record.storage_state_blob)
 
 
-_TOKEN_ORIGIN = {"origin": "https://example.com", "localStorage": [{"name": "t", "value": "1"}]}
+_TOKEN_ORIGIN: OriginState = {
+    "origin": "https://example.com",
+    "localStorage": [{"name": "t", "value": "1"}],
+}
 
 
 async def test_a_save_that_reports_nothing_about_an_origin_keeps_its_saved_storage(
@@ -309,7 +313,7 @@ async def test_a_save_that_reports_an_origin_replaces_it_even_with_nothing(
     profiles: _Profiles,
 ) -> None:
     await save_storage_state("u1", "example.com", {"cookies": [], "origins": [_TOKEN_ORIGIN]})
-    cleared = {"origin": "https://example.com", "localStorage": []}
+    cleared: OriginState = {"origin": "https://example.com", "localStorage": []}
 
     await save_storage_state("u1", "example.com", {"cookies": [], "origins": [cleared]})
 
@@ -328,7 +332,7 @@ class TestImportBrowserProfile:
     async def test_saves_one_login_per_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
         saved: dict[tuple[str, str], object] = {}
         monkeypatch.setattr(
-            sp.browser_profile_repository,
+            browser_profile_repository,
             "upsert_storage_state_blob",
             AsyncMock(side_effect=lambda u, d, b, prov=None: saved.__setitem__((u, d), b)),
         )
@@ -346,7 +350,7 @@ class TestImportBrowserProfile:
 
     async def test_records_provenance_on_each_host(self, monkeypatch: pytest.MonkeyPatch) -> None:
         upsert = AsyncMock()
-        monkeypatch.setattr(sp.browser_profile_repository, "upsert_storage_state_blob", upsert)
+        monkeypatch.setattr(browser_profile_repository, "upsert_storage_state_blob", upsert)
         state = {
             "cookies": [
                 {"name": "a", "value": "1", "domain": ".github.com"},
@@ -371,7 +375,7 @@ class TestImportBrowserProfile:
 def test_a_malformed_key_fails_loud_naming_the_setting_and_the_expected_shape(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(sp.settings, "BROWSER_STATE_ENCRYPTION_KEY", "not-a-fernet-key")
+    monkeypatch.setattr(settings, "BROWSER_STATE_ENCRYPTION_KEY", "not-a-fernet-key")
     sp._cipher = None
 
     with pytest.raises(ValueError) as exc_info:
@@ -394,3 +398,24 @@ async def test_states_that_leave_out_cookies_or_origins_still_merge(profiles: _P
 
     await save_storage_state("u1", "example.com", without_origins)
     assert await _saved(profiles, "example.com") == {"cookies": [], "origins": [_TOKEN_ORIGIN]}
+
+
+async def test_a_login_the_user_removed_is_not_written_back_by_a_browser_seeded_with_it(
+    profiles: _Profiles,
+) -> None:
+    """Regression: removing a saved login while a browser seeded with it was open came undone when it closed."""
+    rotated: StorageState = {"cookies": [], "origins": []}
+
+    await sp.refresh_storage_state("u1", "example.com", rotated)
+
+    assert ("u1", "example.com") not in profiles.blobs
+
+
+async def test_a_kept_login_takes_its_seeded_browser_s_rotated_state(profiles: _Profiles) -> None:
+    rotated: StorageState = {"cookies": [], "origins": []}
+    await save_storage_state("u1", "example.com", rotated)
+    before = profiles.blobs[("u1", "example.com")]
+
+    await sp.refresh_storage_state("u1", "example.com", rotated)
+
+    assert profiles.blobs[("u1", "example.com")] != before

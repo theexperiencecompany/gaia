@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 import json
+import re
 import time
 from types import SimpleNamespace
 from typing import Any, cast
@@ -29,6 +30,7 @@ from langchain_core.messages import (
     BaseMessage,
     HumanMessage,
     SystemMessage,
+    ToolCall,
     ToolMessage,
     get_buffer_string,
 )
@@ -47,12 +49,16 @@ from app.agents.context.slots import (
     SUMMARY_SOURCE,
     is_conversation_summary,
 )
+from app.agents.core.outcome_review import WorkRecord
 from app.agents.llm import client as client_module
 from app.agents.middleware import summarization as summarization_module
+from app.agents.middleware.factory import ContextOptions, create_subagent_middleware
 from app.agents.middleware.summarization import (
     CONVERSATION_SUMMARY_PROMPT,
+    SummaryUpdate,
     WorkspaceArchivingSummarizationMiddleware,
 )
+from app.agents.tools.todo_tools import Todo, format_work_list
 from app.constants.agents import AgentTag, wrap_agent_payload
 from app.constants.llm import LANE_FIELD_ID, OPENAI_AGENT_MODEL_NAME, LLMProviderName
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
@@ -98,6 +104,11 @@ def _humans(count: int) -> list[AnyMessage]:
     return [HumanMessage(content=f"m{i}", id=f"m{i}") for i in range(count)]
 
 
+def _replies(count: int) -> list[AnyMessage]:
+    # No running request among them, so every message is history a fold can remove.
+    return [AIMessage(content=f"m{i}", id=f"m{i}") for i in range(count)]
+
+
 def _config(**configurable: Any) -> RunnableConfig:
     return {"configurable": configurable}
 
@@ -132,21 +143,21 @@ def _gates_agree(
 @pytest.mark.parametrize("count", [99, 100, 101])
 def test_token_trigger_boundary_agrees_with_the_parent(count: int) -> None:
     mw = _middleware(trigger=("tokens", 100))
-    archive, summarize = _gates_agree(mw, _humans(count))
+    archive, summarize = _gates_agree(mw, _replies(count))
     assert archive is summarize
 
 
 @pytest.mark.parametrize("count", [9, 10, 11])
 def test_message_trigger_boundary_agrees_with_the_parent(count: int) -> None:
     mw = _middleware(trigger=("messages", 10))
-    archive, summarize = _gates_agree(mw, _humans(count))
+    archive, summarize = _gates_agree(mw, _replies(count))
     assert archive is summarize
 
 
 @pytest.mark.parametrize("count", [499, 500, 501])
 def test_fraction_trigger_boundary_agrees_with_the_parent(count: int) -> None:
     mw = _middleware(trigger=("fraction", 0.5))  # 0.5 * 1000 == 500 tokens
-    archive, summarize = _gates_agree(mw, _humans(count))
+    archive, summarize = _gates_agree(mw, _replies(count))
     assert archive is summarize
 
 
@@ -202,26 +213,24 @@ def test_the_archive_fires_exactly_at_the_threshold_not_one_past_it() -> None:
     # Regression: a strict `>` here meant the run that summarized at exactly the
     # threshold wrote no archive at all.
     mw = _middleware(trigger=("tokens", 100))
-    assert mw.should_fold({"messages": _humans(100)}) is True
-    assert mw.should_fold({"messages": _humans(99)}) is False
+    assert mw.should_fold({"messages": _replies(100)}) is True
+    assert mw.should_fold({"messages": _replies(99)}) is False
 
 
 def test_a_list_of_triggers_is_honoured() -> None:
     mw = _middleware(trigger=[("tokens", 5000), ("messages", 10)])
-    archive, summarize = _gates_agree(mw, _humans(12))
+    archive, summarize = _gates_agree(mw, _replies(12))
     assert (archive, summarize) == (True, True)
 
 
 def test_a_conjunctive_trigger_clause_is_honoured() -> None:
     mw = _middleware(trigger={"tokens": 10, "messages": 5})
-    assert _gates_agree(mw, _humans(12)) == (True, True)
-    assert _gates_agree(mw, _humans(4)) == (False, False)
+    assert _gates_agree(mw, _replies(12)) == (True, True)
+    assert _gates_agree(mw, _replies(4)) == (False, False)
 
 
-def test_provider_reported_tokens_trigger_the_archive_too() -> None:
-    # The approximate counter says 2 tokens; the provider says the context is
-    # already 1000. The parent summarizes on the reported figure, so the archive
-    # must be written on it as well.
+def test_provider_reported_tokens_never_trigger_a_fold() -> None:
+    # The provider's figure counts the prompt and tool schemas, which no fold removes.
     mw = _middleware(trigger=("tokens", 100))
     reported = AIMessage(
         content="hi",
@@ -229,7 +238,7 @@ def test_provider_reported_tokens_trigger_the_archive_too() -> None:
         response_metadata={"model_provider": mw.model._get_ls_params().get("ls_provider")},
     )
     messages: list[AnyMessage] = [HumanMessage(content="x"), reported]
-    assert _gates_agree(mw, messages) == (True, True)
+    assert mw.should_fold({"messages": messages}) is False
 
 
 def test_an_empty_history_never_triggers_an_archive() -> None:
@@ -306,8 +315,10 @@ async def test_archive_writes_the_history_and_returns_the_sandbox_path(
 
     assert captured["user_id"] == "u1"
     assert captured["conversation_id"] == "c1"
-    assert captured["relative_path"].startswith("archives/pre_summary_")
-    assert captured["relative_path"].endswith(".json")
+    # Timestamped to the second plus a fold id, so two folds in one second keep both archives.
+    assert re.fullmatch(
+        r"archives/pre_summary_\d{8}_\d{6}_[0-9a-f]{8}\.json", captured["relative_path"]
+    )
     assert path == f"/workspace/sessions/c1/{captured['relative_path']}"
     assert [entry["content"] for entry in json.loads(captured["content"])] == ["m0", "m1", "m2"]
 
@@ -387,7 +398,7 @@ async def test_the_archive_does_not_read_its_config_off_the_runtime(
     summary = next(
         m
         for m in result["messages"]
-        if getattr(m, "additional_kwargs", {}).get("lc_source") == "summarization"
+        if isinstance(m, HumanMessage) and m.additional_kwargs.get("lc_source") == "summarization"
     )
     assert "/workspace/sessions/c1/archives/a.json" in summary.content
 
@@ -731,6 +742,7 @@ async def test_an_id_less_message_is_left_in_place_with_its_tool_pair() -> None:
             legacy_result,
             AIMessage("reply", id="a2"),
             HumanMessage("latest", id="h2"),
+            AIMessage("on it", id="a3"),
         ]
     }
 
@@ -753,6 +765,7 @@ async def test_messages_kept_verbatim_keep_every_tool_result_they_called_for() -
             ToolMessage(content="two", tool_call_id="c2", id="t2"),
             AIMessage("reply", id="a3"),
             HumanMessage("latest", id="h2"),
+            AIMessage("on it", id="a4"),
         ],
         "verbatim_message_ids": ["a1", "a2"],
     }
@@ -800,7 +813,7 @@ async def test_a_failed_summary_never_removes_history(
         model=make_model(), trigger=("messages", 4), keep=("messages", 1), archive=None
     )
 
-    result = await mw.afold({"messages": _humans(6)}, _config())
+    result = await mw.afold({"messages": _humans(7)}, _config())
 
     assert result is None
     failures = [e for e in log.get()["errors"] if e["msg"].endswith("Summary generation failed")]
@@ -1017,7 +1030,7 @@ async def test_a_gaia_note_among_old_history_is_removed_but_never_summarized(mar
     # A stale note GAIA wrote (surface change, or a replayed reaction note) restated in the
     # summary would read as current.
     model = _recording_model()
-    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 2), archive=None)
+    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
     history: list[AnyMessage] = [
         HumanMessage("old question", id="q1"),
         HumanMessage(
@@ -1068,7 +1081,7 @@ async def test_a_result_narration_turn_is_not_the_running_turn() -> None:
     # was taken as the turn boundary, so the fold dropped the user's request and
     # the narration model then read the result as unsolicited and stayed silent.
     model = _recording_model()
-    mw = _middleware(model=model, trigger=("messages", 4), keep=("messages", 1), archive=None)
+    mw = _middleware(model=model, trigger=("messages", 3), keep=("messages", 1), archive=None)
     narration = HumanMessage(
         content=(
             wrap_agent_payload(AgentTag.DELIVERY_INSTRUCTIONS, "follow the delivery rules")
@@ -1143,7 +1156,7 @@ async def test_a_finished_huge_integration_step_folds_with_its_call() -> None:
     model = _recording_model(ROOMY_WINDOW)
     mw = _middleware(
         model=model,
-        trigger=("messages", 4),
+        trigger=("messages", 3),
         keep=("tokens", 100),
         archive=None,
         token_counter=_approx_tokens,
@@ -1181,11 +1194,15 @@ async def test_an_old_summary_with_nothing_new_to_fold_is_not_re_summarized() ->
 
 
 async def test_the_smallest_foldable_prefix_is_folded() -> None:
-    # keep leaves only the last message, so the fold target is the single
+    # keep leaves only the last history message, so the fold target is the single
     # message before it — the boundary case that must still be summarized.
     model = _recording_model()
     mw = _middleware(model=model, trigger=("messages", 2), keep=("messages", 1), archive=None)
-    history: list[AnyMessage] = [HumanMessage("m0", id="m0"), HumanMessage("m1", id="m1")]
+    history: list[AnyMessage] = [
+        HumanMessage("m0", id="m0"),
+        AIMessage("a0", id="a0"),
+        HumanMessage("m1", id="m1"),
+    ]
 
     result = await mw.afold({"messages": history}, _config())
 
@@ -1269,7 +1286,7 @@ async def test_without_a_known_window_the_whole_prefix_folds() -> None:
         token_counter=_approx,
     )
 
-    result = await mw.afold({"messages": _sized(12, 400)}, _config())
+    result = await mw.afold({"messages": _sized(13, 400)}, _config())
 
     assert result is not None
     assert len(result["messages"]) == 11
@@ -1294,6 +1311,7 @@ async def test_when_nothing_past_the_old_summary_fits_history_stays_and_says_why
         previous,
         HumanMessage("z" * 6000, id="huge"),
         HumanMessage("next", id="h"),
+        AIMessage("on it", id="a"),
     ]
 
     result = await mw.afold({"messages": history}, _config())
@@ -1452,3 +1470,137 @@ async def test_a_run_that_opens_the_thread_keeps_its_request_when_the_clock_ends
     summary, *removals = result["messages"]
     assert summary.id == "call1"
     assert "task" not in {r.id for r in removals}
+
+
+async def test_a_fold_keeps_the_work_it_folds_away_and_restates_the_work_list() -> None:
+    """The run's results and plan must outlive the turns a fold removes."""
+    mw = _RecordingMiddleware(
+        parent_result=_summary_result(),
+        model=_model(),
+        trigger=("messages", 4),
+        keep=("messages", 2),
+        token_counter=_one_token_per_message,
+        archive=None,
+    )
+    call: ToolCall = {"name": "fetch_thread", "args": {"id": "t1"}, "id": "c1", "type": "tool_call"}
+    todos = [Todo(id="x1", content="reply to Ana", status="pending", created_at="")]
+    kept = WorkRecord(request_id="request", call=call, result="an earlier fold's read")
+    state = {
+        "messages": [
+            HumanMessage(content="triage my inbox", id="request"),
+            AIMessage(content="", tool_calls=[call], id="a1"),
+            ToolMessage(
+                content="thread t1: Ana asks", tool_call_id="c1", name="fetch_thread", id="r1"
+            ),
+            *(AIMessage(content=f"note {i}", id=f"n{i}") for i in range(6)),
+        ],
+        "todos": todos,
+        "work_log": [kept],
+    }
+    with _graph_config(user_id="u1", thread_id="c1"):
+        update = await mw.abefore_model(cast("AgentState[object]", state), _runtime())
+
+    assert update is not None
+    assert update["work_log"] == [
+        kept,
+        WorkRecord(request_id="request", call=call, result="thread t1: Ana asks"),
+    ]
+    summary = update["messages"][0]
+    assert isinstance(summary, HumanMessage)
+    content = str(summary.content)
+    # The work list follows the summary; it never replaces it.
+    assert content.startswith("Here is a summary of the conversation to date:")
+    assert content.endswith(f"\n\n{format_work_list(todos)}")
+
+
+# --- a worker's fold counts only the history it can remove -------------------- #
+
+#: Prod's fixed request prefix: system prompt, dynamic context and tool schemas (~47K).
+_PREFIX_TOKENS = 47_000
+#: One tool step's output, in tokens.
+_STEP_TOKENS = 2_000
+
+
+def _worker_summarizer() -> WorkspaceArchivingSummarizationMiddleware:
+    """Return the summarizer the real worker stack builds, on a fake model with a 272K window."""
+    model = GenericFakeChatModel(
+        messages=iter([AIMessage(content="SUMMARY") for _ in range(10)]),
+        profile={"max_input_tokens": 272_000},
+    )
+    return next(
+        mw
+        for mw in create_subagent_middleware(chat_llm=model)
+        if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
+    )
+
+
+def _history_tokens(messages: list[AnyMessage]) -> int:
+    """Tokens after the fixed prefix and the brief: what a fold can remove."""
+    return count_tokens_approximately(messages[2:])
+
+
+def _reported_step(n: int, request_tokens: int, provider: object) -> list[AnyMessage]:
+    # The provider reports the whole request, prefix and tool schemas included, as prod's does.
+    call = AIMessage(
+        content="",
+        id=f"call{n}",
+        tool_calls=[{"name": "web", "args": {}, "id": f"c{n}"}],
+        usage_metadata={
+            "input_tokens": request_tokens,
+            "output_tokens": 50,
+            "total_tokens": request_tokens + 50,
+        },
+        response_metadata={"model_provider": provider},
+    )
+    result = ToolMessage(content="r" * (4 * _STEP_TOKENS), tool_call_id=f"c{n}", id=f"res{n}")
+    return [call, result]
+
+
+def _applied(messages: list[AnyMessage], update: SummaryUpdate) -> list[AnyMessage]:
+    """Apply a fold as the checkpoint does: the summary takes its id's place, tombstones go."""
+    summary, *tombstones = update["messages"]
+    assert isinstance(summary, HumanMessage)
+    removed = {t.id for t in tombstones}
+    return [summary if m.id == summary.id else m for m in messages if m.id not in removed]
+
+
+@pytest.mark.regression
+async def test_a_worker_with_a_large_fixed_prefix_folds_once_at_the_history_trigger(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: the trigger counted the ~47K prefix, so a run refolded on every call after its first."""
+
+    async def stored(**_kwargs: object) -> tuple[None, str]:
+        return None, "/workspace/archives/a.json"
+
+    monkeypatch.setattr(summarization_module, "write_session_file", stored)
+    mw = _worker_summarizer()
+    provider = mw.model._get_ls_params().get("ls_provider")
+    messages: list[AnyMessage] = [
+        SystemMessage(content="p" * (4 * _PREFIX_TOKENS), id="prompt"),
+        HumanMessage("Fetch every record.", id="brief"),
+    ]
+    folds: list[int] = []
+    history_at_call: list[int] = []
+
+    for call in range(40):
+        history_at_call.append(_history_tokens(messages))
+        update = await mw.afold({"messages": messages}, _config(user_id="u", thread_id="t"))
+        if update is not None:
+            folds.append(call)
+            messages = _applied(messages, update)
+        if folds and call > folds[0] + 2:
+            break
+        request = count_tokens_approximately(messages)
+        messages = [*messages, *_reported_step(call, request, provider)]
+
+    # The worker stack's own bounds, so the test runs against any version of them.
+    (_, trigger), (_, keep) = (
+        ContextOptions().summarization_trigger,
+        ContextOptions().summarization_keep,
+    )
+    first = folds[0]
+    assert history_at_call[first] >= trigger
+    assert history_at_call[first - 1] < trigger
+    assert folds == [first], "the run folded again on the calls right after its fold"
+    assert _history_tokens(messages) <= keep + 4 * _STEP_TOKENS

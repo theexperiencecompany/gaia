@@ -13,7 +13,14 @@ import time_machine
 
 from app.constants import hil as hil_constants
 from app.constants.execute import EXECUTE_TOOL_NAME
-from app.constants.hil import AUTO_ASK_NOTE, HIL_APPROVAL_TIMEOUT_SECONDS, HIL_STATUS_KWARG
+from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
+    ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_TOOL_UNRESOLVED,
+    AUTO_ASK_NOTE,
+    HIL_APPROVAL_TIMEOUT_SECONDS,
+    HIL_STATUS_KWARG,
+)
 from app.constants.log_tags import LogTag
 from app.constants.mcp import MCP_INTEGRATION_ID_METADATA_KEY, MCP_SERVER_NAME_METADATA_KEY
 from app.models import agent_config, hil_models, mail_models
@@ -1172,7 +1179,9 @@ class TestLedgerAutoMode:
             None,
         )
 
-        assert decision == IntentDecision("ask", gate._TOOL_UNRESOLVED_REASON)
+        assert decision == IntentDecision(
+            "ask", gate._TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED
+        )
         gate_seams.instructions.assert_not_awaited()
         gate_seams.judge.assert_not_awaited()
 
@@ -1183,7 +1192,25 @@ class TestLedgerAutoMode:
 
         decision = await gate._judge(gated_request(), _JUDGED_RUN, _call(GATED_TOOL), "Email", None)
 
-        assert decision == IntentDecision("ask", gate._INSTRUCTIONS_UNREADABLE_REASON)
+        assert decision == IntentDecision(
+            "ask", gate._INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+        )
+        gate_seams.judge.assert_not_awaited()
+
+    async def test_an_unreadable_draft_is_not_judged_and_says_why(
+        self, gate_seams: GateSeams
+    ) -> None:
+        decision = await gate._judge(
+            gated_request(),
+            _JUDGED_RUN,
+            _call(GATED_TOOL),
+            "Send the draft",
+            draft_send.SentDraft(None),
+        )
+
+        assert decision == IntentDecision(
+            "ask", gate._DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE
+        )
         gate_seams.judge.assert_not_awaited()
 
     async def test_the_model_is_told_why_an_unresolvable_call_waits(
@@ -1259,6 +1286,22 @@ class TestLedgerAutoMode:
         assert (sent["event"], sent["distinct_id"]) == ("hil:decision_submitted", USER_ID)
         decided = {key: sent["properties"].get(key) for key in ("decision", "tool_name", "via")}
         assert decided == {"decision": "approved", "tool_name": GATED_TOOL, "via": "auto"}
+        assert sent["properties"].get("standing_scope") is None
+
+    async def test_an_auto_run_under_a_standing_permission_names_its_reach(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.judge.return_value = IntentDecision(
+            "accept", "asked", standing_scope=hil_constants.PermissionScope.TASK
+        )
+        posthog = MagicMock()
+
+        with patch("app.services.analytics_service._get_posthog_client", return_value=posthog):
+            await gate.decide_tool_call(gated_request())
+
+        [sent] = [c.kwargs for c in posthog.capture.call_args_list]
+        assert (sent["properties"]["via"], sent["properties"]["standing_scope"]) == ("auto", "task")
 
     async def test_an_unsure_judge_decides_nothing(self, gate_seams: GateSeams) -> None:
         gate_seams.policy.return_value = "auto"
@@ -1283,6 +1326,23 @@ class TestLedgerAutoMode:
         _assert_pending(result)
         assert gate_seams.requested.await_args.args[2].auto_reason == AUTO_ASK_NOTE
         assert "Auto mode wasn't sure: the recipient is new" in str(result.content)
+
+    async def test_the_card_shows_the_judges_plain_reason_not_the_model_facing_one(
+        self, gate_seams: GateSeams
+    ) -> None:
+        gate_seams.policy.return_value = "auto"
+        gate_seams.judge.return_value = IntentDecision(
+            "ask",
+            "the target (mallory@evil.com) doesn't trace to your words.",
+            user_reason="It goes to someone or somewhere you didn't mention.",
+        )
+
+        await gate.decide_tool_call(gated_request())
+
+        assert (
+            gate_seams.requested.await_args.args[2].auto_reason
+            == "It goes to someone or somewhere you didn't mention."
+        )
 
     async def test_an_unsure_judge_with_no_reason_still_says_why_it_asks(
         self, gate_seams: GateSeams

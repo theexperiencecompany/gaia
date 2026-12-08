@@ -109,6 +109,29 @@ def test_a_read_on_a_name_annotated_with_a_typeddict_is_not_a_guess(
     assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [12, 13]
 
 
+def test_an_alias_of_a_typeddict_union_is_a_declared_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mypy key-checks a read through an alias whose every arm is a TypedDict."""
+    monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
+    source = (
+        "from typing import Annotated, Any, Literal, TypedDict\n"
+        "from pydantic import Field\n"
+        "class Check(TypedDict):\n"
+        "    type: Literal['check']\n"
+        "class Secret(TypedDict):\n"
+        "    type: Literal['secret']\n"
+        "Question = Annotated[Check | Secret, Field(discriminator='type')]\n"
+        "Either = Check | Secret | None\n"
+        "Loose = Check | dict[str, Any]\n"
+        "def f(q: Question, e: Either, loose: Loose) -> None:\n"
+        "    a = q['type']\n"
+        "    b = e['type']\n"
+        "    c = loose['type']\n"
+    )
+    assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [13]
+
+
 def test_a_typeddict_binding_reaches_closures_but_not_rebindings_or_other_scopes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -298,20 +321,6 @@ def test_a_loop_over_a_typeddict_mapping_binds_its_values(
         "        j = n['name']\n"
     )
     assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [13, 15, 18, 20]
-
-
-def test_chromadb_results_are_library_typeddicts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("check_typed_boundaries.REPO_ROOT", tmp_path)
-    source = (
-        "from chromadb.api.types import GetResult, QueryResult\n"
-        "def f(got: GetResult, found: QueryResult, other: dict) -> None:\n"
-        "    a = got['ids']\n"
-        "    b = found.get('documents')\n"
-        "    c = other['ids']\n"
-    )
-    assert _rule_lines(tmp_path, source)[STRING_KEY_READ] == [5]
 
 
 def test_each_comprehension_is_its_own_scope(

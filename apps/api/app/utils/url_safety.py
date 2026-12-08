@@ -60,11 +60,15 @@ def http_origin(url: str) -> str:
     return f"{scheme}://{f'[{host}]' if ':' in host else host}:{port}"
 
 
-def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     # ``is_global`` rejects private, loopback, link-local (incl.
     # 169.254.169.254), reserved, multicast, unspecified, CGNAT
     # (100.64.0.0/10) and benchmarking (198.18.0.0/15) ranges.
-    if not ip.is_global:
+    return ip.is_global
+
+
+def _assert_ip_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    if not _is_public(ip):
         raise ValueError(f"refusing to connect to non-public address {ip}")
 
 

@@ -13,8 +13,10 @@ from typing import cast
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolMessage
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from app.agents.core.agent_utils import NodeMessagesUpdate, ToolCallView, format_tool_call_entry
 from app.agents.core.background.session import claim_tool_output
 from app.agents.core.held_replies import HeldReplies, last_ai_message
+from app.agents.llm.multimodal import MessageContent, extract_text_content, has_media_blocks
 from app.agents.llm.reasoning import extract_reasoning_delta
 from app.constants.chat import TOOL_CALLS_CARD
 from app.constants.comms import TURN_ENDING_TOOL_NAMES
@@ -34,10 +36,8 @@ from app.models.tool_card_registry import tool_card_data
 from app.services.conversation.tool_cards import MCP_APP_CARD
 from app.services.links.placeholders import releasable_end
 from app.services.mcp.mcp_resource_fetcher import fetch_mcp_ui_resource
-from app.utils.agent_utils import NodeMessagesUpdate, ToolCallView, format_tool_call_entry
 from app.utils.errors import ShownReplyRetriedError
 from app.utils.message_breaks import shown_so_far, strip_partial_message_break
-from app.utils.multimodal import MessageContent, extract_text_content, has_media_blocks
 from app.utils.tool_events import normalize_custom_event
 from shared.py.conversation_wire import ToolDataEntry
 from shared.py.wide_events import log

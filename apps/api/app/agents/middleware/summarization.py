@@ -9,8 +9,10 @@ or, for a tier that has none, by asking the executor to read it.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from functools import partial
 import json
-from typing import Literal, NamedTuple, TypedDict, cast
+from typing import Literal, NamedTuple, TypedDict, cast, override
+from uuid import uuid4
 
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain.agents.middleware.summarization import (
@@ -42,14 +44,16 @@ from app.agents.context.slots import (
     slot_of,
 )
 from app.agents.core.delegation_window import running_turn_start
+from app.agents.core.outcome_review import WorkRecord, record_folded_work
 from app.agents.llm.client import SILENT_LLM_CONFIG, with_llm_retry
 from app.agents.llm.lane import run_input_window
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.middleware.runtime_adapter import GaiaAgentState
+from app.agents.tools.todo_tools import format_work_list
 from app.constants.log_tags import LogTag
 from app.constants.summarization import SUMMARY_INPUT_BUDGET_FRACTION
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
-from app.utils.multimodal import extract_text_content
 from shared.py.wide_events import log
 
 # The {messages} placeholder is filled with the folded messages (XML): older
@@ -81,9 +85,10 @@ Reply with the summary only.
 
 
 class SummaryUpdate(TypedDict):
-    """A fold's state update: the summary message, then a tombstone per message it folds away."""
+    """A fold's state update: the summary message, a tombstone per message it folds away, and the work it took out."""
 
     messages: list[AnyMessage | RemoveMessage]
+    work_log: list[WorkRecord]
 
 
 # Who can reach the archive. The executor has the read tool; comms does not, so
@@ -118,6 +123,13 @@ class ArchivedMessage(TypedDict, total=False):
     name: str | None
 
 
+# LangChain's default scales by the provider's reported usage, which covers the whole
+# request (prompt slots, tool schemas), so a count of the history alone would balloon.
+_count_text_tokens: TokenCounter = partial(
+    count_tokens_approximately, use_usage_metadata_scaling=False
+)
+
+
 class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
     """Archives conversation history to the user's workspace before summarizing.
 
@@ -137,7 +149,7 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         keep: ContextSize = ("messages", 15),
         archive: ArchiveReader | None = "read_tool",
         excluded_tools: set[str] | None = None,
-        token_counter: TokenCounter = count_tokens_approximately,
+        token_counter: TokenCounter = _count_text_tokens,
     ) -> None:
         # The summary call runs inside the graph, so without the silent flag
         # LangGraph's messages stream hands its tokens to the chat as the reply.
@@ -155,12 +167,14 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
 
     async def abefore_model(
         self, state: AgentState[object], runtime: Runtime[None]
-    ) -> dict[str, list[AnyMessage | RemoveMessage]] | None:
+    ) -> dict[str, list[AnyMessage | RemoveMessage] | list[WorkRecord]] | None:
         """Fold the oldest turns into one summary before the model call, past the trigger."""
         # Runtime carries no config (LangGraph's Runtime deliberately omits it); get_config() does.
         del runtime
         update: SummaryUpdate | None = await self.afold(state, get_config())
-        return None if update is None else {"messages": update["messages"]}
+        if update is None:
+            return None
+        return {"messages": update["messages"], "work_log": update["work_log"]}
 
     async def afold(
         self, state: AgentState[object], config: RunnableConfig
@@ -174,9 +188,8 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         if not self.should_fold(state):
             return None
 
-        conversation = [m for m in state["messages"] if slot_of(m) not in LEADING_SLOTS]
-        cutoff_index = self._determine_cutoff_index(conversation)
-        fold = _foldable(conversation, cutoff_index)
+        conversation = _conversation(state["messages"])
+        fold = _foldable(conversation, self._kept_tail_start(conversation))
         gaia_state: GaiaAgentState = cast("GaiaAgentState", state)
         verbatim = frozenset(gaia_state.get("verbatim_message_ids") or ())
         summarized = self._fitting_prefix(_removable([*fold.older, *fold.progress], verbatim))
@@ -204,11 +217,16 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             archive_path = await self._archive_or_none(state, config)
             if archive_path:
                 _inject_archive_path(summary_message, archive_path, self.archive)
+        # The plan's last statement may be among the folded turns; the summary restates it.
+        work_list = format_work_list(gaia_state.get("todos") or [])
+        if work_list and isinstance(summary_message.content, str):
+            summary_message.content += f"\n\n{work_list}"
         return SummaryUpdate(
             messages=[
                 summary_message,
                 *(RemoveMessage(id=cast("str", m.id)) for m in summarized[1:]),
-            ]
+            ],
+            work_log=record_folded_work(conversation, summarized, gaia_state.get("work_log") or []),
         )
 
     def _fitting_prefix(self, messages: list[AnyMessage]) -> list[AnyMessage]:
@@ -306,18 +324,33 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
         return run_input_window(window, agent_configurable(ensure_config()))
 
     def should_fold(self, state: AgentState[object]) -> bool:
-        """Return whether the context is large enough to summarize.
+        """Return whether the history a fold can remove has passed the trigger.
 
-        Measured over the whole request (prompt slots included), since that is
-        what fills the window; delegates to the parent's _should_summarize so
-        the thresholds are never re-derived here.
+        Never counts the leading slots or the running request: no fold removes them, so
+        counting them refolds a run on every call once they alone near the trigger.
         """
-        filtered = [
+        counted = [
             m
-            for m in state.get("messages", [])
+            for m in _history(_conversation(state.get("messages", [])))
             if not (isinstance(m, ToolMessage) and getattr(m, "name", None) in self.excluded_tools)
         ]
-        return self._should_summarize(filtered, self.token_counter(filtered))
+        return self._should_summarize(counted, self.token_counter(counted))
+
+    @override
+    def _should_summarize_based_on_reported_tokens(
+        self, messages: list[AnyMessage], threshold: float
+    ) -> bool:
+        """Never fold on the provider's usage: it counts the prompt and tool schemas no fold removes."""
+        del messages, threshold
+        return False
+
+    def _kept_tail_start(self, conversation: list[AnyMessage]) -> int:
+        """Return where the verbatim tail starts in conversation, sized on the foldable history alone."""
+        history = _history(conversation)
+        cut = self._determine_cutoff_index(history)
+        if cut == len(history):
+            return len(conversation)
+        return next(index for index, m in enumerate(conversation) if m is history[cut])
 
     async def _archive(self, state: AgentState[object], config: RunnableConfig) -> str:
         messages = [m for m in state.get("messages", []) if not is_gaia_authored_note(m)]
@@ -331,7 +364,8 @@ class WorkspaceArchivingSummarizationMiddleware(SummarizationMiddleware):
             raise ValueError("archive requires 'vfs_session_id' or 'thread_id' in configurable")
 
         timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
-        relative_path = f"archives/pre_summary_{timestamp}.json"
+        # The fold id keeps two folds within one second from overwriting the older archive.
+        relative_path = f"archives/pre_summary_{timestamp}_{uuid4().hex[:8]}.json"
         history = self._serialize_messages(messages)
 
         _, sandbox_path = await write_session_file(
@@ -410,12 +444,10 @@ def _foldable(conversation: list[AnyMessage], cutoff: int) -> _FoldedMessages:
     With only an old summary or notes before it (a long executor run), its finished
     tool steps fold instead; cutoff is already a safe tool-pair boundary.
     """
-    start = running_turn_start(conversation)
-    if start is None:
+    request = _running_request(conversation)
+    if not request:
         return _FoldedMessages(older=conversation[:cutoff], progress=[])
-    opening = start
-    while opening > 0 and is_gaia_authored_note(conversation[opening - 1]):
-        opening -= 1
+    opening, start = request.start, request.stop - 1
     before = conversation[: min(opening, cutoff)]
     if any(not (is_conversation_summary(m) or is_gaia_authored_note(m)) for m in before):
         return _FoldedMessages(older=before, progress=[])
@@ -424,6 +456,28 @@ def _foldable(conversation: list[AnyMessage], cutoff: int) -> _FoldedMessages:
     if not steps:
         return _FoldedMessages(older=[], progress=[])
     return _FoldedMessages(older=before, progress=steps)
+
+
+def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:
+    """Return the thread less its leading prompt slots, which no fold touches."""
+    return [m for m in messages if slot_of(m) not in LEADING_SLOTS]
+
+
+def _running_request(conversation: list[AnyMessage]) -> range:
+    """Return the indices of the running turn's request and the notes opening it; empty when none."""
+    start = running_turn_start(conversation)
+    if start is None:
+        return range(0)
+    opening = start
+    while opening > 0 and is_gaia_authored_note(conversation[opening - 1]):
+        opening -= 1
+    return range(opening, start + 1)
+
+
+def _history(conversation: list[AnyMessage]) -> list[AnyMessage]:
+    """Return what folds can remove: the conversation less the running request (the brief)."""
+    request = _running_request(conversation)
+    return [m for index, m in enumerate(conversation) if index not in request]
 
 
 def _removable(prefix: list[AnyMessage], verbatim: frozenset[str]) -> list[AnyMessage]:

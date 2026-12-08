@@ -15,6 +15,8 @@ from langchain_core.language_models import BaseChatModel, LanguageModelLike
 from langchain_core.tools import BaseTool
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware, SpendLedger
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.hil_approval import HILApprovalMiddleware
@@ -30,6 +32,7 @@ from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.constants.general import COMMS_AGENT_NAME
 from app.constants.llm import (
     AGENT_RECURSION_LIMIT,
+    CODING_TOOL_NAMES,
     DEFAULT_MAX_TOKENS,
     EXECUTOR_SEGMENT_STEPS,
 )
@@ -41,15 +44,12 @@ from app.constants.summarization import (
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
     COMPACTION_THRESHOLD,
     MAX_OUTPUT_CHARS,
-    WORKER_CONTEXT_BUDGET_TOKENS,
-    WORKER_SUMMARIZATION_KEEP_TOKENS,
+    WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.models.agent_models import AgentMiddlewareStack
 from shared.py.wide_events import log
 
-# Coding tools' outputs are already capped by the bash output limiter, read
-# tool pagination, and query_json/grep, so compaction should leave them alone.
-CODING_TOOL_NAMES = {"bash", "read", "write", "edit", "query_json", "grep"}
 SPAWN_SUBAGENT_TOOL = {"spawn_subagent"}
 
 # Gmail fetches spill to a mineable JSONL file once they carry more messages than
@@ -93,8 +93,8 @@ class ContextOptions:
 
     summarize: bool = True
     compact: bool = True
-    summarization_trigger: ContextSize = ("tokens", WORKER_CONTEXT_BUDGET_TOKENS)
-    summarization_keep: ContextSize = ("tokens", WORKER_SUMMARIZATION_KEEP_TOKENS)
+    summarization_trigger: ContextSize = ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
+    summarization_keep: ContextSize = ("tokens", WORKER_FOLD_KEEP_TOKENS)
     #: Where this agent can recover archive detail; None disables archiving.
     archive: ArchiveReader | None = "read_tool"
     summarization_excluded_tools: set[str] | None = None
@@ -235,16 +235,21 @@ def create_executor_middleware(
     The executor's SubagentMiddleware needs its tool_registry set after
     creation via set_tools(), since the registry isn't available at factory time.
     """
-    return create_middleware_stack(
+    stack = create_middleware_stack(
         agent_name="executor_agent",
         chat_llm=chat_llm,
         accounting=AccountingOptions(recursion_limit=EXECUTOR_SEGMENT_STEPS),
         # The executor is the tier that spawns, so enablement is not the caller's to choose.
         subagent=replace(subagent or SubagentStackOptions(), enabled=True),
-        context=ContextOptions(
-            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL,
-        ),
+        context=ContextOptions(compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES),
     )
+    # Outermost tool-call wrappers: they rewrite the thread only after every other
+    # middleware (HIL, compaction, the loop guard) has handled the raw result.
+    return [
+        BrowserSessionToolsMiddleware(),
+        BrowserStopMiddleware(),
+        *stack,
+    ]
 
 
 def create_comms_middleware(
@@ -311,6 +316,6 @@ def create_subagent_middleware(
         chat_llm=chat_llm,
         subagent=child_subagent,
         context=ContextOptions(
-            compaction_excluded_tools=CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL,
+            compaction_excluded_tools=SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES,
         ),
     )

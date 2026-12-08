@@ -29,9 +29,9 @@ LANGFUSE_AUTH_CHECK_WAIT_SECONDS = 5
 # collector spent it before the request left and reported a 0.3s read timeout.
 LANGFUSE_EXPORT_TIMEOUT_SECONDS = 10
 
-# 512 spans of LLM payloads overflows the collector's ingress (413), which never
-# succeeds on retry. 128 fits.
-LANGFUSE_FLUSH_AT = 128
+# 128 spans of LLM payloads reached 16MB: the collector 413s that for good, and the
+# home tunnel's ~3.6MB/s upload let smaller ones outlive the timeout. 32 keeps ~4MB.
+LANGFUSE_FLUSH_AT = 32
 
 # Langfuse 4.6.1 discards the flush_at argument when LANGFUSE_FLUSH_AT is unset
 # and falls back to 512 spans, so the variable is the only knob that works.

@@ -12,9 +12,9 @@ from app.config.langfuse import (
 
 
 def test_the_export_budget_fits_the_collector() -> None:
-    """Five seconds was shared by serialization and six retries; 512 spans overflowed the ingress."""
+    """Five seconds was shared by serialization and six retries; 128 spans reached 16MB."""
     assert LANGFUSE_EXPORT_TIMEOUT_SECONDS == 10
-    assert LANGFUSE_FLUSH_AT == 128
+    assert LANGFUSE_FLUSH_AT == 32
 
 
 def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -> None:
@@ -23,7 +23,7 @@ def test_the_batch_size_is_set_through_the_variable_the_sdk_reads(monkeypatch) -
     try:
         langfuse_config._configure_export_env()
 
-        assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "128"
+        assert os.environ[LANGFUSE_FLUSH_AT_ENV] == "32"
     finally:
         os.environ.pop(LANGFUSE_FLUSH_AT_ENV, None)
 

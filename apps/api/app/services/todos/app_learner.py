@@ -48,6 +48,16 @@ async def provision_app_learner(user_id: str, connected: IntegrationConnectedPay
         log.set_ns("app_learner", outcome="stopped_by_user", todo_id=existing.id)
         return
     learner_id = existing.id if existing else await _open_learner(user_id)
+    if learner_id is None:
+        # A concurrent provisioning created it and the user closed it before this job read it.
+        log.set_ns("app_learner", outcome="stopped_by_user")
+        return
+    learner = await todo_repository.get(learner_id, user_id=user_id)
+    if learner is None:
+        raise LookupError(f"App learner {learner_id} vanished while it was being provisioned")
+    if learner.completed:
+        log.set_ns("app_learner", outcome="stopped_by_user", todo_id=learner_id)
+        return
     # Stores nothing when the same watch is already on the learner.
     _, _, created = await register_subscription(
         todo_id=learner_id,
@@ -61,9 +71,6 @@ async def provision_app_learner(user_id: str, connected: IntegrationConnectedPay
             seconds=int(APP_LEARNER_REPEAT_COOLDOWN.total_seconds()),
         ),
     )
-    learner = await todo_repository.get(learner_id, user_id=user_id)
-    if learner is None:
-        raise LookupError(f"App learner {learner_id} vanished while it was being provisioned")
     fired = await dispatch_to_todo(
         learner, INTEGRATION_CONNECTED_TRIGGER, None, connected.model_dump()
     )
@@ -72,8 +79,11 @@ async def provision_app_learner(user_id: str, connected: IntegrationConnectedPay
     )
 
 
-async def _open_learner(user_id: str) -> str:
-    """Create the learner waiting on connects, or return the one a concurrent provisioning created."""
+async def _open_learner(user_id: str) -> str | None:
+    """Create the learner waiting on connects, or return the one a concurrent provisioning created.
+
+    None when that learner is already completed: a learner the user stopped stays stopped.
+    """
     try:
         created = await tracked_todo_service.create_tracked_todo(
             user_id,
@@ -87,8 +97,9 @@ async def _open_learner(user_id: str) -> str:
                 scheduled_at=datetime.now(UTC) + MAX_NEXT_CHECK_AHEAD,
             ),
             reads_only_from_apps=True,
+            reopen_completed=False,
         )
     except ExternalRefTakenError as taken:
-        return taken.existing.id
+        return None if taken.existing.completed else taken.existing.id
     capture(UserId(user_id), TodosAppLearnerProvisioned())
     return created.todo.id

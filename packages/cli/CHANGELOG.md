@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.8.0...cli-v0.9.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* CHROMADB_HOST, CHROMADB_PORT and GAIA_CHROMA_COLLECTION_SUFFIX are gone and the chromadb compose service is removed. A self-host install that has not run CLI 0.8.0 must update through CLI 0.8.0 first: that release copies conversation chunks out of ChromaDB, and this one refuses to start until it has. Keep the gaia-selfhost_chroma_data volume until then; after that it is orphaned and can be deleted.
+
+### Features
+
+* **browser:** the executor drives the browser itself; delete the Browser-Use job path ([#2088](https://github.com/theexperiencecompany/gaia/issues/2088)) ([08d7297](https://github.com/theexperiencecompany/gaia/commit/08d72977cf639a2f8678340bbd45de6ed2bf0a96))
+* remove ChromaDB ([b5e92d3](https://github.com/theexperiencecompany/gaia/commit/b5e92d357734ef6522bd7750fc77089878d6f1e2))
+
+
+### Bug Fixes
+
+* **api:** refuse to boot without the browser takeover secret; approval card names the real reason ([#2136](https://github.com/theexperiencecompany/gaia/issues/2136)) ([403ba3b](https://github.com/theexperiencecompany/gaia/commit/403ba3b421e0707c7bbcd561227b5dd8f2e1c117))
+
+## [0.8.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.7.0...cli-v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* one API process, hosted memory embeddings, every vector in Postgres (pgvector) ([#2119](https://github.com/theexperiencecompany/gaia/issues/2119))
+
+### Features
+
+* **briefing:** daily and weekly briefs, heygaia.link sharing, and OpenUI artifacts ([#1853](https://github.com/theexperiencecompany/gaia/issues/1853)) ([b0c7d7c](https://github.com/theexperiencecompany/gaia/commit/b0c7d7c38edec5d4d4e7a1b497b792efe5b925ec))
+* **ci:** nx decides what CI runs; stop the self-made flakes and silent passes ([#1569](https://github.com/theexperiencecompany/gaia/issues/1569)) ([c722c9c](https://github.com/theexperiencecompany/gaia/commit/c722c9c021df2a050773dfe34cb2d9040bed2aeb))
+* **conversation:** the conversation-runtime redesign (stack [#1716](https://github.com/theexperiencecompany/gaia/issues/1716)–[#1723](https://github.com/theexperiencecompany/gaia/issues/1723), landed as one) ([#1723](https://github.com/theexperiencecompany/gaia/issues/1723)) ([8ff2293](https://github.com/theexperiencecompany/gaia/commit/8ff2293d14eb97e6fba582ba1b1fdb9dc3a99730))
+* **infra:** ship gaia-postgres, Postgres 18 alpine with pgvector ([#2121](https://github.com/theexperiencecompany/gaia/issues/2121)) ([40fee51](https://github.com/theexperiencecompany/gaia/commit/40fee51cdf48b29c4401bd19e38f6809807f45c6))
+* one API process, hosted memory embeddings, every vector in Postgres (pgvector) ([#2119](https://github.com/theexperiencecompany/gaia/issues/2119)) ([ab81e02](https://github.com/theexperiencecompany/gaia/commit/ab81e0251c4d6b95b10d2d19a60f612f4c2c8ed6))
+
+
+### Bug Fixes
+
+* **cli:** verify GAIA answers before pairing a device ([#1856](https://github.com/theexperiencecompany/gaia/issues/1856)) ([62c4429](https://github.com/theexperiencecompany/gaia/commit/62c442944677644a9a48f63a1b98fb621e316956))
+* **cli:** verify GAIA answers before pairing this device ([62c4429](https://github.com/theexperiencecompany/gaia/commit/62c442944677644a9a48f63a1b98fb621e316956))
+* **deps:** close the open npm Dependabot alerts ([#1630](https://github.com/theexperiencecompany/gaia/issues/1630)) ([7b2c8cd](https://github.com/theexperiencecompany/gaia/commit/7b2c8cdfb6e9b7553ea0d025a139368a46a30b53))
+* **seo:** full-crawl Links and URL Structure to 100, family pages ship half the CSS ([#1797](https://github.com/theexperiencecompany/gaia/issues/1797)) ([dad3377](https://github.com/theexperiencecompany/gaia/commit/dad3377db52ed03387c354463b07094c22c7f935))
+* **web:** rebuild public pages the moment a published integration or workflow changes ([#1937](https://github.com/theexperiencecompany/gaia/issues/1937)) ([0d88b89](https://github.com/theexperiencecompany/gaia/commit/0d88b89feec14b2c66a9321da614ce353e004dc4))
+
+
+### Performance Improvements
+
+* **ci:** self-host e2e runs only when the change reaches the self-host stack ([#1900](https://github.com/theexperiencecompany/gaia/issues/1900)) ([a94e063](https://github.com/theexperiencecompany/gaia/commit/a94e06334391e548a837c4c6361e02c8de16206e))
+
 ## [0.7.0](https://github.com/theexperiencecompany/gaia/compare/cli-v0.6.0...cli-v0.7.0) (2026-10-26)
 
 

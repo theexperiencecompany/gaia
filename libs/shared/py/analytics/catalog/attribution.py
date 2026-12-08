@@ -6,9 +6,10 @@ from pydantic import BaseModel, ConfigDict
 
 
 class Actor(StrEnum):
-    """Who performed the action: a human request in this turn, or the agent acting on its own."""
+    """Who performed the action: the user, staff signed in as them, or the agent acting on its own."""
 
     USER = "user"
+    STAFF = "staff"
     AGENT = "agent"
 
 

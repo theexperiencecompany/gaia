@@ -100,6 +100,7 @@ from app.services.mcp.mcp_oauth import (
     handle_oauth_callback,
 )
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_utils import gaia_tool_names
 from app.services.mcp.oauth_client import OAuthClient, resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
 from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
@@ -126,7 +127,6 @@ from app.services.mcp.token_management import (
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
-from app.utils.mcp_utils import gaia_tool_names
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 
@@ -436,6 +436,7 @@ class TestMCPClientBuildConfig:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value=None)
         client.token_store.get_refresh_token = AsyncMock(return_value=None)
+        client.token_store.get_credential = AsyncMock(return_value=None)
         with pytest.raises(ValueError, match="No valid token"):
             await client._build_config(INTEGRATION_ID, mcp_config)
 
@@ -3446,219 +3447,166 @@ class TestAConvertedToolRenamedOnGaiasSide:
 # ===========================================================================
 
 
+def _mcp_tool(name: str, meta: dict[str, object] | None = None) -> Tool:
+    return Tool(name=name, inputSchema={"type": "object"}, _meta=meta)
+
+
+def _client_listing(*tools: Tool) -> tuple[MagicMock, MagicMock]:
+    """Build an MCP client whose one session lists tools; return (client, connector)."""
+    connector = AsyncMock()
+    connector.list_tools = AsyncMock(return_value=list(tools))
+    session = MagicMock()
+    session.connector = connector
+    client = MagicMock()
+    client.get_all_active_sessions.return_value = {"int1": session}
+    return client, connector
+
+
+async def _create_tools(client: MagicMock, convert: MagicMock) -> list[BaseTool]:
+    with (
+        patch("app.services.mcp.resilient_adapter.patch_tool_schema", side_effect=lambda t: t),
+        patch.object(ResilientLangChainAdapter, "_convert_tool", convert),
+    ):
+        return await ResilientLangChainAdapter().create_tools(client)
+
+
+def _converting(*failing: str) -> MagicMock:
+    """Stand in for _convert_tool: a fresh tool per name, raising for the failing names."""
+
+    def convert(tool: Tool, _connector: object) -> BaseTool:
+        if tool.name in failing:
+            raise ValueError(f"bad schema in {tool.name}")
+        converted = _mock_tool(tool.name)
+        converted.metadata = None
+        return converted
+
+    return MagicMock(side_effect=convert)
+
+
 class TestResilientLangChainAdapter:
-    async def test_create_tools_no_sessions(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_client.get_all_active_sessions.return_value = {}
-        result = await adapter.create_tools(mock_client)
-        assert result == []
+    async def test_no_sessions_gives_no_tools(self) -> None:
+        client = MagicMock()
+        client.get_all_active_sessions.return_value = {}
 
-    async def test_create_tools_no_mcp_tools(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-        mock_connector.list_tools = AsyncMock(return_value=[])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-        result = await adapter.create_tools(mock_client)
-        assert result == []
+        assert await ResilientLangChainAdapter().create_tools(client) == []
 
-    async def test_create_tools_skips_bad_schemas(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
+    async def test_a_server_with_no_tools_gives_no_tools(self) -> None:
+        client, _ = _client_listing()
 
-        good_tool = MagicMock()
-        good_tool.name = "good_tool"
-        good_tool.meta = None
-        good_tool._meta = None
+        assert await _create_tools(client, _converting()) == []
 
-        bad_tool = MagicMock()
-        bad_tool.name = "bad_tool"
-        bad_tool.meta = None
-        bad_tool._meta = None
+    async def test_a_listing_failure_propagates_and_its_log_line_names_the_server(
+        self,
+    ) -> None:
+        client, connector = _client_listing()
+        connector.list_tools.side_effect = RuntimeError("Server error")
 
-        mock_connector.list_tools = AsyncMock(return_value=[good_tool, bad_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        good_lc_tool = _mock_tool("good_tool")
-        good_lc_tool.metadata = None
-
-        call_count = 0
-
-        async def mock_convert(tool, connector):
-            nonlocal call_count
-            call_count += 1
-            if tool.name == "bad_tool":
-                raise Exception("Invalid schema")
-            return good_lc_tool
-
-        adapter._convert_single_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
+        with (
+            patch("app.services.mcp.resilient_adapter.log") as log,
+            pytest.raises(RuntimeError, match="Server error"),
         ):
-            result = await adapter.create_tools(mock_client)
+            await ResilientLangChainAdapter().create_tools(client)
 
-        assert len(result) == 1
-        assert result[0].name == "good_tool"
+        assert log.error.call_args.kwargs["integration_id"] == "int1"
 
-    async def test_create_tools_raises_when_all_fail(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
+    async def test_a_normalize_failure_log_line_names_the_server(self) -> None:
+        client, _ = _client_listing(_mcp_tool("problematic"))
 
-        tool1 = MagicMock()
-        tool1.name = "t1"
-        tool2 = MagicMock()
-        tool2.name = "t2"
-
-        mock_connector.list_tools = AsyncMock(return_value=[tool1, tool2])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        async def always_fail(tool, connector):
-            raise Exception("Schema error")
-
-        adapter._convert_single_tool = always_fail
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
+        with (
+            patch(
+                "app.services.mcp.resilient_adapter.patch_tool_schema",
+                side_effect=ValueError("Normalize error"),
+            ),
+            patch.object(ResilientLangChainAdapter, "_convert_tool", _converting()),
+            patch("app.services.mcp.resilient_adapter.log") as log,
         ):
-            with pytest.raises(ValueError, match="Failed to convert any tools"):
-                await adapter.create_tools(mock_client)
+            await ResilientLangChainAdapter().create_tools(client)
 
-    async def test_create_tools_attaches_mcp_ui_metadata(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
+        assert log.warning.call_args.kwargs["integration_id"] == "int1"
 
-        mcp_tool = MagicMock()
-        mcp_tool.name = "ui_tool"
-        mcp_tool.meta = {"ui": {"resourceUri": "ui://tool/app.html", "csp": "strict"}}
-        mcp_tool._meta = None
+    async def test_a_tool_that_fails_to_convert_is_skipped_and_the_rest_still_convert(
+        self,
+    ) -> None:
+        client, connector = _client_listing(_mcp_tool("bad"), _mcp_tool("good"))
+        convert = _converting("bad")
 
-        mock_connector.list_tools = AsyncMock(return_value=[mcp_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
+        result = await _create_tools(client, convert)
 
-        lc_tool = MagicMock(spec=BaseTool)
-        lc_tool.name = "ui_tool"
-        lc_tool.metadata = None
+        assert [tool.name for tool in result] == ["good"]
+        assert all(call.args[1] is connector for call in convert.call_args_list)
 
-        async def mock_convert(tool, connector):
-            return lc_tool
+    async def test_when_every_tool_fails_the_error_names_the_first_five(self) -> None:
+        names = [f"t{n}" for n in range(6)]
+        client, _ = _client_listing(*(_mcp_tool(name) for name in names))
+        convert = _converting(*names)
 
-        adapter._convert_single_tool = mock_convert
+        with pytest.raises(ValueError, match="Failed to convert any tools") as raised:
+            await _create_tools(client, convert)
 
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
+        message = str(raised.value)
+        assert "All 6 tools" in message
+        assert "\n  - t0: bad schema in t0\n  - t1: bad schema in t1" in message
+        assert "t4: bad schema in t4" in message
+        assert "t5" not in message
+
+    async def test_a_schema_that_fails_to_normalize_converts_as_sent(self) -> None:
+        tool = _mcp_tool("problematic")
+        client, _ = _client_listing(tool)
+        convert = _converting()
+
+        with (
+            patch(
+                "app.services.mcp.resilient_adapter.patch_tool_schema",
+                side_effect=ValueError("Normalize error"),
+            ),
+            patch.object(ResilientLangChainAdapter, "_convert_tool", convert),
         ):
-            result = await adapter.create_tools(mock_client)
+            result = await ResilientLangChainAdapter().create_tools(client)
 
-        assert len(result) == 1
-        assert result[0].metadata is not None
-        assert "mcp_ui" in result[0].metadata
-        assert result[0].metadata["mcp_ui"]["resource_uri"] == "ui://tool/app.html"
-        assert result[0].metadata["mcp_ui"]["csp"] == "strict"
+        assert [t.name for t in result] == ["problematic"]
+        assert convert.call_args.args[0] is tool
 
-    async def test_create_tools_handles_normalize_error(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
+    async def test_a_tool_the_adapter_disallows_is_left_out_not_returned_as_none(self) -> None:
+        ui: dict[str, object] = {"ui": {"resourceUri": "ui://x/app.html"}}
+        client, _ = _client_listing(_mcp_tool("kept"), _mcp_tool("disallowed", ui))
+        kept = _mock_tool("kept")
+        convert = MagicMock(
+            side_effect=lambda tool, _connector: kept if tool.name == "kept" else None
+        )
 
-        tool = MagicMock()
-        tool.name = "problematic"
-        tool.meta = None
-        tool._meta = None
+        assert await _create_tools(client, convert) == [kept]
 
-        mock_connector.list_tools = AsyncMock(return_value=[tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
+    @pytest.mark.parametrize(
+        ("meta", "mcp_ui"),
+        [
+            (
+                {
+                    "ui": {
+                        "resourceUri": "ui://tool/app.html",
+                        "csp": "strict",
+                        "permissions": ["camera"],
+                    }
+                },
+                {"resource_uri": "ui://tool/app.html", "csp": "strict", "permissions": ["camera"]},
+            ),
+            (
+                {"ui/resourceUri": "ui://legacy/app.html", "ui": {}},
+                {"resource_uri": "ui://legacy/app.html", "csp": None, "permissions": []},
+            ),
+            ({"ui": {"resourceUri": 7}}, None),
+            ({"ui": "not-an-object", "ui/resourceUri": ""}, None),
+            (None, None),
+        ],
+    )
+    async def test_the_tools_ui_resource_is_stamped_as_mcp_ui(
+        self, meta: dict[str, object] | None, mcp_ui: dict[str, object] | None
+    ) -> None:
+        client, _ = _client_listing(_mcp_tool("ui_tool", meta))
+        convert = _converting()
 
-        lc_tool = _mock_tool("problematic")
-        lc_tool.metadata = None
+        [tool] = await _create_tools(client, convert)
 
-        async def mock_convert(t, c):
-            return lc_tool
-
-        adapter._convert_single_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=Exception("Normalize error"),
-        ):
-            # Should still use the original tool
-            result = await adapter.create_tools(mock_client)
-            assert len(result) == 1
-
-    async def test_create_tools_legacy_flat_meta(self):
-        """Test extraction of UI metadata from legacy flat _meta key."""
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-
-        mcp_tool = MagicMock()
-        mcp_tool.name = "legacy_tool"
-        mcp_tool.meta = None
-        mcp_tool._meta = {"ui/resourceUri": "ui://legacy/app.html", "ui": {}}
-
-        mock_connector.list_tools = AsyncMock(return_value=[mcp_tool])
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        lc_tool = MagicMock(spec=BaseTool)
-        lc_tool.name = "legacy_tool"
-        lc_tool.metadata = None
-
-        async def mock_convert(t, c):
-            return lc_tool
-
-        adapter._convert_single_tool = mock_convert
-
-        with patch(
-            "app.services.mcp.resilient_adapter.patch_tool_schema",
-            side_effect=lambda t: t,
-        ):
-            result = await adapter.create_tools(mock_client)
-
-        assert len(result) == 1
-        assert result[0].metadata is not None
-        assert result[0].metadata["mcp_ui"]["resource_uri"] == "ui://legacy/app.html"
-
-    async def test_convert_single_tool_calls_parent(self):
-        adapter = ResilientLangChainAdapter()
-        mcp_tool = MagicMock()
-        connector = MagicMock()
-        expected = _mock_tool("converted")
-
-        adapter._convert_tool = MagicMock(return_value=expected)
-        result = await adapter._convert_single_tool(mcp_tool, connector)
-        assert result is expected
-        adapter._convert_tool.assert_called_once_with(mcp_tool, connector)
-
-    async def test_create_tools_list_tools_failure(self):
-        adapter = ResilientLangChainAdapter()
-        mock_client = MagicMock()
-        mock_session = MagicMock()
-        mock_connector = AsyncMock()
-        mock_connector.list_tools = AsyncMock(side_effect=Exception("Server error"))
-        mock_session.connector = mock_connector
-        mock_client.get_all_active_sessions.return_value = {"int1": mock_session}
-
-        with pytest.raises(Exception, match="Server error"):
-            await adapter.create_tools(mock_client)
+        assert (tool.metadata or {}).get("mcp_ui") == mcp_ui
 
 
 # ===========================================================================
@@ -4681,10 +4629,12 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 "app.services.mcp.mcp_client.index_tools_to_store",
                 new_callable=AsyncMock,
             ) as mock_index,
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4715,9 +4665,11 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 new_callable=AsyncMock,
                 side_effect=Exception("Index error"),
             ),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
-            mock_providers.aget = AsyncMock(return_value=None)
+            mock_get_store.side_effect = RuntimeError("Catalog store not available")
             # Should not raise
             await client._handle_custom_integration_connect(INTEGRATION_ID, SERVER_URL, tools)
 
@@ -4732,10 +4684,12 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 return_value="ns::custom",
             ),
             patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4769,9 +4723,11 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 return_value="ns::custom",
             ),
             patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
         ):
-            mock_providers.aget = AsyncMock(return_value=MagicMock())
+            mock_get_store.return_value = MagicMock()
 
             with patch(
                 "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
@@ -4804,11 +4760,13 @@ class TestMCPClientHandleCustomIntegrationConnect:
                 "app.services.mcp.mcp_client.index_tools_to_store",
                 new_callable=AsyncMock,
             ),
-            patch("app.services.mcp.mcp_client.providers") as mock_providers,
+            patch(
+                "app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock
+            ) as mock_get_store,
             patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
         ):
             mock_store = MagicMock()
-            mock_providers.aget = AsyncMock(return_value=mock_store)
+            mock_get_store.return_value = mock_store
             mock_resolver.resolve = AsyncMock(return_value=resolved)
 
             with patch(
@@ -4819,10 +4777,36 @@ class TestMCPClientHandleCustomIntegrationConnect:
                     INTEGRATION_ID, SERVER_URL, tools, name=None
                 )
 
+            mock_resolver.resolve.assert_awaited_once_with(INTEGRATION_ID)
             mock_subagent.assert_awaited_once()
             call_kwargs = mock_subagent.call_args[1]
             assert call_kwargs["request"].name == "Resolved Name"
             assert call_kwargs["request"].description == "Resolved Desc"
+
+    @pytest.mark.parametrize("resolved", [None, MagicMock(custom_doc=None)])
+    async def test_an_integration_with_no_custom_doc_is_skipped_with_the_no_name_warning(
+        self, resolved: MagicMock | None
+    ):
+        client = MCPClient(user_id=USER_ID)
+
+        with (
+            patch("app.services.mcp.mcp_client.derive_integration_namespace", return_value="ns"),
+            patch("app.services.mcp.mcp_client.index_tools_to_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.get_catalog_store", new_callable=AsyncMock),
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+            patch(
+                "app.services.mcp.mcp_client.index_custom_mcp_as_subagent",
+                new_callable=AsyncMock,
+            ) as mock_subagent,
+            patch("app.services.mcp.mcp_client.log") as mock_log,
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=resolved)
+            await client._handle_custom_integration_connect(
+                INTEGRATION_ID, SERVER_URL, [_mock_tool()], name=None
+            )
+
+        mock_subagent.assert_not_awaited()
+        assert "no resolved_name" in mock_log.warning.call_args.args[0]
 
 
 # ===========================================================================
@@ -5372,20 +5356,20 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", "index_custom_chroma"]
+        assert ok_labels == ["store_tools_mongo", "index_custom_catalog"]
 
     @pytest.mark.parametrize(
         ("source", "label"),
         [
-            ("custom", "index_custom_chroma"),
-            ("platform", "index_platform_chroma"),
-            ("Custom", "index_platform_chroma"),
+            ("custom", "index_custom_catalog"),
+            ("platform", "index_platform_catalog"),
+            ("Custom", "index_platform_catalog"),
         ],
     )
     async def test_only_the_exact_custom_source_takes_the_custom_index_path(
         self, monkeypatch: pytest.MonkeyPatch, source: str, label: str
     ) -> None:
-        """The source picks which Chroma namespace the tools index into; getting it wrong hides a user's own server from retrieval."""
+        """The source picks which pgvector namespace the tools index into; getting it wrong hides a user's own server from retrieval."""
         resolved = self._resolved()
         resolved.source = source
         client = MCPClient(user_id=USER_ID)
@@ -5432,6 +5416,7 @@ class TestHandleConnectFailureExact:
         monkeypatch.setattr(client.token_store, "get_bearer_token", AsyncMock(return_value=None))
         monkeypatch.setattr(client.token_store, "get_oauth_token", AsyncMock(return_value=None))
         monkeypatch.setattr(client.token_store, "get_refresh_token", AsyncMock(return_value=None))
+        monkeypatch.setattr(client.token_store, "get_credential", AsyncMock(return_value=None))
         mcp_config = _make_mcp_config(requires_auth=True)
 
         with (
@@ -6635,7 +6620,7 @@ class TestDoConnectWiringExact:
     async def test_tool_persistence_and_indexing_run_off_the_connect_path(
         self, monkeypatch: pytest.MonkeyPatch, _no_persisted_mcp_state: MagicMock
     ) -> None:
-        """Chroma indexing on the connect path made every cold activation wait for it."""
+        """Vector indexing on the connect path made every cold activation wait for it."""
         resolved = self._resolved_for()
         client = MCPClient(user_id=USER_ID)
         monkeypatch.setattr(client, "_open_session", AsyncMock(return_value=AsyncMock()))

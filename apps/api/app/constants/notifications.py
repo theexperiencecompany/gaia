@@ -44,6 +44,14 @@ APPROVAL_PUSH_CATEGORY: Final = "hil_approval"
 APPROVAL_PUSH_TITLE: Final = "GAIA needs your approval"
 #: The link under an approval sent to a chat app, which opens the chat it was asked in.
 APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
+#: The title of a question GAIA's own work asks the user.
+QUESTION_TITLE: Final = "GAIA has a question"
+#: The link under a question sent to a chat app, which opens the chat it was asked in.
+QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
+#: How a question sent to a chat app says it can be answered right there.
+QUESTION_REPLY_PROMPT: Final = (
+    "Reply here to answer. While more than one question is open, start your reply with its number."
+)
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (
@@ -99,6 +107,8 @@ class ProactiveMessageClass(StrEnum):
     USER_TRIGGERED = "user_triggered"
     #: The result of a run the trigger gate let through quiet hours as urgent.
     URGENT = "urgent"
+    #: An ask that lapses within minutes (a browser step waiting on the user): held, it expires unanswered.
+    EXPIRING = "expiring"
 
 
 #: Classes delivered even inside the user's quiet hours.
@@ -107,6 +117,7 @@ QUIET_HOURS_EXEMPT: frozenset[ProactiveMessageClass] = frozenset(
         ProactiveMessageClass.USER_TIMED,
         ProactiveMessageClass.USER_TRIGGERED,
         ProactiveMessageClass.URGENT,
+        ProactiveMessageClass.EXPIRING,
     }
 )
 
@@ -184,6 +195,8 @@ class NotificationKind(StrEnum):
     GMAIL_PERSONALIZED = "gmail_personalized"
     #: A gated action waits on the user's approval.
     APPROVAL = "approval"
+    #: A run waits on the user's answer to its question.
+    QUESTION = "question"
 
 
 #: The kinds a brief's notification takes.

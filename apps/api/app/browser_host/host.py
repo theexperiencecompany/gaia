@@ -2,7 +2,7 @@
 
 One engine (Obscura or Chromium) takes new sessions. Each session is an isolated
 browser context on its own CDP connection, with a host-owned page session on its
-page for control work. A session lives on a lease its run renews; one whose lease
+page for control work. A session lives on a lease its record's writes renew; one whose lease
 runs out, whose connection drops or whose engine fails is gone from the registry
 and says so to every caller. An engine grown past BROWSER_ENGINE_RECYCLE_MB is
 replaced: a fresh one takes new sessions while the old one drains, and is
@@ -30,6 +30,7 @@ from app.browser_host.cdp_mux import (
     cdp_attach,
     cdp_call,
 )
+from app.browser_host.cdp_shapes import CreatedContext, CreatedTarget, TargetInfoReply, TargetList
 from app.browser_host.egress_proxy import EgressProxy, EgressUpstream
 from app.browser_host.engine import (
     ChromiumBinary,
@@ -37,6 +38,7 @@ from app.browser_host.engine import (
     launch_engine,
     resolve_chromium_binary,
 )
+from app.browser_host.gate_records import GateRecord, SecretDocument
 from app.browser_host.memory import memory_usage_mb
 from app.browser_host.metrics import SessionMetrics
 from app.browser_host.storage import dump_storage_state, seed_storage_state
@@ -78,8 +80,10 @@ class HostSession:
     # Obscura isolates every CDP connection, so everything driving the session rides this one.
     mux: CdpMux
     engine: Engine
-    # The credential its CDP and live-view websocket URLs carry, good for this session only.
-    token: str
+    # The credential the CDP websocket URL carries (the user's sandbox), good for this session only.
+    cdp_token: str
+    # The live view's own credential: it takes the user's input, so the sandbox never holds it.
+    live_token: str
     # The page the agent last brought to the front; the live view streams it.
     focused_target_id: str
     # Set (and replaced) whenever the focus moves, so every watcher wakes once per move.
@@ -87,6 +91,12 @@ class HostSession:
     lease: asyncio.TimerHandle | None = None
     connection_watch: asyncio.Task[None] | None = None
     metrics: SessionMetrics = field(default_factory=SessionMetrics)
+    # What the CDP gate stopped and the exact actions since permitted (proxy_gate.py).
+    gate: GateRecord = field(default_factory=GateRecord)
+    # The secrets GAIA typed here: masked out of every frame the sandbox reads (proxy.py).
+    typed_secrets: set[str] = field(default_factory=set)
+    # The documents it typed them into: page JavaScript there, reads included, is checked (proxy_gate.py).
+    secret_documents: set[SecretDocument] = field(default_factory=set)
 
 
 class AtCapacityError(RuntimeError):
@@ -249,7 +259,7 @@ class BrowserHost:
             if mux is not None:
                 await mux.close()
             raise
-        self._arm_lease(session)
+        self._arm_lease(session, BROWSER_SESSION_LEASE_SECONDS)
         session.connection_watch = asyncio.create_task(self._watch_connection(session))
         self.sample_resources(session.session_id)
         log.set(browser={"session_id": session.session_id, "operation": "create"})
@@ -259,16 +269,18 @@ class BrowserHost:
     async def _open_session(
         self, mux: CdpMux, engine: Engine, storage_state: StorageState | None
     ) -> HostSession:
-        ctx = await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
-        context_id = str(ctx["browserContextId"])
+        context_id = CreatedContext.model_validate(
+            await cdp_call(mux, "Target.createBrowserContext", _CTX_OPTS)
+        ).browser_context_id
         # Downloads are refused before the context can navigate, scoped to it alone.
         await cdp_call(
             mux, "Browser.setDownloadBehavior", {"behavior": "deny", "browserContextId": context_id}
         )
-        target = await cdp_call(
-            mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
-        )
-        target_id = str(target["targetId"])
+        target_id = CreatedTarget.model_validate(
+            await cdp_call(
+                mux, "Target.createTarget", {"url": "about:blank", "browserContextId": context_id}
+            )
+        ).target_id
         page_session = await cdp_attach(
             mux, target_id, _ignore_host_page_events, timeout=BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS
         )
@@ -283,14 +295,15 @@ class BrowserHost:
             page_session=page_session,
             mux=mux,
             engine=engine,
-            token=secrets.token_urlsafe(),
+            cdp_token=secrets.token_urlsafe(),
+            live_token=secrets.token_urlsafe(),
             focused_target_id=target_id,
             metrics=SessionMetrics(page_count=1),
         )
 
     async def dispose_context(self, session_id: str) -> StorageState:
         """Dump the context's storage_state, then dispose it. Returns the dump."""
-        session = self._get(session_id)
+        session = self.session(session_id)
         # The caller is releasing it now; an expiry must not dispose it under the dump.
         self._cancel_lease(session)
         self.sample_resources(session_id)
@@ -309,17 +322,13 @@ class BrowserHost:
                     error_type="StorageDumpFailed",
                 )
 
-    async def storage_state(self, session_id: str) -> StorageState:
-        """Dump the live context's storage_state and leave it running.
+    async def read_storage_state(self, session_id: str) -> StorageState:
+        """Return the open context's storage_state now, leaving it open."""
+        return await self._dump(self.session(session_id))
 
-        A run moving to another engine reads it to open there as the same
-        signed-in browser; dispose_context is the read that ends the session.
-        """
-        return await self._dump(self._get(session_id))
-
-    def renew_lease(self, session_id: str) -> None:
-        """Extend the session's lease: its run is still alive."""
-        self._arm_lease(self._get(session_id))
+    def renew_lease(self, session_id: str, seconds: float) -> None:
+        """Hold the session for seconds from now: the lifetime of the record it backs."""
+        self._arm_lease(self.session(session_id), seconds)
 
     def get(self, session_id: str) -> HostSession | None:
         """Return the live session, or None if unknown or gone."""
@@ -364,11 +373,11 @@ class BrowserHost:
 
     async def focused_target_id(self, session: HostSession) -> str | None:
         """Return the page to stream: the focused one, else the session's own, else the newest; None when none is open."""
-        targets = await cdp_call(session.mux, "Target.getTargets")
+        targets = TargetList.model_validate(await cdp_call(session.mux, "Target.getTargets"))
         pages = [
-            str(ti["targetId"])
-            for ti in targets["targetInfos"]
-            if ti["type"] == "page" and ti.get("browserContextId") == session.context_id
+            target.target_id
+            for target in targets.target_infos
+            if target.type == "page" and target.browser_context_id == session.context_id
         ]
         for preferred in (session.focused_target_id, session.target_id):
             if preferred in pages:
@@ -381,7 +390,7 @@ class BrowserHost:
         Liveness is read on the engine's root connection, which no page's work can
         hold up; the page on the session's own, which a heavy page holds for seconds.
         """
-        session = self._get(session_id)
+        session = self.session(session_id)
         responsive, (url, title) = await asyncio.gather(
             session.engine.responsive(BROWSER_HOST_LIVENESS_TIMEOUT_SECONDS),
             self._focused_page_meta(session),
@@ -408,7 +417,8 @@ class BrowserHost:
 
     # --- internals ---
 
-    def _get(self, session_id: str) -> HostSession:
+    def session(self, session_id: str) -> HostSession:
+        """Return the live session; SessionNotFoundError if unknown or gone."""
         session = self._sessions.get(session_id)
         if session is None:
             raise SessionNotFoundError(session_id)
@@ -422,11 +432,9 @@ class BrowserHost:
             session.mux, session.context_id, (session.target_id, session.page_session)
         )
 
-    def _arm_lease(self, session: HostSession) -> None:
+    def _arm_lease(self, session: HostSession, seconds: float) -> None:
         self._cancel_lease(session)
-        session.lease = asyncio.get_running_loop().call_later(
-            BROWSER_SESSION_LEASE_SECONDS, self._lease_expired, session
-        )
+        session.lease = asyncio.get_running_loop().call_later(seconds, self._lease_expired, session)
 
     def _cancel_lease(self, session: HostSession) -> None:
         if session.lease is not None:
@@ -650,8 +658,8 @@ class BrowserHost:
             # A heavy page holds its connection, or the focused tab just closed.
             log.warning(f"{LogTag.BROWSER} browser page meta unread", error_type=type(exc).__name__)
             return None, None
-        target_info = info.get("targetInfo", {})
-        return target_info.get("url"), target_info.get("title")
+        target = TargetInfoReply.model_validate(info).target_info
+        return target.url, target.title
 
 
 def _ignore_host_page_events(_frame: CdpFrame) -> None:

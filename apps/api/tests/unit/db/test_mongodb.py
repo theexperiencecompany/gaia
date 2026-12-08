@@ -7,7 +7,7 @@ Covers:
 - Indexes module: create_all_indexes, individual index creators, error handling
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from pymongo.errors import DuplicateKeyError
 import pytest
@@ -394,6 +394,34 @@ class TestCreateWaitIndexes:
             unique=True,
         )
         collection.create_index.assert_any_await("created_at", expireAfterSeconds=7 * 24 * 3600)
+        collection.create_index.assert_any_await(
+            [
+                ("user_id", 1),
+                ("condition", 1),
+                ("waiter", 1),
+                ("waiter_id", 1),
+                ("created_at", -1),
+            ]
+        )
+
+
+class TestCreateBrowserTasksIndexes:
+    @patch("app.db.mongodb.indexes.get_async_collection")
+    async def test_history_and_a_domains_newest_handoff_each_have_an_index(
+        self, mock_get_collection: MagicMock
+    ) -> None:
+        """An unattended browser run reads the user's newest handoff on a domain before it opens."""
+        collection = MagicMock()
+        collection.create_index = AsyncMock()
+        mock_get_collection.return_value = collection
+
+        await indexes_module.create_browser_tasks_indexes()
+
+        mock_get_collection.assert_called_once_with("browser_tasks")
+        assert collection.create_index.await_args_list == [
+            call([("user_id", 1), ("created_at", -1)]),
+            call([("user_id", 1), ("handoff_domain", 1), ("created_at", -1)]),
+        ]
 
 
 class TestCreatePlaybookIndexes:

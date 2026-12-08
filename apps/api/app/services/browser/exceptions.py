@@ -1,5 +1,8 @@
 """Typed failures for the browser-automation capability."""
 
+from app.browser_host.wire import ConflictReason
+from app.constants.browser import BROWSER_RECORD_STALE
+
 
 class BrowserAutomationError(Exception):
     """Base class for all browser-automation failures."""
@@ -13,8 +16,20 @@ class BrowserSessionGone(BrowserUnavailableError):
     """The browser host no longer holds the session: its engine died or the host restarted."""
 
 
-class BrowserHandoffCancelled(BrowserAutomationError):
-    """The user cancelled a sensitive-step handoff; the run must stop cleanly."""
+class BrowserRecordStale(BrowserUnavailableError):
+    """The live browser's record moved on, or was closed, since this process read it."""
+
+    def __init__(self, conversation_id: str) -> None:
+        super().__init__(BROWSER_RECORD_STALE)
+        self.conversation_id = conversation_id
+
+
+class BrowserNotOpen(BrowserAutomationError):
+    """A browser tool ran in a conversation with no browser open: browser_open comes first."""
+
+
+class BrowserWaitsOnUser(BrowserAutomationError):
+    """An unattended run would reach a site where a step only the user can take still waits on them."""
 
 
 class BrowserConcurrencyLimit(BrowserAutomationError):
@@ -23,3 +38,11 @@ class BrowserConcurrencyLimit(BrowserAutomationError):
 
 class BrowserHandoffNotOwned(BrowserAutomationError):
     """The caller does not own the browser handoff it tried to resolve."""
+
+
+class BrowserHostConflict(BrowserAutomationError):
+    """The host refused a step as asked: a secret's field is off its site or shows it, or a refusal cannot be permitted."""
+
+    def __init__(self, reason: ConflictReason) -> None:
+        super().__init__(reason.value)
+        self.reason = reason

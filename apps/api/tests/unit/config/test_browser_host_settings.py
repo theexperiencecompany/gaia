@@ -5,6 +5,8 @@ key, it made every request fail authentication while the websocket URLs left
 it out, so the host refused itself.
 """
 
+import re
+
 from pydantic import ValidationError
 import pytest
 
@@ -26,7 +28,7 @@ def test_a_blank_host_key_reads_as_unset_and_a_real_one_as_itself(
 def test_a_blank_fortress_license_reads_as_unset_and_a_real_one_as_itself(
     monkeypatch: pytest.MonkeyPatch, given: str, read: str | None
 ) -> None:
-    """Compose spells it ${TILION_LICENSE_KEY:-}: a blank one must leave Fortress on ~/.tilion or v1."""
+    """Compose spells it ${TILION_LICENSE_KEY:-}: a blank one must leave Fortress on ~/.tilion or no license."""
     monkeypatch.setenv("TILION_LICENSE_KEY", given)
 
     key = BrowserHostSettings().TILION_LICENSE_KEY
@@ -79,4 +81,26 @@ def test_a_fortress_timezone_is_a_known_zone_and_a_blank_one_the_personas(
 
     monkeypatch.setenv("FORTRESS_TIMEZONE", "Mars/Olympus")
     with pytest.raises(ValidationError, match="Mars/Olympus. is not an IANA timezone"):
+        BrowserHostSettings()
+
+
+@pytest.mark.parametrize(
+    ("given", "read"), [("", None), ("https://cdp.heygaia.io", "https://cdp.heygaia.io")]
+)
+def test_a_blank_sandbox_url_reads_as_unset_and_an_https_one_as_itself(
+    monkeypatch: pytest.MonkeyPatch, given: str, read: str | None
+) -> None:
+    monkeypatch.setenv("BROWSER_HOST_SANDBOX_URL", given)
+
+    assert read == BrowserHostSettings().BROWSER_HOST_SANDBOX_URL
+
+
+@pytest.mark.parametrize("given", ["http://cdp.heygaia.io", "cdp.heygaia.io"])
+def test_a_sandbox_url_that_would_send_a_session_token_in_the_clear_refuses_to_boot(
+    monkeypatch: pytest.MonkeyPatch, given: str
+) -> None:
+    monkeypatch.setenv("BROWSER_HOST_SANDBOX_URL", given)
+
+    refusal = f"BROWSER_HOST_SANDBOX_URL must be an https URL, got {given!r}"
+    with pytest.raises(ValidationError, match=re.escape(refusal)):
         BrowserHostSettings()

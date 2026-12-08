@@ -8,6 +8,7 @@ import { RedirectType, redirect, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { ArrowUpRight } from "@/components/shared/icons";
+import ProgressiveImage from "@/components/ui/ProgressiveImage";
 import { RaisedButton } from "@/components/ui/raised-button";
 import { authApi } from "@/features/auth/api/authApi";
 import { useElectron } from "@/hooks/useElectron";
@@ -144,7 +145,15 @@ export function DesktopLoginClient({
   };
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-black">
+    <div className="relative flex min-h-screen w-full items-center justify-center bg-black">
+      <div className="fixed inset-0 z-0 opacity-60">
+        <ProgressiveImage
+          webpSrc="/images/wallpapers/ethereal_alpine_valley.webp"
+          alt=""
+          priority
+          sizes="100vw"
+        />
+      </div>
       <div className="relative z-10 w-full max-w-xl px-6">
         <div className="rounded-4xl bg-zinc-100/10 p-8 backdrop-blur-lg flex items-center flex-col">
           <div className="mb-8 flex justify-center">

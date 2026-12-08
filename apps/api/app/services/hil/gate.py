@@ -28,11 +28,16 @@ from app.agents.tools.execute.dispatch import _validate_args
 from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
+    ASK_DRAFT_UNREADABLE,
+    ASK_INSTRUCTIONS_UNREADABLE,
+    ASK_TOOL_UNRESOLVED,
     AUTO_ASK_NOTE,
     HIL_APPROVAL_TIMEOUT_SECONDS,
     HIL_EXEMPT_TOOLS,
     HIL_STATUS_KWARG,
+    RULE_SETTING_TOOLS,
     HILToolMessageStatus,
     PermissionScope,
 )
@@ -90,10 +95,12 @@ from app.services.hil.prompts import (
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     READ_ONLY_REFUSAL_TEMPLATE,
+    RULE_NOT_ASKED_REFUSAL,
 )
 from app.services.hil.read_only import is_read_only
+from app.services.hil.reply_grammar import read_plain_reply
 from app.services.hil.standing_permissions import permissions_reaching
-from app.services.hil.tool_key import hil_tool_key, mcp_tool_identity
+from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
 from app.services.hil.utils import (
     GatedApproval,
     GatedCall,
@@ -167,12 +174,8 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     call = unpack_tool_call(request)
     # Before every exemption: a read-only run reads, whatever the tool or the run's identity.
     configurable: AgentConfigurable = configurable_of(request)
-    if configurable.get("read_only") and not await is_read_only(tool_of(request)):
-        log.error(
-            f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-            tool_name=call.name,
-        )
-        return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+    if (refusal := await _read_only_refusal(request, configurable, call)) is not None:
+        return refusal
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 
@@ -184,9 +187,47 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
-    if configurable.get("apps_read_only") and await _writes_to_an_app(context.user_id, call):
-        log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
-        return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+    if (refusal := await _app_write_refusal(configurable, context, call)) is not None:
+        return refusal
+    return await _policy_verdict(request, configurable, context, call)
+
+
+async def _read_only_refusal(
+    request: ToolCallRequest, configurable: AgentConfigurable, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse any tool a read-only run has not classified read-only; None clears the call to run."""
+    if not configurable.get("read_only") or await is_read_only(tool_of(request)):
+        return None
+    log.error(
+        f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
+        tool_name=call.name,
+    )
+    return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _app_write_refusal(
+    configurable: AgentConfigurable, context: GateContext, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse every call that could change an app when the run only reads from them; None clears it."""
+    if not configurable.get("apps_read_only") or not await _changes_an_app(context.user_id, call):
+        return None
+    log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
+    return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _policy_verdict(
+    request: ToolCallRequest,
+    configurable: AgentConfigurable,
+    context: GateContext,
+    call: GatedCall,
+) -> ToolMessage | None:
+    """Decide the rule and policy verdict for a call no run-level restriction refused."""
+    if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
+        log.info(
+            f"{LogTag.HIL} Run refused a standing rule the user never asked for",
+            tool_name=call.name,
+        )
+        return _tool_message(call, RULE_NOT_ASKED_REFUSAL, "denied")
 
     try:
         policy = await resolve_policy(request, context.user_id, call.name)
@@ -310,7 +351,7 @@ async def _decide_ledger(
                 gated_tool_name=call.name,
                 integration_name=integration_name,
                 args_preview=to_jsonable_python(call.args),
-                auto_reason=AUTO_ASK_NOTE if auto.asked else None,
+                auto_reason=(auto.user_reason or AUTO_ASK_NOTE) if auto.asked else None,
                 always_asks=asks_every_time(call.name, call.args),
             ),
         )
@@ -365,6 +406,45 @@ async def _decide_ledger(
             error_type=type(e).__name__,
         )
         return _gate_error_message(call)
+
+
+async def _user_asked_for_a_rule(
+    request: ToolCallRequest, context: GateContext, call: GatedCall
+) -> bool:
+    """Whether the user's message that started this run asks for this standing rule.
+
+    A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
+    user's own turns count, with no standing permission or history: nothing grants a rule but them.
+    """
+    if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
+        return False
+    try:
+        # pragma: no mutate start — a rule tool's headline names no account and no time
+        summary = describe_call(
+            call.name, call.args, None, call.account, clock=_user_clock(request)
+        ).headline
+        # pragma: no mutate end
+        decision = await judge_intent(
+            AutoContext(user_id=context.user_id),
+            user_messages=context.user_messages,
+            call=JudgedCall(
+                tool_name=call.name,
+                description=tool_description(tool_of(request)),
+                args=call.args,
+                summary=summary,
+            ),
+            prior_calls=[],
+            judge=JevIntentJudge(),
+        )
+    except Exception as e:  # an approval gate must fail closed: unjudged is unasked
+        log.error(
+            f"{LogTag.HIL} Rule request judge failed; refusing the rule",
+            name=call.name,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return False
+    return decision.outcome == "accept"
 
 
 def read_gate_context(request: ToolCallRequest) -> GateContext | None:
@@ -458,11 +538,13 @@ async def _judge(
     integration = _integration_of(tool, call.name)
     if integration is None and tool is None:
         log.warning(f"{LogTag.HIL} tool and integration unresolved; asking", tool_name=call.name)
-        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON)
+        return IntentDecision("ask", _TOOL_UNRESOLVED_REASON, user_reason=ASK_TOOL_UNRESOLVED)
     # A deny rule is a security input: unreadable, the gate fails closed rather than judging without it.
     configurable: AgentConfigurable = configurable_of(request)
     prefs = await get_hil_preferences(context.user_id)
-    never_auto = hil_tool_key(call.name, mcp_tool_identity(tool)) in prefs.never_auto_tools
+    never_auto = (
+        hil_call_key(call.name, mcp_tool_identity(tool), call.args) in prefs.never_auto_tools
+    )
     try:
         instructions = await get_all_instructions(context.user_id)
     except Exception as e:  # a rule the user saved may cover this call: ask rather than guess
@@ -472,9 +554,11 @@ async def _judge(
             error=str(e),
             error_type=type(e).__name__,
         )
-        return IntentDecision("ask", _INSTRUCTIONS_UNREADABLE_REASON)
+        return IntentDecision(
+            "ask", _INSTRUCTIONS_UNREADABLE_REASON, user_reason=ASK_INSTRUCTIONS_UNREADABLE
+        )
     if sent is not None and sent.draft is None:
-        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON)
+        return IntentDecision("ask", _DRAFT_UNREADABLE_REASON, user_reason=ASK_DRAFT_UNREADABLE)
     judged = _judged_call(call, tool, summary, sent)
     own = await _own_addresses(context.user_id, integration, configurable)
     judged = replace(judged, grounded_targets=(*judged.grounded_targets, *own))
@@ -483,7 +567,7 @@ async def _judge(
             user_id=context.user_id,
             history=history,
             never_auto=never_auto,
-            # Only a permission the user granted on a card can let a call run; a task
+            # Only a permission the user granted can let a call run; a task
             # one reaches only the runs of its own task.
             permissions=permissions_reaching(
                 prefs.standing_permissions,
@@ -543,11 +627,16 @@ def _judged_call(
     return draft_send_call(sent.draft, summary)
 
 
-async def _writes_to_an_app(user_id: str, call: GatedCall) -> bool:
-    """Whether the call is an app's tool (Composio or MCP) not classified read-only.
+async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
+    """Whether the call could write to, send from or change an app the user connected.
 
-    A name nothing resolves cannot run either, so it is not a write.
+    A browser tool drives the user's signed-in web apps and its page actions never come
+    back through this gate, so a restricted run refuses every one of them. An app's own
+    tool (Composio or MCP) counts unless it is classified read-only; a name nothing
+    resolves cannot run either, so it changes nothing.
     """
+    if call.name in BROWSER_TOOLS:
+        return True
     resolved = await resolve_tool(user_id, call.name)
     return (
         resolved is not None and resolved.is_integration and not await is_read_only(resolved.tool)
@@ -595,6 +684,7 @@ class _AutoVerdict:
     runs: bool = False
     asked: bool = False
     note: str = ""
+    user_reason: str | None = None
 
 
 async def _auto_ledger_verdict(
@@ -624,7 +714,7 @@ async def _auto_ledger_verdict(
         )
         return _AutoVerdict(runs=True)
     note = f" Auto mode wasn't sure: {decision.reason}" if decision.reason else ""
-    return _AutoVerdict(asked=True, note=note)
+    return _AutoVerdict(asked=True, note=note, user_reason=decision.user_reason)
 
 
 def _live_envelope_message(

@@ -18,6 +18,8 @@ class Gap(StrEnum):
 
 UNCOVERED: dict[str, Gap] = {
     "account:setting_changed": Gap.NOT_WRITTEN,
+    "agent:question_answered": Gap.BACKGROUND,
+    "agent:question_asked": Gap.BACKGROUND,
     "agent:run_failed": Gap.NOT_WRITTEN,
     "agent:wait_resumed": Gap.BACKGROUND,
     "approval:decided": Gap.NOT_WRITTEN,
@@ -116,7 +118,6 @@ UNCOVERED: dict[str, Gap] = {
     "short_link:reported": Gap.NOT_WRITTEN,
     "short_link:taken_down": Gap.NOT_WRITTEN,
     "bot:audio_transcribed": Gap.EXTERNAL_PROVIDER,
-    "browser:engine_switched": Gap.EXTERNAL_PROVIDER,
     "browser:handoff_resolved": Gap.EXTERNAL_PROVIDER,
     "browser:logins_imported": Gap.EXTERNAL_PROVIDER,
     "browser:task_finished": Gap.EXTERNAL_PROVIDER,
@@ -188,6 +189,7 @@ UNCOVERED: dict[str, Gap] = {
     "cta:get_started_clicked": Gap.WEB_CLIENT,
     "desktop_popup:dismissed": Gap.WEB_CLIENT,
     "desktop_popup:opened": Gap.WEB_CLIENT,
+    "desktop_update:restarted": Gap.WEB_CLIENT,
     "error:occurred": Gap.WEB_CLIENT,
     "error:route_error_shown": Gap.WEB_CLIENT,
     "feature:discovered": Gap.WEB_CLIENT,

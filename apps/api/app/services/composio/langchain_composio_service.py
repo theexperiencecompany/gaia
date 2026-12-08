@@ -35,9 +35,9 @@ from app.services.integrations.integration_accounts import (
     get_account_record,
     primary_account,
 )
+from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.integration_expiry import expire_account
 from app.utils.errors import IntegrationNotConnectedError
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log, log_context
 
 # A run of characters a Python name cannot hold ("Dropbox-API-Select-User").

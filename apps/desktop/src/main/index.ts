@@ -7,27 +7,22 @@
  * 1. Register the `gaia://` protocol (must happen before `app.ready`)
  * 2. Acquire single-instance lock
  * 3. On `app.ready`:
- *    a. Show splash screen **immediately** (with the persisted Dock icon)
- *    b. Register IPC handlers, session fixes, auto-updater
- *    c. Start the Next.js server **and** create the main window
- *       **in parallel** (neither blocks the other)
- * 4. When the renderer signals `window-ready`, swap splash → main
+ *    a. Register IPC handlers and the updater
+ *    b. Show the main window **immediately** and load the web app into it
+ * 4. When the renderer signals `window-ready`, handle a queued deep link
  * 5. Only then create the hidden background surfaces (assistant popup,
  *    wake-word listener) — two extra renderers competing with the main
- *    window during boot would keep the splash up longer
- * 6. Fallback timeout ensures the main window appears even if the
- *    renderer never signals
+ *    window during boot would slow its first paint
+ * 6. Fallback timeout does the same if the renderer never signals (offline page)
  *
  * @module index
  */
 
-// Enable V8 code caching for faster subsequent startups (~20-30% improvement)
-import "v8-compile-cache";
-
 import { electronApp, optimizer } from "@electron-toolkit/utils";
-import { app, globalShortcut } from "electron";
+import { app, autoUpdater, globalShortcut, session } from "electron";
+import { getApiOrigin } from "./api-origin";
 import { applyPersistedAppIcon } from "./app-icon";
-import { checkForUpdatesAfterDelay, setupAutoUpdater } from "./auto-updater";
+import { setupAppMenu } from "./app-menu";
 import { getBridgeHost } from "./bridge/host";
 import { applyLaunchAtLogin, launchedHidden } from "./bridge/launch-at-login";
 import { registerBridgeLogoutHook } from "./bridge/logout-hook";
@@ -36,10 +31,10 @@ import { handleDeepLink } from "./deep-link";
 import { registerIpcHandlers } from "./ipc";
 import { registerPopupShortcut } from "./popup-shortcut";
 import { registerLinuxDevProtocol, registerProtocol } from "./protocol";
-import { startNextServer, stopNextServer } from "./server";
+import { getAppOrigin } from "./server-config";
 import { loadServerForm } from "./server-switch";
-import { fixSessionCookies } from "./session";
 import { getDesktopSettings } from "./settings";
+import { setupUpdater } from "./updater";
 import {
   createAssistantPopup,
   destroyAssistantPopup,
@@ -47,11 +42,9 @@ import {
 import {
   createMainWindow,
   getMainWindow,
-  isMainWindowShown,
+  markMainWindowReady,
   setPendingDeepLink,
-  showMainWindow,
 } from "./windows/main";
-import { createSplashWindow, isSplashAlive } from "./windows/splash";
 import {
   createWakeListenerWindow,
   destroyWakeListenerWindow,
@@ -84,33 +77,47 @@ registerLinuxDevProtocol();
 // Single-instance lock
 // ---------------------------------------------------------------------------
 
-/** Whether the embedded Next.js server has finished starting. */
-let serverStarted = false;
-
 /** Whether the hidden background surfaces have been created. */
 let backgroundSurfacesCreated = false;
 
-/** Whether the visible surfaces (splash, Next server, main window) have been
+/** Whether the visible surfaces (main window, popup shortcut) have been
  * booted. A `--hidden` login launch defers this until the user opens GAIA. */
 let mainSurfaceBooted = false;
 
-/** Grace period before the splash is force-swapped if the renderer never
- * signals ready (covers server start + page load + hydration). */
+/** Set once a quit starts. The deferred popup must not be created after it: its
+ * close handler dismisses instead of closing, which would cancel the quit. */
+let quitting = false;
+
+/** Tear down what would block or outlive a quit. Runs before windows close. */
+function prepareForQuit(): void {
+  quitting = true;
+  destroyAssistantPopup();
+  destroyWakeListenerWindow();
+  // Drop the device offline so the backend sees a clean disconnect.
+  getBridgeHost()
+    .stop()
+    .catch((err) => console.error("[Main] Bridge stop on quit failed:", err));
+}
+
+/** Grace period before the main window is treated as ready if the renderer
+ * never signals (covers page load + hydration). */
 const FALLBACK_SHOW_TIMEOUT_MS = 10_000;
 
 /**
  * Create the hidden background surfaces (assistant popup + wake-word
  * listener). Deferred until the main window is on screen: each is a
  * full renderer process loading its own app route, and spinning them
- * up during boot competes with the main window for CPU and server
- * time — directly extending how long the splash stays visible.
+ * up during boot competes with the main window for CPU and network
+ * — directly slowing the main window's first paint.
  */
 function createBackgroundSurfaces(): void {
-  if (backgroundSurfacesCreated) return;
+  if (backgroundSurfacesCreated || quitting) return;
 
   try {
-    createAssistantPopup(() => serverStarted);
-    createWakeListenerWindow(() => serverStarted).catch(console.error);
+    createAssistantPopup();
+    if (getDesktopSettings().wakeWordEnabled) {
+      createWakeListenerWindow();
+    }
     // Mark created only after construction succeeds — otherwise a synchronous
     // failure would latch the flag and leave the popup permanently absent,
     // turning the global shortcut into a silent no-op for the whole session.
@@ -122,8 +129,7 @@ function createBackgroundSurfaces(): void {
 
 /** Delay after the main window appears before spinning up the hidden background
  * surfaces. Each is a full renderer loading its own route; starting them the
- * instant the user first sees the window steals CPU and embedded-server time
- * from the visible window's first interaction (chat load). A short defer keeps
+ * instant the user first sees the window steals CPU and network from the visible window's first interaction (chat load). A short defer keeps
  * that first moment snappy — the popup/wake-word are not needed immediately. */
 const BACKGROUND_SURFACES_DELAY_MS = 2_000;
 
@@ -135,8 +141,8 @@ function scheduleBackgroundSurfaces(): void {
 }
 
 /**
- * Boot the visible surfaces — splash, embedded Next.js server, main window,
- * popup shortcut, and the splash→main fallback. Idempotent: the normal launch
+ * Boot the visible surfaces — main window, popup shortcut, and the
+ * ready fallback. Idempotent: the normal launch
  * calls it at `ready`, while a `--hidden` login launch defers it until the user
  * opens GAIA from the tray.
  */
@@ -144,40 +150,24 @@ function bootMainSurface(): void {
   if (mainSurfaceBooted) return;
   mainSurfaceBooted = true;
 
-  const isProduction =
-    process.env["NODE_ENV"] === "production" || app.isPackaged;
-
   // A hidden launch may have hidden the Dock — restore it now that a window
   // is coming.
   if (process.platform === "darwin") app.dock?.show();
 
-  createSplashWindow();
+  // The window's first requests go to these two; open the connections now.
+  session.defaultSession.preconnect({ url: getAppOrigin() });
+  session.defaultSession.preconnect({ url: getApiOrigin() });
+
+  createMainWindow().catch(console.error);
   applyPersistedAppIcon();
-
-  if (isProduction) {
-    startNextServer()
-      .then(() => {
-        serverStarted = true;
-        console.log("[Main] Next.js server started");
-      })
-      .catch((error) => {
-        console.error("[Main] Failed to start Next.js server:", error);
-        serverStarted = true; // allow window to attempt loading for error recovery
-      });
-  }
-
-  createMainWindow(() => serverStarted).catch(console.error);
 
   // Safe before the popup windows exist — toggling is a guarded no-op until
   // createBackgroundSurfaces() runs.
   registerPopupShortcut();
 
   setTimeout(() => {
-    if (isSplashAlive()) {
-      console.log("[Main] Fallback: showing main window after timeout");
-      const pendingUrl = showMainWindow();
-      if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
-    }
+    const pendingUrl = markMainWindowReady();
+    if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
     scheduleBackgroundSurfaces();
   }, FALLBACK_SHOW_TIMEOUT_MS);
 }
@@ -190,8 +180,6 @@ function bootMainSurface(): void {
 function openMainSurface(): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) {
-    // Still booting behind the splash — let the normal ready flow show it.
-    if (!isMainWindowShown()) return;
     if (process.platform === "darwin") app.dock?.show();
     if (win.isMinimized()) win.restore();
     win.show();
@@ -201,13 +189,13 @@ function openMainSurface(): void {
   bootMainSurface();
 }
 
-/** Bring up the main window on the bundled server form, from the tray's
+/** Bring up the main window on the server form, from the tray's
  * "Change Server…". */
 function openServerForm(): void {
   openMainSurface();
   const win = getMainWindow();
   if (!win || win.isDestroyed()) return;
-  loadServerForm(win, "choose", () => serverStarted).catch(console.error);
+  loadServerForm(win, "choose").catch(console.error);
 }
 
 /** If this Mac is paired and auto-start is on, bring the tunnel up on launch so
@@ -261,32 +249,25 @@ if (!gotTheLock) {
   // -----------------------------------------------------------------------
 
   app.whenReady().then(() => {
-    const isProduction =
-      process.env["NODE_ENV"] === "production" || app.isPackaged;
-
     electronApp.setAppUserModelId("io.heygaia.desktop");
 
     // Non-blocking setup (runs in every launch mode, hidden included).
-    if (isProduction) {
-      setupAutoUpdater();
-      checkForUpdatesAfterDelay();
-    }
+    setupUpdater();
+    setupAppMenu();
 
     app.on("browser-window-created", (_, window) => {
       optimizer.watchWindowShortcuts(window);
     });
 
     registerIpcHandlers(() => {
-      const pendingUrl = showMainWindow();
+      const pendingUrl = markMainWindowReady();
       if (pendingUrl) handleDeepLink(pendingUrl, getMainWindow());
       scheduleBackgroundSurfaces();
     });
 
-    fixSessionCookies();
-
     // Boot before the bridge/tray setup below: that does synchronous disk reads and
     // a macOS login-item call, and nothing in it is needed to paint the window.
-    // A --hidden login launch stays tray-only: no splash, window, server or Dock icon.
+    // A --hidden login launch stays tray-only: no window or Dock icon.
     if (launchedHidden()) {
       if (process.platform === "darwin") app.dock?.hide();
     } else {
@@ -332,13 +313,8 @@ if (!gotTheLock) {
     globalShortcut.unregisterAll();
   });
 
-  app.on("before-quit", () => {
-    destroyAssistantPopup();
-    destroyWakeListenerWindow();
-    // Drop the device offline so the backend sees a clean disconnect.
-    getBridgeHost()
-      .stop()
-      .catch((err) => console.error("[Main] Bridge stop on quit failed:", err));
-    stopNextServer().catch(console.error);
-  });
+  app.on("before-quit", prepareForQuit);
+  // Squirrel.Mac closes every window before before-quit fires, so the
+  // popup's dismiss-on-close guard would cancel "Restart to update".
+  autoUpdater.on("before-quit-for-update", prepareForQuit);
 }

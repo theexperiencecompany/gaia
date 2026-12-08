@@ -15,7 +15,7 @@ The appeal of self-hosting is control. Your data never leaves your infrastructur
 
 GAIA's architecture consists of several components that need to be deployed for self-hosting. The backend API is built with FastAPI and Python, handling all the core logic, AI interactions, and workflow orchestration. This is the heart of the system and must be running for GAIA to function.
 
-The databases include MongoDB for primary data storage (users, tasks, emails, workflows), PostgreSQL for LangGraph workflow state and checkpoints, Redis for caching and task queuing, and ChromaDB for vector embeddings and semantic search. Each database serves a specific purpose and all are required for full functionality.
+The databases include MongoDB for primary data storage (users, tasks, emails, workflows), PostgreSQL for LangGraph workflow state and checkpoints, Redis for caching and task queuing, and RabbitMQ for messaging. Vector embeddings and semantic search live in PostgreSQL (pgvector). Each database serves a specific purpose and all are required for full functionality.
 
 The frontend applications include the Next.js web application, the Electron desktop apps for macOS/Windows/Linux, and the React Native mobile apps for iOS/Android. These can be deployed separately or together depending on which platforms you want to support.
 
@@ -123,7 +123,7 @@ Let's walk through a realistic self-hosting scenario. You're a privacy-conscious
 
 You start by cloning the GAIA repository and reviewing the documentation. You decide to use Docker Compose for simplicity. You copy the example .env file and fill in your configuration - OpenAI API key for AI models, Gmail OAuth credentials for email integration, and system settings.
 
-You run `docker-compose up -d` and Docker pulls all the necessary images and starts the containers. MongoDB, PostgreSQL, Redis, and ChromaDB start as database containers. The FastAPI backend starts and runs database migrations. The Next.js frontend starts and connects to the backend. The ARQ workers start for background jobs.
+You run `docker-compose up -d` and Docker pulls all the necessary images and starts the containers. MongoDB, PostgreSQL, Redis, and RabbitMQ start as database containers. The FastAPI backend starts and runs database migrations. The Next.js frontend starts and connects to the backend. The ARQ workers start for background jobs.
 
 You access the web interface at your server's IP address. You create your account, which is stored in your local MongoDB instance. You connect your Gmail account through OAuth, and the credentials are stored encrypted in your database. You connect your Google Calendar and Slack.
 

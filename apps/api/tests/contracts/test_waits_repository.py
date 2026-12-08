@@ -13,7 +13,13 @@ from typing import TypeAlias
 from motor.motor_asyncio import AsyncIOMotorCollection
 import pytest
 
-from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL_SECONDS, WaitCondition, WaiterKind
+from app.constants.waits import (
+    QUESTION_TTL,
+    RESUME_WAITER_LEASE,
+    WAIT_TTL_SECONDS,
+    WaitCondition,
+    WaiterKind,
+)
 from app.db.repositories.waits import WaitsRepository
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 
@@ -247,3 +253,151 @@ class TestWaitsRepository:
 
         assert await repo.claim(wait.id, user_id=USER, job_id="job-b") is None
         assert await repo.claim(wait.id, user_id=USER, job_id="job-a") is not None
+
+
+QUESTION = WaitCondition.QUESTION_ANSWERED
+
+
+async def _ask(
+    repo: WaitsRepository, waiter_id: str = "todo-1", conversation_id: str = "todo-chat"
+) -> None:
+    await repo.keep(
+        _key(
+            condition=QUESTION,
+            subject_id=conversation_id,
+            waiter=WaiterKind.TODO,
+            waiter_id=waiter_id,
+        ),
+        WaitUpdate(subject_name="Share the Hospitality database?", stream_id="stream-1"),
+    )
+
+
+async def _asked_ago(raw_collection: WaitsCollection, age: timedelta) -> None:
+    await raw_collection.update_many(
+        {"condition": QUESTION.value}, {"$set": {"created_at": datetime.now(UTC) - age}}
+    )
+
+
+class TestAQuestionIsAWaitThatLivesThreeDays:
+    @pytest.mark.parametrize(
+        ("age", "open_"),
+        [(QUESTION_TTL - timedelta(minutes=1), True), (QUESTION_TTL + timedelta(minutes=1), False)],
+        ids=["just-inside", "just-past"],
+    )
+    async def test_an_unanswered_question_closes_on_its_own_after_three_days(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection, age: timedelta, open_: bool
+    ) -> None:
+        await _ask(repo)
+        # An ask to connect, made as long ago, outlives it: each condition keeps its own life.
+        await _keep(repo)
+        await raw_collection.update_many({}, {"$set": {"created_at": datetime.now(UTC) - age}})
+
+        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+        in_its_chat = await repo.find_met(USER, QUESTION, "todo-chat")
+
+        assert (bool(waiting), bool(in_its_chat)) == (open_, open_)
+        [connect] = await repo.find_met(USER, CONNECTED, "gmail")
+        assert await repo.claim(connect.id, user_id=USER, job_id="job-a") is not None
+
+    async def test_a_question_is_taken_once(self, repo: WaitsRepository) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+
+        first, second = await asyncio.gather(repo.take(asked), repo.take(asked))
+
+        assert [taken is not None for taken in (first, second)].count(True) == 1
+        assert await repo.find_met(USER, QUESTION, "todo-chat") == []
+
+    async def test_taking_an_older_ask_leaves_the_newer_one_open(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _asked_ago(raw_collection, timedelta(minutes=5))
+        [older] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+        await _ask(repo)
+
+        assert await repo.take(older) is None
+        [newer] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+        assert newer.id == older.id and newer.created_at > older.created_at
+        assert await repo.take(newer) == newer
+
+    async def test_an_expired_question_or_another_users_take_gets_nothing(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+
+        assert await repo.take(asked.model_copy(update={"user_id": OTHER})) is None
+        await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
+        assert await repo.take(asked) is None
+
+    async def test_deleting_the_chat_drops_its_questions_and_nothing_else(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        await _keep(repo)
+
+        await repo.drop_subject(USER, QUESTION, "todo-chat")
+
+        assert await repo.find_met(USER, QUESTION, "todo-chat") == []
+        assert len(await repo.find_met(USER, QUESTION, "other-chat")) == 1
+        assert len(await repo.find_met(USER, CONNECTED, "gmail")) == 1
+        assert await raw_collection.count_documents({}) == 2
+
+    async def test_a_waiters_newest_question_comes_first(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo, conversation_id="old-chat")
+        await _asked_ago(raw_collection, timedelta(hours=1))
+        await _ask(repo, conversation_id="new-chat")
+
+        waiting = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, "todo-1")
+
+        assert [wait.subject_id for wait in waiting] == ["new-chat", "old-chat"]
+
+    async def test_a_kept_question_comes_back_with_its_number(self, repo: WaitsRepository) -> None:
+        kept = await repo.keep(
+            _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
+            WaitUpdate(subject_name="Which database?", stream_id=None, number=3),
+        )
+
+        assert kept is not None
+        assert (kept.subject_name, kept.number, kept.reply_to) == ("Which database?", 3, None)
+        assert await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, kept.waiter_id) == [kept]
+
+
+class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
+    async def test_a_users_open_questions_come_oldest_first_narrowed_by_waiter(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo, conversation_id="old-chat")
+        await _asked_ago(raw_collection, timedelta(hours=1))
+        await _ask(repo, waiter_id="todo-2", conversation_id="new-chat")
+        await repo.keep(
+            _key(condition=QUESTION, subject_id="wf-chat", waiter=WaiterKind.WORKFLOW),
+            WaitUpdate(subject_name="Which sheet?", stream_id=None),
+        )
+        await _keep(repo)
+
+        everything = await repo.find_open(USER, QUESTION)
+        todos = await repo.find_open(USER, QUESTION, waiter=WaiterKind.TODO)
+
+        assert [w.subject_id for w in everything] == ["old-chat", "new-chat", "wf-chat"]
+        assert [w.subject_id for w in todos] == ["old-chat", "new-chat"]
+        assert await repo.find_open(OTHER, QUESTION) == []
+
+    async def test_only_a_question_addressed_to_a_chat_is_found_by_it(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        [sent, _unsent] = await repo.find_open(USER, QUESTION)
+
+        await repo.address(sent.id, reply_to="telegram:u1")
+
+        by_chat = await repo.find_open(USER, QUESTION, reply_to="telegram:u1")
+        assert [w.id for w in by_chat] == [sent.id]
+        assert await repo.find_open(USER, QUESTION, reply_to="whatsapp:u1") == []
+        await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
+        assert await repo.find_open(USER, QUESTION, reply_to="telegram:u1") == []

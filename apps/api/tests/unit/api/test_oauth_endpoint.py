@@ -11,6 +11,7 @@ from fastapi import BackgroundTasks, HTTPException
 from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
+from workos.types.user_management import Impersonator
 
 from app.config.settings import settings
 from app.constants.auth import WOS_SESSION_COOKIE, WOS_SESSION_MAX_AGE_SECONDS
@@ -68,6 +69,7 @@ def _mock_auth_response(
     resp.sealed_session = sealed_session
     resp.access_token = access_token
     resp.authentication_method = "GoogleOAuth"
+    resp.impersonator = None
     return resp
 
 
@@ -113,6 +115,9 @@ class TestClientMetadata:
         assert "client_id" in data
         assert "redirect_uris" in data
         assert data["token_endpoint_auth_method"] == "none"
+        assert data["client_id"] == "https://api.test.com/api/v1/oauth/client-metadata.json"
+        assert data["client_uri"] == "https://api.test.com"
+        assert data["logo_uri"] == "https://api.test.com/static/logo.png"
 
 
 # ---------------------------------------------------------------------------
@@ -398,7 +403,42 @@ class TestWorkOSCallback:
         )
         assert response.status_code == 307
         assert "wos_session" in response.headers.get("set-cookie", "")
-        mock_store.assert_awaited_once_with(*STORED_PROFILE, auth_method="GoogleOAuth")
+        mock_store.assert_awaited_once_with(
+            *STORED_PROFILE, auth_method="GoogleOAuth", external_side_effects=True
+        )
+
+    @patch("app.api.v1.endpoints.oauth.log")
+    @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
+    @patch("app.api.v1.endpoints.oauth.get_workos_client")
+    @patch("app.api.v1.endpoints.oauth.redis_cache")
+    async def test_an_impersonated_sign_in_is_audited_as_staff_and_not_counted_as_a_login(
+        self,
+        mock_redis: MagicMock,
+        mock_workos: MagicMock,
+        mock_store: AsyncMock,
+        mock_log: MagicMock,
+        client: AsyncClient,
+    ):
+        mock_redis.client.get = AsyncMock(return_value=None)
+        auth_response = _mock_auth_response()
+        auth_response.impersonator = Impersonator(
+            email="staff@heygaia.io", reason="Support ticket 42"
+        )
+        mock_workos.return_value.user_management.authenticate_with_code.return_value = auth_response
+        mock_store.return_value = (USER_ID, False)
+
+        response = await client.get(
+            f"{OAUTH_BASE}/workos/callback?code=abc&state=xyz", follow_redirects=False
+        )
+
+        assert response.status_code == 307
+        assert mock_store.await_args.kwargs["external_side_effects"] is False
+        mock_log.audit.assert_called_once_with(
+            "impersonation started",
+            actor="staff@heygaia.io",
+            target_user_id=USER_ID,
+            reason="Support ticket 42",
+        )
 
     @patch("app.api.v1.endpoints.oauth.store_user_info", new_callable=AsyncMock)
     @patch("app.api.v1.endpoints.oauth.get_workos_client")

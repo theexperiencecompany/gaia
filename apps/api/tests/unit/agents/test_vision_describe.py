@@ -11,12 +11,14 @@ degrades to None instead of failing the whole tool.
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
 import pytest
 
-from app.agents.llm import client as client_module
 from app.agents.llm.exceptions import LLMNotConfiguredError
+from app.agents.llm.multimodal import image_content_block
 from app.agents.llm.vision.capability import model_can_view_images
 from app.agents.llm.vision.describe import describe_image
+from app.config.settings import settings
 from app.constants.llm import (
     DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL_NAME,
@@ -25,7 +27,6 @@ from app.constants.llm import (
 )
 from app.constants.providers import HOSTED_ONE_SHOT_PROVIDERS, CredentialProviderName
 from app.services.providers.provider_credentials_service import resolved_configs
-from app.utils.multimodal import image_content_block
 
 _MOD = "app.agents.llm.vision.describe"
 
@@ -38,7 +39,7 @@ PROMPT = "Describe what is in this screenshot."
 class TestTheDescriberCanSee:
     async def test_the_vision_lane_is_one_that_takes_pixels(self) -> None:
         """If VISION_MODEL_* is ever pointed at a text-only model, this fails here instead of silently."""
-        config = {
+        config: RunnableConfig = {
             "configurable": {
                 "lane": {
                     "provider": HOSTED_ONE_SHOT_PROVIDERS[ModelUse.VISION],
@@ -123,9 +124,9 @@ class TestDegradation:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """Nothing configured can see: that is a setup problem to surface, not a transient miss."""
-        monkeypatch.setattr(client_module.settings, "GAIA_SIM_MODE", False)
-        monkeypatch.setattr(client_module.settings, "ENV", "selfhost")
-        monkeypatch.setattr(client_module.settings, "DEV_DEFAULT_MODEL", None)
+        monkeypatch.setattr(settings, "GAIA_SIM_MODE", False)
+        monkeypatch.setattr(settings, "ENV", "selfhost")
+        monkeypatch.setattr(settings, "DEV_DEFAULT_MODEL", None)
         for provider in CredentialProviderName:
             monkeypatch.setitem(resolved_configs, provider, None)
 

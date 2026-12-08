@@ -158,7 +158,7 @@ class TestResolvePolicy:
 class TestOverrides:
     async def test_an_override_to_ask_gates_a_tool_the_classifier_calls_safe(self) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)) as classify:
-            gated = await is_gated(prefs(list_files=True), "list_files", make_tool())
+            gated = await is_gated(prefs(list_files=True), "list_files", make_tool(), {})
         assert gated is True
         assert classify.await_count == 0  # the user's choice is the answer, not a tiebreak
 
@@ -166,19 +166,19 @@ class TestOverrides:
         self,
     ) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)) as classify:
-            gated = await is_gated(prefs(send_email=False), "send_email", make_tool())
+            gated = await is_gated(prefs(send_email=False), "send_email", make_tool(), {})
         assert gated is False
         assert classify.await_count == 0
 
     async def test_no_override_falls_through_to_the_classifier(self) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs(), "send_email", make_tool()) is True
+            assert await is_gated(prefs(), "send_email", make_tool(), {}) is True
 
     async def test_an_override_for_a_different_tool_does_not_leak_onto_this_one(self) -> None:
         # Attack: overrides is a dict keyed by tool name. A lookup bug (e.g. `any(...)`)
         # would let one tool's "always allow" silently ungate every other tool.
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(prefs(list_files=False), "send_email", make_tool()) is True
+            assert await is_gated(prefs(list_files=False), "send_email", make_tool(), {}) is True
 
 
 @pytest.mark.parametrize("mode", ["always_allow", "auto"])
@@ -212,10 +212,10 @@ class TestScopedOverrides:
         )
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
             on_a = await is_gated(
-                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_a")
+                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_a"), {}
             )
             on_b = await is_gated(
-                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_b")
+                overrides, "delete_item", _mcp_tool("delete_item", integration_id="srv_b"), {}
             )
         assert on_a is False
         assert on_b is True
@@ -228,7 +228,7 @@ class TestScopedOverrides:
             "posthog_delete_item", integration_id="srv_a", server_name="delete_item"
         )
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
-            assert await is_gated(overrides, "posthog_delete_item", renamed) is False
+            assert await is_gated(overrides, "posthog_delete_item", renamed, {}) is False
 
     async def test_a_bare_name_override_does_not_reach_an_mcp_tool_of_that_name(self) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
@@ -236,12 +236,15 @@ class TestScopedOverrides:
                 prefs(delete_item=False),
                 "delete_item",
                 _mcp_tool("delete_item", integration_id="srv_a"),
+                {},
             )
         assert gated is True
 
     async def test_a_registry_tool_override_is_still_keyed_by_its_bare_name(self) -> None:
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)):
-            gated = await is_gated(prefs(GMAIL_SEND_EMAIL=False), "GMAIL_SEND_EMAIL", make_tool())
+            gated = await is_gated(
+                prefs(GMAIL_SEND_EMAIL=False), "GMAIL_SEND_EMAIL", make_tool(), {}
+            )
         assert gated is False
 
 
@@ -297,7 +300,7 @@ class TestAlwaysGate:
         tool = make_tool(name="update_preferences")
         assert (
             await is_gated(
-                prefs("always_ask", update_preferences=False), "update_preferences", tool
+                prefs("always_ask", update_preferences=False), "update_preferences", tool, {}
             )
             is True
         )
@@ -305,7 +308,7 @@ class TestAlwaysGate:
     async def test_ungated_tools_are_unaffected(self) -> None:
         tool = make_tool(name="web_search")
         with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
-            assert await is_gated(prefs(), "web_search", tool) is False
+            assert await is_gated(prefs(), "web_search", tool, {}) is False
 
     async def test_a_forced_ask_needs_nothing_but_the_tools_name(self) -> None:
         """A tool that edits the user's own rules asks even when nothing else can be read."""
@@ -488,3 +491,66 @@ class TestTheRealToolBehindACall:
             ),
         ):
             assert await resolve_policy(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") == "ask"
+
+
+def _submit(kind: str) -> ToolCallRequest:
+    args = {"index": 1, "label": "Pay", "site": "shop.test", "kind": kind, "why": "Pays."}
+    return make_request(name="browser_submit", args=args, tool=make_tool(name="browser_submit"))
+
+
+class TestBrowserSubmitKinds:
+    """S3: browser_submit's rules are kept per final kind, and a payment or a delete always asks."""
+
+    @pytest.mark.parametrize("kind", ["pay", "delete"])
+    @pytest.mark.parametrize("mode", ["always_allow", "always_ask", "auto"])
+    async def test_a_payment_or_delete_asks_whatever_the_user_allowed(
+        self, kind: str, mode: HILMode
+    ) -> None:
+        allowed = HILPreferences(
+            mode=mode, tool_overrides={"browser_submit": False, f"browser_submit:{kind}": False}
+        )
+        with patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=allowed)):
+            assert await resolve_policy(_submit(kind), USER_ID, "browser_submit") == "ask"
+
+    async def test_always_allowing_a_submit_runs_the_next_submit(self) -> None:
+        allowed = HILPreferences(mode="always_ask", tool_overrides={"browser_submit:submit": False})
+        with patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=allowed)):
+            assert await resolve_policy(_submit("submit"), USER_ID, "browser_submit") == "allow"
+
+    @pytest.mark.parametrize("key", ["browser_submit", "browser_submit:submit"])
+    async def test_an_allow_for_the_bare_tool_or_another_kind_does_not_cover_a_send(
+        self, key: str
+    ) -> None:
+        allowed = HILPreferences(mode="always_ask", tool_overrides={key: False})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=allowed)),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=True)),
+        ):
+            assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == "ask"
+
+    async def test_the_calls_key_names_its_kind(self) -> None:
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
+            key = await gated_tool_key(_submit("send"), USER_ID, "browser_submit")
+        assert key == "browser_submit:send"
+
+    @pytest.mark.parametrize(("kind", "asks"), [("pay", True), ("delete", True), ("agree", False)])
+    def test_only_a_payment_or_delete_is_beyond_every_preference(
+        self, kind: str, asks: bool
+    ) -> None:
+        assert asks_every_time("browser_submit", {"kind": kind}) is asks
+
+    @pytest.mark.parametrize(("destructive", "policy"), [(True, "ask"), (False, "allow")])
+    async def test_a_send_with_no_rule_follows_the_classifier(
+        self, destructive: bool, policy: str
+    ) -> None:
+        strict = HILPreferences(mode="always_ask", tool_overrides={})
+        with (
+            patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=strict)),
+            patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=destructive)),
+        ):
+            assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == policy
+
+    async def test_is_gated_reads_the_calls_own_name_and_args_for_the_ask(self) -> None:
+        with patch(f"{MODULE}.is_tool_destructive", new=AsyncMock(return_value=False)):
+            assert await is_gated(prefs(), "browser_submit", None, {"kind": "pay"}) is True
+            assert await is_gated(prefs(), "browser_submit", None, {"kind": "send"}) is False

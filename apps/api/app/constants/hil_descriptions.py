@@ -8,6 +8,13 @@ falls back to its humanised name, a title-like argument and its short arguments
 from dataclasses import dataclass
 from enum import StrEnum
 
+from app.constants.browser import (
+    SUBMIT_KIND_ARGUMENT,
+    SUBMIT_SITE_ARGUMENT,
+    SUBMIT_STEP_ARGUMENT,
+    BrowserTool,
+)
+
 
 class DetailRole(StrEnum):
     """What an argument is to the action, which decides where the sentence places it."""
@@ -153,6 +160,17 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         (DetailField("Integration", ("integration_id",), DetailRole.TITLE),),
     ),
     "execute_workflow": ToolDescription("Run a workflow", ("run a workflow",), "run it"),
+    BrowserTool.SUBMIT: ToolDescription(
+        "Finish a step in the browser",
+        ("finish", " {title}", " on {place}"),
+        "let it through",
+        (
+            DetailField("Step", (SUBMIT_STEP_ARGUMENT,), DetailRole.TITLE),
+            DetailField("Site", (SUBMIT_SITE_ARGUMENT,), DetailRole.PLACE),
+            DetailField("Final step", (SUBMIT_KIND_ARGUMENT,)),
+            DetailField("What it does", ("why",), DetailRole.CONTENT),
+        ),
+    ),
     "send_notification": ToolDescription(
         "Send a notification",
         ("send a notification", " titled {title}"),
@@ -215,6 +233,22 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         ("change your saved instructions",),
         "save them",
         (DetailField("Applies to", ("scope",)), _INSTRUCTIONS),
+    ),
+    "grant_standing_permission": ToolDescription(
+        "Stop asking before an action",
+        ("stop asking before", " {place}"),
+        "save it",
+        (
+            DetailField("For", ("integration", "tool"), DetailRole.PLACE),
+            DetailField("Reaches", ("scope",)),
+            DetailField("Your words", ("grant",), DetailRole.CONTENT),
+        ),
+    ),
+    "revoke_standing_permission": ToolDescription(
+        "Ask again before an action",
+        ("ask again before the actions of permission", " {title}"),
+        "remove it",
+        (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
     ),
     "update_integration_instructions": ToolDescription(
         "Change GAIA's instructions for an integration",

@@ -8,7 +8,7 @@ A tracked todo is a regular todo with:
 - activity_content field (chronological log: activity.md; agent + run markers)
 - log_content field (system-written audit trail: log.md)
 
-Canvas and activity are indexed together in ChromaDB by the storage layer.
+Canvas and activity are indexed together in Postgres by the storage layer.
 
 Canvas and log content live on the todo document itself — see
 app/services/todo_canvas_storage.py for the storage primitives. No
@@ -53,6 +53,7 @@ from app.services.canvas_markdown import (
     with_section_appended,
 )
 from app.services.gaia_tasks_fs import schedule_gaia_tasks_sync
+from app.services.question_service import open_todo_questions
 from app.services.storage._vfs_common import folder_name
 from app.services.todo_activity import (
     activity_line,
@@ -66,7 +67,7 @@ from app.services.todo_activity import (
 from app.services.todo_canvas_storage import (
     append_log,
     build_vfs_label,
-    embedding_text,
+    canvas_row,
     repair_notes,
 )
 from app.services.todos.errors import (
@@ -79,7 +80,6 @@ from app.services.todos.external_ref_watch import watch_external_ref
 from app.services.todos.open_state import (
     describe_open_state,
     require_open_state,
-    with_waiting_normalized,
 )
 from app.services.todos.todo_service import (
     TodoService,
@@ -91,8 +91,8 @@ from app.services.todos.todo_service import (
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.triggers.todo_trigger_window import release_trigger_events_held_while_paused
 from app.utils.canvas_vector_utils import (
+    CanvasRow,
     set_canvas_completed,
-    store_canvas_embedding,
     update_canvas_embedding,
 )
 from app.utils.occurrence import occurrence_stamp
@@ -247,7 +247,11 @@ def _format_due_string(due_date: datetime | None, now: datetime) -> str:
 
 
 def _format_tracked_todo_line(
-    doc: TodoDocument, now: datetime, active_todo_id: str | None, sub_todo_counts: dict[str, int]
+    doc: TodoDocument,
+    now: datetime,
+    active_todo_id: str | None,
+    sub_todo_counts: dict[str, int],
+    questions: dict[str, str],
 ) -> str:
     """Format one tracked-todo doc as a context-injection summary line."""
     age_days = (now - (doc.created_at or now)).days
@@ -260,10 +264,12 @@ def _format_tracked_todo_line(
         family = f" | sub-todo of {doc.parent_todo_id}"
     elif open_sub_todos := sub_todo_counts.get(doc.id):
         family = f" | {open_sub_todos} open sub-todos"
+    question = questions.get(doc.id)
+    asked = f' | waiting on the user\'s answer to "{question}"' if question else ""
     return (
         f'  {prefix}"{doc.title}"{labels_str}{_format_due_string(doc.due_date, now)}'
         f" ({age_days}d old, updated {last_update}d ago){family}"
-        f" | {describe_open_state(doc, now)}"
+        f" | {describe_open_state(doc, now)}{asked}"
         f" | ID: {doc.id} | files: /workspace/gaia-tasks/{folder_name(doc.id, doc.title)}/"
     )
 
@@ -293,18 +299,20 @@ class TrackedTodoService:
         done_when: Sequence[str] = (),
         evidence: str | None = None,
         reads_only_from_apps: bool = False,
+        reopen_completed: bool = True,
     ) -> TrackedTodoCreation:
         """Create a todo with its canvas (done_when / evidence in their sections), activity and log.
 
-        external_ref makes it that object's one open, watching todo; when the object's newest
-        todo is completed, that one is reopened instead. Raises OpenStateError, ExternalRefTakenError,
-        SubTodoParentError, CanvasShapeError and UnwatchedTodoKeptError (watch and rollback failed).
+        external_ref makes it that object's one open, watching todo; when that todo is completed
+        it is reopened instead, unless reopen_completed is False (then it stays closed and raises
+        ExternalRefTakenError). Raises OpenStateError, SubTodoParentError, CanvasShapeError and
+        UnwatchedTodoKeptError (watch and rollback failed).
         """
         if parent_todo_id is not None:
             await require_sub_todo_parent(user_id, parent_todo_id)
         if delivery is None:
             delivery = default_delivery(parent_todo_id=parent_todo_id, external_ref=external_ref)
-        schedule = with_waiting_normalized(None, schedule or TodoUpdate())
+        schedule = schedule or TodoUpdate()
         all_labels = list(labels or [])
         if GAIA_TRACKED_LABEL not in all_labels:
             all_labels.append(GAIA_TRACKED_LABEL)
@@ -320,6 +328,8 @@ class TrackedTodoService:
             else None
         )
         if previous is not None and previous.completed:
+            if not reopen_completed:
+                raise ExternalRefTakenError(previous)
             # As on a new todo, a schedule field the create leaves out ends up empty; the
             # project, description, references and priority it does not give stay as they were.
             if project_id is not None:
@@ -365,6 +375,7 @@ class TrackedTodoService:
             recurrence=schedule.recurrence,
             due_date=schedule.due_date,
             expires_at=schedule.expires_at,
+            reads_only_from_apps=reads_only_from_apps,
         )
         canvas_content = initial_canvas or CANVAS_TEMPLATE.format(title=title)
         # Models still compose an "## Activity Log" (or skip a section) inside
@@ -406,10 +417,6 @@ class TrackedTodoService:
                 log_content=log_content,
                 source_conversation_id=source_conversation_id,
                 waiting_on=schedule.waiting_on,
-                question=schedule.question,
-                if_no_reply=schedule.if_no_reply,
-                default_action=schedule.default_action,
-                reads_only_from_apps=reads_only_from_apps,
             ),
         )
 
@@ -421,12 +428,13 @@ class TrackedTodoService:
                 await _discard_unwatched_todo(todo_id, user_id, watch_error)
                 raise
 
-        await store_canvas_embedding(
-            todo_id=todo_id,
-            canvas_content="\n\n".join(p for p in (canvas_content, activity_content) if p),
-            user_id=user_id,
-            title=title,
-            labels=all_labels,
+        await update_canvas_embedding(
+            CanvasRow(
+                todo_id=todo_id,
+                user_id=user_id,
+                title=title,
+                text="\n\n".join(p for p in (canvas_content, activity_content) if p),
+            )
         )
 
         result.vfs_path = vfs_path
@@ -505,13 +513,9 @@ class TrackedTodoService:
         reopened = await todo_repository.get(previous.id, user_id=user_id)
         if reopened is None:
             raise LookupError(f"Todo {previous.id} vanished right after it was reopened")
-        await update_canvas_embedding(
-            todo_id=reopened.id,
-            canvas_content=embedding_text(reopened),
-            user_id=user_id,
-            title=reopened.title,
-            labels=reopened.labels,
-        )
+        row = canvas_row(reopened)
+        if row is not None:
+            await update_canvas_embedding(row)
         log.info(
             "tracked_todo.reopened_for_ref",
             todo_id=reopened.id,
@@ -626,7 +630,10 @@ class TrackedTodoService:
         counts = await todo_repository.count_open_sub_todos(user_id, [doc.id for doc in docs])
         now = datetime.now(UTC)
         lines = ["ACTIVE TRACKED TODOS:"]
-        lines.extend(_format_tracked_todo_line(doc, now, active_todo_id, counts) for doc in docs)
+        questions = await open_todo_questions(user_id)
+        lines.extend(
+            _format_tracked_todo_line(doc, now, active_todo_id, counts, questions) for doc in docs
+        )
         return "\n".join(lines)
 
     @staticmethod

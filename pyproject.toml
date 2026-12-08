@@ -24,8 +24,7 @@ exclude-dependencies = ["patchright", "unclecode-litellm"]
 # which never touch its PIL image path, so lift the cap rather than ship them.
 # livekit-agents 1.7-1.8.6 caps opentelemetry <1.45, but CVE-2026-114603
 # (unbounded tracestate parsing) is fixed only in 1.45.1 and CVE-2026-126360
-# only in 1.45.2, and 1.8.7+ needs openai>=3, which browser-use 0.11.13 rules
-# out. livekit uses only the stable tracer/exporter API, so lift the cap; drop
+# only in 1.45.2, and 1.8.7+ needs openai>=3, an upgrade of its own. livekit uses only the stable tracer/exporter API, so lift the cap; drop
 # these once livekit allows 1.45.
 override-dependencies = [
   "pillow>=13.0.0",
@@ -111,14 +110,11 @@ ignore_decorators = [
   "@router.*",
   "@app.exception_handler",
   "@composio.tools.custom_tool",
-  "@tools.action",  # Browser-Use custom actions (@tools.action on a Tools() instance)
   "@register_before_hook",
   "@register_after_hook",
   "@register_schema_modifier",
   "@register_suite", # eval suite classes, resolved by name via SUITE_REGISTRY
   "@*.on",          # LiveKit event handlers (@session.on / @ctx.room.on)
-  "@app.get",       # bare-FastAPI route handlers (embedding sidecar)
-  "@app.post",      # bare-FastAPI route handlers (embedding sidecar)
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to
@@ -131,16 +127,13 @@ ignore_names = [
   "__instancecheck__",  # metaclass dunder called by isinstance()
   "wrap_tools",     # AgenticProvider abstract-method override (called by Composio SDK)
   "on_llm_end",     # LangChain BaseCallbackHandler override (called by the framework)
-"embed_documents",  # LangChain Embeddings interface override — Chroma invokes it
+"embed_documents",  # LangChain Embeddings interface override — the catalog store invokes it
                       # through the interface (see local_embeddings.py)
   "on_chat_model_start",  # LangChain BaseCallbackHandler override (called by the framework)
   "on_llm_new_token",  # LangChain BaseCallbackHandler override (called by the framework)
   "on_llm_error",  # LangChain BaseCallbackHandler override (called by the framework)
   "_llm_type",      # LangChain BaseChatModel abstract member: required to subclass,
   "_generate",      # dispatched by the framework, never called by our code
-  "build_from_config",  # chroma EmbeddingFunction contract: called dynamically via
-                        # chroma's registered-embedding-function map when a
-                        # collection config is reconstructed (see chroma_store.py)
   "reindex_note",   # notes repair API consumed only by unit tests (vulture excludes tests)
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
@@ -475,12 +468,6 @@ unfixable = [
 "apps/api/tests/unit/services/test_todo_service.py" = ["PLR0913"]  # test parameterization, not production complexity
 "apps/api/tests/unit/services/test_trigger_service.py" = ["PLR0913"]  # test parameterization, not production complexity
 "apps/api/tests/integration/real/test_device_bridge_e2e.py" = ["PLR0915"]  # the golden-path e2e test is one linear 8-step journey; splitting its statements into helpers hides the flow it exists to prove
-# A002: chromadb's EmbeddingFunction protocol calls
-# `self._embedding_function(input=input)` by keyword (see
-# chromadb/api/models/CollectionCommon.py), so the one implementation must
-# keep the exact parameter name `input`. The two integration tests that used
-# to carry their own copies now import this one, so they need no exemption.
-"apps/api/app/db/chroma/noop_embedding.py" = ["A002"]  # chromadb's EmbeddingFunction protocol passes `input=` by keyword
 # A002: FilesFacade mirrors e2b's AsyncFilesystem.read, whose own keyword is
 # `format` (e2b/sandbox_async/filesystem/filesystem.py). The local sandbox is
 # its documented drop-in, and edit_tool.py / read_tool.py pass format= by keyword
@@ -494,18 +481,18 @@ unfixable = [
 "apps/api/app/services/composio/proxy_client.py" = ["ANN401", "PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/trigger_search.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/services/workflow/workflow_subagent.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
-"apps/api/app/utils/workflow_utils.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
+"apps/api/app/services/workflow/workflow_utils.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 "apps/api/app/workers/tasks/maintenance_sweep_tasks.py" = ["PLC0415"]  # lazy imports on untested error/background paths; inline noqas trip the diff-coverage gate
 # ARG001: Composio's Modifier.apply() always calls before/after/schema hooks
 # positionally as modifier(tool, toolkit, data) — every @register_*_hook function
 # must keep that exact 3-arg shape regardless of whether a given hook branches on
 # tool/toolkit, so unused params here are a framework contract, not dead code.
-"apps/api/app/utils/composio_hooks/gmail_hooks.py" = ["ARG001"]
-"apps/api/app/utils/composio_hooks/file_upload_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
-"apps/api/app/utils/composio_hooks/outlook_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
-"apps/api/app/utils/composio_hooks/reddit_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
-"apps/api/app/utils/composio_hooks/slack_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
-"apps/api/app/utils/composio_hooks/twitter_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
+"apps/api/app/services/composio/hooks/gmail_hooks.py" = ["ARG001"]
+"apps/api/app/services/composio/hooks/file_upload_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
+"apps/api/app/services/composio/hooks/outlook_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
+"apps/api/app/services/composio/hooks/reddit_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
+"apps/api/app/services/composio/hooks/slack_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
+"apps/api/app/services/composio/hooks/twitter_hooks.py" = ["ARG001"]  # Composio's Modifier.apply() calls hooks positionally; params are framework contract
 "apps/api/app/agents/core/background/subagent_channel.py" = ["ARG001"]  # drain_subagent_inbox_hook is a pre-model hook called positionally as (state, config, store); store is framework contract
 # ARG001: LangChain injects `config: RunnableConfig` / `store: BaseStore` into
 # @tool-decorated functions via the tool call signature regardless of whether a
@@ -567,8 +554,7 @@ unfixable = [
 # regardless of body usage (verified against starlette/_exception_handler.py).
 # ARG001: ARQ's mandated first positional param on every registered task
 # (app/worker.py's WorkerSettings.functions/cron_jobs).
-"apps/api/app/workers/tasks/day_zero_hello_tasks.py" = ["ARG001"]  # ARQ injects the job ctx into every registered cron task; this one never reads it
-"apps/api/app/utils/notification/channels/email.py" = ["ARG002"]  # ChannelAdapter protocol requires `notification`; this adapter always claims delivery
+"apps/api/app/services/notification/channels/email.py" = ["ARG002"]  # ChannelAdapter protocol requires `notification`; this adapter always claims delivery
 # ARG001: ARQ injects the job context (`ctx`) into every task function; the
 # nurture task doesn't use it.
 # ANN401: ARQ's job API is dynamically typed — enqueue_worker_job forwards an

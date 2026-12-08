@@ -6,21 +6,42 @@ ScriptedWorker), the tools, and the context, store, checkpointer and workspace s
 Not exercised: a real model's choices, a real Postgres checkpointer.
 """
 
-from typing import Any
+from itertools import pairwise
+from unittest.mock import patch
 
 from langchain_core.tools import tool
 import pytest
 
 from app.agents.core.subagents import spawn_agent
+from app.agents.middleware.factory import ContextOptions
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.llm import LOOP_GUARD_STOP_REPEAT
-from tests.integration.agents.spawn_run import ScriptedWorker, Turn, finish, run_spawn
+from tests.integration.agents.spawn_run import (
+    ScriptedWorker,
+    SpawnRun,
+    Turn,
+    finish,
+    run_spawn,
+)
 
 #: Distinct side effects the long run makes: about 120 supersteps against the spawn's 30.
 EFFECTS = 60
-#: A worker call's context bound: the 64k fold trigger plus one tool output.
-MAX_REQUEST_TOKENS = 94_000
 #: Bytes each effect returns, so the run's history passes the fold trigger several times over.
 EFFECT_OUTPUT_CHARS = 6_000
+EFFECT_TOKENS = EFFECT_OUTPUT_CHARS // 4
+#: Prod's fixed prefix (prompt slots, tool schemas, brief), which no fold can remove.
+PREFIX_TOKENS = 47_000
+#: The spawn's own system prompt and task, on top of the padded prefix.
+SPAWN_PROMPT_TOKENS = 2_000
+#: The worker stack's own fold bounds, read through its options so any version of them is tested.
+(_, FOLD_TRIGGER_TOKENS), (_, FOLD_KEEP_TOKENS) = (
+    ContextOptions().summarization_trigger,
+    ContextOptions().summarization_keep,
+)
+#: A worker call's context bound: the fixed prefix, the history trigger and one tool output.
+MAX_REQUEST_TOKENS = PREFIX_TOKENS + SPAWN_PROMPT_TOKENS + FOLD_TRIGGER_TOKENS + EFFECT_TOKENS
+#: Each fold frees at least the trigger less the kept tail, so the run folds at most this often.
+MAX_FOLDS = EFFECTS * EFFECT_TOKENS // (FOLD_TRIGGER_TOKENS - FOLD_KEEP_TOKENS) + 1
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +71,9 @@ class LoopingWorker(ScriptedWorker):
         return "I kept looking up the same thing and found nothing new."
 
 
+@pytest.mark.regression
 async def test_run_needing_four_times_the_cap_completes() -> None:
+    """Regression: a 47K prefix counted toward the fold trigger refolded on every call (trace 55fde632)."""
     effects: list[int] = []
 
     @tool
@@ -60,12 +83,17 @@ async def test_run_needing_four_times_the_cap_completes() -> None:
         return f"record {index} saved\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
 
     llm = EffectWorker()
-    run = await run_spawn(llm, [record_effect], "Save records 0 to 59, one per call.")
+    run = await run_spawn(
+        llm, [record_effect], "Save records 0 to 59, one per call.", context_tokens=PREFIX_TOKENS
+    )
 
     assert run.result == f"recorded {EFFECTS} effects"
     assert effects == list(range(EFFECTS))
     assert not llm.log.saw_wrap_up
-    assert llm.log.folds > 0, "the run never folded, so its context bound was not exercised"
+    folds = llm.log.fold_points
+    assert folds, "the run never folded, so its context bound was not exercised"
+    assert len(folds) <= MAX_FOLDS, folds
+    assert all(later - earlier > 1 for earlier, later in pairwise(folds)), folds
     assert max(llm.log.request_tokens) <= MAX_REQUEST_TOKENS
 
 
@@ -81,12 +109,97 @@ async def test_looping_run_is_stopped_and_surfaced() -> None:
     llm = LoopingWorker()
     run = await run_spawn(llm, [look_up], "Find out the thing.", execution_mode="interactive")
 
-    assert len(lookups) == LOOP_GUARD_STOP_REPEAT - 1
+    # Its turns repeat, so each segment ends stuck before the repeat block is ever reached.
+    assert len(lookups) < LOOP_GUARD_STOP_REPEAT
     assert llm.log.toolless_calls == 1
     assert "<run_stalled>" in run.result
     assert "no_progress" in run.result
     assert LoopingWorker().report() in run.result
-    blocked: list[Any] = [
-        m for m in run.tool_messages if m.additional_kwargs.get("loop_guard_stopped")
-    ]
-    assert blocked, "the identical repeat was never blocked"
+
+
+#: The thread the run reads first and asks for again once a fold took the answer away.
+THREAD = "t1"
+
+
+class RereadingWorker(ScriptedWorker):
+    """Reads a thread, does enough work to fold that read away, reads it again, then finishes."""
+
+    #: The work between the two reads, big enough to fold the first read away.
+    between: str
+
+    def next_turn(self) -> Turn:
+        turn = self.log.turns
+        if turn in (0, EFFECTS + 1):
+            return [{"name": "fetch_thread", "args": {"thread_id": THREAD}}]
+        if turn <= EFFECTS:
+            return [{"name": self.between, "args": {"index": turn}}]
+        return finish("triaged the thread")
+
+    def report(self) -> str:
+        return "partial: triage unfinished"
+
+
+#: The tools a rereading run may call; only fetch_thread and read_record only read.
+_READ_TOOLS = frozenset({"fetch_thread", "read_record"})
+
+
+async def _reread_run(between: str) -> tuple[RereadingWorker, list[str], SpawnRun]:
+    """Run a triage that reads t1, folds it away with work done by between, and reads t1 again."""
+    fetches: list[str] = []
+
+    @tool
+    async def fetch_thread(thread_id: str) -> str:
+        """Fetch one mail thread."""
+        fetches.append(thread_id)
+        return f"thread {thread_id}: Ana asks for the invoice"
+
+    @tool
+    async def read_record(index: int) -> str:
+        """Read one record."""
+        return f"record {index}\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
+
+    @tool
+    async def record_effect(index: int) -> str:
+        """Save one record."""
+        return f"record {index} saved\n" + f"{index:04d} " * (EFFECT_OUTPUT_CHARS // 5)
+
+    async def reads_only(read: object) -> bool:
+        return getattr(read, "name", None) in _READ_TOOLS
+
+    llm = RereadingWorker(between=between)
+    tools = {t.name: t for t in (fetch_thread, read_record, record_effect)}
+
+    async def resolve(_user_id: str | None, name: str) -> ResolvedTool:
+        return ResolvedTool(name, tools[name], False)
+
+    # create: on the base this regression is proven against, the guard never asked.
+    with (
+        patch("app.agents.middleware.loop_guard.is_read_only", reads_only, create=True),
+        patch("app.agents.middleware.loop_guard.resolve_tool", resolve, create=True),
+    ):
+        run = await run_spawn(llm, list(tools.values()), "Triage thread t1.")
+    return llm, fetches, run
+
+
+@pytest.mark.regression
+async def test_a_read_a_fold_took_away_is_answered_from_the_run_and_the_run_completes() -> None:
+    """Regression: after a fold the run re-fetched data it had, and the repeat guard blocked it."""
+    llm, fetches, run = await _reread_run("read_record")
+
+    reread = next(m for m in reversed(run.tool_messages) if m.name == "fetch_thread")
+    assert llm.log.fold_points, "the run never folded, so the first read was never taken away"
+    assert fetches == [THREAD], "the read the run already had was fetched again"
+    assert reread.status == "success"
+    assert str(reread.content).startswith(f"thread {THREAD}: Ana asks for the invoice")
+    assert "already ran earlier in this run" in str(reread.content)
+    assert run.result == "triaged the thread"
+
+
+async def test_a_read_after_the_run_wrote_is_fetched_again_not_answered_stale() -> None:
+    llm, fetches, run = await _reread_run("record_effect")
+
+    reread = next(m for m in reversed(run.tool_messages) if m.name == "fetch_thread")
+    assert llm.log.fold_points, "the run never folded, so the first read was never taken away"
+    assert fetches == [THREAD, THREAD]
+    assert "already ran earlier in this run" not in str(reread.content)
+    assert run.result == "triaged the thread"

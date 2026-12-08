@@ -24,7 +24,7 @@ one of three ways, and every case is tagged with which:
 attachment:uploaded
     The file is POSTed to /api/v1/dev/attachments, which runs the same
     FileService.upload the product's POST /api/v1/upload runs — real
-    anydoc/pdf_inspector/vision extraction, real summary, real Mongo + ChromaDB
+    anydoc/pdf_inspector/vision extraction, real summary, real Mongo + pgvector
     index. The upload and the executor run share a conversation_id, so
     prepare_executor_execution surfaces the file to the agent through the
     shipped path and search_uploaded_files reads the extracted content.

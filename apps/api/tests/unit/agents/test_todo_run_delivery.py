@@ -49,10 +49,10 @@ from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.links.placeholders import link_placeholder
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils import auth_utils
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import tracked_todo_tasks
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRunResultDelivered
@@ -212,8 +212,8 @@ class TestALinkInTheWriteUp:
                 todo=_todo(), write_up=f"Deploy failed. [The log]({link_placeholder(target)})"
             ) as seams,
             patch(
-                "app.services.links.placeholders.short_link_repository.get_live_for_target",
-                AsyncMock(return_value=live),
+                "app.services.links.placeholders.short_link_repository.live_for_owner",
+                AsyncMock(return_value=[live]),
             ),
         ):
             await deliver(seams, SCHEDULED, "report")
@@ -421,6 +421,17 @@ class TestARunThatFoundNothingForTheUser:
                 await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert queue.await_args.args[2].nothing_for_user is True
+
+
+class TestARunThatAskedTheUser:
+    async def test_its_write_up_is_not_sent_again_beside_its_question(self) -> None:
+        """The question went to the user when it was asked; the run's write-up of it would be a second copy."""
+        with _seams(todo=_todo()) as seams:
+            await finish_todo_run(_finished(result_text="Which Notion database?", asked=True))
+
+        seams.in_app.assert_not_awaited()
+        assert seams.event().outcome == "asked"
+        assert "result not sent: the run asked the user and waits on the answer" in seams.entry()
 
 
 class TestAOneTimeTodoAlwaysAnswers:

@@ -1,25 +1,27 @@
-"""What site an address is on, which sites a task named, and the placeholder a task names a credential by.
+"""What site an address is on, its registrable domain, and the placeholder a task names a credential by.
 
 One reading of each for every caller: the browser's saved logins, a secret's
-site, the agent's captions, where a bot check is put to the user, and the two
-typists (Jev and Browser-Use) that must agree on which placeholder they fill.
+site, the agent's captions, where a bot check is put to the user, and the
+placeholder a secret is masked from.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 import re
 from urllib.parse import urlsplit
+
+import tldextract
 
 #: <secret>name</secret>, read as Browser-Use reads it (<secret>(.*?)</secret>) but never across
 #: two placeholders, so a whole-text match is one placeholder or none.
 PLACEHOLDER = re.compile(r"<secret>((?:(?!</secret>).)*)</secret>")
 
-#: A host as a task writes it, with or without a scheme: labels joined by dots, ending in a TLD.
-_WRITTEN_HOST = re.compile(
-    r"(?<![\w.@-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63})(?![\w-])", re.I
-)
 _WWW = "www."
+# Bundled Public Suffix List snapshot, private section included (github.io is a suffix
+# to browsers): never fetched at runtime, so the answer is fixed per release.
+_PUBLIC_SUFFIXES = tldextract.TLDExtract(
+    suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True
+)
 #: A URL's scheme (https:, about:, mailto:); what follows a site's colon is its port, digits.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)
 
@@ -41,21 +43,11 @@ def site_of(address: str | None) -> str | None:
     return host.removeprefix(_WWW) if host is not None else None
 
 
+def registrable_domain(host: str) -> str | None:
+    """Return the domain a host sits under one level below its public suffix (accounts.shopify.com -> shopify.com), or None for a bare suffix or an IP."""
+    return _PUBLIC_SUFFIXES(host).top_domain_under_public_suffix or None
+
+
 def on_site(host: str, site: str) -> bool:
     """Whether host is site itself or one of its subdomains, never a lookalike (notgithub.com)."""
     return host == site or host.endswith(f".{site}")
-
-
-class UserSites:
-    """The sites a task named: written in its text, the page it starts on, or a secret's site."""
-
-    def __init__(self, task: str, start_url: str | None, secret_sites: Iterable[str]) -> None:
-        written = [match.group(1) for match in _WRITTEN_HOST.finditer(task)]
-        self._sites = frozenset(
-            site for site in map(site_of, [*written, start_url, *secret_sites]) if site
-        )
-
-    def named(self, url: str | None) -> bool:
-        """Whether the page at url is on a site the user named."""
-        site = site_of(url)
-        return site is not None and any(on_site(site, named) for named in self._sites)

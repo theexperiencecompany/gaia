@@ -1,8 +1,9 @@
 """Standing permissions: the user's own grant to run calls without asking.
 
 A TASK permission reaches only the runs of the todo it was granted in; an APP permission
-reaches every run. Each names one tool or one integration, is granted only on an approval
-card (its tools always ask), and never reaches a tool that always asks.
+reaches every run. Each names one tool or one integration, is granted on an approval card or
+by a plain yes as the user's next message (hil.conversational), and never reaches a tool that
+always asks.
 """
 
 from uuid import uuid4
@@ -71,7 +72,7 @@ async def grant_standing_permission(
         tool=tool,
         grant=grant.strip(),
     )
-    await user_repository.add_standing_permission(user_id, permission)
+    permission = await user_repository.add_standing_permission(user_id, permission)
     # The grant's words stay out of the audit trail: only who, which and where it reaches.
     log.audit(
         "standing permission granted",

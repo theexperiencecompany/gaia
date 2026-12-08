@@ -7,6 +7,9 @@ integrations a user has added and whether they are connected.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import NamedTuple
+
+from pymongo.errors import DuplicateKeyError
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.integrations import IntegrationStatus, ToolsSetup
@@ -17,6 +20,15 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationUpdate,
 )
+
+
+class ConnectTransition(NamedTuple):
+    """What a CONNECTED write did to the record it wrote."""
+
+    #: Whether this write is the one that connected the record.
+    newly_connected: bool
+    #: Whether the record had been connected before, so this connect brings it back.
+    reconnected: bool
 
 
 class UserIntegrationsRepository(
@@ -74,6 +86,44 @@ class UserIntegrationsRepository(
         """
         doc = await self.get_for_user(user_id, integration_id)
         return doc is not None and doc.status == IntegrationStatus.EXPIRED
+
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        """Write CONNECTED and report the transition, decided by the one write that makes it.
+
+        The update matches only a record not already connected, and inserts one when the
+        user has none; a record already CONNECTED turns that upsert into a duplicate-key
+        insert, and the loser reports a re-auth rather than a second connect. Two callbacks
+        landing together therefore produce one transition, not two.
+        """
+        now = datetime.now(UTC)
+        try:
+            previous = await self._apply_raw_update(
+                {"user_id": user_id, "integration_id": integration_id},
+                {
+                    "$set": {
+                        "status": IntegrationStatus.CONNECTED,
+                        "connected_at": now,
+                        "expired_at": None,
+                        "expired_reason": None,
+                    },
+                    "$setOnInsert": {"created_at": now},
+                },
+                extra_filter={"status": {"$ne": IntegrationStatus.CONNECTED}},
+                return_document=False,
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            # Already connected: the unique index turned the insert away, so this is a re-auth.
+            existing = await self.get_for_user(user_id, integration_id)
+            return ConnectTransition(
+                newly_connected=False,
+                reconnected=existing is not None and existing.connected_at is not None,
+            )
+        if previous is None:
+            return ConnectTransition(newly_connected=True, reconnected=False)
+        return ConnectTransition(
+            newly_connected=True, reconnected=previous.connected_at is not None
+        )
 
     async def set_status(
         self,

@@ -726,7 +726,7 @@ MERGE_QUEUE_QUERY = """
 query($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
     mergeQueue(branch: $branch) {
-      entries(first: 100) { totalCount nodes { headCommit { oid } } }
+      entries(first: 100) { totalCount nodes { position state headCommit { oid } } }
     }
   }
 }
@@ -785,23 +785,24 @@ def _cancel_superseded_branch_runs(gh: GitHub, repo: str, run_id: int) -> None:
         _cancel(gh, repo, old, "superseded")
 
 
-def _live_queue_heads(gh: GitHub, repo: str) -> set[str]:
+def _queue_entries(gh: GitHub, repo: str, branch: str) -> list[Json]:
     owner, name = repo.split("/", 1)
-    branch = env_required("MERGE_GROUP_BASE_REF").removeprefix("refs/heads/")
     data = gh.graphql(MERGE_QUEUE_QUERY, {"owner": owner, "name": name, "branch": branch})
     queue = field_of(field_of(data, "repository", dict), "mergeQueue", dict)
     entries = field_of(queue, "entries", dict)
     nodes = records(entries, "nodes")
     if field_of(entries, "totalCount", int) != len(nodes):
         raise GitHubError(f"the {branch} merge queue holds more entries than one page reads")
-    return {
-        field_of(head, "oid", str)
-        for node in nodes
-        if isinstance(head := node.get("headCommit"), dict)
-    }
+    return nodes
+
+
+def _entry_head(entry: Json) -> str | None:
+    head = entry.get("headCommit")
+    return field_of(head, "oid", str) if isinstance(head, dict) else None
 
 
 def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
+    branch = env_required("MERGE_GROUP_BASE_REF").removeprefix("refs/heads/")
     # Runs before the queue: a group created in between is then missing from the
     # listing, instead of listed yet absent from an older queue snapshot.
     runs = [
@@ -812,14 +813,16 @@ def _cancel_dead_merge_groups(gh: GitHub, repo: str, run_id: int) -> None:
             "workflow_runs",
         )
     ]
-    live = _live_queue_heads(gh, repo)
+    entries = _queue_entries(gh, repo, branch)
+    live = {head for entry in entries if (head := _entry_head(entry))}
     dead = [
-        field_of(r, "id", int)
-        for r in runs
-        if field_of(r, "id", int) != run_id and field_of(r, "head_sha", str) not in live
+        other
+        for run in runs
+        if (other := field_of(run, "id", int)) != run_id
+        and field_of(run, "head_sha", str) not in live
     ]
     if not dead:
-        ok(f"every active merge_group run belongs to one of {len(live)} live queue entries")
+        ok(f"every active merge_group run is needed by one of {len(live)} live queue entries")
     for stale in dead:
         _cancel(gh, repo, stale, "dead merge-group")
 
@@ -934,7 +937,7 @@ def cmd_prime_archive(args: list[str]) -> int:
 # ── parallel ──────────────────────────────────────────────────────────────
 
 GIB_KB = 1024 * 1024
-PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker with the embedding sidecar
+PER_WORKER_GB_DEFAULT = "1.5"  # measured peak 1.04-1.05 GB/worker
 HEADROOM_GB = 4  # OS, docker, the runner agent, the coordinating pytest process
 MIN_CPU_WORKERS = 4
 BIG_HOST_THREADS = 14

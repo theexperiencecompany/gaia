@@ -80,17 +80,6 @@ class SettingsValidator:
 
         self.register_group(
             SettingsGroup(
-                name="ChromaDB Connection",
-                keys=["CHROMADB_HOST", "CHROMADB_PORT"],
-                description="ChromaDB vector database connection",
-                affected_features="Vector storage and semantic search capabilities",
-                all_required=True,
-                docs_url="https://docs.trychroma.com/",
-            )
-        )
-
-        self.register_group(
-            SettingsGroup(
                 name="RabbitMQ Connection",
                 keys=["RABBITMQ_URL"],
                 description="RabbitMQ message queue connection",
@@ -290,9 +279,18 @@ class SettingsValidator:
         self.register_group(
             SettingsGroup(
                 name="Browser Host",
-                keys=["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_FALLBACK_HOST_URL"],
+                keys=["BROWSER_HOST_URL", "BROWSER_HOST_KEY", "BROWSER_CHROME_HOST_URL"],
                 description="gaia-browser-host: the BROWSER_ENGINE host + the Chromium host",
-                affected_features="Autonomous browser automation (the browser_task tool)",
+                affected_features="Browser automation (the executor's browser tools)",
+                selfhost_setup=False,
+            )
+        )
+        self.register_group(
+            SettingsGroup(
+                name="Browser Takeover Links",
+                keys=["BROWSER_TAKEOVER_TOKEN_SECRET"],
+                description="Signing secret for the browser live-view takeover links",
+                affected_features="Taking over a running browser from chat",
                 selfhost_setup=False,
             )
         )

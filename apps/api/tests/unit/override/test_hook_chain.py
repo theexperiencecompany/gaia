@@ -96,7 +96,7 @@ class TestDeclaredChains:
         from langgraph.store.memory import InMemoryStore
 
         with (
-            patch.object(bg, "get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
             patch.object(bg, "create_agent", side_effect=_capture),
         ):

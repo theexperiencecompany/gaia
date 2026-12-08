@@ -321,14 +321,19 @@ STALE_SHA = "d" * 40
 QUEUE_REF = "gh-readonly-queue/master/pr-1505-" + LIVE_SHA
 
 
-def queue_reply(*live: str) -> Reply:
-    nodes = [{"headCommit": {"oid": sha}} for sha in live]
+def queue_reply(*live: str, state: str = "AWAITING_CHECKS") -> Reply:
+    nodes = [
+        {"position": i, "state": state, "headCommit": {"oid": sha}}
+        for i, sha in enumerate(live, start=1)
+    ]
     entries = {"totalCount": len(nodes), "nodes": nodes}
     return Reply(200, {"data": {"repository": {"mergeQueue": {"entries": entries}}}})
 
 
 def queue_cancel(
-    github: FakeGitHub, runs: list[dict[str, object]], queue: Reply
+    github: FakeGitHub,
+    runs: list[dict[str, object]],
+    queue: Reply,
 ) -> subprocess.CompletedProcess[str]:
     def listing(req: Request) -> Reply:
         matching = [r for r in runs if r["status"] == req.query.get("status")]
@@ -365,7 +370,7 @@ def test_a_merge_group_run_whose_entry_left_the_queue_is_cancelled(github: FakeG
     proc = queue_cancel(github, runs, queue_reply(LIVE_SHA))
     assert proc.returncode == 0, proc.stderr
     assert sorted(cancelled_runs(github)) == ["90", "91"]
-    listings = [r for r in github.requests if r.method == "GET"]
+    listings = [r for r in github.requests if r.path.endswith("/actions/runs")]
     assert {r.query["event"] for r in listings} == {"merge_group"}
     # Runs are read before the queue, so a group created in between is never in the listing.
     graphql = next(i for i, r in enumerate(github.requests) if r.path.endswith("/graphql"))
@@ -382,6 +387,22 @@ def test_a_live_queue_entrys_run_is_kept(github: FakeGitHub) -> None:
 def test_the_current_merge_group_run_is_never_cancelled(github: FakeGitHub) -> None:
     runs = [{"id": 100, "status": "in_progress", "head_sha": STALE_SHA}]
     proc = queue_cancel(github, runs, queue_reply(LIVE_SHA))
+    assert proc.returncode == 0, proc.stderr
+    assert cancelled_runs(github) == []
+
+
+HEAD_SHA = "e" * 40
+BUILT_RUNS: list[dict[str, object]] = [
+    {"id": 90, "status": "in_progress", "head_sha": LIVE_SHA},
+    {"id": 91, "status": "queued", "head_sha": STALE_SHA},
+    {"id": 92, "status": "in_progress", "head_sha": HEAD_SHA},
+]
+
+
+def test_built_entries_behind_the_head_keep_their_runs(github: FakeGitHub) -> None:
+    """Regression for the 2026-12-08 queue stall: each entry needs its own gate or it times out."""
+    runs = [*BUILT_RUNS, {"id": 100, "status": "in_progress", "head_sha": LIVE_SHA}]
+    proc = queue_cancel(github, runs, queue_reply(LIVE_SHA, STALE_SHA, HEAD_SHA))
     assert proc.returncode == 0, proc.stderr
     assert cancelled_runs(github) == []
 

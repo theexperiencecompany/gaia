@@ -74,6 +74,7 @@ PRODUCER_DETAILS: dict[str, dict[str, object]] = {
         "conversation_id": "conv-1",
         "approval_id": "appr-1",
     },
+    "question waiting (hil/notify)": {"kind": "question", "conversation_id": "conv-1"},
 }
 
 REFUSED_DETAILS: dict[str, dict[str, object]] = {

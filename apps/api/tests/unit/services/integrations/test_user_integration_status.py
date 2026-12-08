@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch, sentinel
 
 import pytest
@@ -16,7 +15,8 @@ from app.constants.todos import PROVISION_APP_LEARNER_TASK
 from app.constants.triggers import DISPATCH_TODO_SUBSCRIPTIONS_TASK, INTEGRATION_CONNECTED_TRIGGER
 from app.constants.waits import WaitCondition
 from app.db.repositories.errors import RepositoryError
-from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
+from app.db.repositories.user_integrations import ConnectTransition
+from app.models.integration_models import IntegrationAccount
 from app.services.integrations.hook_registry import INTEGRATION_HOOKS
 from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.user_integration_status import (
@@ -181,59 +181,33 @@ class TestPublishConnected:
 
 
 class TestConnectTransition:
-    @pytest.mark.parametrize(
-        ("before", "newly_connected", "reconnected"),
-        [
-            (None, True, False),
-            (
-                UserIntegrationDocument(
-                    user_id="user-1", integration_id="linear", status=IntegrationStatus.CREATED
-                ),
-                True,
-                False,
-            ),
-            (
-                UserIntegrationDocument(
-                    user_id="user-1",
-                    integration_id="linear",
-                    status=IntegrationStatus.EXPIRED,
-                    connected_at=datetime(2026, 11, 1, tzinfo=UTC),
-                ),
-                True,
-                True,
-            ),
-            (
-                UserIntegrationDocument(
-                    user_id="user-1",
-                    integration_id="linear",
-                    status=IntegrationStatus.CONNECTED,
-                    connected_at=datetime(2026, 11, 1, tzinfo=UTC),
-                ),
-                False,
-                True,
-            ),
-        ],
-    )
-    async def test_a_connected_write_tells_hooks_whether_it_was_connected_a_moment_ago(
-        self,
-        before: UserIntegrationDocument | None,
-        newly_connected: bool,
-        reconnected: bool,
-    ) -> None:
+    async def test_the_transition_the_connect_write_decided_reaches_the_hooks(self) -> None:
+        """The one write decides it (UserIntegrationsRepository.mark_connected); this passes it on."""
+        decided = ConnectTransition(newly_connected=True, reconnected=True)
         with (
             patch(
-                f"{MODULE}.user_integration_repository.get_for_user", AsyncMock(return_value=before)
-            ),
+                f"{MODULE}.user_integration_repository.mark_connected",
+                AsyncMock(return_value=decided),
+            ) as mark_connected,
             patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
             patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
         ):
             await update_user_integration_status("user-1", "linear", IntegrationStatus.CONNECTED)
 
+        mark_connected.assert_awaited_once_with("user-1", "linear")
         (connection,) = publish.await_args.args
-        assert (connection.newly_connected, connection.reconnected) == (
-            newly_connected,
-            reconnected,
-        )
+        assert (connection.newly_connected, connection.reconnected) == (True, True)
+
+    async def test_a_status_other_than_connected_never_claims_a_connect(self) -> None:
+        with (
+            patch(f"{MODULE}.user_integration_repository.mark_connected", AsyncMock()) as connected,
+            patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
+            patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
+        ):
+            await update_user_integration_status("user-1", "linear", IntegrationStatus.EXPIRED)
+
+        connected.assert_not_awaited()
+        publish.assert_not_awaited()
 
 
 class TestUpdateUserIntegrationStatus:

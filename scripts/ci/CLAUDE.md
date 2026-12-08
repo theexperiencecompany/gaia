@@ -13,11 +13,10 @@ lane without grepping the workflow first.
 | --- | --- | --- |
 | Where and how hard a job runs | `runner.py` | `select`, `watchdog`, `requeue-stranded`, `cancel-superseded`, `rescope`, `prime-archive`, `parallel`, `dep-marker`, `heal-venv`, `with-slots`, `run-job`, `health` |
 | The service containers a suite talks to | `test-services.sh` | `up`, `prepare`, `reset`, `down`, `janitor` |
-| The embedding sidecar | `embedding-sidecar.sh` | `start`, `stop` |
-| The real browsers a lane drives | `browser.sh` | `locate`, `chrome-host`, `eval`, `install-playwright` |
+| The real browsers a lane drives | `browser.sh` | `locate`, `install-playwright` |
 | Running the Python suite | `pytest.sh` | `slices`, `slice`, `flake-gate`, `regression-proof` |
 | Is the suite strong enough | `mutation.py` | `matrix`, `plan`, `shard`, `module`, `local`, `replay` |
-| Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path` |
+| Which tests a diff can reach | `test_impact.py` | `record`, `select`, `fetch`, `selection-path`, `retry-scope` |
 | What this PR changed | `changes.sh` | `base`, `base-rev`, `files`, `py-source`, `affected` |
 | The self-host stack an end-to-end lane boots and drives | `selfhost.sh` | `prepare`, `stub`, `up`, `mongo`, `logs` |
 | The sim stack (API, worker, web, LLM stub) a browser e2e lane boots and drives | `sim-stack.sh` | `up` |
@@ -29,6 +28,7 @@ lane without grepping the workflow first.
 | Shipping to production | `deploy.sh` | `plan`, `stack`, `migrate`, `verify`, `smoke`, `retag`, `notify`, `failing-checks`, `served-commit`, `verify-commit`, `changelog`, `unwedge` |
 | What search engines see of, and are told about, the live marketing site | `smoke-web.sh` | `audit`, `squirrel`, `audit-build`, `tighten`, `indexnow` |
 | The ratchet baselines, which only shrink | `baselines.py` | `growth` |
+| The PR's labels vs its Merge readiness checklist, and the declared label set | `pr.py` | `check`, `sync-labels` |
 
 `.py` concepts decide (parse API results, route, pack, classify); `.sh`
 concepts orchestrate (containers, polling, ordered commands) — "Bash for glue,

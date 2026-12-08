@@ -1,17 +1,18 @@
-# A worker run (executor, provider and spawned subagents) folds its oldest turns once a
-# request passes this, so no call exceeds it by more than one tool output.
-WORKER_CONTEXT_BUDGET_TOKENS = 64_000
-# Recent turns a worker keeps word for word after a fold.
-WORKER_SUMMARIZATION_KEEP_TOKENS = 12_000
+# A worker run (executor, provider and spawned subagents) folds its oldest turns once its
+# foldable history passes this; the fixed prefix (prompt, tool schemas, brief, ~47K) never counts.
+WORKER_FOLD_TRIGGER_TOKENS = 48_000
+# History a worker keeps word for word after a fold.
+WORKER_FOLD_KEEP_TOKENS = 16_000
 # Share of the summary model's input window the summary prompt may fill, measured
 # on the XML it is actually sent as; the rest covers the estimate's error.
 SUMMARY_INPUT_BUDGET_FRACTION = 0.80
-# Comms' whole request, prompt slots (~34K in a real chat) included: every comms call
-# reads it, so once a turn settles past this its oldest turns fold into the rolling
-# summary in the background (130K → ~50K).
-COMMS_SUMMARIZATION_TRIGGER_TOKENS = 64_000
-# The fold runs inside a turn only past this: turns came faster than background folds landed.
-COMMS_SUMMARIZATION_CEILING_TOKENS = 2 * COMMS_SUMMARIZATION_TRIGGER_TOKENS
+# Comms' foldable history; the prompt slots (~34K in a real chat) and the open request
+# never count. Once a turn settles past this its oldest turns fold into the rolling
+# summary in the background (a ~64K request → ~50K).
+COMMS_SUMMARIZATION_TRIGGER_TOKENS = 30_000
+# The fold runs inside a turn only past this (a ~128K request): turns came faster than
+# background folds landed.
+COMMS_SUMMARIZATION_CEILING_TOKENS = 94_000
 # Recent turns comms keeps word for word after a fold; open requests stay on top of it.
 COMMS_SUMMARIZATION_KEEP_TOKENS = 12_000
 

@@ -65,12 +65,24 @@ describe("TranscriptRecorder.until", () => {
         eventsWhenResolved = recorder.getEvents().length;
       });
 
-    recorder.record({ type: "send", messageId: "m1", text: "a", length: 1 });
+    recorder.record({
+      type: "send",
+      channelId: "u",
+      messageId: "m1",
+      text: "a",
+      length: 1,
+    });
     recorder.record({ type: "typing", state: "start" });
     await Promise.resolve();
     expect(eventsWhenResolved).toBeUndefined();
 
-    recorder.record({ type: "send", messageId: "m2", text: "b", length: 1 });
+    recorder.record({
+      type: "send",
+      channelId: "u",
+      messageId: "m2",
+      text: "b",
+      length: 1,
+    });
     await reached;
     expect(eventsWhenResolved).toBe(3);
   });

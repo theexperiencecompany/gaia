@@ -1,7 +1,7 @@
 {
   "name": "gaia",
   "description": "Frontend Website of GAIA - The personal AI assistant",
-  "version": "0.26.0",
+  "version": "0.29.0",
   "private": true,
   "homepage": "https://github.com/theexperiencecompany/gaia",
   "bugs": {
@@ -118,7 +118,7 @@
     "date-fns": "^4.4.0",
     "dexie": "^4.4.4",
     "dodopayments-checkout": "^1.9.9",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "fuse.js": "^7.4.2",
     "gray-matter": "^4.0.3",
     "html-to-image": "^1.11.13",

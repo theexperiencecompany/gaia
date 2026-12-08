@@ -1,58 +1,37 @@
-/**
- * Builds the {@link FollowSurface} an adapter hands to {@link ConversationFollowers}:
- * retries sends/cards, delivers files & notices to the channel or DM requester,
- * respects WhatsApp notification windows, and records reaction analytics.
- *
- * @module
- */
-import type { GaiaClient } from "../api";
-import type { OutboundAttachment } from "../consumer/envelope";
+import type { AnalyticsContext } from "../../analytics";
 import type {
   ConversationSurface,
   FollowSurface,
 } from "../conversation/follower.types";
-import type { OutboundNotifications, PlatformName } from "../types";
+import type { OutboundNotifications } from "../types";
 import { retryTransientPlatformCall } from "../utils/delivery-errors";
-import { urlFilename } from "../utils/media";
 import { REACTION_OUTCOME } from "../utils/reaction-outcome";
+import {
+  deliverOutboundFile,
+  deliverPhoto,
+  type OutboundDeliveryDeps,
+} from "./outbound-delivery";
 
-export interface BuildFollowSurfaceParams {
-  surface: ConversationSurface;
-  platform: PlatformName;
-  platformUserId: string;
-  channelId: string | null;
-  gaia: GaiaClient;
-  outboundNotifications?: OutboundNotifications;
-  deliverOutbound: (
-    destinationId: string,
-    text: string,
-    isChannel: boolean,
-  ) => Promise<void>;
-  deliverOutboundFile: (
-    destinationId: string,
-    attachment: OutboundAttachment,
-    isChannel: boolean,
-    runUpload: (upload: () => Promise<void>) => Promise<void>,
-  ) => Promise<void>;
-  recordNativeReaction: (platformUserId: string) => Promise<void>;
+/** What a follower's surface needs from the adapter beyond its platform surface. */
+export interface FollowSurfaceDeps {
+  delivery: OutboundDeliveryDeps;
+  outboundNotifications: OutboundNotifications | undefined;
+  analyticsFor: (platformUserId: string) => Promise<AnalyticsContext>;
 }
 
 /**
  * The adapter's surface as a follower renders to it: files and notices go to the
  * channel, or the user's DM when channelId is null, through the same platform
  * sends a backend message uses; a browser run's progress always goes to the DM.
+ * Sends and cards are retried on transient platform errors. A reaction the platform accepted is captured as bot:reaction_delivered.
  */
-export function buildFollowSurface({
-  surface,
-  platform,
-  platformUserId,
-  channelId,
-  gaia,
-  outboundNotifications: notifications,
-  deliverOutbound,
-  deliverOutboundFile,
-  recordNativeReaction,
-}: BuildFollowSurfaceParams): FollowSurface {
+export function buildFollowSurface(
+  deps: FollowSurfaceDeps,
+  surface: ConversationSurface,
+  platformUserId: string,
+  channelId: string | null,
+): FollowSurface {
+  const { delivery, outboundNotifications: notifications } = deps;
   const destination = channelId ?? platformUserId;
   const isChannel = channelId !== null;
   const send: ConversationSurface["send"] = (text, replyTo) =>
@@ -81,23 +60,14 @@ export function buildFollowSurface({
     sendNotice: isChannel
       ? noticeTo(platformUserId, false, (bubble) =>
           retryTransientPlatformCall(() =>
-            deliverOutbound(platformUserId, bubble, false),
+            delivery.deliverOutbound(platformUserId, bubble, false),
           ),
         )
       : sendNotice,
     sendPhoto: (url: string, caption: string) =>
-      deliverOutboundFile(
-        platformUserId,
-        {
-          url,
-          filename: urlFilename(url),
-          content_type: null,
-          caption,
-        },
-        false,
-        retryTransientPlatformCall,
-      ),
+      deliverPhoto(delivery, platformUserId, url, caption, false),
   };
+  const { gaia, platform } = delivery;
   return {
     ...surface,
     send,
@@ -114,6 +84,7 @@ export function buildFollowSurface({
     windowClosed: () => windowClosed(destination, isChannel),
     sendFile: (fileConversationId, file) =>
       deliverOutboundFile(
+        delivery,
         destination,
         {
           conversation_id: fileConversationId,
@@ -128,21 +99,16 @@ export function buildFollowSurface({
       ),
     sendNotice,
     sendPhoto: (url, caption) =>
-      deliverOutboundFile(
-        destination,
-        {
-          url,
-          filename: urlFilename(url),
-          content_type: null,
-          caption,
-        },
-        isChannel,
-        retryTransientPlatformCall,
-      ),
+      deliverPhoto(delivery, destination, url, caption, isChannel),
     react: async (platformMessageId, emoji, replaces) => {
       const outcome = await surface.react(platformMessageId, emoji, replaces);
       if (outcome === REACTION_OUTCOME.ATTACHED) {
-        await recordNativeReaction(platformUserId);
+        const analytics = await deps.analyticsFor(platformUserId);
+        analytics.client.capture(
+          analytics.distinctId,
+          "bot:reaction_delivered",
+          { success: true, surface: "live", delivery: "native" },
+        );
       }
       return outcome;
     },

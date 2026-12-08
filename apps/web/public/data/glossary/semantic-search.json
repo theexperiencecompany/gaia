@@ -13,7 +13,7 @@
     "intelligent search"
   ],
   "category": "ai-concepts",
-  "howGaiaUsesIt": "GAIA uses semantic search powered by ChromaDB vector embeddings to find information across all your connected tools. When you ask GAIA to find something, it searches by meaning rather than keywords.",
+  "howGaiaUsesIt": "GAIA uses semantic search powered by pgvector vector embeddings to find information across all your connected tools. When you ask GAIA to find something, it searches by meaning rather than keywords.",
   "relatedTerms": [
     "embeddings",
     "knowledge-graph",

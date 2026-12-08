@@ -70,12 +70,9 @@ NOT_A_TOOL: dict[tuple[str, str], str] = {
     ("agents/llm/client.py", "fallback_runnable"): "the LLM client's fallback model",
     ("agents/memory/profile_crawler.py", "crawler"): "a web crawler",
     ("utils/crawl4ai_utils.py", "crawler"): "a web crawler",
-    ("services/browser/llm.py", "self._inner"): "the browser agent's LLM",
-    ("services/browser/jev/loop.py", "self._text_model"): "the browser agent's LLM",
-    ("db/chroma/chroma_store.py", "self"): "the Chroma store's own batch of store ops",
     ("services/mcp/custom_mcp_index.py", "store"): "a LangGraph store batch write",
-    ("db/chroma/index_warmup.py", "store"): "a LangGraph store batch write",
-    ("utils/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
+    ("agents/tools/core/retrieval.py", "store"): "a LangGraph store batch of searches",
+    ("services/files/file_utils.py", "with_llm_retry(self.llm)"): "an LLM summarising file chunks",
     ("services/workflow/playbook/tool_graph.py", "graph"): (
         "a playbook replay or scout learn graph; its tools run in its DynamicToolNode, which "
         "records them"
@@ -399,7 +396,7 @@ def test_a_sync_state_updating_tool_still_updates_state(monkeypatch: pytest.Monk
 
 @tool
 async def start_job(task: str, tool_call_id: Annotated[str, InjectedToolCallId]) -> str:
-    """Start a job tied to the call that ran it, as browser_task does."""
+    """Start a job tied to the call that ran it, as a tool injecting its call id does."""
     return f"{task} under {tool_call_id}"
 
 
@@ -414,7 +411,7 @@ EXECUTE_CALL: RunnableConfig = {"configurable": {"execute_call_id": "call_exec"}
 
 @pytest.mark.regression
 async def test_bare_args_to_a_tool_that_takes_its_call_id_run_under_the_execute_call() -> None:
-    """Regression: every approved browser_task failed with 'must always be invoked with a full model ToolCall'."""
+    """Regression: every approved tool taking its call id failed with 'must always be invoked with a full model ToolCall'."""
     assert await invoke_tool(start_job, {"task": "login"}, EXECUTE_CALL) == "login under call_exec"
 
 

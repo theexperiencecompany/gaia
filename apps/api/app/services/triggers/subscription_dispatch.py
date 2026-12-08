@@ -12,6 +12,7 @@ instance ids alone finds nothing for Gmail, which is the entire reply-watching
 case.
 """
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
@@ -185,6 +186,14 @@ def _event_matches(
     )
 
 
+@dataclass(frozen=True)
+class RepeatClaim:
+    """The repeat slot one event took: its subject, and when, to give it back if nothing runs."""
+
+    subject: str | None
+    at: datetime
+
+
 async def _fire_if_matching(
     todo: TodoDocument,
     subscription: TriggerSubscription,
@@ -211,38 +220,72 @@ async def _fire_if_matching(
     )
     if isinstance(verdict, GateSkip):
         return False
-    if not await _claim_repeat(todo, subscription, payload):
+    repeat = await _claim_repeat(todo, subscription, payload)
+    if repeat is None:
         log.info(
             "todo_subscription.repeat_suppressed", todo_id=todo.id, subscription_id=subscription.id
         )
         return False
+    coalesced = await _coalesced_run(todo, subscription, verdict)
+    if coalesced is None:
+        # No run was accepted, so the account is not learned yet: leave its slot free.
+        await _release_repeat(todo, subscription, repeat)
+        return False
+    return await _fire_keeping_repeat(
+        todo, subscription, payload, coalesced=coalesced, verdict=verdict, repeat=repeat
+    )
+
+
+async def _coalesced_run(
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    verdict: GateRun | GateHold | GateBypass,
+) -> bool | None:
+    """Whether the action rides the next run; None when the subscription's cooldown still holds it."""
     if not isinstance(verdict, GateRun):
         # Quiet hours decide when it runs: at their end, or now because it cannot wait.
-        coalesced = isinstance(verdict, GateHold)
-    elif subscription.action is SubscriptionAction.EXECUTE:
+        return isinstance(verdict, GateHold)
+    if subscription.action is SubscriptionAction.EXECUTE:
         # A run costs an agent turn, so the todo runs once per window and an event
         # inside it rides the next run instead of being dropped.
         window = trigger_window(todo)
-        coalesced = not await _claim_slot(
+        return not await _claim_slot(
             subscription, window.key, window.seconds, TODO_TRIGGER_WINDOW_CLAIMED
         )
-    elif await _claim_slot(
+    if await _claim_slot(
         subscription,
         COOLDOWN_KEY.format(subscription_id=subscription.id),
         subscription.cooldown_seconds,
     ):
-        coalesced = False
-    else:
-        log.info(
-            "todo_subscription.cooldown_suppressed",
-            todo_id=todo.id,
-            subscription_id=subscription.id,
-        )
         return False
-
-    return await fire_subscription(
-        todo, subscription, payload, coalesced=coalesced, verdict=verdict
+    log.info(
+        "todo_subscription.cooldown_suppressed",
+        todo_id=todo.id,
+        subscription_id=subscription.id,
     )
+    return None
+
+
+async def _fire_keeping_repeat(
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    payload: dict[str, object],
+    *,
+    coalesced: bool,
+    verdict: GateRun | GateHold | GateBypass,
+    repeat: RepeatClaim,
+) -> bool:
+    """Run the accepted action; give the repeat slot back when nothing was accepted to run."""
+    try:
+        fired = await fire_subscription(
+            todo, subscription, payload, coalesced=coalesced, verdict=verdict
+        )
+    except Exception:
+        await _release_repeat(todo, subscription, repeat)
+        raise
+    if not fired:
+        await _release_repeat(todo, subscription, repeat)
+    return fired
 
 
 async def fire_subscription(
@@ -297,23 +340,44 @@ async def fire_subscription(
 
 async def _claim_repeat(
     todo: TodoDocument, subscription: TriggerSubscription, payload: dict[str, object]
-) -> bool:
-    """Take the slot of the event's subject under the watch's repeat cooldown; True when it has none.
+) -> RepeatClaim | None:
+    """Take the slot of the event's subject under the watch's repeat cooldown; None when it is held.
 
     Kept on the watch in Mongo, not Redis: a hold that spans days must outlive a cache
     flush, and a write that fails raises rather than letting the repeat through.
     """
     repeat = subscription.repeat_cooldown
+    now = datetime.now(UTC)
     if repeat is None:
-        return True
-    subject = [resolve_payload_value(payload, name) for name in repeat.key_fields]
-    return await todo_repository.claim_subscription_repeat(
+        return RepeatClaim(subject=None, at=now)
+    subject = hashlib.sha256(
+        json.dumps(
+            [resolve_payload_value(payload, name) for name in repeat.key_fields], default=str
+        ).encode()
+    ).hexdigest()
+    claimed = await todo_repository.claim_subscription_repeat(
         todo.id,
         user_id=todo.user_id,
         subscription_id=subscription.id,
-        subject=hashlib.sha256(json.dumps(subject, default=str).encode()).hexdigest(),
-        now=datetime.now(UTC),
+        subject=subject,
+        now=now,
         holds_off=timedelta(seconds=repeat.seconds),
+    )
+    return RepeatClaim(subject=subject, at=now) if claimed else None
+
+
+async def _release_repeat(
+    todo: TodoDocument, subscription: TriggerSubscription, repeat: RepeatClaim
+) -> None:
+    """Give back the slot this event took; a subject a newer event claimed meanwhile keeps its own."""
+    if repeat.subject is None:
+        return
+    await todo_repository.release_subscription_repeat(
+        todo.id,
+        user_id=todo.user_id,
+        subscription_id=subscription.id,
+        subject=repeat.subject,
+        claimed_at=repeat.at,
     )
 
 

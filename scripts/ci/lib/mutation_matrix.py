@@ -37,6 +37,10 @@ TESTS_DIR = Path("apps/api/tests")
 # The repo has one base branch (CLAUDE.md); local runs diff against it so a
 # local mutation run scopes exactly like the PR lane does.
 LOCAL_BASE_BRANCH = "master"
+NO_BASE_ERROR = (
+    "::error::mutation gate: no base commit to diff against — cannot "
+    "determine which lines this change owns (fetch origin/master)"
+)
 # The --scope answer for an excluded module; mutation.py reads it as "do not mutate".
 EXCLUDED_SCOPE = "excluded"
 # The nodes mutmut 3.7 rewrites, counted inside function bodies (it mutates
@@ -420,8 +424,8 @@ def _test_files_for(
     if not hits:
         # No test references the module directly — follow its CONSUMERS one
         # level: modules that import it exercise it, so their test files
-        # cover it. (app.memory.chroma_store is only reached through
-        # app.memory.engine, whose real-tier tests drive every store line.)
+        # cover it. (a store module is only reached through
+        # its engine, whose real-tier tests drive every store line.)
         consumers = _importers_of(module)
         for consumer in consumers:
             hits.extend(_test_files_for(consumer.replace("app.", "", 1), tests_dir, _seen))
@@ -491,11 +495,7 @@ def scope(module_rel: str) -> int:
         return 0
     merge_base = _merge_base()
     if not merge_base:
-        print(
-            "::error::mutation gate: no base commit to diff against — cannot "
-            "determine which lines this change owns",
-            file=sys.stderr,
-        )
+        print(NO_BASE_ERROR, file=sys.stderr)
         return 1
     ranges = _changed_line_ranges(path, merge_base)
     if not ranges:
@@ -531,6 +531,10 @@ def main() -> int:
         rel = module.removeprefix("apps/api/")
         if skips_excluded(rel):
             continue
+        if not merge_base:
+            # Every module's line scope would be empty, and an empty scope passes unearned.
+            print(NO_BASE_ERROR, file=sys.stderr)
+            return 1
         # A comment-only diff has zero possible mutants — checked before the
         # test-file lookup, and regardless of whether a test file exists.
         # This isn't just about the "no test file" failure: even a module
@@ -630,6 +634,26 @@ def _is_untracked(path: str) -> bool:
     )
 
 
+@cache
+def _renamed_from(revisions: tuple[str, ...]) -> dict[str, str]:
+    """Map each path this diff renamed to the path it had on the base."""
+    try:
+        out = subprocess.check_output(
+            ["git", "diff", "-z", "--find-renames", "--name-status", "--diff-filter=R", *revisions],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"::error::mutation gate: could not list renames against {revisions[0]}: {exc}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    # -z: NUL-separated status, old path, new path, so no path is quoted or split.
+    fields = out.split("\0")[:-1]
+    return {fields[i + 2]: fields[i + 1] for i in range(0, len(fields), 3)}
+
+
 def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
     """PR-changed line ranges for a file, from the merge-base diff (unified=0).
 
@@ -645,10 +669,13 @@ def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
     if not in_ci and _is_untracked(path):
         line_count = len(Path(path).read_text().splitlines())
         return [[1, line_count]] if line_count else []
-    revisions = [merge_base, "HEAD"] if in_ci else [merge_base]
+    revisions = (merge_base, "HEAD") if in_ci else (merge_base,)
+    # A moved module diffs against its old path, or every line would read as added.
+    source = _renamed_from(revisions).get(path)
+    pathspec = [source, path] if source else [path]
     try:
         out = subprocess.check_output(
-            ["git", "diff", "--unified=0", *revisions, "--", path],
+            ["git", "diff", "--unified=0", "--find-renames", *revisions, "--", *pathspec],
             text=True,
             stderr=subprocess.DEVNULL,
         )

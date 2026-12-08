@@ -18,8 +18,6 @@ from app.constants.todos import (
     NEXT_CHECK_DURATION,
     NEXT_CHECK_DURATION_UNITS,
     TODO_RECURRENCE_SHORTCUTS,
-    NoReplyPlan,
-    WaitingOn,
 )
 from app.models.agent_models import read_agent_configurable
 from app.models.todo_models import (
@@ -152,22 +150,6 @@ def resolve_first_fire(
         parsed, error = parse_next_check(scheduled_at, "scheduled_at")
         return parsed, [], error
     return None, [], None
-
-
-def waiting_fields(
-    waiting_on: WaitingOn | None,
-    question: str | None,
-    if_no_reply: NoReplyPlan | None,
-    default_action: str | None,
-) -> dict[str, object]:
-    """The waiting fields a create or update call passed, by field name."""
-    passed = {
-        "waiting_on": waiting_on,
-        "question": question,
-        "if_no_reply": if_no_reply,
-        "default_action": default_action,
-    }
-    return {name: value for name, value in passed.items() if value is not None}
 
 
 class CreationSchedule(NamedTuple):

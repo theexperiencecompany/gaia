@@ -7,11 +7,11 @@ real; the only mocked boundaries are the executor graph itself
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import json
 import re
 from typing import Any, cast
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID
 
 import fakeredis.aioredis
@@ -21,7 +21,6 @@ from langchain_core.tools import BaseTool, StructuredTool
 import pytest
 
 from app.agents.core.background import executor_queue, running_registry, work_cancel
-from app.agents.core.background.confirmation_gate import record_confirmation_asked
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.core.background.executor_queue import release_lock_if_owned, try_acquire_lock
 from app.agents.core.background.run_stop import request_stop, stop_requested
@@ -43,10 +42,7 @@ from app.constants.agents import (
     AgentTag,
     TimeHorizon,
 )
-from app.constants.browser import BrowserSessionStatus
 from app.constants.cache import (
-    AWAITING_CONFIRMATION_PREFIX,
-    AWAITING_CONFIRMATION_TTL,
     EXECUTOR_BUSY_PREFIX,
     EXECUTOR_BUSY_TTL,
     EXECUTOR_DEAD_HOLDER_MIN_AGE_SECONDS,
@@ -54,6 +50,7 @@ from app.constants.cache import (
 )
 from app.constants.hil import EXECUTOR_INBOX_TTL
 from app.constants.log_tags import LogTag
+from app.constants.waits import IRREVERSIBLE_CONFIRM_WINDOW, WaitCondition, WaiterKind
 from app.core.websocket_manager import websocket_manager
 from app.db.redis import AsyncRedisCommands, redis_cache
 from app.db.repositories.playbooks import playbook_repository
@@ -62,24 +59,15 @@ from app.models.agent_models import InboxEntry, RunningSubagent
 from app.models.conversation_log_models import (
     ApprovalRequested,
     CancelWork,
+    StopBy,
     StopRequested,
     WorkStarted,
 )
 from app.models.ownership_models import ExecutorIntent
 from app.models.playbook_models import PlaybookDocument, PlaybookRunStatus, ToolStep
+from app.models.wait_models import WaitDocument
 from app.models.work_cancel_models import WorkCancelled
-from app.schemas.browser import BrowserResultSnapshot
-from app.schemas.browser_job import BrowserJobFinished, BrowserJobStatus
-from app.services.browser import job_stop
-from app.services.browser.job_events import JOB_TERMINAL_FRAME, publish_job_event
-from app.services.browser.job_stop import browser_job_task_id
-from app.services.browser.jobs import (
-    claim_conversation_slot,
-    job_cancel_requested,
-    put_job_state,
-    record_ending,
-    set_latest_job,
-)
+from app.services.browser.store import save_record
 from app.services.conversation import runtime
 from app.services.conversation.log import accept
 from app.services.conversation.runtime import runtime_ports
@@ -89,11 +77,10 @@ from app.services.conversation.work_log import (
     record_work_started,
 )
 from app.utils import background_tasks
-from tests.browser_factories import make_browser_job_state
+from tests.unit.services.browser.conftest import record as browser_record
 from tests.unit.services.conversation.log_helpers import SEND_EMAIL, user
 from tests.unit.services.conversation.runtime_doubles import RecordingEffects, Runtime
 from tests.work_cancel_fakes import (
-    BROWSER_JOB,
     EXECUTOR_STREAM,
     SUBAGENT_STREAM,
     seed_live_work,
@@ -215,7 +202,11 @@ class _CancellingEffects(RecordingEffects):
     ) -> WorkCancelled:
         await super().cancel_work(conversation_id, user_id, cancel)
         return await cancel_named_work(
-            conversation_id, user_id, cancel.task_ids, approval_ids=cancel.approval_ids
+            conversation_id,
+            user_id,
+            cancel.task_ids,
+            approval_ids=cancel.approval_ids,
+            by=cancel.by,
         )
 
 
@@ -302,6 +293,42 @@ async def fake_redis(
     yield cast(AsyncRedisCommands, client)
     await client.flushall()
     await client.connection_pool.disconnect()
+
+
+@pytest.fixture(autouse=True)
+def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
+    """Stand in for the waits store: each conversation's open question, taken once."""
+    questions: dict[str, WaitDocument] = {}
+
+    async def question_answered_in_chat(
+        user_id: str, conversation_id: str, message: str
+    ) -> WaitDocument | None:
+        # Only the conversation's own user can answer its question, and only with a message.
+        asked = questions.get(conversation_id)
+        if asked is None or asked.user_id != user_id or not message:
+            return None
+        return asked
+
+    async def close_question(question: WaitDocument, via: str) -> bool:
+        assert via == "reply"
+        return questions.pop(question.subject_id, None) is not None
+
+    monkeypatch.setattr(executor_tool, "question_answered_in_chat", question_answered_in_chat)
+    monkeypatch.setattr(executor_tool, "close_question", close_question)
+    return questions
+
+
+def _question(text: str, asked_ago: timedelta = timedelta(minutes=5)) -> WaitDocument:
+    return WaitDocument(
+        id="q1",
+        user_id="user-1",
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=CONVERSATION_ID,
+        subject_name=text,
+        waiter=WaiterKind.CHAT,
+        waiter_id=CONVERSATION_ID,
+        created_at=datetime.now(UTC) - asked_ago,
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -417,9 +444,12 @@ class TestIrreversibleApprovalNeedsAnAsk:
         task: str = "delete all 3 todos",
         *,
         approved: bool = True,
+        said: str = "yes",
     ) -> str:
         await call_executor_with(
-            config=await turn_config(), task=task, irreversible_approved=approved
+            config=await turn_config(user_request=said),
+            task=task,
+            irreversible_approved=approved,
         )
         await drain_background_tasks()
         return str(spawned_runs[-1]["task"])
@@ -434,9 +464,12 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
     async def test_a_yes_to_gaia_s_question_is_approval_once(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
     ) -> None:
-        await record_confirmation_asked(CONVERSATION_ID)
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
 
         first = await self._dispatched_brief(spawned_runs)
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
@@ -445,27 +478,85 @@ class TestIrreversibleApprovalNeedsAnAsk:
         assert IRREVERSIBLE_APPROVED_BRIEF in first
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in second
 
-    async def test_the_reply_after_a_question_spends_it_whatever_that_reply_asks(
-        self, fake_redis: AsyncRedisCommands, spawned_runs: list[dict[str, Any]]
+    @pytest.mark.parametrize(
+        "dispatched",
+        [AsyncMock(side_effect=RuntimeError("redis down")), AsyncMock(return_value=None)],
+        ids=["failed", "stopped"],
+    )
+    async def test_an_answer_no_run_took_leaves_the_question_open(
+        self,
+        fake_redis: AsyncRedisCommands,
+        open_questions: dict[str, WaitDocument],
+        dispatched: AsyncMock,
     ) -> None:
-        await record_confirmation_asked(CONVERSATION_ID)
+        open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
+        if dispatched.side_effect is None:
+            dispatched.return_value = executor_tool._NOT_STARTED_STOPPED
 
-        await self._dispatched_brief(spawned_runs, "book it for tuesday", approved=False)
+        with patch.object(executor_tool, "_dispatch_executor", dispatched):
+            await call_executor_with(
+                config=await turn_config(user_request="tuesday please"), task="book it"
+            )
+
+        assert CONVERSATION_ID in open_questions
+
+    async def test_a_dispatch_with_no_user_message_answers_nothing(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+    ) -> None:
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?")
+
+        brief = await self._dispatched_brief(spawned_runs, said="")
+
+        assert "This answers your question" not in brief
+        assert CONVERSATION_ID in open_questions
+
+    async def test_a_reply_that_answers_the_question_frames_the_dispatch_as_its_answer(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+    ) -> None:
+        open_questions[CONVERSATION_ID] = _question("Which night works, Tuesday or Wednesday?")
+
+        answered = await self._dispatched_brief(
+            spawned_runs, "book it for tuesday", approved=False, said="tuesday please"
+        )
         await release_lock_if_owned(CONVERSATION_ID, "stream-1", spawned_runs[-1]["run"].task_id)
         later = await self._dispatched_brief(spawned_runs)
 
+        assert 'This answers your question "Which night works, Tuesday or Wednesday?"' in answered
+        assert "book it for tuesday" in answered
         assert IRREVERSIBLE_UNAPPROVED_BRIEF in later
-        assert IRREVERSIBLE_APPROVED_BRIEF not in later
+        assert "This answers your question" not in later
 
-    async def test_an_unanswered_question_stops_counting_as_asked_after_its_ttl(
-        self, fake_redis: AsyncRedisCommands
+    @pytest.mark.parametrize(
+        ("said", "asked_ago"),
+        [
+            ("yes", IRREVERSIBLE_CONFIRM_WINDOW + timedelta(minutes=1)),
+            ("yes, and delete the archive too", timedelta(minutes=5)),
+            ("yes 2", timedelta(minutes=5)),
+        ],
+        ids=["late", "not-standalone", "names-another"],
+    )
+    async def test_only_a_fresh_standalone_yes_confirms_an_irreversible_action(
+        self,
+        fake_redis: AsyncRedisCommands,
+        spawned_runs: list[dict[str, Any]],
+        open_questions: dict[str, WaitDocument],
+        said: str,
+        asked_ago: timedelta,
     ) -> None:
-        key = f"{AWAITING_CONFIRMATION_PREFIX}{CONVERSATION_ID}"
+        """Like the consent rule (#2092): the answer still reaches the run, but never as a yes to delete."""
+        open_questions[CONVERSATION_ID] = _question("Delete all 3 todos?", asked_ago)
 
-        await record_confirmation_asked(CONVERSATION_ID)
+        brief = await self._dispatched_brief(spawned_runs, said=said)
 
-        assert await fake_redis.get(key) == "1"
-        assert await fake_redis.ttl(key) == AWAITING_CONFIRMATION_TTL
+        assert 'This answers your question "Delete all 3 todos?"' in brief
+        assert IRREVERSIBLE_UNAPPROVED_BRIEF in brief
+        assert IRREVERSIBLE_APPROVED_BRIEF not in brief
 
 
 class TestCallExecutorDispatch:
@@ -944,105 +1035,10 @@ class TestCallExecutorFailures:
         assert await fake_redis.get(LOCK_KEY) == "stream-1:live-task"
 
 
-# ── cancel_executor reaches a detached browser job ───────────────────
+# ── cancel_executor with nothing running ─────────────────────────────
 
 
-async def _a_running_browser_job(job_id: str = "job-1") -> None:
-    await set_latest_job(CONVERSATION_ID, job_id)
-    await claim_conversation_slot(CONVERSATION_ID, job_id)
-    await put_job_state(
-        make_browser_job_state(
-            job_id,
-            status=BrowserJobStatus.RUNNING,
-            task="t",
-            conversation_id="conv-of-the-job",
-            user_id="u1",
-            in_background=True,
-        )
-    )
-
-
-async def _abort_ends_the_job(job_id: str) -> bool:
-    """Stand in for ARQ's abort: the run's task is cancelled and ends on its stopped card."""
-    await publish_job_event(job_id, JOB_TERMINAL_FRAME)
-    return True
-
-
-@pytest.fixture
-def no_arq(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(job_stop, "_abort_if_started", _abort_ends_the_job)
-
-
-@pytest.mark.usefixtures("no_arq")
-class TestCancelExecutorStopsTheBrowser:
-    """A browser run outlives the turn that started it, so /stop has to reach the job itself."""
-
-    async def test_a_stop_cancels_the_conversations_browser_job(
-        self,
-        fake_redis: AsyncRedisCommands,
-        broadcast: AsyncMock,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        await _a_running_browser_job()
-        await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
-
-        response = await run_cancel_executor(
-            config=await stopping(detached=[browser_job_task_id("job-1")]), task_ids=[]
-        )
-
-        assert await job_cancel_requested("job-1") is True
-        assert response.endswith("Stopped the browser task.")
-
-    async def test_a_stop_reaches_a_browser_job_whose_turn_already_ended(
-        self, fake_redis: AsyncRedisCommands
-    ) -> None:
-        # The executor is long gone, so there is no busy lock and no live stream
-        # to cancel — the job itself is the only thing that still stops the browser.
-        await _a_running_browser_job()
-
-        response = await run_cancel_executor(
-            config=await stopping(detached=[browser_job_task_id("job-1")]), task_ids=[]
-        )
-
-        assert response == "Stopped the browser task."
-
-    async def test_a_stop_after_the_runs_own_end_says_its_result_stands(
-        self, fake_redis: AsyncRedisCommands, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """The run recorded its ending first: the stop lost, and the agent is told its answer is told."""
-        monkeypatch.setattr(job_stop, "_abort_if_started", AsyncMock(return_value=False))
-        await _a_running_browser_job()
-        config = await stopping(detached=[browser_job_task_id("job-1")])
-        await record_ending(
-            "job-1",
-            BrowserJobFinished(
-                result=BrowserResultSnapshot(
-                    status=BrowserSessionStatus.COMPLETED, success=True, summary="ok"
-                )
-            ),
-        )
-
-        response = await run_cancel_executor(config=config, task_ids=[])
-
-        assert response == (
-            "The browser task had already finished before the stop reached it; its result stands."
-        )
-        assert await job_cancel_requested("job-1") is False
-
-    async def test_a_targeted_cancel_leaves_the_browser_run_alone(
-        self,
-        fake_redis: AsyncRedisCommands,
-        broadcast: AsyncMock,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Cancelling one named executor task is not "stop everything"; the browser keeps going."""
-        await _a_running_browser_job()
-        await inbox().append("q1", "queued work")
-
-        await run_cancel_executor(config=config_for(), task_ids=["q1"])
-
-        assert await job_cancel_requested("job-1") is False
-
+class TestCancelExecutorWithNothingRunning:
     async def test_a_stop_with_nothing_running_anywhere_still_reports_nothing(
         self, fake_redis: AsyncRedisCommands
     ) -> None:
@@ -1076,11 +1072,13 @@ class TestCancelExecutor:
         broadcast: AsyncMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        cancelled_streams: list[str] = []
+        cancelled_streams: list[tuple[str, StopBy | None]] = []
         monkeypatch.setattr(
             running_registry,
             "request_stop",
-            AsyncMock(side_effect=cancelled_streams.append),
+            AsyncMock(
+                side_effect=lambda stream_id, by=None: cancelled_streams.append((stream_id, by))
+            ),
         )
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
         await inbox().append("q1", "first thing")
@@ -1089,7 +1087,8 @@ class TestCancelExecutor:
         response = await run_cancel_executor(config=await stopping("q1", "q2"), task_ids=[])
 
         assert response == "Cancelled: running-task, q1, q2."
-        assert cancelled_streams == ["stream-1"]
+        # Comms stopped it, not the user: its report must not say the user did.
+        assert cancelled_streams == [("stream-1", StopBy.GAIA)]
         assert await fake_redis.get(LOCK_KEY) is None
         # Everything the user asked for is gone; only the stop notice for the
         # next run survives the clear.
@@ -1107,6 +1106,24 @@ class TestCancelExecutor:
 
         assert response == "Cancelled: running-task."
         assert await fake_redis.get(LOCK_KEY) is None
+
+    async def test_cancelling_the_running_task_leaves_the_browser_another_task_left_waiting(
+        self,
+        fake_redis: AsyncRedisCommands,
+        broadcast: AsyncMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """B1: the tool names one task, so it is no full Stop: a browser another task drove stays."""
+        ended = AsyncMock(return_value=True)
+        monkeypatch.setattr(work_cancel, "end_browser", ended)
+        waiting = browser_record(user_id="u1")
+        waiting.task_id = "waiting-task"
+        await save_record(CONVERSATION_ID, waiting)
+        await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
+
+        await run_cancel_executor(config=config_for(), task_ids=["running-task"])
+
+        ended.assert_not_awaited()
 
     async def test_cancelling_a_pending_entry_leaves_the_running_one_alone(
         self,
@@ -1230,11 +1247,10 @@ class TestCancelExecutor:
         broadcast.assert_not_awaited()
 
 
-@pytest.mark.usefixtures("no_arq")
 class TestCancelEverythingIsTheConversationStop:
     """cancel_executor([]) is a logged Stop like the Stop button's, covering what came before the attempt."""
 
-    async def test_stop_everything_cancels_run_its_hand_overs_approvals_subagents_and_browser_job(
+    async def test_stop_everything_cancels_run_its_hand_overs_approvals_and_subagents(
         self,
         fake_redis: AsyncRedisCommands,
         broadcast: AsyncMock,
@@ -1246,18 +1262,15 @@ class TestCancelEverythingIsTheConversationStop:
             config=await stopping(
                 "queued-task",
                 approvals=["approval-1"],
-                detached=[SUBAGENT_STREAM, browser_job_task_id(BROWSER_JOB)],
+                detached=[SUBAGENT_STREAM],
             ),
             task_ids=[],
         )
 
-        assert response == (
-            "Cancelled: running-task, queued-task, 1 running subagent(s). Stopped the browser task."
-        )
+        assert response == "Cancelled: running-task, queued-task, 1 running subagent(s)."
         assert await stop_requested(EXECUTOR_STREAM)
         assert await stop_requested(SUBAGENT_STREAM)
         assert await fake_redis.get(LOCK_KEY) is None
-        assert await job_cancel_requested(BROWSER_JOB)
         closed_ledger_approvals.assert_awaited_once_with(CONVERSATION_ID, "user-1", ("approval-1",))
 
     async def test_the_models_stop_is_not_the_users_and_emits_no_event(
@@ -1529,24 +1542,6 @@ class TestCancelStopsSubagents:
         assert response == "Cancelled: q1."
         assert not await stop_requested(stream_id)
 
-    async def test_stop_everything_stops_both_a_browser_job_and_a_subagent(
-        self,
-        fake_redis: AsyncRedisCommands,
-        broadcast: AsyncMock,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr(job_stop, "_abort_if_started", _abort_ends_the_job)
-        stream_id = await self._running("s1", dispatched_by="finished-turn")
-        await _a_running_browser_job()
-
-        response = await run_cancel_executor(
-            config=await stopping(detached=[stream_id, browser_job_task_id("job-1")]),
-            task_ids=[],
-        )
-
-        assert response == "Cancelled: 1 running subagent(s). Stopped the browser task."
-        assert await stop_requested(stream_id)
-
 
 # ── malformed inbox entries ──────────────────────────────────────────
 
@@ -1601,6 +1596,11 @@ class TestMalformedInboxEntries:
 def test_a_stopped_run_without_a_task_id_is_reported_as_running() -> None:
     report = executor_tool._cancel_report(WorkCancelled(executor_stopped=True), targeted=False)
     assert report == "Cancelled: running."
+
+
+def test_a_stop_that_closed_the_browser_says_so() -> None:
+    report = executor_tool._cancel_report(WorkCancelled(browser_closed=True), targeted=False)
+    assert report == "Cancelled: the browser."
 
 
 def test_both_executor_tools_are_exported_for_the_comms_agent() -> None:

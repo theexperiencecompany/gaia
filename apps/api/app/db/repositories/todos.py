@@ -937,7 +937,91 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
             },
             array_filters=[{"watch.id": subscription_id}],
         )
-        return claimed > 0
+        if not claimed:
+            return False
+        # The claims are read on every dispatch, so drop the ones that can no longer hold
+        # anything off. Filtering by value keeps a claim a concurrent event stamped meanwhile.
+        await self._prune_repeat_claims(
+            todo_id,
+            user_id=user_id,
+            subscription_id=subscription_id,
+            cutoff=now - holds_off,
+        )
+        return True
+
+    async def release_subscription_repeat(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        subject: str,
+        claimed_at: datetime,
+    ) -> bool:
+        """Give back the repeat claim one event took, if it is still that event's; False once another owns it."""
+        claim = f"repeat_claims.{subject}"
+        released = await self._apply_raw_update_unfetched(
+            self._scoped_filter(todo_id, user_id),
+            {"$unset": {f"trigger_subscriptions.$[watch].{claim}": ""}},
+            extra_filter={
+                "trigger_subscriptions": {"$elemMatch": {"id": subscription_id, claim: claimed_at}}
+            },
+            array_filters=[{"watch.id": subscription_id}],
+        )
+        return released > 0
+
+    async def _prune_repeat_claims(
+        self, todo_id: str, *, user_id: str, subscription_id: str, cutoff: datetime
+    ) -> None:
+        """Delete one watch's repeat claims stamped at or before cutoff, in one write.
+
+        A pipeline update so the map is rebuilt from its own current contents: values a
+        concurrent event stamped are newer than cutoff and survive.
+        """
+        await self._apply_pipeline_update(
+            self._scoped_filter(todo_id, user_id),
+            [
+                {
+                    "$set": {
+                        "updated_at": datetime.now(UTC),
+                        "trigger_subscriptions": {
+                            "$map": {
+                                "input": "$trigger_subscriptions",
+                                "as": "watch",
+                                "in": {
+                                    "$cond": [
+                                        {"$eq": ["$$watch.id", subscription_id]},
+                                        {
+                                            "$mergeObjects": [
+                                                "$$watch",
+                                                {
+                                                    "repeat_claims": {
+                                                        "$arrayToObject": {
+                                                            "$filter": {
+                                                                "input": {
+                                                                    "$objectToArray": (
+                                                                        "$$watch.repeat_claims"
+                                                                    )
+                                                                },
+                                                                "as": "claim",
+                                                                "cond": {
+                                                                    "$gt": ["$$claim.v", cutoff]
+                                                                },
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                            ]
+                                        },
+                                        "$$watch",
+                                    ]
+                                },
+                            }
+                        },
+                    }
+                }
+            ],
+        )
 
     async def pause_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, subscription_ids: Collection[str]

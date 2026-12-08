@@ -142,6 +142,7 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         # The per-Dockerfile ignore file decides what enters the build context.
         ("apps/api/Dockerfile.dockerignore", "ci:api-image"),
         (".dockerignore", "ci:api-image"),
+        ("infra/docker/postgres/gaia-entrypoint.sh", "ci:postgres-image"),
         ("config/squirrel.toml", "ci:seo"),
         ("libs/shared/ts/src/index.ts", "ci:seo"),
         # The web bundle syncs the wake-word runtime and bundles shared-typescript.
@@ -149,7 +150,6 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("libs/shared/ts/src/index.ts", "web:build"),
         ("scripts/ci/smoke-worker.sh", "ci:web-bundle"),
         ("apps/desktop/src/main/index.ts", "desktop:build"),
-        ("apps/web/src/app/page.tsx", "desktop:build"),
         (".github/workflows/desktop-pr-build.yml", "ci:desktop-package"),
         # The images build.yml publishes: the Python lockfile and the bots' shared Dockerfile.
         ("uv.lock", "api:docker:build"),
@@ -181,9 +181,12 @@ def test_detect_selects(path: str, task: str) -> None:
     [
         # Code alone rebuilds the last COPY layer and proves nothing the tests do not.
         ("apps/api/app/main.py", "ci:api-image"),
+        ("apps/api/app/main.py", "ci:postgres-image"),
+        ("infra/docker/postgres/Dockerfile", "ci:api-image"),
         ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
+        ("apps/web/src/app/page.tsx", "desktop:build"),
         ("scripts/ci/deploy.sh", "ci:desktop-package"),
         ("apps/api/CLAUDE.md", "api:docker:build"),
         ("pnpm-lock.yaml", "api:docker:build"),
@@ -316,9 +319,9 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
 @pytest.mark.parametrize(
     ("path", "event", "packages"),
     [
-        # ts-build-test builds desktop:build on the PR; packaging what web reaches is the queue's.
+        # The app loads heygaia.io, so a web change never reaches the desktop package.
         ("apps/web/src/app/page.tsx", "pull_request", False),
-        ("apps/web/src/app/page.tsx", "merge_group", True),
+        ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
         ("apps/desktop/src/main/index.ts", "pull_request", True),
@@ -334,14 +337,18 @@ def test_a_pr_packages_desktop_only_when_the_desktop_app_changed(
     assert ("desktop-build" in nx_affected.job_tasks(selection, event, None)) is packages
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/introduction.mdx", "apps/api/CLAUDE.md"])
-def test_detect_selects_only_repo_wide_checks_for_prose(path: str) -> None:
+@pytest.mark.parametrize(
+    ("path", "guidance"),
+    [("README.md", False), ("docs/introduction.mdx", False), ("apps/api/CLAUDE.md", True)],
+)
+def test_detect_selects_only_repo_wide_checks_for_prose(path: str, guidance: bool) -> None:
     # Prose is where the bot handle copies live, and a secret can land in any
-    # file, so both scans read everything; nothing else wakes up for a doc edit.
-    assert set(nx_affected.select([f"--files={path}"]).tasks) == {
-        "ci:gitleaks",
-        "ci:bot-handles",
-    }
+    # file, so both scans read everything. A guidance file is also what
+    # `ratchet lint` reads, so guidance-lint wakes up for those and nothing else.
+    expected = {"ci:gitleaks", "ci:bot-handles"}
+    if guidance:
+        expected.add("ci:guidance-lint")
+    assert set(nx_affected.select([f"--files={path}"]).tasks) == expected
 
 
 @pytest.mark.parametrize(

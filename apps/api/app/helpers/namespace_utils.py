@@ -1,4 +1,4 @@
-"""Namespace utilities for ChromaDB consistency."""
+"""Namespace utilities for vector store consistency."""
 
 from app.helpers.mcp_helpers import get_tool_namespace_from_url
 from shared.py.wide_events import log
@@ -9,7 +9,7 @@ def derive_integration_namespace(
     server_url: str | None = None,
     is_custom: bool = False,
 ) -> str:
-    """Derive namespace for ChromaDB indexing and retrieval.
+    """Derive namespace for vector indexing and retrieval.
 
     Custom MCPs use a URL-derived namespace (domain + path); platform MCPs
     use their configured tool_space. Two integrations at the same domain+path

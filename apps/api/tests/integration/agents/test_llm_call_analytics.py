@@ -22,7 +22,7 @@ from app.agents.core.graph_builder.build_graph import build_comms_graph
 from app.agents.middleware import accounting
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.core.lazy_loader import providers
-from app.db.repositories.llm_calls import LLMCallDocument
+from app.db.repositories.llm_calls import LLMCallDocument, llm_calls_repository
 from app.helpers.agent_helpers import AgentIdentity, build_agent_config
 from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
@@ -30,7 +30,7 @@ from shared.py.analytics.catalog.agents import AiLlmCallCompleted
 from tests.helpers import BindableToolsFakeModel
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
-    _make_chroma_store_mock,
+    _make_catalog_store_mock,
 )
 
 _PROVIDER_COST = 0.0123
@@ -58,7 +58,7 @@ def _posthog_or(real: Callable[[str], Any], posthog_answer: object) -> Callable[
 async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
     """Run one comms turn whose single model call is answered by _reply."""
     user_id = str(ObjectId())
-    patches = _common_patches(_make_chroma_store_mock())
+    patches = _common_patches(_make_catalog_store_mock())
     with (
         patches[0],
         patches[1],
@@ -79,7 +79,7 @@ async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
             AsyncMock(return_value=BudgetCheck(None, None, None)),
         ),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
-        patch.object(llm_metering.llm_calls_repository, "create", ledger),
+        patch.object(llm_calls_repository, "create", ledger),
     ):
         config = await build_agent_config(
             identity=AgentIdentity(

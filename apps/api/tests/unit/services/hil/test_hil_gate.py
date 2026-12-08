@@ -16,6 +16,7 @@ from langchain_core.messages import ToolMessage
 import pytest
 
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.browser import BrowserTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_STATUS_KWARG
 from app.services.hil.gate import (
     _integration_name_for,
@@ -244,6 +245,22 @@ class TestAnAppsReadOnlyRun:
         handler, _ = await self._run(
             self._request(self._OWN.name), ResolvedTool(self._OWN.name, self._OWN, False)
         )
+
+        assert handler.ran is True
+
+    async def test_a_browser_tool_is_refused_since_its_pages_never_come_back_here(self) -> None:
+        """A browser drives the user's signed-in apps; its page actions never pass through this gate."""
+        browser = make_tool(name=BrowserTool.SUBMIT.value)
+
+        handler, result = await self._run(self._request(browser.name))
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+
+    async def test_the_same_browser_tool_runs_in_a_run_without_the_flag(self) -> None:
+        browser = make_tool(name=BrowserTool.SUBMIT.value)
+
+        handler, _ = await self._run(self._request(browser.name, apps_read_only=False))
 
         assert handler.ran is True
 

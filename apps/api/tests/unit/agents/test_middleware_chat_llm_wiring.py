@@ -21,10 +21,11 @@ from langchain_core.tools import BaseTool, tool
 from pydantic import Field
 
 from app.agents.middleware.accounting import LLMAccountingMiddleware
+from app.agents.middleware.browser_session_tools import BrowserSessionToolsMiddleware
+from app.agents.middleware.browser_stop import BrowserStopMiddleware
 from app.agents.middleware.compaction import WorkspaceCompactionMiddleware
 from app.agents.middleware.empty_completion import EmptyCompletionRetryMiddleware
 from app.agents.middleware.factory import (
-    CODING_TOOL_NAMES,
     RECORD_LIMITED_TOOLS,
     SPAWN_SUBAGENT_TOOL,
     AccountingOptions,
@@ -46,18 +47,18 @@ from app.agents.middleware.summarization import (
     WorkspaceArchivingSummarizationMiddleware,
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
-from app.constants.llm import EXECUTOR_SEGMENT_STEPS
+from app.constants.llm import CODING_TOOL_NAMES, EXECUTOR_SEGMENT_STEPS
 from app.constants.summarization import (
     COMMS_SUMMARIZATION_CEILING_TOKENS,
     COMMS_SUMMARIZATION_KEEP_TOKENS,
     COMMS_SUMMARIZATION_TRIGGER_TOKENS,
-    WORKER_CONTEXT_BUDGET_TOKENS,
-    WORKER_SUMMARIZATION_KEEP_TOKENS,
+    WORKER_FOLD_KEEP_TOKENS,
+    WORKER_FOLD_TRIGGER_TOKENS,
 )
 from app.services.storage import JuiceFSUnavailable
 from tests.helpers import BindableToolsFakeModel, tool_call_request
 
-COMPACTION_EXCLUSIONS = CODING_TOOL_NAMES | SPAWN_SUBAGENT_TOOL
+COMPACTION_EXCLUSIONS = SPAWN_SUBAGENT_TOOL | CODING_TOOL_NAMES
 
 
 def _fake_llm() -> BaseChatModel:
@@ -103,8 +104,8 @@ class TestChatLlmWiring:
         summarizer = next(
             mw for mw in stack if isinstance(mw, WorkspaceArchivingSummarizationMiddleware)
         )
-        assert summarizer.trigger == ("tokens", WORKER_CONTEXT_BUDGET_TOKENS)
-        assert summarizer.keep == ("tokens", WORKER_SUMMARIZATION_KEEP_TOKENS)
+        assert summarizer.trigger == ("tokens", WORKER_FOLD_TRIGGER_TOKENS)
+        assert summarizer.keep == ("tokens", WORKER_FOLD_KEEP_TOKENS)
 
     def test_executor_stack_takes_chat_llm(self) -> None:
         llm = _fake_llm()
@@ -125,14 +126,14 @@ class TestChatLlmWiring:
         # the executor instead of naming a tool it cannot call.
         assert summarizer.archive == "executor"
         # Settled turns fold in the background at the budget; the in-graph fold is the
-        # safety valve past twice it. Past 272K input tokens OpenAI bills the whole
-        # request at 2x, so even the valve stays under it.
+        # safety valve past it. Past 272K input tokens OpenAI bills the whole request
+        # at 2x, so even the valve stays under it.
         assert summarizer.trigger == ("tokens", COMMS_SUMMARIZATION_CEILING_TOKENS)
         fold = create_comms_history_fold(llm)
         assert fold.trigger == ("tokens", COMMS_SUMMARIZATION_TRIGGER_TOKENS)
         assert fold.keep == ("tokens", COMMS_SUMMARIZATION_KEEP_TOKENS)
         assert fold.archive == "executor"
-        assert COMMS_SUMMARIZATION_CEILING_TOKENS == 2 * COMMS_SUMMARIZATION_TRIGGER_TOKENS
+        assert COMMS_SUMMARIZATION_CEILING_TOKENS > COMMS_SUMMARIZATION_TRIGGER_TOKENS
         assert COMMS_SUMMARIZATION_CEILING_TOKENS < 272_000
 
     def test_subagent_stack_rides_its_own_llm(self) -> None:
@@ -335,7 +336,7 @@ class TestBuildGraphChatLlmPassThrough:
 
         llm = scripted_model(["hi"])
         with (
-            patch.object(bg, "get_tools_store", AsyncMock(return_value=InMemoryStore())),
+            patch.object(bg, "get_catalog_store", AsyncMock(return_value=InMemoryStore())),
             patch.object(bg, "get_checkpointer_manager", AsyncMock(return_value=None)),
             patch.object(bg, "create_agent", new=MagicMock(return_value=MagicMock())),
             patch.object(bg, "create_comms_middleware", new=spy),
@@ -489,6 +490,8 @@ class TestExecutorStackComposition:
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
 
         assert _types(stack) == [
+            BrowserSessionToolsMiddleware,
+            BrowserStopMiddleware,
             LLMAccountingMiddleware,
             HILApprovalMiddleware,
             SubagentMiddleware,
@@ -513,7 +516,7 @@ class TestExecutorStackComposition:
         assert spawner._tool_runtime_config is runtime
 
     def test_the_executor_compacts_everything_but_the_self_bounded_tools(self) -> None:
-        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, offloaders write their own format."""
+        """The exclusion set is a union: coding tools are capped, spawn_subagent digests, the newest page is acted on."""
         stack = self._executor(_fake_llm(), ToolRuntimeConfig(), {})
         compactor = next(mw for mw in stack if isinstance(mw, WorkspaceCompactionMiddleware))
 
@@ -538,7 +541,9 @@ class TestExecutorStackComposition:
                 excluded_tools={"handoff"},
                 tool_runtime_config=runtime,
             ),
-            "context": ContextOptions(compaction_excluded_tools=COMPACTION_EXCLUSIONS),
+            "context": ContextOptions(
+                compaction_excluded_tools=COMPACTION_EXCLUSIONS,
+            ),
         }
 
 

@@ -144,6 +144,8 @@ class UserContext(TypedDict, total=False):
     id: str
     email: str
     plan: str
+    # The WorkOS dashboard member signed in as this user, on every request of their session.
+    impersonated_by: str
 
 
 class ChatContext(TypedDict, total=False):
@@ -422,8 +424,16 @@ class BotContext(TypedDict, total=False):
     operation: str
 
 
+class BrowserToolResult(TypedDict):
+    """One browser tool call: never the page's text, only what ended it and how long it answered."""
+
+    tool: str
+    outcome: str
+    chars: int
+
+
 class BrowserContext(TypedDict, total=False):
-    """Browser-automation operation context (the browser_task tool + host)."""
+    """Browser-automation operation context (the executor's browser tools + host)."""
 
     operation: str
     session_id: str
@@ -431,6 +441,8 @@ class BrowserContext(TypedDict, total=False):
     domain: str
     task_id: str
     snapshot_type: str
+    # Each browser tool call of the run, newest last: its tool, what ended it, its answer's length.
+    tool_results: list[BrowserToolResult]
 
 
 class FileContext(TypedDict, total=False):
@@ -522,6 +534,11 @@ class OAuthContext(TypedDict, total=False):
     integration_id: str
     success: bool
     error_type: str
+    oauth_error: str  # the token endpoint's RFC 6749 error code, e.g. "invalid_grant"
+    scope_requested: str
+    scope_granted: str | None
+    has_refresh_token: bool
+    expires_in_s: int | None
 
 
 class NotificationContext(TypedDict, total=False):
@@ -545,7 +562,7 @@ class SkillContext(TypedDict, total=False):
 
 
 class VectorContext(TypedDict, total=False):
-    """Vector-store (ChromaDB) operation context."""
+    """Vector-store (pgvector) operation context."""
 
     operation: str  # "query"|"upsert"|"delete"|"get"|"embed"|"create_collection"
     collection: str

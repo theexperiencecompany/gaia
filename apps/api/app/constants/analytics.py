@@ -3,8 +3,8 @@
 from zoneinfo import ZoneInfo
 
 #: The lazy-provider registry key of the shared PostHog client. Lives here, not
-#: in app.config.posthog, so a module the embedding sidecar imports can name it
-#: without loading the settings that config module validates on import.
+#: in app.config.posthog, so any module can name it without loading the
+#: settings that config module validates on import.
 POSTHOG_PROVIDER_KEY = "posthog"
 
 #: Person property carrying a user's choice for a user-facing flag, suffixed

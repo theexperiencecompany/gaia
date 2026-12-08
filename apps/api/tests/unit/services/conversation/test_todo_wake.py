@@ -86,6 +86,16 @@ async def test_work_that_answers_no_todo_reports_none_even_after_one_woke() -> N
     assert await todo_runs_reported(log, CONVERSATION, USER, _batch(done)) == []
 
 
+async def test_chat_work_with_a_result_of_its_own_needs_a_reply() -> None:
+    log, [_, _, done] = await _log(
+        user("u0"),
+        WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u0",)),
+        _work_finished("f1", "t1", nothing_for_user=True),
+    )
+
+    assert await nothing_to_report(log, CONVERSATION, USER, _batch(done)) is False
+
+
 async def test_a_todo_whose_report_is_a_write_up_always_reports() -> None:
     log, [_, _, done] = await _log(
         TodoWoke(id="tw1", run=todo_run(TodoReportForm.WRITE_UP)),

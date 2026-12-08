@@ -11,11 +11,12 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 import pytest
 
 from app.constants.integrations import IntegrationStatus, ToolsSetup
-from app.db.repositories.user_integrations import UserIntegrationsRepository
-from app.models.integration_models import IntegrationAccount
+from app.db.repositories.user_integrations import ConnectTransition, UserIntegrationsRepository
+from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
 # The repository caches reads in Redis; each test gets its own, so none reads another's record.
 pytestmark = pytest.mark.usefixtures("fake_redis")
@@ -189,6 +190,66 @@ class TestSetToolsSetup:
             )
 
         assert moved is False
+
+
+class TestMarkConnected:
+    """The one conditional write that decides whether a CONNECTED status is a new connect."""
+
+    async def test_a_user_without_the_record_gets_one_and_a_first_connect(
+        self, collection: MagicMock
+    ) -> None:
+        collection.find_one_and_update.return_value = None
+
+        transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
+
+        (filter_, update), kwargs = collection.find_one_and_update.await_args
+        assert transition == ConnectTransition(newly_connected=True, reconnected=False)
+        assert filter_ == {
+            "user_id": USER_ID,
+            "integration_id": INTEGRATION_ID,
+            "status": {"$ne": IntegrationStatus.CONNECTED},
+        }
+        assert kwargs["upsert"] is True
+        # The BEFORE image is all this write wants: no read-then-write window to lose.
+        assert kwargs["return_document"] is False
+        assert update["$set"]["status"] == IntegrationStatus.CONNECTED
+        assert update["$set"]["connected_at"].tzinfo is UTC
+
+    @pytest.mark.parametrize(
+        ("was_connected", "reconnected"),
+        [(False, False), (True, True)],
+    )
+    async def test_the_record_it_found_says_whether_this_is_a_reconnect(
+        self, collection: MagicMock, was_connected: bool, reconnected: bool
+    ) -> None:
+        collection.find_one_and_update.return_value = {
+            "user_id": USER_ID,
+            "integration_id": INTEGRATION_ID,
+            "status": "expired",
+            "connected_at": CONNECTED_AT if was_connected else None,
+        }
+
+        transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
+
+        assert transition == ConnectTransition(newly_connected=True, reconnected=reconnected)
+
+    async def test_a_write_that_loses_the_race_is_a_reauth_not_a_second_connect(
+        self, collection: MagicMock
+    ) -> None:
+        """Already CONNECTED turns the upsert into a duplicate insert, which must not fire a connect."""
+        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        existing = UserIntegrationDocument(
+            user_id=USER_ID,
+            integration_id=INTEGRATION_ID,
+            status=IntegrationStatus.CONNECTED,
+            connected_at=CONNECTED_AT,
+        )
+        with patch.object(
+            UserIntegrationsRepository, "get_for_user", AsyncMock(return_value=existing)
+        ):
+            transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
+
+        assert transition == ConnectTransition(newly_connected=False, reconnected=True)
 
 
 def _row(status: str, connected_at: datetime | None) -> dict[str, Any]:

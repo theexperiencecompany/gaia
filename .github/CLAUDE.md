@@ -244,8 +244,18 @@ over a subset is not a coverage percentage. The full suite and the 80%
 combined gate run in the merge queue (and on a dispatch or direct master push),
 before the merge — do not restore diff-cover to a PR lane.
 
+**The queue retries, once, a failure its diff cannot reach.** In a merge
+group a red slice hands its failed tests to `test_impact.py retry-scope`,
+which reads the slice's impact map and the diff from the map's commit; when
+none of them is in the diff's selection, `pytest.sh slice` reruns exactly
+those in one fresh serial process. The slice passes only if they all pass,
+and its verdict names each `RETRIED` test with the run, so the flake still
+gets fixed. A PR push never retries; neither do the browser and bridge slices
+(no map), a diff that reaches the whole slice, a collection error, or any
+audit or scan lane.
+
 `test-python` (and `coverage`) run pytest directly on the runner
-against PostgreSQL/Redis/MongoDB/ChromaDB/RabbitMQ started by
+against PostgreSQL/Redis/MongoDB/RabbitMQ started by
 `scripts/ci/test-services.sh` via the composite action
 `actions/setup-python-test-env`. Plain `docker run`, not GitHub `services:`,
 because Redis needs a command override (`--databases 32` for xdist isolation)

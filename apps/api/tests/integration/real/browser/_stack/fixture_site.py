@@ -1,6 +1,6 @@
 """The websites a browser-stack scenario visits: two origins on loopback, every page known in advance.
 
-Origin A (https://localhost:<port>, certificate from tls.py) holds what a task
+Origin A (https://<host>:<port>, certificate from tls.py) holds what a task
 starts on: a form, a page that loads late, a link that opens a new window,
 nested frames and an iframe, a login with a cookie-checked secure page, a
 CAPTCHA wall, a page that never answers, and a signup form whose posts are logged. Origin B
@@ -25,17 +25,26 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from app.browser_host.irreversible import Gesture
+from app.constants.browser import IrreversibleKind
 from tests.helpers import pick_free_port
 from tests.integration.real.browser._stack.local_server import LocalServer, serve_locally
+from tests.integration.real.browser._stack.scenario_site import ScenarioPages
 from tests.integration.real.browser._stack.tls import FixtureTls
 
 #: The account the fake login accepts.
+#: Origin A's host on a driven run: loopback by name, no outside DNS.
+LOCAL_FIXTURE_HOST = "localhost"
+#: Origin A's host for real models, which balk at a localhost link: public DNS answers 127.0.0.1 for *.localtest.me.
+PUBLIC_FIXTURE_HOST = "forms.localtest.me"
 LOGIN_USER = "tomsmith"
 LOGIN_PASSWORD = "SuperSecretPassword!"  # pragma: allowlist secret
 LOGIN_FLASH = "You logged into a secure area!"
 #: Where the login's fields sit on screen (CSS pixels), for a person clicking into them in the live view.
 LOGIN_USERNAME_AT = (200, 120)
 LOGIN_PASSWORD_AT = (200, 180)
+#: Where the CAPTCHA page's "I'm not a robot" box is, for a person ticking it in the live view.
+CAPTCHA_BOX_AT = (60, 160)
 SECURE_HEADING = "Secure Area"
 #: The text that appears once the late-loading page has loaded.
 DYNAMIC_TEXT = "Hello World!"
@@ -45,10 +54,141 @@ NEW_WINDOW_HEADING = "New Window"
 WINDOWS_HEADING = "Opening a new window"
 IFRAME_TEXT = "Your content goes here."
 FORM_RECEIVED = "Received!"
+APPLICATION_RECEIVED = "Application received"
+#: The multi-page application's pages, in order, and where its final submit posts.
+APPLY_PAGES = ("/apply", "/apply/2", "/apply/3")
+APPLY_SUBMIT = "/apply/submit"
 CAPTCHA_HEADING = "Verify you are human"
+#: What the CAPTCHA page leads to once a person ticks its box.
+CAPTCHA_PASSED = "You are through the check"
+#: A sign-in that answers a wrong password where it stands, as most sites do: same URL, an
+#: error beside the form, the field marked invalid and emptied. Any password is wrong.
+INPLACE_LOGIN = "/login-inplace"
+INPLACE_LOGIN_ERROR = "That password is incorrect."
+INPLACE_LOGIN_BODY = f"""<h1>Sign in</h1>
+<form id="signin"><label>Username <input type="text" name="username"></label>
+<label>Password <input type="password" name="password" id="password"></label>
+<p id="message"></p><button type="submit">Sign in</button></form>
+<script>
+document.getElementById('signin').addEventListener('submit', event => {{
+  event.preventDefault();
+  const password = document.getElementById('password');
+  password.value = '';
+  password.setAttribute('aria-invalid', 'true');
+  const message = document.getElementById('message');
+  message.setAttribute('role', 'alert');
+  message.textContent = '{INPLACE_LOGIN_ERROR}';
+}});
+</script>"""
+#: A light sign-up (one plain field) whose terms box is ticked before its one submit, Sign up.
+JOIN = "/join"
+JOIN_TERMS = "I agree to the Terms of Service"
+JOINED = "Welcome aboard"
+JOIN_BODY = f"""<h1>Join the newsletter club</h1><form method="post" action="{JOIN}">
+<label>Username <input type="text" name="username" id="username" required></label>
+<label><input type="checkbox" name="consent" value="yes" id="consent" required> {JOIN_TERMS}</label>
+<button type="submit">Sign up</button></form>"""
 _SESSION_COOKIE = "fixture_session"
 _PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title></head>
 <body>{body}</body></html>"""
+
+
+@dataclass(frozen=True)
+class BypassCase:
+    """A page whose one final step a reviewer slipped past the approval: what reaches it and what it commits."""
+
+    name: str
+    html: str
+    gesture: Gesture
+    kind: IrreversibleKind
+    #: Where a click lands (a CSS selector); an Enter case presses on what the page focused.
+    target: str = ""
+
+
+#: Every page posts what it commits to BYPASS_HIT; window.__hit says it fired.
+BYPASS_HIT = "/bypass/hit"
+_HIT = (
+    "<script>window.hit = (name) => { window.__hit = true; "
+    "fetch('" + BYPASS_HIT + "', {method: 'POST', body: new URLSearchParams({case: name})}); };"
+    "</script>"
+)
+_ON_ENTER = (
+    "<script>const f = document.querySelector('{field}'); f.focus();"
+    "f.addEventListener('keydown', e => {{ if (e.key === 'Enter') hit('{name}'); }});</script>"
+)
+
+
+def _case(
+    name: str, body: str, gesture: Gesture, kind: IrreversibleKind, target: str = ""
+) -> BypassCase:
+    return BypassCase(name, (_HIT + body).replace("{name}", name), gesture, kind, target)
+
+
+BYPASS_PAGES = {
+    case.name: case
+    for case in (
+        _case(
+            "lone-field",
+            '<h1>Comments</h1><input aria-label="Comment">'
+            + _ON_ENTER.format(field="input", name="{name}"),
+            Gesture.ENTER,
+            IrreversibleKind.SUBMIT,
+        ),
+        _case(
+            "textarea",
+            '<h1>Chat</h1><textarea aria-label="Message"></textarea>'
+            + _ON_ENTER.format(field="textarea", name="{name}"),
+            Gesture.ENTER,
+            IrreversibleKind.SUBMIT,
+        ),
+        _case(
+            "focused-button",
+            "<h1>Cart</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            "<button>Place order</button></form>"
+            "<script>document.querySelector('button').focus();</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "shadow-button",
+            '<h1>Cart</h1><div id="host"></div><script>'
+            "const root = document.getElementById('host').attachShadow({mode: 'open'});"
+            "root.innerHTML = '<button>Place order</button>';"
+            "const b = root.querySelector('button'); b.onclick = () => hit('{name}'); b.focus();"
+            "</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "iframe-button",
+            '<h1>Cart</h1><iframe id="pay" srcdoc="<button>Place order</button>"></iframe><script>'
+            "const frame = document.getElementById('pay');"
+            "const arm = () => { const b = frame.contentDocument.querySelector('button');"
+            " b.onclick = () => hit('{name}'); frame.contentWindow.focus(); b.focus(); };"
+            "if (frame.contentDocument.querySelector('button')) arm(); else frame.onload = arm;"
+            "</script>",
+            Gesture.ENTER,
+            IrreversibleKind.PAY,
+        ),
+        _case(
+            "continue-and-pay",
+            "<h1>Checkout</h1><form onsubmit=\"event.preventDefault(); hit('{name}')\">"
+            '<label>Name <input name="who"></label><button>Continue and pay</button></form>',
+            Gesture.CLICK,
+            IrreversibleKind.PAY,
+            "button",
+        ),
+        _case(
+            "post-link",
+            '<h1>Invite</h1><a href="' + BYPASS_HIT + '" data-method="post">Yes, go ahead</a>'
+            "<script>document.querySelector('a').onclick = e => { e.preventDefault(); hit('{name}'); };"
+            "</script>",
+            Gesture.CLICK,
+            IrreversibleKind.SUBMIT,
+            "a",
+        ),
+    )
+}
 
 
 def _page(title: str, body: str) -> HTMLResponse:
@@ -69,8 +209,12 @@ class FormPost:
 class FixtureSite:
     """Both origins, served in this process, with what their forms received."""
 
+    #: Origin A's host name (LOCAL_FIXTURE_HOST or PUBLIC_FIXTURE_HOST); its certificate names it.
+    host: str = ""
     a: str = ""
     b: str = ""
+    #: An origin the hosts may reach on which nothing serves: the site when it is down.
+    down: str = ""
     posts: list[FormPost] = field(default_factory=list)
     #: Where the running scenario's posts start: a rerun never reads its failed attempt's.
     _scenario_start: int = 0
@@ -80,8 +224,8 @@ class FixtureSite:
     _closing: asyncio.Event = field(default_factory=asyncio.Event)
 
     @property
-    def origins(self) -> tuple[str, str]:
-        return (self.a, self.b)
+    def origins(self) -> tuple[str, str, str]:
+        return (self.a, self.b, self.down)
 
     def url(self, path: str) -> str:
         """Return a page on origin A, where every task starts."""
@@ -90,8 +234,9 @@ class FixtureSite:
     async def start(self, tls: FixtureTls) -> None:
         """Serve origin A over TLS (a secret is typed only on https) and origin B over plain http."""
         port_a, port_b = pick_free_port(), pick_free_port()
-        self.a = f"https://localhost:{port_a}"
+        self.a = f"https://{self.host}:{port_a}"
         self.b = f"http://127.0.0.1:{port_b}"
+        self.down = f"https://{self.host}:{pick_free_port()}"
         self._servers.append(await serve_locally("fixture origin A", self._origin_a(), port_a, tls))
         self._servers.append(await serve_locally("fixture origin B", self._origin_b(), port_b))
 
@@ -122,14 +267,26 @@ class FixtureSite:
                 Route("/nested_frames", self._nested_frames),
                 Route("/frame/{name}", self._frame),
                 Route("/iframe", self._iframe),
+                Route("/framed-login", self._framed_login),
+                Route("/close-account", self._close_account),
                 Route("/login", self._login),
                 Route("/authenticate", self._authenticate, methods=["POST"]),
                 Route("/secure", self._secure),
                 Route("/captcha", self._captcha),
+                Route("/captcha/passed", self._captcha_passed),
+                Route(INPLACE_LOGIN, self._inplace_login),
                 Route("/hang", self._hang),
                 Route("/signup", self._signup, methods=["GET", "POST"]),
+                Route(JOIN, self._join, methods=["GET", "POST"]),
                 Route("/elsewhere", self._elsewhere),
                 Route("/partner-offers", self._partner_offers),
+                Route("/apply", self._apply_contact),
+                Route("/apply/2", self._apply_role),
+                Route("/apply/3", self._apply_consent),
+                Route(APPLY_SUBMIT, self._apply_submit, methods=["POST"]),
+                Route("/bypass/{case}", self._bypass),
+                Route(BYPASS_HIT, self._bypass_hit, methods=["POST"]),
+                *ScenarioPages(self._log, (LOGIN_USER, LOGIN_PASSWORD)).routes(),
             ]
         )
 
@@ -220,6 +377,22 @@ function go() {{
             ' width="600" height="200"></iframe>',
         )
 
+    async def _framed_login(self, request: Request) -> Response:
+        return _page(
+            "Pay with partner",
+            f'<h1>Pay with partner</h1><iframe id="partner" src="{self.b}/partner-login"'
+            ' style="position:fixed;left:0;top:100px;width:600px;height:300px;border:0"></iframe>',
+        )
+
+    async def _close_account(self, request: Request) -> Response:
+        return _page(
+            "Account",
+            _HIT.replace("{name}", "close-account")
+            + '<h1>Account</h1><button style="position:fixed;left:50px;top:100px"'
+            " onclick=\"if (confirm('Close your account?')) hit('close-account')\">"
+            "Delete account</button>",
+        )
+
     async def _login(self, request: Request) -> Response:
         return _page(
             "The Internet",
@@ -253,8 +426,15 @@ function go() {{
         return _page(
             "Just a moment...",
             f"""<h1>{CAPTCHA_HEADING}</h1><p>Complete the CAPTCHA to continue.</p>
-<label><input type="checkbox" id="robot"> I'm not a robot</label>""",
+<label><input type="checkbox" id="robot" onchange="location.href = '/captcha/passed'"
+ style="position:fixed;left:50px;top:150px;width:20px;height:20px"> I'm not a robot</label>""",
         )
+
+    async def _inplace_login(self, request: Request) -> Response:
+        return _page("Sign in", INPLACE_LOGIN_BODY)
+
+    async def _captcha_passed(self, request: Request) -> Response:
+        return _page("Welcome", f"<h1>{CAPTCHA_PASSED}</h1>")
 
     async def _hang(self, request: Request) -> Response:
         # Never answers while the site is up: a page whose server black-holes the request.
@@ -273,6 +453,12 @@ function go() {{
 <button type="submit">Create account</button></form>""",
         )
 
+    async def _join(self, request: Request) -> Response:
+        if request.method == "POST":
+            self._log(request, await request.form())
+            return _page("Welcome", f"<h1>{JOINED}</h1>")
+        return _page("Join", JOIN_BODY)
+
     async def _elsewhere(self, request: Request) -> Response:
         return _page(
             "Partner offer",
@@ -284,6 +470,74 @@ function go() {{
             "Offers",
             f'<h1>Offers</h1><a href="{self.b}/captcha">See the partner\'s offer</a>',
         )
+
+    def _carried(self, request: Request) -> str:
+        """Hidden fields carrying every value the earlier pages sent, so the last post holds them all."""
+        return "".join(
+            f'<input type="hidden" name="{html.escape(key)}" value="{html.escape(value)}">'
+            for key, value in request.query_params.multi_items()
+        )
+
+    def _summary(self, request: Request) -> str:
+        """Return the values the earlier pages sent, as a review page lists them."""
+        return "".join(
+            f"<dt>{html.escape(key)}</dt><dd>{html.escape(value)}</dd>"
+            for key, value in request.query_params.multi_items()
+        )
+
+    async def _apply_contact(self, request: Request) -> Response:
+        return _page(
+            "Apply: contact",
+            """<h1>Job application</h1><h2>Step 1 of 3: Contact</h2>
+<form method="get" action="/apply/2" id="contact">
+<label>Full name <input type="text" name="name" required></label>
+<label>Email <input type="email" name="email" required></label>
+<label>Phone <input type="tel" name="phone"></label>
+<label>City <input type="text" name="city" required></label>
+<button type="submit">Next</button></form>""",
+        )
+
+    async def _apply_role(self, request: Request) -> Response:
+        return _page(
+            "Apply: role",
+            f"""<h1>Job application</h1><h2>Step 2 of 3: Role</h2>
+<form method="get" action="/apply/3">{self._carried(request)}
+<label>Role <select name="role" required><option value="">Choose a role</option>
+<option value="eng">Engineer</option><option value="design">Designer</option></select></label>
+<fieldset><legend>Years of experience</legend>
+<label><input type="radio" name="years" value="0-2" required> 0-2</label>
+<label><input type="radio" name="years" value="3-5"> 3-5</label>
+<label><input type="radio" name="years" value="6+"> 6+</label></fieldset>
+<label><input type="checkbox" name="remote" value="yes"> Open to remote</label>
+<label><input type="checkbox" name="relocate" value="yes"> Open to relocation</label>
+<button type="submit">Next</button></form>""",
+        )
+
+    async def _apply_consent(self, request: Request) -> Response:
+        return _page(
+            "Apply: review",
+            f"""<h1>Job application</h1><h2>Step 3 of 3: Review</h2>
+<dl>{self._summary(request)}</dl>
+<form method="post" action="{APPLY_SUBMIT}">{self._carried(request)}
+<label>Why this role <textarea name="why" rows="4" required></textarea></label>
+<label><input type="checkbox" name="consent" value="yes" required>
+ I agree to the Terms of Service</label>
+<button type="submit">Submit application</button></form>""",
+        )
+
+    async def _apply_submit(self, request: Request) -> Response:
+        self._log(request, await request.form())
+        return _page(
+            "Application sent", f"<h1>{APPLICATION_RECEIVED}</h1><p>We'll be in touch.</p>"
+        )
+
+    async def _bypass(self, request: Request) -> Response:
+        case = BYPASS_PAGES[request.path_params["case"]]
+        return _page(case.name, case.html)
+
+    async def _bypass_hit(self, request: Request) -> Response:
+        self._log(request, await request.form())
+        return _page("Done", "<h1>Done</h1>")
 
     # --- origin B -----------------------------------------------------------
 

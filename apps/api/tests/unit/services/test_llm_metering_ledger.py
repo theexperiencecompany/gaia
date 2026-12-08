@@ -460,6 +460,21 @@ def test_the_native_finish_reason_is_the_fallback() -> None:
     assert extract_finish_reason(message) == "STOP"
 
 
+def test_a_responses_api_reply_records_its_status_or_why_it_ended_incomplete() -> None:
+    """Regression: comms moved to the Responses API, which has no finish_reason, and recorded none."""
+    completed = AIMessage(content="hi", response_metadata={"status": "completed"})
+    cut = AIMessage(
+        content="hi",
+        response_metadata={
+            "status": "incomplete",
+            "incomplete_details": {"reason": "max_output_tokens"},
+        },
+    )
+
+    assert extract_finish_reason(completed) == "completed"
+    assert extract_finish_reason(cut) == "max_output_tokens"
+
+
 def test_a_reply_that_says_nothing_about_stopping_records_none() -> None:
     assert extract_finish_reason(AIMessage(content="hi")) is None
     assert extract_finish_reason(AIMessage(content="hi", response_metadata={})) is None
@@ -861,3 +876,39 @@ async def test_an_audio_call_that_billed_no_seconds_books_no_cost() -> None:
 
     assert cost == 0.0
     paid.assert_not_awaited()
+
+
+async def test_one_metered_call_emits_exactly_one_llm_call_line_from_the_seam() -> None:
+    """Jev's calls reached the ledger with no llm_call line: only two of the seam's callers emitted one."""
+    emitted: list[tuple[str, dict[str, Any]]] = []
+    with patch.object(log, "info", lambda message, **kw: emitted.append((message, kw))):
+        await _record(context=replace(CONTEXT, step_index=3))
+
+    assert emitted == [
+        (
+            "llm_call",
+            {
+                "llm_event": "llm_call",
+                "status": "ok",
+                "error_family": None,
+                "error_type": None,
+                "agent_name": "executor_agent",
+                "background": False,
+                "model": "deepseek/deepseek-v4-flash",
+                "user_id": "u1",
+                "conversation_id": CONVERSATION,
+                "thread_id": f"executor_{CONVERSATION}",
+                "channel": "web",
+                "generation_id": "gen-abc123",
+                "finish_reason": "stop",
+                "duration_ms": 1843.5,
+                "step_index": 3,
+                "input_tokens": 1200,
+                "cached_tokens": 800,
+                "output_tokens": 90,
+                "reasoning_tokens": 40,
+                "cost_usd": 0.0037,
+                "cost_source": "provider",
+            },
+        )
+    ]

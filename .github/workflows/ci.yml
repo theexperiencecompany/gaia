@@ -121,7 +121,8 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
-      # merge_group: every merge-group run (any workflow) whose group left the queue.
+      # merge_group: every merge-group run (any workflow) whose group left the queue,
+      # and under a HEADGREEN queue the runs of built groups below the last one.
       - name: Cancel superseded runs
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -403,6 +404,21 @@ jobs:
       - uses: ./.github/actions/task-files
       - uses: ./.github/actions/setup-uv
       - uses: ./.github/actions/setup-node-pnpm
+
+      # `ci:guidance-lint` — typechecks CLAUDE.md / AGENTS.md / SKILL.md
+      # (frontmatter, rule blocks, broken links, stale paths) offline in ~1s.
+      # Tag-pinned so CI and `mise install` (mise.toml [tools]) run one binary.
+      - name: Install ratchet
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['lint-node'], 'ci:guidance-lint')
+        shell: bash
+        env:
+          RATCHET_VERSION: v0.1.4
+        run: |
+          if ! command -v ratchet >/dev/null 2>&1; then
+            curl -fsSL "https://raw.githubusercontent.com/itsthecsguy/ratchet/$RATCHET_VERSION/scripts/install.sh" | sh
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+
       # Every check detect picked for this job, through nx (tools/ci/project.json and
       # the code projects' targets); each check's status is posted as it finishes.
       - name: Run this job's checks through nx
@@ -787,8 +803,6 @@ jobs:
     uses: ./.github/workflows/desktop-pr-build.yml
     permissions:
       contents: read
-    secrets:
-      INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
 
   # ── selfhost-e2e: gaia up + the Playwright self-host journey ─────────────
   # Merge queue and dispatch only (cli:selfhost-e2e's metadata.ci.events).
@@ -1005,9 +1019,11 @@ jobs:
       # ── Test impact selection (PR pushes only, never bridge or browser) ──
       # The bridge slice is one serial file; the browser slice runs the app in
       # child processes coverage never traces. The merge queue and master run
-      # every slice whole: they are the last word before and after a merge.
+      # every slice whole: they are the last word before and after a merge. The
+      # queue fetches the map too, only to tell whether a failure is one its
+      # diff cannot reach (`test_impact.py retry-scope`, in `pytest.sh slice`).
       - name: Fetch test impact map
-        if: github.event_name == 'pull_request' && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
+        if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && env.SLICE_NAME != 'bridge' && env.SLICE_NAME != 'browser'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/ci/test_impact.py fetch
@@ -1095,9 +1111,6 @@ jobs:
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always()
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload the regression-proof verdict
         if: ${{ always() && env.SLICE_NAME == 'integration' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
         uses: ./.github/actions/upload-verdict
@@ -1136,7 +1149,7 @@ jobs:
     steps: *test-python-steps
 
   # ── web-e2e-screen: the chat recorded at every DOM change, on the sim stack ─
-  # The API, ARQ worker and web dev server against the scripted LLM stub
+  # The API (with its ARQ queues) and web dev server against the scripted LLM stub
   # (scripts/ci/sim-stack.sh), driven by web:e2e-screen. GitHub-hosted: the
   # stack binds fixed ports and the dev user's Redis keys, which the box's
   # shared services and parallel runners cannot give one job alone.
@@ -1205,9 +1218,6 @@ jobs:
       - name: Release the test services
         if: always()
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always()
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload the verdict
         if: always()
         uses: ./.github/actions/upload-verdict
@@ -1292,7 +1302,8 @@ jobs:
           status: ${{ job.status }}
           name: coverage
 
-  # ── Docker image build — proves the api image still builds, and times it ──
+  # ── Docker images — proves the api image still builds (and times it), and that
+  # gaia-postgres adopts a data directory made on its old alpine base ──
   # On the home box this uses the persistent shared `gaia-ci` builder created
   # by gaia-infra:self-hosted-runner/setup.sh (a warm build is ~40s against
   # 14-29 minutes cold). The image is not pushed — build.yml owns releases.
@@ -1321,14 +1332,17 @@ jobs:
         if: ${{ !startsWith(runner.name, 'gaia-home-') }}
       - name: Playwright pin matches uv.lock
         id: playwright-pin
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/audit.sh playwright-pin
       - name: Baked models match app/constants/memory.py
         id: model-pin
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash -e {0}
         run: bash scripts/ci/audit.sh model-pin
       - name: Build api image (timed, not pushed)
         id: build
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:api-image')
         shell: python3 scripts/ci/verdict.py check -- bash --noprofile --norc -eo pipefail {0}
         env:
           # The box's persistent shared builder. Passed as --builder, never
@@ -1347,6 +1361,13 @@ jobs:
           echo "::group::stages >= 5 s"
           awk '/^#[0-9]+ \[/{name[$1]=$0} /^#[0-9]+ DONE/{split($3,t,"s"); if (t[1]+0>=5) printf "%6.1fs  %s\n", t[1], substr(name[$1],1,110)}' "$RUNNER_TEMP/docker-build.log"
           echo "::endgroup::"
+      # A data directory made on the old alpine gaia-postgres must come up with valid
+      # text indexes under this image (its entrypoint rebuilds them once).
+      - name: gaia-postgres adopts an alpine data directory
+        id: postgres-musl-adoption
+        if: contains(fromJSON(needs.detect.outputs.job_tasks)['docker-image'], 'ci:postgres-image')
+        shell: python3 scripts/ci/verdict.py check -- bash -e {0}
+        run: bash infra/docker/postgres/test-musl-adoption.sh
       # The persistent builder idles at ~1.8 GB RSS; stopping it gives the RAM
       # back to the test lanes. Only when no other instance is mid-build.
       - name: Stop the persistent builder when idle (the box)
@@ -1437,9 +1458,6 @@ jobs:
       - name: Release the test services
         if: always() && env.SHARD_POOL == 'services'
         run: bash scripts/ci/test-services.sh down
-      - name: Stop the embedding sidecar
-        if: always() && env.SHARD_POOL == 'services'
-        run: bash scripts/ci/embedding-sidecar.sh stop
       - name: Upload shard log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1715,6 +1733,7 @@ jobs:
       bots_image_tag: ${{ needs.build-images.outputs.bots_tag }}
       grafana_image_tag: ${{ needs.build-images.outputs.grafana_tag }}
       web_image_tag: ${{ needs.build-images.outputs.web_tag }}
+      postgres_image_tag: ${{ needs.build-images.outputs.postgres_tag }}
       docker_release_result: ${{ needs.build-images.outputs.docker_release_result }}
     secrets: inherit # pragma: allowlist secret
   # Outside build-images so it builds beside the quality gate, not inside the

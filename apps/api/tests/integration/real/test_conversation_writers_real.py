@@ -34,6 +34,7 @@ from app.models.conversation_log_models import (
     Entry,
     Reply,
     ReplySettled,
+    StopBy,
     UserMessage,
     WorkFinished,
     WorkOutcome,
@@ -49,6 +50,7 @@ from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import RuntimePorts
 from app.services.conversation.runtime import install_runtime_ports, runtime_ports
 from app.services.conversation.screen import project_screen
+from app.services.conversation.seeding_utils import seed_first_conversation
 from app.services.conversation.sweeper import sweep_conversations
 from app.services.conversation.work_deltas import WorkDeltas
 from app.services.conversation.work_log import record_user_stop
@@ -56,7 +58,6 @@ from app.services.onboarding.first_conversation import FirstConversation
 from app.services.workflow.playbook.runner import PlaybookRunResult
 from app.services.workflow.playbook.workflow_hash import workflow_hash
 from app.utils.artifact_utils import FILE_LINKS
-from app.utils.seeding_utils import seed_first_conversation
 from app.workers.tasks.workflow_tasks import execute_workflow_as_playbook
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolDataEntry
@@ -319,7 +320,9 @@ async def test_a_stop_cancels_a_background_subagent_that_outlived_its_run(
     assert isinstance(effects, RecordingEffects)
     [cancel] = [call.argument for call in effects.calls if call.name == "cancel_work"]
     assert isinstance(cancel, tuple)
-    cancelled = await cancel_named_work(conversation_id, user_id, cancel, approval_ids=())
+    cancelled = await cancel_named_work(
+        conversation_id, user_id, cancel, approval_ids=(), by=StopBy.USER
+    )
 
     assert cancelled.subagent_ids == ["sa-1"]
     assert await stop_requested(stream_id)
@@ -359,7 +362,7 @@ async def test_a_stop_mid_work_stops_the_running_work_and_the_screen_shows_it_ca
     assert isinstance(effects, RecordingEffects)
     [cancel] = [call.argument for call in effects.calls if call.name == "cancel_work"]
     assert isinstance(cancel, tuple)
-    await cancel_named_work(conversation_id, user_id, cancel, approval_ids=())
+    await cancel_named_work(conversation_id, user_id, cancel, approval_ids=(), by=StopBy.USER)
     async with asyncio.timeout(2):
         await running
 
@@ -405,7 +408,7 @@ async def test_a_playbook_replay_in_a_brand_new_workflow_conversation_runs_and_s
     registry.setup()
     with (
         patch("app.workers.tasks.workflow_tasks.run_playbook", AsyncMock(return_value=replayed)),
-        patch("app.utils.agent_utils.get_tool_registry", AsyncMock(return_value=registry)),
+        patch("app.agents.core.agent_utils.get_tool_registry", AsyncMock(return_value=registry)),
     ):
         conversation_id, result = await execute_workflow_as_playbook(
             workflow,

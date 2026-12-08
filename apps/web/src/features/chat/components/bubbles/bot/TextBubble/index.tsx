@@ -398,7 +398,7 @@ export default function TextBubble({
         </ChatItemBoundary>
       )}
 
-      {cards.map(({ key: entryKey, card }, index) => {
+      {cards.map(({ key: entryKey, card }) => {
         const toolName = card.tool_name;
 
         if (toolName === "todo_progress") {
@@ -425,7 +425,7 @@ export default function TextBubble({
             messageId={message_id}
             resetKey={typedData}
           >
-            {renderTool(toolName, typedData, index)}
+            {renderTool(toolName, typedData, { timestamp: card.timestamp })}
           </ChatItemBoundary>
         );
       })}

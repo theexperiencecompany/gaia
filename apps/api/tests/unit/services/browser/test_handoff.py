@@ -1,234 +1,444 @@
-"""The Redis handoff bridge: one decision of record, its owner, and a wait that wakes on it."""
-
-import asyncio
+from dataclasses import replace
+from unittest.mock import AsyncMock
 
 import fakeredis.aioredis
 import pytest
 
-from app.constants.browser import EngineFailure, HandoffDecision, HandoffStatus
+from app.config.settings import settings
+from app.constants.browser import (
+    BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT,
+    BROWSER_HANDOFF_ANSWER_PROMPT,
+    BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT,
+    BROWSER_HANDOFF_DONE_PROMPT,
+    BROWSER_LIVE_VIEW_LINE,
+    BROWSER_LOGIN_SAVED_NOTE,
+    HANDOFF_ASKED,
+    HandoffDecision,
+    HandoffKind,
+    HandoffMode,
+    HandoffStatus,
+    SensitiveCategory,
+)
 from app.constants.chat import ConversationSource
-from app.schemas.browser import NewHandoff
-from app.services.browser import handoff as handoff_mod
-from app.services.browser.exceptions import BrowserHandoffNotOwned, BrowserUnavailableError
-from app.services.browser.live_code import mint_live_code, resolve_live_code
+from app.constants.notifications import ProactiveMessageClass
+from app.db.repositories.bot_sessions import bot_session_repository
+from app.db.repositories.browser_tasks import browser_task_repository
+from app.db.repositories.conversations import conversation_repository
+from app.models.bot_models import BotSessionDocument
+from app.models.conversation_log_models import WorkOutcome
+from app.models.notification.notification_models import NotificationRequest, notification_id
+from app.schemas.browser import BrowserHandoffSnapshot
+from app.services.browser import handoff, live
+from app.services.browser.exceptions import BrowserWaitsOnUser
+from app.services.browser.handoff import hand_over
+from app.services.browser.live import LiveBrowser, settle_handoff
+from app.services.browser.registry import get_handoff_entry
+from app.services.browser.store import load_record, save_record
+from app.services.delivery import unwatched
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.notification_service import notification_service
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
-from tests.helpers import captured_wide_event
+from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
 
-pytestmark = pytest.mark.unit
-
-USER_ID = "6812f0b3c9a14e2b7d5a91cc"
-
-
-@pytest.fixture(autouse=True)
-def redis(fake_redis: fakeredis.aioredis.FakeRedis) -> fakeredis.aioredis.FakeRedis:
-    return fake_redis
+_USER = "6812f0b3c9a14e2b7d5a91cc"
+_WHATSAPP = ChatChannel(
+    source=ConversationSource.WHATSAPP, platform_user_id="918884557494", basis="priority"
+)
 
 
-@pytest.fixture(autouse=True)
-def events(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
-    calls: list[tuple[object, ...]] = []
-    monkeypatch.setattr(handoff_mod, "capture", lambda *args: calls.append(args))
-    return calls
+class _Shown:
+    """The handoff cards shown, and what was sent to the user's phone and chat app."""
+
+    def __init__(self, host: FakeHostClient) -> None:
+        #: The host every live browser here reads its page from.
+        self.host = host
+        self.cards: list[BrowserHandoffSnapshot] = []
+        self.sent: list[NotificationRequest] = []
+
+    async def notify(self, request: NotificationRequest) -> None:
+        self.sent.append(request)
+
+    async def show(self, browser: LiveBrowser, card: BrowserHandoffSnapshot) -> None:
+        assert isinstance(browser, LiveBrowser)
+        self.cards.append(card)
 
 
-async def test_the_first_decision_is_the_one_of_record(events: list[tuple[object, ...]]) -> None:
-    """Card, chat reply and a stop can all reach one handoff; only the first decides it, and a late one hears that decision."""
-    await handoff_mod.create_pending_handoff(
-        "h1",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-1", reply_to="conv-1"),
+@pytest.fixture
+def shown(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_redis: fakeredis.aioredis.FakeRedis,
+    leases: FakeHostClient,
+) -> _Shown:
+    leases.url = "https://accounts.test/login"
+    fake = _Shown(leases)
+    monkeypatch.setattr(handoff, "show_handoff", fake.show)
+    monkeypatch.setattr(notification_service, "notify", fake.notify)
+    # A conversation a client or bot follows unless a test makes it a background run's.
+    monkeypatch.setattr(
+        conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.WEB),
     )
+    monkeypatch.setattr(unwatched, "resolve_proactive_target", AsyncMock(return_value=_WHATSAPP))
+    monkeypatch.setattr(live, "_LIVE", {})
+    # A bot chat is a DM unless a test makes it a group's.
+    _bot_chat(monkeypatch, None)
 
-    first = await handoff_mod.resolve_handoff("h1", HandoffDecision.CANCEL, USER_ID, "first")
-    second = await handoff_mod.resolve_handoff("h1", HandoffDecision.CONTINUE, USER_ID, "second")
+    async def live_view_link(session_id: str, user_id: str, handoff_id: str) -> str:
+        return f"https://live.test/{session_id}/{user_id}/{handoff_id}"
 
-    record = await handoff_mod.get_handoff("h1")
-    assert (first, second) == (HandoffStatus.CANCELLED, HandoffStatus.CANCELLED)
-    assert record is not None
-    assert (record.status, record.message) == (HandoffStatus.CANCELLED, "first")
-    # A plain note is the user's words, never a replaced request.
-    assert (await handoff_mod.await_handoff("h1", timeout_seconds=1)).redirect is False
-    # Resolution can run where no request context exists: the id travels explicitly.
-    assert events == [(UserId(USER_ID), BrowserHandoffResolved(decision="cancel", with_note=True))]
+    monkeypatch.setattr(handoff, "create_live_view_link", live_view_link)
+    return fake
 
 
-async def test_only_its_owner_decides_a_handoff() -> None:
-    await handoff_mod.create_pending_handoff(
-        "h2", NewHandoff(job_id="job-1", user_id="owner", conversation_id="conv-2")
+async def _browser(source: ConversationSource | None = None) -> LiveBrowser:
+    owner = browser_owner(user_id=_USER, conversation_id="c1", source=source)
+    browser = live_browser(owner=owner)
+    browser.host.login_domains = {"shop.test", "accounts.test"}
+    await save_record("c1", browser.record)
+    live._LIVE["c1"] = browser
+    return browser
+
+
+async def test_a_handoff_shows_its_card_records_it_and_returns_at_once(shown: _Shown) -> None:
+    """A3: the handoff blocked the executor's run on a Redis wait until the user answered."""
+    browser = await _browser(ConversationSource.TELEGRAM)
+    said = await hand_over(
+        browser, "Sign in to your account", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER
     )
+    assert said == HANDOFF_ASKED
+    [card] = shown.cards
+    assert card.status is HandoffStatus.PENDING
+    assert card.category is SensitiveCategory.CREDENTIALS
+    assert (card.mode, card.reason, card.session_id) == (
+        HandoffMode.TAKE_OVER,
+        "Sign in to your account",
+        "s1",
+    )
+    assert card.saves_login is settings.BROWSER_PERSIST_LOGINS
+    assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
+    entry = await get_handoff_entry(card.handoff_id)
+    assert entry is not None and (entry.owner, entry.conversation_id) == (_USER, "c1")
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is not None
+    assert (saved.handoff.handoff_id, saved.handoff.url) == (
+        card.handoff_id,
+        "https://accounts.test/login",
+    )
+    # Asked to sign in here: no login is held for this site until they say they finished.
+    assert saved.host.login_domains == {"shop.test"}
 
-    with pytest.raises(BrowserHandoffNotOwned, match="^Not authorized to resolve this handoff$"):
-        await handoff_mod.resolve_handoff("h2", HandoffDecision.CONTINUE, "intruder")
-    async with captured_wide_event() as event:
-        assert await handoff_mod.resolve_handoff("gone", HandoffDecision.CONTINUE, "owner") is None
-    [warning] = event["warnings"]
-    assert "Handoff decision dropped" in warning["msg"]
-    assert warning["handoff_id"] == "gone"
 
-
-async def test_a_bare_continue_carries_no_note_and_a_bare_handoff_no_reason_or_address(
-    redis: fakeredis.aioredis.FakeRedis,
+async def test_a_web_handoff_gets_no_live_link_and_a_question_is_answered_in_chat(
+    shown: _Shown,
 ) -> None:
-    await handoff_mod.create_pending_handoff(
-        "h2b", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-2b")
-    )
-    assert await redis.keys("browser:handoff:reply:*") == []
-
-    await handoff_mod.resolve_handoff("h2b", HandoffDecision.CONTINUE, USER_ID)
-
-    record = await handoff_mod.get_handoff("h2b")
-    assert record is not None
-    assert (record.reason, record.message) == ("", None)
-    assert await redis.keys("browser:handoff:reply:*") == []
-
-
-async def test_the_wait_wakes_on_the_decision_with_its_note_and_redirect() -> None:
-    """The waiting run is woken by the settle itself, an hour-long window notwithstanding, and gets the note it was sent with."""
-    await handoff_mod.create_pending_handoff(
-        "h3",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-3", reply_to="conv-3"),
-    )
-    waiter = asyncio.create_task(handoff_mod.await_handoff("h3", timeout_seconds=3600))
-    await asyncio.sleep(0)
-
-    await handoff_mod.resolve_handoff(
-        "h3", HandoffDecision.CONTINUE, USER_ID, " open Contact ", redirect=True
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await hand_over(browser, "Which size?", HandoffKind.SIGN_IN, HandoffMode.REPLY)
+    take_over, question = shown.cards
+    assert take_over.live_view_url is None
+    assert (question.mode, question.category, question.saves_login) == (
+        HandoffMode.REPLY,
+        SensitiveCategory.NONE,
+        False,
     )
 
-    outcome = await asyncio.wait_for(waiter, timeout=2)
-    assert (outcome.status, outcome.message, outcome.redirect) == (
-        HandoffStatus.COMPLETED,
-        "open Contact",
-        True,
+
+async def test_a_handoff_that_is_not_a_sign_in_keeps_the_sites_login(shown: _Shown) -> None:
+    browser = await _browser()
+    await hand_over(browser, "Pay", HandoffKind.PAYMENT, HandoffMode.TAKE_OVER)
+    assert shown.cards[0].category is SensitiveCategory.PAYMENT
+    assert not shown.cards[0].saves_login
+    assert browser.host.login_domains == {"shop.test", "accounts.test"}
+
+
+async def test_a_finished_sign_in_is_saved_for_the_site_it_was_asked_on(shown: _Shown) -> None:
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    [card] = shown.cards
+    settled = await settle_handoff("c1", card.handoff_id, HandoffDecision.CONTINUE, with_note=False)
+    assert settled is HandoffStatus.COMPLETED
+    saved = await load_record("c1")
+    assert saved is not None
+    assert saved.handoff is None
+    assert saved.host.login_domains == {"shop.test", "accounts.test"}
+    assert browser.record == saved
+
+
+async def test_a_stopped_sign_in_saves_no_login(shown: _Shown) -> None:
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    settled = await settle_handoff(
+        "c1", shown.cards[0].handoff_id, HandoffDecision.CANCEL, with_note=False
     )
-    assert await handoff_mod.get_pending_handoff_for_reply("conv-3") is None
+    assert settled is HandoffStatus.CANCELLED
+    assert browser.host.login_domains == {"shop.test"}
 
 
-async def test_a_lapsed_wait_settles_timeout_and_a_later_decision_is_late() -> None:
-    """The run gave up; a continue now must not read as accepted, nor leave the chat looking paused."""
-    await handoff_mod.create_pending_handoff(
-        "h4",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-4", reply_to="conv-4"),
-    )
-
-    async with captured_wide_event() as event:
-        outcome = await handoff_mod.await_handoff("h4", timeout_seconds=0.05)
-    late = await handoff_mod.resolve_handoff("h4", HandoffDecision.CONTINUE, USER_ID, "go on")
-
-    [warning] = event["warnings"]
-    assert "timed out" in warning["msg"]
-    assert (warning["handoff_id"], warning["timeout_seconds"]) == ("h4", 0.05)
-    assert outcome.status is HandoffStatus.TIMEOUT
-    assert late is HandoffStatus.TIMEOUT
-    assert await handoff_mod.get_pending_handoff_for_reply("conv-4") is None
-
-
-async def test_a_stop_and_a_lost_browser_settle_it_and_close_its_live_link() -> None:
-    """Settled, nobody is to act in that browser any more: its bot link stops opening it."""
-    await handoff_mod.create_pending_handoff(
-        "h5", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-5")
-    )
-    code = await mint_live_code("sess-5", USER_ID, "h5")
-    await handoff_mod.create_pending_handoff(
-        "h6", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-6")
-    )
-
-    assert await handoff_mod.cancel_handoff("h5") is HandoffStatus.CANCELLED
-    assert await handoff_mod.fail_handoff("h6", EngineFailure.SESSION_GONE) is HandoffStatus.FAILED
-    assert await resolve_live_code(code) is None
-    async with captured_wide_event() as event:
-        outcome = await handoff_mod.await_handoff("h6", timeout_seconds=1)
-    assert (outcome.status, outcome.cause) == (HandoffStatus.FAILED, EngineFailure.SESSION_GONE)
-    # A decision, not a lapse: nothing timed out.
-    assert event.get("warnings", []) == []
-    # The decision of record stands against a later settle.
-    assert await handoff_mod.cancel_handoff("h6") is HandoffStatus.FAILED
-
-
-async def test_settling_an_older_handoff_leaves_a_newer_ones_reply_address() -> None:
-    """A bot address is shared by the user's runs: the older run ending must not deafen the newer one's prompt."""
-    await handoff_mod.create_pending_handoff(
-        "old",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="conv-a", reply_to="telegram:user-1"
-        ),
-    )
-    await handoff_mod.create_pending_handoff(
-        "new",
-        NewHandoff(
-            job_id="job-1", user_id=USER_ID, conversation_id="conv-b", reply_to="telegram:user-1"
-        ),
-    )
-
-    await handoff_mod.cancel_handoff("old")
-
-    assert await handoff_mod.get_pending_handoff_for_reply("telegram:user-1") == "new"
-
-
-async def test_a_stop_on_a_handoff_whose_record_already_expired_still_settles() -> None:
-    assert await handoff_mod.cancel_handoff("expired") is HandoffStatus.CANCELLED
-
-
-async def test_everything_a_handoff_writes_lapses_with_the_job(
-    redis: fakeredis.aioredis.FakeRedis,
+async def test_a_decision_on_a_handoff_the_browser_no_longer_waits_on_settles_nothing(
+    shown: _Shown,
 ) -> None:
-    await handoff_mod.create_pending_handoff(
-        "h9",
-        NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-9", reply_to="conv-9"),
-    )
-    reply_ttl = await redis.ttl("browser:handoff:reply:conv-9")
-
-    await handoff_mod.resolve_handoff("h9", HandoffDecision.CONTINUE, USER_ID)
-
-    assert reply_ttl > 0
-    keys = await redis.keys("browser:handoff:h9*")
-    assert sorted(keys) == [
-        "browser:handoff:h9",
-        "browser:handoff:h9:settled",
-        "browser:handoff:h9:wake",
-    ]
-    # Each as long as the job can live, not the cache's default hour.
-    assert all([await redis.ttl(key) > 3600 for key in keys])
-
-
-def test_a_bot_runs_reply_comes_from_the_users_chat_on_that_platform() -> None:
-    """The prompt goes to the requester's DM whichever chat started the run, so a group's run is answered from there."""
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    handoff_id = shown.cards[0].handoff_id
+    assert await settle_handoff("c1", "other", HandoffDecision.CONTINUE, with_note=False) is None
     assert (
-        handoff_mod.reply_address("group", USER_ID, ConversationSource.DISCORD)
-        == f"discord:{USER_ID}"
+        await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE, with_note=False)
+        is not None
     )
-    assert handoff_mod.reply_address("conv-web", USER_ID, ConversationSource.WEB) == "conv-web"
-    assert handoff_mod.reply_address("conv-web", USER_ID, None) == "conv-web"
+    assert await get_handoff_entry(handoff_id) is None
+    assert await settle_handoff("c1", handoff_id, HandoffDecision.CONTINUE, with_note=False) is None
+    assert await settle_handoff("c2", handoff_id, HandoffDecision.CONTINUE, with_note=False) is None
+    assert browser.record.handoff is None
 
 
-async def test_a_handoff_that_was_never_stored_fails_loud(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_sign_in_the_user_answers_in_chat_is_saved_for_its_site(shown: _Shown) -> None:
+    """Regression: only the live page's Done settled a hand-off, so a "done" typed in chat saved no login."""
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+
+    # The user's reply starts the next run, whose first call reaches the browser.
+    answered = await live.attached_browser(replace(browser.owner, stream_id="run-2"))
+    assert answered is not None
+    await answered.touch()
+
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is None
+    assert saved.host.login_domains == {"shop.test", "accounts.test"}
+
+
+async def test_a_hand_off_answered_in_chat_is_counted_as_continued_with_a_note(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A handoff nobody can read back would stall the run for its whole window instead of failing now."""
+    captured: list[tuple[object, ...]] = []
+    monkeypatch.setattr(live, "capture", lambda *args: captured.append(args))
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
 
-    async def _write_fails(*_args: object, **_kwargs: object) -> bool:
-        return False
+    answered = await live.attached_browser(replace(browser.owner, stream_id="run-2"))
+    assert answered is not None
+    await answered.touch()
 
-    monkeypatch.setattr(handoff_mod.redis_cache, "set", _write_fails)
-    with pytest.raises(
-        BrowserUnavailableError, match=r"^Could not persist handoff h8 \(storage unavailable\)\.$"
-    ):
-        await handoff_mod.create_pending_handoff(
-            "h8", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-8")
+    assert captured == [
+        (UserId(browser.owner.user_id), BrowserHandoffResolved(decision="continue", with_note=True))
+    ]
+
+
+async def test_a_hand_off_is_not_answered_by_the_run_that_asked_it(shown: _Shown) -> None:
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+
+    still_asking = await live.attached_browser(browser.owner)
+    assert still_asking is not None
+    await still_asking.touch()
+
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is not None
+    assert saved.host.login_domains == {"shop.test"}
+
+
+async def test_a_background_runs_handoff_reaches_the_users_chat_app(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2092 lost in the executor path: a todo run's handoff showed only in its unwatched chat."""
+    monkeypatch.setattr(
+        conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.BACKGROUND),
+    )
+    browser = await _browser(ConversationSource.BACKGROUND)
+    await hand_over(browser, "Solve the CAPTCHA", HandoffKind.CAPTCHA, HandoffMode.TAKE_OVER)
+
+    [card] = shown.cards
+    assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
+    [sent] = shown.sent
+    assert sent.id == notification_id(_USER, "browser_handoff", card.handoff_id)
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    # The ask the card carries is the one text the chat app gets, link included.
+    assert sent.message == "\n\n".join(card.chat_ask)
+    assert card.chat_ask[0] == "Solve the CAPTCHA"
+    assert card.live_view_url in sent.message
+    # Held past quiet hours it would lapse unanswered: it is delivered now.
+    assert sent.message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        conversation_repository,
+        "get_source",
+        AsyncMock(return_value=ConversationSource.BACKGROUND),
+    )
+    browser = await _browser(ConversationSource.BACKGROUND)
+    await hand_over(browser, "Which size?", HandoffKind.SIGN_IN, HandoffMode.REPLY)
+
+    [card] = shown.cards
+    assert card.live_view_url is None
+    [sent] = shown.sent
+    assert "/c/c1" in sent.message
+
+
+def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
+    session = BotSessionDocument(
+        session_key=f"telegram:42:{channel_id or 42}",
+        conversation_id="c1",
+        platform="telegram",
+        platform_user_id="42",
+        channel_id=channel_id,
+    )
+    # Only the chat's own conversation has the session: a lookup by any other id finds none.
+    monkeypatch.setattr(
+        bot_session_repository,
+        "get_by_conversation_id",
+        AsyncMock(side_effect=lambda conversation_id: session if conversation_id == "c1" else None),
+    )
+
+
+async def test_a_handoff_in_a_followed_chat_sends_nothing_besides_its_card(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _bot_chat(monkeypatch, None)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Solve the CAPTCHA", HandoffKind.CAPTCHA, HandoffMode.TAKE_OVER)
+    assert shown.sent == []
+    [card] = shown.cards
+    assert card.chat_ask == [
+        "Solve the CAPTCHA",
+        BROWSER_LIVE_VIEW_LINE.format(link=card.live_view_url),
+        BROWSER_HANDOFF_DONE_PROMPT,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("channel_id", "mode", "prompt"),
+    [
+        (None, HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
+        ("42", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_PROMPT),
+        ("-100777", HandoffMode.TAKE_OVER, BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT),
+        ("-100777", HandoffMode.REPLY, BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT),
+    ],
+)
+async def test_a_bot_chats_ask_says_where_it_is_answered_by_its_chat_kind(
+    shown: _Shown,
+    monkeypatch: pytest.MonkeyPatch,
+    channel_id: str | None,
+    mode: HandoffMode,
+    prompt: str,
+) -> None:
+    """B2: the bot wrote its own copy for a followed chat; a group's ask must send the user back there."""
+    _bot_chat(monkeypatch, channel_id)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, mode)
+    [card] = shown.cards
+    assert card.chat_ask[0] == "Which size?"
+    assert card.chat_ask[-1] == prompt
+
+
+async def test_an_unattended_rerun_of_a_run_blocked_on_a_sign_in_waits_until_the_user_acts(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression for #2099 lost in the executor path: a scheduled rerun took the sign-in it was blocked on as answered."""
+    monkeypatch.setattr(browser_task_repository, "latest_handoff_on", AsyncMock(return_value=None))
+    shown.host.url = "https://accounts.shopify.com/login"
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1", unattended=True)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await live.after_run("c1", _USER, None, WorkOutcome.DONE, waits_on_user=True)
+    rerun = replace(browser.owner, stream_id="run-2")
+
+    with pytest.raises(BrowserWaitsOnUser, match=r"shopify\.com"):
+        await live.attached_browser(rerun)
+    # Another unattended run on the same site, in its own chat, is held before any browser opens.
+    charge = AsyncMock()
+    with pytest.raises(BrowserWaitsOnUser):
+        await live.open_browser(
+            replace(rerun, conversation_id="c2"), "https://shopify.com/cart", "t", {}, charge
         )
+    charge.assert_not_awaited()
+    saved = await load_record("c1")
+    assert saved is not None and saved.handoff is not None
+
+    # The user acts: Done on the live page, whose message starts an attended run on the browser.
+    await settle_handoff("c1", shown.cards[0].handoff_id, HandoffDecision.CONTINUE, with_note=False)
+    answered = await live.attached_browser(replace(rerun, stream_id="run-3", unattended=False))
+    assert answered is not None
+    await answered.touch()
+    assert await live.attached_browser(replace(rerun, stream_id="run-4")) is not None
 
 
-async def test_a_decision_whose_marker_never_landed_fails_loud(
-    monkeypatch: pytest.MonkeyPatch,
+async def test_a_sign_in_that_saves_its_login_carries_the_note_every_chat_app_shows(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Told the decision was taken when it was never stored, the run would wait out its window."""
-    await handoff_mod.create_pending_handoff(
-        "h10", NewHandoff(job_id="job-1", user_id=USER_ID, conversation_id="conv-10")
+    monkeypatch.setattr(settings, "BROWSER_PERSIST_LOGINS", True)
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    await hand_over(browser, "Pay", HandoffKind.PAYMENT, HandoffMode.TAKE_OVER)
+    sign_in, payment = shown.cards
+    assert sign_in.login_note == BROWSER_LOGIN_SAVED_NOTE
+    assert payment.login_note is None
+
+
+async def test_a_handoff_asks_whether_its_own_conversation_is_one_nobody_follows(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = AsyncMock(return_value=None)
+    monkeypatch.setattr(handoff, "unwatched_chat", asked)
+    browser = await _browser()
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    asked.assert_awaited_once_with(_USER, "c1")
+
+
+async def test_a_handoff_in_the_web_chat_gets_no_live_link_on_its_card(shown: _Shown) -> None:
+    browser = await _browser(ConversationSource.WEB)
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    assert shown.cards[0].live_view_url is None
+
+
+async def test_a_take_over_names_the_run_that_asked_as_the_one_that_met_the_step(
+    shown: _Shown,
+) -> None:
+    browser = await _browser()
+    browser.owner = replace(browser.owner, stream_id="run-1")
+    await hand_over(browser, "Sign in", HandoffKind.SIGN_IN, HandoffMode.TAKE_OVER)
+    saved = await load_record("c1")
+    assert saved is not None and saved.user_step is not None
+    assert (saved.user_step.url, saved.user_step.met_by) == ("https://accounts.test/login", "run-1")
+
+
+async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_results_go(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """/new, a merged DM or an unlink left the chat with no session: the hand-off raised instead of asking."""
+    looked_up = AsyncMock(return_value=None)
+    monkeypatch.setattr(bot_session_repository, "get_by_conversation_id", looked_up)
+    monkeypatch.setattr(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     )
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
-    async def _write_fails(*_args: object, **_kwargs: object) -> bool:
-        return False
+    [card] = shown.cards
+    assert card.chat_ask[0] == "Which size?"
+    assert "/c/c1" in card.chat_ask[-1]
+    [sent] = shown.sent
+    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    looked_up.assert_awaited_with("c1")
 
-    monkeypatch.setattr(handoff_mod.redis_cache, "set_if_absent", _write_fails)
-    with pytest.raises(BrowserUnavailableError, match="h10"):
-        await handoff_mod.cancel_handoff("h10")
+
+async def test_a_bot_chat_its_session_follows_is_not_sent_the_ask_again(
+    shown: _Shown, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
+    )
+    browser = await _browser(ConversationSource.TELEGRAM)
+    await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
+    assert shown.sent == []
+    assert shown.cards[0].chat_ask[-1] == BROWSER_HANDOFF_ANSWER_PROMPT

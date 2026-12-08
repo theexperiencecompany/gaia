@@ -74,7 +74,7 @@ def test_services_sharing_a_digest_retag_their_repo_once(tmp_path: Path) -> None
         tmp_path,
         {
             "gaia-backend": f"{NS}/gaia:2610.24.abc@sha256:aaa",
-            "arq_worker": f"{NS}/gaia:latest@sha256:aaa",
+            "voice-agent-worker": f"{NS}/gaia:latest@sha256:aaa",
         },
     )
     result, retags = _retag(tmp_path, state)
@@ -87,7 +87,7 @@ def test_a_repo_whose_services_disagree_is_not_retagged(tmp_path: Path) -> None:
         tmp_path,
         {
             "gaia-backend": f"{NS}/gaia:2610.24.abc@sha256:aaa",
-            "arq_worker": f"{NS}/gaia:2610.23.def@sha256:bbb",
+            "voice-agent-worker": f"{NS}/gaia:2610.23.def@sha256:bbb",
         },
     )
     result, retags = _retag(tmp_path, state)
@@ -103,7 +103,7 @@ def test_grafana_and_bots_are_retagged_and_third_party_images_are_not(tmp_path: 
         {
             "grafana": f"{NS}/gaia-grafana:0123abc@sha256:ggg",
             "discord-bot": f"{NS}/gaia-bot-discord:2610.24.abc@sha256:ddd",
-            "chromadb": "chromadb/chroma:1.5.1@sha256:ccc",
+            "redis": "redis:8@sha256:ccc",
         },
     )
     result, retags = _retag(tmp_path, state)
@@ -115,7 +115,7 @@ def test_grafana_and_bots_are_retagged_and_third_party_images_are_not(tmp_path: 
 
 
 def test_a_stack_with_no_deployable_service_fails(tmp_path: Path) -> None:
-    state = _stack(tmp_path, {"chromadb": "chromadb/chroma:1.5.1@sha256:ccc"})
+    state = _stack(tmp_path, {"redis": "redis:8@sha256:ccc"})
     result, retags = _retag(tmp_path, state)
     assert result.returncode != 0
     assert retags == []

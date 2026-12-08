@@ -96,8 +96,8 @@ WORK_DONE_NOTE = (
 #: Names what the user already answered of what finished work asked; one DECIDED_APPROVAL_LINE each.
 DECIDED_APPROVALS_NOTE = (
     "[Before this result reached the user, they already answered these requests from the work:\n"
-    "{decisions}\nNever ask them about these again. Tell the user only what else the result "
-    "holds; if it holds nothing else, stay silent.]"
+    "{decisions}\nNever ask them about these again. They have heard only that it was starting, "
+    "so report the result, including how what they approved turned out.]"
 )
 DECIDED_APPROVAL_LINE = "- {summary}: {outcome}"
 #: Names the cards finished work put on the app screen; one WORK_CARD_LINE per card kind follows.
@@ -170,8 +170,12 @@ OWED_REACTION_MAX_AGE = timedelta(hours=24)
 SWEEP_SECONDS = frozenset({0, 15, 30, 45})
 #: What a user's Stop leaves as the work's report, in the user's words, not the runner's.
 WORK_STOPPED_REPORT = "You stopped this before it finished."
+#: What GAIA stopping work leaves as its report: the user did not stop it, so it never says they did.
+WORK_STOPPED_BY_GAIA_REPORT = "This was stopped before it finished."
 #: What work cut off mid-run by its process shutting down (a deploy, a restart) leaves as its report.
 WORK_INTERRUPTED_REPORT = "This was interrupted when the server restarted."
+#: What work paused at the end of its time slot leaves when no job could ever continue it.
+WORK_NOT_CONTINUED_REPORT = "This ran past its time slot and could not be picked back up."
 WORK_LOST_REPORT = (
     "The background work stopped unexpectedly when the server running it went down, "
     "so it did not finish."

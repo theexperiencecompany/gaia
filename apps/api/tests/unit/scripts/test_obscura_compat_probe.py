@@ -57,3 +57,35 @@ def test_a_site_a_browser_loaded_without_a_document_read_fails_the_run() -> None
     assert result.probe_errors == [f"{URL}: obscura loaded it, but the probe read no main document"]
     assert (result.rendered_differently, result.served_different_document) == (set(), {})
     assert _verdict([URL], result, None) == 2
+
+
+def test_a_site_that_refused_both_engines_is_not_compared_and_never_fails() -> None:
+    """Regression: Google's 429 rate-limit page went to both engines, and an error on that page was read as a new gap."""
+    flights = "https://www.google.com/travel/flights"
+    sorry = Document(429, "https://www.google.com/sorry/index", 3174)
+    obscura = PageReport(
+        fingerprint={"links": 1},
+        errors=["Worker error: importScripts is not defined"],
+        document=sorry,
+    )
+    chrome = PageReport(fingerprint={"links": 1}, document=sorry)
+    result = ProbeResult()
+
+    _report_site(result, flights, obscura, chrome)
+
+    assert result.rendered_differently == set()
+    assert result.refused_both == {flights: "status 429 to Obscura and 429 to Chrome"}
+    assert _verdict([flights], result, {URL}) == 0
+
+
+def test_a_baseline_site_that_refused_both_engines_is_not_read_as_matching_chrome(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Two identical error pages match, but the site behind them was never compared."""
+    sorry = Document(403, URL, 900)
+    result = ProbeResult()
+
+    _report_site(result, URL, PageReport(document=sorry), PageReport(document=sorry))
+
+    assert _verdict([URL], result, {URL}) == 0
+    assert "0 baseline sites now match Chrome" in capsys.readouterr().out

@@ -121,7 +121,8 @@ async def store_user_info(
     """Store user info from a Google callback, updating or creating the user.
 
     external_side_effects=False skips signup emails/analytics/workspace
-    provisioning while keeping the stored data shape identical, for dev/test minting.
+    provisioning while keeping the stored data shape identical, for dev/test
+    minting and for staff signing in as the user.
     """
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")

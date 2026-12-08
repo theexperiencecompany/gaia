@@ -68,12 +68,13 @@ from app.models.workflow_models import (
 from app.override.langgraph_bigtool.utils import _replace_todos, dedupe_str_list
 from app.services.conversation.outcome import EntryOutcome
 from app.services.delivery.chat_channel import InApp
+from app.services.notification.orchestrator import Notified
 from app.services.workflow.execution_service import WorkflowTurnFailed
 from app.services.workflow.scheduler import WorkflowScheduler
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome
+from tests.e2e._harness.graph_run import asked
 from tests.e2e.conftest import build_gaia_test_graph
 from tests.helpers import BindableToolsFakeModel, users_get
 from tests.unit.services.conversation.log_helpers import EMPTY
@@ -268,7 +269,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -321,7 +322,7 @@ class TestWorkflowExecution:
 
         with (
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -372,7 +373,7 @@ class TestWorkflowExecution:
                         }
                     ],
                 ),
-                AIMessage(content="Executor agent response."),
+                AIMessage(content="", tool_calls=[asked("Executor agent response.")]),
             ]
         )
 
@@ -407,7 +408,7 @@ class TestWorkflowExecution:
                 return_value=mock_registry,
             ),
             patch(
-                "app.agents.core.graph_builder.build_graph.get_tools_store",
+                "app.agents.core.graph_builder.build_graph.get_catalog_store",
                 new_callable=AsyncMock,
                 return_value=InMemoryStore(),
             ),
@@ -420,6 +421,13 @@ class TestWorkflowExecution:
                 new_callable=AsyncMock,
                 return_value=MagicMock(),
             ),
+            # The run ends asking, which needs no work: its two writes stay off Mongo.
+            patch(
+                "app.agents.tools.ask_user_tool.ask_question",
+                new_callable=AsyncMock,
+                return_value="conversation-1",
+            ),
+            patch("app.agents.tools.ask_user_tool.notify_question_pending", new_callable=AsyncMock),
         ):
             async with build_executor_graph(
                 chat_llm=fake_llm, in_memory_checkpointer=True

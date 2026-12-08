@@ -5,6 +5,8 @@ Centralized cache-related constants including TTL values and key prefixes.
 Import these instead of defining local constants in services.
 """
 
+from datetime import timedelta
+
 # TTL values (in seconds)
 ONE_YEAR_TTL = 31_536_000
 SIX_MONTH_TTL = 15_552_000
@@ -19,7 +21,6 @@ FIVE_MINUTES_TTL = 300
 
 # TTL Aliases
 DEFAULT_CACHE_TTL = ONE_HOUR_TTL
-CUSTOM_INT_METADATA_TTL = ONE_HOUR_TTL
 # Subscription plan tier, cached for hot paths (rate limiting, per-request model
 # routing). Eventually consistent: a plan change takes effect within the TTL.
 SUBSCRIPTION_PLAN_CACHE_PREFIX = "subscription:"
@@ -83,7 +84,6 @@ LAST_ACTIVE_GATE_PREFIX = "last_active_gate"
 USER_PRESENCE_PREFIX = "user_presence"
 
 # Cache key prefixes
-CUSTOM_INT_METADATA_CACHE_PREFIX = "custom_int_metadata"
 OAUTH_STATE_PREFIX = "mcp_oauth_state"
 OAUTH_EXCLUDED_SCOPES_PREFIX = "mcp_oauth_excluded_scopes"
 # v2: discovery is now cached as the OAuthDiscovery model (model_dump) rather
@@ -164,10 +164,6 @@ EXECUTOR_BUSY_PREFIX = "executor:busy:"
 # when it ends. Short on purpose: the conversation log keeps the fire's run apart from other work.
 WORKFLOW_FIRE_ADMISSION_PREFIX = "workflow:fire_admission:"
 WORKFLOW_FIRE_ADMISSION_TTL = 120
-# Set when an executor run ends asking the user to confirm; only then may the
-# next call_executor carry irreversible_approved (confirmation_gate.py).
-AWAITING_CONFIRMATION_PREFIX = "executor:awaiting_confirmation:"
-AWAITING_CONFIRMATION_TTL = ONE_HOUR_TTL
 EXECUTOR_BUSY_TTL = THIRTY_MINUTES_TTL
 # Keyed by holder: whatever holds the busy lock renews this while its process lives (a parked
 # run for as long as its park); a lock without it is a dead holder, reclaimable by anyone.
@@ -212,6 +208,16 @@ RUNNING_SUBAGENT_THREAD_PREFIX = "subagents:thread:"
 #: means the job gets cut first mid-bookkeeping. Seen live: a stopped-mid-run
 #: executor left a record stuck 'running'.
 BACKGROUND_EXECUTOR_WAIT_TIMEOUT = 25 * 60
+#: An executor run's time slot: past it the run pauses at its next step and a fresh job
+#: continues its thread. Inside the wait above, so the job that waits sees it pause.
+EXECUTOR_TIME_SLOT_SECONDS = BACKGROUND_EXECUTOR_WAIT_TIMEOUT - 5 * 60
+#: How long a continuation that found its conversation busy waits before each retry.
+EXECUTOR_CONTINUE_BACKOFF: tuple[timedelta, ...] = (
+    timedelta(0),
+    timedelta(minutes=1),
+    timedelta(minutes=3),
+    timedelta(minutes=10),
+)
 #: Together inside the 10 s Docker stop grace: a cancelled todo job's stop request, then its run's finalize.
 TODO_RUN_STOP_REQUEST_SECONDS = 2
 TODO_RUN_STOP_FINALIZE_SECONDS = 5

@@ -30,6 +30,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_payload_models import BriefingEvent
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
+from app.services.briefing import work as work_module
 from app.services.briefing.work import (
     CompletedWork,
     Finish,
@@ -148,6 +149,31 @@ class TestReadWork:
 
         assert [d.id for d in work.blocked] == ["n1", "a1", "k1"]
         assert [d.id for d in work.running] == ["w1"]
+
+    async def test_a_todo_whose_run_asked_the_user_waits_on_them_with_its_question(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The question lives in the waits as ask_user kept it, not on the todo."""
+        monkeypatch.setattr(
+            todo_repository,
+            "list_active_tracked",
+            AsyncMock(
+                return_value=[
+                    make_todo("Sync Notion", GAIA_TRACKED_LABEL, id="q1"),
+                    make_todo("Plan", GAIA_TRACKED_LABEL, id="r1"),
+                ]
+            ),
+        )
+        asked = AsyncMock(return_value={"q1": "Which database?"})
+        monkeypatch.setattr(work_module, "open_todo_questions", asked)
+
+        work = await _tracked(datetime.now(UTC))
+
+        asked.assert_awaited_once_with(USER_ID)
+        assert [d.id for d in work.blocked] == ["q1"]
+        assert [d.id for d in work.running] == ["r1"]
+        assert work.questions == {"q1": "Which database?"}
+        assert (work.open_subjects.blocked, work.open_subjects.running) == (1, 1)
 
     @pytest.mark.parametrize(
         "standing",

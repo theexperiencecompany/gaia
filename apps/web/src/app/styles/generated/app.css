@@ -61,6 +61,8 @@
 @source "../../../hooks/useBackgroundSync.ts";
 @source "../../../hooks/useConfirmation.ts";
 @source "../../../hooks/useDeleteConversation.ts";
+@source "../../../hooks/useDesktopUpdate.ts";
+@source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
 @source "../../../hooks/useNotificationActions.ts";
@@ -302,6 +304,7 @@
 @source "../../../../../../libs/shared/ts/src/constants/platforms.ts";
 @source "../../../../../../libs/shared/ts/src/constants/routes.ts";
 @source "../../../../../../libs/shared/ts/src/constants/usage.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/browser-cards.types.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/copy.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/draft.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/entries.ts";
@@ -387,6 +390,7 @@
 @source "../../../components/layout/sidebar/ChatTab.tsx";
 @source "../../../components/layout/sidebar/constants.ts";
 @source "../../../components/layout/sidebar/ContactSupport.tsx";
+@source "../../../components/layout/sidebar/DesktopUpdateButton.tsx";
 @source "../../../components/layout/sidebar/MainSidebar.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";
@@ -439,6 +443,7 @@
 @source "../../../features/artifacts/print/ArtifactPrintView.tsx";
 @source "../../../features/auth/api/authApi.ts";
 @source "../../../features/auth/api/serverSetupStatusApi.ts";
+@source "../../../features/auth/components/ImpersonationBanner.tsx";
 @source "../../../features/auth/components/LoginModal.tsx";
 @source "../../../features/auth/components/RegistrationClosedNotice.tsx";
 @source "../../../features/auth/components/SignupForm.tsx";
@@ -492,6 +497,7 @@
 @source "../../../features/browser/hooks/useLiveBrowser.ts";
 @source "../../../features/browser/hooks/useLiveInput.ts";
 @source "../../../features/browser/hooks/useLiveView.ts";
+@source "../../../features/browser/stores/browserCardRegistryStore.ts";
 @source "../../../features/browser/stores/browserPanelStore.ts";
 @source "../../../features/calendar/api/calendarApi.ts";
 @source "../../../features/calendar/api/queryKeys.ts";
@@ -1167,6 +1173,7 @@
 @source "../../../features/todo/components/fields/RecurrenceFieldChip.tsx";
 @source "../../../features/todo/components/fields/ScheduledFieldChip.tsx";
 @source "../../../features/todo/components/shared/SubtaskManager.tsx";
+@source "../../../features/todo/components/shared/TodoCheckbox.tsx";
 @source "../../../features/todo/components/shared/TodoFieldsRow.tsx";
 @source "../../../features/workflows/components/shared/CatalogWorkflowIcons.tsx";
 @source "../../../features/workflows/components/shared/UnifiedWorkflowCard.tsx";

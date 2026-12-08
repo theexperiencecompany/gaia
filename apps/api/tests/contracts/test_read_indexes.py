@@ -17,12 +17,14 @@ import pytest
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.user_activity import ActivityStatus
+from app.constants.waits import WaitCondition, WaiterKind
 from app.db.mongodb import indexes
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository
 from app.db.repositories.conversations import ConversationRepository
 from app.db.repositories.hil import ToolReadOnlyVerdictRepository
 from app.db.repositories.todos import TodosRepository
 from app.db.repositories.users import UserRepository
+from app.db.repositories.waits import WaitsRepository
 from app.models.conversation_log_models import EntryKind
 from app.models.todo_models import ExternalRefSource
 from tests.contracts.conftest import QueryPlans, fixture_sibling
@@ -67,6 +69,30 @@ async def test_pending_ledger_approvals_are_read_by_user_outcome_and_age(
     plans = await query_plans(ApprovalLedgerRepository().list_pending_for_user(USER_ID))
 
     assert _served_by(plans, "IXSCAN { user_id: 1, outcome: 1, created_at: 1 }"), plans
+
+
+async def test_one_tools_pending_ledger_approvals_are_read_by_tool_outcome_and_age(
+    raw_collection, query_plans: QueryPlans
+) -> None:
+    await indexes.create_approval_ledger_indexes()
+    await raw_collection.insert_many(
+        [
+            {
+                "approval_id": f"a{i}",
+                "conversation_id": f"c{i}",
+                "fingerprint": f"f{i}",
+                "user_id": f"user-{i}",
+                "tool_name": f"other_tool_{i}",
+                "outcome": None,
+                "created_at": _NOW,
+            }
+            for i in range(_NOISE)
+        ]
+    )
+
+    plans = await query_plans(ApprovalLedgerRepository().list_pending_for_tool("browser_task"))
+
+    assert _served_by(plans, "IXSCAN { tool_name: 1, outcome: 1, created_at: 1 }"), plans
 
 
 async def test_todos_completed_since_are_read_by_user_completion_and_time(
@@ -184,3 +210,33 @@ async def test_a_read_only_verdict_is_read_by_tool_shape_and_classifier(
     assert _served_by(plans, "IXSCAN { tool_hash: 1, classifier: 1 }"), plans
     ttl = {i["name"]: i.get("expireAfterSeconds") async for i in raw_collection.list_indexes()}
     assert ttl["classified_at_ttl"] == TOOL_READ_ONLY_VERDICT_TTL.total_seconds()
+
+
+async def test_a_waiters_own_asks_are_read_by_user_condition_and_waiter_newest_first(
+    raw_collection, query_plans: QueryPlans
+) -> None:
+    await indexes.create_wait_indexes()
+    await raw_collection.insert_many(
+        [
+            {
+                "user_id": USER_ID if i % 2 else f"other-{i}",
+                "condition": WaitCondition.QUESTION_ANSWERED.value,
+                "subject_id": f"chat-{i}",
+                "subject_name": "Which database?",
+                "waiter": WaiterKind.TODO.value,
+                "waiter_id": f"todo-{i}",
+                "created_at": datetime.now(UTC),
+            }
+            for i in range(_NOISE)
+        ]
+    )
+
+    plans = await query_plans(
+        WaitsRepository().find_waiting(
+            USER_ID, WaitCondition.QUESTION_ANSWERED, WaiterKind.TODO, "todo-1"
+        )
+    )
+
+    assert _served_by(
+        plans, "IXSCAN { user_id: 1, condition: 1, waiter: 1, waiter_id: 1, created_at: -1 }"
+    ), plans

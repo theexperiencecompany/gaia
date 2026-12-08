@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the shared dev infra, plus this linked worktree's private Redis and RabbitMQ vhost.
+# Start the shared dev infra, plus this linked worktree's private Redis, RabbitMQ vhost and Postgres database.
 #
 # The shared project (gaia-dev) bind-mounts files by absolute path, so its config hash
 # differs per worktree and a plain `up -d` from a second worktree recreates postgres,
@@ -9,6 +9,7 @@
 
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 compose_dir="$(git rev-parse --show-toplevel)/infra/docker"
 cd "$compose_dir"
 env_file_args=()
@@ -42,4 +43,6 @@ curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT 
 user="${credentials%%:*}"
 curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT -H 'content-type: application/json' \
   -d '{"configure":".*","write":".*","read":".*"}' "$management/permissions/$RABBITMQ_VHOST/$user"
-echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Mongo database ${MONGO_DB_NAME:-GAIA}"
+
+"$script_dir/ensure-postgres-db.sh"
+echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Mongo database ${MONGO_DB_NAME:-GAIA}, Postgres database ${POSTGRES_URL##*/}"

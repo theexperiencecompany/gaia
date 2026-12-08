@@ -7,9 +7,8 @@ Type/lint errors here are expected: adapted from an external library.
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import dataclasses
-import hashlib
 import math
-from typing import Any, cast
+from typing import Any, TypedDict, cast
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain.agents.middleware.types import ToolCallRequest
@@ -40,20 +39,18 @@ from langgraph.types import RetryPolicy, Send
 from langgraph_bigtool.tools import get_default_retrieval_tool, get_store_arg
 from pydantic import TypeAdapter
 
-from app.agents.core.outcome_review import leaves_a_todo_asleep, outcome_unbacked
+from app.agents.core.outcome_review import finish_gate
 from app.agents.llm.client import (
     LLMInvokeOptions,
-    _is_openai_wire,
-    _is_openrouter_wire,
     ainvoke_llm,
     invoke_llm,
 )
 from app.agents.llm.lane import ModelLane
+from app.agents.llm.multimodal import MessageContent, extract_text_content
+from app.agents.llm.wire import bind_sticky_session
 from app.agents.middleware.completion import (
-    completion_nudges_spent,
     playbook_decision_pending,
     playbook_nudges_spent,
-    work_looks_unfinished,
 )
 from app.agents.middleware.executor import MiddlewareExecutor
 from app.agents.middleware.loop_guard import LoopGuardMiddleware
@@ -62,15 +59,16 @@ from app.agents.tools.invocation import invoke_tool, invoke_tool_sync
 from app.constants.agents import (
     MAX_PLAYBOOK_DECISION_NUDGES,
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
+    AgentTag,
+    wrap_agent_payload,
 )
 from app.constants.general import COMMS_AGENT_NAME, FINISH_TASK_NAME
 from app.constants.llm import (
-    COMPLETION_NUDGE_MESSAGE,
+    FINISH_GATE_REFUSAL,
     LANE_FIELD_ID,
-    MAX_COMPLETION_NUDGES,
-    OPENAI_PROMPT_CACHE_KEY_MAX_CHARS,
     RECURSION_WRAPUP_MIN_STEPS,
     RECURSION_WRAPUP_REMAINING_FRACTION,
+    STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
 from app.models.agent_models import AgentConfigurable, agent_configurable
@@ -97,9 +95,8 @@ from app.override.langgraph_bigtool.utils import (
     pop_injected_messages,
     pop_pruned_tombstones,
 )
-from app.utils.mcp_utils import canonical_tool_name_map
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from app.utils.message_breaks import normalize_message_breaks, split_message_bubbles
-from app.utils.multimodal import MessageContent, extract_text_content
 from shared.py.wide_events import log
 
 #: Graph node that answers a tool call the model made without binding the
@@ -181,24 +178,7 @@ def _bind_session_id(
     byte-identical resend of comms' own request still hit 99.9% seconds later.
     """
     # Must run AFTER bind_tools, which rebuilds the runnable and drops outer bindings.
-    # Each key goes only to the client that speaks it, judged by the real client rather
-    # than the configured provider: any other endpoint rejects it and fails the call.
-    key = _agent_sticky_key(model_configurations, agent_name)
-    if key and _is_openrouter_wire(llm_with_tools):
-        return llm_with_tools.bind(session_id=key)
-    if key and _is_openai_wire(llm_with_tools):
-        return llm_with_tools.bind(prompt_cache_key=_fit_openai_cache_key(key))
-    return llm_with_tools
-
-
-def _fit_openai_cache_key(key: str) -> str:
-    """Return key, or its sha256 hex digest (64 characters) when OpenAI's limit would reject it.
-
-    A digest of the same key is the same digest, so the chain still lands on one cache.
-    """
-    if len(key) <= OPENAI_PROMPT_CACHE_KEY_MAX_CHARS:
-        return key
-    return hashlib.sha256(key.encode()).hexdigest()
+    return bind_sticky_session(llm_with_tools, _agent_sticky_key(model_configurations, agent_name))
 
 
 def _agent_sticky_key(
@@ -698,57 +678,60 @@ async def areject_unbound_tools(tool_calls: list[dict[str, Any]], *, store: Base
     return reject_unbound_tools(tool_calls, store=store)
 
 
-def finish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
-    """Answer each finish_task call with its result as the tool message."""
+class FinishTaskInput(TypedDict):
+    """The finish_task calls of one turn, and why the finish gate refuses them, if it does."""
+
+    calls: list[ToolCall]
+    refusal: str | None
+
+
+def finish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> State:  # noqa: ARG001 -- langgraph injects store positionally at graph-execution time
+    """Answer each finish_task call with its result, or with the gate's refusal as an error."""
+    refusal = finish["refusal"]
     messages = []
-    for call in tool_calls:
+    for call in finish["calls"]:
         result = call["args"].get("result")
         # No result is no answer: the run reports it as unconfirmed, never as done.
         content = str(result) if result is not None else ""
         messages.append(
             ToolMessage(
-                content=content,
+                content=FINISH_GATE_REFUSAL.format(problem=refusal) if refusal else content,
                 tool_call_id=call["id"] or "",
                 name=FINISH_TASK_NAME,
+                status="error" if refusal else "success",
             )
         )
     return {"messages": messages}  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
 
 
-async def afinish_task_node(tool_calls: list[ToolCall], *, store: BaseStore) -> State:
+async def afinish_task_node(finish: FinishTaskInput, *, store: BaseStore) -> State:
     """Async twin of finish_task_node for the async graph path."""
-    return finish_task_node(tool_calls, store=store)
-
-
-def _owes_backed_outcome(state: State) -> bool:
-    # A finish_task whose declared outcome this run's tool calls do not back,
-    # while the completion nudge budget lasts. ask and blocked need no work.
-    return completion_nudges_spent(state) < MAX_COMPLETION_NUDGES and outcome_unbacked(state)
+    return finish_task_node(finish, store=store)
 
 
 def _owes_playbook_decision(state: State) -> bool:
     # A briefed workflow run that stops without deciding about its playbook.
-    # Checked before the general completion nudge: it is the more specific
-    # ask, and its own bound keeps the two nudges from spending each other.
+    # Checked before the finish gate: it is the more specific ask.
     return playbook_nudges_spent(
         state
     ) < MAX_PLAYBOOK_DECISION_NUDGES and playbook_decision_pending(state)
 
 
 def _after_finish_task(exit_node: str) -> Callable[[State], str]:
-    """Route out of the finish node: an executor stop without a playbook decision.
+    """Route out of the finish node: back to work when the gate refused, else a playbook nudge or the exit.
 
-    Nudged here exactly as a plain-text stop is, same bound
-    (MAX_PLAYBOOK_DECISION_NUDGES); the later finish_task result is what the
-    runner reports if the model finishes twice without deciding.
+    A playbook nudge has its own bound (MAX_PLAYBOOK_DECISION_NUDGES); the later
+    finish_task result is what the runner reports if the model finishes twice
+    without deciding.
     """
 
     def route(state: State) -> str:
+        last = state["messages"][-1]
+        if isinstance(last, ToolMessage) and last.status == "error":
+            log.info(f"{LogTag.AGENT} finish_task refused by the finish gate")
+            return "agent"
         if _owes_playbook_decision(state):
             log.info(f"{LogTag.AGENT} finish_task without a playbook decision; nudging once")
-            return NUDGE_CONTINUE_NODE
-        if _owes_backed_outcome(state):
-            log.info(f"{LogTag.AGENT} finish_task outcome not backed by this run; nudging once")
             return NUDGE_CONTINUE_NODE
         return exit_node
 
@@ -756,16 +739,13 @@ def _after_finish_task(exit_node: str) -> Callable[[State], str]:
 
 
 def nudge_continue_node(state: State) -> State:
-    """Append the nudge that sends the agent back to work before it may finish."""
-    # The message IS the tally: completion_nudges_spent / playbook_nudges_spent
-    # count these back out of the current delegation, so there is no counter
-    # to keep in sync.
-    content = (
-        PLAYBOOK_DECISION_NUDGE_MESSAGE
-        if _owes_playbook_decision(state)
-        else COMPLETION_NUDGE_MESSAGE
-    )
-    return State(messages=[HumanMessage(content=content)])
+    """Append what sends the agent back before it may stop: the playbook nudge, else the gate's refusal."""
+    # The playbook nudge IS its tally: playbook_nudges_spent counts these back out
+    # of the current delegation, so there is no counter to keep in sync.
+    if _owes_playbook_decision(state):
+        return State(messages=[HumanMessage(content=PLAYBOOK_DECISION_NUDGE_MESSAGE)])
+    refusal = FINISH_GATE_REFUSAL.format(problem=finish_gate(state))
+    return State(messages=[HumanMessage(content=wrap_agent_payload(AgentTag.FINISH_GATE, refusal))])
 
 
 def _last_tool_calling_message(state: State) -> AIMessage | None:
@@ -846,17 +826,15 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
     ) -> str | Send | list[Send]:
         messages = state["messages"]
         last_message = messages[-1]
+        # The executor (require_finish_to_end) ends only past the finish gate; comms, and a
+        # winding-down run's report, end where they stop.
+        gated = deps.require_finish_to_end and not agent_configurable(config).get("winding_down")
         if not isinstance(last_message, AIMessage) or not last_message.tool_calls:
-            # Plain-text end. The executor (require_finish_to_end) is nudged once when work
-            # looks unfinished; comms, and a winding-down run's report, end here.
+            # A stop code answered in place of the model ends here: nothing is left to finish.
             if (
-                deps.require_finish_to_end and not agent_configurable(config).get("winding_down")
-            ) and (
-                _owes_playbook_decision(state)
-                or (
-                    completion_nudges_spent(state) < MAX_COMPLETION_NUDGES
-                    and (work_looks_unfinished(state) or leaves_a_todo_asleep(state))
-                )
+                gated
+                and not _answered_by_a_stop(last_message)
+                and (_owes_playbook_decision(state) or finish_gate(state) is not None)
             ):
                 return NUDGE_CONTINUE_NODE
             return "end_graph_hooks" if deps.end_graph_hooks else END
@@ -869,7 +847,10 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
             call for call in last_message.tool_calls if call.get("name") == FINISH_TASK_NAME
         ]
         if finish_calls:
-            return Send(FINISH_TASK_NAME, finish_calls)
+            return Send(
+                FINISH_TASK_NAME,
+                FinishTaskInput(calls=finish_calls, refusal=finish_gate(state) if gated else None),
+            )
 
         for call in last_message.tool_calls:
             if deps.retrieve_tools is not None and call["name"] == deps.retrieve_tools.name:
@@ -891,6 +872,12 @@ def _should_continue(deps: _AgentDeps) -> Callable[..., str | Send | list[Send]]
         return destinations
 
     return should_continue
+
+
+def _answered_by_a_stop(message: AnyMessage) -> bool:
+    return isinstance(message, AIMessage) and bool(
+        message.response_metadata.get(STOP_ANSWER_METADATA_KEY)
+    )
 
 
 def _after_tools(
@@ -963,7 +950,7 @@ def _wire_edges(builder: StateGraph, deps: _AgentDeps) -> None:
         builder.add_conditional_edges(
             FINISH_TASK_NAME,
             _after_finish_task(exit_node),
-            path_map=[NUDGE_CONTINUE_NODE, exit_node],
+            path_map=["agent", NUDGE_CONTINUE_NODE, exit_node],
         )
     else:
         builder.add_edge(FINISH_TASK_NAME, exit_node)

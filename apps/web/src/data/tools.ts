@@ -389,10 +389,10 @@ export const tools: Tool[] = [
 
   // Database & Storage
   {
-    name: "ChromaDB",
-    url: "https://trychroma.com",
+    name: "pgvector",
+    url: "https://github.com/pgvector/pgvector",
     description:
-      "Open-source embedding database for AI applications with simple API and fast queries.",
+      "Open-source PostgreSQL extension for storing and searching vector embeddings.",
     category: "Database & Storage",
   },
   {

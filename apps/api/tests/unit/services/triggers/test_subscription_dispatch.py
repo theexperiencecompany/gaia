@@ -133,6 +133,7 @@ def deps():
         repo.claim_subscription_fire = AsyncMock(return_value=1)
         repo.release_subscription_fire = AsyncMock(return_value=True)
         repo.claim_subscription_repeat = AsyncMock(return_value=True)
+        repo.release_subscription_repeat = AsyncMock(return_value=True)
         redis.redis = MagicMock(set=AsyncMock(return_value=True))
         hold.return_value = True
         hold_until.return_value = True
@@ -603,6 +604,65 @@ class TestRepeatCooldown:
 
         assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 1
         deps.repo.claim_subscription_repeat.assert_not_awaited()
+
+
+_REPEAT_SLOT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+_REPEAT_SUBJECT: dict[str, object] = {"integration_id": "splitwise", "account_label": "ada"}
+
+
+class TestRepeatClaimReleasedWhenNothingRan:
+    """A subject's slot is held only when its event actually ran; a suppressed one frees it again."""
+
+    @staticmethod
+    def _one_watch(deps: SimpleNamespace, **subscription: object) -> None:
+        sub = _subscription(repeat_cooldown=_REPEAT_SLOT, **subscription)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+
+    @staticmethod
+    def _assert_gave_back_the_slot(deps: SimpleNamespace) -> None:
+        claim = deps.repo.claim_subscription_repeat.await_args
+        release = deps.repo.release_subscription_repeat.await_args
+        assert release.args == (TODO_ID,)
+        assert release.kwargs["subject"] == claim.kwargs["subject"]
+        assert release.kwargs["claimed_at"] == claim.kwargs["now"]
+
+    async def test_the_slot_is_given_back_when_the_cooldown_suppresses_the_action(
+        self, deps
+    ) -> None:
+        self._one_watch(deps, action=SubscriptionAction.NOTIFY, cooldown_seconds=60)
+        deps.redis.redis.set.return_value = None
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_the_watch_has_no_fire_left(self, deps) -> None:
+        self._one_watch(deps, action=SubscriptionAction.NOTIFY, max_fires=1)
+        deps.repo.claim_subscription_fire.return_value = None
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_the_action_raises(self, deps) -> None:
+        self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}.fire_subscription", AsyncMock(side_effect=RuntimeError("app down"))):
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps)
+
+    async def test_a_fire_keeps_the_slot(self, deps) -> None:
+        self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 1
+
+        deps.repo.release_subscription_repeat.assert_not_awaited()
+        deps.notify.assert_awaited_once()
 
 
 class TestActions:

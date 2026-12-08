@@ -11,7 +11,6 @@ module.
 """
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from langchain_core.runnables import RunnableConfig
@@ -976,21 +975,12 @@ class TestToolsAreReachable:
     """
 
     def test_they_are_bound_to_the_executor_up_front(self) -> None:
-        source = Path(build_graph.__file__).read_text()
-        # Anchor on the executor's initial set directly: the builder passes it as the
-        # initial_tools variable (["activate_integration", *EXECUTOR_INITIAL_TOOL_IDS]),
-        # so parse that variable plus the module-level list it spreads.
-        executor_fn = source.split("def build_executor_graph", 1)[1]
-        initial_tools = executor_fn.split("initial_tools = [", 1)[1].split("]", 1)[0]
-        module_ids = source.split("EXECUTOR_INITIAL_TOOL_IDS = [", 1)[1].split("]", 1)[0]
-        executor_block = initial_tools + module_ids
-
         for name in (
             "list_trigger_fields",
             "subscribe_todo_to_trigger",
             "unsubscribe_todo_from_trigger",
         ):
-            assert f'"{name}"' in executor_block, f"{name} is not in the executor initial tool ids"
+            assert name in build_graph.EXECUTOR_BOUND_TOOL_IDS, f"{name} is not bound up front"
 
     def test_they_are_exported_from_the_tool_module(self) -> None:
         # initial_tool_ids naming a tool the registry never exports binds nothing.

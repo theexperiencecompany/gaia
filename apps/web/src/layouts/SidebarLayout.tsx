@@ -3,6 +3,7 @@ import { SidebarLeft01Icon, SidebarRight01Icon } from "@icons";
 import type { ReactNode } from "react";
 import { SidebarHeaderButton } from "@/components/layout/headers/SidebarHeaderButton";
 import ContactSupport from "@/components/layout/sidebar/ContactSupport";
+import { DesktopUpdateButton } from "@/components/layout/sidebar/DesktopUpdateButton";
 import SidebarTopButtons from "@/components/layout/sidebar/SidebarTopButtons";
 import UserContainer from "@/components/layout/sidebar/UserContainer";
 import { LogoWithContextMenu } from "@/components/shared/LogoWithContextMenu";
@@ -84,7 +85,9 @@ export default function SidebarLayout({ children }: SidebarLayoutProps) {
       <SidebarHeader
         className={cn("pb-0", isElectron && isMac && "pt-10 electron-drag")}
       >
-        {!isElectron && (
+        {isElectron ? (
+          <DesktopUpdateButton />
+        ) : (
           <div className="flex items-center justify-between">
             <LogoWithContextMenu className="group ml-2 flex items-center gap-2 px-1" />
           </div>

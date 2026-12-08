@@ -5,12 +5,13 @@ decides its own degradation (LLM fallback, ask, leave pending), never this
 module.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from urllib.parse import urljoin
 
 import httpx
 
 from app.constants.hil import (
+    HIL_CLASSIFIER_MAX_ARG_CHARS,
     HIL_JEV_MODEL_NAME,
     HIL_JEV_TIMEOUT_SECONDS,
     JevFailure,
@@ -18,7 +19,9 @@ from app.constants.hil import (
 from app.constants.llm import OPENROUTER_API_URL
 from app.constants.providers import CredentialProviderName
 from app.models.jev_models import JevDecisionsResponse
+from app.models.message_models import MessageDict
 from app.services.providers.provider_credentials_service import ProviderConfig, resolve
+from app.utils.general_utils import clip_text
 
 
 def decisions_url(base_url: str | None) -> str:
@@ -29,6 +32,21 @@ def decisions_url(base_url: str | None) -> str:
     """
     # A base given with its trailing slash resolves the same: "v1//" + "../" still lands on /api.
     return urljoin(f"{base_url or OPENROUTER_API_URL}/", "../alpha/decisions")
+
+
+def with_recent_conversation(
+    state: dict[str, object], history: Sequence[MessageDict] | None
+) -> dict[str, object]:
+    """Add the recent turns, each clipped, to a Decisions state; absent when none, as empty reads as missing evidence."""
+    if history:
+        state["recent_conversation"] = [
+            {
+                "role": turn["role"],
+                "content": clip_text(turn["content"], HIL_CLASSIFIER_MAX_ARG_CHARS),
+            }
+            for turn in history
+        ]
+    return state
 
 
 class JevUnconfiguredError(RuntimeError):

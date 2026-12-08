@@ -36,6 +36,12 @@ from langgraph.types import Command
 
 from app.agents.llm.client import SILENT_LLM_CONFIG
 from app.agents.llm.lane import run_input_window
+from app.agents.llm.multimodal import (
+    MessageContent,
+    approx_content_chars,
+    extract_text_content,
+    has_media_blocks,
+)
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.workspace.offload import (
     OffloadInfo,
@@ -47,6 +53,7 @@ from app.agents.workspace.offload import (
 )
 from app.constants.llm import DEFAULT_MAX_TOKENS
 from app.constants.log_tags import LogTag
+from app.constants.offload import OFFLOAD_BULK_SCRIPT_INSTRUCTION
 from app.constants.summarization import (
     COMPACTION_FALLBACK_HEAD_CHARS,
     COMPACTION_FALLBACK_TAIL_CHARS,
@@ -58,12 +65,6 @@ from app.constants.summarization import (
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
-from app.utils.multimodal import (
-    MessageContent,
-    approx_content_chars,
-    extract_text_content,
-    has_media_blocks,
-)
 from shared.py.wide_events import log
 
 # The file-format discriminator carried by every offload marker.
@@ -323,8 +324,8 @@ def _stub_spill_message(
         f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
         f"[Do NOT `read` the whole file back into context, that undoes the offload. "
-        f"To pull just what you need, {mine}; `bash` also works "
-        f"for {sandbox_path}.]"
+        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+        f"For a single lookup, {mine}.]"
     )
 
     offload: OffloadInfo = _offload_kwargs(
@@ -395,7 +396,9 @@ def _summarized_compact_message(
         size_kb = len(content_str) / 1024
         body += (
             f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}. If the "
-            f"digest missed something you need, mine just that with {mine}; do NOT "
+            f"digest missed something you need: "
+            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+            f"For a single lookup, mine just that with {mine}. Do NOT "
             f"read the whole file back into context.]"
         )
         additional["workspace_path"] = sandbox_path

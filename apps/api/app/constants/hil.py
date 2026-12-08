@@ -6,20 +6,57 @@ the tool registry (app/agents/tools/core/registry.py), the single source of trut
 for every tool in the app.
 """
 
+from dataclasses import dataclass
 from datetime import timedelta
 from enum import StrEnum
 from typing import Final, Literal
 
+from app.constants.browser import (
+    ALWAYS_ASKED_KINDS,
+    SUBMIT_KIND_ARGUMENT,
+    SUBMIT_REASON_ARGUMENT,
+    BrowserTool,
+    IrreversibleKind,
+)
 from app.constants.cache import EXECUTOR_BUSY_TTL
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
 from app.constants.execute import ACTIVATE_INTEGRATION_TOOL_NAME
-from app.constants.general import FINISH_TASK_NAME
+from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 from app.constants.integrations import (
     DISCONNECT_INTEGRATION_TOOL,
     PUBLISH_INTEGRATION_TOOL,
     UNPUBLISH_INTEGRATION_TOOL,
 )
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
+
+
+@dataclass(frozen=True)
+class GateComputedArgument:
+    """A tool argument the approval gate computes from the live world (hil/stamps.py) and keys the user's rules by.
+
+    A value in always_asked, or None (unread), asks every time; a user's rule may
+    cover each value in allowable, under its own key.
+    """
+
+    argument: str
+    allowable: frozenset[str]
+    always_asked: frozenset[str]
+
+
+#: The one gate-computed argument of each tool that has one: allowing one browser send never allows a payment.
+GATE_COMPUTED_ARGUMENTS: Final[dict[str, GateComputedArgument]] = {
+    BrowserTool.SUBMIT: GateComputedArgument(
+        argument=SUBMIT_KIND_ARGUMENT,
+        allowable=frozenset(IrreversibleKind) - ALWAYS_ASKED_KINDS,
+        always_asked=frozenset(ALWAYS_ASKED_KINDS),
+    ),
+}
+
+#: Arguments only worded for the user, left out of a call's approval fingerprint: asking the
+#: same stamped target again in other words is the approval already asked, never a new card.
+APPROVAL_WORDING_ARGUMENTS: Final[dict[str, frozenset[str]]] = {
+    BrowserTool.SUBMIT: frozenset({SUBMIT_REASON_ARGUMENT}),
+}
 
 # What a user decides on a pending approval, and the outcome each decision ends it with.
 ApprovalDecision = Literal["approve", "deny"]
@@ -131,6 +168,24 @@ STANDING_PERMISSION_MAX_CHARS = 500
 # The note on a card auto mode raised instead of running the call. The judge's own
 # reason names tool slugs and scores, so it stays model-facing; the user reads this.
 AUTO_ASK_NOTE = "GAIA isn't sure you asked for this, so it's checking with you first."
+# Plain-words versions of why auto mode asked, one per check that can ask. They carry no
+# tool names, scores, addresses or arguments: those stay in the model-facing reason.
+ASK_NO_REQUEST = "There's no message from you to check this against, so it's asking first."
+ASK_NEVER_AUTO = "You told GAIA to always ask before this."
+ASK_JUDGE_FAILED = "GAIA couldn't check this against your request, so it's asking first."
+ASK_INSTRUCTIONS_UNREADABLE = "GAIA couldn't read your saved instructions to check this."
+ASK_TOOL_UNRESOLVED = (
+    "GAIA couldn't tell which app this belongs to, so it couldn't check your saved instructions."
+)
+ASK_DRAFT_UNREADABLE = "GAIA couldn't read the draft to check who it goes to."
+ASK_OBJECTION = "Something you said or saved argues against this."
+ASK_CREDENTIAL = "This could hand over a password or key."
+ASK_NO_MATCH = "This doesn't clearly match what you asked for."
+ASK_NOT_CONFIDENT = (
+    "This looks like what you asked for, but GAIA isn't sure enough to do it without you."
+)
+ASK_RECENTLY_DENIED = "You denied something like this recently."
+ASK_TARGET_UNTRACED = "GAIA couldn't link what this acts on to anything you said."
 
 
 class JevChoice(StrEnum):
@@ -153,6 +208,11 @@ HIL_JEV_REPLY_DECIDE_FLOOR = 0.50
 
 # Decisions question name per pending action: "action_1", "action_2", ...
 HIL_JEV_REPLY_QUESTION_PREFIX = "action_"
+
+# Decisions question name for "does this message answer GAIA's open question".
+HIL_JEV_ANSWER_QUESTION_KEY = "answers_question"
+# A message answers the open question only at or above this P(true); below, it stays open.
+HIL_JEV_ANSWER_LINE = 0.5
 
 # The bot approval prompt's own answer words (approval-prompt.ts): a reply that is
 # one of them, optionally followed by item numbers, decides without the classifier.
@@ -213,13 +273,11 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         ACTIVATE_INTEGRATION_TOOL_NAME,
         "call_executor",
         "cancel_executor",
-        "browser_step_done",
-        "stop_browser_task",
-        "tell_browser_task",
         "spawn_subagent",
         "approve",
         "revoke",
         FINISH_TASK_NAME,
+        ASK_USER_TOOL_NAME,
         "plan_tasks",
         "update_tasks",
         "add_memory",
@@ -238,6 +296,10 @@ APPROVAL_TOOL_CATEGORY = "hil"
 # starting a new turn.
 HIL_ACK_APPROVED = "Got it, going ahead."
 HIL_ACK_DENIED = "Understood, I will not do that."
+# A bare yes or no with no approval waiting: the card it answered was just changed or decided.
+HIL_ACK_NOTHING_WAITING = (
+    "Nothing is waiting on a yes or no right now; I'll ask again if something needs one."
+)
 # The same acks when the reply decided one action of several waiting, named in plain words.
 HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
 HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
@@ -338,7 +400,32 @@ WRITE_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
 
 # The agent's tools for the user's standing permissions; each grant or revoke always asks.
 GRANT_STANDING_PERMISSION_TOOL = "grant_standing_permission"
+SET_APPROVAL_RULE_TOOL = "set_approval_rule"
 REVOKE_STANDING_PERMISSION_TOOL = "revoke_standing_permission"
+UPDATE_USER_INSTRUCTIONS_TOOL = "update_user_instructions"
+#: What a saved standing permission tells the agent: confirm it in one line, with the undo.
+STANDING_PERMISSION_SAVED = (
+    "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
+    "user in one line and tell them to say 'ask me again' to undo it."
+)
+#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
+#: that separates the user from it. A card's button still decides them.
+SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
+    {GRANT_STANDING_PERMISSION_TOOL, REVOKE_STANDING_PERMISSION_TOOL, UPDATE_USER_INSTRUCTIONS_TOOL}
+)
+#: The tools that set a standing rule: a run may ask for one only when the user's own message
+#: asked for it, never on its own initiative (revoking stays open: it only makes GAIA ask again).
+RULE_SETTING_TOOLS: Final[frozenset[str]] = frozenset(
+    {SET_APPROVAL_RULE_TOOL, GRANT_STANDING_PERMISSION_TOOL}
+)
+#: How long a separate-turn consent question waits for its typed yes.
+CONSENT_REPLY_WINDOW = timedelta(minutes=10)
+#: The reason a separate-turn consent question lapsed, told to the work that asked it.
+CONSENT_LAPSED_FEEDBACK = (
+    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
+    "changed. Ask again only if they still want it."
+)
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
 #: else readable: each changes what the agent may do later or what the user's account is,
@@ -353,9 +440,9 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         DISCONNECT_INTEGRATION_TOOL,
         PUBLISH_INTEGRATION_TOOL,
         UNPUBLISH_INTEGRATION_TOOL,
-        "update_user_instructions",
+        UPDATE_USER_INSTRUCTIONS_TOOL,
         "update_integration_instructions",
-        "set_approval_rule",
+        SET_APPROVAL_RULE_TOOL,
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
     }
@@ -382,3 +469,10 @@ class ApprovalRule(StrEnum):
     ASK = "ask"
     DONT_ASK = "dont_ask"
     DEFAULT = "default"
+
+
+#: A redeem refused: what the gate read off the live world when it asked no longer holds.
+STAMPS_CHANGED = (
+    "The page changed since the user approved this ({changed}): nothing ran. "
+    "Take a fresh look and ask again."
+)

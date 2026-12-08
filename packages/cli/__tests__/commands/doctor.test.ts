@@ -117,14 +117,14 @@ describe("classifyContainerState", () => {
 });
 
 describe("areServicesRunning / describeUnhealthyServices", () => {
-  const expected = ["postgres", "gaia-web", "arq_worker"];
+  const expected = ["postgres", "gaia-web", "redis"];
 
   it("is true only when every expected service is running", () => {
     const containers = [
       { service: "postgres", state: "running" },
       { service: "gaia-web", state: "running" },
-      { service: "arq_worker", state: "running" },
-      { service: "redis", state: "exited" },
+      { service: "redis", state: "running" },
+      { service: "mongo", state: "exited" },
     ];
     expect(areServicesRunning(containers, expected)).toBe(true);
   });
@@ -133,7 +133,7 @@ describe("areServicesRunning / describeUnhealthyServices", () => {
     const containers = [
       { service: "postgres", state: "running" },
       { service: "gaia-web", state: "running" },
-      { service: "arq_worker", state: "restarting" },
+      { service: "redis", state: "restarting" },
     ];
     expect(areServicesRunning(containers, expected)).toBe(false);
   });
@@ -144,7 +144,7 @@ describe("areServicesRunning / describeUnhealthyServices", () => {
       { service: "gaia-web", state: "restarting" },
     ];
     expect(describeUnhealthyServices(containers, expected)).toBe(
-      "gaia-web restarting, arq_worker missing",
+      "gaia-web restarting, redis missing",
     );
   });
 });
@@ -536,14 +536,13 @@ describe("checkComposeContainers", () => {
 
   it("fails naming missing/restarting/stopped services", async () => {
     const stdout = [
-      "chromadb|running",
       "postgres|running",
       "redis|running",
       "mongo|running",
       "rabbitmq|running",
       "gaia-backend|restarting",
       // gaia-web missing entirely
-      "arq_worker|exited",
+      "proxy|exited",
     ].join("\n");
     mockedExeca.mockResolvedValueOnce({ stdout } as Awaited<ResultPromise>);
 
@@ -555,7 +554,7 @@ describe("checkComposeContainers", () => {
     expect(result.state).toBe("fail");
     expect(result.detail).toContain("gaia-web missing");
     expect(result.detail).toContain("gaia-backend restarting");
-    expect(result.detail).toContain("arq_worker stopped");
+    expect(result.detail).toContain("proxy stopped");
     expect(result.fix).toContain("gaia start");
   });
 

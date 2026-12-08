@@ -34,7 +34,7 @@ Checks 1, 4 and 5 carry ratchet ``ALLOWLIST``s of the call sites that predate th
 repository layer. Entries are removed as each domain is migrated — never added. A
 new violation cannot be allowlisted away; it must be fixed, which is the point.
 Check 5's two allowlists are not debt: they name the startup caller and the
-Chroma call sites, and grow only for another caller of that same kind.
+
 """
 
 from __future__ import annotations
@@ -87,17 +87,6 @@ CLIENT_IMPORT_ALLOWLIST: frozenset[str] = frozenset(
     }
 )
 
-# Files outside those directories that call ``.get_collection(...)``. The AST
-# cannot tell a Chroma client from a Mongo database, so the Chroma call sites
-# are named here; a Mongo call site is never added.
-GET_COLLECTION_CALL_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        # chromadb AsyncClientAPI.get_collection — a vector collection, not Mongo.
-        "memory/chroma_store.py",
-        "utils/canvas_vector_utils.py",
-    }
-)
-
 # The entity-cache helpers that must not be hand-called outside the cache layers.
 # (``redis_cache`` — the raw client for locks / rate-limits — is deliberately absent.)
 _CACHE_MODULE = "app.db.redis"
@@ -113,8 +102,6 @@ _CACHE_ALLOWED_DIRS = ("db/", "decorators/")
 # a new hand-cache in a service must justify itself, not be allowlisted away.
 CACHE_CALL_ALLOWLIST: frozenset[str] = frozenset(
     {
-        # utils/ — custom-MCP display metadata (name/icon)
-        "utils/agent_utils.py",
         # external-data / derived caches (web, weather, favicon, research)
         "agents/tools/research_tool.py",
         "utils/favicon_utils.py",
@@ -317,16 +304,15 @@ def _client_violations(path: Path, app_rel: str, tree: ast.Module) -> list[Viola
             )
             for line, detail in _mongodb_submodule_imports(tree, _CLIENT_SUBMODULE)
         )
-    if app_rel not in GET_COLLECTION_CALL_ALLOWLIST:
-        violations.extend(
-            Violation(
-                path=path,
-                line=line,
-                detail="calls .get_collection() outside app/db/",
-                fix=fix,
-            )
-            for line in _get_collection_calls(tree)
+    violations.extend(
+        Violation(
+            path=path,
+            line=line,
+            detail="calls .get_collection() outside app/db/",
+            fix=fix,
         )
+        for line in _get_collection_calls(tree)
+    )
     return violations
 
 

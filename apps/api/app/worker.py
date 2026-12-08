@@ -1,14 +1,10 @@
 from typing import cast
 
 from arq import cron
-from arq.typing import WorkerCoroutine
-from arq.worker import func
-import stackprinter
+from arq.typing import WorkerCoroutine, WorkerSettingsBase
+import arq.worker
+from arq.worker import Worker, func
 
-# Needs the same monkey-patches as the API process (main.py) — without this,
-# custom tools 500 with "Missing user_id in auth_credentials" because the
-# CustomTool user_id-injection patch never loads here.
-from app.config.sentry import init_sentry
 from app.constants.delivery_alerts import (
     RECORD_DELIVERY_FAILURE_TASK,
     REFRESH_DELIVERY_INCIDENT_TASK,
@@ -31,10 +27,7 @@ from app.constants.todos import (
 )
 from app.constants.user_activity import REACTIVATE_USER_MAX_TRIES, REACTIVATE_USER_TASK
 from app.constants.waits import RESUME_WAITER_MAX_TRIES, RESUME_WAITER_TASK
-import app.patches  # noqa: F401 -- applies monkeypatches on import; must run before the patched SDKs are used
-from app.workers.browser_worker import browser_reaper_cron
 from app.workers.config.worker_settings import WorkerFunction, WorkerSettings
-from app.workers.lifecycle import shutdown, startup
 from app.workers.task_envelope import arq_task
 from app.workers.tasks import (
     backfill_active_users,
@@ -44,6 +37,7 @@ from app.workers.tasks import (
     cleanup_stuck_personalization,
     deliver_signup_emails,
     execute_workflow_by_id,
+    fill_missing_vectors,
     generate_workflow_steps,
     process_gmail_emails_to_memory,
     process_onboarding_intelligence_task,
@@ -73,6 +67,7 @@ from app.workers.tasks.delivery_alert_tasks import (
     refresh_delivery_incident_task,
 )
 from app.workers.tasks.device_tasks import warm_device_servers
+from app.workers.tasks.executor_tasks import continue_executor_run
 from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
@@ -85,6 +80,7 @@ from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
 from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
 from app.workers.tasks.tracked_todo_tasks import (
+    continue_tracked_todo,
     execute_tracked_todo,
     finish_tracked_todo_run,
     resume_tracked_todo,
@@ -97,15 +93,7 @@ from app.workers.tasks.trigger_expiry_tasks import (
 )
 from app.workers.tasks.user_tasks import reactivate_user_task
 from app.workers.tasks.wait_tasks import resume_waiter
-
-# Rich tracebacks for anything that escapes to the top of this process, the same
-# way main.py sets them for the API process. Process policy, so it lives in the
-# entrypoint and not in app/__init__.py.
-stackprinter.set_excepthook(style="darkbg2")
-
-# At import, not on_startup: ArqIntegration wraps job functions inside arq's
-# create_worker, which runs before on_startup, so a later init reports no job.
-init_sentry()
+from app.workers.tasks.workflow_tasks import continue_workflow_fire
 
 # Wraps every task in the standard envelope (wide event + Prometheus histogram)
 # so arq-worker.json shows real p50/p95/p99 latency and each run emits one
@@ -149,6 +137,9 @@ _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
 _resume_tracked_todo = arq_task(resume_tracked_todo)
+_continue_executor_run = arq_task(continue_executor_run)
+_continue_tracked_todo = arq_task(continue_tracked_todo)
+_continue_workflow_fire = arq_task(continue_workflow_fire)
 _dispatch_todo_subscriptions = arq_task(dispatch_todo_subscriptions)
 # keep_result=0: the per-subscription job id means a kept result blocks the safety net's re-arm.
 _expire_trigger_subscription = func(
@@ -162,6 +153,7 @@ _run_nurture_sequence_task = arq_task(run_nurture_sequence_task)
 _promote_usage_badges = arq_task(promote_usage_badges)
 _sweep_abandoned_imessage_registrations = arq_task(sweep_abandoned_imessage_registrations)
 _sweep_expired_memories = arq_task(sweep_expired_memories)
+_fill_missing_vectors = arq_task(fill_missing_vectors)
 _sweep_expired_briefings = arq_task(sweep_expired_briefings)
 _drop_expired_tool_outputs = arq_task(drop_expired_tool_outputs)
 # Named from the constant platform linking enqueues it by, so the two cannot drift.
@@ -203,11 +195,10 @@ _refresh_delivery_incident = func(
     arq_task(refresh_delivery_incident_task), name=REFRESH_DELIVERY_INCIDENT_TASK
 )
 
-# The arq entry point (arq app.worker.WorkerSettings) and the task list it registers.
-__all__ = ["TASK_FUNCTIONS", "WorkerSettings"]
+__all__ = ["TASK_FUNCTIONS", "build_main_worker"]
 
-# Every job on the default queue. Browser jobs, brief fires and scout refreshes have their
-# own queue workers (app.workers.queue_workers), started from the worker lifecycle.
+# Every job on the default queue. Brief fires and scout refreshes have their
+# own queue workers (app.workers.queue_workers), started beside this one by the API lifespan.
 TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_step_conversations,
     _process_reminder,
@@ -228,6 +219,9 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _prune_checkpoint_versions,
     _execute_tracked_todo,
     _resume_tracked_todo,
+    _continue_executor_run,
+    _continue_tracked_todo,
+    _continue_workflow_fire,
     _finish_tracked_todo_run,
     _deliver_deferred_chat_message,
     _dispatch_todo_subscriptions,
@@ -238,6 +232,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _promote_usage_badges,
     _sweep_abandoned_imessage_registrations,
     _sweep_expired_memories,
+    _fill_missing_vectors,
     _sweep_expired_briefings,
     _drop_expired_tool_outputs,
     _deliver_signup_emails,
@@ -259,9 +254,6 @@ WorkerSettings.cron_jobs = [
     # Every minute: a reply whose turn died mid-stream reads as failed, not in progress forever.
     # Every 15s: a step-run conversation a dead process left is answered, and its lost work reported.
     conversation_sweep_cron(),
-    # Every few seconds: a browser job whose worker died is ended, and a result no
-    # run was woken for is told, within moments rather than a lock's TTL.
-    browser_reaper_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight
@@ -366,6 +358,13 @@ WorkerSettings.cron_jobs = [
         minute=0,
         second=0,
     ),
+    # Vectors the pgvector write path missed (a failed embed, rows the previous release wrote
+    # during a deploy). Hourly, off the other sweeps' minutes; idempotent.
+    cron(
+        cast(WorkerCoroutine, _fill_missing_vectors),
+        minute=50,
+        second=0,
+    ),
     # Briefs past their year of retention, each with its edition image (a TTL index
     # would strand the image). Daily, off the other 02:00 sweep's minute.
     cron(
@@ -384,5 +383,11 @@ WorkerSettings.cron_jobs = [
     ),
 ]
 
-WorkerSettings.on_startup = startup
-WorkerSettings.on_shutdown = shutdown
+
+def build_main_worker() -> Worker:
+    """Build the arq Worker for the shared queue and every cron; signals stay with uvicorn."""
+    # Looked up at call time: init_sentry swaps arq.worker.create_worker for its ArqIntegration.
+    # arq reads the settings class attribute by attribute; its Protocol also names the
+    # on_startup/on_shutdown hooks this process has no use for.
+    settings_cls = cast("type[WorkerSettingsBase]", WorkerSettings)
+    return arq.worker.create_worker(settings_cls, handle_signals=False)

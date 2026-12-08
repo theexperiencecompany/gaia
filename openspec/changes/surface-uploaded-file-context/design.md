@@ -1,6 +1,6 @@
 ## Context
 
-The upload pipeline already does the expensive work. `upload_file_service` (`app/services/file_service.py:44`) calls `generate_file_summary` (`app/utils/file_utils.py:234`), which runs the vision model on images (`process_image`, base64 → `image_url` content block) and LlamaParse + LLM on documents. The result is persisted in two shapes:
+The upload pipeline already does the expensive work. `upload_file_service` (`app/services/file_service.py:44`) calls `generate_file_summary` (`app/services/files/file_utils.py:356`), which runs the vision model on images (`process_image`, base64 → `image_url` content block) and LlamaParse + LLM on documents. The result is persisted in two shapes:
 
 - `description` — a short summary string (the "what is this") in MongoDB `files_collection`.
 - `page_wise_summary` — full per-page content/summaries in MongoDB, and per-page embeddings in ChromaDB.

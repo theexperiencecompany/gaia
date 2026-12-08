@@ -290,14 +290,17 @@ class WorkFinished(_Entry):
     note: str = ""
     # The run's own word that its report holds nothing for the user.
     nothing_for_user: bool = False
+    # Set by the retired background browser job, whose own result was told later. Kept so
+    # logged entries stay readable (extra fields are forbidden); nothing sets it now.
+    result_follows: bool = False
     # The image the work generated, shown in the work's bubble.
     image: ImageData | None = None
     # A chat run that left its proposals to the user: the decision starts the work that carries
     # them out, so while one waits this work is not finished. Todo and workflow runs report instead.
     continued_by_decision: bool = False
-    # The run ended asking the user to decide.
+    # The run ended waiting on the user's answer to its question (ask_user).
     awaits_decision: bool = False
-    # The run ended blocked on what only the user or the GAIA team can fix.
+    # Read only: an entry logged before ask_user, whose run ended blocked on the user.
     blocked: bool = False
 
     @property
@@ -469,6 +472,15 @@ class FinishedWork(BaseModel):
     decided_approvals: tuple[str, ...] = ()
 
 
+class AmendedApproval(BaseModel):
+    """An approval the user approved with a change, by the seq that decided it: its work owes them a re-ask."""
+
+    model_config = WIRE_CONFIG
+
+    seq: int = Field(ge=1)
+    approval_id: str
+
+
 class ConversationState(BaseModel):
     """The fold of a conversation's log; only reduce changes it."""
 
@@ -491,6 +503,8 @@ class ConversationState(BaseModel):
     unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
+    # Approvals live work decided as approved with a change since the last settle or stop.
+    amended_approvals: tuple[AmendedApproval, ...] = ()
 
     @property
     def owed_answers(self) -> frozenset[str]:
@@ -516,6 +530,11 @@ class ConversationState(BaseModel):
         """Return the pending approvals in the one order every surface numbers them: the screen's."""
         return tuple(approval for item in self.work for approval in item.pending_approvals)
 
+    @property
+    def owes_re_ask(self) -> bool:
+        """Whether live work owes the user a re-ask: a card it asked was approved with a change since the last settle."""
+        return bool(self.amended_approvals)
+
 
 class KickStep(BaseModel):
     """Run advance for this conversation."""
@@ -539,6 +558,14 @@ class CancelWork(BaseModel):
 
     task_ids: tuple[str, ...] = Field(min_length=1)
     approval_ids: tuple[str, ...] = ()
+    # Who asked for the Stop this cancel carries out; None for one logged before it was kept.
+    by: StopBy | None = None
+
+
+class StopBrowser(BaseModel):
+    """Release the conversation's browser if it waits between runs: a Stop covering no work still stops it."""
+
+    model_config = WIRE_CONFIG
 
 
 class WithdrawApprovals(BaseModel):
@@ -557,7 +584,7 @@ class StartAck(BaseModel):
     message_id: str
 
 
-Effect = KickStep | Preempt | CancelWork | WithdrawApprovals | StartAck
+Effect = KickStep | Preempt | CancelWork | StopBrowser | WithdrawApprovals | StartAck
 
 
 class Transition(BaseModel):
