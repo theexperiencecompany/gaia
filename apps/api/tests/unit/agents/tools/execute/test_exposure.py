@@ -579,7 +579,7 @@ class TestDeclaration:
 
     def test_a_category_open_to_outside_apps_must_name_itself_for_consent(self) -> None:
         with pytest.raises(ValueError, match="consent_label"):
-            CategoryOptions(external_tools=WholeCategory.EXPOSED)
+            CategoryOptions(external_tools=WholeCategory())
 
     def test_a_new_category_exposes_nothing_by_default(self) -> None:
         @tool
@@ -650,19 +650,19 @@ class TestAccessLevelCategories:
         registry._add_category(
             "notes_box",
             tools=[peek, poke],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Notes"),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Notes"),
             risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
         )
         registry._add_category(
             "stamps",
             tools=[stamp],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Stamps"),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Stamps"),
             risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
         )
         registry._add_category(
             "almanac",
             tools=[glance],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Almanac"),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Almanac"),
             risk=CategoryRisk(read_tools=frozenset({"glance"}), destructive_tools=set()),
         )
         registry._add_category(
@@ -716,13 +716,13 @@ class TestAccessLevelCategories:
         registry._add_category(
             "notes_box",
             tools=[peek],
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED, consent_label="Notes"),
+            options=CategoryOptions(external_tools=WholeCategory(), consent_label="Notes"),
             risk=CategoryRisk(read_tools=frozenset({"peek"}), destructive_tools=set()),
         )
         registry._add_category(
             "gmail",
             tools=[send],
-            options=CategoryOptions(require_integration=True, external_tools=WholeCategory.EXPOSED),
+            options=CategoryOptions(require_integration=True, external_tools=WholeCategory()),
             risk=CategoryRisk(read_tools=None),
         )
         return registry
@@ -763,7 +763,7 @@ class TestAccessLevelCategories:
                 "GAIA's help docs",
                 "What GAIA remembers about you",
                 "Which apps and devices you have connected",
-                "Images and diagrams",
+                "Diagrams",
                 "Weather",
                 "Today's overview from your connected apps",
             ],
@@ -774,8 +774,6 @@ class TestAccessLevelCategories:
                 "Your todos",
                 "Your reminders",
                 "Your workflows",
-                "Support requests",
                 "What GAIA remembers about you",
-                "Images and diagrams",
             ],
         }
