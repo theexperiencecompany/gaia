@@ -11,6 +11,7 @@ from composio.types import Tool
 import composio_client
 from composio_client.types.tool_list_response import ItemDeprecated, ItemToolkit
 import httpx
+from langchain_core.tools import BaseTool, StructuredTool
 
 from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import EntryFrame, StateFrame
@@ -115,9 +116,21 @@ def make_state(**overrides) -> dict:
     return defaults
 
 
+def make_tool(
+    name: str = "send_email",
+    description: str = "Send an email.",
+    metadata: dict[str, Any] | None = None,
+) -> BaseTool:
+    """Build a real StructuredTool with the given identity and metadata; its body does nothing."""
+    return StructuredTool.from_function(
+        func=lambda: None, name=name, description=description, metadata=metadata
+    )
+
+
 def make_composio_tool(
     slug: str = "GMAIL_FETCH_MESSAGES",
     output_parameters: dict | None = None,
+    tags: list[str] | None = None,
 ) -> Tool:
     """Build the minimum Composio tool descriptor wrap_tool needs."""
     return Tool(
@@ -130,7 +143,7 @@ def make_composio_tool(
         output_parameters=output_parameters
         or {"type": "object", "title": "GmailFetchMessagesResponse", "properties": {}},
         toolkit=ItemToolkit(slug="gmail", name="Gmail", logo=""),
-        tags=[],
+        tags=tags or [],
         scopes=[],
         version="latest",
         available_versions=["latest"],

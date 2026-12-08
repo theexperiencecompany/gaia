@@ -1,5 +1,6 @@
 """Which integrations a scout watches, where their tools come from, and which of them it may use."""
 
+from collections.abc import Callable
 import hashlib
 from types import SimpleNamespace
 from typing import Annotated
@@ -10,6 +11,9 @@ import pytest
 from tests.factories import make_user_id
 from tests.integration_account_factories import make_integration_record
 
+from app.agents.tools.execute import effect as effect_module
+from app.agents.tools.execute.effect import _ReadOnlyJudgement
+from app.agents.tools.execute.resolver import ResolvedTool
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
 from app.constants.integrations import IntegrationStatus
 from app.constants.scouts import SCOUT_MAX_BOUND_TOOLS, SCOUT_TOOL_QUERY
@@ -26,8 +30,6 @@ from app.services.briefing.scouts.tools import (
     scout_tools,
     tool_fingerprint,
 )
-from app.services.hil import read_only as read_only_module
-from app.services.hil.read_only import _ReadOnlyJudgement
 from app.services.integrations import user_integrations as user_integrations_module
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.services.mcp.langchain_adapter import MCP_ANNOTATIONS_METADATA_KEY
@@ -65,6 +67,23 @@ def _annotated(base: BaseTool, **annotations: bool) -> BaseTool:
     return base.model_copy(update={"metadata": {MCP_ANNOTATIONS_METADATA_KEY: annotations}})
 
 
+def _resolving_from(source: Callable[[], list[BaseTool]]) -> AsyncMock:
+    """Resolve a name the way the live resolver does: to the tool the integration exposes under it."""
+
+    async def resolve(user_id: str, name: str) -> ResolvedTool | None:
+        assert user_id == USER_ID
+        return next(
+            (
+                ResolvedTool(name, tool, is_integration=True)
+                for tool in source()
+                if tool.name == name
+            ),
+            None,
+        )
+
+    return AsyncMock(side_effect=resolve)
+
+
 @pytest.fixture
 def mcp_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     client = MagicMock()
@@ -75,16 +94,19 @@ def mcp_client(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         return client
 
     monkeypatch.setattr(scout_tools_module, "get_mcp_client", client_for)
+    monkeypatch.setattr(
+        scout_tools_module,
+        "resolve_tool",
+        _resolving_from(lambda: client.ensure_connected.return_value),
+    )
     return client
 
 
-def _subagent(
-    managed_by: str, *, mcp: bool = False, specific_tools: list[str] | None = None
-) -> SimpleNamespace:
+def _subagent(managed_by: str, *, mcp: bool = False) -> SimpleNamespace:
     return SimpleNamespace(
         managed_by=managed_by,
         mcp_config=object() if mcp else None,
-        config=SimpleNamespace(tool_space=f"{managed_by}-space", specific_tools=specific_tools),
+        config=SimpleNamespace(tool_space=f"{managed_by}-space"),
     )
 
 
@@ -99,21 +121,22 @@ class _Registry:
         return None if tools is None else SimpleNamespace(get_tool_objects=lambda: tools)
 
 
-#: Composio's own tags for the toolkit, as its raw tool list carries them.
-_COMPOSIO_TAGS = {
-    "list_open_tickets": ["openWorldHint", "readOnlyHint"],
-    "create_ticket": ["createHint", "openWorldHint"],
-}
+def _tagged(base: BaseTool, tags: list[str]) -> BaseTool:
+    """Return the tool as wrap_tool materializes a Composio one: its tags on its metadata."""
+    return base.model_copy(update={"metadata": {COMPOSIO_TAGS_METADATA_KEY: tags}})
 
 
-_LINEAR_TOOLS = ["list_open_tickets", "create_ticket"]
+_COMPOSIO_TOOLS = [
+    _tagged(list_open_tickets, ["openWorldHint", "readOnlyHint"]),
+    _tagged(create_ticket, ["createHint", "openWorldHint"]),
+]
 
 
 @pytest.fixture
 def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
     registry = _Registry()
     subagents = {
-        "linear": _subagent("composio", specific_tools=_LINEAR_TOOLS),
+        "linear": _subagent("composio"),
         "notes": _subagent("native"),
         "todos": _subagent("internal"),
         "empty": _subagent("composio-unregistered"),
@@ -121,20 +144,16 @@ def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
 
     async def register(subagent: SimpleNamespace, into: _Registry) -> str:
         assert (subagent, into) == (subagents["linear"], registry)
-        into.categories["composio-space"] = [list_open_tickets, create_ticket]
+        into.categories["composio-space"] = _COMPOSIO_TOOLS
         return "LINEAR"
-
-    async def raw_tools(tool_kit: str, specific_tools: list[str] | None) -> list[SimpleNamespace]:
-        assert (tool_kit, specific_tools) == ("LINEAR", _LINEAR_TOOLS)
-        return [SimpleNamespace(slug=slug, tags=tags) for slug, tags in _COMPOSIO_TAGS.items()]
 
     monkeypatch.setattr(scout_tools_module, "get_subagent_by_id", subagents.get)
     monkeypatch.setattr(scout_tools_module, "get_tool_registry", AsyncMock(return_value=registry))
     monkeypatch.setattr(scout_tools_module, "register_composio_subagent_tools", register)
     monkeypatch.setattr(
         scout_tools_module,
-        "get_composio_service",
-        lambda: SimpleNamespace(get_raw_tools_metadata=raw_tools),
+        "resolve_tool",
+        _resolving_from(lambda: [t for tools in registry.categories.values() for t in tools]),
     )
     return registry
 
@@ -280,15 +299,14 @@ class TestWhereToolsComeFrom:
         )
 
     @pytest.mark.usefixtures("native")
-    async def test_a_composio_tool_carries_its_composio_tags_on_a_scout_copy(self) -> None:
+    async def test_a_composio_toolkit_is_registered_and_read_from_the_registry_as_is(self) -> None:
         tools = await integration_tools(USER_ID, "linear")
 
         assert [(t.name, (t.metadata or {}).get(COMPOSIO_TAGS_METADATA_KEY)) for t in tools] == [
             ("list_open_tickets", ["openWorldHint", "readOnlyHint"]),
             ("create_ticket", ["createHint", "openWorldHint"]),
         ]
-        # The registry's shared tool objects are never written to.
-        assert list_open_tickets.metadata is None
+        assert all(got is held for got, held in zip(tools, _COMPOSIO_TOOLS, strict=True))
 
     @pytest.mark.usefixtures("native")
     async def test_a_built_in_integration_reads_its_category_without_registering(self) -> None:
@@ -340,14 +358,27 @@ class TestReadOnly:
             reads = "list_open_tickets" in prompt
             return schema(has_side_effects=not reads, certain=True)
 
-        monkeypatch.setattr(read_only_module, "tool_read_only_verdict_repository", repository)
-        monkeypatch.setattr(read_only_module, "ainvoke_structured", judge)
-        monkeypatch.setattr(read_only_module, "classifier_fingerprint", lambda: "judge")
+        monkeypatch.setattr(effect_module, "tool_read_only_verdict_repository", repository)
+        monkeypatch.setattr(effect_module, "ainvoke_structured", judge)
+        monkeypatch.setattr(effect_module, "classifier_fingerprint", lambda: "judge")
 
         result = await scout_tools(USER_ID, CUSTOM_MCP)
 
         assert list(result.read_only) == ["list_open_tickets"]
         assert len(judged) == 2
+
+    async def test_a_tool_the_run_cannot_resolve_by_name_is_never_a_scouts(
+        self, mcp_client: MagicMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Nothing then shows it reads, whatever the listed object's own metadata says."""
+        mcp_client.ensure_connected.return_value = [
+            _annotated(list_open_tickets, readOnlyHint=True)
+        ]
+        monkeypatch.setattr(scout_tools_module, "resolve_tool", AsyncMock(return_value=None))
+
+        result = await scout_tools(USER_ID, CUSTOM_MCP)
+
+        assert (list(result.read_only), result.total) == ([], 1)
 
     @pytest.mark.usefixtures("native")
     async def test_a_composio_tool_without_its_read_only_tag_is_never_a_scouts(self) -> None:

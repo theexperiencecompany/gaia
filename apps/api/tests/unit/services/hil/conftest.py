@@ -5,7 +5,7 @@ ToolCallRequest, a real AIMessage, a real HILApprovalRecord — so a change to
 any of those shapes breaks these tests instead of silently passing against a stub.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from types import SimpleNamespace
@@ -25,6 +25,7 @@ from app.models.hil_models import HILPreferences
 from app.services.hil.gate import decide_tool_call
 from app.services.hil.intent import IntentDecision
 from app.services.providers.provider_credentials_service import ProviderConfig
+from tests.factories import make_tool
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv-1"
@@ -45,23 +46,13 @@ def logged_work() -> Iterator[AsyncMock]:
         yield requested
 
 
-def make_tool(
-    name: str = "send_email",
-    description: str = "Send an email.",
-    metadata: dict[str, Any] | None = None,
-) -> BaseTool:
-    return StructuredTool.from_function(
-        func=lambda: None, name=name, description=description, metadata=metadata
-    )
-
-
 def resolver_returning(*tools: BaseTool) -> AsyncMock:
-    """Read a call's real tool through the resolver policy._real_tool.
+    """Read a call's real tool the way execute.resolver.resolve_tool does.
 
-    Stands in for execute.resolver.resolve_tool, which reaches the registry,
-    the user's MCP client AND the Composio catalog. Tests must stub THIS, not
-    just the registry: an MCP tool is never in the registry, and resolving it
-    from there alone is what dropped its destructiveHint at the gate.
+    Stands in for the resolver, which reaches the registry, the user's MCP
+    client AND the Composio catalog. Tests must stub THIS, not just the
+    registry: an MCP tool is never in the registry, and resolving it from
+    there alone is what dropped its destructiveHint at the gate.
     """
 
     async def _resolve(user_id: str, name: str) -> ResolvedTool | None:
@@ -81,7 +72,7 @@ def make_request(
     call_id: str = "call-1",
     tool: BaseTool | None = None,
     messages: list[Any] | None = None,
-    configurable: dict[str, Any] | None = None,
+    configurable: Mapping[str, object] | None = None,
 ) -> ToolCallRequest:
     """Build the framework's real request object, as the gate receives it mid-run."""
     default_configurable = {
@@ -95,7 +86,7 @@ def make_request(
         tool=tool,
         state={"messages": messages if messages is not None else []},
         runtime=BigtoolToolRuntime.from_graph_context(
-            {"configurable": default_configurable if configurable is None else configurable}
+            {"configurable": dict(default_configurable if configurable is None else configurable)}
         ),
     )
 
@@ -202,6 +193,8 @@ def gate_seams(logged_work: AsyncMock) -> Iterator[GateSeams]:
         patch(
             f"{GATE_MODULE}.gated_tool_object", new=AsyncMock(side_effect=_resolve_tool)
         ) as gated,
+        # The approval key resolves a proxied call's tool in the policy module, not through the gate.
+        patch("app.services.hil.policy.resolve_tool", new=resolver_returning(tool)),
         patch(f"{GATE_MODULE}.announce_approval", new=AsyncMock()) as announce,
         patch(f"{GATE_MODULE}.get_hil_preferences", new=AsyncMock(side_effect=_prefs)) as prefs,
         patch(

@@ -9,8 +9,7 @@ from app.services.hil.tool_key import (
     mcp_tool_key,
     parse_hil_tool_key,
 )
-
-from .conftest import make_tool
+from tests.factories import make_tool
 
 
 @pytest.mark.unit

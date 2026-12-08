@@ -9,6 +9,7 @@ import pytest
 from app.agents.tools.core.registry import CategoryOptions, CategoryRisk, ToolRegistry
 from app.agents.tools.execute import resolver
 from app.agents.tools.execute.resolver import ResolvedTool
+from app.models.execute_models import ToolEffect
 from tests.helpers import captured_wide_event
 
 MODULE = "app.agents.tools.execute.resolver"
@@ -27,6 +28,7 @@ def _registry_with(
         meta = MagicMock()
         meta.name = name
         meta.tool = tool
+        meta.effect = None
         return meta
 
     registry.get_tool_meta.side_effect = _meta
@@ -64,12 +66,36 @@ class TestResolveTool:
 
     async def test_alias_resolves_to_canonical_registry_name(self) -> None:
         tool = MagicMock()
-        with patch(
-            f"{MODULE}.get_tool_registry",
-            new=AsyncMock(return_value=_registry_with({"GMAIL_SEND_EMAIL": tool})),
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value=None)
+        with (
+            patch(
+                f"{MODULE}.get_tool_registry",
+                new=AsyncMock(return_value=_registry_with({"GMAIL_SEND_EMAIL": tool})),
+            ),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
         ):
             resolved = await resolver.resolve_tool("u1", "GMAIL-SEND-EMAIL")
         assert resolved == ResolvedTool("GMAIL_SEND_EMAIL", tool, is_integration=True)
+
+    async def test_an_mcp_tools_exact_name_wins_over_a_registry_alias(self) -> None:
+        """Regression: list-windows on a user's server resolved to the registry's read-only list_windows."""
+        mcp_tool = MagicMock()
+        mcp_tool.name = "list-windows"
+        client = MagicMock()
+        client.resolve_tool_owner = AsyncMock(return_value="desk-mcp")
+        client.ensure_connected = AsyncMock(return_value=[mcp_tool])
+        with (
+            patch(
+                f"{MODULE}.get_tool_registry",
+                new=AsyncMock(return_value=_registry_with({"list_windows": MagicMock()})),
+            ),
+            patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
+        ):
+            resolved = await resolver.resolve_tool("u1", "list-windows")
+        assert resolved == ResolvedTool(
+            "list-windows", mcp_tool, is_integration=True, shape_scope="mcp:desk-mcp"
+        )
 
     async def test_mcp_fallback_when_registry_misses(self) -> None:
         mcp_tool = MagicMock()
@@ -179,19 +205,21 @@ def _named(name: str) -> StructuredTool:
     return StructuredTool.from_function(func=lambda: None, name=name, description=name)
 
 
-def _real_registry(integration: list[str], internal: list[str]) -> ToolRegistry:
+def _real_registry(
+    integration: list[str], internal: list[str], reads: frozenset[str] = frozenset()
+) -> ToolRegistry:
     registry = ToolRegistry()
     registry._add_category(
         "GMAIL",
         tools=[_named(n) for n in integration],
         options=CategoryOptions(require_integration=True),
-        risk=CategoryRisk(destructive_tools=set()),
+        risk=CategoryRisk(read_tools=None, destructive_tools=set()),
     )
     registry._add_category(
         "development",
         tools=[_named(n) for n in internal],
         options=CategoryOptions(internal=True),
-        risk=CategoryRisk(destructive_tools=set()),
+        risk=CategoryRisk(read_tools=reads, destructive_tools=set()),
     )
     return registry
 
@@ -207,6 +235,20 @@ class TestResolveAgainstARealRegistry:
             read = await resolver.resolve_tool("u1", "read")
         assert gmail is not None and gmail.is_integration is True
         assert read is not None and read.is_integration is False
+
+    async def test_an_in_repo_tool_carries_its_categorys_declared_effect_and_a_provider_tool_none(
+        self,
+    ) -> None:
+        registry = _real_registry(
+            ["GMAIL_SEND_EMAIL"], ["read", "write"], reads=frozenset({"read"})
+        )
+        with patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)):
+            gmail = await resolver.resolve_tool("u1", "GMAIL_SEND_EMAIL")
+            read = await resolver.resolve_tool("u1", "read")
+            write = await resolver.resolve_tool("u1", "write")
+        assert gmail is not None and gmail.declared_effect is None
+        assert read is not None and read.declared_effect is ToolEffect.READ
+        assert write is not None and write.declared_effect is ToolEffect.WRITE
 
     async def test_an_exact_name_wins_over_a_canonical_alias_twin(self) -> None:
         """Two names that canonicalize alike: the alias map keeps only one, so an exact name must never go through it."""

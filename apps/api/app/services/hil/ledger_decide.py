@@ -23,6 +23,7 @@ from langchain_core.runnables import RunnableConfig
 
 from app.agents.core.background.executor_channel import ExecutorInbox
 from app.agents.tools.execute.dispatch import (
+    ToolSpace,
     dispatch_config_for,
     dispatch_tool,
 )
@@ -38,7 +39,7 @@ from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
 from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import ApprovalDecided, ApprovalRequested
-from app.models.execute_models import DispatchErrorKind
+from app.models.execute_models import AllowedEffect, DispatchErrorKind
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.integrations.gmail import GmailSendDraftArguments
 from app.models.user_models import AuthenticatedUser
@@ -140,16 +141,21 @@ async def decide_ledger_card(
     row = await _owned_row(approval_id, user_id)
     if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
+    stops_asking = (
+        tap.scope == "always_tool"
+        and DECISION_OUTCOME[tap.decision] is ApprovalOutcome.APPROVED
+        and _change(tap.feedback) is None
+    )
+    # Keyed before the commit: a tool that cannot be resolved fails the tap whole, never half-applied.
+    tool_key = (
+        row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
+        if stops_asking
+        else None
+    )
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
     )
-    if (
-        tap.scope == "always_tool"
-        and decision.committed
-        and decision.outcome is ApprovalOutcome.APPROVED
-        and _change(tap.feedback) is None
-    ):
-        tool_key = row.tool_key or await resolved_tool_key(user_id, row.tool_name, row.args)
+    if tool_key is not None and decision.committed and decision.outcome is ApprovalOutcome.APPROVED:
         await set_tool_override(user_id, tool_key, False)
     return decision
 
@@ -507,6 +513,8 @@ async def _dispatch_and_finish(
             # The row's identity on the redeeming run: wrappers resolve per-user
             # auth from it, and the tool's cards stream on that run.
             config=dispatch_config_for(row.user_id, run_config),
+            # A redeem runs a write the user approved; a read-only caller was refused the ticket.
+            space=ToolSpace(effect=AllowedEffect.READ_WRITE),
         )
     except Exception as e:
         await approval_ledger_repository.finish_action(approval_id, ActionResult.UNKNOWN)

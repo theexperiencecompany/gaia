@@ -338,12 +338,6 @@ GATE_ERROR_TEMPLATE = (
     "error prevented the action and they can retry."
 )
 
-# A read-only run (a brief scout) called a tool not classified read-only.
-READ_ONLY_REFUSAL_TEMPLATE = (
-    "`{tool}` was refused: this run may only read, and the tool is not classified "
-    "read-only. Nothing was performed. Do not retry it; use a tool that only reads."
-)
-
 # A read-only run is unattended and owns no logged work, so an approval it asked for has no one to answer it.
 RULE_NOT_ASKED_REFUSAL = (
     "Refused: only the user sets a standing approval rule, and their message did not ask for "
