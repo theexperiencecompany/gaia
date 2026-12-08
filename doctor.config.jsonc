@@ -37,6 +37,13 @@
       "apps/api/app/services/briefing/editions/explorer/js/**",
     ],
     "overrides": [
+      // The desktop app's bundled static pages (offline.html) load only in an
+      // Electron BrowserWindow and are never server-rendered, so `window` and
+      // `location` always exist when their inline script runs.
+      {
+        "files": ["apps/desktop/resources/*.html"],
+        "rules": ["react-doctor/no-unguarded-browser-global-at-module-scope"]
+      },
       // The bridge `add`/setup wizard collects a URL server's headers and then
       // its name through interactive terminal prompts. server-sequential-
       // independent-await wants these two awaits wrapped in Promise.all, but

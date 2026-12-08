@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
-/** On a local-auth self-host instance, Sign in goes to the instance's own /login, never WorkOS. */
+/** Sign in goes where the surface can finish it: a local-auth instance's /login, the desktop app's /desktop-login, else WorkOS. */
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { push, fetchSetupStatus, handleAuthLogin } = vi.hoisted(() => ({
-  push: vi.fn(),
-  fetchSetupStatus: vi.fn(),
-  handleAuthLogin: vi.fn(),
-}));
+const { push, fetchSetupStatus, handleAuthLogin, electron } = vi.hoisted(
+  () => ({
+    push: vi.fn(),
+    fetchSetupStatus: vi.fn(),
+    handleAuthLogin: vi.fn(),
+    electron: { isElectron: false },
+  }),
+);
 
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/c",
@@ -21,6 +24,9 @@ vi.mock("@/features/settings/api/providersApi", () => ({
 }));
 vi.mock("@/features/auth/hooks/handleAuthLogin", () => ({
   handleAuthLogin,
+}));
+vi.mock("@/hooks/useElectron", () => ({
+  useElectron: () => electron,
 }));
 
 import LoginModal from "@/features/auth/components/LoginModal";
@@ -34,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+  electron.isElectron = false;
 });
 
 function withQueryClient() {
@@ -93,5 +100,18 @@ describe("LoginModal on a self-hosted instance", () => {
 
     expect(push).toHaveBeenCalledWith("/login");
     expect(handleAuthLogin).not.toHaveBeenCalled();
+  });
+});
+
+describe("LoginModal in the desktop app", () => {
+  it("routes Sign in on GAIA Cloud to the desktop login, not WorkOS in the window", async () => {
+    vi.stubEnv("NEXT_PUBLIC_GAIA_SELFHOST", "false");
+    electron.isElectron = true;
+
+    await pressSignIn();
+
+    expect(push).toHaveBeenCalledWith("/desktop-login");
+    expect(handleAuthLogin).not.toHaveBeenCalled();
+    expect(useLoginModalStore.getState().open).toBe(false);
   });
 });

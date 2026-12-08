@@ -14,8 +14,8 @@
 import { WOS_SESSION_COOKIE } from "@gaia/shared/utils/sessionCookies";
 import { type BrowserWindow, session } from "electron";
 import { IPC } from "../ipc-channels";
-import { getApiOrigin, isApiOriginSecure } from "./api-origin";
-import { getServerUrl } from "./server";
+import { getApiOrigin } from "./api-origin";
+import { getAppOrigin } from "./server-config";
 import { getDesktopSettings } from "./settings";
 
 /** Pause after storing the session cookie so the renderer's redirect
@@ -52,9 +52,9 @@ export async function handleDeepLink(
 
     if (error) {
       console.log("[Main] Auth error:", error);
-      const serverUrl = getServerUrl();
+      const appOrigin = getAppOrigin();
       mainWindow.loadURL(
-        `${serverUrl}/login?error=${encodeURIComponent(error)}`,
+        `${appOrigin}/login?error=${encodeURIComponent(error)}`,
       );
       return;
     }
@@ -79,16 +79,15 @@ async function storeSessionAndRedirect(
   console.log("[Main] Auth token received, storing as cookie");
 
   const apiOrigin = getApiOrigin();
-  const secure = isApiOriginSecure();
   await session.defaultSession.cookies.set({
     url: apiOrigin,
     name: WOS_SESSION_COOKIE,
     value: token,
     httpOnly: true,
-    // SameSite=None requires Secure; over http (localhost dev) the
-    // renderer and API are same-site anyway, so Lax suffices.
-    secure,
-    sameSite: secure ? "no_restriction" : "lax",
+    // The web app and API are same-site (heygaia.io / api.heygaia.io, or
+    // localhost in dev), matching the API's own SameSite=Lax session cookie.
+    secure: apiOrigin.startsWith("https://"),
+    sameSite: "lax",
     expirationDate: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7, // 7 days
   });
 
@@ -98,8 +97,8 @@ async function storeSessionAndRedirect(
   // Brief pause to let the spinner render before navigating away.
   await new Promise((resolve) => setTimeout(resolve, AUTH_SPINNER_DELAY_MS));
 
-  const serverUrl = getServerUrl();
+  const appOrigin = getAppOrigin();
   if (!mainWindow.isDestroyed()) {
-    mainWindow.loadURL(`${serverUrl}/c`);
+    mainWindow.loadURL(`${appOrigin}/c`);
   }
 }

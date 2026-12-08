@@ -43,10 +43,6 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
-    # The public build values (vars.NEXT_PUBLIC_*) live on the production
-    # environment, the same place deploy-web.yml reads them from.
-    environment: production
-
     steps:
       # Checkout source for package/build tooling.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,31 +78,55 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y rpm
 
-      # Build platform-specific desktop distribution artifacts. NEXT_PUBLIC_*
-      # is inlined at build time, so an empty value ships an installer with
-      # that feature dead (desktop analytics was off this way); fail instead.
+      # Windows and Linux are unsigned; disabling auto-discovery keeps
+      # electron-builder from looking for a certificate.
       - name: Build Desktop (${{ matrix.target }})
+        if: matrix.target != 'mac'
         shell: bash
-        run: |
-          missing=$(for name in ${!NEXT_PUBLIC_@}; do [ -n "${!name}" ] || echo "$name"; done)
-          if [ -n "$missing" ]; then
-            echo "::error::Empty in the production environment's variables: $(echo $missing). Set them under Settings → Environments → production."
-            exit 1
-          fi
-          pnpm nx dist:${{ matrix.target }} desktop
+        run: pnpm nx dist:${{ matrix.target }} desktop
         env:
           CI: true
-          NEXT_PUBLIC_API_BASE_URL: https://api.heygaia.io/api/v1/
-          NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: ${{ vars.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN }}
-          # Prerender fetches count against the web server's ceiling, not one runner address's.
-          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # No paid Apple Developer ID / notarization. Disabling auto-discovery
-          # makes electron-builder skip real signing and lets the afterSign hook
-          # (scripts/mac-sign.cjs) ad-hoc sign the macOS app — a valid bundle
-          # seal so macOS 26 RunningBoard doesn't kill it on launch. Harmless on
-          # Windows/Linux (no auto-discoverable certificate there either).
           CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      # macOS ships Developer ID signed and notarized: Gatekeeper opens it
+      # without a warning, and macOS keeps the microphone and folder grants
+      # across updates (they are tied to the team, not the build's hash).
+      # electron-builder imports CSC_LINK into a temporary keychain and
+      # notarizes from the APPLE_API_* vars. A release never falls back to
+      # an ad-hoc build, so a missing secret fails here.
+      - name: Build Desktop (mac, signed and notarized)
+        if: matrix.target == 'mac'
+        shell: bash
+        run: |
+          for name in CSC_LINK CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret for $name is empty; the macOS release must be signed and notarized."
+              exit 1
+            fi
+          done
+          export APPLE_API_KEY="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY"
+          unset APPLE_API_KEY_P8
+          pnpm nx dist:mac desktop
+        env:
+          CI: true
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.MAC_DEVELOPER_ID_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_DEVELOPER_ID_P12_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+      - name: Verify macOS signature and notarization
+        if: matrix.target == 'mac'
+        shell: bash
+        run: |
+          for app in apps/desktop/release/*/mac*/GAIA.app; do
+            codesign --verify --deep --strict --verbose=1 "$app"
+            spctl --assess --type execute --verbose=2 "$app"
+            xcrun stapler validate "$app"
+          done
 
       # Matrix legs must NOT touch the GitHub Release directly: three jobs
       # concurrently updating one release (metadata + make_latest) fail each
