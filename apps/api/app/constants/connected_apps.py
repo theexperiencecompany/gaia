@@ -63,6 +63,8 @@ CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
 # How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
 ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0
+# The name an ask is claimed under in the app's idempotency keys, beside execute's tool names.
+ASK_GAIA_TOOL_NAME: Final[str] = "ask_gaia"
 
 # What the graphs bind outside the tool registry to run a turn (replying, delegating, the task
 # list). Every app's ask runs these, so a new member must reach no user data of its own.

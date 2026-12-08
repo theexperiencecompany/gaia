@@ -137,6 +137,9 @@ async def test_the_ask_tools_are_listed_and_only_the_status_read_is_read_only() 
 
     assert listed["ask_gaia"].annotations is None
     assert listed["ask_gaia"].inputSchema["required"] == ["message"]
+    assert {"conversation_id", "idempotency_key"} <= set(
+        listed["ask_gaia"].inputSchema["properties"]
+    )
     assert listed["ask_gaia_status"].annotations.readOnlyHint is True
     assert listed["ask_gaia_status"].inputSchema["required"] == ["conversation_id", "seq"]
 
@@ -411,3 +414,144 @@ async def test_a_status_read_of_unfinished_work_answers_pending_within_its_wait(
     assert status.structuredContent is not None
     assert status.structuredContent["status"] == "pending"
     assert "conversation_id c-app and seq 1" in _text(status)
+
+
+async def test_a_retried_ask_with_its_key_sends_once_and_answers_from_the_first_turn(
+    chat: _Chat,
+) -> None:
+    chat.turn = lambda message_id: _reply(message_id, "Your week is planned.")
+    ask = {"message": "plan my week", "idempotency_key": "ask-1"}
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        first = await session.call_tool("ask_gaia", ask)
+        retried = await session.call_tool("ask_gaia", ask)
+
+    assert len(chat.sent) == 1
+    assert not retried.isError
+    assert retried.structuredContent == first.structuredContent
+    assert _text(retried) == "Your week is planned."
+
+
+async def test_a_retry_of_a_pending_ask_answers_its_seq_without_sending_again(
+    chat: _Chat,
+) -> None:
+    ask = {"message": "plan my week", "idempotency_key": "ask-1"}
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        pending = await session.call_tool("ask_gaia", ask)
+        [(conversation_id, _, body, _)] = chat.sent
+        for entry in _reply(body.message_id, "Your week is planned."):
+            await chat.runtime.log.append(conversation_id, USER_ID, entry)
+        retried = await session.call_tool("ask_gaia", ask)
+
+    assert pending.structuredContent is not None
+    assert pending.structuredContent["status"] == "pending"
+    assert len(chat.sent) == 1
+    assert retried.structuredContent == {
+        "conversation_id": conversation_id,
+        "seq": 1,
+        "reply": "Your week is planned.",
+        "status": "replied",
+    }
+
+
+async def test_a_key_reused_for_another_message_is_refused_and_nothing_is_sent(
+    chat: _Chat,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        await session.call_tool("ask_gaia", {"message": "plan my week", "idempotency_key": "k"})
+        reused = await session.call_tool(
+            "ask_gaia", {"message": "and my lunch", "idempotency_key": "k"}
+        )
+
+    assert len(chat.sent) == 1
+    assert reused.isError
+    assert reused.structuredContent is not None
+    assert reused.structuredContent["error"] == "idempotency_key_reused"
+    assert "'ask_gaia' was not run" in _text(reused)
+
+
+async def test_a_key_reused_for_the_same_message_in_another_conversation_is_refused(
+    chat: _Chat,
+) -> None:
+    async with mcp_client_session(WRITE_GRANT) as session:
+        first = await session.call_tool(
+            "ask_gaia", {"message": "plan my week", "idempotency_key": "k"}
+        )
+        assert first.structuredContent is not None
+        conversation_id = first.structuredContent["conversation_id"]
+        chat.opened_by[conversation_id] = WRITE_GRANT.grant_id
+        reused = await session.call_tool(
+            "ask_gaia",
+            {"message": "plan my week", "idempotency_key": "k", "conversation_id": conversation_id},
+        )
+
+    assert len(chat.sent) == 1
+    assert reused.structuredContent is not None
+    assert reused.structuredContent["error"] == "idempotency_key_reused"
+
+
+async def test_another_apps_ask_under_the_same_key_is_its_own(chat: _Chat) -> None:
+    ask = {"message": "plan my week", "idempotency_key": "k"}
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        await session.call_tool("ask_gaia", ask)
+    async with mcp_client_session(OTHER_APP_GRANT) as session:
+        other = await session.call_tool("ask_gaia", ask)
+
+    assert not other.isError
+    assert chat.granted == [WRITE_GRANT.grant_id, OTHER_APP_GRANT.grant_id]
+
+
+async def test_an_ask_refused_by_the_users_limit_can_be_retried_under_its_key(
+    chat: _Chat,
+) -> None:
+    ask = {"message": "plan my week", "idempotency_key": "k"}
+    spent = RateLimitExceededException("chat_messages", message="You've sent today's messages.")
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        with patch.object(ask_service, "submit_message", side_effect=spent):
+            refused = await session.call_tool("ask_gaia", ask)
+        retried = await session.call_tool("ask_gaia", ask)
+
+    assert refused.structuredContent is not None
+    assert refused.structuredContent["error"] == "usage_limit"
+    assert not retried.isError
+    assert len(chat.sent) == 1
+
+
+async def test_an_ask_still_sending_under_its_key_refuses_a_concurrent_retry(
+    chat: _Chat,
+) -> None:
+    sending, release = asyncio.Event(), asyncio.Event()
+
+    async def held(
+        conversation_id: str,
+        user: AuthenticatedUser,
+        body: SendMessageRequest,
+        surface: ConversationSource,
+        *,
+        connected_app_grant_id: str | None = None,
+    ) -> MessageAccepted:
+        sending.set()
+        await release.wait()
+        return await chat.submit(
+            conversation_id, user, body, surface, connected_app_grant_id=connected_app_grant_id
+        )
+
+    ask = {"message": "plan my week", "idempotency_key": "k"}
+    with patch.object(ask_service, "submit_message", held):
+        async with (
+            mcp_client_session(WRITE_GRANT) as first_session,
+            mcp_client_session(WRITE_GRANT) as second_session,
+        ):
+            first = asyncio.create_task(first_session.call_tool("ask_gaia", ask))
+            await sending.wait()
+            concurrent = await second_session.call_tool("ask_gaia", ask)
+            release.set()
+            await first
+
+    assert concurrent.isError
+    assert concurrent.structuredContent is not None
+    assert concurrent.structuredContent["error"] == "interrupted"
+    assert len(chat.sent) == 1

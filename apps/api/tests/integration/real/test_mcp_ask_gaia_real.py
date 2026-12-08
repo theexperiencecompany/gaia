@@ -108,6 +108,26 @@ async def test_an_ask_is_an_mcp_chat_message_whose_settled_reply_the_status_call
     assert active["distinct_id"] == user_id
 
 
+async def test_a_retried_ask_under_its_key_logs_one_message_in_one_conversation(
+    conversation_runtime: MongoConversationLog, captured: list[dict[str, object]]
+) -> None:
+    user_id = str(ObjectId())
+    ask = {"message": "plan my week", "idempotency_key": "ask-1"}
+
+    async with mcp_client_session(_write_grant(user_id)) as session:
+        first = await session.call_tool("ask_gaia", ask)
+        retried = await session.call_tool("ask_gaia", ask)
+
+    assert first.structuredContent is not None
+    assert retried.structuredContent == first.structuredContent
+    conversation_id = first.structuredContent["conversation_id"]
+    [logged] = await conversation_runtime.read_after(conversation_id, user_id, 0)
+    assert isinstance(logged.entry, UserMessage)
+    assert logged.entry.text == "plan my week"
+    recent = await conversation_repository.recent_for_user(user_id, limit=5)
+    assert [c.conversation_id for c in recent] == [conversation_id]
+
+
 async def test_another_users_conversation_is_refused_and_nothing_is_logged_there(
     conversation_runtime: MongoConversationLog, captured: list[dict[str, object]]
 ) -> None:
