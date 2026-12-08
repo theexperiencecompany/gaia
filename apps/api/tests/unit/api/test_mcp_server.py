@@ -1,9 +1,11 @@
 """The /mcp tools, driven by the real MCP client through the real FastMCP app, for one injected app."""
 
 from collections.abc import Iterator
+import json
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fastapi import FastAPI
 import httpx
 from mcp.types import CallToolResult, TextContent
 import pytest
@@ -12,6 +14,7 @@ from app.agents.tools.execute.dispatch import ToolExecutionResult
 from app.agents.tools.execute.tool_info import ToolContract
 from app.api import mcp_server
 from app.api.mcp_server import running_mcp_sessions
+from app.constants.execute import RAN_AS_ACCOUNT_KEY
 from app.models.connected_app import ConnectedAppScope
 from app.models.execute_models import (
     AllowedEffect,
@@ -31,6 +34,8 @@ pytestmark = pytest.mark.unit
 USER_ID = "507f1f77bcf86cd799439011"
 GRANT_ID = "grant-1"
 CONFIG = {"configurable": {"user_id": USER_ID}}
+TOOLS_LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+MCP_ACCEPT = {"Accept": "application/json, text/event-stream"}
 
 
 def _principal(*scopes: ConnectedAppScope) -> ConnectedAppPrincipal:
@@ -51,11 +56,17 @@ def seams() -> Iterator[dict[str, MagicMock]]:
         patch.object(mcp_server, "exposed_tool_contract", AsyncMock()) as contract,
         patch.object(mcp_server, "dispatch_tool", AsyncMock()) as dispatch,
         patch.object(mcp_server, "dispatch_config_for", AsyncMock(return_value=CONFIG)) as config,
-        patch.object(mcp_server, "get_client", AsyncMock(return_value=client)),
+        patch.object(mcp_server, "get_client", AsyncMock(return_value=client)) as get_client,
         patch.object(mcp_server, "client_identity", MagicMock(return_value=MagicMock())) as named,
     ):
         named.return_value.name = "Claude"
-        yield {"search": search, "contract": contract, "dispatch": dispatch, "config": config}
+        yield {
+            "search": search,
+            "contract": contract,
+            "dispatch": dispatch,
+            "config": config,
+            "get_client": get_client,
+        }
 
 
 def _text(result: CallToolResult) -> str:
@@ -64,13 +75,46 @@ def _text(result: CallToolResult) -> str:
     return block.text
 
 
+async def _post_tools_list(base_url: str, headers: dict[str, str]) -> httpx.Response:
+    """POST one bare tools/list, with no initialize and no session id, as a fresh replica sees it."""
+    app = mcp_test_app(READ_GRANT)
+    async with (
+        running_mcp_sessions(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=base_url) as http,
+    ):
+        return await http.post("/mcp", json=TOOLS_LIST, headers={**MCP_ACCEPT, **headers})
+
+
+def _listed_tool_names(response: httpx.Response) -> list[str]:
+    [data] = [line for line in response.text.splitlines() if line.startswith("data:")]
+    return sorted(
+        tool["name"] for tool in json.loads(data.removeprefix("data:"))["result"]["tools"]
+    )
+
+
+async def test_an_app_meets_gaia_by_name_with_instructions_naming_the_three_tools(
+    seams: dict[str, Any],
+) -> None:
+    async with mcp_client_session(READ_GRANT) as session:
+        hello = await session.initialize()
+
+    assert hello.serverInfo.name == "GAIA"
+    assert hello.instructions is not None
+    for tool in ("search_tools", "get_tool_schema", "execute"):
+        assert tool in hello.instructions
+
+
 async def test_an_app_lists_exactly_the_three_code_mode_tools(seams: dict[str, Any]) -> None:
     async with mcp_client_session(READ_GRANT) as session:
         listed = await session.list_tools()
 
     by_name = {tool.name: tool for tool in listed.tools}
     assert sorted(by_name) == ["execute", "get_tool_schema", "search_tools"]
-    assert by_name["search_tools"].annotations.readOnlyHint is True
+    for read_tool in ("search_tools", "get_tool_schema"):
+        annotations = by_name[read_tool].annotations
+        assert annotations is not None
+        assert annotations.readOnlyHint is True
+        assert annotations.openWorldHint is False
     assert by_name["execute"].annotations is None
     assert by_name["execute"].inputSchema["required"] == ["tool_name", "data"]
 
@@ -102,6 +146,10 @@ async def test_get_tool_schema_returns_the_contract_or_the_refusal(seams: dict[s
         found = await session.call_tool("get_tool_schema", {"tool_name": "list_todos"})
         refused = await session.call_tool("get_tool_schema", {"tool_name": "set_approval_rule"})
 
+    assert [call.args for call in seams["contract"].await_args_list] == [
+        (USER_ID, "list_todos"),
+        (USER_ID, "set_approval_rule"),
+    ]
     assert not found.isError
     assert found.structuredContent is not None
     assert found.structuredContent["input_schema"] == {"type": "object"}
@@ -141,8 +189,20 @@ async def test_execute_dispatches_in_the_apps_external_space_with_its_grants_eff
     assert call["space"].effect is effect
     assert call["space"].exposure is Exposure.EXTERNAL
     assert call["space"].app == ConnectedApp(grant_id=GRANT_ID, name="Claude")
+    seams["get_client"].assert_awaited_once_with("client-1")
     assert not result.isError
     assert _text(result) == '{"todos": []}'
+
+
+async def test_execute_names_the_account_a_call_ran_as(seams: dict[str, Any]) -> None:
+    seams["dispatch"].return_value = ToolExecutionResult(
+        ok=True, resolved_name="GMAIL_FETCH_EMAILS", output={"emails": []}, account="work@acme.test"
+    )
+
+    async with mcp_client_session(READ_GRANT) as session:
+        result = await session.call_tool("execute", {"tool_name": "GMAIL_FETCH_EMAILS", "data": {}})
+
+    assert json.loads(_text(result)) == {RAN_AS_ACCOUNT_KEY: "work@acme.test", "emails": []}
 
 
 async def test_a_call_waiting_on_approval_is_a_tool_error_with_the_gaia_link(
@@ -173,20 +233,51 @@ async def test_a_call_waiting_on_approval_is_a_tool_error_with_the_gaia_link(
 async def test_a_request_for_another_host_is_refused_before_any_tool(
     seams: dict[str, Any],
 ) -> None:
-    app = mcp_test_app(READ_GRANT)
-    async with (
-        running_mcp_sessions(app),
-        httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="https://evil.test"
-        ) as http,
-    ):
-        response = await http.post(
-            "/mcp",
-            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
-            headers={"Accept": "application/json, text/event-stream"},
-        )
+    response = await _post_tools_list("https://evil.test", {})
 
     assert response.status_code == 421
+
+
+async def test_a_page_on_another_origin_is_refused_and_gaias_own_origin_answered(
+    seams: dict[str, Any],
+) -> None:
+    foreign = await _post_tools_list(MCP_TEST_ORIGIN, {"Origin": "https://evil.test"})
+    own = await _post_tools_list(MCP_TEST_ORIGIN, {"Origin": MCP_TEST_ORIGIN})
+
+    assert foreign.status_code == 403
+    assert own.status_code == 200
+    assert _listed_tool_names(own) == ["execute", "get_tool_schema", "search_tools"]
+
+
+async def test_any_replica_answers_a_request_with_no_session(seams: dict[str, Any]) -> None:
+    response = await _post_tools_list(MCP_TEST_ORIGIN, {})
+
+    assert response.status_code == 200
+    assert "mcp-session-id" not in response.headers
+    assert _listed_tool_names(response) == ["execute", "get_tool_schema", "search_tools"]
+
+
+async def test_the_server_answers_at_the_resource_path_the_auth_middleware_guards(
+    seams: dict[str, Any],
+) -> None:
+    with patch.object(mcp_server, "MCP_RESOURCE_PATH", "/gaia-mcp"):
+        app = mcp_test_app(READ_GRANT)
+    async with (
+        running_mcp_sessions(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=MCP_TEST_ORIGIN) as http,
+    ):
+        response = await http.post("/gaia-mcp", json=TOOLS_LIST, headers=MCP_ACCEPT)
+
+    assert response.status_code == 200
+    assert _listed_tool_names(response) == ["execute", "get_tool_schema", "search_tools"]
+
+
+async def test_an_app_without_the_mcp_server_runs_its_lifespan_untouched() -> None:
+    entered = False
+    async with running_mcp_sessions(FastAPI()):
+        entered = True
+
+    assert entered
 
 
 async def test_the_server_answers_nothing_until_the_lifespan_runs_its_sessions() -> None:
@@ -237,7 +328,7 @@ async def test_an_unexpected_failure_tells_the_app_nothing_of_the_exception(
 
     assert result.isError
     shown = _text(result)
-    assert shown
+    assert shown == "GAIA hit an internal error running this tool. Try again in a moment."
     assert "mongo-internal" not in shown
     assert "hunter2" not in shown
     assert "ConnectionError" not in shown
