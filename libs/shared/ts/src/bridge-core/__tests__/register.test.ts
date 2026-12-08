@@ -1,7 +1,7 @@
 // Registering configured servers: a device with no local MCP servers still
 // comes online, because commands and files need no server.
 
-import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -18,14 +18,16 @@ vi.mock("../api.js", () => ({
   deregisterServer: vi.fn(),
 }));
 
+const stateDirs: string[] = [];
+
 async function freshModules() {
   vi.resetModules();
   const env = await import("../env.js");
   const config = await import("../config.js");
   const register = await import("../register.js");
-  env.configureBridge({
-    stateDir: join(tmpdir(), `gaia-register-test-${randomUUID()}`),
-  });
+  const stateDir = mkdtempSync(join(tmpdir(), "gaia-register-test-"));
+  stateDirs.push(stateDir);
+  env.configureBridge({ stateDir });
   return { ...config, ...register };
 }
 
@@ -33,6 +35,9 @@ describe("registerConfiguredServers", () => {
   afterEach(() => {
     rotateCredentials.mockClear();
     registerServer.mockClear();
+    for (const dir of stateDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("succeeds with no servers and still proves the pairing", async () => {
