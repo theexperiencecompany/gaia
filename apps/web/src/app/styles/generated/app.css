@@ -568,6 +568,8 @@
 @source "../../../features/connected-apps/components/ConnectedAppsList.tsx";
 @source "../../../features/connected-apps/components/ConsentCard.tsx";
 @source "../../../features/connected-apps/components/ConsentForm.tsx";
+@source "../../../features/connected-apps/components/ConsentNotice.tsx";
+@source "../../../features/connected-apps/components/McpServerUrl.tsx";
 @source "../../../features/connected-apps/components/ProRequirement.tsx";
 @source "../../../features/connected-apps/hooks/useConnectedApps.ts";
 @source "../../../features/connected-apps/hooks/useConsentRequest.ts";
