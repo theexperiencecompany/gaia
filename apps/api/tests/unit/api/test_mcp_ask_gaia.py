@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from functools import partial
 from unittest.mock import patch
 
 from mcp.types import CallToolResult, TextContent
@@ -16,7 +17,8 @@ from app.models.conversation_log_models import Entry, Reply, UserMessage
 from app.models.conversation_send_models import MessageAccepted, SendMessageRequest
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
-from app.services.conversation import ask as ask_service
+from app.services.conversation import ask as ask_service, outcome
+from app.services.conversation.event_stream import read_frames
 from shared.py.conversation_wire import ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
 from tests.unit.services.conversation.log_helpers import asked, settled, started
@@ -105,6 +107,8 @@ def chat(fake_redis: object) -> Iterator[_Chat]:
         patch.object(ask_service, "conversation_repository", chat),
         patch.object(mcp_server, "ASK_GAIA_WAIT_SECONDS", _WAIT_SECONDS),
         patch.object(mcp_server, "ASK_GAIA_STATUS_WAIT_SECONDS", _WAIT_SECONDS),
+        # fakeredis holds its lock through a cancelled XREAD's whole block, stalling the next read.
+        patch.object(outcome, "read_frames", partial(read_frames, block_ms=1)),
     ):
         yield chat
 
