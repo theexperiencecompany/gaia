@@ -1093,17 +1093,7 @@ async def _notify_run_finished(
                 f"{LogTag.WORKER} Run result kept in its conversation (silent)",
                 workflow_id=workflow.id,
             )
-        elif delivery is WorkflowDelivery.BRIEF:
-            await hold_for_brief(
-                workflow.user_id,
-                HeldSource(BriefItemSource.WORKFLOW, workflow.id, workflow.title, conversation_id),
-                [text],
-            )
-            log.info(
-                f"{LogTag.WORKFLOW} Workflow result held for the next brief",
-                workflow_id=workflow.id,
-            )
-        else:
+        elif delivery is not WorkflowDelivery.BRIEF:
             carried_by = await notify_workflow_result(
                 workflow_id=workflow.id,
                 workflow_title=workflow.title,
@@ -1115,9 +1105,22 @@ async def _notify_run_finished(
                     message_class=message_class(broke_through),
                 ),
             )
-        await workflow_executions_repository.record_delivery(
-            execution_id, delivery=delivery, notification_id=carried_by
-        )
+        async with unit_of_work():
+            if delivery is WorkflowDelivery.BRIEF:
+                await hold_for_brief(
+                    workflow.user_id,
+                    HeldSource(
+                        BriefItemSource.WORKFLOW, workflow.id, workflow.title, conversation_id
+                    ),
+                    [text],
+                )
+                log.info(
+                    f"{LogTag.WORKFLOW} Workflow result held for the next brief",
+                    workflow_id=workflow.id,
+                )
+            await workflow_executions_repository.record_delivery(
+                execution_id, delivery=delivery, notification_id=carried_by
+            )
     except Exception as e:
         log.warning(
             f"{LogTag.WORKER} Run completion delivery failed",
@@ -1198,39 +1201,51 @@ async def _finish_after_replay(
         status = PlaybookRunStatus.SUCCESS
         reason = None
     record_replay(status)
-    updated = await playbook_repository.record_run_outcome(
-        workflow_id,
-        workflow.user_id,
-        PlaybookRunOutcome(
-            status,
-            reason=reason,
-            # The narration's verdict is an opinion: it hands the fire to the
-            # agent but does not move the playbook toward deletion. Only the
-            # record's check does.
-            counts_toward_streak=result.suspect_source != "narration",
-        ),
-        playbook_id=playbook.playbook_id,
-        revision=playbook.revision,
-    )
-    if updated is None:
-        # Rewritten or removed while this replay ran: the verdict describes a
-        # body that is no longer there, so it is neither recorded nor counted.
-        log.warning(
-            f"{LogTag.WORKER} Playbook replay outcome not recorded; the playbook changed mid-run",
-            workflow_id=workflow_id,
+    async with unit_of_work():
+        updated = await playbook_repository.record_run_outcome(
+            workflow_id,
+            workflow.user_id,
+            PlaybookRunOutcome(
+                status,
+                reason=reason,
+                # The narration's verdict is an opinion: it hands the fire to the
+                # agent but does not move the playbook toward deletion. Only the
+                # record's check does.
+                counts_toward_streak=result.suspect_source != "narration",
+            ),
             playbook_id=playbook.playbook_id,
             revision=playbook.revision,
-            outcome=status.value,
         )
+        if updated is None:
+            # Rewritten or removed while this replay ran: the verdict describes a
+            # body that is no longer there, so it is neither recorded nor counted.
+            log.warning(
+                f"{LogTag.WORKER} Playbook replay outcome not recorded; the playbook changed mid-run",
+                workflow_id=workflow_id,
+                playbook_id=playbook.playbook_id,
+                revision=playbook.revision,
+                outcome=status.value,
+            )
+        # The verdict here may spend the body's last chance (streak at its limit,
+        # or repeatedly rewritten without curing). Checked on the outcome because a
+        # rewritten body is NOT_RUN next fire, so the pre-heal check never sees it.
+        discard = discard_reason(PlaybookLifecycle.of(updated)) if updated is not None else None
+        disabled = discard is not None
+        if status is not PlaybookRunStatus.SUCCESS:
+            stopped = status is PlaybookRunStatus.FAILED
+            await _note_run_path(
+                fire,
+                RunMode.REPLAY_FALLBACK,
+                RunPathReason.REPLAY_STOPPED if stopped else RunPathReason.REPLAY_SUSPECT,
+                playbook=playbook,
+                llm_calls=result.llm_calls,
+                outcome=status.value,
+                **({} if stopped else {"suspect_reason": reason, "disabled": disabled}),
+            )
 
     if status is PlaybookRunStatus.SUCCESS:
         return await _deliver_replay(fire, playbook, conversation_id, result)
 
-    # The verdict here may spend the body's last chance (streak at its limit,
-    # or repeatedly rewritten without curing). Checked on the outcome because a
-    # rewritten body is NOT_RUN next fire, so the pre-heal check never sees it.
-    discard = discard_reason(PlaybookLifecycle.of(updated)) if updated is not None else None
-    disabled = discard is not None
     if discard is DiscardReason.SUSPECT_STREAK_EXHAUSTED:
         await _discard_playbook(
             workflow_id,
@@ -1250,14 +1265,6 @@ async def _finish_after_replay(
             failure=reason,
         )
     if status is PlaybookRunStatus.FAILED:
-        await _note_run_path(
-            fire,
-            RunMode.REPLAY_FALLBACK,
-            RunPathReason.REPLAY_STOPPED,
-            playbook=playbook,
-            llm_calls=result.llm_calls,
-            outcome=status.value,
-        )
         log.warning(
             f"{LogTag.WORKER} Playbook replay stopped; the agent is finishing this run",
             workflow_id=workflow_id,
@@ -1266,16 +1273,6 @@ async def _finish_after_replay(
         )
         summary = REPLAY_STOPPED_SUMMARY
     else:
-        await _note_run_path(
-            fire,
-            RunMode.REPLAY_FALLBACK,
-            RunPathReason.REPLAY_SUSPECT,
-            playbook=playbook,
-            llm_calls=result.llm_calls,
-            outcome=status.value,
-            suspect_reason=reason,
-            disabled=disabled,
-        )
         log.warning(
             f"{LogTag.WORKER} Playbook replay not trusted; the agent is finishing this run",
             workflow_id=workflow_id,
@@ -1538,34 +1535,31 @@ class _RunClosed(NamedTuple):
 async def _record_success(
     workflow: Workflow, workflow_id: str, trigger_type: str, execution_id: str, closed: _RunClosed
 ) -> None:
-    """Close the execution as a success: its heal attempt, record, fresh playbook and event.
-
-    A heal's attempt is spent first, so a closeout that fails after it still counts the heal.
-    """
+    """Close the execution as a success: its heal attempt, record and fresh playbook check land together, then its event."""
     conversation_id, trace, summary, close = closed
-    if close.heal is not None:
-        await playbook_repository.increment_heal_attempts(
-            workflow_id,
-            workflow.user_id,
-            playbook_id=close.heal.playbook_id,
-            revision=close.heal.revision,
+    async with unit_of_work():
+        if close.heal is not None:
+            await playbook_repository.increment_heal_attempts(
+                workflow_id,
+                workflow.user_id,
+                playbook_id=close.heal.playbook_id,
+                revision=close.heal.revision,
+            )
+        # Complete execution record with success. The run did complete either
+        # way; the summary says how, so a flagged replay never reads as a clean
+        # one in the history.
+        await complete_execution(
+            execution_id=execution_id,
+            status="success",
+            summary=summary,
+            conversation_id=conversation_id,
+            trace=trace,
         )
-    # Complete execution record with success. The run did complete either
-    # way; the summary says how, so a flagged replay never reads as a clean
-    # one in the history.
-    await complete_execution(
-        execution_id=execution_id,
-        status="success",
-        summary=summary,
-        conversation_id=conversation_id,
-        trace=trace,
-    )
-
-    # A playbook this run wrote is checked against this run's own results:
-    # frozen on an empty result, it is distrusted before it is ever replayed.
-    await distrust_fresh_playbook(
-        workflow_id, workflow.user_id, trace, healing=not close.checks_fresh_playbook
-    )
+        # A playbook this run wrote is checked against this run's own results:
+        # frozen on an empty result, it is distrusted before it is ever replayed.
+        await distrust_fresh_playbook(
+            workflow_id, workflow.user_id, trace, healing=not close.checks_fresh_playbook
+        )
 
     # The run-now endpoint captures manual executions at queue time
     # (workflows.py); background-origin runs only flow through this task, so
@@ -1885,18 +1879,21 @@ async def _close_dead_tries(execution_ids: list[str]) -> None:
     Recorded like a run cut off at its timeout, so this try heals with their side effects on record.
     """
     interrupted = str(WorkflowFireInterrupted())
-    for run in await workflow_executions_repository.close_interrupted(execution_ids, interrupted):
-        log.warning(
-            f"{LogTag.WORKER} Closed a run its worker left running",
-            workflow_id=run.workflow_id,
-            execution_id=run.execution_id,
-            error_type=WorkflowFireInterrupted.__name__,
-        )
-        await playbook_repository.record_run_outcome(
-            run.workflow_id,
-            run.user_id,
-            PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=interrupted),
-        )
+    async with unit_of_work():
+        for run in await workflow_executions_repository.close_interrupted(
+            execution_ids, interrupted
+        ):
+            log.warning(
+                f"{LogTag.WORKER} Closed a run its worker left running",
+                workflow_id=run.workflow_id,
+                execution_id=run.execution_id,
+                error_type=WorkflowFireInterrupted.__name__,
+            )
+            await playbook_repository.record_run_outcome(
+                run.workflow_id,
+                run.user_id,
+                PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=interrupted),
+            )
 
 
 async def _hold_for_quiet_hours(workflow_id: str, context: dict[str, object] | None) -> str | None:
@@ -2060,23 +2057,23 @@ async def _execute_workflow_fire(
             return skip_reason
         # Past every gate, so a refused fire leaves the question for a later one to answer. A
         # scheduled fire gets here only with none open (_skip_asking_fire), so it closes nothing.
-        await take_question_of(
-            workflow.user_id,
-            WaiterKind.WORKFLOW,
-            workflow_id,
-            "event" if stamp.wait_met is not None else "new_run",
-        )
-
-        # Create execution record at start (before running, so the failure
-        # handler below can reference it).
-        execution = await create_execution(
-            workflow_id=workflow_id,
-            user_id=workflow.user_id,
-            trigger_type=trigger_type,
-            execution_id=fire_execution_id,
-            run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
-            scheduled_for=attempt.scheduled_for,
-        )
+        async with unit_of_work():
+            await take_question_of(
+                workflow.user_id,
+                WaiterKind.WORKFLOW,
+                workflow_id,
+                "event" if stamp.wait_met is not None else "new_run",
+            )
+            # Create execution record at start (before running, so the failure
+            # handler below can reference it).
+            execution = await create_execution(
+                workflow_id=workflow_id,
+                user_id=workflow.user_id,
+                trigger_type=trigger_type,
+                execution_id=fire_execution_id,
+                run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
+                scheduled_for=attempt.scheduled_for,
+            )
         execution_id = execution.execution_id
 
         fire = _Fire(

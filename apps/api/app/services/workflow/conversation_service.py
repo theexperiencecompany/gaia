@@ -6,6 +6,7 @@ from uuid import uuid4
 from langchain_core.messages import ToolCall
 
 from app.db.repositories.conversations import conversation_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import SystemPurpose
 from app.models.conversation_frame_models import StreamPayload, ToolDataEvent, ToolOutputEvent
 from app.models.conversation_log_models import Notice
@@ -34,18 +35,19 @@ async def get_or_create_workflow_conversation(
     ):
         return existing
 
-    conversation = await create_system_conversation(
-        user_id=user_id,
-        description=workflow_title,
-        system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
-    )
+    async with unit_of_work():
+        conversation = await create_system_conversation(
+            user_id=user_id,
+            description=workflow_title,
+            system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
+        )
 
-    # Bind the new conversation to its workflow: its source and its workflow_id.
-    await conversation_repository.set_workflow_binding(
-        conversation.conversation_id,
-        user_id=user_id,
-        workflow_id=workflow_id,
-    )
+        # Bind the new conversation to its workflow: its source and its workflow_id.
+        await conversation_repository.set_workflow_binding(
+            conversation.conversation_id,
+            user_id=user_id,
+            workflow_id=workflow_id,
+        )
 
     return conversation.conversation_id
 
