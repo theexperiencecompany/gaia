@@ -16646,7 +16646,7 @@
             "description": "First memory in the chain",
             "title": "Root Id"
           },
-          "source_id": {
+          "source_conversation_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -16655,8 +16655,8 @@
                 "type": "null"
               }
             ],
-            "description": "Source identifier (conversation ID, email ID, ...)",
-            "title": "Source Id"
+            "description": "The conversation this memory was learned from, while it exists",
+            "title": "Source Conversation Id"
           },
           "source_type": {
             "$ref": "#/components/schemas/MemorySourceType",
@@ -16701,7 +16701,7 @@
           "forget_after",
           "forget_reason",
           "source_type",
-          "source_id",
+          "source_conversation_id",
           "created_at",
           "updated_at",
           "relevance_score",
@@ -24323,6 +24323,54 @@
         "title": "RetryMessageRequest",
         "type": "object"
       },
+      "RunEndReason": {
+        "description": "Why a run that did not succeed ended; a successful or running one has none.",
+        "enum": [
+          "overlapped",
+          "unpaid",
+          "owner_dormant",
+          "onboarding_incomplete",
+          "awaiting_answer",
+          "not_connected",
+          "quota_exhausted",
+          "cost_budget",
+          "timed_out",
+          "interrupted",
+          "agent_error",
+          "playbook_fallback_failed"
+        ],
+        "title": "RunEndReason",
+        "type": "string"
+      },
+      "RunMode": {
+        "description": "Which path carried a run: the agent, a playbook replay, or a system pipeline.",
+        "enum": [
+          "replay",
+          "agent",
+          "heal",
+          "replay_fallback",
+          "system"
+        ],
+        "title": "RunMode",
+        "type": "string"
+      },
+      "RunPathReason": {
+        "description": "Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.",
+        "enum": [
+          "wait_met",
+          "lookup_failed",
+          "no_playbook",
+          "stale_workflow_hash",
+          "heal_attempts_exhausted",
+          "heal",
+          "stopped_by_user",
+          "workflow_hash_match",
+          "replay_stopped",
+          "replay_suspect"
+        ],
+        "title": "RunPathReason",
+        "type": "string"
+      },
       "SandboxExecuteRequest": {
         "properties": {
           "data": {
@@ -26164,7 +26212,7 @@
         "type": "object"
       },
       "Skill": {
-        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.",
+        "description": "An installed skill, flat: its frontmatter fields beside ownership and installation tracking.\n\nA system skill has no owner. id (a UUID) is inherited from StoredDocument.",
         "properties": {
           "allowed_tools": {
             "description": "Pre-approved tools (experimental)",
@@ -26228,6 +26276,18 @@
             "title": "Installed At",
             "type": "string"
           },
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The integration whose agent runs this skill; None for the executor",
+            "title": "Integration Id"
+          },
           "license": {
             "anyOf": [
               {
@@ -26271,8 +26331,8 @@
             "title": "Source Url"
           },
           "target": {
-            "default": "executor",
             "description": "Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)",
+            "readOnly": true,
             "title": "Target",
             "type": "string"
           },
@@ -26281,9 +26341,16 @@
             "type": "string"
           },
           "user_id": {
-            "description": "User who installed this skill, or SYSTEM_USER_ID for a system skill",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who installed this skill; None for a system skill",
+            "title": "User Id"
           },
           "vfs_path": {
             "description": "Logical storage path for this skill",
@@ -26296,7 +26363,7 @@
           "user_id",
           "name",
           "description",
-          "target",
+          "integration_id",
           "license",
           "compatibility",
           "metadata",
@@ -26308,7 +26375,8 @@
           "source_url",
           "installed_at",
           "updated_at",
-          "files"
+          "files",
+          "target"
         ],
         "title": "Skill",
         "type": "object"
@@ -27818,12 +27886,6 @@
             "description": "Unique identifier for the support request",
             "title": "Id",
             "type": "string"
-          },
-          "metadata": {
-            "additionalProperties": true,
-            "description": "Additional metadata",
-            "title": "Metadata",
-            "type": "object"
           },
           "status": {
             "$ref": "#/components/schemas/SupportRequestStatus",
@@ -30637,12 +30699,6 @@
             ],
             "description": "Cron expression for scheduled workflows",
             "title": "Cron Expression"
-          },
-          "enabled": {
-            "default": true,
-            "description": "Whether the trigger is enabled",
-            "title": "Enabled",
-            "type": "boolean"
           },
           "next_run": {
             "anyOf": [
@@ -33960,10 +34016,6 @@
             ],
             "title": "Cron Expression"
           },
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          },
           "timezone": {
             "anyOf": [
               {
@@ -33994,7 +34046,6 @@
           "type",
           "cron_expression",
           "trigger_name",
-          "enabled",
           "timezone"
         ],
         "title": "WorkflowCreatedTriggerConfig",
@@ -34224,6 +34275,17 @@
             "description": "Conversation containing the full execution",
             "title": "Conversation Id"
           },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowDelivery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the result reached the user; None when nothing was delivered"
+          },
           "duration_seconds": {
             "anyOf": [
               {
@@ -34235,6 +34297,17 @@
             ],
             "description": "Execution duration in seconds",
             "title": "Duration Seconds"
+          },
+          "end_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunEndReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run failed or was skipped; None while it runs or succeeded"
           },
           "error_message": {
             "anyOf": [
@@ -34252,6 +34325,59 @@
             "description": "Unique execution identifier",
             "title": "Execution Id",
             "type": "string"
+          },
+          "notification_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The notification that carried the result",
+            "title": "Notification Id"
+          },
+          "playbook_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The playbook the run replayed or healed",
+            "title": "Playbook Id"
+          },
+          "playbook_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunPathReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the run took its path, as the playbook check decided"
+          },
+          "run_mode": {
+            "$ref": "#/components/schemas/RunMode",
+            "default": "agent",
+            "description": "Which path carried the run; agent until one is chosen"
+          },
+          "scheduled_for": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The schedule occurrence the run fired for",
+            "title": "Scheduled For"
           },
           "started_at": {
             "description": "When the execution started",
@@ -34319,6 +34445,13 @@
           "summary",
           "error_message",
           "trigger_type",
+          "end_reason",
+          "run_mode",
+          "playbook_id",
+          "playbook_reason",
+          "scheduled_for",
+          "delivery",
+          "notification_id",
           "trace"
         ],
         "title": "WorkflowExecution",
@@ -35049,9 +35182,16 @@
             "title": "Updated At"
           },
           "user_id": {
-            "description": "User ID who owns this workflow",
-            "title": "User Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The user who owns this workflow; None for a GAIA template",
+            "title": "User Id"
           }
         },
         "required": [

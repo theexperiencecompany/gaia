@@ -279,7 +279,7 @@ def test_a_tool_shape_under_an_unknown_scope_is_quarantined() -> None:
 # ---- support requests ----
 
 
-def test_a_support_request_stored_with_priority_tags_and_resolution_still_moves() -> None:
+def test_a_support_request_stored_with_priority_tags_resolution_and_metadata_still_moves() -> None:
     spec = next(s for s in LEAF_SPECS if s.collection == "support_requests")
     stored = {
         "_id": "7c5b1a0e-0000-4000-8000-000000000001",
@@ -293,13 +293,14 @@ def test_a_support_request_stored_with_priority_tags_and_resolution_still_moves(
         "priority": "medium",
         "tags": ["billing"],
         "resolved_at": T0,
+        "metadata": {"source": "web_form", "user_agent": None},
         "created_at": T0,
         "updated_at": T0,
     }
     for normalise in spec.normalisers:
         stored = normalise(stored)
 
-    assert not {"priority", "tags", "resolved_at"} & stored.keys()
+    assert not {"priority", "tags", "resolved_at", "metadata"} & stored.keys()
     assert spec.move(stored) is not None
 
 

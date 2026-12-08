@@ -234,9 +234,6 @@ FREE_MEMORY_CAP_COUNT_SAFETY_MARGIN = 10
 # Max length of an agent/user-supplied forget reason (matches the DB column).
 FORGET_REASON_MAX_CHARS = 200
 
-# Core documents keep this many previous versions in their history column.
-DOCUMENT_HISTORY_LIMIT = 10
-
 # Consolidation (core-doc rewriting) is debounced per user: every ingestion
 # merges its affected doc types into a Redis pending set, and a single
 # in-process waiter rewrites the docs once the debounce window elapses.

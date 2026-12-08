@@ -188,7 +188,7 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         "support_requests",
         support_request_repository,
         Rules(
-            normalisers=(drop_fields("priority", "tags", "resolved_at"),),
+            normalisers=(drop_fields("priority", "tags", "resolved_at", "metadata"),),
             references=(OWNED,),
         ),
     ),

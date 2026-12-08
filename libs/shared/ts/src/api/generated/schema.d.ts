@@ -13775,10 +13775,10 @@ export interface components {
              */
             root_id: string | null;
             /**
-             * Source Id
-             * @description Source identifier (conversation ID, email ID, ...)
+             * Source Conversation Id
+             * @description The conversation this memory was learned from, while it exists
              */
-            source_id: string | null;
+            source_conversation_id: string | null;
             /**
              * @description Where this memory was ingested from
              * @default conversation
@@ -17342,6 +17342,24 @@ export interface components {
             /** Target */
             target: string;
         };
+        /**
+         * RunEndReason
+         * @description Why a run that did not succeed ended; a successful or running one has none.
+         * @enum {string}
+         */
+        RunEndReason: "overlapped" | "unpaid" | "owner_dormant" | "onboarding_incomplete" | "awaiting_answer" | "not_connected" | "quota_exhausted" | "cost_budget" | "timed_out" | "interrupted" | "agent_error" | "playbook_fallback_failed";
+        /**
+         * RunMode
+         * @description Which path carried a run: the agent, a playbook replay, or a system pipeline.
+         * @enum {string}
+         */
+        RunMode: "replay" | "agent" | "heal" | "replay_fallback" | "system";
+        /**
+         * RunPathReason
+         * @description Why a run took its path: the playbook check's verdict, stored on the run and on its wide event.
+         * @enum {string}
+         */
+        RunPathReason: "wait_met" | "lookup_failed" | "no_playbook" | "stale_workflow_hash" | "heal_attempts_exhausted" | "heal" | "stopped_by_user" | "workflow_hash_match" | "replay_stopped" | "replay_suspect";
         /** SandboxExecuteRequest */
         SandboxExecuteRequest: {
             /** Data */
@@ -18108,7 +18126,7 @@ export interface components {
          * Skill
          * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     A system skill carries SYSTEM_USER_ID. id (a UUID) is inherited from StoredDocument.
+         *     A system skill has no owner. id (a UUID) is inherited from StoredDocument.
          */
         Skill: {
             /**
@@ -18150,6 +18168,11 @@ export interface components {
             /** Installed At */
             installed_at: string;
             /**
+             * Integration Id
+             * @description The integration whose agent runs this skill; None for the executor
+             */
+            integration_id: string | null;
+            /**
              * License
              * @description License name or reference
              */
@@ -18176,16 +18199,15 @@ export interface components {
             /**
              * Target
              * @description Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)
-             * @default executor
              */
-            target: string;
+            readonly target: string;
             /** Updated At */
             updated_at: string;
             /**
              * User Id
-             * @description User who installed this skill, or SYSTEM_USER_ID for a system skill
+             * @description The user who installed this skill; None for a system skill
              */
-            user_id: string;
+            user_id: string | null;
             /**
              * Vfs Path
              * @description Logical storage path for this skill
@@ -18966,13 +18988,6 @@ export interface components {
              * @description Unique identifier for the support request
              */
             id: string;
-            /**
-             * Metadata
-             * @description Additional metadata
-             */
-            metadata?: {
-                [key: string]: unknown;
-            };
             /**
              * @description Current status
              * @default open
@@ -20147,12 +20162,6 @@ export interface components {
              * @description Cron expression for scheduled workflows
              */
             cron_expression?: string | null;
-            /**
-             * Enabled
-             * @description Whether the trigger is enabled
-             * @default true
-             */
-            enabled?: boolean;
             /**
              * Next Run
              * @description Next scheduled execution time
@@ -21448,8 +21457,6 @@ export interface components {
         WorkflowCreatedTriggerConfig: {
             /** Cron Expression */
             cron_expression: string | null;
-            /** Enabled */
-            enabled: boolean;
             /** Timezone */
             timezone: string | null;
             /** Trigger Name */
@@ -21550,11 +21557,15 @@ export interface components {
              * @description Conversation containing the full execution
              */
             conversation_id: string | null;
+            /** @description How the result reached the user; None when nothing was delivered */
+            delivery: components["schemas"]["WorkflowDelivery"] | null;
             /**
              * Duration Seconds
              * @description Execution duration in seconds
              */
             duration_seconds: number | null;
+            /** @description Why the run failed or was skipped; None while it runs or succeeded */
+            end_reason: components["schemas"]["RunEndReason"] | null;
             /**
              * Error Message
              * @description Error message if execution failed
@@ -21565,6 +21576,28 @@ export interface components {
              * @description Unique execution identifier
              */
             execution_id: string;
+            /**
+             * Notification Id
+             * @description The notification that carried the result
+             */
+            notification_id: string | null;
+            /**
+             * Playbook Id
+             * @description The playbook the run replayed or healed
+             */
+            playbook_id: string | null;
+            /** @description Why the run took its path, as the playbook check decided */
+            playbook_reason: components["schemas"]["RunPathReason"] | null;
+            /**
+             * @description Which path carried the run; agent until one is chosen
+             * @default agent
+             */
+            run_mode: components["schemas"]["RunMode"];
+            /**
+             * Scheduled For
+             * @description The schedule occurrence the run fired for
+             */
+            scheduled_for: string | null;
             /**
              * Started At
              * Format: date-time
@@ -22016,9 +22049,9 @@ export interface components {
             updated_at: string | null;
             /**
              * User Id
-             * @description User ID who owns this workflow
+             * @description The user who owns this workflow; None for a GAIA template
              */
-            user_id: string;
+            user_id: string | null;
         };
         /**
          * WorkItem
@@ -22754,6 +22787,9 @@ export type ResetSessionResponse = components['schemas']['ResetSessionResponse']
 export type ResetWorkflowResponse = components['schemas']['ResetWorkflowResponse'];
 export type RetractFrame = components['schemas']['RetractFrame'];
 export type RetryMessageRequest = components['schemas']['RetryMessageRequest'];
+export type RunEndReason = components['schemas']['RunEndReason'];
+export type RunMode = components['schemas']['RunMode'];
+export type RunPathReason = components['schemas']['RunPathReason'];
 export type SandboxExecuteRequest = components['schemas']['SandboxExecuteRequest'];
 export type SandboxExecuteResponse = components['schemas']['SandboxExecuteResponse'];
 export type SandboxToolSchemaRequest = components['schemas']['SandboxToolSchemaRequest'];

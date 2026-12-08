@@ -206,12 +206,12 @@ class TestSupportRequests:
         attachment = SupportAttachment(
             filename="a.png", file_size=3, content_type="image/png", uploaded_at=NOW
         )
-        created = await repo.create(_request(attachments=[attachment], metadata={"source": "web"}))
+        created = await repo.create(_request(attachments=[attachment]))
 
         fetched = await repo.get(created.id)
 
         assert fetched == created
-        assert (fetched.attachments, fetched.metadata) == ([attachment], {"source": "web"})
+        assert fetched.attachments == [attachment]
 
     async def test_a_visitor_ticket_has_no_user_and_is_in_no_users_listing(self, repo):
         created = await repo.create(_request(user_id=None, user_email="visitor@example.com"))

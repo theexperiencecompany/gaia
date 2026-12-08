@@ -27,7 +27,7 @@ from sqlalchemy import (
     cast,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
+from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
@@ -370,13 +370,6 @@ class MemoryDocument(Base):
     doc_type: Mapped[str] = mapped_column(Text, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    # Last N previous versions: [{version, content, updated_at}], newest first.
-    history: Mapped[list[dict[str, Any]]] = mapped_column(
-        JSONB,
-        default=list,
-        nullable=False,
-        comment="Earlier versions of the document, newest first; read and written whole.",
-    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

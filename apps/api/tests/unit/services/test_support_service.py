@@ -14,7 +14,6 @@ from app.models.support_models import (
     SupportRequestCreate,
     SupportRequestDocument,
     SupportRequestResponse,
-    SupportRequestSource,
     SupportRequestStatus,
     SupportRequestType,
 )
@@ -393,7 +392,6 @@ class TestCreateSupportRequest:
             sample_request_data.description,
             SupportRequestStatus.OPEN,
         )
-        assert stored.metadata == {"source": "web_form", "user_agent": None}
         assert result.success is True
         assert result.ticket_id == stored.ticket_id
         assert result.support_request is not None and result.support_request.id == stored.id
@@ -450,19 +448,6 @@ class TestCreateSupportRequest:
         [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
         assert stored.user_id is None
 
-    async def test_the_source_form_is_recorded(
-        self, mock_support_repo, mock_enqueue, sample_request_data
-    ):
-        await create_support_request(
-            sample_request_data,
-            None,
-            USER_EMAIL,
-            source=SupportRequestSource.PUBLIC_CONTACT_FORM,
-        )
-
-        [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
-        assert stored.metadata["source"] == "public_contact_form"
-
     async def test_the_ticket_id_date_segment_is_read_against_utc(
         self, mock_support_repo, mock_enqueue, sample_request_data
     ):
@@ -485,11 +470,6 @@ class TestCreateSupportRequestWithAttachments:
 
         [(stored,)] = [c.args for c in mock_support_repo.create.await_args_list]
         assert [a.filename for a in stored.attachments] == ["a.png", "b.png"]
-        assert stored.metadata == {
-            "source": "web_form_with_images",
-            "user_agent": None,
-            "image_count": 2,
-        }
         assert mock_blob_store.put.await_count == 2
         mock_blob_store.delete.assert_not_awaited()
         mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)

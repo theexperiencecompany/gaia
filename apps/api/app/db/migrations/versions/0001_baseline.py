@@ -191,7 +191,6 @@ def _create_tables() -> None:
         sa.Column("doc_type", sa.Text(), nullable=False),
         sa.Column("content", sa.Text(), nullable=False),
         sa.Column("version", sa.Integer(), nullable=False),
-        sa.Column("history", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id", name="memory_documents_pkey"),
         sa.UniqueConstraint("user_id", "doc_type", name="uq_memory_documents_user_doc"),
@@ -715,7 +714,6 @@ def _default_created_at() -> None:
 
 #: Each native JSONB column and why it is a document (COMMENT ON is idempotent, so it adopts too).
 _DOCUMENT_COMMENTS: tuple[tuple[str, str, str], ...] = (
-    ("memory_documents", "history", "Earlier versions of the document, newest first; read and written whole."),
     ("catalog_embeddings", "value", "The catalog document this row embeds; read and written whole."),
 )
 

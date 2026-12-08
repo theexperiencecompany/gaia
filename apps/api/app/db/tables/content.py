@@ -337,13 +337,6 @@ class SupportRequestRow(Base):
         server_default="[]",
         comment="SupportAttachment list uploaded with the request, written once and read whole",
     )
-    metadata_: Mapped[dict[str, object]] = mapped_column(
-        "metadata",
-        JSONB,
-        nullable=False,
-        server_default="{}",
-        comment="Submission context (source, user agent, image count), written once and read whole",
-    )
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

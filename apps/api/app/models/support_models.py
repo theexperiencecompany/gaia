@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Annotated, Any
+from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
@@ -16,14 +16,6 @@ class SupportRequestType(str, Enum):
 
     SUPPORT = "support"
     FEATURE = "feature"
-
-
-class SupportRequestSource(str, Enum):
-    """Which form a support request came in through, stored in its metadata."""
-
-    WEB_FORM = "web_form"
-    WEB_FORM_WITH_IMAGES = "web_form_with_images"
-    PUBLIC_CONTACT_FORM = "public_contact_form"
 
 
 class SupportRequestStatus(str, Enum):
@@ -88,7 +80,6 @@ class SupportRequestResponse(BaseModel):
     )
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
-    metadata: dict[str, Any] = Field(default_factory=dict, description="Additional metadata")
     attachments: list[SupportAttachment] = Field(
         default_factory=list, description="File attachments"
     )
@@ -185,7 +176,6 @@ class SupportRequestDocument(StoredDocument):
     created_at: datetime
     updated_at: datetime | None = None
     attachments: list[SupportAttachment] = Field(default_factory=list)
-    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class SupportRequestUpdate(BaseModel):

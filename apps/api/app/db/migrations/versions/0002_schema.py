@@ -998,7 +998,6 @@ def upgrade() -> None:
     sa.Column('status', sa.Text(), server_default='open', nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('attachments', postgresql.JSONB(astext_type=sa.Text()), server_default='[]', nullable=False, comment='SupportAttachment list uploaded with the request, written once and read whole'),
-    sa.Column('metadata', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment='Submission context (source, user agent, image count), written once and read whole'),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("user_email = lower(user_email) AND user_email ~ '^[^@[:space:]]+@[^@[:space:]]+$'", name=op.f('support_requests_user_email_check')),
     sa.CheckConstraint("status IN ('closed', 'in_progress', 'open', 'resolved')", name=op.f('support_requests_status_check')),

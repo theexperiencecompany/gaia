@@ -1,4 +1,4 @@
-"""The memory store's version bumps on real Postgres: two concurrent writers never fork a chain or drop a history entry."""
+"""The memory store's version bumps on real Postgres: two concurrent writers never fork a chain or reuse a document version."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.memory import (
-    DOCUMENT_HISTORY_LIMIT,
     MemoryDocType,
     MemoryKind,
     MemoryRelationType,
@@ -92,13 +91,11 @@ async def test_first_document_write_races_do_not_raise_or_lose_content(
     assert final is not None
     assert sorted(row.version for row in rows) == [1, 2]
     assert final.version == 2
-    assert [entry["content"] for entry in final.history] == [
-        next(row.content for row in rows if row.version == 1)
-    ]
+    assert final.content == next(row.content for row in rows if row.version == 2)
 
 
 @pytest.mark.regression
-async def test_concurrent_document_rewrites_keep_version_and_history_in_step(
+async def test_concurrent_document_rewrites_keep_a_distinct_version_each(
     make_user: MakeUser,
 ) -> None:
     await make_user(USER)
@@ -111,18 +108,3 @@ async def test_concurrent_document_rewrites_keep_version_and_history_in_step(
     final = await pg_store.get_document(USER, MemoryDocType.MEMORY_MD)
     assert final is not None
     assert final.version == 6
-    assert [entry["version"] for entry in final.history] == [5, 4, 3, 2, 1]
-
-
-async def test_document_history_is_capped_newest_first(make_user: MakeUser) -> None:
-    await make_user(USER)
-    for n in range(DOCUMENT_HISTORY_LIMIT + 3):
-        await pg_store.upsert_document(USER, MemoryDocType.PEOPLE_MD, f"v{n + 1}")
-
-    final = await pg_store.get_document(USER, MemoryDocType.PEOPLE_MD)
-
-    assert final is not None
-    assert len(final.history) == DOCUMENT_HISTORY_LIMIT
-    assert final.history[0]["version"] == final.version - 1
-    assert final.history[0]["content"] == f"v{final.version - 1}"
-    assert isinstance(final.history[0]["updated_at"], str)

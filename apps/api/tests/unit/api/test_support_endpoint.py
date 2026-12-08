@@ -360,7 +360,6 @@ class TestSubmitPublicSupportRequest:
         assert stored.user_id is None
         assert stored.user_email == "visitor@example.com"
         assert stored.user_name == "Vis Itor"
-        assert stored.metadata["source"] == "public_contact_form"
         assert stored.id is not None and len(stored.id) == 36
         pipeline.emails.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
         pipeline.capture.assert_not_called()

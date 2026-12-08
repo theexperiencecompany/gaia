@@ -17,7 +17,6 @@ from app.models.support_models import (
     SupportRequestListResponse,
     SupportRequestPagination,
     SupportRequestResponse,
-    SupportRequestSource,
     SupportRequestStatus,
     SupportRequestSubmissionResponse,
 )
@@ -209,7 +208,6 @@ async def create_support_request(
     user_id: str | None,
     user_email: str,
     user_name: str | None = None,
-    source: SupportRequestSource = SupportRequestSource.WEB_FORM,
 ) -> SupportRequestSubmissionResponse:
     """Store a new support request and queue its email notifications.
 
@@ -228,7 +226,6 @@ async def create_support_request(
             title=request_data.title,
             description=request_data.description,
             created_at=datetime.now(UTC),
-            metadata={"source": source.value, "user_agent": None},
         )
     )
     log.info("Support request created", ticket_id=ticket_id, user_id=user_id)
@@ -276,11 +273,6 @@ async def create_support_request_with_attachments(
                 description=request_data.description,
                 created_at=current_time,
                 attachments=processed_attachments,
-                metadata={
-                    "source": SupportRequestSource.WEB_FORM_WITH_IMAGES.value,
-                    "user_agent": None,
-                    "image_count": len(processed_attachments),
-                },
             )
         )
     except AfterCommitError:
