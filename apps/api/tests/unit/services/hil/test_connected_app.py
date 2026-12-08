@@ -376,7 +376,10 @@ class TestAnAsk:
         assert HEADLINE in verdict.error.detail
         assert "'create_todo'" in verdict.error.detail
         assert CHAT_URL in verdict.error.hint
-        assert row.approval_id in verdict.error.hint
+        assert (
+            f"Calling again before they decide returns this same request ({row.approval_id})."
+            in verdict.error.hint
+        )
 
     async def test_a_chat_that_refuses_the_ask_registers_nothing(self, world: World) -> None:
         world.carried.return_value = False
@@ -501,6 +504,7 @@ class TestCallingAgain:
         assert isinstance(verdict, DispatchError), verdict
         assert verdict.kind is DispatchErrorKind.APPROVAL_NOT_RUN
         assert "already redeemed" in verdict.detail
+        assert verdict.hint.startswith("Tell the user what happened")
 
     async def test_an_approval_with_a_change_runs_nothing_and_names_the_change(
         self, world: World
@@ -515,6 +519,20 @@ class TestCallingAgain:
         assert isinstance(verdict, DispatchError), verdict
         assert verdict.kind is DispatchErrorKind.APPROVAL_NOT_RUN
         assert "make it oat milk" in verdict.detail
+        assert verdict.detail.endswith("Nothing was run.")
+        assert verdict.hint.startswith("Make that change and call again")
+
+    async def test_an_approval_whose_run_already_happened_is_never_redeemed_again(
+        self, world: World
+    ) -> None:
+        first = await _pending()
+        world.ledger.live = world.ledger.only()
+        world.decide(world.ledger.live, ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
+
+        verdict = await app_call_verdict(_app_call())
+
+        world.redeem.assert_not_awaited()
+        assert verdict == first
 
     async def test_only_a_declined_or_lapsed_ask_refuses_the_call(self, world: World) -> None:
         await _pending()
@@ -547,7 +565,8 @@ class TestARefusal:
         assert refused.kind is DispatchErrorKind.APPROVAL_DENIED
         assert "'create_todo'" in refused.detail
         assert "'not today'" in refused.detail
-        assert asks_again in refused.hint
+        assert refused.hint.startswith("Nothing was run. Do not call it again")
+        assert refused.hint.endswith(f"after {asks_again}.")
         assert len(world.ledger.rows) == 1
 
     async def test_a_declined_call_asks_again_once_its_window_has_passed(
@@ -569,7 +588,7 @@ class TestARefusal:
 
         assert isinstance(refused, DispatchError), refused
         assert refused.kind is DispatchErrorKind.APPROVAL_DENIED
-        assert "They said" not in refused.detail
+        assert refused.detail.endswith(f"({row.summary}).")
         assert asked.link.approval_id != first.link.approval_id
 
     async def test_a_call_asked_again_after_its_window_tells_the_app_the_user_declined_it(
@@ -609,7 +628,8 @@ class TestARefusal:
 
         assert isinstance(refused, DispatchError), refused
         assert refused.kind is DispatchErrorKind.APPROVAL_EXPIRED
-        assert ends.strftime("%Y-%m-%d %H:%M UTC") in refused.hint
+        assert refused.hint.startswith("Nothing was run. Ask the user whether they still want it")
+        assert refused.hint.endswith(f"after {ends.strftime('%Y-%m-%d %H:%M UTC')}.")
         assert asked.link.approval_id != first.link.approval_id
 
     async def test_a_lapsed_request_with_no_creation_time_fails_loud(self, world: World) -> None:

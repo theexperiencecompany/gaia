@@ -12,6 +12,7 @@ import pytest
 import time_machine
 
 from app.constants import hil as hil_constants
+from app.constants.browser import BrowserTool, IrreversibleKind
 from app.constants.execute import EXECUTE_TOOL_NAME
 from app.constants.hil import (
     ASK_DRAFT_UNREADABLE,
@@ -602,6 +603,16 @@ class TestLedgerRegistration:
             GATED_ACCOUNT_SUMMARY,
         )
         assert gate_seams.announce.await_args.args[0].summary == GATED_ACCOUNT_SUMMARY
+
+    async def test_a_browser_submit_is_kept_under_the_kind_of_step_it_commits(
+        self, gate_seams: GateSeams
+    ) -> None:
+        args = {"index": 7, "label": "Send", "site": "mail.example.com", "kind": "send"}
+
+        await gate.decide_tool_call(gated_request(name=BrowserTool.SUBMIT, args=args))
+
+        proposal = gate_seams.ledger.register.await_args.args[0]
+        assert proposal.tool_key == f"{BrowserTool.SUBMIT}:{IrreversibleKind.SEND}"
 
     async def test_a_worker_with_no_thread_is_recorded_as_unknown(
         self, gate_seams: GateSeams

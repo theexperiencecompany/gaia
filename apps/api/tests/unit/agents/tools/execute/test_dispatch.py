@@ -26,7 +26,7 @@ from app.agents.tools.execute.dispatch import (
     dispatch_config_for,
     dispatch_tool,
 )
-from app.agents.tools.execute.effect_claims import StoredEffect
+from app.agents.tools.execute.effect_claims import StoredEffect, call_digest
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.execute import EFFECT_CLAIM_KEY_PREFIX
@@ -1472,6 +1472,17 @@ class TestAClaimsEdges:
         tool.ainvoke.assert_not_awaited()
         assert replayed.output == {"status": "sent"}
 
+    async def test_the_same_call_id_for_another_tool_is_refused_and_never_acts(self) -> None:
+        sent = _tool()
+        drafted = _tool("GMAIL_CREATE_EMAIL_DRAFT")
+
+        await _send_in_graph(sent)
+        reused = await _send_in_graph(drafted)
+
+        drafted.ainvoke.assert_not_awaited()
+        assert reused.error is not None
+        assert reused.error.kind is DispatchErrorKind.IDEMPOTENCY_KEY_REUSED
+
     async def test_the_same_call_id_on_another_thread_acts_again(self) -> None:
         tool = _tool()
         other: RunnableConfig = {
@@ -1482,6 +1493,24 @@ class TestAClaimsEdges:
         await _send_in_graph(tool, other)
 
         assert tool.ainvoke.await_count == 2
+
+
+class TestACallsDigest:
+    """A claim is matched by this digest, so it names exactly one call and holds across deploys."""
+
+    def test_the_tool_the_arguments_and_the_account_each_make_another_call(self) -> None:
+        call = call_digest("GMAIL_SEND_EMAIL", {"to": "b@x"}, None)
+
+        assert call != call_digest("GMAIL_CREATE_EMAIL_DRAFT", {"to": "b@x"}, None)
+        assert call != call_digest("GMAIL_SEND_EMAIL", {"to": "c@x"}, None)
+        assert call != call_digest("GMAIL_SEND_EMAIL", {"to": "b@x"}, "work@acme.com")
+
+    def test_the_digest_bytes_are_pinned_so_a_claim_taken_before_a_deploy_still_matches(
+        self,
+    ) -> None:
+        assert call_digest("GMAIL_SEND_EMAIL", {"to": "b@x"}, "work@acme.com") == (
+            "07371097c12999ecec6e9ff510fd1465"
+        )
 
 
 class _Opaque:

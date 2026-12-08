@@ -233,6 +233,21 @@ class TestAnIdempotencyKey:
             ),
         )
 
+    async def test_a_reused_key_is_counted_as_a_failure_for_its_user(
+        self, todo_tool: MagicMock
+    ) -> None:
+        await _call(_app_space(), key="k-1")
+
+        with patch(f"{MODULE}.capture") as captured:
+            await _call(_app_space(), key="k-1", data={"title": "Wire the rent"})
+
+        captured.assert_called_once_with(
+            UserId(USER_ID),
+            ToolExecuteFailed(
+                tool_name="create_todo", reason=str(DispatchErrorKind.IDEMPOTENCY_KEY_REUSED)
+            ),
+        )
+
     async def test_a_key_reused_while_its_first_call_runs_is_refused_as_reused(
         self, todo_tool: MagicMock
     ) -> None:
@@ -388,7 +403,9 @@ class TestAnApprovalAnswer:
     async def test_an_outside_apps_call_made_for_no_user_fails_loud(
         self, todo_tool: MagicMock, verdict: AsyncMock
     ) -> None:
-        with pytest.raises(ValueError, match="made for a user"):
+        with pytest.raises(
+            ValueError, match=r"^Only an outside app's call, made for a user, is asked in GAIA\.$"
+        ):
             await dispatch_tool(
                 user_id=None,
                 tool_name="create_todo",

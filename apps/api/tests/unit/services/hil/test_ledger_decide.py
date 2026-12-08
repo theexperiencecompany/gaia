@@ -1431,9 +1431,28 @@ class TestAnAppsAskAfterItsAccessEnded:
         ):
             decision = await decide_ledger("ap_abc", user_id=USER_ID, kind=kind, via="card")
 
-        assert (decision.committed, decision.outcome) == (False, ApprovalOutcome.WITHDRAWN)
+        assert decision == LedgerDecision(
+            committed=False, approval_id="ap_abc", outcome=ApprovalOutcome.WITHDRAWN, action=None
+        )
         stands = logged_decisions["ap_abc"]
         assert (stands.outcome, stands.decider) == (ApprovalOutcome.WITHDRAWN, None)
+
+    async def test_deciding_an_ask_of_a_revoked_app_that_already_ran_reports_its_run(
+        self,
+    ) -> None:
+        ran = _app_ask(outcome=ApprovalOutcome.APPROVED, action=ActionResult.EXECUTED)
+        with (
+            patch.object(ledger_decide, "approval_ledger_repository", new=_repo(ran)),
+            patch.object(ledger_decide, "get_active_grant", new=AsyncMock(return_value=None)),
+        ):
+            decision = await decide_ledger("ap_abc", user_id=USER_ID, kind="deny", via="card")
+
+        assert decision == LedgerDecision(
+            committed=False,
+            approval_id="ap_abc",
+            outcome=ApprovalOutcome.APPROVED,
+            action=ActionResult.EXECUTED,
+        )
 
     async def test_approving_an_ask_of_a_live_app_commits(
         self, logged_decisions: dict[str, ApprovalDecided]
@@ -2817,11 +2836,11 @@ def _app_doc(approval_id: str, tool_name: str) -> ApprovalLedgerDocument:
 
 
 def _resolving(effects: Mapping[str, ToolEffect]) -> AsyncMock:
-    """Resolve each tool name to a tool declaring its effect; any other name is no tool."""
+    """Resolve each tool name to a tool declaring its effect for USER_ID; anything else is no tool."""
 
-    async def _resolve(_user_id: str | None, tool_name: str) -> ResolvedTool | None:
+    async def _resolve(user_id: str | None, tool_name: str) -> ResolvedTool | None:
         effect = effects.get(tool_name)
-        if effect is None:
+        if effect is None or user_id != USER_ID:
             return None
         return ResolvedTool(tool_name, MagicMock(), is_integration=True, declared_effect=effect)
 
@@ -2873,7 +2892,15 @@ class TestAnAppsAsksWhenItsGrantChanges:
         with patch.object(ledger_decide, "resolve_tool", new=_resolving(effects)):
             await ledger_decide.withdraw_write_asks_of_narrowed_grant("grant-claude", USER_ID)
 
+        seams.repo.list_pending_for_owner.assert_awaited_once_with(
+            USER_ID, CONNECTED_APP_OWNER, "grant-claude"
+        )
         assert _withdrawn(seams) == {
             "ap_send": ApprovalOutcome.WITHDRAWN,
             "ap_gone": ApprovalOutcome.WITHDRAWN,
         }
+        events = [c.args[1] for c in seams.capture.call_args_list]
+        assert [(e.approval_id, e.revoker) for e in events if isinstance(e, HilRevoked)] == [
+            ("ap_send", "app-access-narrowed"),
+            ("ap_gone", "app-access-narrowed"),
+        ]
