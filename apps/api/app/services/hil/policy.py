@@ -23,7 +23,7 @@ from app.models.hil_models import HILPreferences
 from app.services.hil.classification import is_tool_destructive, mcp_destructive_hint
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.tool_key import hil_call_key, mcp_tool_identity
-from app.services.hil.utils import is_proxied, tool_of, unpack_tool_call
+from app.services.hil.utils import configurable_of, is_proxied, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
 # What the gate does with one call: allow it, ask (pause for the user), or auto
@@ -105,13 +105,19 @@ async def resolved_tool_key(user_id: str, tool_name: str, args: Mapping[str, obj
 
 
 async def resolve_policy(request: ToolCallRequest, user_id: str, tool_name: str) -> GatingPolicy:
-    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy."""
-    return await call_policy(
+    """Resolve the policy for a call the graph is about to run, reading the real tool behind a proxy.
+
+    In a connected app's conversation auto asks: the judge would read the app's text as the user's words.
+    """
+    policy = await call_policy(
         user_id,
         tool_name,
         unpack_tool_call(request).args,
         lambda: gated_tool_object(request, user_id, tool_name),
     )
+    if policy == "auto" and configurable_of(request).get("connected_app_grant_id"):
+        return "ask"
+    return policy
 
 
 async def call_policy(
