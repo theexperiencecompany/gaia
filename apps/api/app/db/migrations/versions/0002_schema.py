@@ -138,8 +138,10 @@ TABLES_WITH_UPDATED_AT = (
     "user_integration_accounts",
     "user_integrations",
     "user_onboarding",
+    "user_hil_tool_overrides",
     "user_onboarding_steps",
     "user_platform_links",
+    "user_standing_permissions",
     "users",
     "waits",
     "workflow_executions",
@@ -158,6 +160,9 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "users": "id",
     "user_onboarding": "user_id",
     "user_onboarding_steps": "user_id",
+    "user_standing_permissions": "user_id",
+    "user_hil_tool_overrides": "user_id",
+    "user_nurture_events": "user_id",
     "user_platform_links": "user_id",
     "auth_credentials": "id",
     "auth_invites": "id",
@@ -344,7 +349,8 @@ def upgrade() -> None:
     sa.Column('quiet_hours_enabled', sa.Boolean(), nullable=True),
     sa.Column('quiet_hours_start_hour', sa.Integer(), nullable=True),
     sa.Column('quiet_hours_end_hour', sa.Integer(), nullable=True),
-    sa.Column('hil_preferences', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='HIL approval mode and per-tool overrides, read and written whole'),
+    sa.Column('hil_mode', sa.Text(), nullable=True, comment='The approval mode the user chose; NULL applies the default at read time'),
+    sa.Column('hil_never_auto_tools', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False, comment='Tools auto mode never judges: they always get an approval card'),
     sa.Column('notification_channel_prefs', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Per-channel notification opt-ins, read and written whole'),
     sa.Column('chat_channel_priority', postgresql.ARRAY(sa.Text()), nullable=True),
     sa.Column('starred_voice_ids', postgresql.ARRAY(sa.Text()), nullable=True),
@@ -358,7 +364,6 @@ def upgrade() -> None:
     sa.Column('last_limit_email_sent', sa.DateTime(timezone=True), nullable=True),
     sa.Column('highest_activity_tier', sa.Text(), nullable=True),
     sa.Column('highest_activity_tier_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('nurture', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='Nurture email sequence state (completed steps, history), read whole'),
     sa.Column('first_steps_collapsed', sa.Boolean(), nullable=True),
     sa.Column('first_steps_collapsed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('welcome_email_sent_at', sa.DateTime(timezone=True), nullable=True),
@@ -366,6 +371,7 @@ def upgrade() -> None:
     sa.Column('feature_flags', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment='FeatureFlag name to on/off, read and written whole'),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('users_id_object_id_check')),
     sa.CheckConstraint("highest_activity_tier IN ('bronze', 'diamond', 'gold', 'silver')", name=op.f('users_highest_activity_tier_check')),
+    sa.CheckConstraint("hil_mode IN ('always_allow', 'always_ask', 'auto')", name=op.f('users_hil_mode_check')),
     sa.CheckConstraint("role IN ('admin', 'member')", name=op.f('users_role_check')),
     sa.CheckConstraint('(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL) AND (quiet_hours_enabled IS NULL) = (quiet_hours_end_hour IS NULL)', name=op.f('users_quiet_hours_whole_check')),
     sa.CheckConstraint('quiet_hours_start_hour BETWEEN 0 AND 23 AND quiet_hours_end_hour BETWEEN 0 AND 23', name=op.f('users_quiet_hours_hours_check')),
@@ -1670,6 +1676,42 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['user_onboarding.user_id'], name=op.f('user_onboarding_steps_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'step', name=op.f('user_onboarding_steps_pkey'))
     )
+    op.create_table('user_standing_permissions',
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('id', sa.Text(), nullable=False),
+    sa.Column('scope', sa.Text(), nullable=False),
+    sa.Column('todo_id', sa.Text(), nullable=True),
+    sa.Column('integration', sa.Text(), nullable=True),
+    sa.Column('tool', sa.Text(), nullable=True),
+    sa.Column('grant', sa.Text(), nullable=False),
+    sa.Column('granted_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("scope IN ('app', 'task')", name=op.f('user_standing_permissions_scope_check')),
+    sa.CheckConstraint("(scope = 'task') = (todo_id IS NOT NULL)", name=op.f('user_standing_permissions_task_scope_names_its_todo_check')),
+    sa.CheckConstraint('(integration IS NULL) <> (tool IS NULL)', name=op.f('user_standing_permissions_names_integration_or_tool_check')),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_standing_permissions_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('user_id', 'id', name=op.f('user_standing_permissions_pkey')),
+    sa.UniqueConstraint('user_id', 'scope', 'todo_id', 'integration', 'tool', name=op.f('user_standing_permissions_reach_key'), postgresql_nulls_not_distinct=True)
+    )
+    op.create_table('user_hil_tool_overrides',
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('tool_name', sa.Text(), nullable=False),
+    sa.Column('ask', sa.Boolean(), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_hil_tool_overrides_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('user_id', 'tool_name', name=op.f('user_hil_tool_overrides_pkey'))
+    )
+    op.create_table('user_nurture_events',
+    sa.Column('id', sa.BigInteger(), sa.Identity(always=True), nullable=False),
+    sa.Column('user_id', sa.Text(), nullable=False),
+    sa.Column('step', sa.Text(), nullable=False),
+    sa.Column('at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('status', sa.Text(), nullable=False),
+    sa.CheckConstraint("status IN ('sent', 'skipped')", name=op.f('user_nurture_events_status_check')),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_nurture_events_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('user_nurture_events_pkey'))
+    )
+    op.create_index('ix_user_nurture_events_user_id', 'user_nurture_events', ['user_id'], unique=False)
     # These reference tables created in the cycle above, so they wait for both ends to exist.
     op.create_foreign_key(
         op.f('conversations_todo_id_user_id_fkey'), 'conversations', 'todos', ['todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (todo_id)'
@@ -1759,6 +1801,10 @@ def downgrade() -> None:
     op.drop_constraint(op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', type_='foreignkey')
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_table('user_onboarding_steps')
+    op.drop_index('ix_user_nurture_events_user_id', table_name='user_nurture_events')
+    op.drop_table('user_nurture_events')
+    op.drop_table('user_hil_tool_overrides')
+    op.drop_table('user_standing_permissions')
     op.drop_index('ix_todo_trigger_subscriptions_trigger_name_status', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_id', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_expires_at', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('expires_at IS NOT NULL'))

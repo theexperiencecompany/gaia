@@ -37,6 +37,8 @@ from gaia_db_migration.mapping.identity import (
     onboarding_today,
     platform_link_times,
     platform_links_as_records,
+    user_children,
+    without_children,
 )
 from gaia_db_migration.mapping.integrations import (
     refuse_legacy_connected_account,
@@ -64,6 +66,8 @@ from gaia_db_migration.normalise import (
 )
 from gaia_db_migration.spec import Quarantined
 import pytest
+
+from app.models.user_models import UserDocument
 
 T0 = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 OID = ObjectId("694d0b9fbfd9a1b7237e7e8f")
@@ -462,3 +466,50 @@ def test_no_platform_links_is_none() -> None:
     assert platform_link_times({"platform_links_connected_at": {}}) == {
         "platform_links_connected_at": None
     }
+
+
+def _user_with_hil_and_nurture() -> UserDocument:
+    return UserDocument.model_validate(
+        {
+            "id": "6812f0b3c9a14e2b7d5a9b01",
+            "email": "a@b.com",
+            "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+            "hil_preferences": {
+                "mode": "auto",
+                "never_auto_tools": ["wipe"],
+                "tool_overrides": {"send": True},
+                "standing_permissions": [
+                    {"id": "p1", "scope": "app", "tool": "send", "grant": "yes"}
+                ],
+            },
+            "nurture": {
+                "completed_steps": ["welcome", "day_1"],
+                "history": [
+                    {"step": "welcome", "at": datetime(2026, 1, 2, tzinfo=UTC), "status": "sent"}
+                ],
+            },
+        }
+    )
+
+
+def test_a_users_hil_overrides_permissions_and_nurture_become_rows() -> None:
+    rows = user_children(_user_with_hil_and_nurture(), {"id": "6812f0b3c9a14e2b7d5a9b01"})
+
+    assert rows["user_hil_tool_overrides"] == [
+        {"user_id": "6812f0b3c9a14e2b7d5a9b01", "tool_name": "send", "ask": True}
+    ]
+    assert [p["id"] for p in rows["user_standing_permissions"]] == ["p1"]
+    assert [(e["step"], e["status"]) for e in rows["user_nurture_events"]] == [
+        ("welcome", "sent"),
+        ("day_1", "skipped"),
+    ]
+
+
+def test_the_users_row_keeps_the_mode_and_drops_what_has_a_table() -> None:
+    row = without_children(_user_with_hil_and_nurture())
+
+    assert row.nurture is None
+    assert row.hil_preferences is not None
+    assert (row.hil_preferences.mode, row.hil_preferences.never_auto_tools) == ("auto", ["wipe"])
+    assert row.hil_preferences.tool_overrides == {}
+    assert row.hil_preferences.standing_permissions == []

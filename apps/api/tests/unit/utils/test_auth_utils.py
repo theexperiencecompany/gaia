@@ -19,6 +19,7 @@ from app.constants.auth import (
 )
 from app.constants.http import INTERNAL_CALLER_HEADER
 from app.constants.vfs import SYSTEM_USER_ID
+from app.models.hil_models import HILPreferences
 from app.models.user_models import (
     Impersonator,
     OnboardingPhase,
@@ -584,7 +585,7 @@ class TestAuthenticateWorkosSession:
             "timezone": "UTC",
             "picture": None,
             "custom_field": "custom_value",
-            "hil_preferences": {"theme": "dark"},
+            "hil_preferences": {"mode": "auto"},
         }
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
@@ -595,7 +596,7 @@ class TestAuthenticateWorkosSession:
             )
 
         assert user_info is not None
-        assert user_info.hil_preferences == {"theme": "dark"}
+        assert user_info.hil_preferences == HILPreferences(mode="auto")
         assert user_info.user_id == "user_id_abc"
         assert user_info.picture is None
         assert "custom_field" not in user_info.model_dump()

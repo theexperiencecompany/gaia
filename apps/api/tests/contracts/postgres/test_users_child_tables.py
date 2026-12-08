@@ -18,8 +18,7 @@ from tests.helpers import ensure_postgres_conversation
 from app.constants.hil import PermissionScope
 from app.db.repositories.subscriptions import SubscriptionsRepository
 from app.db.repositories.users import UserRepository
-from app.models.hil_models import HILPreferences, StandingPermission
-from app.models.nurture_models import NurtureState
+from app.models.hil_models import StandingPermission
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.user_models import (
     BioStatus,
@@ -79,7 +78,7 @@ class TestStandingPermissions:
 
         assert kept.id == first.id
         assert kept.grant == "just send it"
-        stored = HILPreferences.model_validate((await repo.get(user.id)).hil_preferences or {})
+        stored = (await repo.get(user.id)).hil_preferences
         assert [(p.id, p.grant) for p in stored.standing_permissions] == [
             (first.id, "just send it")
         ]
@@ -94,10 +93,33 @@ class TestStandingPermissions:
             )
         )
 
-        stored = HILPreferences.model_validate((await repo.get(user.id)).hil_preferences or {})
+        stored = (await repo.get(user.id)).hil_preferences
         assert sorted(p.tool or "" for p in stored.standing_permissions) == [
             f"tool-{n}" for n in range(5)
         ]
+
+    async def test_concurrent_grants_of_one_reach_leave_one_permission(self) -> None:
+        user = await _user()
+
+        await asyncio.gather(
+            *(
+                repo.add_standing_permission(user.id, _permission("send", f"yes {n}"))
+                for n in range(5)
+            )
+        )
+
+        stored = (await repo.get(user.id)).hil_preferences
+        assert [p.tool for p in stored.standing_permissions] == ["send"]
+
+    async def test_concurrent_overrides_of_different_tools_both_land(self) -> None:
+        user = await _user()
+
+        await asyncio.gather(
+            *(repo.set_hil_tool_override(user.id, f"tool-{n}", n % 2 == 0) for n in range(5))
+        )
+
+        stored = (await repo.get(user.id)).hil_preferences
+        assert stored.tool_overrides == {f"tool-{n}": n % 2 == 0 for n in range(5)}
 
     async def test_removal_returns_the_permission_once(self) -> None:
         user = await _user()
@@ -118,12 +140,26 @@ class TestNurtureAndLimitMarkers:
         await repo.record_nurture_step(user.id, "day_1", at=REACHED, status="sent")
         await repo.record_nurture_step(user.id, "day_1", at=REACHED, status="skipped")
 
-        state = NurtureState.model_validate((await repo.get(user.id)).nurture or {})
+        state = (await repo.get(user.id)).nurture
         assert state.completed_steps == ["day_1"]
         assert [(entry.step, entry.at, entry.status) for entry in state.history] == [
             ("day_1", REACHED, "sent"),
             ("day_1", REACHED, "skipped"),
         ]
+
+    async def test_concurrent_outcomes_are_all_recorded(self) -> None:
+        user = await _user()
+
+        await asyncio.gather(
+            *(
+                repo.record_nurture_step(user.id, f"day_{n}", at=REACHED, status="sent")
+                for n in range(5)
+            )
+        )
+
+        state = (await repo.get(user.id)).nurture
+        assert sorted(state.completed_steps) == [f"day_{n}" for n in range(5)]
+        assert len(state.history) == 5
 
     async def test_one_claimant_wins_the_weekly_limit_slot(self) -> None:
         user = await _user()

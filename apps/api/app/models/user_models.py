@@ -20,6 +20,8 @@ from app.config.feature_flags import FeatureFlag
 from app.constants.auth import InstanceRole
 from app.models.document_models import StoredDocument
 from app.models.first_steps_models import FirstStepsState
+from app.models.hil_models import HILPreferences
+from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
 from app.schemas.usage import BadgeTier
@@ -438,8 +440,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
     onboarding: OnboardingSubdocument | None = None
-    # JSONB read and written whole; validated into HILPreferences where used.
-    hil_preferences: dict[str, Any] | None = None
+    hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
@@ -470,7 +471,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
     # Nurture email sequence state (workers): completed_steps + send history.
-    nurture: dict[str, Any] | None = None
+    nurture: NurtureState | None = None
     # Activation checklist collapse (first_steps_service).
     first_steps: FirstStepsState | None = None
     # Signup's two outbound ESP deliveries, stamped when each lands (see
@@ -546,10 +547,9 @@ class AuthenticatedUser(BaseModel):
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
     onboarding: OnboardingSubdocument | None = None
-    # Typed exactly as ``UserDocument`` types them (loose there, per that
-    # class's note); nothing in ``app/`` reads them off the auth context, they
-    # are carried only so ``GET /me`` keeps serving them.
-    hil_preferences: dict[str, Any] | None = None
+    # Nothing in ``app/`` reads these off the auth context; they are carried only so
+    # ``GET /me`` keeps serving them.
+    hil_preferences: HILPreferences | None = None
     notification_channel_prefs: dict[str, bool] | None = None
     platform_links: dict[str, PlatformLinkRecord] | None = None
     platform_links_connected_at: dict[str, datetime] | None = None
@@ -566,7 +566,7 @@ class AuthenticatedUser(BaseModel):
     last_limit_email_sent: datetime | None = None
     highest_activity_tier: BadgeTier | None = None
     highest_activity_tier_at: datetime | None = None
-    nurture: dict[str, Any] | None = None
+    nurture: NurtureState | None = None
     first_steps: FirstStepsState | None = None
     welcome_email_sent_at: datetime | None = None
     marketing_contact_added_at: datetime | None = None

@@ -3,10 +3,12 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -18,6 +20,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.auth import InstanceRole
+from app.constants.hil import PermissionScope
 from app.constants.platform_links import Platform
 from app.db.postgresql import Base
 from app.db.tables.columns import (
@@ -35,6 +38,8 @@ from app.db.tables.columns import (
     user_id_column,
 )
 from app.models.device_token_models import PlatformType
+from app.models.hil_models import HILPreferences
+from app.models.nurture_models import NurtureStepStatus
 from app.models.user_instructions_models import InstructionsEditor
 from app.models.user_models import BioStatus, OnboardingNeed, OnboardingPhase, UserDocument
 from shared.py.analytics.catalog.onboarding import HeardFrom, OnboardingStep
@@ -60,8 +65,14 @@ class UserRow(Base):
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
     quiet_hours_start_hour: Mapped[int | None] = mapped_column(Integer)
     quiet_hours_end_hour: Mapped[int | None] = mapped_column(Integer)
-    hil_preferences: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="HIL approval mode and per-tool overrides, read and written whole"
+    hil_mode: Mapped[str | None] = mapped_column(
+        Text, comment="The approval mode the user chose; NULL applies the default at read time"
+    )
+    hil_never_auto_tools: Mapped[list[str]] = mapped_column(
+        ARRAY(Text),
+        nullable=False,
+        server_default="{}",
+        comment="Tools auto mode never judges: they always get an approval card",
     )
     notification_channel_prefs: Mapped[dict[str, object] | None] = mapped_column(
         JSONB, comment="Per-channel notification opt-ins, read and written whole"
@@ -78,9 +89,6 @@ class UserRow(Base):
     last_limit_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
     highest_activity_tier_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    nurture: Mapped[dict[str, object] | None] = mapped_column(
-        JSONB, comment="Nurture email sequence state (completed steps, history), read whole"
-    )
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
     first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     welcome_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -92,6 +100,7 @@ class UserRow(Base):
     __table_args__ = (
         object_id(),
         one_of("role", members(InstanceRole)),
+        one_of("hil_mode", literal_members(HILPreferences, "mode")),
         one_of("highest_activity_tier", literal_members(UserDocument, "highest_activity_tier")),
         CheckConstraint(
             "(quiet_hours_enabled IS NULL) = (quiet_hours_start_hour IS NULL)"
@@ -199,6 +208,73 @@ class UserOnboardingRow(Base):
             "updated_at",
             postgresql_where=text(f"phase = '{OnboardingPhase.PERSONALIZATION_PENDING.value}'"),
         ),
+    )
+
+
+class UserStandingPermissionRow(Base):
+    """A permission a user granted to run calls without asking: where it reaches and their words."""
+
+    __tablename__ = "user_standing_permissions"
+
+    user_id: Mapped[str] = user_id_column()
+    id: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    todo_id: Mapped[str | None] = mapped_column(Text)
+    integration: Mapped[str | None] = mapped_column(Text)
+    tool: Mapped[str | None] = mapped_column(Text)
+    grant: Mapped[str] = mapped_column(Text, nullable=False)
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("user_id", "id"),
+        one_of("scope", members(PermissionScope)),
+        CheckConstraint(
+            f"(scope = '{PermissionScope.TASK.value}') = (todo_id IS NOT NULL)",
+            name="task_scope_names_its_todo",
+        ),
+        CheckConstraint(
+            "(integration IS NULL) <> (tool IS NULL)", name="names_integration_or_tool"
+        ),
+        UniqueConstraint(
+            "user_id",
+            "scope",
+            "todo_id",
+            "integration",
+            "tool",
+            name="user_standing_permissions_reach_key",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+
+class UserHilToolOverrideRow(Base):
+    """One tool the user flipped away from their approval mode: always ask, or always allow."""
+
+    __tablename__ = "user_hil_tool_overrides"
+
+    user_id: Mapped[str] = user_id_column()
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    ask: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (PrimaryKeyConstraint("user_id", "tool_name"),)
+
+
+class UserNurtureEventRow(Base):
+    """What happened to one nurture step for a user, in the order it happened."""
+
+    __tablename__ = "user_nurture_events"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    step: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+
+    __table_args__ = (
+        one_of("status", members(NurtureStepStatus)),
+        Index("ix_user_nurture_events_user_id", "user_id"),
     )
 
 

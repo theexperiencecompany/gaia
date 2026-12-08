@@ -37,7 +37,11 @@ async def test_a_head_with_no_state_is_idle_of_everything(
 async def test_unsettled_inputs_and_live_work_set_their_flags(
     pg_engine: AsyncEngine, conversation: str
 ) -> None:
-    state = {"comms": "thinking", "unsettled_waking": [3], "work": [{"pending_approvals": []}]}
+    state: dict[str, object] = {
+        "comms": "thinking",
+        "unsettled_waking": [3],
+        "work": [{"pending_approvals": []}],
+    }
 
     assert await _flags(pg_engine, conversation, state) == ("thinking", True, True, False)
 
@@ -45,6 +49,10 @@ async def test_unsettled_inputs_and_live_work_set_their_flags(
 async def test_a_pending_approval_on_live_work_awaits_the_user(
     pg_engine: AsyncEngine, conversation: str
 ) -> None:
-    state = {"comms": "idle", "unsettled_waking": [], "work": [{"pending_approvals": ["a1"]}]}
+    state: dict[str, object] = {
+        "comms": "idle",
+        "unsettled_waking": [],
+        "work": [{"pending_approvals": ["a1"]}],
+    }
 
     assert await _flags(pg_engine, conversation, state) == ("idle", False, True, True)

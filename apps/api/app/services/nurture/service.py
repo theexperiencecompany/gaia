@@ -144,7 +144,7 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
     if not created_at:
         return False
 
-    state = NurtureState.model_validate(user.nurture or {})
+    state = user.nurture or NurtureState()
     if not _within_frequency_caps(state.history, now):
         return False
 
