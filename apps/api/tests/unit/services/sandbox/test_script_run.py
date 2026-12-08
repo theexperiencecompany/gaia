@@ -22,20 +22,10 @@ from app.services.sandbox.script_run import (
     run_script,
 )
 from app.utils.output_limiter import DEFAULT_HEAD_BYTES, DEFAULT_TAIL_BYTES
+from tests.helpers import FAKE_SANDBOX_ID, acquire_yielding, fake_sandbox
 
 MODULE = "app.services.sandbox.script_run"
 USER_ID = "u1"
-
-
-def _sbx(run: AsyncMock) -> SimpleNamespace:
-    return SimpleNamespace(sandbox_id="sbx-9", commands=SimpleNamespace(run=run), files=AsyncMock())
-
-
-def _acquire(sbx: object) -> MagicMock:
-    manager = MagicMock()
-    manager.__aenter__ = AsyncMock(return_value=sbx)
-    manager.__aexit__ = AsyncMock(return_value=False)
-    return MagicMock(return_value=manager)
 
 
 @pytest.fixture
@@ -52,9 +42,9 @@ async def _run(
     *,
     script: str = "python job.py",
     effect: AllowedEffect = AllowedEffect.READ_WRITE,
-) -> tuple[object, SimpleNamespace, MagicMock]:
-    sbx = _sbx(run)
-    acquire = _acquire(sbx)
+) -> tuple[object, AsyncMock, MagicMock]:
+    sbx = fake_sandbox(run)
+    acquire = acquire_yielding(sbx)
     with patch(f"{MODULE}.acquire_sandbox", new=acquire):
         result = await run_script(user_id=USER_ID, script=script, effect=effect, run_id="run-1")
     return result, sbx, acquire
@@ -74,7 +64,7 @@ class TestRunScript:
         assert claims.user_id == USER_ID
         assert claims.run_id == "run-1"
         assert claims.stream_id is None
-        assert claims.sandbox_id == "sbx-9"
+        assert claims.sandbox_id == FAKE_SANDBOX_ID
         assert claims.scoped_tool_names is None
 
     async def test_the_client_is_seeded_and_the_script_runs_at_the_workspace_root(self) -> None:
@@ -126,7 +116,7 @@ class TestRunScript:
         "script", ["", "   ", "x" * (BASH_MAX_COMMAND_LENGTH + 1)], ids=["empty", "blank", "long"]
     )
     async def test_a_script_past_the_limits_runs_nothing(self, script: str) -> None:
-        acquire = _acquire(_sbx(AsyncMock()))
+        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
         with patch(f"{MODULE}.acquire_sandbox", new=acquire), pytest.raises(InvalidScriptError):
             await run_script(
                 user_id=USER_ID,
@@ -140,7 +130,7 @@ class TestRunScript:
 @pytest.mark.unit
 class TestCodeModeOff:
     async def _refused(self) -> CodeModeDisabledError:
-        acquire = _acquire(_sbx(AsyncMock()))
+        acquire = acquire_yielding(fake_sandbox(AsyncMock()))
         with (
             patch(f"{MODULE}.acquire_sandbox", new=acquire),
             pytest.raises(CodeModeDisabledError) as refused,
