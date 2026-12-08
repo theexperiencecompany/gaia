@@ -61,17 +61,17 @@ from app.services.notification_service import notification_service
 from app.services.onboarding import inbox_scan_cache
 from app.services.onboarding.inbox_triage_service import triage_inbox
 from app.services.onboarding.intelligence_job import personalization_already_ran
+from app.services.onboarding.profile_card import (
+    generate_holo_card_content,
+    generate_profile_card_design,
+    get_user_metadata,
+)
 from app.services.onboarding.social_profile_service import (
     dedup_profiles_by_platform,
     extract_social_profiles_from_emails,
 )
 from app.services.onboarding.writing_style_service import learn_writing_style
 from app.utils.background_tasks import spawn_background_task
-from app.utils.profile_card import (
-    generate_holo_card_content,
-    generate_profile_card_design,
-    get_user_metadata,
-)
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.user_display import display_name
 from app.workers.queue import enqueue_worker_job

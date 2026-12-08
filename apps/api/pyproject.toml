@@ -325,23 +325,3 @@ name = "app.utils never pulls the model stack"
 type = "forbidden"
 source_modules = ["app.utils"]
 forbidden_modules = ["langchain_core", "langchain", "langgraph", "transformers"]
-ignore_imports = [
-  # Utils that genuinely manipulate LangChain messages/runnables or a LangGraph
-  # runtime — for these the import IS the work.
-  "app.utils.file_utils -> langchain_core",
-  "app.utils.mcp_utils -> langchain_core",
-  "app.utils.multimodal -> langchain_core",
-  "app.utils.research_utils -> langchain_core",
-  "app.utils.composio_hooks.gmail_hooks -> app.models.agent_models",
-  "app.utils.composio_hooks.reddit_hooks -> app.models.agent_models",
-  "app.utils.composio_hooks.twitter_hooks -> app.models.agent_models",
-  "app.utils.device_onboarding -> app.models.agent_models",
-  # Utils that call the LLM client / vision helpers / tool registry outright —
-  # same family as the langchain_core entries above, one hop further out.
-  "app.utils.file_utils -> app.agents.llm.client",
-  # Catches the vision helper's not-configured error to degrade an image upload.
-  "app.utils.file_utils -> app.agents.llm.exceptions",
-  "app.utils.file_utils -> app.agents.llm.vision",
-  "app.utils.profile_card -> app.agents.llm.client",
-  "app.utils.research_utils -> app.agents.llm.client",
-]

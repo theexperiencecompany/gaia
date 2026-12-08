@@ -22,11 +22,11 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.store.base import BaseStore
 
 from app.agents.context.slots import LEADING_SLOTS, PromptSlot, slot_of
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.log_tags import LogTag
 from app.models.agent_models import config_agent_name
 from app.override.langgraph_bigtool.utils import PRUNED_MESSAGE_IDS_KEY, State
 from app.services.latency_metrics import observe_graph_node
-from app.utils.multimodal import extract_text_content
 from shared.py.wide_events import log
 
 #: Wide-event field per leading slot. Spelled out rather than derived from the enum

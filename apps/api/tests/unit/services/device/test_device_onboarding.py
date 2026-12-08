@@ -15,7 +15,7 @@ from app.constants.device_bridge import (
     DEVICE_UP_COMMAND,
 )
 from app.models.chat_models import SourceCategory
-from app.utils import device_onboarding as mod
+from app.services.device import device_onboarding as mod
 
 _UI = SourceCategory.UI.value
 

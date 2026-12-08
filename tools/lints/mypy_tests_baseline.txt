@@ -43,8 +43,6 @@ apps/api/tests/unit/agents/test_email_processor.py	method-assign
 apps/api/tests/unit/agents/test_github_discovery.py	arg-type
 apps/api/tests/unit/agents/test_profile_crawler.py	return-value
 apps/api/tests/unit/agents/test_subagent_channel.py	arg-type
-apps/api/tests/unit/agents/test_vision_describe.py	arg-type
-apps/api/tests/unit/agents/test_vision_describe.py	attr-defined
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	dict-item
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	list-item
 apps/api/tests/unit/agents/tools/test_manage_linked_account_tool.py	arg-type
@@ -102,7 +100,6 @@ apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	attr-defin
 apps/api/tests/unit/scripts/analytics_ops/test_merge_email_persons.py	index
 apps/api/tests/unit/scripts/analytics_ops/test_reconcile.py	arg-type
 apps/api/tests/unit/scripts/test_loki.py	no-redef
-apps/api/tests/unit/scripts/test_migrate_hooked_tool_envelope.py	arg-type
 apps/api/tests/unit/scripts/test_reset_admin_password.py	arg-type
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
 apps/api/tests/unit/services/browser/test_profiles.py	arg-type
@@ -181,9 +178,7 @@ apps/api/tests/unit/utils/search/test_providers.py	attr-defined
 apps/api/tests/unit/utils/search/test_providers.py	misc
 apps/api/tests/unit/utils/test_context_utils.py	index
 apps/api/tests/unit/utils/test_context_utils.py	return-value
-apps/api/tests/unit/utils/test_profile_card.py	attr-defined
 apps/api/tests/unit/utils/test_property_never_raises.py	func-returns-value
-apps/api/tests/unit/utils/test_research_utils.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	index
 apps/api/tests/unit/utils/test_schema_fixes.py	operator

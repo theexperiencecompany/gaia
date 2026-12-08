@@ -13,7 +13,7 @@ from app.constants.mcp import (
     MCP_SERVER_NAME_METADATA_KEY,
 )
 from app.models.integration_models import StoredIntegrationTool
-from app.utils.mcp_utils import gaia_tool_names
+from app.services.mcp.mcp_utils import gaia_tool_names
 
 # A live tool's server-side identity, stamped before any GAIA-side rename so a
 # later collision recompute can always derive the name from the original.

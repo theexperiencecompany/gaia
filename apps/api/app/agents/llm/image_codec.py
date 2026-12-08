@@ -19,6 +19,7 @@ from pathlib import PurePosixPath
 
 from PIL import Image
 
+from app.agents.llm.multimodal import ContentBlock, image_content_block
 from app.constants.media import (
     DOWNSCALE_LONGEST_EDGE,
     IMAGE_EXTENSION_BY_MIME,
@@ -32,7 +33,6 @@ from app.constants.media import (
     TRANSCODE_MIME,
     TRANSCODE_QUALITY_STEPS,
 )
-from app.utils.multimodal import ContentBlock, image_content_block
 
 # base64 encodes 3 bytes as 4 chars; used to reject an oversized payload before
 # allocating the decoded copy of it.

@@ -14,14 +14,14 @@ from unittest.mock import patch
 from pydantic import ValidationError
 import pytest
 
-from app.utils.composio_hooks.outlook_hooks import (
+from app.services.composio.hooks.outlook_hooks import (
     _needs_grant,
     outlook_attachment_before_hook,
     outlook_hide_user_id_schema_modifier,
 )
-from app.utils.composio_hooks.registry import HookAbortError
+from app.services.composio.hooks.registry import HookAbortError
 
-HOOKS = "app.utils.composio_hooks.outlook_hooks"
+HOOKS = "app.services.composio.hooks.outlook_hooks"
 
 
 class TestOutlookHideUserIdSchemaModifier:

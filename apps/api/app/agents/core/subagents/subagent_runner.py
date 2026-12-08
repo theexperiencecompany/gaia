@@ -43,6 +43,7 @@ from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signatur
 from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.llm.lane import AgentRole, dev_option
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.llm.reasoning import extract_reasoning_delta
 from app.agents.prompts.delegation_prompts import SUBAGENT_NARRATION_ONLY_RESULT
 from app.agents.prompts.workflow_prompts import (
@@ -93,7 +94,6 @@ from app.models.stream_events import ReasoningPayload, ToolOutputPayload
 from app.override.langgraph_bigtool.utils import NUDGE_CONTINUE_NODE, State
 from app.services.files import FileService
 from app.services.latency_metrics import observe_subagent_run
-from app.utils.multimodal import extract_text_content
 from app.utils.tool_events import normalize_custom_event
 from shared.py.wide_events import log
 

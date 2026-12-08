@@ -1,4 +1,4 @@
-"""Unit tests for app.utils.mcp_utils module.
+"""Unit tests for app.services.mcp.mcp_utils module.
 
 Tests cover:
 - wrap_tool_with_null_filter: null filtering, auth re-raise, connection error callback,
@@ -22,14 +22,14 @@ from app.constants.mcp import MCP_TOOL_NAME_MAX_CHARS
 from app.services.mcp import mcp_errors
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
 from app.services.mcp.mcp_errors import MCPAuthorizationRequiredError
-from app.utils import errors
-from app.utils.mcp_utils import (
+from app.services.mcp.mcp_utils import (
     _CONNECTION_ERROR_PATTERNS,
     gaia_tool_names,
     source_prefixed_tool_name,
     wrap_tool_with_null_filter,
     wrap_tools_with_null_filter,
 )
+from app.utils import errors
 from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------

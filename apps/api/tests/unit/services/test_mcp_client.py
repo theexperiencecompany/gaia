@@ -100,6 +100,7 @@ from app.services.mcp.mcp_oauth import (
     handle_oauth_callback,
 )
 from app.services.mcp.mcp_token_store import MCPTokenStore
+from app.services.mcp.mcp_utils import gaia_tool_names
 from app.services.mcp.oauth_client import OAuthClient, resolve_client_credentials
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
 from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
@@ -126,7 +127,6 @@ from app.services.mcp.token_management import (
 from app.services.mcp.tool_naming import stamp_tool_metadata
 from app.services.providers.provider_credentials_service import ProviderConfig
 from app.utils.mcp_oauth_utils import MCP_PROTOCOL_VERSION
-from app.utils.mcp_utils import gaia_tool_names
 from shared.py.wide_events import log
 from tests.helpers import captured_wide_event
 

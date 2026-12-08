@@ -5,7 +5,7 @@ media is in play the list form carries base64 payloads that must never reach a
 logger, a stream, a memory ingest, or a char-based token estimate. These helpers
 are the single place that knows how to look inside that list.
 
-Image encoding and transcoding live in app/utils/image_codec.py; per-lane
+Image encoding and transcoding live in app/agents/llm/image_codec.py; per-lane
 delivery lives in app/agents/llm/vision/.
 """
 

@@ -1,12 +1,11 @@
-"""Unit tests for app.utils.multimodal.
+"""Unit tests for app.agents.llm.multimodal.
 
 These helpers are the only thing standing between a base64 image block and a
 logger, an SSE stream, a Mongo document, or a char-based token estimate. Every
 test here is really asking one question: can megabytes of base64 get through?
 """
 
-from app.constants.media import MEDIA_BLOCK_TOKEN_ESTIMATE
-from app.utils.multimodal import (
+from app.agents.llm.multimodal import (
     approx_content_chars,
     extract_text_content,
     has_media_blocks,
@@ -15,6 +14,7 @@ from app.utils.multimodal import (
     media_blocks,
     text_content_block,
 )
+from app.constants.media import MEDIA_BLOCK_TOKEN_ESTIMATE
 
 BIG_B64 = "QUJDRA" * 20_000
 IMAGE = {"type": "image", "base64": BIG_B64, "mime_type": "image/png"}

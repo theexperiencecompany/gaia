@@ -19,18 +19,18 @@ import pytest
 
 from app.constants.email import EMAIL_ATTACHMENTS_PARAM_DESCRIPTION
 from app.models.mail_models import AttachmentReference
-from app.utils.composio_hooks import file_upload_hooks
-from app.utils.composio_hooks.file_upload_hooks import (
+from app.services.composio.hooks import file_upload_hooks
+from app.services.composio.hooks.file_upload_hooks import (
     file_upload_before_hook,
     file_upload_schema_modifier,
     find_native_upload_param,
     resolve_tool_attachments,
     swapped_upload_param,
 )
-from app.utils.composio_hooks.registry import HookAbortError
+from app.services.composio.hooks.registry import HookAbortError
 from app.utils.errors import AppError
 
-HOOKS = "app.utils.composio_hooks.file_upload_hooks"
+HOOKS = "app.services.composio.hooks.file_upload_hooks"
 
 
 @pytest.fixture(autouse=True)
