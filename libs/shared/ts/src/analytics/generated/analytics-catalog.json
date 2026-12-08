@@ -3306,6 +3306,24 @@
       }
     },
     {
+      "event": "connected_app:server_url_copied",
+      "class": "ConnectedAppServerUrlCopied",
+      "owner": "web",
+      "domain": "connected_app",
+      "description": "A user copied GAIA's MCP server URL from Settings: the funnel's first step, which the server never sees.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": null,
+      "properties": {
+        "additionalProperties": false,
+        "description": "A user copied GAIA's MCP server URL from Settings: the funnel's first step, which the server never sees.",
+        "properties": {},
+        "title": "ConnectedAppServerUrlCopied",
+        "type": "object"
+      }
+    },
+    {
       "event": "cta:get_started_clicked",
       "class": "CtaGetStartedClicked",
       "owner": "web",
@@ -6475,6 +6493,7 @@
                   "settings_linked_accounts",
                   "settings_usage",
                   "settings_briefings",
+                  "connected_app_consent",
                   "desktop_popup_mirror"
                 ],
                 "type": "string"

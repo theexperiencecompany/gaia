@@ -23,6 +23,7 @@ export const VALID_SECTIONS = [
   "briefings",
   "postmarks",
   "devices",
+  "connected-apps",
   "browser",
   "experimental",
   "desktop",

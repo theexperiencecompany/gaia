@@ -6,6 +6,7 @@ import Image from "next/image";
 import { RedirectType, redirect } from "next/navigation";
 
 import { RaisedButton } from "@/components/ui/raised-button";
+import { useIsSignedOut } from "@/features/auth/hooks/useCurrentUser";
 import { useLinkPlatform } from "@/features/auth/hooks/useLinkPlatform";
 import { loginHref } from "@/features/auth/utils/loginHref";
 
@@ -31,6 +32,7 @@ export default function LinkPlatformClient({
     isLinked,
     handleLink,
   } = useLinkPlatform(platform, token);
+  const isSignedOut = useIsSignedOut();
 
   if (!token || !platform || !config) {
     return <InvalidLinkCard />;
@@ -40,12 +42,20 @@ export default function LinkPlatformClient({
     return null;
   }
 
-  // Unauthenticated once the cache restored — sign in and come back.
+  // Signed out per /me itself, not merely an unloaded user — sign in and come back.
   // Resolved during render, not an effect, so this page never paints before
   // navigating; `redirect` does the same as router.replace.
-  if (!isAuthenticated) {
+  if (isSignedOut) {
     const returnUrl = `/auth/link-platform?platform=${encodeURIComponent(platform)}&token=${encodeURIComponent(token)}`;
     redirect(loginHref(returnUrl), RedirectType.replace);
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <div className="flex justify-center py-16">
+        <Spinner />
+      </div>
+    );
   }
 
   if (isLinked) {

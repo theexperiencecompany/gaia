@@ -219,6 +219,8 @@
 @source "../../../features/browser/utils.ts";
 @source "../../../features/chat/constants.tsx";
 @source "../../../features/chat/index.ts";
+@source "../../../features/connected-apps/constants.ts";
+@source "../../../features/connected-apps/utils.ts";
 @source "../../../features/contact/constants.ts";
 @source "../../../features/desktop-popup/constants.ts";
 @source "../../../features/desktop-popup/index.ts";
@@ -559,6 +561,18 @@
 @source "../../../features/chat/utils/remarkBareListMarker.ts";
 @source "../../../features/chat/utils/safeUrl.ts";
 @source "../../../features/chat/utils/toolIcons.tsx";
+@source "../../../features/connected-apps/api/connectedAppsApi.ts";
+@source "../../../features/connected-apps/components/AllowedAreas.tsx";
+@source "../../../features/connected-apps/components/AppIdentityHeader.tsx";
+@source "../../../features/connected-apps/components/AppLogo.tsx";
+@source "../../../features/connected-apps/components/ConnectedAppsList.tsx";
+@source "../../../features/connected-apps/components/ConsentCard.tsx";
+@source "../../../features/connected-apps/components/ConsentForm.tsx";
+@source "../../../features/connected-apps/components/ConsentNotice.tsx";
+@source "../../../features/connected-apps/components/McpServerUrl.tsx";
+@source "../../../features/connected-apps/components/ProRequirement.tsx";
+@source "../../../features/connected-apps/hooks/useConnectedApps.ts";
+@source "../../../features/connected-apps/hooks/useConsentRequest.ts";
 @source "../../../features/desktop-popup/components/AssistantPopup.tsx";
 @source "../../../features/desktop-popup/components/PopupComposer.tsx";
 @source "../../../features/desktop-popup/components/PopupFeed.tsx";
@@ -798,6 +812,7 @@
 @source "../../../features/settings/components/ChatChannelSelect.tsx";
 @source "../../../features/settings/components/ComposioAuthConfigRow.tsx";
 @source "../../../features/settings/components/ComposioSetupSettings.tsx";
+@source "../../../features/settings/components/ConnectedAppsSettings.tsx";
 @source "../../../features/settings/components/CustomResponseStyleInput.tsx";
 @source "../../../features/settings/components/DesktopSettings.tsx";
 @source "../../../features/settings/components/DevicesSettings.tsx";
@@ -1238,6 +1253,7 @@
 @source "../../[locale]/(main)/auth/link-platform/LinkPlatformStates.tsx";
 @source "../../[locale]/(main)/auth/link-platform/page.tsx";
 @source "../../[locale]/(main)/c/[id]/page.tsx";
+@source "../../[locale]/(main)/connected-apps/consent/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/page.tsx";
 @source "../../[locale]/(main)/settings/[section]/SettingsSectionClient.tsx";
 @source "../../[locale]/(main)/todos/completed/page.tsx";
