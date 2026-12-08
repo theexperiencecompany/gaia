@@ -38,9 +38,9 @@ from app.constants.log_tags import LogTag
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.workflow_execution_models import RecordedCall, build_result_digest, parse_result
+from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.integration_resolver import IntegrationResolver
 from app.utils.errors import IntegrationNotConnectedError
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 #: How a graph tool node marks its input as a ToolCall rather than plain args.

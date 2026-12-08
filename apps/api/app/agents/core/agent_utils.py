@@ -1,0 +1,373 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, cast
+
+from langchain_core.messages import ToolCall
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agents.core.subagents.integration_target import get_integration_target
+from app.agents.tools.core.registry import UNKNOWN_TOOL_CATEGORY, ToolRegistry, get_tool_registry
+from app.agents.tools.core.shown_args import shown_args
+from app.agents.tools.execute.unwrap import (
+    ExecuteCallArgs,
+    execute_call_note,
+    unwrap_execute_call,
+)
+from app.config.oauth_config import get_integration_by_id, get_integration_by_tool_slug
+from app.constants.chat import TOOL_CALLS_CARD
+from app.constants.execute import (
+    ACTIVATE_INTEGRATION_TOOL_NAME,
+    TICKET_APPROVE_NAME,
+    TICKET_REVOKE_NAME,
+)
+from app.constants.log_tags import LogTag
+from app.constants.tool_labels import TOOL_DISPLAY_NAMES, humanize_tool_name
+from app.db.repositories.integrations import integration_repository
+from app.models.oauth_models import OAuthIntegration
+from app.models.stream_events import (
+    SubagentAgentType,
+    SubagentEndPayload,
+    SubagentStartPayload,
+    ToolCallsDataEntryData,
+)
+from app.models.tool_card_registry import tool_card_data
+from app.services.mcp.mcp_client import get_mcp_client, mcp_tool_owner
+from shared.py.conversation_wire import ToolDataEntry
+from shared.py.wide_events import log
+
+# Type for the stream_writer callable used across agent execution paths.
+StreamWriterCallable = Callable[[dict[str, Any]], None]
+
+
+class ToolCallView(BaseModel):
+    """A LangChain ``ToolCall`` parsed once — the TypedDict is only readable by key.
+
+    ``args`` is the LLM-authored argument bag: open per tool, never read here
+    beyond forwarding it as the card's ``inputs``.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str | None = None
+    args: dict[str, object] = Field(default_factory=dict)
+    id: str | None = None
+
+
+class ActivateIntegrationCallArgs(BaseModel):
+    """The ``activate_integration`` tool's arguments, as far as the display path reads them."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    integration_id: str | None = None
+
+
+class NodeMessagesUpdate(BaseModel):
+    """One node's "updates" stream payload, read for the messages it wrote.
+
+    ``object`` elements: the drivers narrow each to ``AIMessage`` themselves, so
+    a node writing anything else (a tombstone, a message-like) is skipped, not fatal.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    messages: list[object] = Field(default_factory=list)
+
+
+class _McpToolMetadata(BaseModel):
+    """The MCP keys the adapter stamps on a tool's ``metadata`` (see resilient_adapter)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    #: Forwarded to the client verbatim — whatever keys the adapter stamped.
+    mcp_ui: dict[str, object] | None = None
+    mcp_server_url: str | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class IntegrationMetadata:
+    """Metadata for a custom MCP integration, used to decorate tool events."""
+
+    icon_url: str | None = None
+    integration_id: str | None = None
+    name: str | None = None
+
+
+@dataclass(frozen=True)
+class SubagentStartDetails:
+    """The optional parts of a subagent_start payload."""
+
+    icon_url: str | None = None
+    tool_category: str | None = None
+    parent_subagent_id: str | None = None
+
+
+def format_subagent_start_event(
+    subagent_name: str,
+    agent_type: SubagentAgentType,
+    subagent_id: str,
+    details: SubagentStartDetails | None = None,
+    subagent: str | None = None,
+) -> dict[str, object]:
+    """Format a subagent_start SSE payload."""
+    details = details or SubagentStartDetails()
+    return SubagentStartPayload(
+        subagent=subagent,
+        subagent_id=subagent_id,
+        subagent_name=subagent_name,
+        agent_type=agent_type,
+        started_at=datetime.now(UTC).isoformat(),
+        icon_url=details.icon_url,
+        tool_category=details.tool_category,
+        parent_subagent_id=details.parent_subagent_id,
+    ).model_dump(exclude_none=True)
+
+
+def format_subagent_end_event(
+    subagent_id: str,
+    duration_ms: int,
+    token_count: int | None = None,
+) -> dict[str, object]:
+    """Format a subagent_end SSE payload."""
+    return SubagentEndPayload(
+        subagent_id=subagent_id,
+        duration_ms=duration_ms,
+        token_count=token_count,
+    ).model_dump()
+
+
+async def format_tool_call_entry(
+    tool_call: ToolCall,
+    icon_url: str | None = None,
+    integration_id: str | None = None,
+    integration_name: str | None = None,
+    user_id: str | None = None,
+) -> ToolDataEntry | None:
+    """Format a tool call as a tool_data entry for frontend streaming, or None if the tool name is missing.
+
+    Args:
+        user_id: resolves MCP tool provenance via the user's MCPClient (MCP tools no longer live in the global registry).
+    """
+    tool_registry = await get_tool_registry()
+    call = ToolCallView.model_validate(tool_call)
+    tool_name_raw = call.name
+    if not tool_name_raw:
+        return None
+
+    # An execute-proxied call renders as its REAL tool (name/category/icon/inputs
+    # from the unwrapped identity), else every card collapses to a generic
+    # "Execute" row. The proxy's task_description becomes the card's label.
+    call_args: dict[str, object] = tool_call.get("args", {}) or {}
+    task_description: str | None = None  # pragma: no mutate — only read as truthy; "" equals None
+    unwrapped_name, unwrapped_args = unwrap_execute_call(tool_name_raw, call_args)
+    if unwrapped_name != tool_name_raw:
+        # A renamed call is by construction an execute call, so these are its args.
+        execute_args: ExecuteCallArgs = cast(ExecuteCallArgs, call_args)
+        raw_description = execute_args.get("task_description")
+        task_description = raw_description if isinstance(raw_description, str) else None
+        account = execute_call_note(tool_name_raw, call_args, "account")
+        tool_name_raw = unwrapped_name
+        # The account the call acted as is part of what it did, so a wrong one is visible.
+        call_args = {**unwrapped_args, "account": account} if account else unwrapped_args
+
+    is_core_tool = False  # set inside the non-special branch; safe default for short-circuits below
+
+    if tool_name_raw in _SPECIAL_TOOLS:
+        tool_category, tool_display_name, show_category = _SPECIAL_TOOLS[tool_name_raw]
+        if tool_name_raw == ACTIVATE_INTEGRATION_TOOL_NAME and not integration_id:
+            # The card names the integration the activation resolves, by id or by name.
+            requested = ActivateIntegrationCallArgs.model_validate(call_args).integration_id
+            target = await get_integration_target(requested) if requested else None
+            integration_id = target.id if target else requested
+    else:
+        tool_category, integration_id, is_core_tool = await _general_tool_category(
+            tool_registry, tool_name_raw, integration_id, user_id
+        )
+        tool_display_name = humanize_tool_name(tool_name_raw, tool_category)
+        # show_category=False means the primary label is curated (not the raw tool
+        # name); the frontend uses this as the single signal to drop the "Category:"
+        # prefix and show the raw tool name as the secondary line instead.
+        show_category = tool_name_raw not in TOOL_DISPLAY_NAMES
+
+        # A core tool inside a subagent shows its own category, not the subagent's.
+        if is_core_tool:
+            icon_url = None
+            integration_name = None
+
+    if task_description and tool_name_raw not in _SPECIAL_TOOLS:
+        # A curated, user-facing primary label — the thread shows the raw tool
+        # name as the secondary line (same contract as TOOL_DISPLAY_NAMES).
+        tool_display_name = task_description
+        show_category = False
+
+    timestamp = datetime.now(UTC).isoformat()
+
+    # Look up mcp_ui metadata. Try the global registry first (covers platform
+    # tools); fall back to MCPClient._tools for per-user MCP tools.
+    mcp_ui, mcp_server_url = _registry_mcp_ui_metadata(tool_registry, tool_name_raw)
+
+    if mcp_ui is None and user_id:
+        mcp_ui, mcp_server_url = await _resolve_mcp_ui_metadata(tool_name_raw, user_id)
+
+    if integration_id and not (icon_url and integration_name):
+        known_icon, known_name = await _integration_display(integration_id)
+        icon_url = icon_url or known_icon
+        integration_name = integration_name or known_name
+
+    if tool_name_raw == ACTIVATE_INTEGRATION_TOOL_NAME and integration_name:
+        tool_display_name = _ACTIVATE_INTEGRATION_NAMED_LABEL.format(name=integration_name)
+
+    return ToolDataEntry(
+        tool_name=TOOL_CALLS_CARD,
+        tool_category=tool_category or "",
+        data=tool_card_data(
+            TOOL_CALLS_CARD,
+            ToolCallsDataEntryData(
+                tool_name=tool_name_raw,
+                tool_category=tool_category or "",
+                message=tool_display_name,
+                show_category=show_category,
+                tool_call_id=call.id,
+                inputs=shown_args(call_args),
+                icon_url=icon_url,
+                integration_name=integration_name,
+            ),
+        ),
+        timestamp=timestamp,
+        mcp_ui=mcp_ui,
+        mcp_server_url=mcp_server_url,
+    )
+
+
+# Special tools with custom display names and categories
+# Format: (category, display_name, show_category)
+_SPECIAL_TOOLS: dict[str, tuple[str, str, bool]] = {
+    "retrieve_tools": ("retrieve_tools", "Finding the right tools", False),
+    "call_executor": ("executor", "Working on it", False),
+    "cancel_executor": ("cancel_executor", "Stopping that", False),
+    "spawn_subagent": ("spawn_subagent", "Working on part of it", False),
+    ACTIVATE_INTEGRATION_TOOL_NAME: ("integrations", "Connecting to your app", False),
+    "plan_tasks": ("plan_tasks", "Planning", False),
+    # Synthetic card a replayed workflow run leads with — never a callable
+    # tool. The playbooks category carries the icon the authoring tools use.
+    "run_playbook": ("playbooks", "Following your usual steps", True),
+    "update_tasks": ("plan_tasks", "Updating the plan", False),
+    "finish_task": ("finish_task", "Wrapping up", False),
+    TICKET_APPROVE_NAME: ("approvals", "Going ahead with what you approved", False),
+    TICKET_REVOKE_NAME: ("approvals", "Withdrawing an approval", False),
+}
+
+# The activate card's label once the integration's name is known.
+_ACTIVATE_INTEGRATION_NAMED_LABEL = "Connecting to {name}"
+
+
+def _owning_integration(tool_name: str, registry_category: str) -> OAuthIntegration | None:
+    """Return the integration a tool belongs to, or None for a core tool.
+
+    A Composio tool by its TOOLKIT_ACTION slug, registered or materialized on
+    demand; an unauthenticated platform MCP's by the category named after it.
+    """
+    composio = get_integration_by_tool_slug(tool_name)
+    if composio is not None:
+        return composio
+    mcp = get_integration_by_id(registry_category)
+    return mcp if mcp is not None and mcp.managed_by == "mcp" else None
+
+
+async def _general_tool_category(
+    tool_registry: ToolRegistry,
+    tool_name_raw: str,
+    integration_id: str | None,
+    user_id: str | None,
+) -> tuple[str | None, str | None, bool]:
+    """Return the general tool's category, its owning integration, and whether it is a core tool.
+
+    A core tool (vfs_cmd, web_search_tool, ...) keeps its own category even inside
+    a subagent; an integration's tool is categorised as that integration.
+    """
+    registry_category = tool_registry.get_category_of_tool(tool_name_raw)
+    owner = _owning_integration(tool_name_raw, registry_category)
+    if owner is not None:
+        return owner.id, owner.id, False
+    if registry_category and registry_category != UNKNOWN_TOOL_CATEGORY:
+        return registry_category, None, True
+
+    # MCP tools no longer live in the global registry — resolve provenance
+    # via the user's MCPClient when the caller didn't pre-supply it.
+    if not integration_id and user_id:
+        mcp_owner = await mcp_tool_owner(user_id, tool_name_raw)
+        integration_id = mcp_owner.integration_id if mcp_owner else None
+    return integration_id or registry_category, integration_id, False
+
+
+def _registry_mcp_ui_metadata(
+    tool_registry: ToolRegistry, tool_name_raw: str
+) -> tuple[dict[str, object] | None, str | None]:
+    """Return the mcp_ui metadata the global registry holds for a tool, if any."""
+    mcp_ui: dict[str, object] | None = None
+    mcp_server_url: str | None = None
+    try:
+        registry_tools = tool_registry.get_all_tools_for_search()
+        for registry_tool in registry_tools:
+            if registry_tool.name == tool_name_raw:
+                base_tool = registry_tool.tool
+                tool_meta = getattr(base_tool, "metadata", None)
+                if tool_meta and isinstance(tool_meta, dict):
+                    mcp_meta = _McpToolMetadata.model_validate(tool_meta)
+                    mcp_ui = mcp_meta.mcp_ui
+                    mcp_server_url = mcp_meta.mcp_server_url
+                break
+    except Exception as registry_error:
+        # Recoverable via the per-user MCPClient fallback below, but must not be
+        # silent: an outage here strips the UI metadata from every platform tool.
+        log.debug(
+            f"{LogTag.AGENT} Tool registry lookup failed for mcp_ui metadata",
+            error=str(registry_error),
+            error_type=type(registry_error).__name__,
+        )
+    return mcp_ui, mcp_server_url
+
+
+async def _resolve_mcp_ui_metadata(
+    tool_name: str, user_id: str
+) -> tuple[dict[str, object] | None, str | None]:
+    """Pull mcp_ui + mcp_server_url off the user's MCPClient tool object."""
+    try:
+        mcp_client = await get_mcp_client(user_id)
+        for tools in mcp_client._tools.values():
+            for tool in tools:
+                if tool.name == tool_name:
+                    meta = getattr(tool, "metadata", None)
+                    if meta and isinstance(meta, dict):
+                        mcp_meta = _McpToolMetadata.model_validate(meta)
+                        return mcp_meta.mcp_ui, mcp_meta.mcp_server_url
+                    return None, None
+    except Exception as e:
+        log.warning(
+            f"{LogTag.AGENT} MCP UI metadata lookup failed for",
+            tool_name=tool_name,
+            error=str(e),
+            error_type=type(e).__name__,
+            user_id=user_id,
+        )
+    return None, None
+
+
+async def _integration_display(integration_id: str) -> tuple[str | None, str | None]:
+    """Return (icon_url, name) for a platform integration, or a custom one from its repository."""
+    platform = get_integration_by_id(integration_id)
+    if platform is not None:
+        return platform.icon_url, platform.name
+    try:
+        integration = await integration_repository.get(integration_id)
+    except Exception as e:
+        log.warning(
+            f"{LogTag.AGENT} MCP icon/name lookup failed for",
+            integration_id=integration_id,
+            error=str(e),
+            error_type=type(e).__name__,
+        )
+        return None, None
+    if integration is None:
+        return None, None
+    return integration.icon_url, integration.name

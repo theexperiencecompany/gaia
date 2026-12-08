@@ -23,8 +23,8 @@ from app.agents.core import messages as messages_module
 from app.models.agent_models import AgentConfigurable
 from app.models.chat_models import ConversationSource
 from app.models.presence_models import PresenceSnapshot
+from app.services.delivery import presence_utils
 from app.services.delivery.chat_channel import ChatChannel, InApp
-from app.utils import presence_utils
 from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.context import AnalyticsContext
 

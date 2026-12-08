@@ -812,7 +812,9 @@ def mock_mongodb():
 @pytest.fixture
 def cloudinary_configured() -> Iterator[None]:
     """Let uploads past require_cloudinary; the uploader itself stays each test's own mock."""
-    with patch("app.config.cloudinary.providers", MagicMock(get=MagicMock(return_value=True))):
+    with patch(
+        "app.services.cloudinary_config.providers", MagicMock(get=MagicMock(return_value=True))
+    ):
         yield
 
 
