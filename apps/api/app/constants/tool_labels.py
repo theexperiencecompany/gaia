@@ -67,7 +67,6 @@ TOOL_DISPLAY_NAMES: dict[str, str] = {
     "TWITTER_CUSTOM_BATCH_UNFOLLOW": "Unfollowing on Twitter",
     "TWITTER_CUSTOM_CREATE_THREAD": "Posting a thread",
     "TWITTER_CUSTOM_SEARCH_USERS": "Searching Twitter",
-    "TWITTER_CUSTOM_SCHEDULE_TWEET": "Scheduling a tweet",
     "TWITTER_CUSTOM_GATHER_CONTEXT": "Checking Twitter",
     # ── LinkedIn ───────────────────────────────────────────────────────
     "LINKEDIN_CUSTOM_CREATE_POST": "Posting to LinkedIn",

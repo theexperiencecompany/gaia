@@ -63,26 +63,3 @@ class SearchUsersInput(BaseModel):
         ge=1,
         le=50,
     )
-
-
-class ScheduleTweetInput(BaseModel):
-    """Input for scheduling a tweet for later posting."""
-
-    text: str = Field(
-        ...,
-        description="The tweet text content (max 280 characters)",
-        max_length=280,
-    )
-    scheduled_time: str = Field(
-        ...,
-        description="ISO 8601 datetime string for when to post (e.g., '2024-12-25T10:00:00Z')",
-    )
-    media_urls: list[str] | None = Field(
-        default=None,
-        description="Optional list of media URLs to attach",
-        max_length=4,
-    )
-    reply_to_tweet_id: str | None = Field(
-        default=None,
-        description="Optional tweet ID to reply to",
-    )
