@@ -660,9 +660,7 @@ class WorkflowService:
                     # No teardown needed when disabling instead: liveness is
                     # governed by `activated`, so a stale fire is rejected by the claim gate.
                     await workflow_scheduler.reschedule_workflow(
-                        workflow_id,
-                        new_trigger_config.next_run,
-                        repeat=new_trigger_config.cron_expression,
+                        workflow_id, new_trigger_config.next_run
                     )
 
                 # Handle trigger re-registration for integration triggers

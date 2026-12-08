@@ -40,7 +40,8 @@ def _workflow() -> MagicMock:
     wf = MagicMock()
     wf.user_id = "6812f0b3c9a14e2b7d5a91cc"
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     wf.gate = None
     return wf

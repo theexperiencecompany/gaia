@@ -151,6 +151,7 @@ def _make_workflow(
     wf.steps = steps or [WorkflowStep(id="s1", title="Step 1", description="Do it")]
     wf.is_todo_workflow = is_todo_workflow
     wf.source_todo_id = source_todo_id
+    wf.due_at = None
     wf.gate = None
     wf.model_dump = MagicMock(return_value={"id": wf.id, "title": wf.title})
     return wf
@@ -1025,6 +1026,7 @@ class TestExecuteWorkflowAsChat:
     def _make_workflow(self) -> MagicMock:
         wf = MagicMock()
         wf.id = "wf_morning"
+        wf.due_at = None
         wf.user_id = USER_ID
         wf.title = "Morning Briefing"
         wf.description = "Daily morning workflow"
@@ -2191,7 +2193,7 @@ class TestTheByIdTaskThreadsItsIdsThrough:
 
     async def test_a_fire_far_off_its_scheduled_time_is_warned_about_with_its_drift(self):
         workflow = _make_workflow()
-        workflow.scheduled_at = datetime.now(UTC) - timedelta(hours=1)
+        workflow.due_at = datetime.now(UTC) - timedelta(hours=1)
         seams = _FirePatches(workflow)
 
         with ExitStack() as stack:

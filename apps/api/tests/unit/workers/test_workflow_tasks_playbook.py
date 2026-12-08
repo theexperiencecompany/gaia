@@ -129,6 +129,11 @@ def _no_run_link() -> Iterator[None]:
         yield
 
 
+_EVERY_FIVE_MINUTES = TriggerConfig(
+    type=TriggerType.SCHEDULE, enabled=True, cron_expression="*/5 * * * *"
+)
+
+
 def _workflow() -> Workflow:
     return Workflow(
         delivery=WorkflowDelivery.NOW,
@@ -1646,7 +1651,9 @@ class TestTheFireIsAdmittedToItsConversation:
         assert all(call.kwargs.get("conversation_id") == "conv_1" for call in warnings)
 
     async def test_a_held_lock_still_arms_the_next_occurrence(self) -> None:
-        workflow = _workflow().model_copy(update={"repeat": "*/5 * * * *", "activated": True})
+        workflow = _workflow().model_copy(
+            update={"trigger_config": _EVERY_FIVE_MINUTES, "activated": True}
+        )
         harness = _LockedReplayHarness(workflow, lock_free=False, holder="stream_9:task_9")
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.scheduler.claim_task_for_execution = AsyncMock(return_value=True)
@@ -2537,7 +2544,7 @@ class TestTheDisabledFlagStartsFalseNotUnset:
 def _recurring(workflow: Workflow) -> Workflow:
     """Build the workflow shape a re-arm actually acts on: repeating and live."""
     return workflow.model_copy(
-        update={"repeat": "*/5 * * * *", "activated": True, "occurrence_count": 0}
+        update={"trigger_config": _EVERY_FIVE_MINUTES, "activated": True, "occurrence_count": 0}
     )
 
 

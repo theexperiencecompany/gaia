@@ -105,10 +105,13 @@ _JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
 _RECENT_SKIPS = "recent_skips"
 _SKIPPED_COUNT = "skipped_count"
 
-# Cron-driven workflows alone carry a non-empty repeat; a manual, integration or todo workflow
-# defaults to status scheduled with no repeat, so the due scan leaves it out or it would re-run
-# the agent every pass.
-_RECURRING = func.coalesce(WorkflowRow.repeat, "") != ""
+# Cron-driven workflows alone carry a trigger cron; a manual, integration or todo workflow
+# defaults to status scheduled with none, so the due scan leaves it out or it would re-run the
+# agent every pass.
+_RECURRING = (
+    WorkflowRow.trigger_type == TriggerType.SCHEDULE.value,
+    func.coalesce(WorkflowRow.trigger_cron_expression, "") != "",
+)
 # The community marketplace lists public workflows that are not explore templates; the same
 # clause drives its page and its total, so the two cannot diverge.
 _COMMUNITY = (WorkflowRow.is_public.is_(True), WorkflowRow.is_explore.is_(False))
@@ -210,13 +213,9 @@ def _rearm_values(rearm: TaskRearm) -> dict[str, object]:
     """Return the columns a TaskRearm writes (see TaskRearm for UNSET versus None)."""
     values: dict[str, object] = {}
     if not isinstance(rearm.scheduled_at, _Unset):
-        values["scheduled_at"] = rearm.scheduled_at
+        values["trigger_next_run"] = rearm.scheduled_at
     if rearm.occurrence_count is not None:
         values["occurrence_count"] = rearm.occurrence_count
-    if rearm.repeat is not None:
-        values["repeat"] = rearm.repeat
-    if not isinstance(rearm.next_run, _Unset):
-        values["trigger_next_run"] = rearm.next_run
     return values
 
 
@@ -604,14 +603,14 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def find_pending_before(self, current_time: datetime) -> list[WorkflowDocument]:
         """Recurring (cron) workflows that are scheduled and due at current_time.
 
-        The due filter (status scheduled and scheduled_at <= now) is the shared scheduler
-        semantics, identical to RemindersRepository's.
+        The due filter (status scheduled and next run <= now) is the shared scheduler
+        semantics, identical to RemindersRepository's; the next run is the trigger's own.
         """
         return await self._find(
             WorkflowRow.status == ScheduledTaskStatus.SCHEDULED.value,
-            WorkflowRow.scheduled_at <= current_time,
+            WorkflowRow.trigger_next_run <= current_time,
             WorkflowRow.activated.is_(True),
-            _RECURRING,
+            *_RECURRING,
         )
 
     async def count_trigger_references(
@@ -775,7 +774,6 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
                 "trigger_enabled": True,
                 "trigger_composio_trigger_ids": trigger_ids,
                 "status": ScheduledTaskStatus.SCHEDULED.value,
-                "scheduled_at": next_run,
                 "trigger_next_run": next_run,
                 "deactivated_reason": None,
             },
@@ -892,23 +890,16 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def reset_system_workflow(
         self, workflow_id: str, definition: SystemWorkflowDefinition
     ) -> WorkflowDocument | None:
-        """Re-apply a system workflow's original definition, keeping liveness, stats and created_at.
-
-        scheduled_at and repeat are rewritten with the trigger because they are what the
-        scheduler reads.
-        """
+        """Re-apply a system workflow's original definition, keeping liveness, stats and created_at."""
         trigger = definition.trigger_config.model_copy(
             update={"composio_trigger_ids": definition.composio_trigger_ids}
         )
-        is_scheduled = trigger.type == TriggerType.SCHEDULE
         return await self._write_with_steps(
             {
                 "title": definition.title,
                 "description": definition.description,
                 "prompt": definition.prompt,
                 **_trigger_values(trigger),
-                "scheduled_at": trigger.next_run if is_scheduled else None,
-                "repeat": trigger.cron_expression if is_scheduled else None,
             },
             definition.steps,
             self._identity_is(workflow_id),

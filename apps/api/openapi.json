@@ -321,14 +321,6 @@
         "title": "AddUserIntegrationResponse",
         "type": "object"
       },
-      "AgentType": {
-        "description": "Agent type handling the reminder task.",
-        "enum": [
-          "static"
-        ],
-        "title": "AgentType",
-        "type": "string"
-      },
       "ApiCallConfig": {
         "description": "Configuration for an action that issues an HTTP request when invoked.",
         "properties": {
@@ -6004,11 +5996,6 @@
             ],
             "title": "Error Message"
           },
-          "retry_count": {
-            "default": 0,
-            "title": "Retry Count",
-            "type": "integer"
-          },
           "skipped": {
             "default": false,
             "title": "Skipped",
@@ -8197,10 +8184,6 @@
       "CreateReminderRequest": {
         "description": "Request model for creating a new reminder.",
         "properties": {
-          "agent": {
-            "$ref": "#/components/schemas/AgentType",
-            "description": "Agent handling the reminder task (static only)"
-          },
           "max_occurrences": {
             "anyOf": [
               {
@@ -8215,7 +8198,7 @@
           },
           "payload": {
             "$ref": "#/components/schemas/StaticReminderPayload",
-            "description": "Task-specific data for static reminder"
+            "description": "The title and body the user reads"
           },
           "repeat": {
             "anyOf": [
@@ -8281,7 +8264,6 @@
           }
         },
         "required": [
-          "agent",
           "payload"
         ],
         "title": "CreateReminderRequest",
@@ -18238,7 +18220,7 @@
         "type": "string"
       },
       "NotificationChannelView": {
-        "description": "One channel's delivery outcome as it appears on the wire.\n\nA narrower projection of ``ChannelDeliveryStatus``: ``retry_count`` is\ninternal and deliberately not serialized.",
+        "description": "One channel's delivery outcome as it appears on the wire.\n\nA narrower projection of ``ChannelDeliveryStatus``.",
         "properties": {
           "channel_type": {
             "anyOf": [
@@ -18669,18 +18651,6 @@
             "minimum": 1.0,
             "title": "Priority",
             "type": "integer"
-          },
-          "scheduled_for": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scheduled For"
           },
           "source": {
             "$ref": "#/components/schemas/NotificationSourceEnum"
@@ -23818,10 +23788,6 @@
       "ReminderResponse": {
         "description": "Response model for reminder operations.\n\n``from_attributes`` so the endpoints can project a ``ReminderModel`` onto\nthis without a dict round-trip. Declared here rather than passed at each\ncall site: it is a property of this model, not of one conversion.",
         "properties": {
-          "agent": {
-            "$ref": "#/components/schemas/AgentType",
-            "description": "Agent responsible for this reminder task"
-          },
           "created_at": {
             "anyOf": [
               {
@@ -23921,7 +23887,6 @@
         "required": [
           "id",
           "user_id",
-          "agent",
           "scheduled_at",
           "status",
           "occurrence_count",
@@ -26874,7 +26839,7 @@
         "type": "object"
       },
       "StaticReminderPayload": {
-        "description": "Payload for STATIC agent reminders.",
+        "description": "What a reminder delivers: the message the user reads.",
         "properties": {
           "body": {
             "description": "Notification body: write it as a natural, friendly message the user reads directly, the way you would text them (e.g. 'time to drink some water, stay hydrated!'). It is delivered as a push / WhatsApp / email notification across platforms, so use second person, no IDs, no internal jargon, no markdown.",
@@ -32184,17 +32149,6 @@
       "UpdateReminderRequest": {
         "description": "Request model for updating an existing reminder.",
         "properties": {
-          "agent": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AgentType"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Agent handling the reminder task (optional)"
-          },
           "max_occurrences": {
             "anyOf": [
               {
@@ -34687,8 +34641,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
-            "description": "Unique identifier for the step",
+            "description": "Identifies the step within its workflow",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -34720,8 +34674,8 @@
             "type": "string"
           },
           "id": {
-            "default": "",
-            "description": "Unique identifier for the step",
+            "description": "Identifies the step within its workflow",
+            "minLength": 1,
             "title": "Id",
             "type": "string"
           },
@@ -35003,18 +34957,6 @@
             "title": "Prompt",
             "type": "string"
           },
-          "repeat": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Cron expression for recurring tasks",
-            "title": "Repeat"
-          },
           "required_integrations": {
             "anyOf": [
               {
@@ -35029,18 +34971,6 @@
             ],
             "description": "Integration IDs required by the workflow's steps.",
             "title": "Required Integrations"
-          },
-          "scheduled_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Next scheduled execution time; None when the task has no schedule (e.g. a manual/integration workflow). A null value never matches the due-scan.",
-            "title": "Scheduled At"
           },
           "slug": {
             "anyOf": [
@@ -35159,8 +35089,6 @@
         "required": [
           "id",
           "user_id",
-          "repeat",
-          "scheduled_at",
           "status",
           "occurrence_count",
           "max_occurrences",

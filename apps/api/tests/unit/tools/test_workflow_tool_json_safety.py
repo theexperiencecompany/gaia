@@ -56,7 +56,6 @@ def _make_real_workflow() -> WorkflowWithIntegrations:
             timezone="Asia/Kolkata",
             next_run=datetime.now(UTC) + timedelta(hours=5),
         ),
-        scheduled_at=datetime.now(UTC) + timedelta(hours=5),
         last_executed_at=datetime.now(UTC) - timedelta(days=1),
         created_at=datetime.now(UTC) - timedelta(days=30),
         updated_at=datetime.now(UTC) - timedelta(hours=1),

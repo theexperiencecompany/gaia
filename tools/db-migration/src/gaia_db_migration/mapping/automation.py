@@ -21,6 +21,8 @@ from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, TableRows
 
 TRIGGER_CONFIG = "trigger_config"
+#: Top-level copies of trigger_config.cron_expression / next_run the old model kept beside it.
+SCHEDULE_COPIES = ("repeat", "scheduled_at")
 #: extra="allow" leftovers in trigger_config: no code reads them (design note, workflows).
 DEAD_TRIGGER_KEYS = ("calendar_patterns", "trigger_slug", "integration_id")
 #: Keys of the first step format, which the model has ignored on every read since it changed.
@@ -45,6 +47,27 @@ def workflow_trigger_today(document: RawDocument) -> RawDocument:
     if isinstance(fields.get("trigger_data"), Mapping):
         fields["trigger_data"] = asana_project_gid(fields["trigger_data"])
     return {**document, TRIGGER_CONFIG: fields}
+
+
+def workflow_schedule_in_trigger(document: RawDocument) -> RawDocument:
+    """Fold the top-level repeat and scheduled_at copies into trigger_config, which wins on conflict."""
+    trigger = document.get(TRIGGER_CONFIG)
+    folded = {k: v for k, v in document.items() if k not in SCHEDULE_COPIES}
+    if not isinstance(trigger, Mapping):
+        return folded
+    fields = dict(trigger)
+    if fields.get("cron_expression") is None and document.get("repeat") is not None:
+        fields["cron_expression"] = document["repeat"]
+    if fields.get("next_run") is None and document.get("scheduled_at") is not None:
+        fields["next_run"] = document["scheduled_at"]
+    return {**folded, TRIGGER_CONFIG: fields}
+
+
+def explore_templates_inactive(document: RawDocument) -> RawDocument:
+    """Switch an explore template off: it is a catalogue entry, never a live workflow."""
+    if not document.get("is_explore"):
+        return document
+    return {**document, "activated": False}
 
 
 def retired_trigger_to_successor(document: RawDocument) -> RawDocument:
@@ -168,6 +191,8 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
         Rules(
             normalisers=(
                 drop_fields("selected_integrations"),
+                explore_templates_inactive,
+                workflow_schedule_in_trigger,
                 retired_trigger_to_successor,
                 workflow_trigger_today,
                 workflow_delivery_from_notify_flag,

@@ -71,8 +71,6 @@ class WorkflowRow(Base):
     prompt: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     icon: Mapped[str | None] = mapped_column(Text)
     icon_color: Mapped[str | None] = mapped_column(Text)
-    repeat: Mapped[str | None] = mapped_column(Text)
-    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
@@ -128,6 +126,8 @@ class WorkflowRow(Base):
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
+        CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
+        CheckConstraint("user_id IS NOT NULL OR is_explore", name="owner_unless_explore"),
         Index("ix_workflows_user_id_created_at", "user_id", text("created_at DESC")),
         Index("ix_workflows_user_id_updated_at", "user_id", text("updated_at DESC")),
         Index(

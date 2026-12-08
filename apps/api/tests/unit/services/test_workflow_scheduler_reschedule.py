@@ -172,9 +172,10 @@ class TestWorkerRejectsStaleFire:
         workflow = MagicMock()
         workflow.id = f"wf_{uuid4().hex[:12]}"
         workflow.user_id = "64abc123def4567890abcdef"
-        workflow.repeat = "0 16 * * *"
+        workflow.recurrence = "0 16 * * *"
         workflow.activated = True
         workflow.trigger_config.next_run = next_run
+        workflow.due_at = next_run
         return workflow
 
     @staticmethod

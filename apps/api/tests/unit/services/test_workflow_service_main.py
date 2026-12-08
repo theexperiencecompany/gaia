@@ -2242,12 +2242,10 @@ class TestWorkflowScheduler:
         await WorkflowScheduler().update_task_status(WORKFLOW_ID, ScheduledTaskStatus.EXECUTING)
 
         rearm = mock_repo.set_status.call_args.kwargs["rearm"]
-        # scheduled_at / next_run default to the UNSET sentinel (leave untouched),
+        # scheduled_at defaults to the UNSET sentinel (leave untouched),
         # NOT None — None is a meaningful clear used by the reap path.
         assert rearm.scheduled_at is UNSET
-        assert rearm.next_run is UNSET
         assert rearm.occurrence_count is None
-        assert rearm.repeat is None
 
     @patch("app.services.workflow.scheduler.workflow_repository")
     async def test_find_stale_executing_materializes_and_passes_cutoff(self, mock_repo):
@@ -2295,12 +2293,12 @@ class TestWorkflowScheduler:
         scheduler.reschedule_task = AsyncMock(return_value=True)
 
         new_time = datetime.now(UTC) + timedelta(hours=2)
-        result = await scheduler.reschedule_workflow(WORKFLOW_ID, new_time, repeat="0 10 * * *")
+        result = await scheduler.reschedule_workflow(WORKFLOW_ID, new_time)
         assert result is True
         scheduler.update_task_status.assert_awaited_once_with(
             WORKFLOW_ID,
             ScheduledTaskStatus.SCHEDULED,
-            TaskRearm(scheduled_at=new_time, repeat="0 10 * * *"),
+            TaskRearm(scheduled_at=new_time),
         )
 
     async def test_reschedule_workflow_db_failure(self):

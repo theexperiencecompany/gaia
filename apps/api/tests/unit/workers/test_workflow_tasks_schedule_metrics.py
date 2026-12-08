@@ -38,9 +38,9 @@ async def _fire(trigger_type: str, run: AsyncMock) -> None:
     workflow = MagicMock()
     workflow.user_id = "6812f0b3c9a14e2b7d5a91cc"
     workflow.steps = []
-    workflow.repeat = None
+    workflow.recurrence = None
     workflow.activated = True
-    workflow.scheduled_at = NOW - timedelta(seconds=90)
+    workflow.due_at = NOW - timedelta(seconds=90)
     user = UserDocument.model_validate(
         {"email": "user@example.com", "onboarding": {"completed": True}}
     )
