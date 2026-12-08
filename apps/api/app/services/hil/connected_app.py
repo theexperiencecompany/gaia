@@ -148,9 +148,9 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
         WorkOutcome.DONE,
         WorkReport(text="", nothing_for_user=True),
     )
-    if asked.winner is not None:
-        return await _answer_from(asked.winner, call) or _pending(asked.winner, name)
-    return _pending_of(asked.approval_id, description.headline, conversation_id, name)
+    if isinstance(asked, ApprovalLedgerDocument):
+        return await _answer_from(asked, call) or _pending(asked, name)
+    return _pending_of(asked, description.headline, conversation_id, name)
 
 
 async def _start_ask(call: AppCall, conversation_id: str, task_id: str, headline: str) -> None:

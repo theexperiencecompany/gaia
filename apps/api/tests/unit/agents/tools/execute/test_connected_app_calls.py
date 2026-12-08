@@ -22,6 +22,8 @@ from app.models.execute_models import (
     Exposure,
 )
 from app.services.hil.connected_app import AppPending
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.agents import ToolExecuteFailed
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -110,6 +112,21 @@ class TestAnIdempotencyKey:
 
         assert todo_tool.ainvoke.await_count == 2
 
+    async def test_another_user_of_the_same_app_under_the_same_key_runs_their_own_call(
+        self, todo_tool: MagicMock
+    ) -> None:
+        other_user = "6812f0b3c9a14e2b7d5a91dd"
+        await _call(_app_space(), key="k-1")
+        await dispatch_tool(
+            user_id=other_user,
+            tool_name="create_todo",
+            data={"title": "Buy milk"},
+            config=dispatch_config_for(other_user, idempotency_key="k-1"),
+            space=_app_space(),
+        )
+
+        assert todo_tool.ainvoke.await_count == 2
+
     async def test_calls_without_a_key_each_run(self, todo_tool: MagicMock) -> None:
         await _call(_app_space())
         await _call(_app_space())
@@ -171,6 +188,21 @@ class TestAnApprovalAnswer:
             approval=self.PENDING.link,
         )
 
+    async def test_a_pending_call_is_counted_as_a_failure_for_its_user(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        verdict.return_value = self.PENDING
+
+        with patch(f"{MODULE}.capture") as captured:
+            await _call(_app_space())
+
+        captured.assert_called_once_with(
+            UserId(USER_ID),
+            ToolExecuteFailed(
+                tool_name="create_todo", reason=str(DispatchErrorKind.APPROVAL_PENDING)
+            ),
+        )
+
     async def test_a_pending_call_gives_its_key_back_so_the_retry_after_approval_runs(
         self, todo_tool: MagicMock, verdict: AsyncMock
     ) -> None:
@@ -186,7 +218,12 @@ class TestAnApprovalAnswer:
     async def test_an_approved_run_is_kept_under_its_key(
         self, todo_tool: MagicMock, verdict: AsyncMock
     ) -> None:
-        ran = ToolExecutionResult(ok=True, resolved_name="create_todo", output={"id": "todo-9"})
+        ran = ToolExecutionResult(
+            ok=True,
+            resolved_name="create_todo",
+            output={"id": "todo-9"},
+            account="work@example.com",
+        )
         verdict.return_value = ran
         await _call(_app_space(), key="k-1")
         verdict.return_value = self.PENDING
@@ -208,6 +245,66 @@ class TestAnApprovalAnswer:
             {"title": "Buy milk"},
             None,
         )
+
+    async def test_the_verdict_reads_the_call_as_its_schema_parsed_it(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        await _call(_app_space(), data={"title": "Buy milk", "colour": "blue"})
+
+        [call] = [awaited.args[0] for awaited in verdict.await_args_list]
+        assert call.args == {"title": "Buy milk"}
+
+    async def test_the_verdict_reads_the_account_and_run_the_app_named(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        config = dispatch_config_for(USER_ID, idempotency_key="k-1")
+
+        await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="create_todo",
+            data={"title": "Buy milk"},
+            config=config,
+            account="work@example.com",
+            space=_app_space(),
+        )
+
+        [call] = [awaited.args[0] for awaited in verdict.await_args_list]
+        assert (call.account, call.config) == ("work@example.com", config)
+
+    async def test_a_refused_call_is_reported_and_counted_as_a_failure(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        refusal = DispatchError(kind=DispatchErrorKind.APPROVAL_DENIED, detail="d", hint="h")
+        verdict.return_value = refusal
+
+        with patch(f"{MODULE}.capture") as captured:
+            result = await _call(_app_space())
+
+        todo_tool.ainvoke.assert_not_awaited()
+        assert result == ToolExecutionResult(
+            ok=False, resolved_name="create_todo", error=refusal, approval=None
+        )
+        captured.assert_called_once_with(
+            UserId(USER_ID),
+            ToolExecuteFailed(
+                tool_name="create_todo", reason=str(DispatchErrorKind.APPROVAL_DENIED)
+            ),
+        )
+
+    async def test_an_outside_apps_call_made_for_no_user_fails_loud(
+        self, todo_tool: MagicMock, verdict: AsyncMock
+    ) -> None:
+        with pytest.raises(ValueError, match="made for a user"):
+            await dispatch_tool(
+                user_id=None,
+                tool_name="create_todo",
+                data={"title": "Buy milk"},
+                config=dispatch_config_for(USER_ID),
+                space=_app_space(),
+            )
+
+        verdict.assert_not_awaited()
+        todo_tool.ainvoke.assert_not_awaited()
 
     async def test_gaias_own_callers_are_never_asked_here(
         self, todo_tool: MagicMock, verdict: AsyncMock
