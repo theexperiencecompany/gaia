@@ -5145,6 +5145,7 @@
               "github_releases",
               "download",
               "/login",
+              "/desktop-login",
               "/signup",
               "/c"
             ],

@@ -114,13 +114,15 @@ const nextConfig = {
     // on NTFS and breaks `next build` on Windows during standalone tracing (breaks the Electron Windows installer). See vercel/next.js#86194.
     resolveAlias: {
       "@icons": "@theexperiencecompany/gaia-icons/solid-rounded",
-      // The wake-word ONNX runtime (onnxruntime-web + ~12MiB WASM) is desktop-only
-      // (/wake-listener runs only in Electron). Turbopack still pulls its WASM
-      // into the route's server chunk on Cloudflare, past the 10MiB Worker limit — stub it there; the Electron build (IMAGE_LOADER unset) keeps the real runtime.
+      // Wake-word ORT stays out of the Worker's server chunk (10MiB limit); the browser keeps it.
       ...(useCloudflareImageLoader
         ? {
             "onnxruntime-web": "./scripts/empty-module.mjs",
-            "onnxruntime-web/wasm": "./scripts/empty-module.mjs",
+            "onnxruntime-web/wasm": {
+              browser:
+                "./node_modules/onnxruntime-web/dist/ort.wasm.bundle.min.mjs",
+              default: "./scripts/empty-module.mjs",
+            },
           }
         : {}),
       // Stub out unused heavy deps: Turbopack has no `alias: false`, so they

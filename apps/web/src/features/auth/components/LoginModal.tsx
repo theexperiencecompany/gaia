@@ -133,7 +133,11 @@ function SignInButton({ isLocalAuth, onInAppSignIn }: SignInButtonProps) {
       onClick={() => {
         track("navigation:cta_clicked", {
           location: "login_modal",
-          destination: isLocalAuth ? "/login" : "workos_oauth",
+          destination: isElectron
+            ? "/desktop-login"
+            : isLocalAuth
+              ? "/login"
+              : "workos_oauth",
         });
         // The desktop app signs in through the browser and its gaia:// callback.
         if (isElectron) {

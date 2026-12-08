@@ -62,6 +62,7 @@
 @source "../../../hooks/useConfirmation.ts";
 @source "../../../hooks/useDeleteConversation.ts";
 @source "../../../hooks/useDesktopUpdate.ts";
+@source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
 @source "../../../hooks/useNotificationActions.ts";

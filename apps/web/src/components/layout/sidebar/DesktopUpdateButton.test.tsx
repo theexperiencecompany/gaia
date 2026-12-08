@@ -67,20 +67,31 @@ describe("DesktopUpdateButton", () => {
 describe("useDesktopUpdatedToast", () => {
   it("stays quiet on the first launch and toasts once after an update", async () => {
     installApi({ readyVersion: null, installing: false }, "0.9.0");
-    renderHook(() => useDesktopUpdatedToast());
+    renderHook(() => useDesktopUpdatedToast(true));
     await act(async () => undefined);
     expect(toast.success).not.toHaveBeenCalled();
 
     installApi({ readyVersion: null, installing: false }, "0.10.0");
-    renderHook(() => useDesktopUpdatedToast());
+    renderHook(() => useDesktopUpdatedToast(true));
     await act(async () => undefined);
     expect(toast.success).toHaveBeenCalledWith(
       "GAIA updated to 0.10.0",
       expect.objectContaining({ action: expect.anything() }),
     );
 
-    renderHook(() => useDesktopUpdatedToast());
+    renderHook(() => useDesktopUpdatedToast(true));
     await act(async () => undefined);
     expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no What's new action where its modal is not mounted", async () => {
+    localStorage.setItem("gaia:last-desktop-version", "0.9.0");
+    installApi({ readyVersion: null, installing: false }, "0.10.0");
+    renderHook(() => useDesktopUpdatedToast(false));
+    await act(async () => undefined);
+    expect(toast.success).toHaveBeenCalledWith(
+      "GAIA updated to 0.10.0",
+      expect.objectContaining({ action: undefined }),
+    );
   });
 });

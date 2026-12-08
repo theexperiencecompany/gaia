@@ -46,8 +46,8 @@ export function onUpdateStateChange(
 
 function abortInstall(err: unknown): void {
   console.error("[Updater] Install failed:", err);
-  clearResumeRoute();
   setState({ ...state, installing: false });
+  clearResumeRoute();
 }
 
 /** Install the downloaded update, relaunch and reopen the current page. */
@@ -55,10 +55,10 @@ export function restartToUpdate(): void {
   if (!state.readyVersion) throw new Error("No update is ready to install");
   if (state.installing) return;
   console.log(`[Updater] Installing ${state.readyVersion}`);
-  const main = getMainWindow();
-  if (main && !main.isDestroyed()) saveResumeRoute(main.webContents.getURL());
   setState({ ...state, installing: true });
   try {
+    const main = getMainWindow();
+    if (main && !main.isDestroyed()) saveResumeRoute(main.webContents.getURL());
     autoUpdater.quitAndInstall(true, true);
   } catch (err) {
     abortInstall(err);

@@ -13,7 +13,7 @@
 import { join } from "node:path";
 import { BrowserWindow, systemPreferences } from "electron";
 import { updateDesktopSettings } from "../settings";
-import { loadAppRoute } from "./load-url";
+import { loadBackgroundRoute } from "./load-url";
 
 /** Reference to the listener window (if created). */
 let listenerWindow: BrowserWindow | null = null;
@@ -41,10 +41,10 @@ function requestMicrophoneAccess(): void {
 }
 
 /**
- * Create the hidden wake-word listener window and start loading the
- * `/wake-listener` route in the background.
+ * Create the hidden wake-word listener window. Its route loads in the
+ * background and keeps retrying while offline, so this returns at once.
  */
-export async function createWakeListenerWindow(): Promise<void> {
+export function createWakeListenerWindow(): void {
   if (listenerWindow && !listenerWindow.isDestroyed()) return;
   requestMicrophoneAccess();
 
@@ -67,7 +67,7 @@ export async function createWakeListenerWindow(): Promise<void> {
     listenerWindow = null;
   });
 
-  await loadAppRoute(listenerWindow, "/wake-listener");
+  loadBackgroundRoute(listenerWindow, "/wake-listener").catch(console.error);
 }
 
 /** Destroy the listener window (wake word turned off, or app shutdown). */
@@ -79,8 +79,8 @@ export function destroyWakeListenerWindow(): void {
 }
 
 /** Persist the wake-word preference and start or stop the listener to match. */
-export async function setWakeWordEnabled(enabled: boolean): Promise<void> {
+export function setWakeWordEnabled(enabled: boolean): void {
   updateDesktopSettings({ wakeWordEnabled: enabled });
-  if (enabled) await createWakeListenerWindow();
+  if (enabled) createWakeListenerWindow();
   else destroyWakeListenerWindow();
 }

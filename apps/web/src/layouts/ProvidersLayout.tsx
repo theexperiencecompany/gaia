@@ -67,7 +67,7 @@ export default function ProvidersLayout({ children }: { children: ReactNode }) {
   useAxiosInterceptor();
 
   // In the desktop app, say so once after it updates itself.
-  useDesktopUpdatedToast();
+  useDesktopUpdatedToast(appSessionEnabled);
 
   return (
     <>

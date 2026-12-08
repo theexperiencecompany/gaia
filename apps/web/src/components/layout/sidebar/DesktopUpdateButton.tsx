@@ -12,17 +12,19 @@ export function DesktopUpdateButton() {
 
   return (
     <Tooltip>
-      <GaiaButton
-        shape="pill"
-        variant="default-soft"
-        size="sm"
-        className="h-7 w-fit"
-        isPending={installing}
-        onPress={restart}
-      >
-        {!installing && <ReloadIcon width={16} height={16} />}
-        {installing ? "Restarting…" : "Restart to update"}
-      </GaiaButton>
+      <Tooltip.Trigger>
+        <GaiaButton
+          shape="pill"
+          variant="default-soft"
+          size="sm"
+          className="h-7 w-fit"
+          isPending={installing}
+          onPress={restart}
+        >
+          {!installing && <ReloadIcon width={16} height={16} />}
+          {installing ? "Restarting…" : "Restart to update"}
+        </GaiaButton>
+      </Tooltip.Trigger>
       <Tooltip.Content>
         Version {readyVersion} is ready to install
       </Tooltip.Content>

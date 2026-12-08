@@ -1060,7 +1060,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "navigation:cta_clicked": {
-    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/signup" | "/c";
+    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/desktop-login" | "/signup" | "/c";
     "location"?: "desktop_login_page" | "login_modal";
     "is_logged_in"?: boolean;
     "os"?: "mac" | "windows" | "linux";

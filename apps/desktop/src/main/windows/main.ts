@@ -173,15 +173,26 @@ export async function createMainWindow(): Promise<void> {
         loadServerForm(win, "unreachable").catch(console.error);
         return;
       }
+      // The server form lives on Cloud: when it cannot load either, "Try
+      // again" goes back to the configured server, not to the form.
+      const retry =
+        selfHostOrigin && validatedURL.startsWith(`${getCloudOrigin()}/`)
+          ? `${selfHostOrigin}/`
+          : validatedURL;
       win
-        .loadFile(resourcePath("offline.html"), {
-          query: { retry: validatedURL },
-        })
+        .loadFile(resourcePath("offline.html"), { query: { retry } })
         .catch(console.error);
     },
   );
 
-  await loadAppRoute(win, await initialRoute());
+  // Another navigation (the server form from a hidden launch) wins over the default route.
+  let navigatedElsewhere = false;
+  win.webContents.once("did-start-navigation", () => {
+    navigatedElsewhere = true;
+  });
+  const route = await initialRoute();
+  if (navigatedElsewhere) return;
+  await loadAppRoute(win, route);
 }
 
 /**

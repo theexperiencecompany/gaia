@@ -17,6 +17,7 @@ import {
 
 const DEV_POLL_INTERVAL_MS = 100;
 const DEV_MAX_ATTEMPTS = 100;
+const BACKGROUND_RETRY_INTERVAL_MS = 15_000;
 
 function probeDevServer(): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
@@ -42,20 +43,47 @@ async function waitForDevServer(): Promise<void> {
   console.warn("[Main] Dev server did not come up, loading anyway");
 }
 
+async function waitForOrigin(origin: string): Promise<void> {
+  if (!isProductionBuild() && origin === getCloudOrigin()) {
+    await waitForDevServer();
+  }
+}
+
 async function loadOn(
   win: BrowserWindow,
   origin: string,
   path: string,
 ): Promise<void> {
-  if (!isProductionBuild() && origin === getCloudOrigin()) {
-    await waitForDevServer();
-  }
+  await waitForOrigin(origin);
   if (win.isDestroyed()) return;
   try {
     await win.loadURL(`${origin}${path}`);
   } catch (err) {
     // A failed main-frame load is handled by the window's did-fail-load.
     console.error(`[Main] Failed to load ${origin}${path}:`, err);
+  }
+}
+
+/**
+ * Load a hidden window's route and keep trying until it loads or the window
+ * is destroyed, so one started offline recovers once the network is back.
+ */
+export async function loadBackgroundRoute(
+  win: BrowserWindow,
+  path: string,
+): Promise<void> {
+  const origin = getAppOrigin();
+  await waitForOrigin(origin);
+  while (!win.isDestroyed()) {
+    try {
+      await win.loadURL(`${origin}${path}`);
+      return;
+    } catch (err) {
+      console.error(`[Main] Failed to load ${path}, retrying:`, err);
+      await new Promise((resolve) =>
+        setTimeout(resolve, BACKGROUND_RETRY_INTERVAL_MS),
+      );
+    }
   }
 }
 

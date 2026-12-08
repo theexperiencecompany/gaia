@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, screen } from "electron";
 import { IPC } from "../../ipc-channels";
 import { applyLiquidGlass, supportsLiquidGlass } from "./glass";
-import { loadAppRoute } from "./load-url";
+import { loadBackgroundRoute } from "./load-url";
 
 /** Width of both popup windows, in px. */
 const POPUP_WIDTH = 420;
@@ -268,8 +268,8 @@ export function createAssistantPopup(): void {
     });
   }
 
-  loadAppRoute(composerWindow, "/desktop-popup").catch(console.error);
-  loadAppRoute(feedWindow, "/desktop-popup/feed").catch(console.error);
+  loadBackgroundRoute(composerWindow, "/desktop-popup").catch(console.error);
+  loadBackgroundRoute(feedWindow, "/desktop-popup/feed").catch(console.error);
 }
 
 /** Work area of the display the cursor is currently on. */

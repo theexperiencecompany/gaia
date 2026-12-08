@@ -116,7 +116,7 @@ function createBackgroundSurfaces(): void {
   try {
     createAssistantPopup();
     if (getDesktopSettings().wakeWordEnabled) {
-      createWakeListenerWindow().catch(console.error);
+      createWakeListenerWindow();
     }
     // Mark created only after construction succeeds — otherwise a synchronous
     // failure would latch the flag and leave the popup permanently absent,
