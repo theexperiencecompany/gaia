@@ -106,7 +106,14 @@ async def test_an_app_meets_gaia_by_name_with_instructions_naming_every_tool(
 
     assert hello.serverInfo.name == "GAIA"
     assert hello.instructions is not None
-    for tool in ("search_tools", "get_tool_schema", "execute", "run_code"):
+    for tool in (
+        "search_tools",
+        "get_tool_schema",
+        "execute",
+        "run_code",
+        "ask_gaia",
+        "ask_gaia_status",
+    ):
         assert tool in hello.instructions
 
 
