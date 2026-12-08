@@ -172,6 +172,7 @@ class CategoryOptions:
     internal: bool = False
     # The tools an outside app (Connected apps) may call: named, or the whole category.
     # Empty by default, so a new category, or a new tool outside a named set, is unexposed.
+    # Never a tool whose result reaches the user only as a chat card (dropped off the graph).
     external_tools: frozenset[str] | WholeCategory = frozenset()
 
     def __post_init__(self) -> None:
@@ -565,7 +566,20 @@ class ToolRegistry:
         self._add_category(
             "workflows",
             tools=workflow_tool.tools,
-            options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
+            # create_workflow can end in a draft card the user confirms in the chat.
+            options=CategoryOptions(
+                external_tools=frozenset(
+                    {
+                        "edit_workflow",
+                        "execute_workflow",
+                        "get_workflow",
+                        "list_workflows",
+                        "pause_workflow",
+                        "resume_workflow",
+                        "search_triggers",
+                    }
+                )
+            ),
             risk=CategoryRisk(
                 read_tools=frozenset({"get_workflow", "list_workflows", "search_triggers"}),
                 destructive_tools={"execute_workflow"},
@@ -589,8 +603,8 @@ class ToolRegistry:
         if settings.deployment.gaia_support:
             self._add_category(
                 "support",
+                # The ticket is a draft card the user submits in the chat.
                 tools=[support_tool.create_support_ticket],
-                options=CategoryOptions(external_tools=WholeCategory.EXPOSED),
                 risk=CategoryRisk(read_tools=frozenset(), destructive_tools=set()),
             )
         # A checkout link is inert until the user chooses to pay it, so nothing
@@ -681,10 +695,8 @@ class ToolRegistry:
                 flowchart_tool.create_flowchart,
                 artifact_tool.create_artifact,
             ],
-            # An artifact renders in the conversation it was made in.
-            options=CategoryOptions(
-                external_tools=frozenset({"create_flowchart", "generate_image"})
-            ),
+            # An artifact or an image reaches the user only in the conversation it was made in.
+            options=CategoryOptions(external_tools=frozenset({"create_flowchart"})),
             risk=CategoryRisk(read_tools=frozenset({"create_flowchart"}), destructive_tools=set()),
         )
         self._add_category(
