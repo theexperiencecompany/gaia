@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -86,11 +87,26 @@ def _callee(call: ast.Call) -> str | None:
     return None
 
 
+#: A numbered mutant copy mutmut writes beside each original; x_name__mutmut_orig is the original.
+_MUTANT_COPY = re.compile(r"__mutmut_\d+$")
+
+
+def _authored_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    """Walk node as ast.walk does, minus mutmut's mutant copies, which drop arguments on purpose."""
+    yield node
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef) and _MUTANT_COPY.search(
+            child.name
+        ):
+            continue
+        yield from _authored_nodes(child)
+
+
 def _dispatch_calls() -> dict[str, list[ast.Call]]:
     """Every dispatch_tool call in app/, by file relative to app/."""
     calls: dict[str, list[ast.Call]] = {}
     for path in sorted(APP.rglob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text())):
+        for node in _authored_nodes(ast.parse(path.read_text())):
             if isinstance(node, ast.Call) and _callee(node) == "dispatch_tool":
                 calls.setdefault(str(path.relative_to(APP)), []).append(node)
     return calls
