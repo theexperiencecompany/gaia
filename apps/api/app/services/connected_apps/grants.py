@@ -165,12 +165,22 @@ async def authorize_grant(
         )
         await session.commit()
 
+    access = "read_write" if ConnectedAppScope.WRITE in consented else "read"
+    reauthorized = grant_id != new_id
+    log.audit(
+        "connected app authorized",
+        actor=user_id,
+        resource=grant_id,
+        client_id=client_id,
+        access=access,
+        reauthorized=reauthorized,
+    )
     capture(
         UserId(user_id),
         ConnectedAppAuthorized(
             registration=registration,
-            access="read_write" if ConnectedAppScope.WRITE in consented else "read",
-            reauthorized=grant_id != new_id,
+            access=access,
+            reauthorized=reauthorized,
         ),
     )
     log.set(

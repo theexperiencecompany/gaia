@@ -184,6 +184,25 @@ class TestConsent:
         assert mine.grant_id != theirs.grant_id
 
 
+class TestConsentAudit:
+    async def test_each_consent_is_audited_with_the_access_and_whether_it_reauthorized(
+        self, user_id: str
+    ) -> None:
+        async with captured_wide_event() as first:
+            issued = await grants.authorize_grant(user_id, CLIENT, [READ], "dcr")
+        async with captured_wide_event() as second:
+            await grants.authorize_grant(user_id, CLIENT, [WRITE], "dcr")
+
+        record = {
+            "msg": "connected app authorized",
+            "actor": user_id,
+            "resource": issued.grant_id,
+            "client_id": CLIENT,
+        }
+        assert first["audit"] == [{**record, "access": "read", "reauthorized": False}]
+        assert second["audit"] == [{**record, "access": "read_write", "reauthorized": True}]
+
+
 class TestStoredShape:
     async def test_enums_are_stored_as_their_plain_values(
         self, sessions: async_sessionmaker[AsyncSession], user_id: str
