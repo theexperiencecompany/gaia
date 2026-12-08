@@ -53,8 +53,9 @@ CONNECTED_APP_AUTH_PROVIDER: Final[str] = "connected_app"
 # The consent page's entry naming the user's connected integrations, whose tools an app reaches too.
 CONNECTED_INTEGRATIONS_CONSENT_PREFIX: Final[str] = "Your connected apps: "
 
-# How long ask_gaia waits for GAIA's reply before it answers pending. Unmeasured guess: no
-# outside client's tool-call timeout was measured.
+# How long ask_gaia waits for GAIA's reply before it answers pending. GAIA's own overhead on a
+# scripted turn is about 0.2 s (tests/e2e/test_mcp_ask_gaia_e2e.py); work parked on an approval
+# runs the whole wait. No outside client's tool-call timeout was measured.
 ASK_GAIA_WAIT_SECONDS: Final[float] = 25.0
 # How long ask_gaia_status waits for a pending reply to settle before it answers pending again.
 ASK_GAIA_STATUS_WAIT_SECONDS: Final[float] = 5.0
