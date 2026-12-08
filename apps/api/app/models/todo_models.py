@@ -640,7 +640,6 @@ class TodoDocument(UserScopedDocument):
     completed: bool = False
     subtasks: list[SubTask] = Field(default_factory=list)
     workflow_id: str | None = None
-    workflow_activated: bool = False
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None
@@ -701,7 +700,6 @@ class TodoUpdate(BaseModel):
     project_id: str | None = None
     completed: bool | None = None
     subtasks: list[SubTask] | None = None
-    workflow_activated: bool | None = None
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None

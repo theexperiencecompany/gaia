@@ -20,11 +20,5 @@ class OpenUIArtifactsRepository(UserScopedPostgresRepository[OpenUIArtifact, Ope
             "id", ArtifactRow.user_id == user_id, ArtifactRow.conversation_id == conversation_id
         )
 
-    async def delete_for_conversation(self, user_id: str, conversation_id: str) -> int:
-        """Delete every artifact one of the owner's conversations made."""
-        return await self._delete_where(
-            ArtifactRow.user_id == user_id, ArtifactRow.conversation_id == conversation_id
-        )
-
 
 openui_artifact_repository = OpenUIArtifactsRepository()

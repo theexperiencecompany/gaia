@@ -549,7 +549,6 @@ class TodoService:
             completed=False,
             subtasks=_ensure_subtask_ids(todo.subtasks),
             workflow_id=todo.workflow_id,
-            workflow_activated=True,  # Start activated by default
             vfs_path=todo.vfs_path,
             scheduled_at=todo.scheduled_at,
             recurrence=todo.recurrence,

@@ -370,10 +370,8 @@ class Leftovers:
     """What outlives a conversation's document, each cleanup patched at its seam."""
 
     links: AsyncMock
-    artifacts: AsyncMock
     sessions: AsyncMock
     threads: AsyncMock
-    bot_delivery: AsyncMock
     questions: AsyncMock
 
     def cleaned(self) -> list[tuple[object, ...]]:
@@ -382,10 +380,8 @@ class Leftovers:
             tuple(c.args for c in mock.await_args_list)
             for mock in (
                 self.links,
-                self.artifacts,
                 self.sessions,
                 self.threads,
-                self.bot_delivery,
                 self.questions,
             )
         ]
@@ -393,21 +389,11 @@ class Leftovers:
 
 @pytest.fixture
 def leftovers():
-    found = Leftovers(*(AsyncMock() for _ in range(6)))
+    found = Leftovers(*(AsyncMock() for _ in range(4)))
     with (
         patch.object(conversation_service, "revoke_conversation_links", new=found.links),
-        patch.object(
-            conversation_service.openui_artifact_repository,
-            "delete_for_conversation",
-            new=found.artifacts,
-        ),
         patch.object(conversation_service, "delete_session_dir", new=found.sessions),
         patch.object(conversation_service, "_cleanup_checkpoint_threads", new=found.threads),
-        patch.object(
-            conversation_service.bot_session_repository,
-            "forget_delivery",
-            new=found.bot_delivery,
-        ),
         patch.object(conversation_service.wait_repository, "drop_subject", new=found.questions),
     ):
         yield found
@@ -422,12 +408,10 @@ class TestDeleteConversation:
             "conv_abc",
             "Conversation deleted successfully",
         )
-        # What outlives the document goes with it: links, artifacts, session dir, checkpoints, questions.
+        # What outlives the rows goes with it: links, session dir, checkpoints, questions.
         assert leftovers.cleaned() == [
             ((USER_ID, "conv_abc"),),
             ((USER_ID, "conv_abc"),),
-            ((USER_ID, "conv_abc"),),
-            (("conv_abc",),),
             (("conv_abc",),),
             ((USER_ID, WaitCondition.QUESTION_ANSWERED, "conv_abc"),),
         ]
@@ -453,7 +437,7 @@ class TestDeleteConversation:
         owned = ((USER_ID, "conv_1"), (USER_ID, "conv_2"))
         unowned = (("conv_1",), ("conv_2",))
         questions = tuple((user, WaitCondition.QUESTION_ANSWERED, conv) for user, conv in owned)
-        assert leftovers.cleaned() == [owned, owned, owned, unowned, unowned, questions]
+        assert leftovers.cleaned() == [owned, owned, unowned, questions]
         mock_capture.assert_called_once_with(UserId(USER_ID), ChatConversationDeleted(count=2))
 
     async def test_delete_all_raises_404_when_none(self, mock_repo, test_user):
@@ -790,7 +774,7 @@ class TestTrackedTodoChat:
         owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
         unowned = (("conv-1",), ("conv-2",))
         questions = tuple((user, WaitCondition.QUESTION_ANSWERED, conv) for user, conv in owned)
-        assert leftovers.cleaned() == [owned, owned, owned, unowned, unowned, questions]
+        assert leftovers.cleaned() == [owned, owned, unowned, questions]
         # Not a conversation the user deleted: no chat analytics for it.
         mock_capture.assert_not_called()
 

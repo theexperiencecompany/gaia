@@ -126,6 +126,8 @@ class MemoryRecord(Base):
 
     __table_args__ = (
         owner_key(),
+        owned_reference("parent_id", "memories", OnDelete.SET_NULL),
+        owned_reference("root_id", "memories", OnDelete.SET_NULL),
         Index("ix_memories_user_latest", "user_id", "is_latest"),
         Index("ix_memories_user_category", "user_id", "category_path"),
         Index("ix_memories_user_created", "user_id", "created_at"),

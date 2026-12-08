@@ -428,7 +428,6 @@ class TestWorkflowTaskExecution:
                 new_callable=AsyncMock,
                 return_value=("conv-789", []),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_service,
             # The fire claims its workflow's conversation before it spends
             # anything; its log holds no live work here.
             patch(
@@ -453,8 +452,6 @@ class TestWorkflowTaskExecution:
                 ),
             ),
         ):
-            mock_wf_service.increment_execution_count = AsyncMock()
-
             result = await execute_workflow_by_id(ARQ_CTX, "wf-123")
 
             # Verify execution record created
@@ -462,11 +459,6 @@ class TestWorkflowTaskExecution:
             create_kwargs = mock_create_exec.call_args[1]
             assert create_kwargs["workflow_id"] == "wf-123"
             assert create_kwargs["user_id"] == FAKE_USER_ID
-
-            # Verify execution count incremented with success=True
-            mock_wf_service.increment_execution_count.assert_awaited_once_with(
-                "wf-123", FAKE_USER_ID, is_successful=True
-            )
 
             # Verify execution completed with the conversation_id returned by execute_workflow_as_chat
             mock_complete_exec.assert_awaited_once()
@@ -515,7 +507,6 @@ class TestWorkflowTaskExecution:
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Agent crashed"),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_service,
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
             patch(
                 "app.workers.tasks.workflow_tasks.get_or_create_workflow_conversation",
@@ -539,7 +530,6 @@ class TestWorkflowTaskExecution:
                 ),
             ),
         ):
-            mock_wf_service.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
 
             with pytest.raises(RuntimeError, match="^Agent crashed$"):
@@ -550,11 +540,6 @@ class TestWorkflowTaskExecution:
             complete_kwargs = mock_complete_exec.call_args[1]
             assert complete_kwargs["status"] == "failed"
             assert "Agent crashed" in complete_kwargs["error_message"]
-
-            # Verify failure count incremented
-            mock_wf_service.increment_execution_count.assert_awaited_once_with(
-                "wf-fail", FAKE_USER_ID, is_successful=False
-            )
 
             # Verify failure notification sent
             mock_notif.notify.assert_awaited_once()

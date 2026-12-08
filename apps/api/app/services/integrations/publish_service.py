@@ -105,7 +105,6 @@ async def publish_custom_integration(
         category=category,
         slug=slug,
         content=content,
-        clone_count=integration.clone_count,
     )
 
     if not published:

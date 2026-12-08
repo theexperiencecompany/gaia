@@ -203,7 +203,6 @@ class TestWorkerRejectsStaleFire:
                 AsyncMock(return_value=MagicMock(execution_id="exec_1")),
             ) as mock_create,
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.log") as mock_log,
             # The stamp parser lives beside the code that writes and compares
             # the stamp (app.utils.occurrence), so its discard warning is
@@ -232,14 +231,12 @@ class TestWorkerRejectsStaleFire:
                 "app.workers.tasks.workflow_tasks.keep_alive", AsyncMock(return_value=MagicMock())
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             install_runtime_ports(Runtime().ports)
             result = await execute_workflow_by_id({}, workflow.id, context)
             mocks = MagicMock()
             mocks.create_execution = mock_create
             mocks.log_warning = mock_log.warning
             mocks.stamp_log_warning = mock_stamp_log.warning
-            mocks.increment_execution_count = mock_wf_svc.increment_execution_count
 
         return workflow, scheduler, claim_calls, result, mocks
 

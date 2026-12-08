@@ -31,6 +31,7 @@ from app.constants.desk_buckets import DeskBucket
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    INTEGRATIONS_ID,
     USERS_ID,
     EnumText,
     OnDelete,
@@ -218,7 +219,9 @@ class ScoutRecipeRow(Base):
     __tablename__ = "scout_recipes"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    integration_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
     tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"))
     watch: Mapped[dict[str, object] | None] = mapped_column(
@@ -262,7 +265,9 @@ class ScoutRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    integration_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False)
     tool_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
     recipe_id: Mapped[str | None] = mapped_column(
@@ -289,7 +294,10 @@ class SignalMemoryRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
-    integration_id: Mapped[str] = mapped_column(Text, nullable=False)
+    # NULL for GAIA's own items (todos, reminders), which no integration produced.
+    integration_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE")
+    )
     external_id: Mapped[str] = mapped_column(Text, nullable=False)
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -300,7 +308,9 @@ class SignalMemoryRow(Base):
 
     __table_args__ = (
         object_id(),
-        UniqueConstraint("user_id", "integration_id", "external_id"),
+        UniqueConstraint(
+            "user_id", "integration_id", "external_id", postgresql_nulls_not_distinct=True
+        ),
         Index("ix_signal_memory_last_seen", "last_seen"),
     )
 

@@ -346,7 +346,8 @@ class ScoutResult(BaseModel):
 class SignalMemoryDocument(UserScopedDocument):
     """What the brief remembers about one signal, keyed by (user_id, integration_id, external_id)."""
 
-    integration_id: str
+    #: None for GAIA's own items (todos, workflow runs), which no integration owns.
+    integration_id: str | None
     external_id: str
     first_seen: datetime = Field(default_factory=lambda: datetime.now(UTC))
     #: The latest brief that saw it; a memory not seen for SIGNAL_MEMORY_RETENTION expires.
@@ -360,7 +361,7 @@ class Sighted(Protocol):
     """Anything signal memory remembers: its key, and the state it was seen in."""
 
     @property
-    def integration_id(self) -> str: ...
+    def integration_id(self) -> str | None: ...
     @property
     def external_id(self) -> str: ...
     @property
@@ -368,9 +369,9 @@ class Sighted(Protocol):
 
 
 class Sighting(NamedTuple):
-    """One brief item as signal memory keys it: GAIA's own work under GAIA's source."""
+    """One brief item as signal memory keys it: GAIA's own work under no integration."""
 
-    integration_id: str
+    integration_id: str | None
     external_id: str
     state: str | None
 

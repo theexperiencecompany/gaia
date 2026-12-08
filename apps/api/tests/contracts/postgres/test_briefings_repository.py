@@ -1059,7 +1059,7 @@ _WHOLE_PLAN = BriefDelivery(
             next_state=ShuffleBag(order=["oslo", "lima"], index=1),
         )
     ],
-    shown=[Sighting("linear", "LIN-1", "Todo"), Sighting("gaia", "t1", None)],
+    shown=[Sighting("linear", "LIN-1", "Todo"), Sighting(None, "t1", None)],
     settlement=BriefSettlement(asked_goal=True, winds_down=True),
     done=[DeliveryStep.CHAT],
     completed_at=datetime(2026, 8, 6, 7, tzinfo=UTC),

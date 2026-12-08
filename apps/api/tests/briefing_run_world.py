@@ -833,7 +833,7 @@ def shown_before(world: World, *todo_ids: str, times: int) -> None:
     world.memory = [
         SignalMemoryDocument(
             user_id=USER,
-            integration_id="gaia",
+            integration_id=None,
             external_id=f"todo:{todo_id}",
             first_seen=NOW - timedelta(days=3),
             times_shown=times,

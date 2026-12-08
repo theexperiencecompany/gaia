@@ -22,7 +22,7 @@ from gaia_db_migration.spec import CollectionSpec, OnMissing, Reference, Row, Ta
 OWNED = Reference(("user_id",), USERS, OnMissing.DROP)
 ASANA_TRIGGER = "asana_task_trigger"
 #: Todo fields no code reads or writes (design note, todos: dropped).
-DEAD_TODO_FIELDS = ("source_email", "workflow", "workflow_status")
+DEAD_TODO_FIELDS = ("source_email", "workflow", "workflow_status", "workflow_activated")
 
 
 def asana_project_gid(trigger_data: Mapping[str, object]) -> dict[str, object]:

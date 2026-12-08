@@ -236,7 +236,6 @@ class TestPaidOnlyGateLetsProUsersThrough:
                 new_callable=AsyncMock,
                 return_value=("conv-pro-1", MagicMock()),
             ) as mock_execute_chat,
-            patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         ):
             result = await execute_workflow_by_id({}, workflow.id, {"trigger_type": "schedule"})
 

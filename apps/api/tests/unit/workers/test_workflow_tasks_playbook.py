@@ -254,10 +254,6 @@ class _Harness:
             # A fire that never ran is recorded through execution_service's own helper.
             patch(f"{EXECUTION_SERVICE}.create_execution", self.create_execution),
             patch(f"{EXECUTION_SERVICE}.complete_execution", self.complete_execution),
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=AsyncMock()),
-            ),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.execute_workflow_as_playbook", self.playbook_run),
             patch(
@@ -1501,7 +1497,6 @@ class _LockedReplayHarness(_Harness):
         self.work_finished = AsyncMock()
         self.cards = AsyncMock(return_value=[])
         self.notify = AsyncMock()
-        self.increment = AsyncMock()
         self.get_user = AsyncMock(
             return_value=AuthenticatedUser(user_id=workflow.user_id, timezone="UTC")
         )
@@ -1528,10 +1523,6 @@ class _LockedReplayHarness(_Harness):
             for patcher in super().patches()
             if patcher.attribute not in {"execute_workflow_as_playbook", "WorkflowService"}
         ] + [
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=self.increment),
-            ),
             patch(f"{MODULE}.run_playbook", self.run_playbook),
             patch(f"{MODULE}.accept", self.fire_logged),
             patch(f"{MODULE}.record_work_carried", self.work_started),
@@ -1607,17 +1598,6 @@ class TestTheFireIsAdmittedToItsConversation:
         assert kwargs["conversation_id"] == "conv_1"
         assert kwargs.get("trace") is None, "nothing ran, so there is nothing to replay from"
         assert "stream_9:task_9" not in kwargs["summary"]
-
-    async def test_a_held_lock_counts_as_an_unsuccessful_fire(self) -> None:
-        workflow = _workflow()
-        harness = _LockedReplayHarness(workflow, lock_free=False, holder="stream_9:task_9")
-        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
-
-        await _fire(harness)
-
-        harness.increment.assert_awaited_once_with(
-            workflow.id, workflow.user_id, is_successful=False
-        )
 
     async def test_a_held_lock_tells_the_user_nothing(self) -> None:
         """The run holding the lock delivers the result; a second notification of either kind would be the very duplicate this lock exists to stop."""
@@ -2519,28 +2499,21 @@ class TestTheZoneAWorkflowRunsIn:
 
 @pytest.mark.asyncio
 class TestAFailureAfterAReplayIsStillTheWorkflowsOwn:
-    async def test_the_failed_fire_is_counted_for_this_workflow_and_user(self) -> None:
-        """The wrapped-with-trace failure path has its own call into the bookkeeping; a blank workflow there loses the count and the notice."""
+    async def test_the_failed_fire_notifies_for_this_workflow(self) -> None:
+        """The wrapped-with-trace failure path has its own call into the bookkeeping; a blank workflow there loses the notice."""
         workflow = _workflow()
         harness = _Harness(workflow)
-        increment = AsyncMock()
-        harness.extra = [
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=increment),
-            )
-        ]
         harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
         harness.playbook_run = AsyncMock(return_value=_stopped_replay())
         harness.chat = AsyncMock(side_effect=RuntimeError("agent exploded"))
 
         with (
-            patch(f"{MODULE}.notification_service.notify", AsyncMock()),
+            patch(f"{MODULE}.notification_service.notify", AsyncMock()) as notify,
             pytest.raises(PlaybookFallbackFailed, match="^agent exploded$"),
         ):
             await _fire(harness)
 
-        assert increment.await_args_list == [call("wf_1", USER_ID, is_successful=False)]
+        notify.assert_awaited_once()
 
 
 @pytest.mark.asyncio

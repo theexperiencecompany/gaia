@@ -63,7 +63,6 @@ class IntegrationRow(Base):
     # A deleted creator's integration stays: other users may have added it from the marketplace.
     created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    clone_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     slug: Mapped[str | None] = mapped_column(Text)
     mcp_server_url: Mapped[str | None] = mapped_column(Text)
     mcp_server_url_normalized: Mapped[str | None] = mapped_column(Text)
@@ -106,12 +105,6 @@ class IntegrationRow(Base):
         PrimaryKeyConstraint("integration_id"),
         Index("ix_integrations_category", "category"),
         Index("ix_integrations_source_is_public_created_at", "source", "is_public", "created_at"),
-        Index(
-            "ix_integrations_is_public_clone_count_published_at",
-            "is_public",
-            "clone_count",
-            "published_at",
-        ),
         Index(
             "ix_integrations_created_by",
             "created_by",
@@ -187,6 +180,8 @@ class UserIntegrationRow(Base):
         ),
         Index("ix_user_integrations_user_id_status_created_at", "user_id", "status", "created_at"),
         Index("ix_user_integrations_user_id_created_at", "user_id", "created_at"),
+        # An integration's adders: its clone count and the cascade from the integration both read it.
+        Index("ix_user_integrations_integration_id_user_id", "integration_id", "user_id"),
     )
 
 

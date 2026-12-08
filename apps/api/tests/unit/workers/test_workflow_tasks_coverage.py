@@ -77,7 +77,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
         patch(f"{MODULE}.log") as log,
     ):

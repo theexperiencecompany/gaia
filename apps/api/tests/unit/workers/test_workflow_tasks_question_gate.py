@@ -51,7 +51,6 @@ async def _fire(
         patch(f"{MODULE}.create_execution", AsyncMock()) as create,
         patch(f"{MODULE}.execute_workflow_as_chat", AsyncMock(return_value=("conv-1", []))) as run,
         patch(f"{MODULE}.complete_execution", AsyncMock()),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", AsyncMock()),
         patch(f"{MODULE}.capture"),
         patch(f"{MODULE}.open_question_of", AsyncMock(return_value=QUESTION)) as opened,
         patch(f"{MODULE}.take_question_of", AsyncMock(return_value=QUESTION)) as take,

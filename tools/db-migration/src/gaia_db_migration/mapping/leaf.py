@@ -1,5 +1,6 @@
 """The leaf collections: one table each, rows straight from the repository's own mapping."""
 
+from app.constants.briefing import GAIA_SOURCE
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.checkout_sessions import checkout_session_repository
@@ -25,7 +26,8 @@ from app.db.repositories.usage_daily import usage_daily_repository
 from app.db.repositories.usage_snapshots import usage_snapshot_repository
 from app.models.llm_call_models import carries_usage
 from gaia_db_migration.build import Rules, collection
-from gaia_db_migration.mapping.keys import CONVERSATIONS, SHORT_LINKS, USERS
+from gaia_db_migration.mapping.integrations import current_spelling
+from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, SHORT_LINKS, USERS
 from gaia_db_migration.normalise import drop_fields, iso_dates, null_empty
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, Dedupe, OnMissing, Quarantined, Reference
@@ -35,6 +37,13 @@ OK = "ok"
 ERROR = "error"
 NO_USAGE = "no_usage"
 OF_CONVERSATION = Reference(("conversation_id",), CONVERSATIONS, OnMissing.DROP)
+
+
+def own_items_under_no_integration(document: RawDocument) -> RawDocument:
+    """Store GAIA's own items (source "gaia") under no integration, any other under its current id."""
+    if document["integration_id"] == GAIA_SOURCE:
+        return {**document, "integration_id": None}
+    return current_spelling(document)
 
 
 def file_type_from_content_type(document: RawDocument) -> RawDocument:
@@ -125,7 +134,14 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
     collection("tool_read_only_verdicts", tool_read_only_verdict_repository),
     collection("tool_output_shapes", tool_shapes_repository),
     collection("email_verdicts", email_verdict_repository, Rules(references=(OWNED,))),
-    collection("signal_memory", signal_memory_repository, Rules(references=(OWNED,))),
+    collection(
+        "signal_memory",
+        signal_memory_repository,
+        Rules(
+            normalisers=(own_items_under_no_integration,),
+            references=(OWNED, Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP)),
+        ),
+    ),
     collection("browser_profiles", browser_profile_repository, Rules(references=(OWNED,))),
     collection(
         "browser_tasks",

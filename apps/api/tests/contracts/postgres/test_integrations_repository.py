@@ -53,6 +53,17 @@ def _iid(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex}"
 
 
+async def _clone(make_user: MakeUser, integration_id: str, times: int = 1) -> None:
+    """Have the given number of distinct users add the integration, as the marketplace add does."""
+    for _ in range(times):
+        user = await make_user(new_object_id())
+        await user_integration_repository.create(
+            UserIntegrationDocument(
+                user_id=user, integration_id=integration_id, created_at=datetime.now(UTC)
+            )
+        )
+
+
 async def _scalar(engine: AsyncEngine, sql: str, **params: object) -> object:
     async with engine.connect() as connection:
         return (await connection.execute(text(sql), params)).scalar()
@@ -209,7 +220,7 @@ class TestFinders:
         await repo.create(_integration(b, "B", is_public=True))
 
         found = await repo.find_by_ids([a, b, platform, "gmail", _iid("missing")])
-        public = await repo.find_public_by_ids([a, b, platform])
+        public = await repo.community_by_ids([a, b, platform])
 
         assert {i.integration_id for i in found} == {a, b}
         assert [i.integration_id for i in public] == [b]
@@ -241,15 +252,32 @@ class TestFinders:
 
 
 class TestWrites:
-    async def test_increment_clone_count(self) -> None:
+    async def test_clone_count_counts_holders_other_than_the_creator(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
         iid = _iid("cl")
-        await repo.create(_integration(iid, "Cloney"))
+        await repo.create(_integration(iid, "Cloney", created_by=owner, is_public=True))
+        await user_integration_repository.create(
+            UserIntegrationDocument(user_id=owner, integration_id=iid, created_at=datetime.now(UTC))
+        )
+        await _clone(make_user, iid, times=2)
 
-        await repo.increment_clone_count(iid)
-        await repo.increment_clone_count(iid)
+        got = await repo.community_by_ids([iid])
 
-        got = await repo.get(iid)
-        assert got is not None and got.clone_count == 2
+        assert [i.clone_count for i in got] == [2]
+
+    async def test_clone_count_follows_a_holder_removing_the_integration(
+        self, make_user: MakeUser
+    ) -> None:
+        iid = _iid("cl")
+        await repo.create(_integration(iid, "Cloney", is_public=True))
+        await _clone(make_user, iid, times=3)
+        holder = (await user_integration_repository.user_ids_with_integration(iid))[0]
+
+        await user_integration_repository.delete_for_user(holder, iid)
+
+        assert [i.clone_count for i in await repo.community_by_ids([iid])] == [2]
 
     async def test_set_mcp_auth_needs_an_mcp_config(self) -> None:
         iid, composio = _iid("auth"), _iid("cmp")
@@ -291,10 +319,10 @@ class TestWrites:
         content = IntegrationContent(use_cases=["a"])
 
         published = await repo.publish(
-            iid, created_by=owner, category="dev", slug="slug-1", content=content, clone_count=3
+            iid, created_by=owner, category="dev", slug="slug-1", content=content
         )
         republished = await repo.publish(
-            iid, created_by=owner, category="dev", slug="x", content=None, clone_count=3
+            iid, created_by=owner, category="dev", slug="x", content=None
         )
         intruded = await repo.publish(
             other,
@@ -302,17 +330,15 @@ class TestWrites:
             category="dev",
             slug="y",
             content=None,
-            clone_count=0,
         )
 
         assert (published, republished, intruded) == (True, False, False)
         got = await repo.get(iid)
         assert got is not None
-        assert (got.is_public, got.slug, got.category, got.clone_count, got.content) == (
+        assert (got.is_public, got.slug, got.category, got.content) == (
             True,
             "slug-1",
             "dev",
-            3,
             content,
         )
         assert got.published_at is not None
@@ -332,13 +358,10 @@ class TestWrites:
             category="dev",
             slug="rp",
             content=IntegrationContent(use_cases=["old"]),
-            clone_count=0,
         )
         await repo.unpublish(iid)
 
-        await repo.publish(
-            iid, created_by=owner, category="dev", slug="rp", content=None, clone_count=0
-        )
+        await repo.publish(iid, created_by=owner, category="dev", slug="rp", content=None)
 
         assert (
             await _scalar(
@@ -413,18 +436,19 @@ class TestCreatorJoin:
         assert {i.integration_id for i in hits} == {a, b}
         assert all(i.creator is None for i in hits)
 
-    async def test_community_search_matches_names_and_tools(self) -> None:
+    async def test_community_search_matches_names_and_tools(self, make_user: MakeUser) -> None:
         token = uuid.uuid4().hex
         for n in range(3):
+            iid = _iid(f"cs{n}")
             await repo.create(
                 _integration(
-                    _iid(f"cs{n}"),
+                    iid,
                     f"Searchable {token}",
                     is_public=True,
-                    clone_count=n,
                     published_at=datetime(2026, 1, n + 1, tzinfo=UTC),
                 )
             )
+            await _clone(make_user, iid, times=n)
         by_tool = _iid("tool")
         await repo.create(
             _integration(
@@ -443,19 +467,22 @@ class TestCreatorJoin:
         assert [i.clone_count for i in page] == [2, 1]
         assert await repo.count_community_search("100%", "all") == 0
 
-    async def test_community_browse_sorts_and_counts_published_rows(self) -> None:
+    async def test_community_browse_sorts_and_counts_published_rows(
+        self, make_user: MakeUser
+    ) -> None:
         cat = f"cat-{uuid.uuid4().hex}"
         for name, month, clones in (("Alpha", 1, 1), ("Bravo", 2, 9)):
+            iid = _iid(name)
             await repo.create(
                 _integration(
-                    _iid(name),
+                    iid,
                     name,
                     is_public=True,
                     category=cat,
                     published_at=datetime(2026, month, 1, tzinfo=UTC),
-                    clone_count=clones,
                 )
             )
+            await _clone(make_user, iid, times=clones)
         await repo.create(_integration(_iid("c"), "Charlie", is_public=True, category=cat))
 
         assert await repo.count_community_browse(cat) == 2

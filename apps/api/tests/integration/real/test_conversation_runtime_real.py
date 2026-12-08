@@ -253,7 +253,6 @@ from app.services.workflow.execution_service import (
 from app.services.workflow.playbook import runner as playbook_runner
 from app.services.workflow.playbook.runner import PlaybookNarration
 from app.services.workflow.playbook.scripted_model import ScriptedCall
-from app.services.workflow.service import WorkflowService
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.errors import ConversationIdTakenError
 from app.utils.notification.channels.conversation import (
@@ -2827,7 +2826,6 @@ async def test_a_successful_fire_records_success_and_emits_workflow_executed_onc
                 "get_for_workflow",
                 AsyncMock(return_value=None),
             ),
-            patch.object(WorkflowService, "increment_execution_count", AsyncMock()),
             patch.object(workflow_tasks, "complete_execution", completed),
             patch.object(workflow_tasks, "distrust_fresh_playbook", AsyncMock()),
             patch.object(workflow_tasks, "_rearm_quietly", AsyncMock()),

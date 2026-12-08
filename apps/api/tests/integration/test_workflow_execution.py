@@ -704,32 +704,6 @@ class TestExecutionFailure:
             trace=None,
         )
 
-    async def test_execution_count_incremented_on_failure(self):
-        """increment_execution_count records a non-successful execution."""
-        with patch(
-            f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True
-        ) as mock_record:
-            result = await WorkflowService.increment_execution_count(
-                FAKE_WORKFLOW_ID, FAKE_USER_ID, is_successful=False
-            )
-
-        assert result is True
-        # The $inc counter split now lives in the repository; the service just
-        # forwards the success flag.
-        mock_record.assert_awaited_once_with(FAKE_WORKFLOW_ID, FAKE_USER_ID, successful=False)
-
-    async def test_execution_count_incremented_on_success(self):
-        """increment_execution_count records a successful execution."""
-        with patch(
-            f"{_REPO}.record_execution", new_callable=AsyncMock, return_value=True
-        ) as mock_record:
-            result = await WorkflowService.increment_execution_count(
-                FAKE_WORKFLOW_ID, FAKE_USER_ID, is_successful=True
-            )
-
-        assert result is True
-        mock_record.assert_awaited_once_with(FAKE_WORKFLOW_ID, FAKE_USER_ID, successful=True)
-
 
 # ---------------------------------------------------------------------------
 # TEST 7: Slug Generation

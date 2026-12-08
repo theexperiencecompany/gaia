@@ -256,7 +256,6 @@ async def process_workflow_generation_task(
         workflow = await WorkflowService.create_workflow(
             workflow_request,
             user_id,
-            is_todo_workflow=True,
             source_todo_id=todo_id,
         )
 
@@ -703,17 +702,6 @@ async def _record_execution_failure(
 
     if workflow is None:
         return
-
-    # A spent daily cost budget is a clean skip, not a failure: no work ran and
-    # the workflow resumes after the budget resets, so it must not be counted
-    # against the workflow's stats.
-    if not isinstance(error, CostBudgetExceededException):
-        try:
-            await WorkflowService.increment_execution_count(
-                workflow_id, workflow.user_id, is_successful=False
-            )
-        except Exception as e2:
-            log.debug(f"{LogTag.WORKER} Failed to update workflow stats: %s" % e2)
 
     if behaviour_of(workflow.system_workflow_key).notify_on_failure:
         await _notify_workflow_failed(error, workflow, execution_id)
@@ -1499,7 +1487,7 @@ class _RunClosed(NamedTuple):
 async def _record_success(
     workflow: Workflow, workflow_id: str, trigger_type: str, execution_id: str, closed: _RunClosed
 ) -> None:
-    """Close the execution as a success: its heal attempt, count, record, fresh playbook and event.
+    """Close the execution as a success: its heal attempt, record, fresh playbook and event.
 
     A heal's attempt is spent first, so a closeout that fails after it still counts the heal.
     """
@@ -1511,10 +1499,6 @@ async def _record_success(
             playbook_id=close.heal.playbook_id,
             revision=close.heal.revision,
         )
-    await WorkflowService.increment_execution_count(
-        workflow_id, workflow.user_id, is_successful=True
-    )
-
     # Complete execution record with success. The run did complete either
     # way; the summary says how, so a flagged replay never reads as a clean
     # one in the history.
@@ -1633,9 +1617,6 @@ async def _record_overlapped_fire(
         OVERLAPPED_AWAITING_APPROVAL_SUMMARY if awaiting_approval else OVERLAPPED_SUMMARY,
         conversation_id=overlapped.conversation_id,
         execution_id=execution_id,
-    )
-    await WorkflowService.increment_execution_count(
-        workflow_id, overlapped.user_id, is_successful=False
     )
     await _rearm_quietly(workflow_scheduler, workflow, trigger_type, workflow_id)
     return f"Workflow {workflow_id} did not run — overlapped an in-flight run"

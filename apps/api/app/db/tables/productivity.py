@@ -84,9 +84,6 @@ class TodoRow(Base):
     project_id: Mapped[str | None] = mapped_column(Text)
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     workflow_id: Mapped[str | None] = mapped_column(Text)
-    workflow_activated: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
     vfs_path: Mapped[str | None] = mapped_column(Text)
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recurrence: Mapped[str | None] = mapped_column(Text)

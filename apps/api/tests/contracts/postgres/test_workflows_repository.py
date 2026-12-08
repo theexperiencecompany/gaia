@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import UTC, datetime, timedelta
 import json
 
@@ -16,10 +15,12 @@ from app.constants.trigger_gates import SystemGatePreset
 from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
 from app.db.repositories.workflows import WorkflowsRepository
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus, TaskRearm
 from app.models.trigger_configs import GmailNewMessageConfig
 from app.models.trigger_gate_models import GateSkipRecord, SystemGate
+from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
 from app.models.workflow_models import (
     ExploreTemplate,
     SystemWorkflowDefinition,
@@ -33,6 +34,7 @@ from app.services.system_workflows.registry import UNLISTED_KEYS, UNPAUSABLE_KEY
 from app.services.workflow.scheduler import WorkflowScheduler
 from app.utils.errors import EmptyUpdateError
 from app.utils.occurrence import parse_occurrence_stamp
+from shared.py.ids import new_object_id
 
 OWNER = "6812f0b3c9a14e2b7d5a9c01"
 OTHER = "6812f0b3c9a14e2b7d5a9c02"
@@ -91,11 +93,45 @@ async def _stored(repo: WorkflowsRepository, workflow_id: str) -> WorkflowDocume
     return stored
 
 
+async def _ran(
+    workflow_id: str,
+    times: int = 1,
+    *,
+    status: WorkflowExecutionStatus = "success",
+    at: datetime = NOW,
+) -> None:
+    """Record times runs of the workflow, so its run statistics have something to count."""
+    for _ in range(times):
+        await WorkflowExecutionsRepository().create(
+            WorkflowExecutionDocument(
+                execution_id=f"exec_{new_object_id()}",
+                workflow_id=workflow_id,
+                user_id=OWNER,
+                status=status,
+                started_at=at,
+            )
+        )
+
+
+async def _todo_of(engine: AsyncEngine, user_id: str = OWNER) -> str:
+    """Insert a todo of the user behind the repository, and return its id."""
+    todo_id = new_object_id()
+    await _sql(
+        engine,
+        "INSERT INTO todos (id, user_id, title, created_at) VALUES (:id, :user_id, 't', now())",
+        id=todo_id,
+        user_id=user_id,
+    )
+    return todo_id
+
+
 class TestRoundTrip:
-    async def test_a_workflow_that_has_run_is_stored_with_its_last_run_time(
+    async def test_a_workflow_that_has_run_reads_back_with_its_last_run_time(
         self, repo: WorkflowsRepository
     ) -> None:
-        created = await repo.create(_workflow(last_executed_at=NOW))
+        created = await repo.create(_workflow())
+        await _ran(created.id, at=NOW - timedelta(days=1))
+        await _ran(created.id, at=NOW)
 
         assert (await _stored(repo, created.id)).last_executed_at == NOW
 
@@ -287,29 +323,30 @@ class TestOwnedCrud:
         assert (updated.activated, updated.trigger_config.enabled) == (True, True)
         assert updated.trigger_config.composio_trigger_ids == ["t1", "t2"]
 
-    async def test_record_execution_counts_and_stamps(self, repo: WorkflowsRepository) -> None:
+    async def test_run_statistics_count_the_finished_runs_of_the_workflow_alone(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        """Regression: the stored counters were written in a separate transaction and drifted from the runs."""
         created = await repo.create(_workflow())
+        other = await repo.create(_workflow())
+        await _ran(created.id, 2)
+        await _ran(created.id, status="failed")
+        await _ran(created.id, 3, status="skipped")
+        await _ran(created.id, status="running")
+        await _ran(other.id, 5)
 
-        assert await repo.record_execution(created.id, OWNER, successful=True) is True
-        assert await repo.record_execution(created.id, OWNER) is True
-        assert await repo.record_execution(created.id, OTHER) is False
-        assert await repo.record_execution("wf_missing", OWNER) is False
+        fetched = await _stored(repo, created.id)
 
-        fetched = await repo.get(created.id)
-        assert fetched is not None
-        assert (fetched.total_executions, fetched.successful_executions) == (2, 1)
-        assert fetched.last_executed_at is not None
+        assert (fetched.total_executions, fetched.successful_executions) == (3, 2)
+        assert (await _stored(repo, other.id)).total_executions == 5
 
-    async def test_racing_runs_each_count_once(self, repo: WorkflowsRepository) -> None:
-        created = await repo.create(_workflow())
+    async def test_a_workflow_that_never_ran_has_no_statistics(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        fetched = await _stored(repo, (await repo.create(_workflow())).id)
 
-        await asyncio.gather(
-            *(repo.record_execution(created.id, OWNER, successful=n % 2 == 0) for n in range(12))
-        )
-
-        fetched = await repo.get(created.id)
-        assert fetched is not None
-        assert (fetched.total_executions, fetched.successful_executions) == (12, 6)
+        assert (fetched.total_executions, fetched.successful_executions) == (0, 0)
+        assert fetched.last_executed_at is None
 
     async def test_set_steps_replaces_every_step_and_can_deactivate(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
@@ -409,11 +446,13 @@ class TestOwnedCrud:
 
 class TestListing:
     async def test_list_for_user_newest_first_excludes_todo_and_unlisted(
-        self, repo: WorkflowsRepository
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
         older = await repo.create(_workflow(created_at=NOW - timedelta(hours=1)))
         newer = await repo.create(_workflow(created_at=NOW))
-        todo = await repo.create(_workflow(is_todo_workflow=True, created_at=NOW))
+        todo = await repo.create(
+            _workflow(source_todo_id=await _todo_of(pg_engine), created_at=NOW)
+        )
         (unlisted_key,) = sorted(UNLISTED_KEYS)[:1]
         await repo.create(_workflow(system_workflow_key=unlisted_key, created_at=NOW))
         await repo.create(_workflow(user_id=OTHER))
@@ -731,12 +770,12 @@ class TestTriggersAndSystem:
                 title="Old",
                 scheduled_at=NOW - timedelta(days=1),
                 repeat="0 0 * * *",
-                total_executions=4,
                 trigger_config=TriggerConfig(
                     type=TriggerType.SCHEDULE, cron_expression="0 0 * * *"
                 ),
             )
         )
+        await _ran(created.id, 4)
         next_run = NOW + timedelta(hours=2)
 
         updated = await repo.reset_system_workflow(
@@ -903,21 +942,26 @@ class TestMarketplace:
         assert [r.id for r in await repo.find_community(limit=1, offset=1)] == [older.id]
         assert await repo.count_community() == 2
 
-    async def test_find_explore_orders_by_runs_and_reads_categories(
-        self, repo: WorkflowsRepository
+    async def test_find_explore_orders_by_recency_and_reads_categories(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
         templates = [
             ExploreTemplate(
-                workflow=_workflow(
-                    user_id=SYSTEM_USER_ID, is_explore=True, slug=slug, total_executions=runs
-                ),
+                workflow=_workflow(user_id=SYSTEM_USER_ID, is_explore=True, slug=slug),
                 categories=categories,
             )
-            for slug, runs, categories in (("cold", 1, ["ops"]), ("hot", 10, ["email", "ops"]))
+            for slug, categories in (("cold", ["ops"]), ("hot", ["email", "ops"]))
         ]
         assert await repo.replace_explore_templates(templates, prune=False) == 0
-        bare = await repo.create(_workflow(is_explore=True, slug="bare", total_executions=5))
-        await repo.create(_workflow(is_public=True, total_executions=99))
+        by_slug = {r.slug: r.id for r in await repo.find_explore(limit=20, offset=0)}
+        bare = await repo.create(_workflow(is_explore=True, slug="bare"))
+        await repo.create(_workflow(is_public=True))
+        for slug, hours_ago in (("hot", 1), ("bare", 2), ("cold", 3)):
+            await _age(
+                pg_engine,
+                [bare.id if slug == "bare" else by_slug[slug]],
+                NOW - timedelta(hours=hours_ago),
+            )
 
         rows = await repo.find_explore(limit=20, offset=0)
 
@@ -964,7 +1008,6 @@ class TestMarketplace:
                 is_explore=True,
                 title="Morning",
                 description="inbox for INVESTORS",
-                total_executions=5,
             )
         )
         by_integration = await repo.create(
@@ -988,24 +1031,25 @@ class TestMarketplace:
     ) -> None:
         async def seed(*, explore: bool, runs: int, hours_ago: int) -> str:
             created = await repo.create(
-                _workflow(
-                    is_public=not explore,
-                    is_explore=explore,
-                    title="token row",
-                    total_executions=runs,
-                )
+                _workflow(is_public=not explore, is_explore=explore, title="token row")
             )
+            await _ran(created.id, runs)
             await _age(pg_engine, [created.id], NOW - timedelta(hours=hours_ago))
             return created.id
 
-        community_hot = await seed(explore=False, runs=100, hours_ago=0)
-        explore_stale = await seed(explore=True, runs=50, hours_ago=48)
-        explore_fresh = await seed(explore=True, runs=50, hours_ago=24)
-        explore_cold = await seed(explore=True, runs=5, hours_ago=0)
+        community_busy = await seed(explore=False, runs=3, hours_ago=48)
+        community_idle = await seed(explore=False, runs=0, hours_ago=0)
+        explore_stale = await seed(explore=True, runs=0, hours_ago=48)
+        explore_fresh = await seed(explore=True, runs=0, hours_ago=24)
 
         rows = await repo.find_public_matching(["token"], limit=10)
 
-        assert [r.id for r in rows] == [explore_fresh, explore_stale, explore_cold, community_hot]
+        assert [r.id for r in rows] == [
+            explore_fresh,
+            explore_stale,
+            community_busy,
+            community_idle,
+        ]
 
     async def test_find_public_by_step_category_matches_literally_with_creators(
         self, repo: WorkflowsRepository, creator: str
@@ -1015,14 +1059,13 @@ class TestMarketplace:
                 is_public=True,
                 created_by=creator,
                 steps=[WorkflowStep(title="s", category="Gmail_Send", description="d")],
-                total_executions=3,
             )
         )
+        await _ran(gmail.id, 3)
         explore = await repo.create(
             _workflow(
                 is_explore=True,
                 steps=[_STEP, WorkflowStep(title="t", category="gmail", description="d")],
-                total_executions=7,
             )
         )
         await repo.create(
@@ -1031,12 +1074,12 @@ class TestMarketplace:
 
         rows = await repo.find_public_by_step_category("gmail", limit=20, offset=0)
 
-        assert [r.id for r in rows] == [explore.id, gmail.id]
-        assert rows[1].creator_info is not None and rows[1].creator_info.name == "Ada"
+        assert [r.id for r in rows] == [gmail.id, explore.id]
+        assert rows[0].creator_info is not None and rows[0].creator_info.name == "Ada"
         assert await repo.count_public_by_step_category("gmail") == 2
         assert [
             r.id for r in await repo.find_public_by_step_category("gmail", limit=1, offset=1)
-        ] == [gmail.id]
+        ] == [explore.id]
         assert await repo.count_public_by_step_category("g.ail") == 0
 
 

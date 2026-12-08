@@ -40,7 +40,7 @@ from app.db.repositories.postgres_base import DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.identity import UserRow
-from app.db.tables.integrations import IntegrationRow, IntegrationToolRow
+from app.db.tables.integrations import IntegrationRow, IntegrationToolRow, UserIntegrationRow
 from app.db.unit_of_work import unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.slug_helpers import generate_integration_slug
@@ -57,8 +57,9 @@ from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import IntegrationContent, OAuthIntegration
 
 # Community browse sort options; "popular" is the default.
+_CLONE_COUNT = "clone_count"
 _POPULAR_COMMUNITY_SORT: list[tuple[str, int]] = [
-    ("clone_count", DESCENDING),
+    (_CLONE_COUNT, DESCENDING),
     ("published_at", DESCENDING),
 ]
 _COMMUNITY_SORT: dict[str, list[tuple[str, int]]] = {
@@ -79,6 +80,10 @@ _Tool = IntegrationToolRow
 #: INSERT's or UPDATE's RETURNING list is not auto-correlated.
 _OUTER_INTEGRATION_ID: ColumnClause[str] = literal_column(
     f"{IntegrationRow.__tablename__}.integration_id", Text
+)
+#: The enclosing statement's integrations.created_by, named outright for the same reason.
+_OUTER_CREATED_BY: ColumnClause[str] = literal_column(
+    f"{IntegrationRow.__tablename__}.created_by", Text
 )
 _PLATFORM = "platform"
 #: What a platform row copies from its catalogue entry, which stays the owner of every runtime read.
@@ -112,6 +117,20 @@ def _tools_subquery() -> ColumnElement[object]:
     )
 
 
+def _clone_count() -> ColumnElement[int]:
+    """Count the integration's holders other than its creator: the users who cloned it."""
+    return (
+        select(func.count())
+        .select_from(UserIntegrationRow)
+        .where(
+            UserIntegrationRow.integration_id == _OUTER_INTEGRATION_ID,
+            UserIntegrationRow.user_id.is_distinct_from(_OUTER_CREATED_BY),
+        )
+        .scalar_subquery()
+        .label(_CLONE_COUNT)
+    )
+
+
 def _in_category(category: str | None) -> tuple[ColumnElement[bool], ...]:
     if not category or category == _ALL_CATEGORIES:
         return ()
@@ -137,6 +156,20 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             *(self._column(f"{_COMPOSIO_PREFIX}{name}") for name in ComposioConfigDoc.model_fields),
             _tools_subquery(),
         ]
+
+    def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
+        """Order as the base does, with clone_count ordering by its counted value."""
+        ordered: list[ColumnElement[object]] = []
+        for field, direction in sort:
+            if field == _CLONE_COUNT:
+                ordered.append(
+                    literal_column(_CLONE_COUNT).desc()
+                    if direction == DESCENDING
+                    else literal_column(_CLONE_COUNT).asc()
+                )
+            else:
+                ordered.extend(super()._order_by([(field, direction)]))
+        return ordered
 
     def _to_model(self, row: RowMapping) -> Integration:
         fields: dict[str, object] = {
@@ -300,19 +333,13 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             integration_id, _is_custom(), IntegrationRow.created_by == created_by
         )
 
-    async def list_public_custom(self, category: str | None = None) -> list[Integration]:
+    async def list_public_custom(self, category: str | None = None) -> list[IntegrationWithCreator]:
         """Public custom integrations for the marketplace, newest first, optionally by category."""
-        return await self._find(
+        return await self._find_with_creators(
             _is_custom(),
             IntegrationRow.is_public.is_(True),
             *_in_category(category),
             sort=[("created_at", DESCENDING)],
-        )
-
-    async def find_public_by_ids(self, integration_ids: list[str]) -> list[Integration]:
-        """Public integrations among the given ids (semantic-search hydration)."""
-        return await self._find(
-            IntegrationRow.integration_id.in_(integration_ids), IntegrationRow.is_public.is_(True)
         )
 
     async def find_by_ids(self, integration_ids: Collection[str]) -> list[Integration]:
@@ -338,6 +365,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     def _with_creator_select(self) -> Select[tuple[object, ...]]:
         return select(
             *self._document_columns(),
+            _clone_count(),
             UserRow.id.label(_CREATOR_ID),
             UserRow.name.label(_CREATOR_NAME),
             UserRow.picture.label(_CREATOR_PICTURE),
@@ -352,7 +380,9 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             if row[_CREATOR_ID] is None
             else CreatorInfo(name=row[_CREATOR_NAME], picture=row[_CREATOR_PICTURE])
         )
-        return IntegrationWithCreator.model_validate({**dict(integration), "creator": creator})
+        return IntegrationWithCreator.model_validate(
+            {**dict(integration), "creator": creator, _CLONE_COUNT: row[_CLONE_COUNT]}
+        )
 
     async def _find_with_creators(
         self,
@@ -451,12 +481,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ---- publish / connection-status writes ----
 
-    async def increment_clone_count(self, integration_id: str) -> None:
-        """Bump the clone counter when a user adds a public integration."""
-        await self._set(
-            {"clone_count": IntegrationRow.clone_count + 1}, self._identity_is(integration_id)
-        )
-
     async def set_mcp_auth(self, integration_id: str, requires_auth: bool, auth_type: str) -> bool:
         """Sync the stored mcp_config auth flags after server probe discovery.
 
@@ -493,7 +517,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         category: str,
         slug: str,
         content: IntegrationContent | None,
-        clone_count: int,
     ) -> bool:
         """Publish a creator's unpublished custom integration.
 
@@ -505,7 +528,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 "is_public": True,
                 "published_at": datetime.now(UTC),
                 "category": category,
-                "clone_count": clone_count,
                 "slug": slug,
                 "content": null() if content is None else content.model_dump(mode="json"),
             },

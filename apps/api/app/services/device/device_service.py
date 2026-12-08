@@ -505,7 +505,6 @@ async def _create_server_integration(
         ),
         created_at=datetime.now(UTC),
         published_at=None,
-        clone_count=0,
     )
     await integration_repository.create(integration)
     await add_user_integration(user_id, integration_id, initial_status=IntegrationStatus.CONNECTED)

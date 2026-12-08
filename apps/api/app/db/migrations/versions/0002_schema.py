@@ -635,7 +635,6 @@ def upgrade() -> None:
     sa.Column('is_public', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('created_by', sa.Text(), nullable=True),
     sa.Column('published_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('clone_count', sa.Integer(), server_default='0', nullable=False),
     sa.Column('slug', sa.Text(), nullable=True),
     sa.Column('mcp_server_url', sa.Text(), nullable=True),
     sa.Column('mcp_server_url_normalized', sa.Text(), nullable=True),
@@ -667,7 +666,6 @@ def upgrade() -> None:
     op.create_index('ix_integrations_category', 'integrations', ['category'], unique=False)
     op.create_index('ix_integrations_created_by', 'integrations', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_integrations_created_by_mcp_server_url_normalized', 'integrations', ['created_by', 'mcp_server_url_normalized'], unique=True, postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
-    op.create_index('ix_integrations_is_public_clone_count_published_at', 'integrations', ['is_public', 'clone_count', 'published_at'], unique=False)
     op.create_index('ix_integrations_slug', 'integrations', ['slug'], unique=False, postgresql_where=sa.text('slug IS NOT NULL'))
     op.create_index('ix_integrations_source_is_public_created_at', 'integrations', ['source', 'is_public', 'created_at'], unique=False)
     op.create_table('integration_tools',
@@ -779,6 +777,7 @@ def upgrade() -> None:
     sa.Column('learned_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('scout_recipes_id_object_id_check')),
+    sa.ForeignKeyConstraint(['integration_id'], ['integrations.integration_id'], name=op.f('scout_recipes_integration_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('scout_recipes_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('scout_recipes_pkey')),
     sa.UniqueConstraint('integration_id', 'tool_fingerprint', 'user_id', name=op.f('scout_recipes_integration_id_tool_fingerprint_user_id_key'), postgresql_nulls_not_distinct=True)
@@ -792,7 +791,7 @@ def upgrade() -> None:
     sa.Column('target_conversation_id', sa.Text(), nullable=True),
     sa.Column('target_path', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('revoked', sa.Boolean(), server_default='false', nullable=False),
+    sa.Column('revoked', sa.Boolean(), sa.Computed('revoked_reason IS NOT NULL', persisted=True), nullable=False),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('revoked_reason', sa.Text(), nullable=True),
     sa.Column('access', sa.Text(), server_default='unlisted', nullable=False),
@@ -819,7 +818,6 @@ def upgrade() -> None:
     sa.CheckConstraint("snapshot_restricted_by IN ('credential_form', 'executable', 'repeat_takedowns')", name=op.f('short_links_snapshot_restricted_by_check')),
     sa.CheckConstraint("target_type IN ('briefing', 'openui_artifact', 'todo_deliverable', 'workflow_run', 'workspace_file')", name=op.f('short_links_target_type_check')),
     sa.CheckConstraint('num_nonnulls(snapshot_filename, snapshot_mime, snapshot_size_bytes, snapshot_render, snapshot_has_thumbnail, snapshot_max_access, snapshot_published_at) IN (0, 7) AND (snapshot_filename IS NOT NULL OR num_nonnulls(snapshot_content_id, snapshot_digest, snapshot_rejected, snapshot_restricted_by) = 0)', name=op.f('short_links_snapshot_whole_check')),
-    sa.CheckConstraint('revoked = (revoked_reason IS NOT NULL)', name=op.f('short_links_revoked_says_why_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('short_links_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('slug', name=op.f('short_links_pkey'))
     )
@@ -830,7 +828,7 @@ def upgrade() -> None:
     op.create_table('signal_memory',
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
-    sa.Column('integration_id', sa.Text(), nullable=False),
+    sa.Column('integration_id', sa.Text(), nullable=True),
     sa.Column('external_id', sa.Text(), nullable=False),
     sa.Column('first_seen', sa.DateTime(timezone=True), nullable=False),
     sa.Column('last_seen', sa.DateTime(timezone=True), nullable=False),
@@ -839,9 +837,10 @@ def upgrade() -> None:
     sa.Column('last_state', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('signal_memory_id_object_id_check')),
+    sa.ForeignKeyConstraint(['integration_id'], ['integrations.integration_id'], name=op.f('signal_memory_integration_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('signal_memory_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('signal_memory_pkey')),
-    sa.UniqueConstraint('user_id', 'integration_id', 'external_id', name=op.f('signal_memory_user_id_integration_id_external_id_key'))
+    sa.UniqueConstraint('user_id', 'integration_id', 'external_id', name=op.f('signal_memory_user_id_integration_id_external_id_key'), postgresql_nulls_not_distinct=True)
     )
     op.create_index('ix_signal_memory_last_seen', 'signal_memory', ['last_seen'], unique=False)
     op.create_table('skills',
@@ -999,6 +998,7 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('user_integrations_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'integration_id', name=op.f('user_integrations_pkey'))
     )
+    op.create_index('ix_user_integrations_integration_id_user_id', 'user_integrations', ['integration_id', 'user_id'], unique=False)
     op.create_index('ix_user_integrations_user_id_created_at', 'user_integrations', ['user_id', 'created_at'], unique=False)
     op.create_index('ix_user_integrations_user_id_status_created_at', 'user_integrations', ['user_id', 'status', 'created_at'], unique=False)
     op.create_table('user_platform_links',
@@ -1064,7 +1064,6 @@ def upgrade() -> None:
     sa.Column('activated', sa.Boolean(), server_default='true', nullable=False),
     sa.Column('deactivated_reason', sa.Text(), nullable=True),
     sa.Column('delivery', sa.Text(), nullable=False),
-    sa.Column('last_executed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('is_public', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('is_explore', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('slug', sa.Text(), nullable=True),
@@ -1072,9 +1071,7 @@ def upgrade() -> None:
     sa.Column('current_step_index', sa.Integer(), server_default='0', nullable=False),
     sa.Column('execution_logs', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('error_message', sa.Text(), nullable=True),
-    sa.Column('total_executions', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('successful_executions', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('is_todo_workflow', sa.Boolean(), server_default='false', nullable=False),
+    sa.Column('is_todo_workflow', sa.Boolean(), sa.Computed('source_todo_id IS NOT NULL', persisted=True), nullable=False),
     sa.Column('source_todo_id', sa.Text(), nullable=True),
     sa.Column('source_integration', sa.Text(), nullable=True),
     sa.Column('system_workflow_key', sa.Text(), nullable=True),
@@ -1103,10 +1100,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_user_id_activated_created_at', 'workflows', ['user_id', 'activated', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', 'workflows', ['user_id', 'activated', 'trigger_type', 'trigger_enabled'], unique=False)
     op.create_index('ix_workflows_user_id_created_at', 'workflows', ['user_id', sa.literal_column('created_at DESC')], unique=False)
-    op.create_index('ix_workflows_user_id_last_executed_at', 'workflows', ['user_id', 'last_executed_at'], unique=False)
-    op.create_index('ix_workflows_user_id_successful_executions', 'workflows', ['user_id', 'successful_executions'], unique=False)
     op.create_index('ix_workflows_user_id_system_workflow_key', 'workflows', ['user_id', 'system_workflow_key'], unique=True, postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
-    op.create_index('ix_workflows_user_id_total_executions', 'workflows', ['user_id', 'total_executions'], unique=False)
     op.create_index('ix_workflows_user_id_updated_at', 'workflows', ['user_id', sa.literal_column('updated_at DESC')], unique=False)
     op.create_table('approval_ledger',
     sa.Column('id', sa.Text(), nullable=False),
@@ -1397,6 +1391,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('scouts_id_object_id_check')),
     sa.CheckConstraint("status IN ('learn_failed', 'nothing_to_watch', 'watching')", name=op.f('scouts_status_check')),
+    sa.ForeignKeyConstraint(['integration_id'], ['integrations.integration_id'], name=op.f('scouts_integration_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['recipe_id'], ['scout_recipes.id'], name=op.f('scouts_recipe_id_fkey'), ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('scouts_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('scouts_pkey')),
@@ -1415,7 +1410,6 @@ def upgrade() -> None:
     sa.Column('project_id', sa.Text(), nullable=True),
     sa.Column('completed', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('workflow_id', sa.Text(), nullable=True),
-    sa.Column('workflow_activated', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('vfs_path', sa.Text(), nullable=True),
     sa.Column('scheduled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('recurrence', sa.Text(), nullable=True),
@@ -1649,7 +1643,7 @@ def upgrade() -> None:
     )
     # These reference tables created in the cycle above, so they wait for both ends to exist.
     op.create_foreign_key(
-        op.f('conversations_todo_id_user_id_fkey'), 'conversations', 'todos', ['todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (todo_id)'
+        op.f('conversations_todo_id_user_id_fkey'), 'conversations', 'todos', ['todo_id', 'user_id'], ['id', 'user_id'], ondelete='CASCADE'
     )
     op.create_foreign_key(
         op.f('conversations_workflow_id_user_id_fkey'), 'conversations', 'workflows', ['workflow_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (workflow_id)'
@@ -1658,7 +1652,7 @@ def upgrade() -> None:
         op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', 'user_integration_accounts', ['user_id', 'integration_id', 'primary_account_id'], ['user_id', 'integration_id', 'id'], deferrable=True, initially='DEFERRED'
     )
     op.create_foreign_key(
-        op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='SET NULL (source_todo_id)'
+        op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='CASCADE'
     )
     # ### end Alembic commands ###
     # A conversation has one owner, so its rows' user_id follows from conversation_id; without
@@ -1711,9 +1705,29 @@ def upgrade() -> None:
         "FOREIGN KEY (integration_id) REFERENCES integrations (integration_id) "
         "ON DELETE CASCADE NOT VALID"
     )
+    # Likewise bridge_device_mcp_servers, whose servers are custom integrations.
+    op.execute(
+        "ALTER TABLE bridge_device_mcp_servers ADD CONSTRAINT "
+        "bridge_device_mcp_servers_integration_id_fkey "
+        "FOREIGN KEY (integration_id) REFERENCES integrations (integration_id) "
+        "ON DELETE CASCADE NOT VALID"
+    )
+    # A memory's earlier version and root name memories of the same user; a deleted one only
+    # clears the reference. NOT VALID: the rows predate this revision.
+    for column in ("parent_id", "root_id"):
+        op.execute(
+            f"ALTER TABLE memories ADD CONSTRAINT memories_{column}_user_id_fkey "
+            f"FOREIGN KEY ({column}, user_id) REFERENCES memories (id, user_id) "
+            f"ON DELETE SET NULL ({column}) NOT VALID"
+        )
 
 
 def downgrade() -> None:
+    op.drop_constraint("memories_root_id_user_id_fkey", "memories", type_="foreignkey")
+    op.drop_constraint("memories_parent_id_user_id_fkey", "memories", type_="foreignkey")
+    op.drop_constraint(
+        "bridge_device_mcp_servers_integration_id_fkey", "bridge_device_mcp_servers", type_="foreignkey"
+    )
     op.drop_constraint("mcp_credentials_integration_id_fkey", "mcp_credentials", type_="foreignkey")
     for table, column, _, _ in VECTOR_KEYS:
         op.drop_constraint(f"{table}_{column}_user_id_fkey", table, type_="foreignkey")
@@ -1823,10 +1837,7 @@ def downgrade() -> None:
     op.drop_index('ix_approval_ledger_action_executing_started_at', table_name='approval_ledger')
     op.drop_table('approval_ledger')
     op.drop_index('ix_workflows_user_id_updated_at', table_name='workflows')
-    op.drop_index('ix_workflows_user_id_total_executions', table_name='workflows')
     op.drop_index('ix_workflows_user_id_system_workflow_key', table_name='workflows', postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
-    op.drop_index('ix_workflows_user_id_successful_executions', table_name='workflows')
-    op.drop_index('ix_workflows_user_id_last_executed_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_created_at', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_trigger_type_trigger_enabled', table_name='workflows')
     op.drop_index('ix_workflows_user_id_activated_created_at', table_name='workflows')
@@ -1843,6 +1854,7 @@ def downgrade() -> None:
     op.drop_table('user_platform_links')
     op.drop_index('ix_user_integrations_user_id_status_created_at', table_name='user_integrations')
     op.drop_index('ix_user_integrations_user_id_created_at', table_name='user_integrations')
+    op.drop_index('ix_user_integrations_integration_id_user_id', table_name='user_integrations')
     op.drop_table('user_integrations')
     op.drop_table('user_instructions')
     op.drop_index('ix_usage_snapshots_user_id_snapshot_date', table_name='usage_snapshots')
@@ -1887,7 +1899,6 @@ def downgrade() -> None:
     op.drop_index('ix_integrations_source_is_public_created_at', table_name='integrations')
     op.drop_table('integration_tools')
     op.drop_index('ix_integrations_slug', table_name='integrations', postgresql_where=sa.text('slug IS NOT NULL'))
-    op.drop_index('ix_integrations_is_public_clone_count_published_at', table_name='integrations')
     op.drop_index('ix_integrations_created_by_mcp_server_url_normalized', table_name='integrations', postgresql_where=sa.text("source = 'custom' AND mcp_server_url_normalized IS NOT NULL"))
     op.drop_index('ix_integrations_created_by', table_name='integrations', postgresql_where=sa.text('created_by IS NOT NULL'))
     op.drop_index('ix_integrations_category', table_name='integrations')

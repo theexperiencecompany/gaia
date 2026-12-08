@@ -15,6 +15,7 @@ from sqlalchemy.sql import func
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    INTEGRATIONS_ID,
     USERS_ID,
     EnumText,
     OnDelete,
@@ -80,7 +81,9 @@ class DeviceMCPServer(Base):
     user_id: Mapped[str] = mapped_column(
         String, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False, index=True
     )
-    integration_id: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    integration_id: Mapped[str] = mapped_column(
+        String(100), ForeignKey(INTEGRATIONS_ID, ondelete="CASCADE"), nullable=False, index=True
+    )
     # Daemon-local identifier for this server (the --name slug, or "filesystem"
     # for the built-in server). Unique per device; the frame's server field.
     server_key: Mapped[str] = mapped_column(String(120), nullable=False)

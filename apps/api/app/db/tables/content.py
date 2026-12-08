@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Computed,
     DateTime,
     ForeignKey,
     Index,
@@ -149,7 +150,9 @@ class ShortLinkRow(Base):
     target_conversation_id: Mapped[str | None] = mapped_column(Text)
     target_path: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    revoked: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    revoked: Mapped[bool] = mapped_column(
+        Boolean, Computed("revoked_reason IS NOT NULL", persisted=True), nullable=False
+    )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_reason: Mapped[str | None] = mapped_column(Text)
     access: Mapped[str] = mapped_column(Text, nullable=False, server_default="unlisted")
@@ -184,7 +187,6 @@ class ShortLinkRow(Base):
             " AND target_path IS NULL END",
             name="target_shape",
         ),
-        CheckConstraint("revoked = (revoked_reason IS NOT NULL)", name="revoked_says_why"),
         CheckConstraint(
             f"num_nonnulls({', '.join(_SNAPSHOT_REQUIRED)}) IN (0, {len(_SNAPSHOT_REQUIRED)})"
             f" AND (snapshot_filename IS NOT NULL OR num_nonnulls({', '.join(_SNAPSHOT_OPTIONAL)}) = 0)",

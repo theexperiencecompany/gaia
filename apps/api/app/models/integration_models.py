@@ -173,7 +173,6 @@ class Integration(ConnectionAuth, Document):
     published_at: datetime | None = Field(
         default=None, description="When integration was published to marketplace"
     )
-    clone_count: int = Field(default=0, description="Number of times this integration was cloned")
     # Human-readable unique slug, written at publish time; absent until published. Creator
     # info (name/picture) is not stored here: it is joined from users at read time.
     slug: str | None = None
@@ -222,9 +221,12 @@ class CreatorInfo(BaseModel):
 
 
 class IntegrationWithCreator(Integration):
-    """An integration with its creator joined (public detail and community listings); None for a deleted creator."""
+    """An integration with its creator and clone count joined (public detail and community listings); creator is None once deleted."""
 
     creator: CreatorInfo | None = None
+    clone_count: int = Field(
+        default=0, description="Users other than the creator holding this integration"
+    )
 
 
 class UserIntegration(BaseModel):
@@ -398,8 +400,10 @@ class IntegrationResponse(BaseModel):
     creator: dict[str, str | None] | None = None
 
     @classmethod
-    def from_integration(cls, integration: Integration) -> "IntegrationResponse":
-        """Convert Integration model to response."""
+    def from_integration(
+        cls, integration: Integration, clone_count: int = 0
+    ) -> "IntegrationResponse":
+        """Convert Integration model to response; clone_count is known only for a marketplace read."""
         requires_auth = False
         auth_type = None
 
@@ -429,7 +433,7 @@ class IntegrationResponse(BaseModel):
             is_public=integration.is_public,
             created_by=integration.created_by,
             published_at=integration.published_at,
-            clone_count=integration.clone_count,
+            clone_count=clone_count,
             slug=slug,
         )
 

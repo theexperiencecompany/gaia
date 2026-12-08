@@ -230,7 +230,6 @@ class TestExecuteWorkflowById:
 
         mock_create_exec = AsyncMock(return_value=mock_execution)
         mock_complete_exec = AsyncMock()
-        mock_increment = AsyncMock()
         mock_execute_chat = AsyncMock(return_value=("conv_123", []))
 
         with (
@@ -239,7 +238,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 mock_execute_chat,
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 mock_create_exec,
@@ -249,7 +247,6 @@ class TestExecuteWorkflowById:
                 mock_complete_exec,
             ),
         ):
-            mock_wf_svc.increment_execution_count = mock_increment
             result = await execute_workflow_by_id(ctx, workflow.id)
 
         assert "executed successfully" in result
@@ -258,76 +255,6 @@ class TestExecuteWorkflowById:
         complete_kwargs = mock_complete_exec.call_args.kwargs
         assert complete_kwargs["conversation_id"] == "conv_123"
         assert complete_kwargs["status"] == "success"
-
-    async def test_execution_count_incremented_on_success(self, ctx):
-        workflow = _make_workflow()
-
-        mock_execution = MagicMock()
-        mock_execution.execution_id = str(uuid4())
-
-        _, p_scheduler = _patch_scheduler(workflow)
-
-        mock_create_exec = AsyncMock(return_value=mock_execution)
-        mock_complete_exec = AsyncMock()
-        mock_increment = AsyncMock()
-
-        with (
-            p_scheduler,
-            patch(
-                "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
-                AsyncMock(return_value=("conv_123", [])),
-            ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
-            patch(
-                "app.workers.tasks.workflow_tasks.create_execution",
-                mock_create_exec,
-            ),
-            patch(
-                "app.workers.tasks.workflow_tasks.complete_execution",
-                mock_complete_exec,
-            ),
-        ):
-            mock_wf_svc.increment_execution_count = mock_increment
-            await execute_workflow_by_id(ctx, workflow.id)
-
-        mock_increment.assert_awaited_once_with(workflow.id, workflow.user_id, is_successful=True)
-
-    async def test_execution_count_incremented_as_failed_on_error(self, ctx):
-        workflow = _make_workflow()
-
-        mock_execution = MagicMock()
-        mock_execution.execution_id = str(uuid4())
-
-        _, p_scheduler = _patch_scheduler(workflow)
-
-        mock_create_exec = AsyncMock(return_value=mock_execution)
-        mock_complete_exec = AsyncMock()
-        mock_increment = AsyncMock()
-
-        with (
-            p_scheduler,
-            patch(
-                "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
-                AsyncMock(side_effect=RuntimeError("LLM timeout")),
-            ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
-            patch(
-                "app.workers.tasks.workflow_tasks.notification_service",
-            ),
-            patch(
-                "app.workers.tasks.workflow_tasks.create_execution",
-                mock_create_exec,
-            ),
-            patch(
-                "app.workers.tasks.workflow_tasks.complete_execution",
-                mock_complete_exec,
-            ),
-        ):
-            mock_wf_svc.increment_execution_count = mock_increment
-            with pytest.raises(RuntimeError, match="^LLM timeout$"):
-                await execute_workflow_by_id(ctx, workflow.id)
-
-        mock_increment.assert_awaited_once_with(workflow.id, workflow.user_id, is_successful=False)
 
     async def test_a_failed_run_is_counted_as_a_failed_task(self, ctx):
         """A failed run once returned a string, so the ARQ envelope counted it a success and no alert saw it."""
@@ -344,7 +271,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(side_effect=RuntimeError("LLM timeout")),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.notification_service"),
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
@@ -352,7 +278,6 @@ class TestExecuteWorkflowById:
             ),
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             with pytest.raises(RuntimeError, match="^LLM timeout$"):
                 await arq_task(execute_workflow_by_id)(ctx, workflow.id)
 
@@ -379,7 +304,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 mock_create_exec,
@@ -389,7 +313,6 @@ class TestExecuteWorkflowById:
                 mock_complete_exec,
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             await execute_workflow_by_id(ctx, workflow.id, context=context)
 
         mock_create_exec.assert_awaited_once_with(
@@ -416,7 +339,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(side_effect=ValueError("boom")),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.notification_service"),
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
@@ -427,7 +349,6 @@ class TestExecuteWorkflowById:
                 AsyncMock(),
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             with pytest.raises(ValueError, match="^boom$"):
                 await execute_workflow_by_id(ctx, workflow.id)
 
@@ -456,12 +377,10 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch.object(workflow_executions_repository, "create", stored),
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
             patch("app.workers.tasks.workflow_tasks._rearm_quietly", AsyncMock()),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             await execute_workflow_by_id(ctx, workflow.id, context=job_context)
 
         assert [c.args[0].execution_id for c in stored.await_args_list] == [answered.execution_id]
@@ -485,7 +404,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 execute_chat,
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -496,7 +414,6 @@ class TestExecuteWorkflowById:
             ),
             patch("app.workers.tasks.workflow_tasks._rearm_quietly", rearm),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id, context=context)
 
         assert "executed successfully" in result
@@ -564,7 +481,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -574,7 +490,6 @@ class TestExecuteWorkflowById:
                 AsyncMock(),
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(
                 ctx, workflow.id, context={"trigger_type": "schedule"}
             )
@@ -600,7 +515,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -610,7 +524,6 @@ class TestExecuteWorkflowById:
                 AsyncMock(),
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(
                 ctx, workflow.id, context={"trigger_data": {"message_id": "m1"}}
             )
@@ -637,7 +550,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -647,7 +559,6 @@ class TestExecuteWorkflowById:
                 AsyncMock(),
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(
                 ctx,
                 workflow.id,
@@ -680,7 +591,6 @@ class TestExecuteWorkflowById:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -690,7 +600,6 @@ class TestExecuteWorkflowById:
                 AsyncMock(),
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
         assert "executed successfully" in result
@@ -754,9 +663,7 @@ class TestAWorkflowWhoseOwnerIsNotAUser:
                 AsyncMock(return_value=MagicMock(execution_id="exec_1")),
             ),
             patch("app.workers.tasks.workflow_tasks.complete_execution", AsyncMock()),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as service,
         ):
-            service.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id({}, workflow.id)
 
         assert "executed successfully" in result
@@ -1579,12 +1486,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.notification_service",
             ) as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
@@ -1613,12 +1518,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.notification_service",
             ) as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
@@ -1645,12 +1548,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.notification_service",
             ) as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
@@ -1671,12 +1572,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.notification_service",
             ) as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             with pytest.raises(ValueError, match="^Something broke$"):
                 await execute_workflow_by_id(ctx, workflow.id)
@@ -1698,10 +1597,8 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete as complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             with pytest.raises(WorkflowTurnFailed, match="^work failed$"):
                 await execute_workflow_by_id(ctx, workflow.id)
@@ -1709,9 +1606,6 @@ class TestExecuteWorkflowByIdNotifications:
         assert mock_notif.notify.call_args[0][0].source == (NotificationSourceEnum.WORKFLOW_FAILED)
         assert complete.await_args.kwargs["status"] == "failed"
         assert complete.await_args.kwargs["conversation_id"] == "conv_wf"
-        mock_wf_svc.increment_execution_count.assert_awaited_once_with(
-            workflow.id, workflow.user_id, is_successful=False
-        )
 
     async def test_notification_failure_during_error_is_swallowed(self, ctx):
         """If notification_service.notify fails during error handling, the exception is swallowed and the error result is still returned."""
@@ -1725,12 +1619,10 @@ class TestExecuteWorkflowByIdNotifications:
             p_chat,
             p_create,
             p_complete,
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.notification_service",
             ) as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock(side_effect=RuntimeError("Notification service down"))
             with pytest.raises(ValueError, match="^Original error$"):
                 await execute_workflow_by_id(ctx, workflow.id)
@@ -1758,43 +1650,8 @@ class TestExecuteWorkflowByIdNotifications:
                 "app.workers.tasks.workflow_tasks.complete_execution",
                 AsyncMock(side_effect=RuntimeError("DB write failure")),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
-            mock_notif.notify = AsyncMock()
-            with pytest.raises(RuntimeError, match="^LLM crash$"):
-                await execute_workflow_by_id(ctx, workflow.id)
-
-    async def test_increment_execution_count_failure_during_error_is_swallowed(self, ctx):
-        """If increment_execution_count fails during error handling, it doesn't crash."""
-        workflow = _make_workflow()
-
-        _, p_scheduler = _patch_scheduler(workflow)
-
-        mock_execution = MagicMock()
-        mock_execution.execution_id = str(uuid4())
-
-        with (
-            p_scheduler,
-            patch(
-                "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
-                AsyncMock(side_effect=RuntimeError("LLM crash")),
-            ),
-            patch(
-                "app.workers.tasks.workflow_tasks.create_execution",
-                AsyncMock(return_value=mock_execution),
-            ),
-            patch(
-                "app.workers.tasks.workflow_tasks.complete_execution",
-                AsyncMock(),
-            ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
-            patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
-        ):
-            mock_wf_svc.increment_execution_count = AsyncMock(
-                side_effect=RuntimeError("Stats DB down")
-            )
             mock_notif.notify = AsyncMock()
             with pytest.raises(RuntimeError, match="^LLM crash$"):
                 await execute_workflow_by_id(ctx, workflow.id)
@@ -1817,10 +1674,8 @@ class TestExecuteWorkflowByIdNotifications:
                 "app.workers.tasks.workflow_tasks.complete_execution",
                 mock_complete_exec,
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch("app.workers.tasks.workflow_tasks.notification_service") as mock_notif,
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             mock_notif.notify = AsyncMock()
             with pytest.raises(RuntimeError, match="^DB unavailable$"):
                 await execute_workflow_by_id(ctx, workflow.id)
@@ -1846,7 +1701,6 @@ class TestExecuteWorkflowByIdNotifications:
                 "app.workers.tasks.workflow_tasks.execute_workflow_as_chat",
                 AsyncMock(return_value=("conv_123", [recorded_call])),
             ),
-            patch("app.workers.tasks.workflow_tasks.WorkflowService") as mock_wf_svc,
             patch(
                 "app.workers.tasks.workflow_tasks.create_execution",
                 AsyncMock(return_value=mock_execution),
@@ -1856,7 +1710,6 @@ class TestExecuteWorkflowByIdNotifications:
                 mock_complete_exec,
             ),
         ):
-            mock_wf_svc.increment_execution_count = AsyncMock()
             result = await execute_workflow_by_id(ctx, workflow.id)
 
         assert "executed successfully" in result
@@ -2218,7 +2071,6 @@ class _FirePatches:
         self.execution.execution_id = "exec_1"
         self.complete_execution = AsyncMock()
         self.create_execution = AsyncMock(return_value=self.execution)
-        self.increment = AsyncMock()
         self.chat = AsyncMock(return_value=("conv_1", []))
         self.cost_budget = AsyncMock()
         self.drain = AsyncMock(return_value=[{"event": "one"}])
@@ -2237,10 +2089,6 @@ class _FirePatches:
             # A fire that never ran is recorded through execution_service's own helper.
             patch(f"{EXECUTION_SERVICE}.create_execution", self.create_execution),
             patch(f"{EXECUTION_SERVICE}.complete_execution", self.complete_execution),
-            patch(
-                f"{MODULE}.WorkflowService",
-                MagicMock(increment_execution_count=self.increment),
-            ),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.enforce_cost_budget", self.cost_budget),
             patch(f"{MODULE}.drain_trigger_batch", self.drain),
@@ -2297,18 +2145,6 @@ class TestTheByIdTaskThreadsItsIdsThrough:
 
         assert seams.cost_budget.await_args_list == [
             call(workflow.user_id, feature_key="trigger_workflow_executions")
-        ]
-
-    async def test_the_success_is_counted_against_this_workflow_for_this_user(self):
-        workflow = _make_workflow()
-        seams = _FirePatches(workflow)
-
-        with ExitStack() as stack:
-            seams.enter(stack)
-            await execute_workflow_by_id({}, workflow.id)
-
-        assert seams.increment.await_args_list == [
-            call(workflow.id, workflow.user_id, is_successful=True)
         ]
 
     async def test_the_fresh_playbook_is_distrust_checked_under_this_workflow_and_user(self):
@@ -2495,7 +2331,7 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
     is the fire whose re-arm is worth asserting.
     """
 
-    async def test_the_timeout_is_named_recorded_counted_and_rearmed(self):
+    async def test_the_timeout_is_named_recorded_and_rearmed(self):
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
         seams.chat.side_effect = asyncio.CancelledError()
@@ -2520,9 +2356,6 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
                 conversation_id=None,
                 trace=None,
             )
-        ]
-        assert seams.increment.await_args_list == [
-            call(workflow.id, workflow.user_id, is_successful=False)
         ]
         seams.scheduler.handle_recurring_task.assert_awaited_once()
 
@@ -2889,8 +2722,7 @@ async def test_a_heal_spends_its_attempt_before_the_execution_is_closed() -> Non
     with (
         patch(f"{MODULE}.playbook_repository.increment_heal_attempts", spend),
         patch(
-            f"{MODULE}.WorkflowService.increment_execution_count",
-            AsyncMock(side_effect=ConnectionError("database away")),
+            f"{MODULE}.complete_execution", AsyncMock(side_effect=ConnectionError("database away"))
         ),
         pytest.raises(ConnectionError),
     ):

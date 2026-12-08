@@ -301,16 +301,3 @@ class TestDeliveryCursor:
 
         assert await repo.list_owed("telegram", 10) == []
         assert [s.conversation_id for s in await repo.list_owed("slack", 10)] == [slack]
-
-    async def test_forgetting_a_deleted_conversation_drops_its_cursor(self) -> None:
-        conversation_id = await _claim(_key())
-        await repo.owe_delivery(conversation_id, first_seq=1, last_seq=3)
-        await repo.owe_reaction(
-            conversation_id, seq=2, reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)
-        )
-
-        await repo.forget_delivery(conversation_id)
-
-        session = await repo.get_by_conversation_id(conversation_id)
-        assert session is not None and session.delivery is None
-        assert await repo.list_owed("telegram", 10) == []

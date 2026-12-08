@@ -26,7 +26,7 @@ from app.services.composio.instance_toolkits import TOOLKITS_SETTING_KEY, build_
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
 from gaia_db_migration.mapping.keys import INTEGRATIONS, USERS
-from gaia_db_migration.normalise import default_fields, drop_fields
+from gaia_db_migration.normalise import drop_fields
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
@@ -221,11 +221,12 @@ INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
             selects=FULL,
             normalisers=(
                 drop_fields(*AUTH_MIRROR_FIELDS),
-                default_fields(clone_count=0),
                 refuse_public_without_slug,
             ),
             context=server_url_dedup_keys,
             references=(Reference(("created_by",), USERS, OnMissing.NULL),),
+            # Derived now: the holders of the integration other than its creator.
+            dropped=frozenset({"clone_count"}),
         ),
         Shape(children=integration_tools, child_tables=("integration_tools",)),
     ),

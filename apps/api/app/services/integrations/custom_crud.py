@@ -101,7 +101,6 @@ async def create_custom_integration(
         ),
         created_at=datetime.now(UTC),
         published_at=None,
-        clone_count=0,
     )
 
     try:

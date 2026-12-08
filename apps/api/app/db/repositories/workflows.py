@@ -13,7 +13,7 @@ routing reads are not keyed by id.
 """
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 import re
 from typing import ClassVar
 
@@ -47,7 +47,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.redis import redis_cache
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
-from app.db.tables.automation import WorkflowRow, WorkflowStepRow
+from app.db.tables.automation import WorkflowExecutionRow, WorkflowRow, WorkflowStepRow
 from app.db.tables.identity import UserRow
 from app.db.unit_of_work import unit_of_work
 from app.models.scheduler_models import (
@@ -91,7 +91,12 @@ _TRIGGER_COLUMNS: dict[str, str] = {
     "next_run": "trigger_next_run",
 }
 _NEWEST_FIRST = [("created_at", DESCENDING)]
-_MOST_RUN_FIRST = [("total_executions", DESCENDING), ("updated_at", DESCENDING)]
+_TOTAL_EXECUTIONS = "total_executions"
+_SUCCESSFUL_EXECUTIONS = "successful_executions"
+_LAST_EXECUTED_AT = "last_executed_at"
+#: What the run statistics count: a run that finished, not one in flight or skipped.
+_FINISHED_RUNS = ("success", "failed")
+_MOST_RUN_FIRST = [(_TOTAL_EXECUTIONS, DESCENDING), ("updated_at", DESCENDING)]
 _CREATOR_ID = "creator_id"
 _CREATOR_NAME = "creator_name"
 _CREATOR_PICTURE = "creator_picture"
@@ -139,6 +144,33 @@ def _steps_subquery() -> ColumnElement[object]:
         .scalar_subquery()
         .label(_STEPS)
     )
+
+
+def _run_statistic(
+    name: str, aggregate: ColumnElement[int] | ColumnElement[datetime], *where: ColumnElement[bool]
+) -> ColumnElement[object]:
+    """Aggregate the outer workflow's finished runs into one labelled value."""
+    return (
+        select(aggregate)
+        .where(
+            WorkflowExecutionRow.workflow_id == _OUTER_WORKFLOW_ID,
+            WorkflowExecutionRow.status.in_(_FINISHED_RUNS),
+            *where,
+        )
+        .scalar_subquery()
+        .label(name)
+    )
+
+
+def _run_statistics() -> list[ColumnElement[object]]:
+    """Return the run statistics of a workflow, counted from its runs so no counter can drift."""
+    return [
+        _run_statistic(_TOTAL_EXECUTIONS, func.count()),
+        _run_statistic(
+            _SUCCESSFUL_EXECUTIONS, func.count(), WorkflowExecutionRow.status == "success"
+        ),
+        _run_statistic(_LAST_EXECUTED_AT, func.max(WorkflowExecutionRow.started_at)),
+    ]
 
 
 def _trigger_values(trigger: TriggerConfig) -> dict[str, object]:
@@ -222,7 +254,9 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     document_model = WorkflowDocument
     update_model = WorkflowUpdate
     uses_object_id = False
-    composed_fields: ClassVar[frozenset[str]] = frozenset({_STEPS, _TRIGGER_CONFIG})
+    composed_fields: ClassVar[frozenset[str]] = frozenset(
+        {_STEPS, _TRIGGER_CONFIG, _TOTAL_EXECUTIONS, _SUCCESSFUL_EXECUTIONS, _LAST_EXECUTED_AT}
+    )
 
     # ------------------------------------------------- row <-> document mapping
 
@@ -231,7 +265,19 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             *super()._document_columns(),
             *(self._column(name) for name in _TRIGGER_COLUMNS.values()),
             _steps_subquery(),
+            *_run_statistics(),
         ]
+
+    def _order_by(self, sort: Sequence[tuple[str, int]]) -> list[ColumnElement[object]]:
+        """Order as the base does, with total_executions ordering by its counted value."""
+        ordered: list[ColumnElement[object]] = []
+        for field, direction in sort:
+            if field == _TOTAL_EXECUTIONS:
+                counted: ColumnElement[object] = literal_column(_TOTAL_EXECUTIONS)
+                ordered.append(counted.desc() if direction == DESCENDING else counted.asc())
+            else:
+                ordered.extend(super()._order_by([(field, direction)]))
+        return ordered
 
     def _document_fields(self, row: RowMapping) -> dict[str, object]:
         fields: dict[str, object] = {
@@ -242,6 +288,12 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         if fields["user_id"] is None:
             fields["user_id"] = SYSTEM_USER_ID
         fields[_STEPS] = row[_STEPS] or []
+        fields.update(
+            {
+                name: row[name]
+                for name in (_TOTAL_EXECUTIONS, _SUCCESSFUL_EXECUTIONS, _LAST_EXECUTED_AT)
+            }
+        )
         fields[_TRIGGER_CONFIG] = _trigger_config_of(row)
         return fields
 
@@ -707,18 +759,6 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         if deactivate:
             values.update(activated=False, trigger_enabled=False)
         return await self._write_with_steps(values, steps, *self._of_user(workflow_id, user_id))
-
-    async def record_execution(
-        self, workflow_id: str, user_id: str, *, successful: bool = False
-    ) -> bool:
-        """Bump execution counters and stamp last_executed_at, returning whether a workflow matched."""
-        values: dict[str, object] = {
-            "total_executions": WorkflowRow.total_executions + 1,
-            "last_executed_at": datetime.now(UTC),
-        }
-        if successful:
-            values["successful_executions"] = WorkflowRow.successful_executions + 1
-        return await self._write(values, *self._of_user(workflow_id, user_id)) is not None
 
     async def activate(
         self,

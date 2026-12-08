@@ -9,7 +9,8 @@ from app.db.repositories.scouts import scouts_repository
 from app.models.briefing_state_models import BriefingStateDocument
 from app.models.scout_models import ScoutRecipeDocument
 from gaia_db_migration.build import Rules, Shape, collection
-from gaia_db_migration.mapping.keys import SCOUT_RECIPES, USERS
+from gaia_db_migration.mapping.integrations import current_spelling
+from gaia_db_migration.mapping.keys import INTEGRATIONS, SCOUT_RECIPES, USERS
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec, OnMissing, Quarantined, Reference, Row, TableRows
 
@@ -91,15 +92,26 @@ BRIEFING_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "scout_recipes",
         scout_recipes_repository,
-        Rules(references=(OWNED, Reference(("failed_user_ids",), USERS, OnMissing.PRUNE))),
+        Rules(
+            normalisers=(current_spelling,),
+            references=(
+                OWNED,
+                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
+                Reference(("failed_user_ids",), USERS, OnMissing.PRUNE),
+            ),
+        ),
         Shape(children=recipe_failures, child_tables=("scout_recipe_failures",)),
     ),
     collection(
         "scouts",
         scouts_repository,
         Rules(
-            normalisers=(scout_watch_leftovers,),
-            references=(OWNED, Reference(("recipe_id",), SCOUT_RECIPES, OnMissing.NULL)),
+            normalisers=(current_spelling, scout_watch_leftovers),
+            references=(
+                OWNED,
+                Reference(("integration_id",), INTEGRATIONS, OnMissing.DROP),
+                Reference(("recipe_id",), SCOUT_RECIPES, OnMissing.NULL),
+            ),
         ),
     ),
 )
