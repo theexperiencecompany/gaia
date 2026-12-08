@@ -45,7 +45,7 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.repositories.users import user_repository
-from app.db.tables.memory import MemoryRecord
+from app.db.tables.memory import MemoryEpisodeEntry, MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
@@ -137,7 +137,9 @@ def make_episode(
 ) -> MagicMock:
     episode = MagicMock()
     episode.summary = summary
-    episode.entries = entries if entries is not None else []
+    episode.entries = [
+        MemoryEpisodeEntry(**{"time": "", "source": "", **line}) for line in entries or []
+    ]
     return episode
 
 
@@ -738,12 +740,12 @@ class TestSummarizeEpisode:
         boundaries.upsert_episode.assert_not_awaited()
         boundaries.embed_query.assert_not_awaited()
 
-    async def test_entries_missing_keys_do_not_crash_the_summary(
+    async def test_an_entry_stored_without_a_time_still_reaches_the_summary(
         self, boundaries: Boundaries
     ) -> None:
-        boundaries.get_episode.return_value = make_episode(entries=[{}, {"text": "no time"}])
+        boundaries.get_episode.return_value = make_episode(entries=[{"text": "no time"}])
         await summarize_episode(USER, date_type(2026, 1, 1))
-        assert boundaries.summarize_episode_entries.await_args.args[0] == [" ", " no time"]
+        assert boundaries.summarize_episode_entries.await_args.args[0] == [" no time"]
 
 
 class TestSummarizeRolledOverDays:
@@ -2402,21 +2404,6 @@ class TestJournalNearDuplicateGate:
         matcher = SequenceMatcher(None, candidate, prior)
         assert matcher.real_quick_ratio() == matcher.ratio() == EPISODE_ENTRY_DEDUPE_RATIO
         assert ingestion._is_near_duplicate(candidate, [prior]) is True
-
-    async def test_a_stored_entry_without_text_never_masks_new_entries(
-        self, boundaries: Boundaries
-    ) -> None:
-        """A stored entry with no text key contributes an empty string, never the sentinel "None"."""
-        boundaries.get_episode.return_value = make_episode(entries=[{"time": "10:00"}])
-        boundaries.extract_memories.return_value = self._batch(["None", "xxxx"])
-
-        result = await retain(
-            USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
-        )
-
-        appended = boundaries.append_episode_entries.await_args.args[2]
-        assert [entry["text"] for entry in appended] == ["None", "xxxx"]
-        assert result.episode_entries == 2
 
     async def test_a_fully_deduped_batch_appends_nothing(self, boundaries: Boundaries) -> None:
         boundaries.get_episode.return_value = make_episode(

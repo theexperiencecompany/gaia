@@ -1904,15 +1904,14 @@ class TestRegisterIntegrationTriggers:
 class TestEnrichSteps:
     """Tests for enrich_steps."""
 
-    def test_enrich_adds_ids(self):
+    def test_enrich_gives_each_step_its_own_id(self):
         steps = [
             GeneratedStep(title="Step A", category="gmail", description="Send email"),
             GeneratedStep(title="Step B", category="gaia", description="Summarize"),
         ]
         result = enrich_steps(steps)
         assert len(result) == 2
-        assert result[0].id == "step_0"
-        assert result[1].id == "step_1"
+        assert result[0].id and result[1].id and result[0].id != result[1].id
         assert result[0].title == "Step A"
         assert result[0].category == "gmail"
 
@@ -2001,7 +2000,7 @@ class TestGenerateStepsWithLLM:
         )
 
         assert len(result) == 1
-        assert result[0].id == "step_0"
+        assert result[0].id
         assert result[0].title == "Step 1"
         assert mock_structured.await_args[0][0] is GeneratedWorkflow
 

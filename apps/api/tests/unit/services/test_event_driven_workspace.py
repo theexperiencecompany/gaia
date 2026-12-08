@@ -471,8 +471,8 @@ def _oauth_patches(repo, sched):
 async def test_new_user_provisions_workspace():
     repo = MagicMock()
     repo.get_by_email = AsyncMock(return_value=None)  # no existing user
-    repo.create = AsyncMock(
-        return_value=UserDocument(id=NEW_USER_ID, name="Ada", email="ada@x.com")
+    repo.get_or_create_by_email = AsyncMock(
+        return_value=(UserDocument(id=NEW_USER_ID, name="Ada", email="ada@x.com"), True)
     )
     sched = MagicMock()
     p = _oauth_patches(repo, sched)

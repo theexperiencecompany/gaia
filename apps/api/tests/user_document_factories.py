@@ -27,6 +27,7 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
     ("dict[str, bool]", {"telegram": True}),
     ("InstanceRole", InstanceRole.ADMIN),
     ("Literal['bronze'", "gold"),
+    ("Literal['SSO'", "GoogleOAuth"),
     ("datetime", _USER_SAMPLE_STAMP),
     ("bool", True),
     ("int", 3),

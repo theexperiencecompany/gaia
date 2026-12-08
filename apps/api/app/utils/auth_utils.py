@@ -217,6 +217,9 @@ def build_user_context(
         marketing_contact_added_at=user_doc.marketing_contact_added_at,
         feature_flags=user_doc.feature_flags,
         quiet_hours=user_doc.quiet_hours,
+        signup_method=user_doc.signup_method,
+        last_login_at=user_doc.last_login_at,
+        last_login_method=user_doc.last_login_method,
     )
 
 

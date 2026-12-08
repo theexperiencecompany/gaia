@@ -1508,19 +1508,6 @@ class TestRecallEpisodes:
         assert len(hits) == 1
         assert hits[0].text == "shipped"
 
-    async def test_entry_without_text_becomes_an_empty_string_not_a_crash(self) -> None:
-        day = date_type(2026, 3, 12)
-        with (
-            patch.object(
-                pg_store,
-                "search_episode_entries",
-                new=AsyncMock(return_value=[(day, {"time": "09:30"})]),
-            ),
-            patch.object(retrieval, "_episode_summary_search", new=AsyncMock(return_value=[])),
-        ):
-            hits = await recall_episodes(USER, "anything")
-        assert hits[0].text == ""
-
     async def test_limit_truncates_the_combined_hit_list(self) -> None:
         day = date_type(2026, 3, 12)
         rows = [(day, {"time": f"0{i}:00", "text": f"entry {i}"}) for i in range(5)]

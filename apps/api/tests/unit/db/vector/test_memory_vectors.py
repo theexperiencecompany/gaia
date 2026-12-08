@@ -69,9 +69,9 @@ class TestUpsertMemories:
         sql, params = _sql(statement)
         assert sql == (
             "INSERT INTO memory_embeddings "
-            "(memory_id, model, user_id, embedding, created_at) VALUES "
-            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s, now()), "
-            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s, now()) "
+            "(memory_id, model, user_id, embedding) VALUES "
+            "(%(memory_id_m0)s::UUID, %(model_m0)s, %(user_id_m0)s, %(embedding_m0)s), "
+            "(%(memory_id_m1)s::UUID, %(model_m1)s, %(user_id_m1)s, %(embedding_m1)s) "
             "ON CONFLICT (memory_id, model) DO UPDATE SET embedding = excluded.embedding"
         )
         assert params == {
@@ -197,8 +197,8 @@ class TestUpsertEpisode:
         insert_sql, insert_params = _sql(insert)
         assert insert_sql == (
             "INSERT INTO memory_episode_embeddings "
-            "(episode_id, model, user_id, embedding, created_at) "
-            "VALUES (%(episode_id)s::UUID, %(model)s, %(user_id)s, %(embedding)s, now()) "
+            "(episode_id, model, user_id, embedding) "
+            "VALUES (%(episode_id)s::UUID, %(model)s, %(user_id)s, %(embedding)s) "
             "ON CONFLICT (episode_id, model) DO UPDATE SET embedding = excluded.embedding"
         )
         assert insert_params == {
@@ -268,11 +268,11 @@ class TestUpsertConversationChunks:
         sql, params = _sql(statement)
         assert sql == (
             "INSERT INTO memory_conversation_chunks "
-            "(id, model, user_id, source_id, date, content, embedding, created_at) VALUES "
+            "(id, model, user_id, source_id, date, content, embedding) VALUES "
             "(%(id_m0)s, %(model_m0)s, %(user_id_m0)s, %(source_id_m0)s, %(date_m0)s, "
-            "%(content_m0)s, %(embedding_m0)s, now()), "
+            "%(content_m0)s, %(embedding_m0)s), "
             "(%(id_m1)s, %(model_m1)s, %(user_id_m1)s, %(source_id_m1)s, %(date_m1)s, "
-            "%(content_m1)s, %(embedding_m1)s, now()) "
+            "%(content_m1)s, %(embedding_m1)s) "
             "ON CONFLICT (id, model) DO UPDATE SET content = excluded.content, "
             "embedding = excluded.embedding"
         )

@@ -578,6 +578,9 @@ class AuthenticatedUser(BaseModel):
     feature_flags: FeatureFlagChoices | None = None
     role: InstanceRole | None = None
     quiet_hours: QuietHours | None = None
+    signup_method: AuthenticationMethod | None = None
+    last_login_at: datetime | None = None
+    last_login_method: AuthenticationMethod | None = None
 
     def with_timezone(self, timezone: str) -> "AuthenticatedUser":
         """A copy carrying the resolved home timezone (the model is frozen)."""

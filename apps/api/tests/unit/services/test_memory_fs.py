@@ -6,6 +6,7 @@ from datetime import date
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from app.db.tables.memory import MemoryEpisodeEntry
 from app.memory import pg_store
 from app.services import memory_fs
 
@@ -13,7 +14,7 @@ from app.services import memory_fs
 async def test_a_journal_day_projects_its_entries_and_summary_as_one_page() -> None:
     day = SimpleNamespace(
         date=date(2026, 3, 5),
-        entries=[{"time": "09:00", "text": "drafted the email"}],
+        entries=[MemoryEpisodeEntry(time="09:00", text="drafted the email", source="")],
         summary="Busy morning.",
     )
     empty_day = SimpleNamespace(date=date(2026, 3, 4), entries=[], summary=None)

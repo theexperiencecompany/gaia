@@ -841,7 +841,7 @@ class TestGetPersonalizationPins:
                 id="wf-2",
                 title="Second workflow",
                 description="d2",
-                steps=[{"title": "Step B", "description": "do b"}],
+                steps=[{"id": "step-b", "title": "Step B", "description": "do b"}],
             ),
             SimpleNamespace(id="wf-1", title="First workflow", description="d1", steps=[]),
         ]
@@ -873,7 +873,7 @@ class TestGetPersonalizationPins:
                     "description": "d2",
                     "steps": [
                         {
-                            "id": "",
+                            "id": "step-b",
                             "title": "Step B",
                             "category": "general",
                             "description": "do b",

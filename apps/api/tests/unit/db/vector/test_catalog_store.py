@@ -481,9 +481,9 @@ class TestApply:
         sql, params = compiled(executed(session)[0])
         assert sql == (
             "INSERT INTO catalog_embeddings "
-            "(namespace, key, model, value, content_hash, embedding, created_at) "
+            "(namespace, key, model, value, content_hash, embedding) "
             "VALUES (%(namespace_m0)s, %(key_m0)s, %(model_m0)s, %(value_m0)s::JSONB, "
-            "%(content_hash_m0)s, %(embedding_m0)s, now()) "
+            "%(content_hash_m0)s, %(embedding_m0)s) "
             "ON CONFLICT (namespace, key, model) DO UPDATE SET value = excluded.value, "
             "content_hash = excluded.content_hash, embedding = excluded.embedding"
         )
