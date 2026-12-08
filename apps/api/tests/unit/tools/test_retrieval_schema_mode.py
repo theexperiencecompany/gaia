@@ -88,7 +88,10 @@ async def _call(exact: list[str], resolver_result: ResolvedTool | None) -> Any:
             f"{MODULE}._user_mcp_tools",
             new=AsyncMock(return_value=retrieval._UserMcpTools({"NOTION_MCP_SEARCH"}, {})),
         ),
-        patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolver_result)),
+        patch(
+            "app.agents.tools.execute.resolver.resolve_tool",
+            new=AsyncMock(return_value=resolver_result),
+        ),
     ):
         return await fn(store=MagicMock(), config=CONFIG, exact_tool_names=exact)
 
@@ -122,7 +125,9 @@ class TestSchemaModeCutover:
                 f"{MODULE}._user_mcp_tools",
                 new=AsyncMock(return_value=retrieval._UserMcpTools(set(), {})),
             ),
-            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=None)),
+            patch(
+                "app.agents.tools.execute.resolver.resolve_tool", new=AsyncMock(return_value=None)
+            ),
         ):
             result = await fn(
                 store=MagicMock(),
@@ -178,7 +183,7 @@ class TestResolverOutageDegradation:
                 new=AsyncMock(return_value=retrieval._UserMcpTools(set(), {})),
             ),
             patch(
-                f"{MODULE}.resolve_tool",
+                "app.agents.tools.execute.resolver.resolve_tool",
                 new=AsyncMock(side_effect=RuntimeError("composio unreachable")),
             ),
         ):
@@ -206,7 +211,7 @@ async def _bind(exact: list[str], resolver: AsyncMock, config: dict[str, Any] | 
             f"{MODULE}._user_mcp_tools",
             new=AsyncMock(return_value=retrieval._UserMcpTools(set(), {})),
         ),
-        patch(f"{MODULE}.resolve_tool", new=resolver),
+        patch("app.agents.tools.execute.resolver.resolve_tool", new=resolver),
     ):
         return await fn(store=MagicMock(), config=config or CONFIG, exact_tool_names=exact)
 
@@ -295,8 +300,8 @@ class TestProxiedResolutionIsPerUser:
         resolver = AsyncMock(side_effect=RuntimeError("composio unreachable"))
         async with captured_wide_event() as event:
             await _bind(["ASANA_CREATE_TASK"], resolver)
-        (warning,) = [w for w in event["warnings"] if "resolver unavailable" in w["msg"]]
-        assert warning["msg"].endswith("retrieve_tools: resolver unavailable; treating as unknown")
+        (warning,) = [w for w in event["warnings"] if "tool resolution failed" in w["msg"]]
+        assert warning["msg"].endswith("tool resolution failed; proceeding without the tool")
         assert warning["tool_name"] == "ASANA_CREATE_TASK"
         assert warning["error_type"] == "RuntimeError"
 
@@ -341,7 +346,9 @@ class TestBindingConfigSources:
                 f"{MODULE}._user_mcp_tools",
                 new=AsyncMock(return_value=retrieval._UserMcpTools(set(), {})),
             ),
-            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=None)),
+            patch(
+                "app.agents.tools.execute.resolver.resolve_tool", new=AsyncMock(return_value=None)
+            ),
         ):
             result = await fn(store=MagicMock(), config=config, exact_tool_names=["desktop_click"])
         assert result["tools_to_bind"] == ["desktop_click"]
@@ -370,7 +377,7 @@ class TestRenderPreloadBlockContract:
                 ResolvedTool("ASANA_CREATE_TASK", asana, True),
             ]
         )
-        with patch(f"{MODULE}.resolve_tool", new=resolver):
+        with patch("app.agents.tools.execute.resolver.resolve_tool", new=resolver):
             block = await retrieval.render_preload_block(
                 "u1", ["GMAIL_SEND_EMAIL", "ASANA_CREATE_TASK"]
             )
@@ -391,7 +398,10 @@ class TestRenderPreloadBlockContract:
         gmail = _gmail_tool()
         resolved = ResolvedTool("GMAIL_SEND_EMAIL", gmail, True)
         with (
-            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(
+                "app.agents.tools.execute.resolver.resolve_tool",
+                new=AsyncMock(return_value=resolved),
+            ),
             patch(
                 "app.db.repositories.tool_shapes.tool_shapes_repository.get_shape",
                 new=AsyncMock(side_effect=RepositoryError("mongo down")),
@@ -406,7 +416,7 @@ class TestRenderPreloadBlockContract:
     ) -> None:
         gmail = _gmail_tool()
         resolver = AsyncMock(side_effect=[None, ResolvedTool("GMAIL_SEND_EMAIL", gmail, True)])
-        with patch(f"{MODULE}.resolve_tool", new=resolver):
+        with patch("app.agents.tools.execute.resolver.resolve_tool", new=resolver):
             async with captured_wide_event() as event:
                 block = await retrieval.render_preload_block(
                     "u1", ["GMAIL_GHOST", "GMAIL_SEND_EMAIL"]

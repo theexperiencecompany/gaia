@@ -144,9 +144,7 @@ class TestRenderPreloadBlock:
             tool=GMAIL_FETCH_MESSAGES,
             is_integration=True,
         )
-        with patch.object(
-            retrieval, "_resolve_for_retrieval", new=AsyncMock(return_value=resolved)
-        ):
+        with patch.object(retrieval, "find_tool", new=AsyncMock(return_value=resolved)):
             block = await retrieval.render_preload_block("u1", ["GMAIL_FETCH_MESSAGES"])
         assert "## GMAIL_FETCH_MESSAGES" in block
         assert "execute(" in block
@@ -160,7 +158,7 @@ class TestRenderPreloadBlock:
     async def test_unresolvable_tools_degrade_to_empty_with_warning(self) -> None:
         from app.agents.tools.core import retrieval
 
-        with patch.object(retrieval, "_resolve_for_retrieval", new=AsyncMock(return_value=None)):
+        with patch.object(retrieval, "find_tool", new=AsyncMock(return_value=None)):
             assert await retrieval.render_preload_block("u1", ["GMAIL_GHOST"]) == ""
 
 

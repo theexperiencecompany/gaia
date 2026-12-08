@@ -68,7 +68,7 @@ def resolves_the_mcp_tool() -> Iterator[None]:
     registry.get_category_of_tool.return_value = None
     registry.get_category.return_value = None
     with (
-        patch(f"{POLICY}.find_tool", new=resolver_returning(_mcp_tool())),
+        patch(f"{POLICY}.resolve_tool", new=resolver_returning(_mcp_tool())),
         patch(f"{MODULE}.get_tool_registry", new=AsyncMock(return_value=registry)),
         patch(
             f"{MODULE}.IntegrationResolver.resolve",

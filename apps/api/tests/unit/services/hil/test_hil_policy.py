@@ -425,7 +425,7 @@ class TestTheRealToolBehindACall:
     async def test_a_direct_call_reads_the_requests_own_tool(self) -> None:
         own = make_tool(name="send_email", description="Send.")
         request = make_request(name="send_email", tool=own)
-        with patch(f"{MODULE}.find_tool", new=resolver_returning()) as resolve:
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()) as resolve:
             assert await gated_tool_object(request, USER_ID, "send_email") is own
         resolve.assert_not_awaited()
 
@@ -433,12 +433,12 @@ class TestTheRealToolBehindACall:
         own = make_tool(name="send_email", description="Send.")
         shaped = cast(ToolCall, SimpleNamespace(name="send_email", id="call-1", args={}))
         request = replace(make_request(tool=own), tool_call=shaped)
-        with patch(f"{MODULE}.find_tool", new=resolver_returning()):
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
             assert await gated_tool_object(request, USER_ID, "send_email") is own
 
     async def test_a_proxied_call_resolves_the_real_tool_for_this_user(self) -> None:
         real = make_tool(name="mcp_wipe", description="Wipe.")
-        with patch(f"{MODULE}.find_tool", new=resolver_returning(real)):
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
             assert await gated_tool_object(_proxied("mcp_wipe"), USER_ID, "mcp_wipe") is real
 
     async def test_a_failed_resolution_never_builds_a_key_without_the_tools_identity(self) -> None:
@@ -460,12 +460,12 @@ class TestTheRealToolBehindACall:
 
     async def test_a_registry_tools_key_is_its_bare_name(self) -> None:
         request = make_request(name="send_email", tool=make_tool(name="send_email"))
-        with patch(f"{MODULE}.find_tool", new=resolver_returning()):
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
             assert await gated_tool_key(request, USER_ID, "send_email") == "send_email"
 
     async def test_a_proxied_mcp_tools_key_is_scoped_to_its_server(self) -> None:
         real = _mcp_tool("posthog_delete_item", integration_id="srv_a", server_name="delete_item")
-        with patch(f"{MODULE}.find_tool", new=resolver_returning(real)):
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)):
             key = await gated_tool_key(
                 _proxied("posthog_delete_item"), USER_ID, "posthog_delete_item"
             )
@@ -480,7 +480,7 @@ class TestTheRealToolBehindACall:
         )
         with (
             patch(f"{MODULE}.get_hil_preferences", new=AsyncMock(return_value=prefs())),
-            patch(f"{MODULE}.find_tool", new=resolver_returning(real)),
+            patch(f"{MODULE}.resolve_tool", new=resolver_returning(real)),
             patch(
                 "app.services.hil.classification.get_tool_registry",
                 new=AsyncMock(return_value=registry),
@@ -529,7 +529,7 @@ class TestBrowserSubmitKinds:
             assert await resolve_policy(_submit("send"), USER_ID, "browser_submit") == "ask"
 
     async def test_the_calls_key_names_its_kind(self) -> None:
-        with patch(f"{MODULE}.find_tool", new=resolver_returning()):
+        with patch(f"{MODULE}.resolve_tool", new=resolver_returning()):
             key = await gated_tool_key(_submit("send"), USER_ID, "browser_submit")
         assert key == "browser_submit:send"
 

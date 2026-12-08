@@ -253,8 +253,8 @@ def _seams(
             AsyncMock(return_value=registry),
         ),
         patch("app.services.hil.gate.resolve_policy", AsyncMock(return_value="allow")),
-        # The gate resolves a direct call by name through the one resolver seam.
-        patch("app.agents.tools.execute.resolver.resolve_tool", AsyncMock(side_effect=resolve)),
+        # The gate resolves a direct call by name.
+        patch("app.services.hil.gate.resolve_tool", AsyncMock(side_effect=resolve)),
     ):
         yield
 
