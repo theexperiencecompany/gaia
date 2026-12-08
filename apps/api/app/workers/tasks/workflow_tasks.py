@@ -856,8 +856,9 @@ AGENT_CLOSE = FireClose(summary=AGENT_RUN_SUMMARY, checks_fresh_playbook=True)
 
 @dataclass(frozen=True)
 class _FireAttempt:
-    """The one try of a fire a skipped run is recorded under: its execution id and occurrence."""
+    """The one try of a fire a skipped run is recorded under: its workflow, execution id and occurrence."""
 
+    workflow_id: str
     execution_id: str | None
     scheduled_for: datetime | None
 
@@ -1825,7 +1826,7 @@ async def _record_refusal(
     """Record the skipped run a refused fire leaves in history, and return what the job says."""
     if refusal.end_reason is not None:
         await record_skipped_execution(
-            workflow.id,
+            attempt.workflow_id,
             workflow.user_id,
             trigger_type,
             end_reason=refusal.end_reason,
@@ -1849,7 +1850,7 @@ async def _record_charge_refusal(
     over_budget = isinstance(refused, CostBudgetExceededException)
     try:
         await record_skipped_execution(
-            workflow.id,
+            attempt.workflow_id,
             workflow.user_id,
             trigger_type,
             end_reason=RunEndReason.COST_BUDGET if over_budget else RunEndReason.QUOTA_EXHAUSTED,
@@ -1860,7 +1861,7 @@ async def _record_charge_refusal(
     except Exception as e:
         log.warning(
             f"{LogTag.WORKER} Could not record the refused fire as a skipped run",
-            workflow_id=workflow.id,
+            workflow_id=attempt.workflow_id,
             error=str(e)[:_ERROR_EXCERPT_CHARS],
             error_type=type(e).__name__,
         )
@@ -1975,7 +1976,7 @@ async def _execute_workflow_fire(
     # handler — which mints its own execution record — can name the fire's kind.
     trigger_type = _derive_trigger_type(stamp)
     attempt = _FireAttempt(
-        fire_execution_id, parse_occurrence_stamp(stamp.scheduled_for, workflow_id)
+        workflow_id, fire_execution_id, parse_occurrence_stamp(stamp.scheduled_for, workflow_id)
     )
     # This fire's admission to its conversation, given back on every exit path; None until taken.
     admission: _Admission | None = None

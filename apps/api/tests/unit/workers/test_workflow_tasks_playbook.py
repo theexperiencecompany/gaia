@@ -56,7 +56,12 @@ from app.models.playbook_models import (
     ToolStep,
 )
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.models.workflow_execution_models import RecordedCall, WorkflowExecutionDocument
+from app.models.workflow_execution_models import (
+    RecordedCall,
+    RunEndReason,
+    RunMode,
+    WorkflowExecutionDocument,
+)
 from app.models.workflow_models import (
     PlaybookDiscard,
     TriggerConfig,
@@ -102,6 +107,7 @@ from app.workers.tasks.workflow_tasks import (
 )
 from shared.py.conversation_wire import ReplyOutcome, ToolDataEntry
 from tests.unit.services.conversation.log_helpers import EMPTY
+from tests.unit.workers.conftest import RunLedger
 
 MODULE = "app.workers.tasks.workflow_tasks"
 EXECUTION_SERVICE = "app.services.workflow.execution_service"
@@ -260,7 +266,10 @@ class _Harness:
             patch(f"{MODULE}.create_execution", self.create_execution),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
             # A fire that never ran is recorded through execution_service's own helper.
-            patch(f"{EXECUTION_SERVICE}.workflow_executions_repository.create", self.skipped_row),
+            patch(
+                f"{EXECUTION_SERVICE}.workflow_executions_repository.record_skipped",
+                self.skipped_row,
+            ),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.execute_workflow_as_playbook", self.playbook_run),
             patch(
@@ -381,6 +390,44 @@ async def test_replay_runs_when_the_workflow_hash_matches() -> None:
     harness.chat.assert_not_awaited()
     trace = harness.complete_execution.call_args.kwargs["trace"]
     assert [call.tool_name for call in trace] == ["list_events"]
+
+
+async def test_a_replay_is_recorded_on_its_run_with_the_playbook_it_replayed(
+    run_ledger: RunLedger,
+) -> None:
+    workflow = _workflow()
+    harness = _Harness(workflow)
+    harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+    harness.playbook_run = AsyncMock(
+        return_value=("conv_1", PlaybookRunResult(ok=True, text="Agenda sent.", llm_calls=1))
+    )
+
+    await _fire(harness)
+
+    assert run_ledger.run_path.await_args_list == [
+        call("exec_1", run_mode=RunMode.REPLAY, playbook_id="pb_1", playbook_reason="replay")
+    ]
+    assert harness.complete_execution.await_args.kwargs.get("end_reason") is None
+
+
+async def test_a_run_with_no_playbook_is_recorded_as_the_agents(run_ledger: RunLedger) -> None:
+    harness = _Harness(_workflow())
+
+    await _fire(harness)
+
+    assert run_ledger.run_path.await_args_list == [
+        call("exec_1", run_mode=RunMode.AGENT, playbook_id=None, playbook_reason="no_playbook")
+    ]
+
+
+async def test_a_run_the_agent_fails_is_closed_as_the_agents_error(run_ledger: RunLedger) -> None:
+    harness = _Harness(_workflow())
+    harness.chat = AsyncMock(side_effect=RuntimeError("gmail exploded"))
+
+    await _fire(harness)
+
+    closed = harness.complete_execution.await_args.kwargs
+    assert (closed["status"], closed["end_reason"]) == ("failed", RunEndReason.AGENT_ERROR)
 
 
 async def test_the_agent_runs_when_the_workflow_hash_no_longer_matches() -> None:

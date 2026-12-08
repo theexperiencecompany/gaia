@@ -177,9 +177,9 @@ class TestMeasurements:
         )
         await _execute(
             pg_engine,
-            "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, started_at,"
-            " completed_at) VALUES ('e1', '6812f0b3c9a14e2b7d5a9f05', :user,"
-            " '2026-01-01T00:00:00Z', '2026-01-01T00:00:01.5Z')",
+            "INSERT INTO workflow_executions (execution_id, workflow_id, user_id, status,"
+            " started_at, completed_at) VALUES ('e1', '6812f0b3c9a14e2b7d5a9f05', :user,"
+            " 'success', '2026-01-01T00:00:00Z', '2026-01-01T00:00:01.5Z')",
             user=USER,
         )
 

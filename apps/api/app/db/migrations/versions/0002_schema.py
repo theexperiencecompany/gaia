@@ -177,6 +177,9 @@ FOREIGN_KEY_INDEXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("user_onboarding", ("getting_started_conversation_id", "user_id")),
     ("user_onboarding", ("holo_conversation_id", "user_id")),
     ("workflow_executions", ("conversation_id", "user_id")),
+    ("workflow_executions", ("playbook_id", "user_id")),
+    ("workflow_executions", ("notification_id", "user_id")),
+    ("workflows", ("source_conversation_id", "user_id")),
     ("canvas_embeddings", ("todo_id", "user_id")),
     ("document_embeddings", ("file_id", "user_id")),
     ("scouts", ("integration_id",)),
@@ -1193,7 +1196,6 @@ def upgrade() -> None:
     op.create_index('ix_workflows_created_by', 'workflows', ['created_by'], unique=False, postgresql_where=sa.text('created_by IS NOT NULL'))
     op.create_index('ix_workflows_is_public_created_at', 'workflows', ['is_public', sa.literal_column('created_at DESC')], unique=False)
     op.create_index('ix_workflows_slug', 'workflows', ['slug'], unique=True, postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
-    op.create_index('ix_workflows_source_conversation_id', 'workflows', ['source_conversation_id'], unique=False, postgresql_where=sa.text('source_conversation_id IS NOT NULL'))
     op.create_index('ix_workflows_source_todo_id', 'workflows', ['source_todo_id', 'user_id'], unique=False, postgresql_where=sa.text('source_todo_id IS NOT NULL'))
     op.create_index('ix_workflows_trigger_composio_trigger_ids', 'workflows', ['trigger_composio_trigger_ids'], unique=False, postgresql_using='gin')
     op.create_index('ix_workflows_explore', 'workflows', ['id'], unique=False, postgresql_where=sa.text('is_explore IS TRUE'))
@@ -1671,8 +1673,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('execution_id', name=op.f('workflow_executions_pkey'))
     )
     op.create_index('ix_workflow_executions_conversation_id', 'workflow_executions', ['conversation_id'], unique=False, postgresql_where=sa.text('conversation_id IS NOT NULL'))
-    op.create_index('ix_workflow_executions_notification_id', 'workflow_executions', ['notification_id'], unique=False, postgresql_where=sa.text('notification_id IS NOT NULL'))
-    op.create_index('ix_workflow_executions_playbook_id', 'workflow_executions', ['playbook_id'], unique=False, postgresql_where=sa.text('playbook_id IS NOT NULL'))
     op.create_index('ix_workflow_executions_user_id_started_at', 'workflow_executions', ['user_id', sa.literal_column('started_at DESC')], unique=False)
     op.create_index('ix_workflow_executions_workflow_id_status', 'workflow_executions', ['workflow_id', 'status'], unique=False)
     op.create_index('ix_workflow_executions_with_trace', 'workflow_executions', ['workflow_id', 'user_id', sa.literal_column('started_at DESC')], unique=False, postgresql_where=sa.text(TRACED_RUN))
@@ -1999,8 +1999,6 @@ def downgrade() -> None:
     op.drop_index('ix_workflow_executions_with_trace', table_name='workflow_executions', postgresql_where=sa.text(TRACED_RUN))
     op.drop_index('ix_workflow_executions_workflow_id_status', table_name='workflow_executions')
     op.drop_index('ix_workflow_executions_user_id_started_at', table_name='workflow_executions')
-    op.drop_index('ix_workflow_executions_playbook_id', table_name='workflow_executions', postgresql_where=sa.text('playbook_id IS NOT NULL'))
-    op.drop_index('ix_workflow_executions_notification_id', table_name='workflow_executions', postgresql_where=sa.text('notification_id IS NOT NULL'))
     op.drop_index('ix_workflow_executions_conversation_id', table_name='workflow_executions', postgresql_where=sa.text('conversation_id IS NOT NULL'))
     op.drop_table('workflow_executions')
     op.drop_index('ix_user_onboarding_personalization_pending_updated_at', table_name='user_onboarding', postgresql_where=sa.text("phase = 'personalization_pending'"))
@@ -2076,7 +2074,6 @@ def downgrade() -> None:
     op.drop_index('ix_workflows_explore', table_name='workflows', postgresql_where=sa.text('is_explore IS TRUE'))
     op.drop_index('ix_workflows_trigger_composio_trigger_ids', table_name='workflows', postgresql_using='gin')
     op.drop_index('ix_workflows_source_todo_id', table_name='workflows', postgresql_where=sa.text('source_todo_id IS NOT NULL'))
-    op.drop_index('ix_workflows_source_conversation_id', table_name='workflows', postgresql_where=sa.text('source_conversation_id IS NOT NULL'))
     op.drop_index('ix_workflows_slug', table_name='workflows', postgresql_where=sa.text('is_public AND slug IS NOT NULL'))
     op.drop_index('ix_workflows_is_public_created_at', table_name='workflows')
     op.drop_index('ix_workflows_created_by', table_name='workflows', postgresql_where=sa.text('created_by IS NOT NULL'))

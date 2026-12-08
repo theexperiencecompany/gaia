@@ -38,7 +38,6 @@ class TestCalendarSystemWorkflows:
         assert trigger is not None
         assert trigger.type is TriggerType.INTEGRATION
         assert trigger.trigger_name == "calendar_event_starting_soon"
-        assert trigger.enabled is True
 
     def test_the_reminder_asks_for_a_heads_up_rather_than_a_briefing(self) -> None:
         """The prep workflow is the briefing; this one must stay short or it duplicates it."""

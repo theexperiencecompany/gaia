@@ -56,7 +56,7 @@ from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
-from app.models.workflow_execution_models import RecordedCall
+from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.models.workflow_models import TriggerType, WorkflowExecutionRequest, WorkflowStep
 from app.services.briefing.held import HeldSource
 from app.services.conversation.outcome import EntryOutcome
@@ -107,6 +107,7 @@ from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from shared.py.wide_events import WorkflowContext
 from tests.helpers import UNKNOWN_USER_ID, users_get
+from tests.unit.workers.conftest import RunLedger
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 
@@ -321,6 +322,8 @@ class TestExecuteWorkflowById:
             user_id=workflow.user_id,
             trigger_type=expected_trigger_type,
             execution_id=None,
+            run_mode=RunMode.AGENT,
+            scheduled_for=None,
         )
 
     async def test_shared_scheduler_survives_failed_execution(self, ctx):
@@ -1433,6 +1436,49 @@ class TestRunResultRoutesByDelivery:
         notify.assert_not_awaited()
         hold.assert_not_awaited()
 
+    @pytest.mark.parametrize(
+        ("asked", "carried", "recorded", "notification"),
+        [
+            (WorkflowDelivery.NOW, True, WorkflowDelivery.NOW, "notif_1"),
+            (WorkflowDelivery.BRIEF, True, WorkflowDelivery.BRIEF, None),
+            (WorkflowDelivery.BRIEF, False, WorkflowDelivery.NOW, "notif_1"),
+            (WorkflowDelivery.SILENT, True, WorkflowDelivery.SILENT, None),
+        ],
+        ids=["now", "held-for-brief", "brief-with-no-brief-coming", "silent"],
+    )
+    async def test_the_run_records_how_its_result_left_and_the_notification_that_carried_it(
+        self,
+        run_ledger: RunLedger,
+        asked: WorkflowDelivery,
+        carried: bool,
+        recorded: WorkflowDelivery,
+        notification: str | None,
+    ) -> None:
+        with (
+            patch("app.workers.tasks.workflow_tasks.attach_link", AsyncMock(return_value=None)),
+            patch(
+                "app.workers.tasks.workflow_tasks.notify_workflow_result",
+                AsyncMock(return_value="notif_1"),
+            ),
+            patch("app.workers.tasks.workflow_tasks.hold_for_brief", AsyncMock()),
+            patch(
+                "app.workers.tasks.workflow_tasks.brief_will_carry",
+                AsyncMock(return_value=carried),
+            ),
+        ):
+            await _notify_run_finished(
+                self._workflow(),
+                "exec_1",
+                "conv_1",
+                "Three meetings today.",
+                delivery=asked,
+                broke_through=False,
+            )
+
+        run_ledger.delivery.assert_awaited_once_with(
+            "exec_1", delivery=recorded, notification_id=notification
+        )
+
 
 # ---------------------------------------------------------------------------
 # execute_workflow_by_id — additional coverage for error notification branches
@@ -2090,7 +2136,10 @@ class _FirePatches:
             patch(f"{MODULE}.create_execution", self.create_execution),
             patch(f"{MODULE}.complete_execution", self.complete_execution),
             # A fire that never ran is recorded through execution_service's own helper.
-            patch(f"{EXECUTION_SERVICE}.workflow_executions_repository.create", self.skipped_row),
+            patch(
+                f"{EXECUTION_SERVICE}.workflow_executions_repository.record_skipped",
+                self.skipped_row,
+            ),
             patch(f"{MODULE}.execute_workflow_as_chat", self.chat),
             patch(f"{MODULE}.enforce_cost_budget", self.cost_budget),
             patch(f"{MODULE}.drain_trigger_batch", self.drain),
@@ -2440,6 +2489,7 @@ class TestAFireCutOffByTheJobTimeoutIsBookedAgainstTheRightIds:
             call(
                 execution_id="exec_1",
                 status="failed",
+                end_reason=RunEndReason.TIMED_OUT,
                 error_message=reason,
                 conversation_id=None,
                 trace=None,

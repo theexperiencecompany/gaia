@@ -129,6 +129,7 @@ def deps():
         repo.update = AsyncMock(return_value=None)
         repo.claim_subscription_fire = AsyncMock(return_value=1)
         repo.release_subscription_fire = AsyncMock(return_value=True)
+        repo.note_watch_event = AsyncMock()
         redis.redis = MagicMock(set=AsyncMock(return_value=True))
         hold.return_value = True
         hold_until.return_value = True

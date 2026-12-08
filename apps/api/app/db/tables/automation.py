@@ -186,11 +186,6 @@ class WorkflowRow(Base):
             postgresql_where=text("created_by IS NOT NULL"),
         ),
         Index(
-            "ix_workflows_source_conversation_id",
-            "source_conversation_id",
-            postgresql_where=text("source_conversation_id IS NOT NULL"),
-        ),
-        Index(
             "ix_workflows_source_todo_id",
             "source_todo_id",
             "user_id",
@@ -337,16 +332,6 @@ class WorkflowExecutionRow(Base):
             "ix_workflow_executions_conversation_id",
             "conversation_id",
             postgresql_where=text("conversation_id IS NOT NULL"),
-        ),
-        Index(
-            "ix_workflow_executions_playbook_id",
-            "playbook_id",
-            postgresql_where=text("playbook_id IS NOT NULL"),
-        ),
-        Index(
-            "ix_workflow_executions_notification_id",
-            "notification_id",
-            postgresql_where=text("notification_id IS NOT NULL"),
         ),
     )
 

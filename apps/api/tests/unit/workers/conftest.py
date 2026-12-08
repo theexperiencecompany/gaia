@@ -1,12 +1,42 @@
 """Shared fixtures for the worker task suites."""
 
+from collections.abc import Iterator
+from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.constants.user_activity import ActivityStatus
+from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.user_models import AuthenticatedUser
 from tests.unit.services.conversation.log_helpers import EMPTY
+
+
+@dataclass(frozen=True)
+class RunLedger:
+    """The writes a fire makes to its own execution row besides opening and closing it."""
+
+    skipped: AsyncMock
+    run_path: AsyncMock
+    delivery: AsyncMock
+
+
+@pytest.fixture(autouse=True)
+def run_ledger() -> Iterator[RunLedger]:
+    """Stand in for a fire's skip, run-path and delivery writes, which need Postgres."""
+    # create=True: the regression lane runs these suites against a base without the writers.
+    with (
+        patch.object(
+            workflow_executions_repository, "record_skipped", AsyncMock(), create=True
+        ) as skipped,
+        patch.object(
+            workflow_executions_repository, "record_run_path", AsyncMock(), create=True
+        ) as run_path,
+        patch.object(
+            workflow_executions_repository, "record_delivery", AsyncMock(), create=True
+        ) as delivery,
+    ):
+        yield RunLedger(skipped=skipped, run_path=run_path, delivery=delivery)
 
 
 @pytest.fixture(autouse=True)

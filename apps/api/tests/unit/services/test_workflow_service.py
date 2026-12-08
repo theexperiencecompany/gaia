@@ -204,6 +204,7 @@ class TestCompleteExecution:
         mock_executions_repo.complete.assert_awaited_once_with(
             EXECUTION_ID,
             status="success",
+            end_reason=None,
             summary="Did 3 things",
             error_message=None,
             conversation_id=None,

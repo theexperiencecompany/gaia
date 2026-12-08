@@ -1,7 +1,7 @@
 """Test data factories for GAIA API tests."""
 
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -18,6 +18,7 @@ from app.models.conversation_models import StoredConversation
 from app.models.oauth_models import OAuthIntegration
 from app.models.todo_models import TodoDocument
 from app.models.user_models import AuthenticatedUser
+from app.models.workflow_execution_models import RunEndReason, WorkflowExecutionStatus
 from app.services.storage._vfs_common import TodoProjectionMeta
 from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
@@ -296,6 +297,16 @@ def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> 
         "updated_at": None,
         **fields,
     }
+
+
+def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> dict[str, object]:
+    """Return the closing fields a stored run of this status carries: when it ended, and why."""
+    if status == "running":
+        return {}
+    if status == "skipped":
+        return {"completed_at": started_at, "end_reason": RunEndReason.OVERLAPPED}
+    reason = RunEndReason.AGENT_ERROR if status == "failed" else None
+    return {"completed_at": started_at + timedelta(minutes=1), "end_reason": reason}
 
 
 def make_user_todo_projection(
