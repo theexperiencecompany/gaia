@@ -315,7 +315,6 @@ ignore_imports = [
 [[tool.importlinter.contracts]]
 # The browser host is its own deployable: the CDP gate and its rules run there,
 # and the API reads them through the host's HTTP routes and the sandbox wire.
-# app.services has no __init__.py, so grimp sees none of it until it gets one.
 name = "app.browser_host never reaches the API's layers"
 type = "forbidden"
 source_modules = ["app.browser_host"]
