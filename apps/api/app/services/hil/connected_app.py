@@ -97,7 +97,9 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
     conversation_id = await get_or_create_system_conversation(
         call.user_id, CONNECTED_APPS_CONVERSATION_TITLE, SystemPurpose.CONNECTED_APPS
     )
-    fingerprint = approval_fingerprint(name, call.args, call.account, draft_hash=digest)
+    fingerprint = approval_fingerprint(
+        name, call.args, call.account, draft_hash=digest, grant=call.app.grant_id
+    )
     latest = await approval_ledger_repository.find_latest(fingerprint, conversation_id)
     if latest is not None and (answer := await _answer_from(latest, call)) is not None:
         return answer
@@ -124,7 +126,7 @@ async def app_call_verdict(call: AppCall) -> AppVerdict | None:
                 account=call.account,
                 summary=description.headline,
                 preview=call_preview(call.args),
-                owner_agent=CONNECTED_APP_OWNER,
+                owner_agent=call.app.grant_id,
                 proposing_run_id=task_id,
                 owner_run_type=CONNECTED_APP_OWNER,
                 owner_id=call.app.grant_id,
@@ -198,7 +200,7 @@ async def _redeem(row: ApprovalLedgerDocument, call: AppCall) -> AppVerdict:
         row.approval_id,
         user_id=row.user_id,
         conversation_id=row.conversation_id,
-        caller=CONNECTED_APP_OWNER,
+        caller=call.app.grant_id,
         run_config=call.config,
     )
     if redeemed.result is not None:
