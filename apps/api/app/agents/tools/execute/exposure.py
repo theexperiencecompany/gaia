@@ -19,7 +19,7 @@ from app.models.connected_app import ConnectedAppAccess
 from app.models.execute_models import DispatchError, DispatchErrorKind, ToolEffect
 from app.services.hil.tool_key import mcp_tool_identity
 from app.services.integrations.integration_status import get_all_integrations_status
-from app.services.integrations.user_integrations import name_integrations
+from app.services.integrations.user_integrations import ConnectedIntegration, name_integrations
 
 
 def needs_graph_state(tool: BaseTool) -> bool:
@@ -109,7 +109,9 @@ async def access_level_categories(user_id: str) -> dict[ConnectedAppAccess, list
         if effects - {ToolEffect.READ}:
             can_change.append(category.consent_label)
     statuses = await get_all_integrations_status(user_id)
-    connected = await name_integrations({iid for iid, ok in statuses.items() if ok})
+    connected: list[ConnectedIntegration] = await name_integrations(
+        {iid for iid, ok in statuses.items() if ok}
+    )
     if connected:
         names = ", ".join(integration["name"] for integration in connected)
         entry = f"{CONNECTED_INTEGRATIONS_CONSENT_PREFIX}{names}"
