@@ -134,6 +134,23 @@ class TestCompletingAParentCompletesItsSubTodos:
         )
 
 
+class TestCompletionIsStampedOnTheOwnersTodo:
+    async def test_completed_at_is_the_utc_moment_and_the_write_is_scoped_to_the_owner(
+        self, mock_repo, mock_deps
+    ):
+        mock_repo.get.return_value = _todo_doc()
+        frozen = datetime(2026, 3, 4, 5, 6, tzinfo=UTC)
+
+        with time_machine.travel(frozen, tick=False):
+            await complete_tracked_todo(TODO_ID, USER_ID, "Report sent", by=TodoCompleter.USER)
+
+        write = mock_repo.update.await_args
+        assert write.args[0] == TODO_ID
+        assert write.kwargs["user_id"] == USER_ID
+        assert write.kwargs["update"].completed_at == frozen
+        assert write.kwargs["update"].completed_at.tzinfo is not None
+
+
 class TestACompletedSubTodoReportsToItsParent:
     async def test_the_parents_timeline_gets_the_sub_todos_outcome(self, mock_repo, mock_deps):
         mock_repo.get.return_value = _child()
