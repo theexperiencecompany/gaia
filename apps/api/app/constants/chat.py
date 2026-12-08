@@ -1,6 +1,6 @@
 """Chat constants."""
 
-from enum import Enum
+from enum import StrEnum
 
 # Sized so small files (images, short PDFs) come through in full; only large
 # multi-page summaries truncate, with the full text in the `<file>.summary.md` sidecar.
@@ -33,7 +33,7 @@ GROUPED_TOOL_CARDS = frozenset(
 CONVERSATION_PATH = "/c/{conversation_id}"
 
 
-class ConversationSource(str, Enum):
+class ConversationSource(StrEnum):
     """Client or channel a conversation originated from."""
 
     WEB = "web"
@@ -78,7 +78,7 @@ _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
 }
 
 
-class SourceCategory(str, Enum):
+class SourceCategory(StrEnum):
     """Generalized origin of a graph invocation.
 
     Coarser than ConversationSource: every channel rolls up to one of these so
