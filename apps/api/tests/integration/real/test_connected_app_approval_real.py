@@ -45,6 +45,8 @@ pytestmark = pytest.mark.service
 
 APP = ConnectedApp(grant_id="grant-claude", name="Claude")
 SPACE = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, app=APP)
+OTHER_APP = ConnectedApp(grant_id="grant-cursor", name="Cursor")
+OTHER_SPACE = ToolSpace(effect=AllowedEffect.READ_WRITE, exposure=Exposure.EXTERNAL, app=OTHER_APP)
 TITLE = "Buy milk"
 
 
@@ -110,13 +112,15 @@ async def world(
     await mongo_db["approval_ledger"].delete_many({})
 
 
-async def _call(world: World, key: str | None = None) -> ToolExecutionResult:
+async def _call(
+    world: World, key: str | None = None, space: ToolSpace = SPACE
+) -> ToolExecutionResult:
     return await dispatch_tool(
         user_id=world.user_id,
         tool_name="create_todo",
         data={"title": TITLE},
         config=dispatch_config_for(world.user_id, idempotency_key=key),
-        space=SPACE,
+        space=space,
     )
 
 
@@ -194,6 +198,22 @@ async def test_after_approval_the_next_call_runs_it_once_and_wakes_no_gaia_run(
     assert after.error is not None
     assert after.error.kind is DispatchErrorKind.APPROVAL_PENDING
     assert _approval_id(after) != approval_id
+
+
+async def test_one_apps_approval_never_runs_another_apps_identical_call(
+    world: World,
+) -> None:
+    approved_id = _approval_id(await _call(world))
+    await _decide(world, approved_id, "approve")
+
+    other = await _call(world, space=OTHER_SPACE)
+
+    assert world.runs == []
+    assert other.error is not None
+    assert other.error.kind is DispatchErrorKind.APPROVAL_PENDING
+    other_row = await approval_ledger_repository.get_by_approval_id(_approval_id(other))
+    assert other_row is not None
+    assert other_row.owner_id == OTHER_APP.grant_id
 
 
 async def test_a_retry_under_its_idempotency_key_after_the_approved_run_replays_it(
