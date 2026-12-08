@@ -77,10 +77,8 @@ class DispatchErrorKind(StrEnum):
     APPROVAL_EXPIRED = "approval_expired"
     # The user approved an outside app's call, but GAIA could not run what they approved.
     APPROVAL_NOT_RUN = "approval_not_run"
-    # An outside app's script called after the user disconnected the app or its grant went idle.
+    # A connected app's grant was revoked, went idle or lacks the write access the call needs.
     APP_DISCONNECTED = "app_disconnected"
-    # The grant of the app whose ask a run answers was revoked, went idle or lost write access.
-    GRANT_ENDED = "grant_ended"
 
 
 class ConnectedApp(BaseModel):
