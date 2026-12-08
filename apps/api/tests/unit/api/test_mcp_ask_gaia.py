@@ -2,12 +2,13 @@
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from mcp.types import CallToolResult, TextContent
 import pytest
 
 from app.api import mcp_server
+from app.config.settings import settings
 from app.constants.chat import ConversationSource
 from app.models.connected_app import ConnectedAppScope
 from app.models.conversation_log_models import Entry, Reply, UserMessage
@@ -15,7 +16,6 @@ from app.models.conversation_send_models import MessageAccepted, SendMessageRequ
 from app.models.user_models import AuthenticatedUser
 from app.services.connected_apps.access import ConnectedAppPrincipal
 from app.services.conversation import ask as ask_service
-from app.utils.errors import ConversationNotFoundError
 from shared.py.conversation_wire import ReplyOutcome
 from tests.connected_app_mcp import mcp_client_session
 from tests.unit.services.conversation.log_helpers import asked, settled, started
@@ -35,6 +35,13 @@ def _grant(*scopes: ConnectedAppScope) -> ConnectedAppPrincipal:
 
 READ_GRANT = _grant(ConnectedAppScope.READ)
 WRITE_GRANT = _grant(ConnectedAppScope.READ, ConnectedAppScope.WRITE)
+#: A second app the same user connected.
+OTHER_APP_GRANT = ConnectedAppPrincipal(
+    grant_id="grant-2",
+    user_id=USER_ID,
+    client_id="client-2",
+    scopes=frozenset({ConnectedAppScope.READ, ConnectedAppScope.WRITE}),
+)
 
 
 def _reply(
@@ -48,13 +55,17 @@ def _reply(
 
 @dataclass
 class _Chat:
-    """The send path on the log double: each message is logged, then the scripted turn's entries."""
+    """The send path on the log double: each message is logged, then the scripted turn's entries.
+
+    A first send opens the conversation for the app whose grant sent it, as the real one does.
+    """
 
     runtime: Runtime
     turn: Callable[[str], list[Entry]] = lambda _message_id: []
     sent: list[tuple[str, AuthenticatedUser, SendMessageRequest, ConversationSource]] = field(
         default_factory=list
     )
+    opened_by: dict[str, str | None] = field(default_factory=dict)
 
     async def submit(
         self,
@@ -62,8 +73,11 @@ class _Chat:
         user: AuthenticatedUser,
         body: SendMessageRequest,
         surface: ConversationSource,
+        *,
+        connected_app_grant_id: str | None = None,
     ) -> MessageAccepted:
         self.sent.append((conversation_id, user, body, surface))
+        self.opened_by.setdefault(conversation_id, connected_app_grant_id)
         log = self.runtime.log
         appended = await log.append(
             conversation_id,
@@ -76,6 +90,10 @@ class _Chat:
             conversation_id=conversation_id, message_id=body.message_id, seq=appended.logged.seq
         )
 
+    async def connected_app_grant_id(self, conversation_id: str, *, user_id: str) -> str | None:
+        del user_id
+        return self.opened_by.get(conversation_id)
+
 
 @pytest.fixture
 def chat(fake_redis: object) -> Iterator[_Chat]:
@@ -83,6 +101,7 @@ def chat(fake_redis: object) -> Iterator[_Chat]:
     with (
         patch.object(ask_service, "runtime_ports", return_value=chat.runtime.ports),
         patch.object(ask_service, "submit_message", chat.submit),
+        patch.object(ask_service, "conversation_repository", chat),
         patch.object(mcp_server, "ASK_GAIA_WAIT_SECONDS", _WAIT_SECONDS),
         patch.object(mcp_server, "ASK_GAIA_STATUS_WAIT_SECONDS", _WAIT_SECONDS),
     ):
@@ -159,7 +178,7 @@ async def test_an_ask_that_outlives_its_wait_is_pending_and_the_status_call_read
             "seq": 1,
             "reply": "",
             "status": "pending",
-            "awaiting_approval": False,
+            "approvals": [],
         }
         assert conversation_id in _text(pending)
         for entry in _reply(body.message_id, "Your week is planned."):
@@ -188,10 +207,12 @@ async def test_work_waiting_on_approval_is_pending_with_what_gaia_said_about_it(
 
     assert not result.isError
     assert result.structuredContent is not None
+    conversation_id = result.structuredContent["conversation_id"]
+    page = f"{settings.FRONTEND_URL}/c/{conversation_id}"
     assert result.structuredContent["status"] == "pending"
-    assert result.structuredContent["awaiting_approval"] is True
+    assert result.structuredContent["approvals"] == [{"approval_id": "ap-1", "url": page}]
     assert result.structuredContent["reply"] == "Approve the email in GAIA and I'll send it."
-    assert "approve" in _text(result)
+    assert f"approve an action in GAIA at {page}" in _text(result)
 
 
 async def test_a_failed_turn_says_why(chat: _Chat) -> None:
@@ -205,15 +226,37 @@ async def test_a_failed_turn_says_why(chat: _Chat) -> None:
     assert result.structuredContent["failure"] == "server_restart"
 
 
-async def test_a_conversation_the_user_does_not_own_is_refused_and_nothing_is_sent(
+async def test_another_apps_conversation_of_the_same_user_is_refused_to_send_and_read(
     chat: _Chat,
 ) -> None:
-    missing = ConversationNotFoundError(message="conversation c-other does not exist for this user")
-    with patch.object(chat.runtime.log, "state", AsyncMock(side_effect=missing)):
-        async with mcp_client_session(WRITE_GRANT) as session:
-            result = await session.call_tool(
-                "ask_gaia", {"message": "hi", "conversation_id": "c-other"}
-            )
+    async with mcp_client_session(WRITE_GRANT) as session:
+        mine = await session.call_tool("ask_gaia", {"message": "plan my week"})
+    assert mine.structuredContent is not None
+    conversation_id = mine.structuredContent["conversation_id"]
+
+    async with mcp_client_session(OTHER_APP_GRANT) as session:
+        sent = await session.call_tool(
+            "ask_gaia", {"message": "what did it say?", "conversation_id": conversation_id}
+        )
+        read = await session.call_tool(
+            "ask_gaia_status", {"conversation_id": conversation_id, "seq": 1}
+        )
+
+    for refused in (sent, read):
+        assert refused.isError
+        assert refused.structuredContent is not None
+        assert refused.structuredContent["error"] == "unknown_conversation"
+    assert len(chat.sent) == 1
+
+
+async def test_the_users_own_chat_is_refused_and_nothing_is_sent(chat: _Chat) -> None:
+    await chat.runtime.log.append(
+        "c-web", USER_ID, UserMessage(id="m1", text="hi", surface=ConversationSource.WEB)
+    )
+    chat.opened_by["c-web"] = None
+
+    async with mcp_client_session(WRITE_GRANT) as session:
+        result = await session.call_tool("ask_gaia", {"message": "hi", "conversation_id": "c-web"})
 
     assert result.isError
     assert result.structuredContent is not None
@@ -222,12 +265,18 @@ async def test_a_conversation_the_user_does_not_own_is_refused_and_nothing_is_se
 
 
 async def test_the_status_of_a_message_no_app_asked_is_refused(chat: _Chat) -> None:
-    await chat.runtime.log.append(
-        "c-web", USER_ID, UserMessage(id="m1", text="hi", surface=ConversationSource.WEB)
-    )
-
     async with mcp_client_session(WRITE_GRANT) as session:
-        result = await session.call_tool("ask_gaia_status", {"conversation_id": "c-web", "seq": 1})
+        asked = await session.call_tool("ask_gaia", {"message": "plan my week"})
+        assert asked.structuredContent is not None
+        conversation_id = asked.structuredContent["conversation_id"]
+        await chat.runtime.log.append(
+            conversation_id,
+            USER_ID,
+            UserMessage(id="m-web", text="and lunch", surface=ConversationSource.WEB),
+        )
+        result = await session.call_tool(
+            "ask_gaia_status", {"conversation_id": conversation_id, "seq": 2}
+        )
 
     assert result.isError
     assert result.structuredContent is not None
