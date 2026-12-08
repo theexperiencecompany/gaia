@@ -1,0 +1,87 @@
+"""Which tools an outside app (Connected apps) may reach, and the refusal for one it may not.
+
+A tool is exposed when its registry category declares it (CategoryOptions.external_tools)
+or it is one of the user's own integration tools PROVIDER_TOOLKIT_EXPOSURE does not
+withhold, never when it needs a live graph, and only once its integration is connected.
+Dispatch, discovery and the schema read all ask exposure_refusal, so what an app can find
+is exactly what it can run.
+"""
+
+from langchain_core.tools import BaseTool
+from pydantic import BaseModel
+
+from app.agents.tools.execute.resolver import ResolvedTool, resolve_tool
+from app.agents.tools.execute.tool_info import ToolContract, tool_contract
+from app.config.oauth_config import get_integration_by_tool_slug
+from app.config.settings import settings
+from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.services.integrations.integration_status import get_all_integrations_status
+
+
+def needs_graph_state(tool: BaseTool) -> bool:
+    """Whether the tool takes an argument only a graph run injects (a tool call id, graph state).
+
+    The input schema holds every argument and the tool-call schema only those a caller
+    supplies; anything in the first and not the second is injected. Off the graph,
+    calling such a tool raises.
+    """
+    call_schema = tool.tool_call_schema
+    input_schema = tool.get_input_schema()
+    if not (
+        isinstance(call_schema, type)
+        and issubclass(call_schema, BaseModel)
+        and issubclass(input_schema, BaseModel)
+    ):
+        return False
+    return bool(set(input_schema.model_fields) - set(call_schema.model_fields))
+
+
+async def exposure_refusal(user_id: str | None, resolved: ResolvedTool) -> DispatchError | None:
+    """Refuse a tool an outside app may not call, or whose integration is not connected."""
+    name = resolved.name
+    if not resolved.exposed:
+        return DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{name}' is part of GAIA's own assistant and is not open to connected apps.",
+            hint=(
+                "Nothing was run. Do not retry it. Find a tool that is open to you with "
+                "search_tools, or ask the user to do this in GAIA."
+            ),
+        )
+    if needs_graph_state(resolved.tool):
+        return DispatchError(
+            kind=DispatchErrorKind.NOT_EXPOSED,
+            detail=f"'{name}' only runs inside a GAIA conversation.",
+            hint=(
+                "Nothing was run. Do not retry it. Find another tool with search_tools, "
+                "or ask the user to do this in GAIA."
+            ),
+        )
+    integration = get_integration_by_tool_slug(name)
+    if integration is None:
+        return None
+    if user_id is not None and (await get_all_integrations_status(user_id)).get(integration.id):
+        return None
+    return DispatchError(
+        kind=DispatchErrorKind.NOT_CONNECTED,
+        detail=f"{integration.name} is not connected to the user's GAIA.",
+        hint=(
+            f"The user can connect it at {settings.FRONTEND_URL.rstrip('/')}/integrations, "
+            "then call again."
+        ),
+    )
+
+
+async def exposed_tool_contract(user_id: str, tool_name: str) -> ToolContract | DispatchError:
+    """Return the contract of a tool an outside app may call, or why it may not."""
+    resolved = await resolve_tool(user_id, tool_name)
+    if resolved is None:
+        return DispatchError(
+            kind=DispatchErrorKind.UNKNOWN_TOOL,
+            detail=f"Unknown tool '{tool_name}'.",
+            hint="Use a name exactly as search_tools returned it.",
+        )
+    refusal = await exposure_refusal(user_id, resolved)
+    if refusal is not None:
+        return refusal
+    return await tool_contract(resolved)
