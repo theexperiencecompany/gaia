@@ -1219,6 +1219,7 @@ class TestRetainSingle:
         assert retained.entry is entry
         assert [record.content for record in boundaries.inserted_records] == ["sam prefers matcha"]
         assert boundaries.inserted_records[0].source_type == MemorySourceType.MANUAL.value
+        assert boundaries.inserted_records[0].user_id == USER
         assert row_to_entry.call_args.args[0] is boundaries.inserted_records[0]
 
     async def test_extraction_is_skipped_entirely(self, boundaries: Boundaries) -> None:
