@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.index_plans import IssuedStatement, explain_unindexed
+from tests.contracts.postgres.index_plans import IssuedStatement, explain_unindexed, finder_name
 
 
 async def test_a_filter_on_an_unindexed_column_is_a_whole_table_read(
@@ -34,3 +35,17 @@ async def test_a_partial_index_serves_the_filter_its_predicate_names(
     )
 
     assert await explain_unindexed(pg_engine, [issued]) == []
+
+
+@pytest.mark.parametrize(
+    "code_name",
+    [
+        "list_legacy_dm_sessions",
+        "xǁBotSessionsRepositoryǁlist_legacy_dm_sessions__mutmut_orig",
+        "xǁBotSessionsRepositoryǁlist_legacy_dm_sessions__mutmut_12",
+        "x_list_legacy_dm_sessions__mutmut_orig",
+    ],
+)
+def test_a_finder_keeps_its_name_under_mutation(code_name: str) -> None:
+    """Under mutmut a finder ran as xǁClassǁname__mutmut_orig, so its exemption no longer matched."""
+    assert finder_name(code_name) == "list_legacy_dm_sessions"

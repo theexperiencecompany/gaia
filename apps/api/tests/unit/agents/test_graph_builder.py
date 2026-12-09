@@ -111,7 +111,8 @@ class TestCheckpointerManager:
         opened = AsyncMock()
         opened.__aenter__ = AsyncMock(return_value=conn)
         opened.__aexit__ = AsyncMock(return_value=False)
-        monkeypatch.setattr(f"{_CM_MOD}.AsyncConnection.connect", AsyncMock(return_value=opened))
+        self.connect = AsyncMock(return_value=opened)
+        monkeypatch.setattr(f"{_CM_MOD}.AsyncConnection.connect", self.connect)
         self.lock_conn = conn
         return conn
 
@@ -209,6 +210,16 @@ class TestCheckpointerManager:
         assert mgr.checkpointer is mock_saver_cls.return_value
         mock_saver_cls.return_value.setup.assert_not_called()
         self.lock_conn.execute.assert_not_called()
+
+    @patch(f"{_CM_MOD}.AsyncPostgresSaver")
+    @patch(f"{_CM_MOD}.AsyncConnectionPool")
+    async def test_setup_migrates_the_managers_own_database(self, mock_pool_cls, mock_saver_cls):
+        mock_pool_cls.return_value = _mock_pool()
+        mock_saver_cls.return_value = AsyncMock()
+
+        await self._make_manager(conninfo="postgresql://localhost/own").setup()
+
+        assert self.connect.await_args.args == ("postgresql://localhost/own",)
 
     async def test_close_closes_pool(self):
         mgr = self._make_manager()

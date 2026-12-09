@@ -28,6 +28,8 @@ _DECORATOR_WRAPPERS = frozenset({"wrapper"})
 _EXPLAINABLE = ("SELECT", "WITH", "UPDATE", "DELETE", "INSERT")
 _INDEX_SCANS = frozenset({"Index Scan", "Index Only Scan"})
 _WORD = re.compile(r"[a-z_][a-z0-9_]*")
+#: The name mutmut runs a function under: x_name__mutmut_orig, or xǁClassǁname__mutmut_<n>.
+_MUTMUT_NAME = re.compile(r"^x(?:ǁ[^ǁ]+ǁ|_)(?P<name>.+?)__mutmut_(?:orig|\d+)$")
 
 #: Tables that stay a handful of rows, where reading all of them is the cheapest plan there is.
 SMALL_TABLES: frozenset[str] = frozenset(
@@ -113,7 +115,13 @@ def _repository_caller() -> str | None:
         return None
     owner = outermost.f_locals.get("self")
     prefix = type(owner).__name__ if owner is not None else Path(outermost.f_code.co_filename).stem
-    return f"{prefix}.{outermost.f_code.co_name}"
+    return f"{prefix}.{finder_name(outermost.f_code.co_name)}"
+
+
+def finder_name(code_name: str) -> str:
+    """Return the finder a code object belongs to, under the name mutmut renamed it from."""
+    mutated = _MUTMUT_NAME.match(code_name)
+    return mutated.group("name") if mutated else code_name
 
 
 @dataclass

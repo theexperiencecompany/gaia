@@ -12,7 +12,7 @@ Add/change config
 """
 
 import asyncio
-from typing import cast
+from typing import TypedDict, cast
 
 from langgraph.checkpoint.postgres.aio import (
     AsyncPostgresSaver,
@@ -28,6 +28,16 @@ from app.constants.db import (
     LANGGRAPH_SETUP_LOCK_POLL_SECONDS,
 )
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+
+
+class _SessionSettings(TypedDict):
+    autocommit: bool
+    prepare_threshold: int
+
+
+#: Every checkpointer connection's session: autocommit, since the saver's DDL builds indexes
+#: concurrently, and no prepared statements, which a connection pooler refuses.
+SESSION_SETTINGS = _SessionSettings(autocommit=True, prepare_threshold=0)
 
 
 class CheckpointerManager:
@@ -46,8 +56,7 @@ class CheckpointerManager:
         # keepalives + pool recycling the pool hands out dead sockets. Defence
         # in depth: libpq keepalives, max_idle/max_lifetime recycling, check=....
         connection_kwargs = {
-            "autocommit": True,
-            "prepare_threshold": 0,
+            **SESSION_SETTINGS,
             "keepalives": 1,
             "keepalives_idle": 30,
             "keepalives_interval": 10,
@@ -93,9 +102,7 @@ async def migrate_langgraph_tables(conninfo: str) -> None:
     """Create or migrate the checkpointer's tables, one starter at a time."""
     # A session lock on an autocommit connection, held across the setup, so concurrent
     # starters (dev API replicas, xdist workers, two release runners) run the DDL in turn.
-    async with await AsyncConnection.connect(
-        conninfo, autocommit=True, prepare_threshold=0
-    ) as conn:
+    async with await AsyncConnection.connect(conninfo, **SESSION_SETTINGS) as conn:
         await _take_setup_lock(conn)
         try:
             # The saver sets dict rows on every cursor it opens, as on the pool.
