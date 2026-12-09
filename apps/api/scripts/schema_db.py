@@ -27,6 +27,7 @@ NATIVE_TABLES = frozenset(
         "alembic_version",
         "row_tombstones",
         "deploy_steps",
+        "upgrade_steps",
         "mcp_credentials",
         "bridge_devices",
         "bridge_device_mcp_servers",
@@ -56,6 +57,7 @@ GLOBAL_TABLES = frozenset(
     {
         "alembic_version",
         "deploy_steps",
+        "upgrade_steps",
         "row_tombstones",
         # Catalogs and caches shared by every user.
         "catalog_embeddings",

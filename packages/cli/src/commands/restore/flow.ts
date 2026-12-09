@@ -36,6 +36,11 @@ import {
   type VolumeFile,
   volumeRestoreScript,
 } from "../../lib/volume-backups.js";
+import {
+  pendingUpgrades,
+  stopWriters,
+  upgradeInstall,
+} from "../../upgrades/runner.js";
 
 export interface RestoreOptions {
   postgresFile?: string;
@@ -57,7 +62,7 @@ export interface ResolvedRestoreFiles {
 export function legacyBackupMessage(mongoDump: string): string {
   return (
     `This backup is from before GAIA moved to PostgreSQL: its data is a MongoDB dump (${path.basename(mongoDump)}) this version can't load.\n` +
-    "Restore it with the GAIA release that took it, then update and run 'gaia db migrate' to move its data into PostgreSQL."
+    "Restore it with the GAIA release that took it, then run 'gaia update': it moves the data into PostgreSQL."
   );
 }
 
@@ -137,14 +142,23 @@ export interface RestoreReporter {
   onRestart: (phase: ComposePhase) => void;
 }
 
+/** What a restore left behind: the install, and either GAIA restarted or the upgrades its data waits for. */
+export interface RestoreOutcome {
+  repoPath: string;
+  startedServices: number;
+  /** The labels of the upgrade steps the restored data needs; GAIA's server is left stopped until 'gaia up' runs them. */
+  pendingUpgrades: string[];
+}
+
 /**
- * Put the backup's files back, then restart the stack so it loads them.
- * Returns the install it restored into and how many services the restart started.
+ * Put the backup's files back, then restart the stack so it loads them. Data
+ * that predates an upgrade step stays as restored, with the server stopped,
+ * so it can either be upgraded ('gaia up') or opened by an older release.
  */
 export async function runRestore(
   options: RestoreOptions,
   report: RestoreReporter,
-): Promise<{ repoPath: string; startedServices: number }> {
+): Promise<RestoreOutcome> {
   const repoPath = findInstallRoot();
   if (!repoPath) {
     throw new Error(
@@ -181,7 +195,9 @@ export async function runRestore(
       throw new Error(`${label} backup not found: ${file}`);
   }
 
-  if (options.dryRun) return { repoPath, startedServices: 0 };
+  if (options.dryRun) {
+    return { repoPath, startedServices: 0, pendingUpgrades: [] };
+  }
 
   const access = await getDockerAccess();
   if (access !== "ready") {
@@ -252,7 +268,37 @@ export async function runRestore(
     }
   }
 
-  // Volumes: alpine tar restores mirroring backup (lib/volume-backups.ts).
+  await restoreVolumes(volumeFiles, dockerDir, report);
+
+  const install = upgradeInstall(repoPath);
+  const pending = await pendingUpgrades(install);
+  if (pending.length > 0) {
+    await stopWriters(install);
+    return {
+      repoPath,
+      startedServices: 0,
+      pendingUpgrades: pending.map((step) => step.label),
+    };
+  }
+
+  // The `gaia start` path: the same compose files (the code sandbox included),
+  // and compose recreates every container whose env files changed.
+  const { startedServices } = await startServices(
+    repoPath,
+    "selfhost",
+    undefined,
+    readDockerComposePortOverrides(repoPath),
+    report.onRestart,
+  );
+  return { repoPath, startedServices, pendingUpgrades: [] };
+}
+
+/** Put each volume's tarball back: alpine tar restores mirroring backup (lib/volume-backups.ts). */
+async function restoreVolumes(
+  volumeFiles: VolumeFile[],
+  dockerDir: string,
+  report: RestoreReporter,
+): Promise<void> {
   // A missing volume is created implicitly by `docker run -v`.
   for (const { file, volume, label } of volumeFiles) {
     report.onPart(volume);
@@ -277,17 +323,6 @@ export async function runRestore(
       throw new Error(`${label} wasn't restored: ${(e as Error).message}`);
     }
   }
-
-  // The `gaia start` path: the same compose files (the code sandbox included),
-  // and compose recreates every container whose env files changed.
-  const { startedServices } = await startServices(
-    repoPath,
-    "selfhost",
-    undefined,
-    readDockerComposePortOverrides(repoPath),
-    report.onRestart,
-  );
-  return { repoPath, startedServices };
 }
 
 /**

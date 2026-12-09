@@ -476,7 +476,7 @@ run = "uv run --project apps/api --frozen --group backend --with-editable tools/
 [tasks."db:snapshot"]
 description = "Copy prod MongoDB (read-only) into the local database gaia_snapshot with every non-structural string overwritten by fake text of the same length: ids, enums, numbers, timestamps and document structure keep their values, string rules come from each collection's document model. Fails if a model-valid document turns invalid, or if Presidio finds PII in the kept strings. Only collections decisions.yaml migrates or creates; `-- --collections a b` for a subset. Needs MIGRATION_SOURCE_MONGO_URI"
 env = { MONGO_DB = "mongodb://localhost:27017/gaia_snapshot", LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
-run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-snapshot --target-uri mongodb://localhost:27017 --target-db gaia_snapshot --report .agents/db-migration/snapshot-report.json"
+run = "uv run --project apps/api --frozen --group backend --with-editable 'tools/db-migration[anonymise]' db-snapshot --target-uri mongodb://localhost:27017 --target-db gaia_snapshot --report .agents/db-migration/snapshot-report.json"
 
 [tasks."db:shape"]
 description = "Propose each migrated collection's Postgres shape (SQL type, nullability, column / child table / array / JSONB, with prod array sizes and index use) from its stored models and .agents/db-migration/inventory.json, into .agents/db-migration/shape.json. Input to the schema review"

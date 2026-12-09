@@ -25,10 +25,12 @@ describe("status rows on a 60-column terminal", () => {
     const lines = drawnAt60({
       label: "Data",
       tone: "ok",
-      items: ["PostgreSQL", "Redis", "RabbitMQ", "server"].map((name) => ({
-        ok: true,
-        name,
-      })),
+      items: ["PostgreSQL", "Redis", "RabbitMQ", "server", "file storage"].map(
+        (name) => ({
+          ok: true,
+          name,
+        }),
+      ),
     });
 
     expect(lines.length).toBeGreaterThan(1);

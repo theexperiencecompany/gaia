@@ -69,6 +69,16 @@ export function volumeBackupFile(
   };
 }
 
+/** When a run was taken; a date-only stamp counts as the end of its day, the latest it can be. */
+export function backupTakenAt(stamp: string): Date {
+  const [date, time] = stamp.split("T");
+  return new Date(
+    time
+      ? `${date}T${time.slice(0, 8).replaceAll("-", ":")}Z`
+      : `${date}T23:59:59Z`,
+  );
+}
+
 /** The run's MongoDB dump when the run predates PostgreSQL, else undefined. */
 export function legacyMongoDump(
   dir: string,
@@ -87,7 +97,12 @@ export function partialPath(file: string): string {
 
 /** The stamp of the newest complete run in `dir`, or undefined when it holds none. */
 export function latestBackupStamp(dir: string): string | undefined {
-  if (!fs.existsSync(dir)) return undefined;
+  return backupStamps(dir).at(-1);
+}
+
+/** Every run's stamp in `dir`, oldest first; none when it does not exist. */
+export function backupStamps(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
   const stamps = fs.readdirSync(dir).flatMap((file) =>
     ALL_KINDS.flatMap(({ prefix, suffix }) => {
       if (!file.startsWith(prefix) || !file.endsWith(suffix)) return [];
@@ -95,5 +110,5 @@ export function latestBackupStamp(dir: string): string | undefined {
       return BACKUP_STAMP_RE.test(stamp) ? [stamp] : [];
     }),
   );
-  return stamps.sort().at(-1);
+  return [...new Set(stamps)].sort();
 }

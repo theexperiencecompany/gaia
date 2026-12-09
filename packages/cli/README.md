@@ -46,7 +46,6 @@ gaia doctor        # Diagnose a GAIA install, with a fix per problem
 gaia update        # Move to the GAIA release this CLI ships
 gaia backup        # Dump PostgreSQL and the storage volumes
 gaia restore       # Restore those dumps
-gaia db migrate    # Move an install's MongoDB data (before PostgreSQL) into PostgreSQL
 gaia --version     # Show CLI version
 gaia --help        # Show all commands
 ```

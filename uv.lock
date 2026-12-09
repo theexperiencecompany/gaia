@@ -2632,23 +2632,28 @@ name = "gaia-db-migration"
 version = "0.1.0"
 source = { editable = "tools/db-migration" }
 dependencies = [
-    { name = "en-core-web-sm" },
-    { name = "faker" },
     { name = "gaia" },
-    { name = "presidio-analyzer" },
     { name = "pymongo" },
     { name = "pyyaml" },
 ]
 
+[package.optional-dependencies]
+anonymise = [
+    { name = "en-core-web-sm" },
+    { name = "faker" },
+    { name = "presidio-analyzer" },
+]
+
 [package.metadata]
 requires-dist = [
-    { name = "en-core-web-sm", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
-    { name = "faker", specifier = ">=40.0.0" },
+    { name = "en-core-web-sm", marker = "extra == 'anonymise'", url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" },
+    { name = "faker", marker = "extra == 'anonymise'", specifier = ">=40.0.0" },
     { name = "gaia", editable = "apps/api" },
-    { name = "presidio-analyzer", specifier = ">=2.2.360" },
+    { name = "presidio-analyzer", marker = "extra == 'anonymise'", specifier = ">=2.2.360" },
     { name = "pymongo", specifier = "==4.18.3" },
     { name = "pyyaml", specifier = ">=6.0.3" },
 ]
+provides-extras = ["anonymise"]
 
 [[package]]
 name = "gaia-shared"

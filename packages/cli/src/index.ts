@@ -7,7 +7,6 @@ import { runBackupCommand } from "./commands/backup/handler.js";
 import { botsCommand } from "./commands/bots/command.js";
 import { bridgeCommand } from "./commands/bridge/command.js";
 import { connectCommand } from "./commands/connect/command.js";
-import { dbCommand } from "./commands/db/command.js";
 import { runDev } from "./commands/dev/handler.js";
 import { runDoctor } from "./commands/doctor/handler.js";
 import { runInit } from "./commands/init/handler.js";
@@ -243,7 +242,6 @@ program
 program.addCommand(botsCommand);
 program.addCommand(connectCommand);
 program.addCommand(bridgeCommand);
-program.addCommand(dbCommand);
 
 program
   .command("backup")

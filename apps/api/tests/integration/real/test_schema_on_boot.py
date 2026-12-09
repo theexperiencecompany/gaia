@@ -8,7 +8,7 @@ from uuid import uuid4
 import psycopg
 import psycopg.errors
 import pytest
-from scripts.post_deploy import migrate_schema
+from scripts.migrate_schema import migrate_schema
 from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool

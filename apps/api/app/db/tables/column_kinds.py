@@ -66,6 +66,8 @@ class Reader(StrEnum):
 DECLARED = "declared_kind"
 #: The column.info key a recorded fact's reader sits under.
 RECORDED = "recorded_fact"
+#: The column.info key that marks a column the self-host CLI reads and writes itself.
+CLI_OWNED = "cli_owned"
 
 
 @dataclass(frozen=True)
@@ -126,4 +128,19 @@ def recorded_fact(reader: Reader) -> RecordedOptions:
     return {
         "info": {RECORDED: reader},
         "comment": f"Recorded for analysis by {reader}; the app writes it, SQL reads it",
+    }
+
+
+class CliOwnedOptions(TypedDict):
+    """The mapped_column keyword arguments that declare a column the self-host CLI owns."""
+
+    info: dict[str, bool]
+    comment: str
+
+
+def cli_owned(meaning: str) -> CliOwnedOptions:
+    """Declare a column the self-host CLI reads and writes with psql, before any app container runs."""
+    return {
+        "info": {CLI_OWNED: True},
+        "comment": f"{meaning}; read and written by the self-host CLI (packages/cli/src/upgrades/record.ts)",
     }
