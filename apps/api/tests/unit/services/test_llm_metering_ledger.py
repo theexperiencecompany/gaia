@@ -157,7 +157,6 @@ async def test_the_row_carries_the_calls_whole_identity() -> None:
         "status": "ok",
         "error_family": None,
         # A live row is written once, so it carries no backfill identity.
-        "backfilled": False,
         "backfill_key": None,
     }
 

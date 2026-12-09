@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import JsonValue
 import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -48,7 +49,7 @@ class Instance:
         self.users: dict[str, UserDocument] = {}
         self.credentials: dict[str, LocalCredentialDocument] = {}
         self.invites: dict[str, LocalInviteDocument] = {}
-        self.settings: dict[str, dict[str, object]] = {}
+        self.settings: dict[str, dict[str, JsonValue]] = {}
 
     def add_account(self, email: str, role: InstanceRole) -> UserDocument:
         user = UserDocument.model_validate(
@@ -126,7 +127,7 @@ class Instance:
         value = self.settings.get(key)
         return None if value is None else InstanceSettingsDocument(key=key, value=value)
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.settings[key] = value
 
     # user_repository

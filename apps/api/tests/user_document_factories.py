@@ -36,10 +36,18 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
 )
 
 
+#: Fields whose stored shape is narrower than their type name says, so the type sample would not validate.
+_USER_SAMPLE_BY_NAME: dict[str, object] = {
+    "email": "sample@example.com",
+    "chat_channel_priority": ["telegram", "slack"],
+}
+
+
 def user_document_sample_values() -> dict[str, object]:
     """Return a non-default value for every declared UserDocument field but id."""
     return {
-        name: next(
+        name: _USER_SAMPLE_BY_NAME.get(name)
+        or next(
             (
                 value
                 for type_name, value in _USER_SAMPLE_BY_TYPE

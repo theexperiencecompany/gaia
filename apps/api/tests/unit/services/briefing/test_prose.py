@@ -317,7 +317,7 @@ def test_a_messages_opening_is_its_first_non_blank_line(message: str, opening: s
 def _pitch_research_facts() -> Facts:
     """Return the facts of one placed item of GAIA's, set to look at the work again Tue Nov 17."""
     doc = TodoDocument(
-        id="t1",
+        id="628b49d96dcde97a430dd4f5",
         user_id=_USER_ID,
         title="Pitch prep research",
         labels=[GAIA_TRACKED_LABEL],
@@ -328,7 +328,7 @@ def _pitch_research_facts() -> Facts:
     item = BriefingItem(
         text="Pitch prep research",
         kind=ItemState.GAIA,
-        todo_id="t1",
+        todo_id="628b49d96dcde97a430dd4f5",
         outcome=BriefOutcome.STARTED,
     )
     chosen = Chosen(
@@ -622,7 +622,7 @@ class TestTheLinksAMessageMakes:
             block="",
             signals="",
             values=_VALUES,
-            deliverables={1: "t1", 2: "t2"},
+            deliverables={1: "628b49d96dcde97a430dd4f5", 2: "t2"},
             addresses={3: "https://linear.app/i/3", 4: "https://linear.app/i/4"},
             lead=None,
         )

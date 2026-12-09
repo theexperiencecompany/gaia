@@ -58,6 +58,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.briefing_helpers import brief_loop_awake
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
@@ -69,7 +70,7 @@ USER = AuthenticatedUser(user_id=USER_ID)
 _RUN = typed_todo_run()
 SCHEDULED = _RUN.model_copy(
     update={
-        "todo_id": "todo-1",
+        "todo_id": "d7071d09ca908f903e13d1b4",
         "title": "Watch the deploy",
         "trigger_type": TriggerType.SCHEDULED_TODO,
         "runs_once": True,
@@ -199,7 +200,14 @@ async def deliver(
 
 def _todo(**fields: object) -> TodoDocument:
     return TodoDocument.model_validate(
-        {"id": "todo-1", "user_id": USER_ID, "title": "Watch the deploy", **fields}
+        closed_when_completed(
+            {
+                "id": "d7071d09ca908f903e13d1b4",
+                "user_id": USER_ID,
+                "title": "Watch the deploy",
+                **fields,
+            }
+        )
     )
 
 
@@ -211,7 +219,9 @@ def _thread_todo(**fields: object) -> TodoDocument:
 class TestALinkInTheWriteUp:
     async def test_reaches_the_user_as_its_live_link(self) -> None:
         """The write-up carries a placeholder; delivery is where it becomes the URL."""
-        target = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="todo-1")
+        target = RecordTarget(
+            type=ShortLinkTargetType.TODO_DELIVERABLE, id="d7071d09ca908f903e13d1b4"
+        )
         live = ShortLink(slug="loglink1234", user_id=USER_ID, target=target)
         with (
             _seams(
@@ -258,7 +268,9 @@ class TestResultsThatReachNobody:
         assert request.type is NotificationType.INFO
         assert request.content.title == "Watch the deploy"
         assert request.content.body == "Deploy failed."
-        assert request.details == TodoNotification(kind=NotificationKind.TODO, todo_id="todo-1")
+        assert request.details == TodoNotification(
+            kind=NotificationKind.TODO, todo_id="d7071d09ca908f903e13d1b4"
+        )
         assert seams.entry() == "result sent as an in-app notification (summary='report')"
         assert seams.event().outcome == "delivered"
         assert seams.event().platform is None
@@ -404,7 +416,7 @@ class TestARunThatFoundNothingForTheUser:
                 await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
 
         assert event["todo_delivery"] == {
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "reply": "answered",
             "outcome": "nothing_to_report",
         }
@@ -478,7 +490,7 @@ class TestAttribution:
             await deliver(seams, SCHEDULED, "a\nlong\nreport")
 
         todo_id, user_id, run_id, detail = seams.activity.await_args.args
-        assert (todo_id, user_id, run_id) == ("todo-1", OWNER_ID, "s1")
+        assert (todo_id, user_id, run_id) == ("d7071d09ca908f903e13d1b4", OWNER_ID, "s1")
         assert "(summary='a long report')" in detail
 
 
@@ -540,7 +552,7 @@ class TestTheWideEventSaysWhatHappened:
                 await deliver(seams, SCHEDULED, "report")
 
         assert event["todo_delivery"] == {
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "reply": "answered",
             "outcome": "delivered",
         }
@@ -552,7 +564,7 @@ class TestTheWideEventSaysWhatHappened:
 
         (warning,) = event["warnings"]
         assert warning["msg"] == f"{LogTag.AGENT} todo run finished for a deleted todo"
-        assert warning["todo_id"] == "todo-1"
+        assert warning["todo_id"] == "d7071d09ca908f903e13d1b4"
 
 
 class TestTheDecisionSeesTheStandingRules:
@@ -566,7 +578,9 @@ class TestTheDecisionSeesTheStandingRules:
         with _seams(todo=todo) as seams:
             await deliver(seams, SCHEDULED, "report")
 
-        assert {read.args for read in seams.read_todo.await_args_list} == {("todo-1",)}
+        assert {read.args for read in seams.read_todo.await_args_list} == {
+            ("d7071d09ca908f903e13d1b4",)
+        }
         assert seams.note == tracked_todo_delivery_note(
             "Watch the deploy",
             long_rules[: todo_constants.STANDING_RULES_MAX_CHARS],
@@ -678,7 +692,7 @@ def _finished(**fields: object) -> FinishedTodoRun:
     return FinishedTodoRun.model_validate(
         {
             "run_id": "run-1",
-            "todo_id": "todo-1",
+            "todo_id": "d7071d09ca908f903e13d1b4",
             "user_id": USER_ID,
             "conversation_id": "run-conv",
             "trigger_type": TriggerType.SCHEDULED_TODO,
@@ -836,7 +850,7 @@ class TestABriefTodoFeedsTheMorningBrief:
         assert {
             (item.user_id, item.source, item.todo_id, item.source_title, item.conversation_id)
             for item in held
-        } == {(USER_ID, BriefItemSource.TODO, "todo-1", "Inbox desk", "run-conv")}
+        } == {(USER_ID, BriefItemSource.TODO, "d7071d09ca908f903e13d1b4", "Inbox desk", "run-conv")}
         assert seams.event().outcome == "held_for_brief"
         assert seams.entry().startswith("result held for the next brief (summary=")
         seams.daily_brief.assert_awaited_once_with(USER_ID, DAILY_BRIEFING_WORKFLOW_KEY)

@@ -65,9 +65,9 @@ async def test_plan_looks_up_each_sessions_account_and_owners_and_keeps_only_the
     sessions, users, conversations = repos
     healthy, orphan = _session("tg-ok", Platform.SLACK), _session("tg-gone", Platform.SLACK)
     sessions.list_sessions.return_value = [healthy, orphan]
-    owner = UserDocument.model_validate({"id": "u-1", "email": "o@gaia.local"})
+    owner = UserDocument.model_validate({"id": "a24a7f55f278dd49fb1f99c5", "email": "o@gaia.local"})
     users.get_by_platform_id.side_effect = lambda platform, pid: owner if pid == "tg-ok" else None
-    conversations.owner_ids.return_value = {"u-1"}
+    conversations.owner_ids.return_value = {"a24a7f55f278dd49fb1f99c5"}
 
     plan = await script._plan("slack")
 

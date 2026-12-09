@@ -131,7 +131,6 @@ def _make_oauth_discovery(
         as_metadata=_make_as_metadata(**as_metadata_overrides),
         resource=resource,
         initial_scope=initial_scope,
-        discovery_method=discovery_method,
         prm=prm,
     )
 

@@ -27,14 +27,14 @@ from app.utils.log_identifiers import hash_platform_user_id
 # ---------------------------------------------------------------------------
 
 FAKE_USER_DATA = UserDocument(
-    id="user_abc123",
+    id="5a2e084061eae2209d14bb47",
     email="bot@example.com",
     name="Bot User",
     picture="https://example.com/pic.png",
 )
 
 FAKE_JWT_PAYLOAD = BotSessionClaims(
-    user_id="user_abc123",
+    user_id="5a2e084061eae2209d14bb47",
     platform="discord",
     platform_user_id="disc_999",
 )
@@ -157,7 +157,7 @@ class TestAlreadyAuthenticated:
         mock_get_cache: AsyncMock,
     ) -> None:
         """A valid Authorization header for a different user must not be re-verified once request.state.authenticated is already true, or it clobbers the pre-authenticated identity."""
-        mock_verify.return_value = FAKE_JWT_PAYLOAD  # resolves to "user_abc123"
+        mock_verify.return_value = FAKE_JWT_PAYLOAD  # resolves to "5a2e084061eae2209d14bb47"
         mock_get_cache.return_value = None
         mock_platform.return_value = FAKE_USER_DATA
 
@@ -263,7 +263,7 @@ class TestJWTAuth:
         assert resp.status_code == 200
         data = resp.json()
         assert data["authenticated"] is True
-        assert data["user"]["user_id"] == "user_abc123"
+        assert data["user"]["user_id"] == "5a2e084061eae2209d14bb47"
         assert data["user"]["auth_provider"] == "bot:discord"
         assert data["user"]["bot_authenticated"] is True
         # The token's platform identity drives the lookup and the cache entry.
@@ -273,7 +273,7 @@ class TestJWTAuth:
         )
         mock_set_cache.assert_awaited_once()
         assert mock_set_cache.await_args.args[0] == "bot_user:discord:disc_999"
-        assert mock_set_cache.await_args.args[1].user_id == "user_abc123"
+        assert mock_set_cache.await_args.args[1].user_id == "5a2e084061eae2209d14bb47"
         assert mock_set_cache.await_args.kwargs == {
             "ttl": TEN_MINUTES_TTL,
             "model": AuthenticatedUser,
@@ -290,7 +290,7 @@ class TestJWTAuth:
         app: FastAPI,
     ) -> None:
         cached_user = AuthenticatedUser(
-            user_id="user_abc123",
+            user_id="5a2e084061eae2209d14bb47",
             email="bot@example.com",
             name="Bot User",
             picture=None,
@@ -310,7 +310,7 @@ class TestJWTAuth:
         assert resp.status_code == 200
         data = resp.json()
         assert data["authenticated"] is True
-        assert data["user"]["user_id"] == "user_abc123"
+        assert data["user"]["user_id"] == "5a2e084061eae2209d14bb47"
         # set_cache should not be called when cache hit
         mock_set_cache.assert_not_awaited()
 
@@ -382,7 +382,7 @@ class TestJWTAuth:
             platform_user_id="disc_999",
         )
         mock_get_cache.return_value = None
-        mock_platform.return_value = FAKE_USER_DATA  # id = "user_abc123"
+        mock_platform.return_value = FAKE_USER_DATA  # id = "5a2e084061eae2209d14bb47"
 
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="https://test") as client:
@@ -474,7 +474,7 @@ class TestAPIKeyAuth:
         mock_get_cache.assert_awaited_once_with("bot_user:telegram:tg_123", model=AuthenticatedUser)
         mock_set_cache.assert_awaited_once()
         assert mock_set_cache.await_args.args[0] == "bot_user:telegram:tg_123"
-        assert mock_set_cache.await_args.args[1].user_id == "user_abc123"
+        assert mock_set_cache.await_args.args[1].user_id == "5a2e084061eae2209d14bb47"
         assert mock_set_cache.await_args.kwargs == {
             "ttl": TEN_MINUTES_TTL,
             "model": AuthenticatedUser,
@@ -531,7 +531,7 @@ class TestAPIKeyAuth:
     ) -> None:
         mock_settings.GAIA_BOT_API_KEY = "secret-bot-key"  # pragma: allowlist secret
         cached_user = AuthenticatedUser(
-            user_id="user_abc123",
+            user_id="5a2e084061eae2209d14bb47",
             email="bot@example.com",
             name="Bot User",
             picture=None,

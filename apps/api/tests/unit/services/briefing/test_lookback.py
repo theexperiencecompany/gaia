@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 import pytest
 from tests.briefing_factories import make_brief_item, make_briefing_payload
 from tests.briefing_helpers import user_clock
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome
 
 from app.constants.briefing import WINBACK_THRESHOLD, BriefingKind
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter
@@ -24,7 +24,7 @@ from app.models.brief_document_models import BriefingModel
 from app.models.brief_payload_models import BriefingMood
 from app.models.todo_models import TodoDocument
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
 from app.services.briefing import lookback, wind_down
 from app.services.briefing.lookback import (
     Lookback,
@@ -74,15 +74,17 @@ def _sent_days_ago(brief: BriefingModel, days: int) -> BriefingModel:
     return brief
 
 
-def _execution(status: str, summary: str | None) -> WorkflowExecutionDocument:
+def _execution(status: WorkflowExecutionStatus, summary: str | None) -> WorkflowExecutionDocument:
+    started_at = datetime(2026, 10, 13, tzinfo=UTC)
     return WorkflowExecutionDocument.model_validate(
         {
             "execution_id": "e1",
             "workflow_id": "w1",
             "user_id": USER_ID,
             "status": status,
-            "started_at": datetime(2026, 10, 13, tzinfo=UTC),
+            "started_at": started_at,
             "summary": summary,
+            **run_outcome(status, started_at),
         }
     )
 
@@ -109,9 +111,9 @@ class TestFormatLookbackBlock:
     ) -> None:
         reads.completed.side_effect = _finished_at_cutoff(
             make_todo("Deck", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.GAIA),
-            make_todo("", GAIA_TRACKED_LABEL, id="c2"),
+            make_todo("", GAIA_TRACKED_LABEL, id="9c0abe51c6e6655d81de2d04"),
             make_todo("Gym"),
-            make_todo("", id="c4"),
+            make_todo("", id="0012a3fa000c5dc26ee658c3"),
             # Audit: GAIA's tracked work the user closed, or an event closed, read "GAIA finished".
             make_todo("Pay Acme", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.USER),
             make_todo("Sam's yes", GAIA_TRACKED_LABEL, completed_by=TodoCompleter.TRIGGER),

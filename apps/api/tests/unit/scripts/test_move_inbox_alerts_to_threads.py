@@ -92,11 +92,13 @@ async def _run(
 
 async def test_a_dry_run_reports_what_would_change_and_writes_nothing(seams: _Seams) -> None:
     legacy = _watch(LEGACY_DESK_WATCH_CONDITIONS)
-    silent = _thread("t-1", "d-1", delivery=WorkflowDelivery.SILENT)
+    silent = _thread(
+        "46e9bc3476c92ea24fb17ada", "0741a320e613baac937e2644", delivery=WorkflowDelivery.SILENT
+    )
 
-    result = await _run([_desk("d-1", "u-1", legacy)], [silent], dry_run=True)
+    result = await _run([_desk("0741a320e613baac937e2644", "u-1", legacy)], [silent], dry_run=True)
 
-    assert result.watched == {"d-1": [legacy]}
+    assert result.watched == {"0741a320e613baac937e2644": [legacy]}
     assert result.silent_threads == [silent]
     seams.unregister.assert_not_awaited()
     seams.update.assert_not_awaited()
@@ -114,26 +116,39 @@ async def test_only_gaias_own_mail_watch_is_removed(seams: _Seams) -> None:
     sent = _watch(LEGACY_DESK_WATCH_CONDITIONS, trigger_name=GMAIL_EMAIL_SENT_TRIGGER_NAME)
 
     result = await _run(
-        [_desk("d-1", "u-1", legacy, asked_for, sent), _desk("d-2", "u-2", asked_for)],
+        [
+            _desk("0741a320e613baac937e2644", "u-1", legacy, asked_for, sent),
+            _desk("22207cf4365d2f3f08ffee61", "u-2", asked_for),
+        ],
         dry_run=False,
     )
 
-    seams.unregister.assert_awaited_once_with("d-1", "u-1", legacy.id)
+    seams.unregister.assert_awaited_once_with("0741a320e613baac937e2644", "u-1", legacy.id)
     assert result.watches_removed == 1
     assert result.failures == {}
 
 
 async def test_only_a_desks_silent_thread_todos_start_delivering(seams: _Seams) -> None:
-    silent = _thread("t-1", "d-1", delivery=WorkflowDelivery.SILENT)
-    already = _thread("t-2", "d-1", delivery=WorkflowDelivery.NOW)
-    top_level = _thread("t-3", None, delivery=WorkflowDelivery.SILENT)
-    other_parent = _thread("t-4", "not-a-desk", delivery=WorkflowDelivery.SILENT)
-
-    result = await _run(
-        [_desk("d-1", "u-1")], [silent, already, top_level, other_parent], dry_run=False
+    silent = _thread(
+        "46e9bc3476c92ea24fb17ada", "0741a320e613baac937e2644", delivery=WorkflowDelivery.SILENT
+    )
+    already = _thread(
+        "b1ad9ff6eb8dad4aa4195031", "0741a320e613baac937e2644", delivery=WorkflowDelivery.NOW
+    )
+    top_level = _thread("b6b5bcaab8dc5b28e9280bef", None, delivery=WorkflowDelivery.SILENT)
+    other_parent = _thread(
+        "8b2ce772e530135665573d28", "not-a-desk", delivery=WorkflowDelivery.SILENT
     )
 
-    seams.update.assert_awaited_once_with("t-1", user_id="u-1", update=SPEAKING_THREAD)
+    result = await _run(
+        [_desk("0741a320e613baac937e2644", "u-1")],
+        [silent, already, top_level, other_parent],
+        dry_run=False,
+    )
+
+    seams.update.assert_awaited_once_with(
+        "46e9bc3476c92ea24fb17ada", user_id="u-1", update=SPEAKING_THREAD
+    )
     seams.recorded.assert_awaited_once()
     assert result.threads_speaking == 1
 
@@ -144,15 +159,28 @@ async def test_a_todo_that_fails_is_reported_and_the_rest_still_run(seams: _Seam
     seams.update.side_effect = [None, object()]
 
     result = await _run(
-        [_desk("d-1", "u-1", first), _desk("d-2", "u-2", second)],
         [
-            _thread("t-1", "d-1", delivery=WorkflowDelivery.SILENT),
-            _thread("t-2", "d-2", delivery=WorkflowDelivery.SILENT),
+            _desk("0741a320e613baac937e2644", "u-1", first),
+            _desk("22207cf4365d2f3f08ffee61", "u-2", second),
+        ],
+        [
+            _thread(
+                "46e9bc3476c92ea24fb17ada",
+                "0741a320e613baac937e2644",
+                delivery=WorkflowDelivery.SILENT,
+            ),
+            _thread(
+                "b1ad9ff6eb8dad4aa4195031",
+                "22207cf4365d2f3f08ffee61",
+                delivery=WorkflowDelivery.SILENT,
+            ),
         ],
         dry_run=False,
     )
 
-    assert result.failures["d-1"] == "RuntimeError: database down"
-    assert result.failures["t-1"].startswith("LookupError: Thread todo t-1 vanished")
+    assert result.failures["0741a320e613baac937e2644"] == "RuntimeError: database down"
+    assert result.failures["46e9bc3476c92ea24fb17ada"].startswith(
+        "LookupError: Thread todo 46e9bc3476c92ea24fb17ada vanished"
+    )
     assert (result.watches_removed, result.threads_speaking) == (1, 1)
-    seams.unregister.assert_any_await("d-2", "u-2", second.id)
+    seams.unregister.assert_any_await("22207cf4365d2f3f08ffee61", "u-2", second.id)

@@ -25,6 +25,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     wrote,
 )
+from tests.factories import stable_object_id
 
 from app.constants.briefing import (
     BriefAction,
@@ -53,7 +54,10 @@ class TestHeldResults:
         self, world: World
     ) -> None:
         world.track(brief_work())
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT), held("h2", "Digest", "first")]
+        world.held = [
+            held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT),
+            held("f998fe06afa0cfbe73e0449d", "Digest", "first"),
+        ]
         world.composer.side_effect = composed(
             {
                 "Needs you": ["Approve the Priya reply"],
@@ -74,15 +78,18 @@ class TestHeldResults:
         ]
         # A report's body never reaches the voice to be claimed from.
         assert "two cite your draft" not in world.voice.await_args.args[1]
-        assert (world.pending.consumed, world.held) == ([["h1", "h2"]], [])
+        assert (world.pending.consumed, world.held) == (
+            [["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d"]],
+            [],
+        )
 
     async def test_an_item_already_in_the_brief_is_shown_once_and_still_cleared(
         self, world: World
     ) -> None:
         world.track(TrackedWork(completed=[tracked("c1", "Digest: 3 new papers")]))
         world.held = [
-            held("h1", "Digest", "3 new papers\nmore detail"),
-            held("h2", "Paper digest", DIGEST_REPORT),
+            held("33112ee14ee469c3eb52fe90", "Digest", "3 new papers\nmore detail"),
+            held("f998fe06afa0cfbe73e0449d", "Paper digest", DIGEST_REPORT),
             held("h3", "Paper  digest", DIGEST_REPORT),
         ]
 
@@ -90,13 +97,15 @@ class TestHeldResults:
 
         texts = [i.text for s in world.stored().sections for i in s.items]
         assert texts == ["Paper digest: 3 new papers on retrieval", "Digest: 3 new papers"]
-        assert [sorted(ids) for ids in world.pending.consumed] == [["h1", "h2", "h3"]]
+        assert [sorted(ids) for ids in world.pending.consumed] == [
+            sorted(["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d", stable_object_id("h3")])
+        ]
         assert world.held == []
 
     async def test_a_held_result_with_a_blank_report_shows_only_its_source(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Digest", "  \n ")]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Digest", "  \n ")]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -123,7 +132,10 @@ class TestOneSubjectIsOneItem:
 
         payload = world.stored()
         items = [(it.text, it.todo_id, it.count) for s in payload.sections for it in s.items]
-        assert items == [("Approve the Acme MSA renewal", "b1", 3), ("Reply to Daniel", "b4", 1)]
+        assert items == [
+            ("Approve the Acme MSA renewal", stable_object_id("b1"), 3),
+            ("Reply to Daniel", stable_object_id("b4"), 1),
+        ]
         assert world.fact("Acme MSA renewal").count == 3
         assert world.writing is not None
         assert world.writing.values.counts[CountName.NEEDS_YOU] == 2
@@ -137,8 +149,14 @@ class TestSourcesReachTheBrief:
         world.scouts = [*scouted(LOGIN), skipped("Notion")]
         world.todos.add(tracked("desk-1", "Inbox desk", external_ref=INBOX_DESK_REF))
         world.held = [
-            held("h1", "Inbox desk", "Stripe payout of 2,400 dollars landed").model_copy(
-                update={"source": BriefItemSource.TODO, "workflow_id": None, "todo_id": "desk-1"}
+            held(
+                "33112ee14ee469c3eb52fe90", "Inbox desk", "Stripe payout of 2,400 dollars landed"
+            ).model_copy(
+                update={
+                    "source": BriefItemSource.TODO,
+                    "workflow_id": None,
+                    "todo_id": stable_object_id("desk-1"),
+                }
             )
         ]
         pending = [
@@ -186,7 +204,7 @@ class TestSourcesReachTheBrief:
             5,
             3,
         )
-        assert world.pending.consumed == [["h1"]]
+        assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
         # Everything placed is remembered as shown; the held finding is cleared instead.
         assert world.memories.calls_to("mark_shown") == [
             call(
@@ -307,7 +325,7 @@ class TestAnOverdueItemRests:
             SignalMemoryDocument(
                 user_id=USER,
                 integration_id=None,
-                external_id="todo:grant",
+                external_id=f"todo:{stable_object_id('grant')}",
                 first_seen=NOW - timedelta(days=5),
                 times_shown=0 if last_shown is None else 1,
                 last_shown=last_shown,

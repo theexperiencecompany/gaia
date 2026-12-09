@@ -7,6 +7,7 @@ import pytest
 
 from app.models.user_models import OnboardingPhase, OnboardingSubdocument, UserDocument
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
+from tests.factories import stable_object_id
 
 _FIND = "app.workers.tasks.cleanup_tasks.user_repository.find_stuck_personalization"
 _IS_LIVE = "app.workers.tasks.cleanup_tasks.is_intelligence_job_live"
@@ -22,7 +23,7 @@ def _make_stuck_user(
     updated_at = datetime.now(UTC) - timedelta(minutes=updated_at_minutes_ago)
     return UserDocument(
         email="user@example.com",
-        id=user_id,
+        id=stable_object_id(user_id),
         onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
         updated_at=updated_at,
     )
@@ -72,7 +73,11 @@ class TestCleanupStuckPersonalization:
     async def test_one_stuck_user_is_requeued_with_correct_id(self, ctx):
         """Exactly the one user's ID must be passed to enqueue_gmail_personalization."""
         with (
-            patch(_FIND, new_callable=AsyncMock, return_value=[_make_stuck_user("only_user_id")]),
+            patch(
+                _FIND,
+                new_callable=AsyncMock,
+                return_value=[_make_stuck_user("51627d03fe0992d51b752213")],
+            ),
             patch(
                 "app.workers.tasks.cleanup_tasks.is_intelligence_job_live",
                 new_callable=AsyncMock,
@@ -86,7 +91,7 @@ class TestCleanupStuckPersonalization:
         ):
             result = await cleanup_stuck_personalization(ctx)
 
-        mock_enqueue.assert_awaited_once_with("only_user_id")
+        mock_enqueue.assert_awaited_once_with("51627d03fe0992d51b752213")
         assert "1 re-queued" in result
         assert "0 errors" in result
 
@@ -131,7 +136,10 @@ class TestCleanupStuckPersonalization:
 
     async def test_stuck_users_are_requeued_with_correct_ids(self, ctx):
         """Both user IDs must appear as arguments to enqueue_gmail_personalization."""
-        users = [_make_stuck_user("id_1"), _make_stuck_user("id_2")]
+        users = [
+            _make_stuck_user("ceea601f13973e430c6778c1"),
+            _make_stuck_user("233cd6f6ad7e13993e5a3475"),
+        ]
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=users),
             patch(
@@ -151,13 +159,17 @@ class TestCleanupStuckPersonalization:
         assert "0 errors" in result
 
         enqueued_ids = [c.args[0] for c in mock_enqueue.await_args_list]
-        assert "id_1" in enqueued_ids
-        assert "id_2" in enqueued_ids
+        assert "ceea601f13973e430c6778c1" in enqueued_ids
+        assert "233cd6f6ad7e13993e5a3475" in enqueued_ids
         assert mock_enqueue.await_count == 2
 
     async def test_enqueue_called_with_correct_user_id(self, ctx):
         with (
-            patch(_FIND, new_callable=AsyncMock, return_value=[_make_stuck_user("id_1")]),
+            patch(
+                _FIND,
+                new_callable=AsyncMock,
+                return_value=[_make_stuck_user("ceea601f13973e430c6778c1")],
+            ),
             patch(
                 "app.workers.tasks.cleanup_tasks.is_intelligence_job_live",
                 new_callable=AsyncMock,
@@ -171,7 +183,7 @@ class TestCleanupStuckPersonalization:
         ):
             await cleanup_stuck_personalization(ctx)
 
-        mock_enqueue.assert_awaited_once_with("id_1")
+        mock_enqueue.assert_awaited_once_with("ceea601f13973e430c6778c1")
 
     # ------------------------------------------------------------------
     # Live pipeline is never aborted
@@ -179,7 +191,7 @@ class TestCleanupStuckPersonalization:
 
     async def test_live_pipeline_user_is_skipped_not_requeued(self, ctx):
         """A user whose ARQ job is still live must be left alone, not re-queued."""
-        user = _make_stuck_user("id_live")
+        user = _make_stuck_user("051370030344b65ead6514d8")
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[user]),
             patch(_IS_LIVE, new_callable=AsyncMock, return_value=True),
@@ -199,7 +211,7 @@ class TestCleanupStuckPersonalization:
 
     async def test_requeue_logs_the_users_real_updated_at(self, ctx):
         """The re-queue log line carries the user's actual updated_at value."""
-        user = _make_stuck_user("id_1")
+        user = _make_stuck_user("ceea601f13973e430c6778c1")
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=[user]),
             patch(_IS_LIVE, new_callable=AsyncMock, return_value=False),
@@ -214,7 +226,7 @@ class TestCleanupStuckPersonalization:
         """A user document with no updated_at is reported as "unknown", not "None"."""
         user = UserDocument(
             email="user@example.com",
-            id="id_1",
+            id="ceea601f13973e430c6778c1",
             onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
             updated_at=None,
         )
@@ -234,7 +246,11 @@ class TestCleanupStuckPersonalization:
 
     async def test_failed_enqueue_returns_none_counts_as_error(self, ctx):
         with (
-            patch(_FIND, new_callable=AsyncMock, return_value=[_make_stuck_user("id_1")]),
+            patch(
+                _FIND,
+                new_callable=AsyncMock,
+                return_value=[_make_stuck_user("ceea601f13973e430c6778c1")],
+            ),
             patch(
                 "app.workers.tasks.cleanup_tasks.is_intelligence_job_live",
                 new_callable=AsyncMock,
@@ -253,7 +269,11 @@ class TestCleanupStuckPersonalization:
 
     async def test_enqueue_exception_counts_as_error_not_raised(self, ctx):
         with (
-            patch(_FIND, new_callable=AsyncMock, return_value=[_make_stuck_user("id_1")]),
+            patch(
+                _FIND,
+                new_callable=AsyncMock,
+                return_value=[_make_stuck_user("ceea601f13973e430c6778c1")],
+            ),
             patch(
                 "app.workers.tasks.cleanup_tasks.is_intelligence_job_live",
                 new_callable=AsyncMock,
@@ -272,10 +292,13 @@ class TestCleanupStuckPersonalization:
         assert "1 errors" in result
 
     async def test_mixed_success_and_failure_counts_correctly(self, ctx):
-        users = [_make_stuck_user("id_ok"), _make_stuck_user("id_fail")]
+        users = [
+            _make_stuck_user("6f2356b77f1bff71b10f2d64"),
+            _make_stuck_user("00ba3ca6d18b4a43bdb79b54"),
+        ]
 
         async def selective_enqueue(user_id):
-            if user_id == "id_ok":
+            if user_id == "6f2356b77f1bff71b10f2d64":
                 return "job_ok"
             raise RuntimeError("enqueue failed")
 
@@ -299,8 +322,8 @@ class TestCleanupStuckPersonalization:
         assert "found 2 candidates" in result
 
         enqueued_ids = [c.args[0] for c in mock_enqueue.await_args_list]
-        assert "id_ok" in enqueued_ids
-        assert "id_fail" in enqueued_ids
+        assert "6f2356b77f1bff71b10f2d64" in enqueued_ids
+        assert "00ba3ca6d18b4a43bdb79b54" in enqueued_ids
 
     # ------------------------------------------------------------------
     # Query validation
@@ -335,7 +358,11 @@ class TestCleanupStuckPersonalization:
     # ------------------------------------------------------------------
 
     async def test_result_message_contains_found_count(self, ctx):
-        users = [_make_stuck_user("id_1"), _make_stuck_user("id_2"), _make_stuck_user("id_3")]
+        users = [
+            _make_stuck_user("ceea601f13973e430c6778c1"),
+            _make_stuck_user("233cd6f6ad7e13993e5a3475"),
+            _make_stuck_user("109358d6857655e3b0813b30"),
+        ]
         with (
             patch(_FIND, new_callable=AsyncMock, return_value=users),
             patch(
@@ -355,4 +382,8 @@ class TestCleanupStuckPersonalization:
         assert "3 re-queued" in result
 
         enqueued_ids = [c.args[0] for c in mock_enqueue.await_args_list]
-        assert set(enqueued_ids) == {"id_1", "id_2", "id_3"}
+        assert set(enqueued_ids) == {
+            "ceea601f13973e430c6778c1",
+            "233cd6f6ad7e13993e5a3475",
+            "109358d6857655e3b0813b30",
+        }

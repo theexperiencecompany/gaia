@@ -13,7 +13,7 @@ from app.models.user_models import UserDocument
 from app.services.nurture.context_builders import CONTEXT_BUILDERS, google_connection_status
 
 
-def _user(user_id: str = "u-1", **overrides) -> UserDocument:
+def _user(user_id: str = "a24a7f55f278dd49fb1f99c5", **overrides) -> UserDocument:
     return UserDocument(id=user_id, email="u@example.com", **overrides)
 
 
@@ -74,9 +74,9 @@ class TestGoogleConnectionStatus:
     )
     async def test_checks_both_google_integrations_for_user(self, mock_check) -> None:
         mock_check.return_value = _statuses(gmail=True, calendar=True)
-        await google_connection_status(_user("u-9"))
+        await google_connection_status(_user("086cd6f120b8c934031754b9"))
         mock_check.assert_awaited_once_with(
-            [GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID], "u-9"
+            [GMAIL_INTEGRATION_ID, GOOGLE_CALENDAR_INTEGRATION_ID], "086cd6f120b8c934031754b9"
         )
 
 

@@ -22,6 +22,8 @@ def _row(
             "description": "d",
             "prompt": "do the thing",
             "steps": [{"title": "step", "category": "gmail", "description": "d"}],
+            "is_explore": user_id is None,
+            "activated": False,
             "trigger_config": {"type": "manual"},
             "delivery": "now",
             "creator_info": creator_info,

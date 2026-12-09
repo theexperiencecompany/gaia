@@ -204,13 +204,8 @@ class TestTheIdleLadder:
 
 
 class TestTheDayZeroHello:
-    async def test_it_records_when_and_where_in_utc(
-        self, repo: BriefingStateRepository, local_time_offset_from_utc: None
-    ) -> None:
-        before = _just_before()
-
+    async def test_it_records_where_it_went_out(self, repo: BriefingStateRepository) -> None:
         await repo.mark_day_zero_hello_sent(USER, "telegram")
 
         hello = (await repo.state_for(USER)).day_zero_hello
         assert hello is not None and hello.platform == "telegram"
-        assert _stamped_now(hello.sent_at, before)

@@ -11,6 +11,7 @@ from app.constants.chat import (
     ConversationSource,
     SourceCategory,
 )
+from app.models.field_types import NonBlankStr
 from shared.py.conversation_wire import ImageData
 
 __all__ = [
@@ -92,7 +93,7 @@ class SystemPurpose(str, Enum):
 class ConversationModel(BaseModel):
     """A conversation to create: its id and the display/system metadata it starts with."""
 
-    conversation_id: str
+    conversation_id: NonBlankStr
     description: str = "New Chat"
     is_system_generated: bool = False
     system_purpose: SystemPurpose | None = None

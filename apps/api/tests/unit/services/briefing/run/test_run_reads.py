@@ -51,7 +51,7 @@ class TestTheDailyRunReads:
     async def test_the_producers_read_this_user_since_the_last_local_day(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
 
         await run_brief(USER, BriefingKind.DAILY)
 

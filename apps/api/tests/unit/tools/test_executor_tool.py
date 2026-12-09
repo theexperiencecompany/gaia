@@ -320,7 +320,7 @@ def open_questions(monkeypatch: pytest.MonkeyPatch) -> dict[str, WaitDocument]:
 
 def _question(text: str, asked_ago: timedelta = timedelta(minutes=5)) -> WaitDocument:
     return WaitDocument(
-        id="q1",
+        id="c75de8c1b7c3ae5252091267",
         user_id="user-1",
         condition=WaitCondition.QUESTION_ANSWERED,
         subject_id=CONVERSATION_ID,
@@ -1081,12 +1081,14 @@ class TestCancelExecutor:
             ),
         )
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
-        await inbox().append("q1", "first thing")
+        await inbox().append("c75de8c1b7c3ae5252091267", "first thing")
         await inbox().append("q2", "second thing")
 
-        response = await run_cancel_executor(config=await stopping("q1", "q2"), task_ids=[])
+        response = await run_cancel_executor(
+            config=await stopping("c75de8c1b7c3ae5252091267", "q2"), task_ids=[]
+        )
 
-        assert response == "Cancelled: running-task, q1, q2."
+        assert response == "Cancelled: running-task, c75de8c1b7c3ae5252091267, q2."
         # Comms stopped it, not the user: its report must not say the user did.
         assert cancelled_streams == [("stream-1", StopBy.GAIA)]
         assert await fake_redis.get(LOCK_KEY) is None
@@ -1148,7 +1150,7 @@ class TestCancelExecutor:
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
         """Cancelling "the second thing I asked for" must not take the rest with it."""
-        await inbox().append("q1", "keep this")
+        await inbox().append("c75de8c1b7c3ae5252091267", "keep this")
         await inbox().append("q2", "kill this")
         await inbox().append("q3", "keep this too")
 
@@ -1156,7 +1158,7 @@ class TestCancelExecutor:
 
         assert response == "Cancelled: q2."
         assert [(entry.id, entry.text) for entry in await inbox().read()] == [
-            ("q1", "keep this"),
+            ("c75de8c1b7c3ae5252091267", "keep this"),
             ("q3", "keep this too"),
         ]
         assert await fake_redis.ttl(INBOX_KEY) == EXECUTOR_INBOX_TTL
@@ -1164,33 +1166,37 @@ class TestCancelExecutor:
     async def test_removing_the_last_pending_entry_drops_the_inbox_key(
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
-        await inbox().append("q1", "only thing")
+        await inbox().append("c75de8c1b7c3ae5252091267", "only thing")
 
-        response = await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        response = await run_cancel_executor(
+            config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
+        )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert await fake_redis.exists(INBOX_KEY) == 0
 
     async def test_pending_only_cancel_all_when_no_run_holds_the_lock(
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
-        await inbox().append("q1", "pending work")
+        await inbox().append("c75de8c1b7c3ae5252091267", "pending work")
 
-        response = await run_cancel_executor(config=await stopping("q1"), task_ids=[])
+        response = await run_cancel_executor(
+            config=await stopping("c75de8c1b7c3ae5252091267"), task_ids=[]
+        )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
 
     async def test_unmatched_task_ids_change_nothing(
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
-        await inbox().append("q1", "pending work")
+        await inbox().append("c75de8c1b7c3ae5252091267", "pending work")
 
         response = await run_cancel_executor(config=config_for(), task_ids=["unknown"])
 
         assert response == "None of the specified task_ids matched any running or pending tasks."
         assert await fake_redis.get(LOCK_KEY) == "stream-1:running-task"
-        assert [entry.id for entry in await inbox().read()] == ["q1"]
+        assert [entry.id for entry in await inbox().read()] == ["c75de8c1b7c3ae5252091267"]
         broadcast.assert_not_awaited()
 
     @pytest.mark.parametrize("blank_stream_id", ["", "1"])
@@ -1361,9 +1367,9 @@ class TestCancelClosesHilApprovals:
         # Only pending work is cancelled; the parked run is still waiting on its
         # approval, so closing it would break a task the user never stopped.
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
-        await inbox().append("q1", "pending work")
+        await inbox().append("c75de8c1b7c3ae5252091267", "pending work")
 
-        await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        await run_cancel_executor(config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"])
 
         closed_ledger_approvals.assert_not_awaited()
 
@@ -1474,11 +1480,13 @@ class TestCancelAnnouncesTheInterruption:
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
         """No run was stopped, so there is no interruption to report."""
-        await inbox().append("q1", "drop this")
+        await inbox().append("c75de8c1b7c3ae5252091267", "drop this")
 
-        response = await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        response = await run_cancel_executor(
+            config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
+        )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert await inbox().read() == []
 
 
@@ -1535,11 +1543,13 @@ class TestCancelStopsSubagents:
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
         stream_id = await self._running("s1", dispatched_by="finished-turn")
-        await inbox().append("q1", "drop this")
+        await inbox().append("c75de8c1b7c3ae5252091267", "drop this")
 
-        response = await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        response = await run_cancel_executor(
+            config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
+        )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert not await stop_requested(stream_id)
 
 
@@ -1563,25 +1573,29 @@ class TestMalformedInboxEntries:
         """Json.loads("5") is an int; subscripting it raises a TypeError, which outside the decode guard aborted the cancel and destroyed the running task's lock."""
         await fake_redis.set(LOCK_KEY, "stream-1:running-task", ex=EXECUTOR_BUSY_TTL)
         await redis_cache.client.rpush(INBOX_KEY, "5")
-        await inbox().append("q1", "cancel me")
+        await inbox().append("c75de8c1b7c3ae5252091267", "cancel me")
 
-        response = await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        response = await run_cancel_executor(
+            config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
+        )
 
         assert response == (
-            "Cancelled: q1. Currently running task was not in the cancel list, still running."
+            "Cancelled: c75de8c1b7c3ae5252091267. Currently running task was not in the cancel list, still running."
         )
         assert await fake_redis.get(LOCK_KEY) == "stream-1:running-task"
         # The unreadable entry is left exactly where it is, not silently rewritten
         # away, while the readable one beside it was reached and removed.
         assert (await redis_cache.client.lrange(INBOX_KEY, 0, -1))[0] == "5"
-        assert "q1" not in [entry.id for entry in await inbox().read()]
+        assert "c75de8c1b7c3ae5252091267" not in [entry.id for entry in await inbox().read()]
 
     async def test_an_entry_without_an_id_is_never_matched(
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
     ) -> None:
         await redis_cache.client.rpush(INBOX_KEY, json.dumps({"text": "orphan"}))
 
-        response = await run_cancel_executor(config=config_for(), task_ids=["q1"])
+        response = await run_cancel_executor(
+            config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
+        )
 
         assert response == "None of the specified task_ids matched any running or pending tasks."
         assert await redis_cache.client.llen(INBOX_KEY) == 1

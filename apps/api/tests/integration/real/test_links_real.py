@@ -38,6 +38,7 @@ from app.models.brief_payload_models import BriefingMood, BriefingPayload
 from app.models.conversation_models import ConversationDocument
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    DeletedTarget,
     LinkAccess,
     LinkSettings,
     RecordTarget,
@@ -893,6 +894,7 @@ class TestReportsAndTakedown:
         assert (await _stored(slug)).revoked_reason is RevokeReason.TAKEDOWN
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, link.snapshot.content_id)
+        assert not isinstance(link.target, DeletedTarget)
         assert await attach_link(OWNER.user_id, link.target) is None
 
     async def test_restore_lifts_a_report_suspension(
@@ -959,6 +961,7 @@ class TestGaiaAttachedLinks:
         viewer.user = STRANGER
         assert (await _open(client, link.slug)).status_code == 403
 
+        assert not isinstance(link.target, DeletedTarget)
         placeholder = link_placeholder(link.target)
         delivered = await resolve_link_placeholders(OWNER.user_id, f"[Your plan]({placeholder})")
         assert delivered == f"[Your plan]({settings.SHORTLINK_BASE_URL}/{link.slug})"
@@ -1005,7 +1008,9 @@ class TestRemovingTheOwner:
         with pytest.raises(FileNotFoundError):
             await link_content.read_snapshot(OWNER.user_id, cid)
         assert (await _open(client, others_slug)).status_code == 200
-        assert await attach_link(OWNER.user_id, (await _stored(todo_slug)).target) is None
+        todo_target = (await _stored(todo_slug)).target
+        assert not isinstance(todo_target, DeletedTarget)
+        assert await attach_link(OWNER.user_id, todo_target) is None
         revoked = [event for _, event in captured if type(event).__name__ == "ShortLinkRevoked"]
         assert [event.reason for event in revoked] == ["account_removed", "account_removed"]
 

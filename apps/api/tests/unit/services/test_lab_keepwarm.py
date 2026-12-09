@@ -27,6 +27,7 @@ from app.constants.sandbox import SANDBOX_LIFETIME_SECONDS
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoActivityEvent
 from app.db.redis import redis_cache
 from app.models.todo_models import TodoDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionResolution,
@@ -74,7 +75,7 @@ def _subscription(trigger_name: str, started_ago_hours: float, run_id: str) -> T
 def _lab_todo(
     started_ago_hours: float,
     *,
-    todo_id: str = "todo-lab",
+    todo_id: str = "ec4e4d58ac3cd064cccd5c7e",
     run_ids: tuple[str, ...] = ("run-1",),
     other_watches: tuple[str, ...] = (),
 ) -> TodoDocument:
@@ -87,10 +88,7 @@ def _lab_todo(
         labels=[GAIA_TRACKED_LABEL],
         trigger_subscriptions=[
             *(_subscription(name, started_ago_hours, "") for name in other_watches),
-            *(
-                _subscription(lab_runs.SANDBOX_RUN_TRIGGER, started_ago_hours, run_id)
-                for run_id in run_ids
-            ),
+            *(_subscription(SANDBOX_RUN_TRIGGER, started_ago_hours, run_id) for run_id in run_ids),
         ],
         created_at=now - timedelta(hours=started_ago_hours + 1),
         updated_at=now,
@@ -117,16 +115,23 @@ class TestRunCapStatus:
     def test_cap_counts_from_run_start_not_the_todos_last_write(self) -> None:
         """Every run event writes to the todo; a busy run must still hit the cap."""
         status = lab_runs.run_cap_status([_lab_todo(13)])
-        assert status == lab_runs.RunCapStatus(live=False, capped_todo_ids=["todo-lab"])
+        assert status == lab_runs.RunCapStatus(
+            live=False, capped_todo_ids=["ec4e4d58ac3cd064cccd5c7e"]
+        )
 
     def test_other_watches_on_the_todo_are_not_runs(self) -> None:
-        """An old email watch with no run beside it never counts as a run."""
-        status = lab_runs.run_cap_status([_lab_todo(48, run_ids=(), other_watches=("gmail",))])
+        """An cba06b5736faf67e54b07b56 email watch with no run beside it never counts as a run."""
+        status = lab_runs.run_cap_status(
+            [_lab_todo(48, run_ids=(), other_watches=("gmail_new_message",))]
+        )
         assert status == lab_runs.RunCapStatus(live=False, capped_todo_ids=[])
 
     def test_one_fresh_run_keeps_the_user_live(self) -> None:
         status = lab_runs.run_cap_status(
-            [_lab_todo(13, todo_id="old"), _lab_todo(1, todo_id="fresh")]
+            [
+                _lab_todo(13, todo_id="cba06b5736faf67e54b07b56"),
+                _lab_todo(1, todo_id="d098ab5e44b9aabb755f76d8"),
+            ]
         )
         assert status.live
         assert status.capped_todo_ids == []
@@ -312,7 +317,7 @@ class TestKeepWarmTick:
         assert tick.cap_logs() == [
             {
                 "user_id": "lab",
-                "todo_ids": ["todo-lab"],
+                "todo_ids": ["ec4e4d58ac3cd064cccd5c7e"],
                 "cap_seconds": SANDBOX_LAB_MAX_RUN_SECONDS,
                 "outcome": LabTickOutcome.PAUSED.value,
             }
@@ -516,14 +521,21 @@ class TestReportSandboxEvent:
             yield activity, fire, find
 
     async def test_a_waking_event_is_logged_and_runs_the_newest_run_once(self) -> None:
-        todo = _lab_todo(1, run_ids=("run-1", "run-2", "run-3"), other_watches=("gmail",))
-        unwatched = _lab_todo(1, todo_id="no-runs", run_ids=(), other_watches=("gmail",))
+        todo = _lab_todo(
+            1, run_ids=("run-1", "run-2", "run-3"), other_watches=("gmail_new_message",)
+        )
+        unwatched = _lab_todo(
+            1, todo_id="3750f314f49552c0e6dd0f42", run_ids=(), other_watches=("gmail_new_message",)
+        )
         with self._world([unwatched, todo]) as (activity, fire, find):
             seen = await report_sandbox_event("lab", SandboxEventKind.SAVE_FAILED, "tar failed")
-        find.assert_awaited_once_with("lab", lab_runs.SANDBOX_RUN_TRIGGER)
+        find.assert_awaited_once_with("lab", SANDBOX_RUN_TRIGGER)
         assert seen == 1
         activity.assert_awaited_once_with(
-            "todo-lab", "lab", TodoActivityEvent.SANDBOX_EVENT, "save_failed: tar failed"
+            "ec4e4d58ac3cd064cccd5c7e",
+            "lab",
+            TodoActivityEvent.SANDBOX_EVENT,
+            "save_failed: tar failed",
         )
         fire.assert_awaited_once_with(
             todo,
@@ -532,12 +544,25 @@ class TestReportSandboxEvent:
         )
 
     async def test_a_renewal_is_logged_on_every_watching_todo_without_a_wake(self) -> None:
-        todos = [_lab_todo(1, todo_id="a"), _lab_todo(1, todo_id="b")]
+        todos = [
+            _lab_todo(1, todo_id="ca978112ca1bbdcafac231b3"),
+            _lab_todo(1, todo_id="3e23e8160039594a33894f65"),
+        ]
         with self._world(todos) as (activity, fire, _find):
             seen = await report_sandbox_event("lab", SandboxEventKind.RENEWED, "12 min left")
         assert seen == 2
         assert [call.args for call in activity.await_args_list] == [
-            ("a", "lab", TodoActivityEvent.SANDBOX_EVENT, "sandbox_renewed: 12 min left"),
-            ("b", "lab", TodoActivityEvent.SANDBOX_EVENT, "sandbox_renewed: 12 min left"),
+            (
+                "ca978112ca1bbdcafac231b3",
+                "lab",
+                TodoActivityEvent.SANDBOX_EVENT,
+                "sandbox_renewed: 12 min left",
+            ),
+            (
+                "3e23e8160039594a33894f65",
+                "lab",
+                TodoActivityEvent.SANDBOX_EVENT,
+                "sandbox_renewed: 12 min left",
+            ),
         ]
         fire.assert_not_awaited()

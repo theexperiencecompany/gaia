@@ -11,8 +11,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
 
-class SlackListAllChannelsInput(BaseModel):
+
+class SlackListAllChannelsInput(WireModel):
     """Input for SLACK_LIST_ALL_CHANNELS."""
 
     channel_name: str | None = Field(None, description="Filter by channel name")
@@ -24,7 +26,7 @@ class SlackListAllChannelsInput(BaseModel):
     )
 
 
-class SlackChannel(BaseModel):
+class SlackChannel(WireModel):
     """Slack channel model."""
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")

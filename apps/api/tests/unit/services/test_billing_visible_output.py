@@ -106,7 +106,7 @@ CATALOGUE_ROWS: list[dict[str, Any]] = [
 
 # A Dodo-localised subscriber: the catalogue is USD, the subscription is ZAR.
 ZAR_SUBSCRIPTION = SubscriptionDocument(
-    id="sub_row_1",
+    id="f2c57be47aff884c03170432",
     dodo_subscription_id="sub_zar",
     user_id=USER_ID,
     product_id="pdt_monthly",

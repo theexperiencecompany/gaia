@@ -51,6 +51,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import SubscriptionActivated
 from shared.py.ids import new_object_id
 from shared.py.wide_events import log
+from tests.factories import stable_object_id
 from tests.helpers import captured_wide_event
 from tests.unit.services.conftest import (
     FAKE_EMAIL,
@@ -1914,7 +1915,7 @@ def _plan(
     active: bool = True,
 ) -> PlanDocument:
     return PlanDocument(
-        id=f"p_{product_id or name.lower()}",
+        id=stable_object_id(f"p_{product_id or name.lower()}"),
         dodo_product_id=product_id,
         name=name,
         plan_type=plan_type,
@@ -1976,7 +1977,7 @@ class TestPlanForSubscription:
     ):
         """A cancelled subscription's plan is inactive in the catalogue but still resolves — the read is deliberately active_only=False."""
         sub = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_old",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2001,7 +2002,7 @@ class TestPlanForSubscription:
     ):
         log.reset()
         sub = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_x",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2224,7 +2225,10 @@ class TestGetPaymentHistory:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1", dodo_subscription_id="sub_1", user_id=FAKE_USER_ID, status="active"
+            id="e8bc163c82eee18733288c7d",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            status="active",
         )
         mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
         mock_dodo_client.payments.list = MagicMock(return_value=_payment_page())
@@ -2240,7 +2244,10 @@ class TestGetPaymentHistory:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1", dodo_subscription_id="sub_1", user_id=FAKE_USER_ID, status="active"
+            id="e8bc163c82eee18733288c7d",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            status="active",
         )
         mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
         payment = _payment("pay_1", datetime(2026, 1, 1, tzinfo=UTC))
@@ -2267,10 +2274,16 @@ class TestGetPaymentHistory:
     ):
         """A cancelled subscription's charges still belong in the user's history."""
         old = SubscriptionDocument(
-            id="s1", dodo_subscription_id="sub_old", user_id=FAKE_USER_ID, status="cancelled"
+            id="e8bc163c82eee18733288c7d",
+            dodo_subscription_id="sub_old",
+            user_id=FAKE_USER_ID,
+            status="cancelled",
         )
         current = SubscriptionDocument(
-            id="s2", dodo_subscription_id="sub_new", user_id=FAKE_USER_ID, status="active"
+            id="ad328846aa18b32a33581637",
+            dodo_subscription_id="sub_new",
+            user_id=FAKE_USER_ID,
+            status="active",
         )
         mock_subscription_repository.list_for_user = AsyncMock(return_value=[current, old])
         pages = {
@@ -2290,7 +2303,10 @@ class TestGetPaymentHistory:
         self, payment_service, mock_subscription_repository, mock_dodo_client
     ):
         sub = SubscriptionDocument(
-            id="s1", dodo_subscription_id="sub_1", user_id=FAKE_USER_ID, status="active"
+            id="e8bc163c82eee18733288c7d",
+            dodo_subscription_id="sub_1",
+            user_id=FAKE_USER_ID,
+            status="active",
         )
         mock_subscription_repository.list_for_user = AsyncMock(return_value=[sub])
         mock_dodo_client.payments.list = MagicMock(
@@ -2332,7 +2348,7 @@ class TestGetSubscriptionDetails:
     ):
         """Both the free and the pro path must read the ledger for the RIGHT user, at the shipped history limit."""
         subscription = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2361,7 +2377,7 @@ class TestGetSubscriptionDetails:
         """Cancelled-and-gone must not mean history-wiped — the ledger read runs on every subscription ever held."""
         mock_subscription_repository.get_active_for_user = AsyncMock(return_value=None)
         cancelled = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_old",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2391,7 +2407,7 @@ class TestGetSubscriptionDetails:
         mock_dodo_client,
     ):
         subscription = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",
@@ -2428,7 +2444,7 @@ class TestGetSubscriptionDetails:
     ):
         """The subscription row is authoritative; the catalogue is decoration on top."""
         subscription = SubscriptionDocument(
-            id="s1",
+            id="e8bc163c82eee18733288c7d",
             dodo_subscription_id="sub_1",
             user_id=FAKE_USER_ID,
             product_id="prod_m",

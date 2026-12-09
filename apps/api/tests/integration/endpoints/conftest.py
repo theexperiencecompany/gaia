@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import JsonValue
 import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -108,13 +109,13 @@ class FakeInstanceSettings:
         self.reset()
 
     def reset(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)
         return None if value is None else InstanceSettingsDocument(key=key, value=value)
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from enum import Enum, StrEnum
 from typing import Annotated, NamedTuple
+import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -17,6 +18,7 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import Int32, Int64, IsoDay, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionView
 from app.models.workflow_models import WorkflowWithIntegrations
@@ -87,7 +89,9 @@ class SubTask(ResponseModel):
         from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    id: str = Field(default="", description="Unique identifier for the subtask")
+    id: NonBlankStr = Field(
+        default_factory=lambda: str(uuid.uuid4()), description="Unique identifier for the subtask"
+    )
     title: str = Field(..., description="Title of the subtask")
     completed: bool = Field(default=False, description="Whether the subtask is completed")
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -618,9 +622,9 @@ class InboxDeskState(BaseModel):
     """
 
     #: Each Gmail account's last processed time, in Unix seconds, keyed by account id.
-    processed_at: dict[str, int] = Field(default_factory=dict)
+    processed_at: dict[NonBlankStr, Int64] = Field(default_factory=dict)
     #: Each question the desk asked once, and the ISO day it asked it.
-    asked: dict[InboxDeskAsk, str] = Field(default_factory=dict)
+    asked: dict[InboxDeskAsk, IsoDay] = Field(default_factory=dict)
 
 
 class TodoDocument(UserScopedDocument):
@@ -643,7 +647,7 @@ class TodoDocument(UserScopedDocument):
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None
-    gaia_retry_count: int = 0
+    gaia_retry_count: Int32 = 0
     expires_at: datetime | None = None
     references: list[str] = Field(default_factory=list)
     # Set only through tracked_todo_service, which enforces one level under an open tracked todo.
@@ -677,6 +681,32 @@ class TodoDocument(UserScopedDocument):
     #: When the user or GAIA last acted on it: every write but a note repair moves it.
     activity_at: datetime | None = None
 
+    @field_validator("inbox_desk")
+    @classmethod
+    def _a_desk_with_no_progress_is_no_desk(
+        cls, desk: InboxDeskState | None
+    ) -> InboxDeskState | None:
+        return desk if desk is not None and (desk.processed_at or desk.asked) else None
+
+    @field_validator("trigger_subscriptions")
+    @classmethod
+    def _watches_in_the_order_they_are_read(
+        cls, watches: list[TriggerSubscription]
+    ) -> list[TriggerSubscription]:
+        return sorted(watches, key=lambda watch: (watch.created_at, watch.id))
+
+    @model_validator(mode="after")
+    def _state_agrees_with_what_the_table_checks(self) -> "TodoDocument":
+        for children in (self.subtasks, self.trigger_subscriptions):
+            ids = [child.id for child in children]
+            if len(ids) != len(set(ids)):
+                raise ValueError("a todo lists each subtask and each watch once, by id")
+        if self.completed != (self.completed_at is not None):
+            raise ValueError("completed and completed_at are set together")
+        if self.paused_at is not None and self.pause_reason is None:
+            raise ValueError("paused_at belongs to a system pause with a pause_reason")
+        return self
+
     @property
     def runs_once(self) -> bool:
         """Whether nothing will wake this todo again: no recurrence and no watch."""
@@ -705,7 +735,7 @@ class TodoUpdate(BaseModel):
     vfs_path: str | None = None
     scheduled_at: datetime | None = None
     recurrence: str | None = None
-    gaia_retry_count: int | None = None
+    gaia_retry_count: Int32 | None = None
     expires_at: datetime | None = None
     references: list[str] | None = None
     parent_todo_id: str | None = None

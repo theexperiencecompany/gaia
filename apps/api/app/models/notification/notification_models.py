@@ -1,12 +1,13 @@
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.notifications import DeliveryChannelType, ProactiveMessageClass
 from app.models.document_models import OwnedDocument
+from app.models.field_types import NonBlankStr
 from app.models.notification.details_models import NotificationDetails
 from app.schemas.common import ResponseModel
 
@@ -213,6 +214,16 @@ class ChannelDeliveryStatus(BaseModel):
         return self.status == NotificationStatus.DELIVERED and not self.skipped
 
 
+def _one_status_per_channel_in_order(
+    channels: list[ChannelDeliveryStatus],
+) -> list[ChannelDeliveryStatus]:
+    """Return the statuses by channel, one each: the table keys them by channel and keeps no other order."""
+    types = [channel.channel_type for channel in channels]
+    if len(types) != len(set(types)):
+        raise ValueError("a notification holds one delivery status per channel")
+    return sorted(channels, key=lambda channel: str(channel.channel_type))
+
+
 class NotificationRecord(OwnedDocument):
     """Persisted notification with its original request and per-channel statuses.
 
@@ -220,16 +231,28 @@ class NotificationRecord(OwnedDocument):
     repository sets ``identity_field = "notification_id"``.
     """
 
-    id: str
+    id: NonBlankStr
     user_id: str
     status: NotificationStatus = NotificationStatus.PENDING
     created_at: datetime
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
-    channels: list[ChannelDeliveryStatus] = Field(default_factory=list)
+    channels: Annotated[
+        list[ChannelDeliveryStatus], AfterValidator(_one_status_per_channel_in_order)
+    ] = Field(default_factory=list)
     original_request: NotificationRequest
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def _the_request_is_the_one_stored(self) -> "NotificationRecord":
+        request = self.original_request
+        if (request.id, request.user_id, request.created_at) != (
+            self.id,
+            self.user_id,
+            self.created_at,
+        ):
+            raise ValueError("the stored request carries the record's id, owner and time")
+        return self
 
     def mark_action_as_executed(self, action_id: str) -> bool:
         """Mark a specific action as executed"""
@@ -331,7 +354,6 @@ class NotificationUpdate(BaseModel):
     status: NotificationStatus | None = None
     delivered_at: datetime | None = None
     read_at: datetime | None = None
-    archived_at: datetime | None = None
 
 
 class ActionResult(BaseModel):
@@ -340,9 +362,7 @@ class ActionResult(BaseModel):
     success: bool
     message: str | None = None
     data: dict[str, Any] | None = None
-    next_actions: list[NotificationAction] | None = None
     update_notification: NotificationUpdate | None = None
-    update_action: dict[str, Any] | None = None
     error_code: str | None = None
 
 

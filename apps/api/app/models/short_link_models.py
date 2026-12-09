@@ -31,6 +31,7 @@ from pydantic import (
 
 from app.constants.briefing import BriefingKind
 from app.models.document_models import OwnedDocument, StoredDocument
+from app.models.field_types import Int64, NonBlankStr
 from app.models.message_models import SafePathId
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.workflow_execution_models import WorkflowExecutionStatus
@@ -105,6 +106,12 @@ class DeletedTarget(BaseModel):
     type: ShortLinkTargetType
     #: A deleted chat's file keeps its path; only the chat's key is cleared.
     path: str | None = None
+
+    @model_validator(mode="after")
+    def _only_a_workspace_file_keeps_a_path(self) -> "DeletedTarget":
+        if self.path is not None and self.type is not ShortLinkTargetType.WORKSPACE_FILE:
+            raise ValueError("only a workspace file keeps a path")
+        return self
 
 
 class LinkViewerKind(StrEnum):
@@ -228,7 +235,7 @@ class LinkSnapshot(BaseModel):
 
     filename: str
     mime: str
-    size_bytes: int
+    size_bytes: Int64
     render: RenderMode
     content_id: str | None = None
     #: sha256 of the bytes, so republishing an unchanged file is skipped.
@@ -249,7 +256,7 @@ class ShortLink(OwnedDocument):
 
     model_config = ConfigDict(extra="ignore", from_attributes=True)
 
-    slug: str
+    slug: NonBlankStr
     #: A deleted target leaves the link in place, answering target_deleted.
     target: LinkTarget | DeletedTarget
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -508,7 +515,7 @@ class LinkReport(StoredDocument):
     slug: str
     reason: ReportReason
     #: The signed-in reporter's user id, else a keyed hash of their address and browser.
-    reporter_key: str
+    reporter_key: NonBlankStr
     signed_in: bool
     #: The reporter's account is old enough to count toward suspension; fresh accounts are cheap.
     trusted: bool = False

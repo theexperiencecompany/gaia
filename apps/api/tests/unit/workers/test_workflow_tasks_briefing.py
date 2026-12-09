@@ -56,7 +56,7 @@ def _briefing_workflow(system_workflow_key: str) -> Workflow:
                 category="general",
             )
         ],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
         system_workflow_key=system_workflow_key,
         delivery=WorkflowDelivery.SILENT,
     )

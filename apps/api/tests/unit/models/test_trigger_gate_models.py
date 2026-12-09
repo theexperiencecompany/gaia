@@ -152,7 +152,7 @@ class TestTheGateTheUserReads:
 
     def test_a_tracked_todo_shows_each_watchs_gate(self) -> None:
         doc = TodoDocument(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="u1",
             title="Inbox desk",
             created_at=datetime(2026, 11, 5, tzinfo=UTC),

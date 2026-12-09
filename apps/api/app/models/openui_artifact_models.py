@@ -11,6 +11,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import Int32
 from app.schemas.common import ResponseModel
 
 
@@ -83,7 +84,7 @@ class OpenUIArtifact(UserScopedDocument):
     program: str
     brief_hash: str
     model: str
-    repairs: int = 0
+    repairs: Int32 = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

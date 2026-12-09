@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import re
 
-from _app_index import AppIndex, Function, Module
+from _call_index import CallIndex, Function, Module
 from _common import Violation, app_relative
 from _write_paths import (
     EMPTY,
@@ -116,7 +116,7 @@ _SQL_BUILDERS = frozenset({"insert", "update", "delete", "pg_insert"})
 _WRITE_SQL = re.compile(r"\b(INSERT|UPDATE|DELETE)\b", re.IGNORECASE)
 
 
-def _builds_write(method: ast.AST, module: Module, index: AppIndex, depth: int = 0) -> bool:
+def _builds_write(method: ast.AST, module: Module, index: CallIndex, depth: int = 0) -> bool:
     """Whether method builds an INSERT, UPDATE or DELETE, itself or through a db-layer helper function."""
     for node in ast.walk(method):
         if not isinstance(node, ast.Call):
@@ -144,7 +144,7 @@ def _builds_write(method: ast.AST, module: Module, index: AppIndex, depth: int =
     return False
 
 
-def _helper_builds_write(name: str, module: Module, index: AppIndex, depth: int) -> bool:
+def _helper_builds_write(name: str, module: Module, index: CallIndex, depth: int) -> bool:
     target = index.name_in(module, name)
     found = index.split(target) if target and target.startswith("app.db.") else None
     helper = found[0].functions.get(found[1]) if found else None
@@ -170,7 +170,7 @@ def _self_calls(method: ast.AST) -> set[str]:
     }
 
 
-def repository_writes(index: AppIndex) -> dict[str, frozenset[str]]:
+def repository_writes(index: CallIndex) -> dict[str, frozenset[str]]:
     """Map each repository singleton's dotted name to the public methods of its class that write."""
     out: dict[str, frozenset[str]] = {}
     for module in index.modules.values():
@@ -197,7 +197,7 @@ def repository_writes(index: AppIndex) -> dict[str, frozenset[str]]:
     return out
 
 
-def _class_methods(index: AppIndex, cls: str, depth: int = 0) -> dict[str, tuple[ast.AST, Module]]:
+def _class_methods(index: CallIndex, cls: str, depth: int = 0) -> dict[str, tuple[ast.AST, Module]]:
     found = index.split(cls)
     if found is None or depth > 8:
         return {}
@@ -245,7 +245,7 @@ def _is_slow_package(dotted: str) -> bool:
 class _Compiler:
     """Compiles one function's body to the writes, slow calls and app calls along its paths."""
 
-    index: AppIndex
+    index: CallIndex
     writes: dict[str, frozenset[str]]
     function: Function
     module: Module
@@ -459,7 +459,7 @@ def _catches_repository_error(caught: ast.expr | None, module: Module) -> bool:
     return False
 
 
-def _slow_handles(index: AppIndex, module: Module, function: Function) -> set[str]:
+def _slow_handles(index: CallIndex, module: Module, function: Function) -> set[str]:
     """Names bound to a client of a slow package: calls on them leave the process."""
 
     def slow(expr: ast.AST) -> bool:
@@ -480,7 +480,7 @@ def _slow_handles(index: AppIndex, module: Module, function: Function) -> set[st
     return handles
 
 
-def _local_classes(index: AppIndex, module: Module, function: Function) -> dict[str, str]:
+def _local_classes(index: CallIndex, module: Module, function: Function) -> dict[str, str]:
     """Map each parameter or local whose annotation names an app class to that class."""
     out: dict[str, str] = {}
     args = function.node.args
@@ -498,7 +498,7 @@ def _local_classes(index: AppIndex, module: Module, function: Function) -> dict[
     return out
 
 
-def _returned_class(index: AppIndex, module: Module, value: ast.expr) -> str | None:
+def _returned_class(index: CallIndex, module: Module, value: ast.expr) -> str | None:
     """Return the app class a call's callee is annotated to return, for x = f() or x = await f()."""
     call = value.value if isinstance(value, ast.Await) else value
     if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
@@ -523,7 +523,7 @@ class Analysis:
         return self.summaries.get(key, single(EMPTY))
 
 
-def analyse(index: AppIndex) -> Analysis:
+def analyse(index: CallIndex) -> Analysis:
     """Compile every function and iterate summaries until no function's paths change."""
     writes = repository_writes(index)
     bodies: dict[str, Seq] = {}
@@ -584,7 +584,7 @@ def check(files: list[Path]) -> list[Violation]:
     }
     if not wanted:
         return []
-    index = AppIndex.read(app_root)
+    index = CallIndex.read(app_root)
     analysis = analyse(index)
     violations: list[Violation] = []
     for key, function in analysis.functions.items():

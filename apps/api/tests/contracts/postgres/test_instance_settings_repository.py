@@ -40,6 +40,12 @@ async def test_set_value_writes_then_replaces_one_row_per_key(pg_engine: AsyncEn
     ]
 
 
+async def test_a_nul_in_a_text_column_is_stored_as_the_stand_in(pg_engine: AsyncEngine) -> None:
+    await repo.set_value("with\x00nul", {"value": "a\x00b"})
+
+    assert await _rows(pg_engine) == [("with\ufffdnul", {"value": "a\ufffdb"})]
+
+
 async def test_only_the_first_set_if_absent_wins() -> None:
     assert await repo.set_if_absent("secrets", {"instance_secret": "first"}) is True
     assert await repo.set_if_absent("secrets", {"instance_secret": "second"}) is False

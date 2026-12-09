@@ -103,6 +103,25 @@ async def _keep(
     await repo.keep(key or _key(), WaitUpdate(subject_name="Gmail", stream_id=stream_id))
 
 
+async def test_a_wait_made_by_create_is_stored_under_its_subject_and_waiter(
+    repo: WaitsRepository,
+) -> None:
+    made = WaitDocument(
+        user_id=USER,
+        condition=CONNECTED,
+        subject_id="gmail",
+        subject_name="Gmail",
+        waiter=WaiterKind.TODO,
+        waiter_id=TODO_1,
+        created_at=datetime.now(UTC),
+    )
+
+    created = await repo.create(made)
+
+    assert (created.subject_id, created.waiter_id) == ("gmail", TODO_1)
+    assert [w.id for w in await repo.find_met(USER, CONNECTED, "gmail")] == [created.id]
+
+
 async def _take_all(repo: WaitsRepository, user_id: str = USER) -> list[WaitDocument]:
     """Find the live waits and claim each, as report_wait_met and one resume job per wait do."""
     found = await repo.find_met(user_id, CONNECTED, "gmail")

@@ -26,13 +26,10 @@ from app.services.storage import ArtifactInfo
 
 WRITER = "app.agents.tools.coding._context.current_stream_writer"
 MTIME = 1_700_000_000.0
-LINK = ShortLink(
-    slug="abcdefghijk",
-    user_id="u1",
-    target=WorkspaceFileTarget(
-        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="report.html"
-    ),
+LINK_TARGET = WorkspaceFileTarget(
+    type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="report.html"
 )
+LINK = ShortLink(slug="abcdefghijk", user_id="u1", target=LINK_TARGET)
 
 
 @pytest.fixture(autouse=True)
@@ -128,7 +125,7 @@ async def test_a_file_written_this_turn_carries_its_link(mint: AsyncMock) -> Non
             "u1", "c1", _artifact("report.html", 12), written_this_turn=True
         )
 
-    assert handed == link_placeholder(LINK.target)
+    assert handed == link_placeholder(LINK_TARGET)
     assert _card(written[0])["short_url"] == f"{settings.SHORTLINK_BASE_URL}/abcdefghijk"
     mint.assert_awaited_once_with("u1", LINK.target)
 

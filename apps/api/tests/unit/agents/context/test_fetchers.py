@@ -782,10 +782,12 @@ class TestTrackedTodosBlock:
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
             summary,
         ):
-            block = await build_tracked_todos_block(ctx(user_id="user-7", active_todo_id="todo-7"))
+            block = await build_tracked_todos_block(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
         assert block == "Tracked: ship the refactor"
-        summary.assert_awaited_once_with("user-7", active_todo_id="todo-7")
+        summary.assert_awaited_once_with("user-7", active_todo_id="24156073041e8d168ed83fd2")
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
@@ -799,7 +801,10 @@ class TestTrackedTodosBlock:
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
             AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_tracked_todos_block(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+                == ""
+            )
 
 
 def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
@@ -862,12 +867,12 @@ class TestTrackedTodosListIsTheCachedRead:
         self, repo_reads: AsyncMock
     ) -> None:
         repo_reads.return_value = [
-            _tracked_doc("todo-2", "Second"),
-            _tracked_doc("todo-7", "Bound"),
+            _tracked_doc("b75e015f04bde75854281e55", "Second"),
+            _tracked_doc("24156073041e8d168ed83fd2", "Bound"),
         ]
 
-        first = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        second = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        first = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        second = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 1
         assert first == second
@@ -878,14 +883,16 @@ class TestTrackedTodosListIsTheCachedRead:
     async def test_a_write_bumps_the_generation_and_the_next_turn_requeries(
         self, repo_reads: AsyncMock
     ) -> None:
-        repo_reads.return_value = [_tracked_doc("todo-7", "Bound")]
+        repo_reads.return_value = [_tracked_doc("24156073041e8d168ed83fd2", "Bound")]
 
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))  # cached — no database read
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        await build_tracked_todos_block(
+            ctx(active_todo_id="24156073041e8d168ed83fd2")
+        )  # cached — no database read
         assert repo_reads.await_count == 1
 
         await cache.bump_generation(todo_repository.cache_policy, "user1")  # every write does
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 2
 
@@ -1402,18 +1409,22 @@ class TestActiveTodoBanner:
 
     def test_an_untitled_todo_still_renders_a_usable_banner(self) -> None:
         """A blank title would leave the line dangling; the agent still needs the id, the part it acts on."""
-        banner = format_active_todo_banner(TodoDocument(id="todo-9", user_id="user1", title=""))
+        banner = format_active_todo_banner(
+            TodoDocument(id="cadd8afa5e959dcca4cf5e96", user_id="user1", title="")
+        )
 
-        assert "   id: todo-9\n" in banner
+        assert "   id: cadd8afa5e959dcca4cf5e96\n" in banner
         assert "   title: Untitled\n" in banner
 
     async def test_it_reads_the_bound_todo_scoped_to_its_owner(self) -> None:
         """Unscoped, a guessed id would surface another user's todo."""
         get = AsyncMock(return_value=None)
         with patch("app.db.repositories.todos.todo_repository.get", get):
-            await build_active_todo_banner(ctx(user_id="user-7", active_todo_id="todo-7"))
+            await build_active_todo_banner(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
-        get.assert_awaited_once_with("todo-7", user_id="user-7")
+        get.assert_awaited_once_with("24156073041e8d168ed83fd2", user_id="user-7")
 
     async def test_a_missing_todo_yields_no_banner(self) -> None:
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=None)):
@@ -1424,7 +1435,9 @@ class TestActiveTodoBanner:
             "app.db.repositories.todos.todo_repository.get",
             AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_active_todo_banner(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2")) == ""
+            )
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
@@ -1432,7 +1445,7 @@ class TestActiveTodoBanner:
                 "app.db.repositories.todos.todo_repository.get",
                 AsyncMock(side_effect=RuntimeError("database down")),
             ):
-                await build_active_todo_banner(ctx(active_todo_id="todo-7"))
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert event["warnings"] == [
             {"msg": "active_todo_banner_fetch_failed", "error": "database down"}
@@ -1483,8 +1496,14 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
 
     @pytest.mark.parametrize("missing", ["user_id", "active_todo_id"])
     async def test_the_active_todo_banner_needs_both_ids(self, missing: str) -> None:
-        todo = TodoDocument(id="todo-7", user_id="user1", title="Ship the refactor")
-        ids: dict[str, str | None] = {"user_id": "user1", "active_todo_id": "todo-7", missing: None}
+        todo = TodoDocument(
+            id="24156073041e8d168ed83fd2", user_id="user1", title="Ship the refactor"
+        )
+        ids: dict[str, str | None] = {
+            "user_id": "user1",
+            "active_todo_id": "24156073041e8d168ed83fd2",
+            missing: None,
+        }
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=todo)):
             banner = await build_active_todo_banner(
                 ctx(user_id=ids["user_id"], active_todo_id=ids["active_todo_id"])

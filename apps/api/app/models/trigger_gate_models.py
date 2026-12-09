@@ -27,6 +27,7 @@ from app.constants.trigger_gates import (
     GateOutcome,
     SystemGatePreset,
 )
+from app.models.field_types import Int32
 from app.schemas.common import ResponseModel
 
 # The one shape of a condition: what GAIA drafts, what the user edits, what a gate stores.
@@ -59,7 +60,7 @@ class _StoredGate(BaseModel):
     # Newest last, at most GATE_RECENT_SKIPS_KEPT; skipped_count counts every skip since.
     # A new condition starts with none, since the old skips do not describe it.
     recent_skips: list[GateSkipRecord] = Field(default_factory=list)
-    skipped_count: int = Field(default=0, ge=0)
+    skipped_count: Int32 = Field(default=0, ge=0)
 
     @property
     def enforced(self) -> bool:

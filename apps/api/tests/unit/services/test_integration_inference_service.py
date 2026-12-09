@@ -71,11 +71,6 @@ class TestToolsCatalog:
 
         assert inference._tools_catalog(tools) == "- a: Reads a.\n- b"
 
-    def test_skips_nameless_tools(self):
-        tools = [StoredIntegrationTool(name="a"), StoredIntegrationTool(name="", description="x")]
-
-        assert inference._tools_catalog(tools) == "- a"
-
     def test_none_when_empty(self):
         assert inference._tools_catalog([]) == "None"
 

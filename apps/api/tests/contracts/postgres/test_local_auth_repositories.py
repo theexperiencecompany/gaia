@@ -104,10 +104,9 @@ class TestInvites:
         await invites.create(self._invite(admin, "h1", expires_in=timedelta(days=1)))
         now = datetime.now(UTC)
 
-        first = await invites.redeem("h1", now, member)
+        first = await invites.redeem("h1", now)
         assert first is not None and first.used_at == now
-        assert first.used_by == member
-        assert await invites.redeem("h1", now, member) is None
+        assert await invites.redeem("h1", now) is None
 
     async def test_finding_a_live_invite_does_not_spend_it(self, people: tuple[str, str]) -> None:
         admin, member = people
@@ -118,7 +117,7 @@ class TestInvites:
         found = await invites.find_redeemable("peek", now)
         assert found is not None and found.used_at is None
         assert await invites.find_redeemable("stale", now) is None
-        assert await invites.redeem("peek", now, member) is not None
+        assert await invites.redeem("peek", now) is not None
         assert await invites.find_redeemable("peek", now) is None
 
     async def test_racing_redemptions_admit_one(self, people: tuple[str, str]) -> None:
@@ -126,7 +125,7 @@ class TestInvites:
         await invites.create(self._invite(admin, "race", expires_in=timedelta(days=1)))
         now = datetime.now(UTC)
 
-        outcomes = await asyncio.gather(*(invites.redeem("race", now, member) for _ in range(5)))
+        outcomes = await asyncio.gather(*(invites.redeem("race", now) for _ in range(5)))
 
         assert sum(o is not None for o in outcomes) == 1
 
@@ -140,8 +139,8 @@ class TestInvites:
 
         assert await invites.revoke(live.id, now) is True
         assert await invites.revoke(live.id, now) is False
-        assert await invites.redeem("old", now, member) is None
-        assert await invites.redeem("live", now, member) is None
+        assert await invites.redeem("old", now) is None
+        assert await invites.redeem("live", now) is None
 
     async def test_pending_lists_only_redeemable_invites_newest_first(
         self, people: tuple[str, str]
@@ -157,7 +156,7 @@ class TestInvites:
                     update={"created_at": now - timedelta(days=age)}
                 )
             )
-        await invites.redeem("used", now, member)
+        await invites.redeem("used", now)
         await invites.revoke(revoked.id, now)
 
         assert [i.token_hash for i in await invites.list_pending(now)] == [
@@ -169,7 +168,7 @@ class TestInvites:
     async def test_a_used_invite_cannot_be_revoked(self, people: tuple[str, str]) -> None:
         admin, member = people
         invite = await invites.create(self._invite(admin, "h", expires_in=timedelta(days=1)))
-        await invites.redeem("h", datetime.now(UTC), member)
+        await invites.redeem("h", datetime.now(UTC))
 
         assert await invites.revoke(invite.id, datetime.now(UTC)) is False
         assert await invites.revoke("not-an-object-id", datetime.now(UTC)) is False
@@ -183,9 +182,9 @@ class TestInvites:
     async def test_an_invite_outlives_the_account_it_created(self, people: tuple[str, str]) -> None:
         admin, member = people
         invite = await invites.create(self._invite(admin, "kept", expires_in=timedelta(days=1)))
-        await invites.redeem("kept", datetime.now(UTC), member)
+        await invites.redeem("kept", datetime.now(UTC))
 
         await UserRepository().delete(member)
 
         kept = await invites.get(invite.id)
-        assert kept is not None and kept.used_by is None and kept.used_at is not None
+        assert kept is not None and kept.used_at is not None

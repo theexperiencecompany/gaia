@@ -18,7 +18,6 @@ from app.config.rate_limits import (
     FEATURE_LIMITS,
     RateLimitConfig,
     RateLimitPeriod,
-    get_feature_info,
     get_feature_limits,
     get_limits_for_plan,
     get_reset_time,
@@ -370,10 +369,8 @@ class TieredRateLimiter:
 
                 if current_usage > 0:
                     reset_time = get_reset_time(period)
-                    feature_info = get_feature_info(check_feature_key)
                     feature_usage = FeatureUsage(
                         feature_key=check_feature_key,
-                        feature_title=feature_info.title,
                         period=UsagePeriod(period.value),
                         used=current_usage,
                         limit=limit,

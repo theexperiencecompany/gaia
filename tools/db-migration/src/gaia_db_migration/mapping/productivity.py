@@ -275,7 +275,10 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
     collection(
         "notes",
         note_repository,
-        Rules(normalisers=(drop_fields("title", "description", "vector"),), references=(OWNED,)),
+        Rules(
+            normalisers=(drop_fields("title", "description", "vector", "auto_created"),),
+            references=(OWNED,),
+        ),
     ),
     collection(
         "reminders",

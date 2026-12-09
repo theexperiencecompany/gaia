@@ -61,11 +61,6 @@ def first_sentence(text: str | None, max_len: int = 140) -> str | None:
     return cleaned or None
 
 
-def named_tools(tools: list[StoredIntegrationTool]) -> list[StoredIntegrationTool]:
-    """Tools with a non-blank name, in stored order."""
-    return [t for t in tools if t.name and t.name.strip()]
-
-
 def _connect_copy(name: str, auth_type: AuthType | None, tool_count: int) -> str:
     """Auth-aware connect paragraph shared by the how-it-works step and FAQ 1.
 
@@ -225,14 +220,13 @@ def build_fallback_content(
     category: str,
     auth_type: AuthType | None,
 ) -> IntegrationContent | None:
-    """Deterministic tool-grounded content satisfying the 5/3/4 contract; None with no named tool to ground it.
+    """Deterministic tool-grounded content satisfying the 5/3/4 contract; None with no tool to ground it.
 
     Same-category pages differ by more than the name: every use-case line names
     a real tool, the capability FAQ inventories this integration's top three
     tools, and one FAQ is specific to its first tool's description.
     """
-    named = named_tools(tools)
-    if not named:
+    if not tools:
         return None
     clean_category = (
         category or DEFAULT_INTEGRATION_CATEGORY
@@ -240,9 +234,9 @@ def build_fallback_content(
     # Sliced to the shared contract so a USE_CASES/HOW_IT_WORKS/FAQ count change
     # fails loudly here (and in the unit tests) instead of drifting silently.
     return IntegrationContent(
-        use_cases=_build_use_cases(name, named)[:USE_CASES_COUNT],
-        how_it_works=_build_how_it_works(name, named, clean_category, auth_type)[
+        use_cases=_build_use_cases(name, tools)[:USE_CASES_COUNT],
+        how_it_works=_build_how_it_works(name, tools, clean_category, auth_type)[
             :HOW_IT_WORKS_COUNT
         ],
-        faqs=_build_faqs(name, description, named, clean_category, auth_type)[:FAQ_COUNT],
+        faqs=_build_faqs(name, description, tools, clean_category, auth_type)[:FAQ_COUNT],
     )

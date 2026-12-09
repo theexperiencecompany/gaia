@@ -130,7 +130,6 @@ def _workflow(trigger_name: str = "gmail_new_message") -> Workflow:
         activated=True,
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
-            enabled=True,
             trigger_name=trigger_name,
             composio_trigger_ids=[],
         ),

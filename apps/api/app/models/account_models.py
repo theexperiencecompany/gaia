@@ -5,13 +5,14 @@ by :mod:`app.services.account_fs`. Deliberately curated (not raw document
 dumps): provider ids and internal bookkeeping never reach the agent's workspace.
 """
 
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, Field
 
 from app.models.user_models import OnboardingNeed
+from app.models.wire_models import WireModel
 from app.schemas.usage import BudgetWindow, FeatureUsageSummary
 
 
-class SubscriptionProjection(BaseModel):
+class SubscriptionProjection(WireModel):
     """``account/subscription.json`` — what the user's plan looks like right now."""
 
     plan_type: str = Field(description="'free' or 'pro'")
@@ -25,7 +26,7 @@ class SubscriptionProjection(BaseModel):
     )
 
 
-class UsageProjection(BaseModel):
+class UsageProjection(WireModel):
     """``account/usage.json`` — allowance consumption as percentages, never USD."""
 
     plan_type: str
@@ -35,13 +36,13 @@ class UsageProjection(BaseModel):
     features: dict[str, FeatureUsageSummary] = Field(default_factory=dict)
 
 
-class NotificationsProjection(BaseModel):
+class NotificationsProjection(WireModel):
     """``account/notifications.json`` — per-channel enabled flags."""
 
     channels: dict[str, bool] = Field(default_factory=dict)
 
 
-class PreferencesProjection(BaseModel):
+class PreferencesProjection(WireModel):
     """``account/preferences.json`` — persona, response style + home timezone."""
 
     response_style: str | None = None
@@ -50,32 +51,32 @@ class PreferencesProjection(BaseModel):
     needs: list[OnboardingNeed] | None = None
 
 
-class CustomInstructionsProjection(BaseModel):
+class CustomInstructionsProjection(WireModel):
     """``account/custom-instructions.json`` — standing instructions, null when unset."""
 
     instructions: str | None = None
 
 
-class VoiceCatalogEntry(BaseModel):
+class VoiceCatalogEntry(WireModel):
     voice_id: str
     name: str
     starred: bool = False
 
 
-class VoiceCatalogProjection(BaseModel):
+class VoiceCatalogProjection(WireModel):
     """``account/voices/catalog.json`` — selectable voices."""
 
     voices: list[VoiceCatalogEntry] = Field(default_factory=list)
 
 
-class VoiceSelectedProjection(BaseModel):
+class VoiceSelectedProjection(WireModel):
     """``account/voices/selected.json`` — current TTS voice; nulls mean default."""
 
     voice_id: str | None = None
     name: str | None = None
 
 
-class LinkedAccountProjection(BaseModel):
+class LinkedAccountProjection(WireModel):
     """One ``account/linked-accounts/<platform>.json`` — link status only."""
 
     platform: str

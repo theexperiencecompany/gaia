@@ -86,7 +86,6 @@ class LLMCallRow(Base):
     channel: Mapped[str | None] = mapped_column(Text)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     backfill_key: Mapped[str | None] = mapped_column(Text)
-    backfilled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

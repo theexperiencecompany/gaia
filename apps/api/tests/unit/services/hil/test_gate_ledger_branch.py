@@ -774,7 +774,7 @@ class TestLedgerAutoMode:
                 outcome=ApprovalOutcome.DENIED,
                 action=None,
                 feedback="no",
-                decided_at=datetime(2026, 9, 1),
+                decided_at=datetime(2026, 9, 1, tzinfo=UTC),
             )
         ]
         gate_seams.ledger.recent_tool_outcomes.side_effect = lambda uid, tool: (

@@ -76,8 +76,8 @@ class TestGetNote:
 class TestGetAllNotes:
     async def test_maps_every_note_to_a_response(self, mock_repo):
         mock_repo.list_notes.return_value = [
-            _note_doc(id="a", plaintext="A"),
-            _note_doc(id="b", plaintext="B"),
+            _note_doc(id="ca978112ca1bbdcafac231b3", plaintext="A"),
+            _note_doc(id="3e23e8160039594a33894f65", plaintext="B"),
         ]
 
         result = await get_all_notes(FAKE_USER_ID)
@@ -131,12 +131,14 @@ class TestDeleteNote:
 
 class TestCreateNoteService:
     async def test_creates_the_note_in_the_repository(self, mock_repo):
-        mock_repo.create.return_value = _note_doc(id="abc123", content="<p>Hi</p>", plaintext="Hi")
+        mock_repo.create.return_value = _note_doc(
+            id="6ca13d52ca70c883e0f0bb10", content="<p>Hi</p>", plaintext="Hi"
+        )
 
         note = NoteModel(content="<p>Hi</p>", plaintext="Hi")
         result = await create_note_service(note, FAKE_USER_ID)
 
-        assert result.id == "abc123"
+        assert result.id == "6ca13d52ca70c883e0f0bb10"
         created = mock_repo.create.await_args.args[0]
         assert (created.user_id, created.content, created.plaintext) == (
             FAKE_USER_ID,

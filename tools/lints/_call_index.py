@@ -6,6 +6,8 @@ import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from _app_tree import parse_app
+
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
@@ -112,8 +114,7 @@ def _instance_attributes(cls: ast.ClassDef) -> dict[str, ast.expr]:
     return out
 
 
-def _read_module(app_root: Path, path: Path) -> Module:
-    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+def _read_module(app_root: Path, path: Path, tree: ast.Module) -> Module:
     module = Module(_module_name(app_root, path), path, tree)
     _record_imports(module)
     for node in tree.body:
@@ -151,7 +152,7 @@ def _is_abstract(node: FunctionNode) -> bool:
 
 
 @dataclass
-class AppIndex:
+class CallIndex:
     """The whole app tree, and name resolution across its modules."""
 
     modules: dict[str, Module]
@@ -159,12 +160,10 @@ class AppIndex:
     _by_key: dict[str, Function] | None = None
 
     @classmethod
-    def read(cls, app_root: Path) -> AppIndex:
+    def read(cls, app_root: Path) -> CallIndex:
         modules: dict[str, Module] = {}
-        for path in sorted(app_root.rglob("*.py")):
-            if "__pycache__" in path.parts:
-                continue
-            module = _read_module(app_root, path)
+        for path, tree in parse_app(app_root).items():
+            module = _read_module(app_root, path, tree)
             modules[module.name] = module
         return cls(modules)
 

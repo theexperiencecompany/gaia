@@ -5,6 +5,7 @@ from typing import Annotated, Literal, NotRequired, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.field_types import FiniteFloat
 from app.schemas.common import ResponseModel
 
 
@@ -19,7 +20,7 @@ class ArtifactRegistryEntry(TypedDict):
 
     path: str
     size_bytes: int | None
-    mtime: float | None
+    mtime: FiniteFloat | None
     content_type: str | None
     updated_at: str
     body: NotRequired[str]

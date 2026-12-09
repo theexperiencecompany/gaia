@@ -23,7 +23,7 @@ pytestmark = pytest.mark.unit
 
 _MOD = "app.services.todos.signal_context"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -38,7 +38,7 @@ def _todo_doc(**overrides: object) -> TodoDocument:
         "updated_at": now - timedelta(hours=1),
     }
     data.update(overrides)
-    return TodoDocument(**data)
+    return TodoDocument.model_validate(data)
 
 
 @pytest.fixture
@@ -66,7 +66,7 @@ class TestGetSignalMatchingContext:
 
         lines = context.split("\n")
         assert lines[0] == "ACTIVE TRACKED TODOS (check if incoming signal relates to any):"
-        assert lines[1] == '- "Prepare Q3 report" [work] (ID: todo-1)'
+        assert lines[1] == '- "Prepare Q3 report" [work] (ID: d7071d09ca908f903e13d1b4)'
         assert USER_ID not in context
         assert "    thread: abc123" in lines[2]
         assert "    email: x@y.com" in lines[3]
@@ -85,7 +85,7 @@ class TestGetSignalMatchingContext:
 
         assert context == (
             "ACTIVE TRACKED TODOS (check if incoming signal relates to any):\n"
-            '- "Prepare Q3 report" [work] (ID: todo-1)'
+            '- "Prepare Q3 report" [work] (ID: d7071d09ca908f903e13d1b4)'
         )
 
     async def test_canvas_without_key_details_section_adds_nothing(self, deps) -> None:
@@ -96,7 +96,7 @@ class TestGetSignalMatchingContext:
 
         assert context == (
             "ACTIVE TRACKED TODOS (check if incoming signal relates to any):\n"
-            '- "Prepare Q3 report" [work] (ID: todo-1)'
+            '- "Prepare Q3 report" [work] (ID: d7071d09ca908f903e13d1b4)'
         )
 
     async def test_multiple_labels_joined_with_comma_space(self, deps) -> None:
@@ -106,27 +106,30 @@ class TestGetSignalMatchingContext:
 
         context = await get_signal_matching_context(USER_ID)
 
-        assert context.split("\n")[1] == '- "Prepare Q3 report" [work, urgent] (ID: todo-1)'
+        assert (
+            context.split("\n")[1]
+            == '- "Prepare Q3 report" [work, urgent] (ID: d7071d09ca908f903e13d1b4)'
+        )
 
     async def test_no_extra_labels_renders_without_bracket(self, deps) -> None:
         deps.repo.list_active_tracked.return_value = [_todo_doc(labels=[GAIA_TRACKED_LABEL])]
 
         context = await get_signal_matching_context(USER_ID)
 
-        assert context.split("\n")[1] == '- "Prepare Q3 report" (ID: todo-1)'
+        assert context.split("\n")[1] == '- "Prepare Q3 report" (ID: d7071d09ca908f903e13d1b4)'
 
     async def test_multiple_docs_joined_by_newline(self, deps) -> None:
         deps.repo.list_active_tracked.return_value = [
-            _todo_doc(id="todo-1", title="First"),
-            _todo_doc(id="todo-2", title="Second"),
+            _todo_doc(id="d7071d09ca908f903e13d1b4", title="First"),
+            _todo_doc(id="b75e015f04bde75854281e55", title="Second"),
         ]
 
         context = await get_signal_matching_context(USER_ID)
 
         assert context == (
             "ACTIVE TRACKED TODOS (check if incoming signal relates to any):\n"
-            '- "First" [work] (ID: todo-1)\n'
-            '- "Second" [work] (ID: todo-2)'
+            '- "First" [work] (ID: d7071d09ca908f903e13d1b4)\n'
+            '- "Second" [work] (ID: b75e015f04bde75854281e55)'
         )
 
     async def test_caps_key_details_at_five_lines(self, deps) -> None:
@@ -148,7 +151,7 @@ class TestGetSignalMatchingContext:
         # A read failure degrades to no key details — the entry, and nothing after it.
         assert context == (
             "ACTIVE TRACKED TODOS (check if incoming signal relates to any):\n"
-            '- "Prepare Q3 report" [work] (ID: todo-1)'
+            '- "Prepare Q3 report" [work] (ID: d7071d09ca908f903e13d1b4)'
         )
         # ...and it is surfaced on the wide event with the todo id and error text.
         (warning,) = event["warnings"]

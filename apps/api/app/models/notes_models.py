@@ -21,7 +21,6 @@ class NoteResponse(BaseModel):
     id: str
     content: str
     plaintext: str
-    auto_created: bool = False
     user_id: str | None = None
 
 
@@ -30,7 +29,6 @@ class NoteDocument(UserScopedDocument):
 
     content: str
     plaintext: str
-    auto_created: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 

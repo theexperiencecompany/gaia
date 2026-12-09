@@ -24,6 +24,7 @@ from pydantic import (
 
 from app.agents.skills.target_integration import integration_target
 from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.schemas.common import ResponseModel
 
 
@@ -125,8 +126,10 @@ class SkillMetadata(BaseModel):
 class Skill(StoredDocument, ResponseModel):
     """An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
 
-    A system skill has no owner. id (a UUID) is inherited from StoredDocument.
+    A system skill has no owner. The id is a UUID, not an ObjectId.
     """
+
+    id: NonBlankStr
 
     # Ownership
     user_id: str | None = Field(
@@ -134,7 +137,7 @@ class Skill(StoredDocument, ResponseModel):
     )
 
     # Skill identity (from frontmatter, now top-level)
-    name: str = Field(
+    name: NonBlankStr = Field(
         ...,
         max_length=64,
         description="Skill identifier. Lowercase, hyphens, no consecutive hyphens.",
@@ -195,6 +198,12 @@ class Skill(StoredDocument, ResponseModel):
     @classmethod
     def validate_description(cls, v: str) -> str:
         return _validate_skill_description(v)
+
+    @field_validator("integration_id")
+    @classmethod
+    def _integration_runs_a_subagent(cls, v: str | None) -> str | None:
+        integration_target(v)
+        return v
 
     @computed_field(  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
         description="Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"

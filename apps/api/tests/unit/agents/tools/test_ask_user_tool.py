@@ -29,7 +29,7 @@ CONFIG: RunnableConfig = {
 }
 
 KEPT = WaitDocument(
-    id="w1",
+    id="60c5590f72eef292f9545afc",
     user_id=USER,
     condition=WaitCondition.QUESTION_ANSWERED,
     subject_id="todo-chat",

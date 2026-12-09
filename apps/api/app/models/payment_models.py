@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.payments import ClaimedStatus
 from app.models.document_models import Document, StoredDocument, UserScopedDocument
+from app.models.field_types import CurrencyCode, Int32, NonBlankStr
 from app.models.webhook_models import WebhookProcessingStatus
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
@@ -215,10 +216,10 @@ class PlanDocument(StoredDocument):
     name: str
     plan_type: PlanTier
     description: str | None = None
-    amount: int
-    currency: str
+    amount: Int32
+    currency: CurrencyCode
     duration: PlanDuration
-    max_users: int | None = None
+    max_users: Int32 | None = None
     features: list[str] = Field(default_factory=list)
     is_active: bool = True
     created_at: datetime
@@ -233,9 +234,9 @@ class PlanUpdate(BaseModel):
     dodo_product_id: str | None = None
     plan_type: PlanTier | None = None
     description: str | None = None
-    amount: int | None = None
-    currency: str | None = None
-    max_users: int | None = None
+    amount: Int32 | None = None
+    currency: CurrencyCode | None = None
+    max_users: Int32 | None = None
     features: list[str] | None = None
     is_active: bool | None = None
 
@@ -248,18 +249,18 @@ class SubscriptionDocument(StoredDocument):
     hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
     """
 
-    dodo_subscription_id: str
+    dodo_subscription_id: NonBlankStr
     user_id: str
     product_id: str | None = None
     status: SubscriptionStatus = SubscriptionStatus.PENDING
-    quantity: int | None = None
+    quantity: Int32 | None = None
     #: Dodo billing fields the web reads off the status endpoint.
-    currency: str | None = None
+    currency: CurrencyCode | None = None
     payment_frequency_interval: str | None = None
-    payment_frequency_count: int | None = None
+    payment_frequency_count: Int32 | None = None
     subscription_period_interval: str | None = None
-    subscription_period_count: int | None = None
-    recurring_pre_tax_amount: int | None = None
+    subscription_period_count: Int32 | None = None
+    recurring_pre_tax_amount: Int32 | None = None
     cancel_at_next_billing_date: bool = False
     next_billing_date: datetime | None = None
     previous_billing_date: datetime | None = None
@@ -291,8 +292,8 @@ class SubscriptionUpdate(BaseModel):
 
     status: SubscriptionStatus | None = None
     product_id: str | None = None
-    quantity: int | None = None
-    recurring_pre_tax_amount: int | None = None
+    quantity: Int32 | None = None
+    recurring_pre_tax_amount: Int32 | None = None
     next_billing_date: datetime | None = None
     previous_billing_date: datetime | None = None
     cancelled_at: datetime | None = None
@@ -310,7 +311,7 @@ class CheckoutSessionDocument(UserScopedDocument):
     Dodo can answer for before a subscription row exists.
     """
 
-    session_id: str
+    session_id: NonBlankStr
     product_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -324,7 +325,7 @@ class ProcessedWebhookDocument(Document):
 
     model_config = ConfigDict(extra="ignore")
 
-    webhook_id: str
+    webhook_id: NonBlankStr
     event_type: str | None = None
     status: WebhookProcessingStatus | ClaimedStatus | None = None
     message: str | None = None
@@ -332,8 +333,7 @@ class ProcessedWebhookDocument(Document):
     subscription_id: str | None = None
     processed_at: datetime | None = None
     user_id: str | None = None
-    amount_minor: int | None = None
-    currency: str | None = None
+    currency: CurrencyCode | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None
 
@@ -341,7 +341,7 @@ class ProcessedWebhookDocument(Document):
 class ProcessedWebhookUpdate(BaseModel):
     """The outcome written onto a claimed webhook once its handler has run.
 
-    user_id names the paying account when it still exists; amount_minor and currency are set
+    user_id names the paying account when it still exists; currency is set
     by payment events only. No card data and no customer email ever reach this record.
     """
 
@@ -352,8 +352,7 @@ class ProcessedWebhookUpdate(BaseModel):
     payment_id: str | None = None
     subscription_id: str | None = None
     user_id: str | None = None
-    amount_minor: int | None = None
-    currency: str | None = None
+    currency: CurrencyCode | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None
 

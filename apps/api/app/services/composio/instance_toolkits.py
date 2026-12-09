@@ -40,7 +40,6 @@ def build_toolkit_integration(
         description=record.description,
         category=record.category,
         provider=record.slug,
-        scopes=[],
         managed_by="composio",
         origin=origin,
         icon_url=record.logo,

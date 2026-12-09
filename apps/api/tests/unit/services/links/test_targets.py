@@ -50,6 +50,7 @@ from app.services.links.spec import PreviewFacts, SnapshotSource
 from app.services.storage import ArtifactInfo, JuiceFSUnavailable
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils.errors import AppError
+from tests.factories import run_outcome
 from tests.helpers import captured_wide_event
 
 PRIVATE_EMAIL = "ceo@acme-secret.com"
@@ -78,8 +79,8 @@ async def _project(
     target_id: str,
     viewer: LinkViewerKind = LinkViewerKind.RECIPIENT,
 ) -> object:
-    link = _link(RecordTarget(type=target_type, id=target_id), owner_id)
-    return await REGISTRY[target_type].project(link, link.target, viewer)
+    target = RecordTarget(type=target_type, id=target_id)
+    return await REGISTRY[target_type].project(_link(target, owner_id), target, viewer)
 
 
 CANVAS = (
@@ -96,18 +97,31 @@ CANVAS = (
 
 class TestTodoDeliverable:
     async def test_serves_the_result_never_the_working_sections(self):
-        todo = TodoDocument(id="t1", user_id="owner", title="Reply to Acme", canvas_content=CANVAS)
+        todo = TodoDocument(
+            id="628b49d96dcde97a430dd4f5",
+            user_id="owner",
+            title="Reply to Acme",
+            canvas_content=CANVAS,
+        )
         with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
             repo.get = AsyncMock(return_value=todo)
-            view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", "t1")
+            view = await _project(
+                ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
+            )
 
         assert view is not None
         body = view.model_dump_json()
         assert "Draft is ready for review." in body
         assert "Tuesday works for us." in body
-        for leaked in (PRIVATE_EMAIL, PRIVATE_THREAD, "Key Details", "<!--", '"t1"'):
+        for leaked in (
+            PRIVATE_EMAIL,
+            PRIVATE_THREAD,
+            "Key Details",
+            "<!--",
+            '"628b49d96dcde97a430dd4f5"',
+        ):
             assert leaked not in body
-        repo.get.assert_awaited_once_with("t1", user_id="owner")
+        repo.get.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id="owner")
         assert view == PublicTodoDeliverable(
             target_type=ShortLinkTargetType.TODO_DELIVERABLE,
             title="Reply to Acme",
@@ -116,10 +130,14 @@ class TestTodoDeliverable:
         )
 
     async def test_a_todo_with_no_canvas_serves_an_empty_result(self):
-        todo = TodoDocument(id="t1", user_id="owner", title="Call mum", canvas_content=None)
+        todo = TodoDocument(
+            id="628b49d96dcde97a430dd4f5", user_id="owner", title="Call mum", canvas_content=None
+        )
         with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
             repo.get = AsyncMock(return_value=todo)
-            view = await _project(ShortLinkTargetType.TODO_DELIVERABLE, "owner", "t1")
+            view = await _project(
+                ShortLinkTargetType.TODO_DELIVERABLE, "owner", "628b49d96dcde97a430dd4f5"
+            )
 
         assert view is not None
         assert view.content == ""
@@ -127,11 +145,23 @@ class TestTodoDeliverable:
     async def test_someone_elses_todo_projects_to_nothing(self):
         with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
             repo.get = AsyncMock(return_value=None)
-            assert await _project(ShortLinkTargetType.TODO_DELIVERABLE, "x", "t1") is None
+            assert (
+                await _project(
+                    ShortLinkTargetType.TODO_DELIVERABLE, "x", "628b49d96dcde97a430dd4f5"
+                )
+                is None
+            )
 
     async def test_a_todo_previews_by_its_title_with_no_image(self):
-        todo = TodoDocument(id="t1", user_id="owner", title="Reply to Acme", canvas_content=CANVAS)
-        target = RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="t1")
+        todo = TodoDocument(
+            id="628b49d96dcde97a430dd4f5",
+            user_id="owner",
+            title="Reply to Acme",
+            canvas_content=CANVAS,
+        )
+        target = RecordTarget(
+            type=ShortLinkTargetType.TODO_DELIVERABLE, id="628b49d96dcde97a430dd4f5"
+        )
         with patch("app.services.links.targets.todo_deliverable.todo_repository") as repo:
             repo.get = AsyncMock(return_value=todo)
             facts = await REGISTRY[ShortLinkTargetType.TODO_DELIVERABLE].preview(
@@ -139,7 +169,7 @@ class TestTodoDeliverable:
             )
 
         assert facts == PreviewFacts(title="Reply to Acme", image_url=None)
-        repo.get.assert_awaited_once_with("t1", user_id="owner")
+        repo.get.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id="owner")
 
 
 def _brief_with_items(*todo_ids: str) -> BriefingModel:
@@ -315,6 +345,7 @@ class TestWorkflowRun:
             user_id="owner",
             status="success",
             started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
+            **run_outcome("success", datetime(2026, 10, 14, 8, tzinfo=UTC)),
         )
         with (
             patch(
@@ -513,8 +544,9 @@ class TestWorkspaceFileProjection:
         monkeypatch.setattr(settings, "LINK_CONTENT_SIGNING_KEY", "k" * 32)
 
     async def _view(self, snapshot: LinkSnapshot | None) -> PublicWorkspaceFile | None:
-        link = _link(_file("notes.md"), "owner", snapshot)
-        view = await REGISTRY[FILE].project(link, link.target, LinkViewerKind.RECIPIENT)
+        target = _file("notes.md")
+        link = _link(target, "owner", snapshot)
+        view = await REGISTRY[FILE].project(link, target, LinkViewerKind.RECIPIENT)
         assert view is None or isinstance(view, PublicWorkspaceFile)
         return view
 
@@ -577,7 +609,7 @@ class TestWorkspaceFileProjection:
 class TestOpenUIArtifact:
     async def test_serves_the_program_and_the_owners_name_never_their_email(self):
         artifact = OpenUIArtifact(
-            id="a1",
+            id="f55ff16f66f43360266b95db",
             user_id="owner",
             conversation_id="conv-secret",
             kind=ArtifactKind.REPORT,
@@ -597,19 +629,21 @@ class TestOpenUIArtifact:
         ):
             artifacts.get = AsyncMock(return_value=artifact)
             users.get = AsyncMock(return_value=owner)
-            view = await _project(ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "a1")
+            view = await _project(
+                ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
+            )
 
         assert isinstance(view, PublicOpenUIArtifact)
         assert (view.shared_by, view.program) == ("Maya Chen", artifact.program)
         body = view.model_dump_json()
         for leaked in ("maya@example.com", "conv-secret", "brief-secret", "owner"):
             assert leaked not in body
-        artifacts.get.assert_awaited_once_with("a1", user_id="owner")
+        artifacts.get.assert_awaited_once_with("f55ff16f66f43360266b95db", user_id="owner")
 
     @pytest.mark.parametrize("owner_name", [None, ""])
     async def test_an_owner_without_a_name_shares_anonymously(self, owner_name):
         artifact = OpenUIArtifact(
-            id="a1",
+            id="f55ff16f66f43360266b95db",
             user_id="owner",
             kind=ArtifactKind.REPORT,
             title="Pilot",
@@ -627,14 +661,16 @@ class TestOpenUIArtifact:
         ):
             artifacts.get = AsyncMock(return_value=artifact)
             users.get = AsyncMock(return_value=owner)
-            view = await _project(ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "a1")
+            view = await _project(
+                ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
+            )
 
         assert view is not None and view.shared_by is None
         users.get.assert_awaited_once_with("owner")
 
     async def test_a_vanished_owner_shares_anonymously(self):
         artifact = OpenUIArtifact(
-            id="a1",
+            id="f55ff16f66f43360266b95db",
             user_id="owner",
             kind=ArtifactKind.REPORT,
             title="Pilot",
@@ -650,7 +686,9 @@ class TestOpenUIArtifact:
         ):
             artifacts.get = AsyncMock(return_value=artifact)
             users.get = AsyncMock(return_value=None)
-            view = await _project(ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "a1")
+            view = await _project(
+                ShortLinkTargetType.OPENUI_ARTIFACT, "owner", "f55ff16f66f43360266b95db"
+            )
 
         assert view is not None and view.shared_by is None
 
@@ -659,12 +697,15 @@ class TestOpenUIArtifact:
             "app.services.links.targets.openui_artifact.openui_artifact_repository"
         ) as artifacts:
             artifacts.get = AsyncMock(return_value=None)
-            assert await _project(ShortLinkTargetType.OPENUI_ARTIFACT, "x", "a1") is None
+            assert (
+                await _project(ShortLinkTargetType.OPENUI_ARTIFACT, "x", "f55ff16f66f43360266b95db")
+                is None
+            )
 
 
 async def test_an_artifacts_export_is_its_pdf_named_by_title_and_logged() -> None:
     artifact = OpenUIArtifact(
-        id="a1",
+        id="f55ff16f66f43360266b95db",
         user_id="owner",
         kind=ArtifactKind.REPORT,
         title="Q3 plan",
@@ -680,10 +721,13 @@ async def test_an_artifacts_export_is_its_pdf_named_by_title_and_logged() -> Non
     ) as printed:
         async with captured_wide_event() as event:
             exported = await spec.export(
-                "owner", RecordTarget(type=ShortLinkTargetType.OPENUI_ARTIFACT, id="a1")
+                "owner",
+                RecordTarget(
+                    type=ShortLinkTargetType.OPENUI_ARTIFACT, id="f55ff16f66f43360266b95db"
+                ),
             )
 
-    printed.assert_awaited_once_with("owner", "a1")
+    printed.assert_awaited_once_with("owner", "f55ff16f66f43360266b95db")
     assert (exported.body, exported.media_type) == (b"%PDF-1.7", "application/pdf")
     assert exported.headers["Content-Disposition"] == 'attachment; filename="Q3 plan.pdf"'
     assert event["artifact"] == {"kind": "report", "pdf_bytes": 8}

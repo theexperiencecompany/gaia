@@ -42,7 +42,7 @@ from app.db.tables.columns import (
 )
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.todo_models import ExternalRefSource, Priority
-from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
+from app.models.trigger_configs import TODO_TRIGGER_NAMES
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     SubscriptionAction,
@@ -348,7 +348,7 @@ class TodoTriggerSubscriptionRow(Base):
 
     __table_args__ = (
         PrimaryKeyConstraint("todo_id", "id"),
-        one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
+        one_of("trigger_name", TODO_TRIGGER_NAMES),
         one_of("match", members(ConditionMatch)),
         one_of("action", members(SubscriptionAction)),
         one_of("resolution", members(SubscriptionResolution)),
@@ -413,14 +413,12 @@ class NoteRow(Base):
     user_id: Mapped[str] = user_id_column()
     content: Mapped[str] = mapped_column(Text, nullable=False)
     plaintext: Mapped[str] = mapped_column(Text, nullable=False)
-    auto_created: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         object_id(),
         Index("ix_notes_user_id_created_at", "user_id", text("created_at DESC")),
-        Index("ix_notes_user_id_auto_created", "user_id", "auto_created"),
     )
 
 

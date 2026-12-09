@@ -30,7 +30,6 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     WorkflowDocument,
-    WorkflowOrigin,
     WorkflowStep,
     WorkflowUpdate,
 )
@@ -345,22 +344,17 @@ class TestOwnedCrud:
                 id=created.id,
             )
 
-    async def test_a_workflow_keeps_what_created_it_and_the_conversation_it_came_from(
+    async def test_a_workflow_keeps_the_conversation_it_came_from(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
     ) -> None:
         await ensure_postgres_conversation(pg_engine, "conv_asked", OWNER)
 
-        created = await repo.create(
-            _workflow(created_via=WorkflowOrigin.CHAT_AGENT, source_conversation_id="conv_asked")
-        )
+        created = await repo.create(_workflow(source_conversation_id="conv_asked"))
 
-        assert (created.created_via, created.source_conversation_id) == (
-            WorkflowOrigin.CHAT_AGENT,
-            "conv_asked",
-        )
+        assert created.source_conversation_id == "conv_asked"
         await _sql(pg_engine, "DELETE FROM conversations WHERE conversation_id = 'conv_asked'")
         kept = await _stored(repo, created.id)
-        assert (kept.created_via, kept.source_conversation_id) == (WorkflowOrigin.CHAT_AGENT, None)
+        assert kept.source_conversation_id is None
 
     async def test_a_workflow_cannot_name_another_users_conversation(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine
@@ -844,14 +838,16 @@ class TestTriggersAndSystem:
 
 
 class TestTriggerLastEvent:
-    async def _stamps(self, engine: AsyncEngine, *workflow_ids: str) -> list[object]:
+    async def _stamps(self, engine: AsyncEngine, *workflow_ids: str) -> list[datetime]:
         rows = await _sql(
             engine,
             "SELECT id, trigger_last_event_at FROM workflows WHERE id = ANY(:ids)",
             ids=list(workflow_ids),
         )
-        stamps = dict(rows)
-        return [stamps[workflow_id] for workflow_id in workflow_ids]
+        stamps = {row[0]: row[1] for row in rows}
+        found = [stamps[workflow_id] for workflow_id in workflow_ids]
+        assert all(isinstance(stamp, datetime) for stamp in found)
+        return [stamp for stamp in found if isinstance(stamp, datetime)]
 
     async def test_a_matched_event_stamps_its_workflows_and_no_other(
         self, repo: WorkflowsRepository, pg_engine: AsyncEngine

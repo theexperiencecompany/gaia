@@ -28,6 +28,7 @@ from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import MappedColumn, mapped_column
 
+from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
 from shared.py.ids import OBJECT_ID_PATTERN
 
 #: The conversation key every table naming a conversation references.
@@ -142,20 +143,10 @@ def closed_sets(table: Table) -> list[ClosedSet]:
     ]
 
 
-#: An address with one @ and no whitespace; the app stores it lowercased (canonical_email).
-EMAIL_SHAPE = "^[^@[:space:]]+@[^@[:space:]]+$"
-
-
 def canonical_email(column: str) -> CheckConstraint:
     """CHECK that column holds an address in the one form the app stores and compares."""
     name = _identifier(column)
     return CheckConstraint(f"{name} = lower({name}) AND {name} ~ '{EMAIL_SHAPE}'", name=column)
-
-
-#: An ISO 4217 currency code, as the payment provider sends it.
-CURRENCY_SHAPE = "^[A-Z]{3}$"
-#: A media type (RFC 6838 type/subtype), lowercased and without parameters.
-MEDIA_TYPE_SHAPE = "^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$"
 
 
 def iso_currency(column: str = "currency") -> CheckConstraint:

@@ -11724,11 +11724,6 @@ export interface components {
              * @default false
              */
             is_unread: boolean;
-            /**
-             * Isthread
-             * @default false
-             */
-            isThread: boolean;
             /** Labelids */
             labelIds: string[];
             /**
@@ -12566,8 +12561,6 @@ export interface components {
          * @description The integration_list_data card: the marketplace integrations a list search suggested.
          */
         IntegrationListCard: {
-            /** Hassuggestions */
-            hasSuggestions: boolean;
             /** Suggested */
             suggested: components["schemas"]["SuggestedIntegrationCard"][];
         };
@@ -14440,11 +14433,6 @@ export interface components {
         };
         /** NoteResponse */
         NoteResponse: {
-            /**
-             * Auto Created
-             * @default false
-             */
-            auto_created?: boolean;
             /** Content */
             content: string;
             /** Id */
@@ -14657,8 +14645,6 @@ export interface components {
          *     repository sets ``identity_field = "notification_id"``.
          */
         NotificationRecord: {
-            /** Archived At */
-            archived_at?: string | null;
             /** Channels */
             channels?: components["schemas"]["ChannelDeliveryStatus"][];
             /**
@@ -16986,11 +16972,6 @@ export interface components {
              */
             force_different_tools?: boolean;
             /**
-             * Instruction
-             * @description Instruction for how to modify the workflow
-             */
-            instruction: string;
-            /**
              * Integration Ids
              * @description Integration ids to scope regeneration; falls back to the workflow's own.
              */
@@ -18081,7 +18062,7 @@ export interface components {
          * Skill
          * @description An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
          *
-         *     A system skill has no owner. id (a UUID) is inherited from StoredDocument.
+         *     A system skill has no owner. The id is a UUID, not an ObjectId.
          */
         Skill: {
             /**
@@ -18115,10 +18096,7 @@ export interface components {
              * @description List of files in the skill folder (e.g., SKILL.md, scripts/run.py)
              */
             files: string[];
-            /**
-             * Id
-             * @default
-             */
+            /** Id */
             id: string;
             /** Installed At */
             installed_at: string;
@@ -18689,7 +18667,6 @@ export interface components {
             /**
              * Id
              * @description Unique identifier for the subtask
-             * @default
              */
             id?: string;
             /**
@@ -18714,7 +18691,6 @@ export interface components {
             /**
              * Id
              * @description Unique identifier for the subtask
-             * @default
              */
             id: string;
             /**
@@ -21572,11 +21548,10 @@ export interface components {
              */
             summary: string | null;
             /**
-             * Trigger Type
-             * @description What triggered the execution: manual, schedule, or integration name
+             * @description What triggered the execution: manual, schedule, integration, or a tracked todo
              * @default manual
              */
-            trigger_type: string;
+            trigger_type: components["schemas"]["TriggerType"];
             /**
              * User Id
              * @description ID of the user who owns the workflow

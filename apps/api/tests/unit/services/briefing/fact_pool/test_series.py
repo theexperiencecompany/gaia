@@ -366,6 +366,12 @@ def test_a_series_must_have_one_value_per_window_day() -> None:
 
 
 def test_a_window_moment_outside_every_day_counts_nowhere() -> None:
-    later = [make_todo("Late", completed=True, completed_at=WINDOW.end + timedelta(minutes=1))]
+    later = [
+        make_todo(
+            "0f950da185fc88f4093db03f",
+            completed=True,
+            completed_at=WINDOW.end + timedelta(minutes=1),
+        )
+    ]
 
     assert work_series(CompletedWork.of(later), WINDOW) == []

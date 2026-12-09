@@ -111,11 +111,11 @@ class CountingRepository(ConversationLogRepository):
         return await super().read_log_head(conversation_id, user_id=user_id, entry_id=entry_id)
 
     async def take_runner(
-        self, conversation_id: str, *, user_id: str, runner_epoch: int, alive_key: str
+        self, conversation_id: str, *, user_id: str, runner_epoch: int
     ) -> TakenFrom | None:
         self.takes.append(runner_epoch)
         return await super().take_runner(
-            conversation_id, user_id=user_id, runner_epoch=runner_epoch, alive_key=alive_key
+            conversation_id, user_id=user_id, runner_epoch=runner_epoch
         )
 
     async def read_log(
@@ -465,10 +465,10 @@ async def test_a_fresh_conversation_is_claimed_at_epoch_one_with_a_live_key_and_
     assert (
         await _scalar(
             pg_engine,
-            "SELECT runner_alive_key FROM conversations WHERE conversation_id = :c",
+            "SELECT runner_held_epoch FROM conversations WHERE conversation_id = :c",
             c=conversation,
         )
-        == key
+        == 1
     )
 
 

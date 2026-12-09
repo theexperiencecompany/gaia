@@ -132,7 +132,6 @@ class TestQueueOneWorkflowDispatch:
             activated=True,
             trigger_config=TriggerConfig(
                 type=TriggerType.INTEGRATION,
-                enabled=True,
                 trigger_name=trigger_name,
                 trigger_data=trigger_data,
             ),
@@ -229,7 +228,7 @@ class TestQueueOneWorkflowDispatch:
 
     async def test_any_positive_window_batches_even_one_second(self) -> None:
         """The boundary is zero, exactly: any positive window means the trigger declared a cadence and belongs in a batch."""
-        workflow = self._workflow("stub_trigger", None)
+        workflow = self._workflow("gmail_new_message", None)
         buffer = AsyncMock(return_value=True)
         queue = AsyncMock()
         with (
@@ -275,7 +274,7 @@ class TestTodoDispatchHandoff:
             prompt="p",
             steps=[WorkflowStep(title="s", description="d")],
             activated=True,
-            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION),
         )
 
     async def _process(self, *, workflows, enqueue):

@@ -132,7 +132,7 @@ async def redeem_admission(admission: MemberAdmission, user_id: str) -> None:
     async with unit_of_work() as uow:
         if admission.invite_token is not None:
             redeemed = await local_invites_repository.redeem(
-                _hash_invite_token(admission.invite_token), datetime.now(UTC), used_by=user_id
+                _hash_invite_token(admission.invite_token), datetime.now(UTC)
             )
             if redeemed is None:
                 raise _invite_invalid()

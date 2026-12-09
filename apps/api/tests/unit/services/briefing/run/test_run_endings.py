@@ -166,7 +166,7 @@ class TestHowARunEnds:
     async def test_a_failed_delivery_records_no_channels_and_clears_nothing(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.notify.side_effect = RuntimeError("orchestrator down")
 
         with pytest.raises(RuntimeError):
@@ -175,13 +175,16 @@ class TestHowARunEnds:
         assert world.today() is not None
         assert all(b.delivered_channels == [] for b in world.briefs.values())
         world.post.assert_not_awaited()
-        assert (world.pending.consumed, [h.id for h in world.held]) == ([], ["h1"])
+        assert (world.pending.consumed, [h.id for h in world.held]) == (
+            [],
+            ["33112ee14ee469c3eb52fe90"],
+        )
 
     async def test_a_run_that_died_mid_delivery_is_finished_not_resent_or_dropped(
         self, world: World
     ) -> None:
         """A killed worker's retry once saw no delivered channel, rebuilt the brief and sent it twice."""
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.post.side_effect = RuntimeError("worker killed")
         with pytest.raises(RuntimeError, match="worker killed"):
             await run_brief(USER, BriefingKind.DAILY)
@@ -203,7 +206,7 @@ class TestHowARunEnds:
         world.brief_message.assert_awaited_once()
         # The failed run posted, then its rerun resumed and posted again; then this run.
         assert world.post.await_count == 3
-        assert (world.pending.consumed, world.held) == ([["h1"]], [])
+        assert (world.pending.consumed, world.held) == ([["33112ee14ee469c3eb52fe90"]], [])
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.ALREADY_DELIVERED
 

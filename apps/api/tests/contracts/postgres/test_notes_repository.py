@@ -49,7 +49,7 @@ class TestNotesCrud:
     async def test_create_stores_exactly_the_note_and_get_reads_it_back(self, repo):
         before = datetime.now(UTC)
 
-        created = await repo.create(_note("buy milk", auto_created=True))
+        created = await repo.create(_note("buy milk"))
 
         assert len(created.id) == 24
         assert (created.user_id, created.content, created.plaintext) == (
@@ -57,7 +57,6 @@ class TestNotesCrud:
             "<p>buy milk</p>",
             "buy milk",
         )
-        assert created.auto_created is True
         assert created.created_at is not None and created.updated_at is not None
         assert before <= created.created_at == created.updated_at <= datetime.now(UTC)
         assert await repo.get(created.id, user_id=OWNER) == created

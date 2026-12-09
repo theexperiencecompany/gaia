@@ -183,6 +183,7 @@ def _make_todo_doc(
             "title": title,
             "description": f"Description for {title}",
             "completed": completed,
+            "completed_at": NOW if completed else None,
             "project_id": project_id or FAKE_PROJECT_ID,
             "priority": priority,
             "labels": labels or [],
@@ -277,7 +278,7 @@ def _workflow_doc(wf_id: str, categories: list[str]):
         id=wf_id,
         user_id=FAKE_USER_ID,
         title="wf",
-        prompt="p",
+        prompt="148de9c5a7a44d19e56cd9ae",
         steps=[
             WorkflowStep(title=f"s{i}", description="d", category=c)
             for i, c in enumerate(categories)
@@ -338,9 +339,24 @@ class TestGetWorkflowCategories:
 
     async def test_categories_limited_to_three(self, mock_workflow_repo):
         todo = _make_todo_doc(todo_id=FAKE_TODO_ID, workflow_id="wf1")
-        mock_workflow_repo.return_value = [_workflow_doc("wf1", ["a", "b", "c", "d", "e"])]
+        mock_workflow_repo.return_value = [
+            _workflow_doc(
+                "wf1",
+                [
+                    "ca978112ca1bbdcafac231b3",
+                    "3e23e8160039594a33894f65",
+                    "2e7d2c03a9507ae265ecf5b5",
+                    "d",
+                    "e",
+                ],
+            )
+        ]
         result = await _get_workflow_categories_for_todos([todo], FAKE_USER_ID)
-        assert result[FAKE_TODO_ID] == ["a", "b", "c"]
+        assert result[FAKE_TODO_ID] == [
+            "ca978112ca1bbdcafac231b3",
+            "3e23e8160039594a33894f65",
+            "2e7d2c03a9507ae265ecf5b5",
+        ]
 
     async def test_dedupes_and_skips_empty_categories(self, mock_workflow_repo):
         todo = _make_todo_doc(todo_id=FAKE_TODO_ID, workflow_id="wf1")
@@ -1301,13 +1317,15 @@ class TestDeleteTodo:
     async def test_a_bulk_delete_whose_chats_cannot_be_deleted_keeps_the_todos(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, todo_chats
     ):
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
         mock_todo_repo.find_sub_todos = AsyncMock(return_value=[])
         mock_todo_repo.bulk_delete = AsyncMock(return_value=1)
         todo_chats.side_effect = RuntimeError("db is down")
 
         with pytest.raises(RuntimeError, match="db is down"):
-            await TodoService.bulk_delete_todos(["a"], FAKE_USER_ID)
+            await TodoService.bulk_delete_todos(["ca978112ca1bbdcafac231b3"], FAKE_USER_ID)
 
         mock_todo_repo.bulk_delete.assert_not_awaited()
 
@@ -1373,21 +1391,27 @@ async def test_a_bulk_switch_to_now_releases_what_the_updated_todos_held(
     release = AsyncMock()
     monkeypatch.setattr("app.services.briefing.held.release_held_items", release)
     req = BulkUpdateRequest(
-        todo_ids=["a", "b"], updates=TodoUpdateRequest(delivery=WorkflowDelivery.NOW)
+        todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+        updates=TodoUpdateRequest(delivery=WorkflowDelivery.NOW),
     )
 
     await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-    release.assert_awaited_once_with(FAKE_USER_ID, source_ids=["a", "b"])
+    release.assert_awaited_once_with(
+        FAKE_USER_ID, source_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
+    )
 
 
 async def test_a_bulk_edit_of_only_the_due_date_embeds_no_todo_again(
     mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
 ):
-    mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+    mock_todo_repo.find_by_ids = AsyncMock(
+        return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+    )
     mock_todo_repo.bulk_update = AsyncMock(return_value=1)
     req = BulkUpdateRequest(
-        todo_ids=["a"], updates=TodoUpdateRequest(due_date=datetime(2026, 12, 6, tzinfo=UTC))
+        todo_ids=["ca978112ca1bbdcafac231b3"],
+        updates=TodoUpdateRequest(due_date=datetime(2026, 12, 6, tzinfo=UTC)),
     )
 
     await TodoService.bulk_update_todos(req, FAKE_USER_ID)
@@ -1398,9 +1422,13 @@ async def test_a_bulk_edit_of_only_the_due_date_embeds_no_todo_again(
 async def test_a_bulk_edit_of_a_title_embeds_each_todo_again(
     mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
 ):
-    mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+    mock_todo_repo.find_by_ids = AsyncMock(
+        return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+    )
     mock_todo_repo.bulk_update = AsyncMock(return_value=1)
-    req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(title="new"))
+    req = BulkUpdateRequest(
+        todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(title="new")
+    )
 
     await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
@@ -1411,16 +1439,22 @@ async def test_one_todos_failed_reindex_does_not_fail_or_warn_about_the_bulk_edi
     mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
 ):
     mock_todo_repo.find_by_ids = AsyncMock(
-        return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+        return_value=[
+            _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+            _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+        ]
     )
     mock_todo_repo.bulk_update = AsyncMock(return_value=2)
     mock_vector_utils["store_embedding"].side_effect = [RuntimeError("openai down"), None]
-    req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(title="new"))
+    req = BulkUpdateRequest(
+        todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+        updates=TodoUpdateRequest(title="new"),
+    )
 
     async with captured_wide_event() as event:
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-    assert result.success == ["a", "b"]
+    assert result.success == ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
     assert mock_vector_utils["store_embedding"].await_count == 2
     assert "warnings" not in event
 
@@ -1434,10 +1468,20 @@ class TestBulkUpdateCapturesWhatChanged:
     ):
         """Regression: the bulk edit endpoint reported a completion as todos:updated, counting the ids sent."""
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+            ]
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
-        req = BulkUpdateRequest(todo_ids=["a", "b", "c"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=[
+                "ca978112ca1bbdcafac231b3",
+                "3e23e8160039594a33894f65",
+                "2e7d2c03a9507ae265ecf5b5",
+            ],
+            updates=TodoUpdateRequest(completed=True),
+        )
 
         with patch("app.services.todos.todo_service.capture") as mock_capture:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
@@ -1452,7 +1496,8 @@ class TestBulkUpdateCapturesWhatChanged:
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["a", "b"], updates=TodoUpdateRequest(priority=Priority.HIGH)
+            todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+            updates=TodoUpdateRequest(priority=Priority.HIGH),
         )
 
         with patch("app.services.todos.todo_service.capture") as mock_capture:
@@ -1463,9 +1508,13 @@ class TestBulkUpdateCapturesWhatChanged:
     async def test_a_bulk_complete_of_only_already_completed_tracked_todos_is_not_captured(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        done = _make_todo_doc(todo_id="t", vfs_path=_TRACKED_PATH, completed=True)
+        done = _make_todo_doc(
+            todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH, completed=True
+        )
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
-        req = BulkUpdateRequest(todo_ids=["t"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43"], updates=TodoUpdateRequest(completed=True)
+        )
 
         with (
             patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True),
@@ -1479,14 +1528,19 @@ class TestBulkUpdateCapturesWhatChanged:
     async def test_a_bulk_complete_naming_a_todo_twice_counts_it_once(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
-        req = BulkUpdateRequest(todo_ids=["a", "a"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3", "ca978112ca1bbdcafac231b3"],
+            updates=TodoUpdateRequest(completed=True),
+        )
 
         with patch("app.services.todos.todo_service.capture") as mock_capture:
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        assert result.success == ["a"]
+        assert result.success == ["ca978112ca1bbdcafac231b3"]
         assert result.total == 1
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID), TodosToggled(completed=True, bulk_count=1)
@@ -1496,11 +1550,14 @@ class TestBulkUpdateCapturesWhatChanged:
     async def test_a_bulk_complete_with_another_field_captures_an_already_completed_todo(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        done = _make_todo_doc(todo_id="t", vfs_path=_TRACKED_PATH, completed=True)
+        done = _make_todo_doc(
+            todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH, completed=True
+        )
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["t"], updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH)
+            todo_ids=["e3b98a4da31a127d4bde6e43"],
+            updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH),
         )
 
         with (
@@ -1518,7 +1575,10 @@ class TestBulkUpdateCapturesWhatChanged:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         """Regression: an empty bulk edit wrote nothing and was still captured as todos:updated."""
-        req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest())
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+            updates=TodoUpdateRequest(),
+        )
 
         with patch("app.services.todos.todo_service.capture") as mock_capture:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
@@ -1532,33 +1592,41 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
     async def test_a_tracked_todo_completes_through_its_lifecycle_and_plain_ones_in_bulk(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        tracked = _make_todo_doc(todo_id="t", vfs_path=_TRACKED_PATH)
-        plain = _make_todo_doc(todo_id="p")
+        tracked = _make_todo_doc(todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH)
+        plain = _make_todo_doc(todo_id="148de9c5a7a44d19e56cd9ae")
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[tracked, plain])
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
-        req = BulkUpdateRequest(todo_ids=["t", "p"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"],
+            updates=TodoUpdateRequest(completed=True),
+        )
 
         with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True) as complete:
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         complete.assert_awaited_once_with(
-            "t", FAKE_USER_ID, summary="Completed via bulk operation", by=TodoCompleter.USER
+            "e3b98a4da31a127d4bde6e43",
+            FAKE_USER_ID,
+            summary="Completed via bulk operation",
+            by=TodoCompleter.USER,
         )
-        assert mock_todo_repo.bulk_update.await_args.args[1] == ["p"]
-        assert sorted(result.success) == ["p", "t"]
+        assert mock_todo_repo.bulk_update.await_args.args[1] == ["148de9c5a7a44d19e56cd9ae"]
+        assert sorted(result.success) == ["148de9c5a7a44d19e56cd9ae", "e3b98a4da31a127d4bde6e43"]
         assert mock_todo_repo.find_by_ids.await_args_list == [
-            call(FAKE_USER_ID, ["t", "p"]),
-            call(FAKE_USER_ID, ["t", "p"]),
+            call(FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"]),
+            call(FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"]),
         ]
 
     async def test_the_rest_of_the_update_still_reaches_the_tracked_todos(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        tracked = _make_todo_doc(todo_id="t", vfs_path=_TRACKED_PATH)
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[tracked, _make_todo_doc(todo_id="p")])
+        tracked = _make_todo_doc(todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH)
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[tracked, _make_todo_doc(todo_id="148de9c5a7a44d19e56cd9ae")]
+        )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["t", "p"],
+            todo_ids=["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"],
             updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH),
         )
 
@@ -1566,9 +1634,9 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         tracked_write, plain_write = mock_todo_repo.bulk_update.await_args_list
-        assert tracked_write.args[:2] == (FAKE_USER_ID, ["t"])
+        assert tracked_write.args[:2] == (FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43"])
         assert tracked_write.args[2].model_dump(exclude_unset=True) == {"priority": Priority.HIGH}
-        assert plain_write.args[:2] == (FAKE_USER_ID, ["p"])
+        assert plain_write.args[:2] == (FAKE_USER_ID, ["148de9c5a7a44d19e56cd9ae"])
         written = plain_write.args[2].model_dump(exclude_unset=True)
         assert written.pop("completed_at") is not None
         assert written == {
@@ -1582,34 +1650,48 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
         retitled_chats.side_effect = RuntimeError("db is down")
-        req = BulkUpdateRequest(todo_ids=["t", "u"], updates=TodoUpdateRequest(title="Renamed"))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43", "u"], updates=TodoUpdateRequest(title="Renamed")
+        )
 
         with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        retitled_chats.assert_awaited_once_with(FAKE_USER_ID, ["t", "u"], "Renamed")
+        retitled_chats.assert_awaited_once_with(
+            FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "u"], "Renamed"
+        )
         mock_todo_repo.bulk_update.assert_not_awaited()
 
     async def test_only_tracked_todos_means_no_plain_write(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="t", vfs_path=_TRACKED_PATH)]
+            return_value=[
+                _make_todo_doc(todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH)
+            ]
         )
-        req = BulkUpdateRequest(todo_ids=["t"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43"], updates=TodoUpdateRequest(completed=True)
+        )
 
         with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True):
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         mock_todo_repo.bulk_update.assert_not_awaited()
-        assert result.success == ["t"]
+        assert result.success == ["e3b98a4da31a127d4bde6e43"]
 
     async def test_a_tracked_completion_that_fails_is_reported_and_the_rest_still_complete(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        docs = [_make_todo_doc(todo_id=i, vfs_path=_TRACKED_PATH) for i in ("t1", "t2")]
+        docs = [
+            _make_todo_doc(todo_id=i, vfs_path=_TRACKED_PATH)
+            for i in ("628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe")
+        ]
         mock_todo_repo.find_by_ids = AsyncMock(return_value=docs)
-        req = BulkUpdateRequest(todo_ids=["t1", "t2"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"],
+            updates=TodoUpdateRequest(completed=True),
+        )
 
         with (
             patch(
@@ -1622,12 +1704,18 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
             async with captured_wide_event() as event:
                 result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        assert (result.success, result.failed) == (["t2"], ["t1"])
-        assert [c.args[0] for c in complete.await_args_list] == ["t1", "t2"]
+        assert (result.success, result.failed) == (
+            ["c44474038d459e40e4714afe"],
+            ["628b49d96dcde97a430dd4f5"],
+        )
+        assert [c.args[0] for c in complete.await_args_list] == [
+            "628b49d96dcde97a430dd4f5",
+            "c44474038d459e40e4714afe",
+        ]
         assert event["errors"] == [
             {
                 "msg": "todo.bulk_tracked_complete_failed",
-                "todo_id": "t1",
+                "todo_id": "628b49d96dcde97a430dd4f5",
                 "error": "down",
                 "error_type": "RuntimeError",
             }
@@ -1639,7 +1727,7 @@ class TestBulkDeleteClosesTriggers:
     async def test_a_subscribed_todo_unregisters_before_the_bulk_delete(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        subscribed = _make_todo_doc(todo_id="a", vfs_path=_TRACKED_PATH)
+        subscribed = _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3", vfs_path=_TRACKED_PATH)
         subscribed.trigger_subscriptions = [
             TriggerSubscription(
                 trigger_name="gmail_new_message",
@@ -1649,7 +1737,7 @@ class TestBulkDeleteClosesTriggers:
         ]
         order: list[str] = []
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[subscribed, _make_todo_doc(todo_id="b")]
+            return_value=[subscribed, _make_todo_doc(todo_id="3e23e8160039594a33894f65")]
         )
 
         async def _delete(*_args: object) -> int:
@@ -1663,22 +1751,33 @@ class TestBulkDeleteClosesTriggers:
         mock_todo_repo.bulk_delete = AsyncMock(side_effect=_delete)
         teardown = AsyncMock(side_effect=_teardown)
         with patch("app.services.todos.todo_service.teardown_subscriptions", teardown):
-            await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
+            await TodoService.bulk_delete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
 
         assert order == ["teardown", "delete"]
-        teardown.assert_awaited_once_with("a", FAKE_USER_ID, reason="bulk_deleted")
+        teardown.assert_awaited_once_with(
+            "ca978112ca1bbdcafac231b3", FAKE_USER_ID, reason="bulk_deleted"
+        )
 
     async def test_every_deleted_todos_chat_goes_with_it(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, todo_chats
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+            ]
         )
         mock_todo_repo.bulk_delete = AsyncMock(return_value=2)
 
-        await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
+        await TodoService.bulk_delete_todos(
+            ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+        )
 
-        todo_chats.assert_awaited_once_with(FAKE_USER_ID, ["a", "b"])
+        todo_chats.assert_awaited_once_with(
+            FAKE_USER_ID, ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
+        )
 
 
 class TestBulkOps:
@@ -1686,10 +1785,13 @@ class TestBulkOps:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
-        doc_a = _make_todo_doc(todo_id="a")
-        doc_b = _make_todo_doc(todo_id="b")
+        doc_a = _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")
+        doc_b = _make_todo_doc(todo_id="3e23e8160039594a33894f65")
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[doc_a, doc_b])
-        req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+            updates=TodoUpdateRequest(completed=True),
+        )
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert result.total == 2
         mock_todo_repo.bulk_update.assert_awaited_once()
@@ -1700,7 +1802,8 @@ class TestBulkOps:
         self, mock_todo_repo, mock_project_repo
     ):
         req = BulkUpdateRequest(
-            todo_ids=["a"], updates=TodoUpdateRequest(project_id=FAKE_PROJECT_ID)
+            todo_ids=["ca978112ca1bbdcafac231b3"],
+            updates=TodoUpdateRequest(project_id=FAKE_PROJECT_ID),
         )
 
         with pytest.raises(ValueError) as raised:
@@ -1716,19 +1819,25 @@ class TestBulkOps:
         mock_project_repo.get = AsyncMock(
             return_value=_make_project_doc(project_id=FAKE_PROJECT_ID)
         )
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["a"], updates=TodoUpdateRequest(project_id=FAKE_PROJECT_ID)
+            todo_ids=["ca978112ca1bbdcafac231b3"],
+            updates=TodoUpdateRequest(project_id=FAKE_PROJECT_ID),
         )
 
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        assert result.success == ["a"]
+        assert result.success == ["ca978112ca1bbdcafac231b3"]
 
     async def test_bulk_update_refuses_to_link_a_workflow(self, mock_todo_repo, mock_project_repo):
         """A bulk update of workflow_id would bypass link_workflow's tracked-todo guard."""
-        req = BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(workflow_id="wf1"))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+            updates=TodoUpdateRequest(workflow_id="wf1"),
+        )
         with pytest.raises(AppError) as raised:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert raised.value.status_code == 400
@@ -1746,25 +1855,35 @@ class TestBulkOps:
         self, mock_todo_repo, mock_project_repo, existing_labels, new_labels
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a", labels=existing_labels)]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3", labels=existing_labels)
+            ]
         )
-        req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(labels=new_labels))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(labels=new_labels)
+        )
         with pytest.raises(AppError) as raised:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert raised.value.status_code == 400
         assert raised.value.message == "A label change cannot add or remove the tracked label"
-        mock_todo_repo.find_by_ids.assert_awaited_once_with(FAKE_USER_ID, ["a"])
+        mock_todo_repo.find_by_ids.assert_awaited_once_with(
+            FAKE_USER_ID, ["ca978112ca1bbdcafac231b3"]
+        )
         mock_todo_repo.bulk_update.assert_not_called()
 
     async def test_bulk_update_may_relabel_tracked_todos_that_stay_tracked(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a", labels=[GAIA_TRACKED_LABEL])]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3", labels=[GAIA_TRACKED_LABEL])
+            ]
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         labels = ["work", GAIA_TRACKED_LABEL]
-        req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(labels=labels))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(labels=labels)
+        )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert mock_todo_repo.bulk_update.await_args.args[2].labels == labels
 
@@ -1773,27 +1892,34 @@ class TestBulkOps:
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
             return_value=[
-                _make_todo_doc(todo_id="a"),
-                _make_todo_doc(todo_id="b", labels=[GAIA_TRACKED_LABEL]),
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65", labels=[GAIA_TRACKED_LABEL]),
             ]
         )
         req = BulkUpdateRequest(
-            todo_ids=["a", "b"], updates=TodoUpdateRequest(recurrence="* * * * *")
+            todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+            updates=TodoUpdateRequest(recurrence="* * * * *"),
         )
         with pytest.raises(AppError) as refused:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert refused.value.status_code == 422
         assert refused.value.message == "Schedules can repeat at most once an hour."
-        mock_todo_repo.find_by_ids.assert_awaited_once_with(FAKE_USER_ID, ["a", "b"])
+        mock_todo_repo.find_by_ids.assert_awaited_once_with(
+            FAKE_USER_ID, ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
+        )
         mock_todo_repo.bulk_update.assert_not_called()
 
     async def test_bulk_update_stores_plain_todos_display_recurrence_as_sent(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         rrule = "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE"
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
-        req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(recurrence=rrule))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(recurrence=rrule)
+        )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert mock_todo_repo.bulk_update.await_args.args[2].recurrence == rrule
 
@@ -1801,12 +1927,14 @@ class TestBulkOps:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
-        req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest(labels=["work"]))
+        req = BulkUpdateRequest(
+            todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest(labels=["work"])
+        )
         await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert mock_todo_repo.bulk_update.await_args.args[2].labels == ["work"]
 
     async def test_bulk_update_no_fields_is_noop(self, mock_todo_repo, mock_project_repo):
-        req = BulkUpdateRequest(todo_ids=["a"], updates=TodoUpdateRequest())
+        req = BulkUpdateRequest(todo_ids=["ca978112ca1bbdcafac231b3"], updates=TodoUpdateRequest())
         result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
         assert "No updates" in result.message
         mock_todo_repo.bulk_update.assert_not_called()
@@ -1815,7 +1943,9 @@ class TestBulkOps:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         mock_todo_repo.bulk_delete = AsyncMock(return_value=2)
-        result = await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
+        result = await TodoService.bulk_delete_todos(
+            ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+        )
         assert result.total == 2
 
     async def test_bulk_delete_captures_count(
@@ -1823,14 +1953,17 @@ class TestBulkOps:
     ):
         mock_todo_repo.bulk_delete = AsyncMock(return_value=2)
         with patch("app.services.todos.todo_service.capture") as mock_capture:
-            await TodoService.bulk_delete_todos(["a", "b"], FAKE_USER_ID)
+            await TodoService.bulk_delete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
         mock_capture.assert_called_once_with(UserId(FAKE_USER_ID), TodosDeleted(count=2))
 
     async def test_bulk_move_validates_project(self, mock_todo_repo, mock_project_repo):
         mock_project_repo.get = AsyncMock(return_value=None)
         with pytest.raises(ValueError, match="not found"):
             await TodoService.bulk_move_todos(
-                BulkMoveRequest(todo_ids=["a"], project_id=FAKE_PROJECT_ID), FAKE_USER_ID
+                BulkMoveRequest(todo_ids=["ca978112ca1bbdcafac231b3"], project_id=FAKE_PROJECT_ID),
+                FAKE_USER_ID,
             )
 
     async def test_bulk_move_delegates(self, mock_todo_repo, mock_project_repo, mock_sync):
@@ -1839,7 +1972,8 @@ class TestBulkOps:
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         result = await TodoService.bulk_move_todos(
-            BulkMoveRequest(todo_ids=["a"], project_id=FAKE_PROJECT_ID), FAKE_USER_ID
+            BulkMoveRequest(todo_ids=["ca978112ca1bbdcafac231b3"], project_id=FAKE_PROJECT_ID),
+            FAKE_USER_ID,
         )
         assert "Moved 1" in result.message
 
@@ -1999,7 +2133,8 @@ class TestEveryProjectLookupIsTheUsersOwn:
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
 
         result = await TodoService.bulk_move_todos(
-            BulkMoveRequest(todo_ids=["a"], project_id=FAKE_PROJECT_ID), FAKE_USER_ID
+            BulkMoveRequest(todo_ids=["ca978112ca1bbdcafac231b3"], project_id=FAKE_PROJECT_ID),
+            FAKE_USER_ID,
         )
 
         assert "Moved 1" in result.message
@@ -2098,13 +2233,19 @@ def mock_bulk_repos(mock_vector_utils, mock_sync):
 class TestBulkServiceComplete:
     async def test_completes_plain_todos(self, mock_bulk_repos):
         todo_repo, _ = mock_bulk_repos
-        ids = ["a", "b"]
+        ids = ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
         todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+            ]
         )
         todo_repo.bulk_update = AsyncMock(return_value=2)
         result = await bulk_complete_todos(ids, FAKE_USER_ID)
-        assert [todo.id for todo in result.todos] == ["a", "b"]
+        assert [todo.id for todo in result.todos] == [
+            "ca978112ca1bbdcafac231b3",
+            "3e23e8160039594a33894f65",
+        ]
         assert result.failed == []
 
     async def test_a_tracked_todo_that_fails_is_named_and_not_returned_as_done(
@@ -2112,8 +2253,8 @@ class TestBulkServiceComplete:
     ):
         todo_repo, _ = mock_bulk_repos
         docs = [
-            _make_todo_doc(todo_id="a", vfs_path="file:///a"),
-            _make_todo_doc(todo_id="b", vfs_path="file:///b"),
+            _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3", vfs_path="file:///a"),
+            _make_todo_doc(todo_id="3e23e8160039594a33894f65", vfs_path="file:///b"),
         ]
         todo_repo.find_by_ids = AsyncMock(
             side_effect=lambda _user, ids: [doc for doc in docs if doc.id in ids]
@@ -2121,20 +2262,27 @@ class TestBulkServiceComplete:
         with patch(
             _COMPLETE_TRACKED, new_callable=AsyncMock, side_effect=[RuntimeError("down"), True]
         ):
-            result = await bulk_complete_todos(["a", "b"], FAKE_USER_ID)
+            result = await bulk_complete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
 
-        assert [todo.id for todo in result.todos] == ["b"]
-        assert result.failed == ["a"]
-        assert todo_repo.find_by_ids.await_args == call(FAKE_USER_ID, ["b"])
+        assert [todo.id for todo in result.todos] == ["3e23e8160039594a33894f65"]
+        assert result.failed == ["ca978112ca1bbdcafac231b3"]
+        assert todo_repo.find_by_ids.await_args == call(FAKE_USER_ID, ["3e23e8160039594a33894f65"])
 
     async def test_captures_completed_count(self, mock_bulk_repos):
         todo_repo, _ = mock_bulk_repos
         todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+            ]
         )
         todo_repo.bulk_update = AsyncMock(return_value=2)
         with patch("app.services.todos.todo_service.capture") as mock_capture:
-            await bulk_complete_todos(["a", "b"], FAKE_USER_ID)
+            await bulk_complete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID), TodosToggled(completed=True, bulk_count=2)
         )
@@ -2144,8 +2292,8 @@ class TestBulkServiceComplete:
         todo_repo, _ = mock_bulk_repos
         todo_repo.find_by_ids = AsyncMock(
             return_value=[
-                _make_todo_doc(todo_id="a"),
-                _make_todo_doc(todo_id="b", vfs_path="file:///x"),
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65", vfs_path="file:///x"),
             ]
         )
         todo_repo.bulk_update = AsyncMock(return_value=1)
@@ -2153,9 +2301,14 @@ class TestBulkServiceComplete:
             patch("app.services.todos.todo_service.capture") as mock_capture,
             patch(_COMPLETE_TRACKED, new_callable=AsyncMock) as mock_tracked,
         ):
-            await bulk_complete_todos(["a", "b"], FAKE_USER_ID)
+            await bulk_complete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
         mock_tracked.assert_awaited_once_with(
-            "b", FAKE_USER_ID, summary="Completed via bulk operation", by=TodoCompleter.USER
+            "3e23e8160039594a33894f65",
+            FAKE_USER_ID,
+            summary="Completed via bulk operation",
+            by=TodoCompleter.USER,
         )
         mock_capture.assert_called_once_with(
             UserId(FAKE_USER_ID), TodosToggled(completed=True, bulk_count=2)
@@ -2165,7 +2318,7 @@ class TestBulkServiceComplete:
         todo_repo, _ = mock_bulk_repos
         todo_repo.find_by_ids = AsyncMock(return_value=[])
         with pytest.raises(HTTPException) as exc:
-            await bulk_complete_todos(["a"], FAKE_USER_ID)
+            await bulk_complete_todos(["ca978112ca1bbdcafac231b3"], FAKE_USER_ID)
         assert exc.value.status_code == 404
 
 
@@ -2174,34 +2327,47 @@ class TestBulkServiceMove:
         _, project_repo = mock_bulk_repos
         project_repo.get = AsyncMock(return_value=None)
         with pytest.raises(HTTPException) as exc:
-            await bulk_service_move_todos(["a"], FAKE_PROJECT_ID, FAKE_USER_ID)
+            await bulk_service_move_todos(
+                ["ca978112ca1bbdcafac231b3"], FAKE_PROJECT_ID, FAKE_USER_ID
+            )
         assert exc.value.status_code == 404
 
     async def test_moves(self, mock_bulk_repos):
         todo_repo, project_repo = mock_bulk_repos
         project_repo.get = AsyncMock(return_value=_make_project_doc(project_id=FAKE_PROJECT_ID))
         todo_repo.bulk_update = AsyncMock(return_value=1)
-        todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
-        result = await bulk_service_move_todos(["a"], FAKE_PROJECT_ID, FAKE_USER_ID)
+        todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
+        result = await bulk_service_move_todos(
+            ["ca978112ca1bbdcafac231b3"], FAKE_PROJECT_ID, FAKE_USER_ID
+        )
         assert len(result) == 1
 
 
 class TestBulkServiceDelete:
     async def test_deletes(self, mock_bulk_repos):
         todo_repo, _ = mock_bulk_repos
-        todo_repo.find_by_ids = AsyncMock(return_value=[_make_todo_doc(todo_id="a")])
+        todo_repo.find_by_ids = AsyncMock(
+            return_value=[_make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")]
+        )
         todo_repo.bulk_delete = AsyncMock(return_value=1)
-        await bulk_service_delete_todos(["a"], FAKE_USER_ID)
+        await bulk_service_delete_todos(["ca978112ca1bbdcafac231b3"], FAKE_USER_ID)
         todo_repo.bulk_delete.assert_awaited_once()
 
     async def test_captures_deleted_count(self, mock_bulk_repos):
         todo_repo, _ = mock_bulk_repos
         todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a"), _make_todo_doc(todo_id="b")]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65"),
+            ]
         )
         todo_repo.bulk_delete = AsyncMock(return_value=2)
         with patch("app.services.todos.todo_service.capture") as mock_capture:
-            await bulk_service_delete_todos(["a", "b"], FAKE_USER_ID)
+            await bulk_service_delete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
         mock_capture.assert_called_once_with(UserId(FAKE_USER_ID), TodosDeleted(count=2))
 
     async def test_no_matching_todo_is_reported_as_failed(self, mock_bulk_repos):
@@ -2210,15 +2376,15 @@ class TestBulkServiceDelete:
         todo_repo.find_by_ids = AsyncMock(return_value=[])
         todo_repo.bulk_delete = AsyncMock(return_value=0)
 
-        result = await bulk_service_delete_todos(["a"], FAKE_USER_ID)
+        result = await bulk_service_delete_todos(["ca978112ca1bbdcafac231b3"], FAKE_USER_ID)
 
         assert result.success == []
-        assert result.failed == ["a"]
+        assert result.failed == ["ca978112ca1bbdcafac231b3"]
 
     async def test_subscribed_todo_tears_down_before_delete(self, mock_bulk_repos):
         """Teardown must use the deleted doc's own id/user and the bulk-delete reason — once gone, a wrong id or reason leaks the trigger."""
         todo_repo, _ = mock_bulk_repos
-        subscribed = _make_todo_doc(todo_id="a")
+        subscribed = _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3")
         subscribed.trigger_subscriptions = [
             TriggerSubscription(
                 trigger_name="gmail_new_message",
@@ -2226,14 +2392,18 @@ class TestBulkServiceDelete:
                 resolution=SubscriptionResolution.ACCOUNT,
             )
         ]
-        plain = _make_todo_doc(todo_id="b")
+        plain = _make_todo_doc(todo_id="3e23e8160039594a33894f65")
         todo_repo.find_by_ids = AsyncMock(return_value=[subscribed, plain])
         todo_repo.bulk_delete = AsyncMock(return_value=2)
         teardown = AsyncMock(return_value=1)
         with patch("app.services.todos.todo_service.teardown_subscriptions", teardown):
-            await bulk_service_delete_todos(["a", "b"], FAKE_USER_ID)
+            await bulk_service_delete_todos(
+                ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"], FAKE_USER_ID
+            )
         # Only the subscribed doc tears down, and with its exact id/user/reason.
-        teardown.assert_awaited_once_with("a", FAKE_USER_ID, reason="bulk_deleted")
+        teardown.assert_awaited_once_with(
+            "ca978112ca1bbdcafac231b3", FAKE_USER_ID, reason="bulk_deleted"
+        )
 
 
 class TestTodoUpdateCannotLinkAWorkflow:
@@ -2278,18 +2448,23 @@ class TestReopenUnderItsParent:
     async def test_a_bulk_reopen_is_refused_and_writes_nothing(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        sibling = _make_todo_doc(todo_id="sibling", completed=True, parent_todo_id=_PARENT)
+        sibling = _make_todo_doc(
+            todo_id="7d10de8554ed5ca40f9d0f0e", completed=True, parent_todo_id=_PARENT
+        )
         self._repo_answering(mock_todo_repo, [*self._family(parent_completed=True), sibling])
 
         with pytest.raises(SubTodoParentError) as refused:
             await TodoService.bulk_update_todos(
                 BulkUpdateRequest(
-                    todo_ids=[FAKE_TODO_ID, "sibling"], updates=TodoUpdateRequest(completed=False)
+                    todo_ids=[FAKE_TODO_ID, "7d10de8554ed5ca40f9d0f0e"],
+                    updates=TodoUpdateRequest(completed=False),
                 ),
                 FAKE_USER_ID,
             )
 
-        assert refused.value.message.startswith(f"Sub-todo {FAKE_TODO_ID}, sibling cannot reopen")
+        assert refused.value.message.startswith(
+            f"Sub-todo {FAKE_TODO_ID}, 7d10de8554ed5ca40f9d0f0e cannot reopen"
+        )
 
         mock_todo_repo.bulk_update.assert_not_awaited()
 
@@ -2352,30 +2527,39 @@ class TestReopenOfATakenRef:
     async def test_bulk_reopen_is_refused_before_any_write(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        reopened = _make_todo_doc(todo_id="b", completed=True)
+        reopened = _make_todo_doc(todo_id="3e23e8160039594a33894f65", completed=True)
         reopened.external_ref = _THREAD
         holder = _make_todo_doc(title="Reply to Sam")
         mock_todo_repo.find_by_ids = AsyncMock(
-            return_value=[_make_todo_doc(todo_id="a", completed=True), reopened]
+            return_value=[
+                _make_todo_doc(todo_id="ca978112ca1bbdcafac231b3", completed=True),
+                reopened,
+            ]
         )
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=holder)
 
         with pytest.raises(ExternalRefTakenError) as raised:
             await TodoService.bulk_update_todos(
-                BulkUpdateRequest(todo_ids=["a", "b"], updates=TodoUpdateRequest(completed=False)),
+                BulkUpdateRequest(
+                    todo_ids=["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"],
+                    updates=TodoUpdateRequest(completed=False),
+                ),
                 FAKE_USER_ID,
             )
 
         assert raised.value.existing is holder
         mock_todo_repo.bulk_update.assert_not_awaited()
         # One read checks the parents, one checks the refs; neither writes.
-        assert mock_todo_repo.find_by_ids.await_args_list == [call(FAKE_USER_ID, ["a", "b"])] * 2
+        assert (
+            mock_todo_repo.find_by_ids.await_args_list
+            == [call(FAKE_USER_ID, ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"])] * 2
+        )
         mock_todo_repo.find_open_by_external_ref.assert_awaited_once_with(FAKE_USER_ID, _THREAD)
 
     async def test_bulk_reopen_of_free_refs_writes(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        reopened = _make_todo_doc(todo_id="b", completed=True)
+        reopened = _make_todo_doc(todo_id="3e23e8160039594a33894f65", completed=True)
         reopened.external_ref = _THREAD
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[reopened])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
@@ -2383,26 +2567,31 @@ class TestReopenOfATakenRef:
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered):
             await TodoService.bulk_update_todos(
-                BulkUpdateRequest(todo_ids=["b"], updates=TodoUpdateRequest(completed=False)),
+                BulkUpdateRequest(
+                    todo_ids=["3e23e8160039594a33894f65"],
+                    updates=TodoUpdateRequest(completed=False),
+                ),
                 FAKE_USER_ID,
             )
 
         mock_todo_repo.bulk_update.assert_awaited_once_with(
-            FAKE_USER_ID, ["b"], TodoUpdate(completed=False)
+            FAKE_USER_ID, ["3e23e8160039594a33894f65"], TodoUpdate(completed=False)
         )
 
     async def test_an_open_todo_in_a_bulk_reopen_is_not_its_own_conflict(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         """The open todo holding a ref is found by it; only a completed one can be refused."""
-        already_open = _make_todo_doc(todo_id="b")
+        already_open = _make_todo_doc(todo_id="3e23e8160039594a33894f65")
         already_open.external_ref = _THREAD
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[already_open])
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=already_open)
         mock_todo_repo.bulk_update = AsyncMock(return_value=0)
 
         await TodoService.bulk_update_todos(
-            BulkUpdateRequest(todo_ids=["b"], updates=TodoUpdateRequest(completed=False)),
+            BulkUpdateRequest(
+                todo_ids=["3e23e8160039594a33894f65"], updates=TodoUpdateRequest(completed=False)
+            ),
             FAKE_USER_ID,
         )
 
@@ -2412,7 +2601,7 @@ class TestReopenOfATakenRef:
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
         """Another reopen can take the ref between the check and the write."""
-        reopened = _make_todo_doc(todo_id="b", completed=True)
+        reopened = _make_todo_doc(todo_id="3e23e8160039594a33894f65", completed=True)
         reopened.external_ref = _THREAD
         holder = _make_todo_doc(title="Reply to Sam")
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[reopened])
@@ -2436,14 +2625,22 @@ class TestReopenOfATakenRef:
             pytest.raises(ExternalRefTakenError) as raised,
         ):
             await TodoService.bulk_update_todos(
-                BulkUpdateRequest(todo_ids=["b"], updates=TodoUpdateRequest(completed=False)),
+                BulkUpdateRequest(
+                    todo_ids=["3e23e8160039594a33894f65"],
+                    updates=TodoUpdateRequest(completed=False),
+                ),
                 FAKE_USER_ID,
             )
 
         assert raised.value.existing is holder
-        assert mock_todo_repo.find_by_ids.await_args_list == [call(FAKE_USER_ID, ["b"])] * 4
+        assert (
+            mock_todo_repo.find_by_ids.await_args_list
+            == [call(FAKE_USER_ID, ["3e23e8160039594a33894f65"])] * 4
+        )
         assert len(created) == 2
-        assert unregister.await_args_list == [call("b", FAKE_USER_ID, sub.id) for sub in created]
+        assert unregister.await_args_list == [
+            call("3e23e8160039594a33894f65", FAKE_USER_ID, sub.id) for sub in created
+        ]
         assert mock_todo_repo.find_open_by_external_ref.await_args_list == [
             call(FAKE_USER_ID, _THREAD),
             call(FAKE_USER_ID, _THREAD),
@@ -2457,7 +2654,10 @@ class TestReopenOfATakenRef:
 
         with pytest.raises(RepositoryError) as raised:
             await TodoService.bulk_update_todos(
-                BulkUpdateRequest(todo_ids=["b"], updates=TodoUpdateRequest(completed=False)),
+                BulkUpdateRequest(
+                    todo_ids=["3e23e8160039594a33894f65"],
+                    updates=TodoUpdateRequest(completed=False),
+                ),
                 FAKE_USER_ID,
             )
 
@@ -2507,21 +2707,28 @@ class TestAReopenedTrackedTodoIsOpenAgain:
     async def test_a_bulk_reopen_settles_only_the_tracked_todos_it_reopened(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync, reopen_seams
     ):
-        done_tracked = _tracked("a", completed=True)
-        done_plain = _make_todo_doc(todo_id="b", completed=True)
-        open_tracked = _tracked("c", completed=False)
+        done_tracked = _tracked("ca978112ca1bbdcafac231b3", completed=True)
+        done_plain = _make_todo_doc(todo_id="3e23e8160039594a33894f65", completed=True)
+        open_tracked = _tracked("2e7d2c03a9507ae265ecf5b5", completed=False)
         mock_todo_repo.find_by_ids = AsyncMock(
             return_value=[done_tracked, done_plain, open_tracked]
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=3)
 
         await TodoService.bulk_update_todos(
-            BulkUpdateRequest(todo_ids=["a", "b", "c"], updates=TodoUpdateRequest(completed=False)),
+            BulkUpdateRequest(
+                todo_ids=[
+                    "ca978112ca1bbdcafac231b3",
+                    "3e23e8160039594a33894f65",
+                    "2e7d2c03a9507ae265ecf5b5",
+                ],
+                updates=TodoUpdateRequest(completed=False),
+            ),
             FAKE_USER_ID,
         )
 
         reopen_seams.record.assert_awaited_once_with(
-            "a", FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
+            "ca978112ca1bbdcafac231b3", FAKE_USER_ID, TodoActivityEvent.REOPENED, "via UI"
         )
         reopen_seams.sync.assert_called_once_with(FAKE_USER_ID)
 
@@ -2530,14 +2737,17 @@ class TestAReopenedTrackedTodoIsOpenAgain:
     ):
         mock_todo_repo.find_by_ids = AsyncMock(
             return_value=[
-                _make_todo_doc(todo_id="b", completed=True),
-                _tracked("c", completed=False),
+                _make_todo_doc(todo_id="3e23e8160039594a33894f65", completed=True),
+                _tracked("2e7d2c03a9507ae265ecf5b5", completed=False),
             ]
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
 
         await TodoService.bulk_update_todos(
-            BulkUpdateRequest(todo_ids=["b", "c"], updates=TodoUpdateRequest(completed=False)),
+            BulkUpdateRequest(
+                todo_ids=["3e23e8160039594a33894f65", "2e7d2c03a9507ae265ecf5b5"],
+                updates=TodoUpdateRequest(completed=False),
+            ),
             FAKE_USER_ID,
         )
 
@@ -2710,17 +2920,24 @@ class TestReopenWatchesTheRefAgain:
     async def test_a_bulk_reopen_watches_each_thread_again(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
     ):
-        mock_todo_repo.find_by_ids = AsyncMock(return_value=[_completed_thread_todo("b")])
+        mock_todo_repo.find_by_ids = AsyncMock(
+            return_value=[_completed_thread_todo("3e23e8160039594a33894f65")]
+        )
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
 
         with patch(_REGISTER, new_callable=AsyncMock, side_effect=_registered) as register:
             await TodoService.bulk_update_todos(
-                BulkUpdateRequest(todo_ids=["b"], updates=TodoUpdateRequest(completed=False)),
+                BulkUpdateRequest(
+                    todo_ids=["3e23e8160039594a33894f65"],
+                    updates=TodoUpdateRequest(completed=False),
+                ),
                 FAKE_USER_ID,
             )
 
-        assert {c.kwargs["todo_id"] for c in register.await_args_list} == {"b"}
+        assert {c.kwargs["todo_id"] for c in register.await_args_list} == {
+            "3e23e8160039594a33894f65"
+        }
         assert register.await_count == 2
 
     async def test_a_bulk_reopen_of_two_todos_about_one_thread_writes_nothing(
@@ -2729,9 +2946,9 @@ class TestReopenWatchesTheRefAgain:
         """Neither is open, so each passes the holder check; the ordered write would half-land."""
         mock_todo_repo.find_by_ids = AsyncMock(
             return_value=[
-                _completed_thread_todo("a"),
-                _make_todo_doc(todo_id="c", completed=True),
-                _completed_thread_todo("b"),
+                _completed_thread_todo("ca978112ca1bbdcafac231b3"),
+                _make_todo_doc(todo_id="2e7d2c03a9507ae265ecf5b5", completed=True),
+                _completed_thread_todo("3e23e8160039594a33894f65"),
             ]
         )
         mock_todo_repo.find_open_by_external_ref = AsyncMock(return_value=None)
@@ -2742,14 +2959,21 @@ class TestReopenWatchesTheRefAgain:
         ):
             await TodoService.bulk_update_todos(
                 BulkUpdateRequest(
-                    todo_ids=["a", "c", "b"], updates=TodoUpdateRequest(completed=False)
+                    todo_ids=[
+                        "ca978112ca1bbdcafac231b3",
+                        "2e7d2c03a9507ae265ecf5b5",
+                        "3e23e8160039594a33894f65",
+                    ],
+                    updates=TodoUpdateRequest(completed=False),
                 ),
                 FAKE_USER_ID,
             )
 
         assert raised.value.status_code == 409
         assert raised.value.code == "external_ref_reopened_twice"
-        assert raised.value.public == {"todo_ids": ["a", "b"]}
+        assert raised.value.public == {
+            "todo_ids": ["ca978112ca1bbdcafac231b3", "3e23e8160039594a33894f65"]
+        }
         assert raised.value.message == (
             "Two of the selected todos track the same thing; only one can be reopened"
         )

@@ -476,7 +476,6 @@ class TestSyncUsageRealTime:
         mock_reset.return_value = datetime(2026, 4, 1, tzinfo=UTC)
         usage = FeatureUsage(
             feature_key="chat_messages",
-            feature_title="Chat Messages",
             period=UsagePeriod.DAY,
             used=3,
             limit=0,
@@ -526,10 +525,6 @@ class TestCollectFeatureUsage:
         self.redis = AsyncMock()
         self.limiter.redis = self.redis
 
-    @patch(
-        "app.api.v1.middleware.tiered_rate_limiter.get_feature_info",
-        return_value=FeatureInfo(title="Chat", description="Chat messages"),
-    )
     @patch("app.api.v1.middleware.tiered_rate_limiter.get_reset_time")
     @patch(
         "app.api.v1.middleware.tiered_rate_limiter.FEATURE_LIMITS",

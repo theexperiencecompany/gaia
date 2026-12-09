@@ -12,6 +12,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import Int32
 from app.schemas.common import ResponseModel
 
 GLOBAL_INSTRUCTIONS_SCOPE = "global"
@@ -38,7 +39,7 @@ class UserInstructionsDocument(UserScopedDocument):
     #: The integration the instructions are for; None for the global scope.
     integration_id: str | None = None
     content: str = ""
-    revision: int = 0
+    revision: Int32 = 0
     updated_by: InstructionsEditor = InstructionsEditor.USER
     updated_at: datetime | None = None
 

@@ -373,9 +373,6 @@ class LocalInviteRow(Base):
     created_by: Mapped[str] = user_id_column()
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    used_by: Mapped[str | None] = mapped_column(
-        Text, ForeignKey(USERS_ID, ondelete="SET NULL"), index=True
-    )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()

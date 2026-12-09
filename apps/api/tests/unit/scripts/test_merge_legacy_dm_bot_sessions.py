@@ -155,7 +155,7 @@ class TestPlanMerge:
         }
         fields[missing] = ""
 
-        row = BotSessionDocument(**fields)
+        row = BotSessionDocument.model_construct(**fields)
         assert plan_merge(row, None, canonical_key_for(row)) is None
 
     def test_a_row_whose_canonical_key_is_itself_is_left_alone(self) -> None:

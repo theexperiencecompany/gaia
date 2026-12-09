@@ -347,4 +347,7 @@ def test_every_catalogue_row_loads_back_as_the_plan_the_api_reads() -> None:
     """Regression (live test): the dev seed wrote a hand-made row without duration/created_at, so /payments/plans 500'd."""
     for plan in build_plan_catalogue(MONTHLY, YEARLY):
         stored = plan.model_dump(exclude={"id"})
-        assert PlanDocument.model_validate({**stored, "id": "row"}).name == plan.name
+        assert (
+            PlanDocument.model_validate({**stored, "id": "634768dae1474506e4bf7d34"}).name
+            == plan.name
+        )

@@ -19,7 +19,6 @@ from app.models.workflow_models import (
     TriggerType,
     UpdateWorkflowRequest,
     Workflow,
-    WorkflowOrigin,
 )
 from app.models.workflow_tool_models import (
     DataT,
@@ -227,7 +226,6 @@ async def create_workflow_directly(
             request=request,
             user_id=user_id,
             user_timezone=user_timezone,
-            created_via=WorkflowOrigin.CHAT_AGENT,
             source_conversation_id=source_conversation_id,
         )
 

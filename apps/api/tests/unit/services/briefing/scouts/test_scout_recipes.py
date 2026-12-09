@@ -35,14 +35,14 @@ _SCOUT = ScoutDocument(
     integration_id="linear",
     status=ScoutStatus.WATCHING,
     tool_fingerprint="fp-1",
-    recipe_id="recipe-1",
+    recipe_id="41c790c31c71bddfc94d27c8",
     learned_at=_LEARNED_AT,
 )
 
 
 def _recipe(watch: ScoutWatch | None) -> ScoutRecipeDocument:
     return ScoutRecipeDocument(
-        id="recipe-1",
+        id="41c790c31c71bddfc94d27c8",
         integration_id="linear",
         tool_fingerprint="fp-1",
         watch=watch,
@@ -57,7 +57,7 @@ async def test_a_watching_scout_replays_the_watch_its_recipe_holds(
     monkeypatch.setattr(scout_recipes_repository, "get", get)
 
     assert await watch_of(_SCOUT) == _WATCH
-    get.assert_awaited_once_with("recipe-1")
+    get.assert_awaited_once_with("41c790c31c71bddfc94d27c8")
 
 
 @pytest.mark.parametrize("recipe", [None, _recipe(None)], ids=["recipe_gone", "no_watch"])
@@ -69,7 +69,7 @@ async def test_a_recipe_with_no_watch_to_replay_fails_loud(
     with pytest.raises(LookupError) as raised:
         await watch_of(_SCOUT)
 
-    assert str(raised.value) == "scout recipe recipe-1 holds no watch to replay"
+    assert str(raised.value) == "scout recipe 41c790c31c71bddfc94d27c8 holds no watch to replay"
 
 
 async def test_a_watching_scout_that_names_no_recipe_fails_loud() -> None:

@@ -40,6 +40,7 @@ from pydantic import ValidationError
 
 from app.config.oauth_config import get_integration_by_id
 from app.models.trigger_configs import (
+    TRIGGER_CONFIG_CLASSES,
     CalendarEventCreatedConfig,
     CalendarEventStartingSoonConfig,
     GitHubCommitEventConfig,
@@ -153,7 +154,6 @@ def _make_workflow(
         activated=activated,
         trigger_config=TriggerConfig(
             type=trigger_type,
-            enabled=True,
             trigger_name=trigger_name,
             composio_trigger_ids=composio_trigger_ids or [],
             trigger_data=trigger_data,
@@ -167,10 +167,12 @@ def _make_trigger_config(
     trigger_data: Any = None,
     composio_trigger_ids: list[str] | None = None,
 ) -> TriggerConfig:
-    """Build a TriggerConfig for testing."""
-    return TriggerConfig(
+    """Build a TriggerConfig for testing; a name no workflow can store reaches a handler's refusal of it."""
+    build = (
+        TriggerConfig if trigger_name in TRIGGER_CONFIG_CLASSES else TriggerConfig.model_construct
+    )
+    return build(
         type=trigger_type,
-        enabled=True,
         trigger_name=trigger_name,
         trigger_data=trigger_data,
         composio_trigger_ids=composio_trigger_ids,
@@ -280,7 +282,7 @@ class TestTriggerHandlerBase:
         handler = _ConcreteTriggerHandler()
         result = await handler._register_triggers_parallel(
             user_id=USER_ID,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
             configs=[],
             composio_slug="TEST_SLUG",
         )
@@ -297,7 +299,7 @@ class TestTriggerHandlerBase:
         handler = _ConcreteTriggerHandler()
         result = await handler._register_triggers_parallel(
             user_id=USER_ID,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
             configs=[{"key": "val1"}, {"key": "val2"}],
             composio_slug="TEST_SLUG",
         )
@@ -318,7 +320,7 @@ class TestTriggerHandlerBase:
         handler = _ConcreteTriggerHandler()
         result = await handler._register_triggers_parallel(
             user_id=USER_ID,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
             configs=[{"key": "val1"}],
             composio_slug="TEST_SLUG",
         )
@@ -348,7 +350,7 @@ class TestTriggerHandlerBase:
         with pytest.raises(TriggerRegistrationError, match="Failed to register"):
             await handler._register_triggers_parallel(
                 user_id=USER_ID,
-                trigger_name="test_trigger",
+                trigger_name="gmail_new_message",
                 configs=[{"a": 1}, {"b": 2}],
                 composio_slug="TEST_SLUG",
             )
@@ -367,7 +369,7 @@ class TestTriggerHandlerBase:
         with pytest.raises(TriggerRegistrationError):
             await handler._register_triggers_parallel(
                 user_id=USER_ID,
-                trigger_name="test_trigger",
+                trigger_name="gmail_new_message",
                 configs=[{"x": 1}],
                 composio_slug="TEST_SLUG",
                 config_description_fn=desc_fn,
@@ -400,11 +402,11 @@ class TestTriggerHandlerBase:
         with pytest.raises(TriggerRegistrationError) as exc_info:
             await handler._register_triggers_parallel(
                 user_id=USER_ID,
-                trigger_name="test_trigger",
+                trigger_name="gmail_new_message",
                 configs=[{"a": 1}, {"b": 2}],
                 composio_slug="TEST_SLUG",
             )
-        assert exc_info.value.trigger_name == "test_trigger"
+        assert exc_info.value.trigger_name == "gmail_new_message"
 
     # -- process_event --
 
@@ -533,7 +535,7 @@ class TestTriggerHandlerBase:
         handler = _ConcreteTriggerHandler()
         result = await handler.get_config_options(
             TriggerOptionsQuery(
-                trigger_name="test_trigger",
+                trigger_name="gmail_new_message",
                 field_name="some_field",
                 user_id=USER_ID,
                 integration_id="test",

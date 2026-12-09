@@ -22,6 +22,7 @@ from app.models.workflow_execution_models import (
     WorkflowExecutionsResponse,
     WorkflowExecutionStatus,
 )
+from app.models.workflow_models import TriggerType
 from app.services.workflow.run_trace import render_last_run
 from shared.py.wide_events import log
 
@@ -157,7 +158,7 @@ async def create_execution(
     """Create a workflow execution record with status "running", under the id the fire was started with.
 
     Args:
-        trigger_type: manual, schedule, or an integration name.
+        trigger_type: a TriggerType value.
         run_mode: system for a pipeline; an agent run until the playbook check picks a path.
         scheduled_for: the schedule occurrence the fire was armed for.
     """
@@ -168,7 +169,7 @@ async def create_execution(
             user_id=user_id,
             status="running",
             started_at=datetime.now(UTC),
-            trigger_type=trigger_type,
+            trigger_type=TriggerType(trigger_type),
             run_mode=run_mode,
             scheduled_for=scheduled_for,
         )
@@ -215,7 +216,7 @@ async def record_skipped_execution(
             end_reason=end_reason,
             started_at=now,
             completed_at=now,
-            trigger_type=trigger_type,
+            trigger_type=TriggerType(trigger_type),
             conversation_id=conversation_id,
             summary=summary,
             scheduled_for=attempt.scheduled_for,

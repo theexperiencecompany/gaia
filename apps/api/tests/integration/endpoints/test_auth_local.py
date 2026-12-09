@@ -22,6 +22,7 @@ import bcrypt as bcrypt_lib
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.settings import settings
@@ -251,14 +252,12 @@ class InviteStore:
             None,
         )
 
-    async def redeem(
-        self, token_hash: str, now: datetime, used_by: str
-    ) -> LocalInviteDocument | None:
+    async def redeem(self, token_hash: str, now: datetime) -> LocalInviteDocument | None:
         await asyncio.sleep(0)
         invite = await self.find_redeemable(token_hash, now)
         if invite is None:
             return None
-        self.invites[invite.id] = invite.model_copy(update={"used_at": now, "used_by": used_by})
+        self.invites[invite.id] = invite.model_copy(update={"used_at": now})
         return self.invites[invite.id]
 
 
@@ -266,7 +265,7 @@ class SettingsStore:
     """In-memory instance_settings keyed by business key."""
 
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)
@@ -607,7 +606,6 @@ class TestMemberSignup:
         assert await resolve_session_token(response.cookies["gaia_session"]) == member.id
         redeemed = invite_store.invites[invite.id]
         assert redeemed.used_at is not None
-        assert redeemed.used_by == member.id
         captured.assert_called_once_with(UserId(member.id), InstanceMemberJoined(via="invite"))
 
     async def test_an_invite_admits_only_one_account(

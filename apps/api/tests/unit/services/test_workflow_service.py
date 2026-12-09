@@ -16,6 +16,7 @@ from app.models.workflow_execution_models import (
     WorkflowExecution,
     WorkflowExecutionDocument,
     WorkflowExecutionsResponse,
+    WorkflowExecutionStatus,
 )
 from app.models.workflow_models import (
     TriggerConfig,
@@ -32,6 +33,7 @@ from app.services.workflow.execution_service import (
 )
 from app.services.workflow.queue_service import WorkflowQueueService
 from app.services.workflow.validators import WorkflowValidator
+from tests.factories import run_outcome
 from tests.helpers import captured_wide_event
 
 # ---------------------------------------------------------------------------
@@ -69,7 +71,7 @@ def _make_execution(
     *,
     execution_id: str = EXECUTION_ID,
     started_at: datetime | None = None,
-    status: str = "running",
+    status: WorkflowExecutionStatus = "running",
     duration_seconds: float | None = None,
     **overrides: object,
 ) -> WorkflowExecutionDocument:
@@ -80,6 +82,7 @@ def _make_execution(
         "user_id": USER_ID,
         "status": status,
         "started_at": started_at or datetime.now(UTC),
+        **run_outcome(status, started_at or datetime.now(UTC)),
         "duration_seconds": duration_seconds,
     }
     data.update(overrides)
@@ -160,10 +163,10 @@ class TestCreateExecution:
         result = await create_execution(
             workflow_id=WORKFLOW_ID,
             user_id=USER_ID,
-            trigger_type="gmail",
+            trigger_type="integration",
         )
 
-        assert result.trigger_type == "gmail"
+        assert result.trigger_type == "integration"
 
     async def test_started_at_is_recent_utc_datetime(self, mock_executions_repo):
         mock_executions_repo.create = AsyncMock(side_effect=lambda doc: doc)

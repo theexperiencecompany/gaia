@@ -81,7 +81,6 @@ def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
                     description="",
                     category="test",
                     provider=integration_id,
-                    scopes=[],
                     managed_by="internal",
                 )
             ]

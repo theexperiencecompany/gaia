@@ -4,7 +4,7 @@ Clean and lean workflow models for GAIA workflow system.
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum, StrEnum
+from enum import Enum
 from typing import Annotated, Any, TypedDict
 import uuid
 
@@ -21,12 +21,13 @@ from pydantic import (
 
 from app.constants.workflows import WorkflowDelivery
 from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
     ScheduledTaskStatus,
 )
-from app.models.trigger_configs import TriggerConfigData
+from app.models.trigger_configs import TriggerConfigData, TriggerName
 from app.models.trigger_gate_models import GateCondition, GateEdit, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 from app.utils.cron_utils import get_next_run_time
@@ -58,16 +59,6 @@ class TriggerType(str, Enum):
 def new_workflow_id() -> str:
     """Mint a workflow id: by the model's default, or by a creator that needs it before the insert."""
     return f"wf_{uuid.uuid4().hex[:12]}"
-
-
-class WorkflowOrigin(StrEnum):
-    """What created a workflow; WorkflowCreated's origin plus the provisioner's system."""
-
-    USER_CREATED = "user_created"
-    CHAT_AGENT = "chat_agent"
-    TODO_CONVERTED = "todo_converted"
-    TODO_REQUESTED = "todo_requested"
-    SYSTEM = "system"
 
 
 class IntegrationRef(BaseModel):
@@ -123,7 +114,7 @@ class TriggerConfig(BaseModel):
 
     # Specific trigger slug (e.g., "calendar_event_created", "github_commit_event")
     # Used by frontend to identify which trigger is selected
-    trigger_name: str | None = Field(
+    trigger_name: TriggerName | None = Field(
         default=None,
         description="Specific trigger slug for identification",
     )
@@ -573,7 +564,6 @@ class WorkflowStatusResponse(BaseModel):
 class RegenerateStepsRequest(BaseModel):
     """Request model for regenerating workflow steps."""
 
-    instruction: str = Field(min_length=1, description="Instruction for how to modify the workflow")
     reason: str | None = Field(default=None, description="Reason for regeneration")
     force_different_tools: bool = Field(
         default=False, description="Force the use of different tools"
@@ -802,7 +792,7 @@ class WorkflowDocument(Workflow, StoredDocument):
     """
 
     # Resolves the Workflow.id vs StoredDocument.id diamond: a stored workflow always has its wf_ id.
-    id: str = Field(default_factory=new_workflow_id)
+    id: NonBlankStr = Field(default_factory=new_workflow_id)
 
     #: What a blocked run named as missing when it paused this workflow —
     #: not always what compute_required_integrations reads off the declared
@@ -813,12 +803,23 @@ class WorkflowDocument(Workflow, StoredDocument):
     last_playbook_discard: PlaybookDiscard | None = None
     #: When it was last switched off, by the user or the system; None while activated.
     deactivated_at: datetime | None = None
-    #: None on a workflow created before origins were recorded.
-    created_via: WorkflowOrigin | None = None
     #: The chat the agent created it from.
     source_conversation_id: str | None = None
     #: When an event last matched its integration trigger, to within the write throttle.
     trigger_last_event_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _state_agrees_with_what_the_table_checks(self) -> "WorkflowDocument":
+        if self.activated and self.deactivated_at is not None:
+            raise ValueError("deactivated_at is set only while the workflow is off")
+        if self.is_explore and self.activated:
+            raise ValueError("an explore template is never activated")
+        if self.user_id is None and not self.is_explore:
+            raise ValueError("only an explore template has no owner")
+        step_ids = [step.id for step in self.steps]
+        if len(step_ids) != len(set(step_ids)):
+            raise ValueError("a workflow lists each step once, by id")
+        return self
 
 
 class WorkflowCreatorInfo(BaseModel):

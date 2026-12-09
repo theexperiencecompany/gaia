@@ -10,9 +10,10 @@ To add a new trigger:
 3. Add the class to the TriggerConfigData union
 """
 
-from typing import Annotated, Literal, Union, get_args
+import re
+from typing import Annotated, Final, Literal, Union, get_args
 
-from pydantic import BaseModel, Discriminator, Field
+from pydantic import BaseModel, Discriminator, Field, StringConstraints
 
 # Upper bound for the Gmail polling interval. Allows day-scale intervals (e.g.
 # a weekly digest) while staying within a sane range Composio will accept.
@@ -387,3 +388,21 @@ def trigger_config_classes() -> dict[str, type[BaseTriggerConfigData]]:
 
 #: Every trigger a workflow or todo may name: the owned registry the trigger_name CHECKs admit.
 TRIGGER_CONFIG_CLASSES = trigger_config_classes()
+
+#: A trigger name the registry owns, the set the trigger_name CHECKs admit.
+TriggerName = Annotated[
+    str,
+    StringConstraints(pattern="^(?:" + "|".join(map(re.escape, TRIGGER_CONFIG_CLASSES)) + ")$"),
+]
+
+#: Trigger name of a todo's subscription to one of its sandbox runs; no workflow can name it.
+SANDBOX_RUN_TRIGGER: Final = "sandbox_run"
+
+#: Every trigger a todo may subscribe to: the registry's, and its own sandbox runs.
+TODO_TRIGGER_NAMES = (*TRIGGER_CONFIG_CLASSES, SANDBOX_RUN_TRIGGER)
+
+#: A trigger name a todo's subscription may carry, the set its trigger_name CHECK admits.
+SubscriptionTriggerName = Annotated[
+    str,
+    StringConstraints(pattern="^(?:" + "|".join(map(re.escape, TODO_TRIGGER_NAMES)) + ")$"),
+]

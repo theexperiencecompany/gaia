@@ -150,7 +150,7 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
 
     async def mark_day_zero_hello_sent(self, user_id: str, platform: str) -> None:
         """Record that GAIA's first text after a platform link went out, and where."""
-        hello = DayZeroHello(sent_at=datetime.now(UTC), platform=platform)
+        hello = DayZeroHello(platform=platform)
         await self._set(user_id, {"day_zero_hello": hello.model_dump(mode="json")})
 
 

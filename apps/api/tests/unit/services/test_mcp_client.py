@@ -172,7 +172,6 @@ def _make_oauth_discovery(
     defaults: dict[str, Any] = {
         "as_metadata": as_metadata,
         "resource": SERVER_URL,
-        "discovery_method": "rfc9728_prm",
     }
     defaults.update(overrides)
     return OAuthDiscovery(**defaults)
@@ -2697,7 +2696,6 @@ class TestDiscoverOAuthConfig:
 
         with patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, config)
-        assert result.discovery_method == "preconfigured"
         assert str(result.as_metadata.authorization_endpoint) == "https://auth.com/authorize"
         assert str(result.as_metadata.token_endpoint) == "https://auth.com/token"
 
@@ -2750,7 +2748,6 @@ class TestDiscoverOAuthConfig:
         ):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, mcp_config)
         mock_extract.assert_awaited_once_with(SERVER_URL)
-        assert result.discovery_method == "rfc9728_prm"
         assert (
             str(result.as_metadata.authorization_endpoint) == "https://auth.example.com/authorize"
         )
@@ -2787,7 +2784,6 @@ class TestDiscoverOAuthConfig:
             patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"),
         ):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, mcp_config)
-        assert result.discovery_method == "direct_oauth"
         assert str(result.as_metadata.authorization_endpoint) == "https://srv.example.com/authorize"
 
     async def test_raises_when_all_discovery_fails(self):

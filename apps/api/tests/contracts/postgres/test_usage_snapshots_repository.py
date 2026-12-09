@@ -31,7 +31,6 @@ async def repo(make_user: MakeUser) -> UsageSnapshotsRepository:
 def _feature(used: int) -> FeatureUsage:
     return FeatureUsage(
         feature_key="chat",
-        feature_title="Chat",
         period=UsagePeriod.MONTH,
         used=used,
         limit=100,

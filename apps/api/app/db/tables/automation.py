@@ -27,7 +27,14 @@ from app.agents.skills.models import SkillSource
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import Author, Process, free_label, process_id
+from app.db.tables.column_kinds import (
+    Author,
+    Process,
+    Reader,
+    free_label,
+    process_id,
+    recorded_fact,
+)
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
@@ -42,6 +49,7 @@ from app.db.tables.columns import (
     updated_at_column,
     user_id_column,
 )
+from app.models.field_types import CLASSIFIER_FINGERPRINT_SHAPE
 from app.models.playbook_models import PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus
 from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES
@@ -52,7 +60,7 @@ from app.models.workflow_execution_models import (
     RunPathReason,
     WorkflowExecution,
 )
-from app.models.workflow_models import TriggerType, WorkflowOrigin
+from app.models.workflow_models import TriggerType
 
 #: The workflows table's key, which steps, runs, playbooks and linked todos reference.
 _WORKFLOWS_ID = "workflows.id"
@@ -119,7 +127,6 @@ class WorkflowRow(Base):
         Boolean, Computed("source_todo_id IS NOT NULL", persisted=True), nullable=False
     )
     source_todo_id: Mapped[str | None] = mapped_column(Text)
-    created_via: Mapped[str | None] = mapped_column(Text)
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
@@ -151,7 +158,6 @@ class WorkflowRow(Base):
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
-        one_of("created_via", members(WorkflowOrigin)),
         CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
         CheckConstraint(
             "NOT activated OR deactivated_at IS NULL", name="deactivated_at_only_while_off"
@@ -275,9 +281,13 @@ class WorkflowExecutionRow(Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="manual")
     end_reason: Mapped[str | None] = mapped_column(Text)
-    run_mode: Mapped[str] = mapped_column(Text, nullable=False, server_default="agent")
+    run_mode: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="agent", **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
     playbook_id: Mapped[str | None] = mapped_column(Text)
-    playbook_reason: Mapped[str | None] = mapped_column(Text)
+    playbook_reason: Mapped[str | None] = mapped_column(
+        Text, **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivery: Mapped[str | None] = mapped_column(Text)
     notification_id: Mapped[str | None] = mapped_column(Text)
@@ -562,7 +572,9 @@ class ToolReadOnlyVerdictRow(Base):
 
     __table_args__ = (
         object_id(),
-        CheckConstraint("classifier ~ '^[^:]+:.+:[0-9a-f]{64}$'", name="classifier_fingerprint"),
+        CheckConstraint(
+            f"classifier ~ '{CLASSIFIER_FINGERPRINT_SHAPE}'", name="classifier_fingerprint"
+        ),
         UniqueConstraint("tool_hash", "classifier"),
         Index("ix_tool_read_only_verdicts_classified_at", "classified_at"),
     )

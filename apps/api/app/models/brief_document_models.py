@@ -13,6 +13,7 @@ from app.models.brief_item_models import ItemState
 from app.models.brief_payload_models import BriefingPayload
 from app.models.briefing_state_models import BagDraw
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import FiniteFloat, NonBlankStr
 from app.models.scout_models import Sighting
 
 
@@ -26,10 +27,10 @@ class EditionLayout(BaseModel):
 
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
-    fold: float | None = Field(
+    fold: FiniteFloat | None = Field(
         default=None, description="Share of the edition's height where its letter folds."
     )
-    paper: list[float] | None = Field(
+    paper: list[FiniteFloat] | None = Field(
         default=None,
         description="The paper's box on its desk as [left, top, right, bottom] shares; None when it fills the image.",
     )
@@ -101,7 +102,7 @@ class BriefingModel(UserScopedDocument):
         extra="ignore", from_attributes=True, json_schema_serialization_defaults_required=True
     )
 
-    id: str = Field(default_factory=new_briefing_id)
+    id: NonBlankStr = Field(default_factory=new_briefing_id)
     #: The user's local day the brief is for.
     date: dt.date
     kind: BriefingKind = BriefingKind.DAILY

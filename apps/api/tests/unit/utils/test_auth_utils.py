@@ -235,7 +235,7 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(session)
         db_doc = _db_user_doc(
             email="bob@test.io",
-            user_id="aabbccdd11223344",
+            user_id="7ed79a86ee8093bc21fa46db",
             name="Bob Jones",
             timezone="Europe/London",
         )
@@ -248,7 +248,7 @@ class TestAuthenticateWorkosSession:
             )
 
         assert user_info.auth_provider == "workos"
-        assert user_info.user_id == "aabbccdd11223344"
+        assert user_info.user_id == "7ed79a86ee8093bc21fa46db"
         assert user_info.email == "bob@test.io"
         assert user_info.name == "Bob Jones"
         assert user_info.timezone == "Europe/London"
@@ -581,7 +581,7 @@ class TestAuthenticateWorkosSession:
         session = _make_session(auth_response)
         client = _make_workos_client(session)
         db_doc = {
-            "id": "user_id_abc",
+            "id": "65131a9a76f64e96968e98db",
             "email": "alice@example.com",
             "name": "Alice Smith",
             "timezone": "UTC",
@@ -599,7 +599,7 @@ class TestAuthenticateWorkosSession:
 
         assert user_info is not None
         assert user_info.hil_preferences == HILPreferences(mode="auto")
-        assert user_info.user_id == "user_id_abc"
+        assert user_info.user_id == "65131a9a76f64e96968e98db"
         assert user_info.picture is None
         assert "custom_field" not in user_info.model_dump()
 
@@ -821,7 +821,7 @@ class TestBuildUserContextLocalOnboarding:
     ) -> None:
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
         user_doc = UserDocument.model_validate(
-            {"id": "u1", "email": "a@b.c", "onboarding": {"completed": False}}
+            {"id": "bb82030dbc2bcaba32a90bf2", "email": "a@b.c", "onboarding": {"completed": False}}
         )
 
         context = build_user_context(user_doc, auth_provider="local")
@@ -833,7 +833,7 @@ class TestBuildUserContextLocalOnboarding:
         """Hosted deployments are untouched: stored False stays False."""
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
         user_doc = UserDocument.model_validate(
-            {"id": "u1", "email": "a@b.c", "onboarding": {"completed": False}}
+            {"id": "bb82030dbc2bcaba32a90bf2", "email": "a@b.c", "onboarding": {"completed": False}}
         )
 
         context = build_user_context(user_doc, auth_provider="workos")

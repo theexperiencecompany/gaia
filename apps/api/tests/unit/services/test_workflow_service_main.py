@@ -1,7 +1,6 @@
 """Unit tests for WorkflowService and its collaborators: generation, scheduling, queueing, triggers, and validation."""
 
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from langchain_core.exceptions import OutputParserException
@@ -36,7 +35,6 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowExecutionRequest,
     WorkflowExecutionResponse,
-    WorkflowOrigin,
     WorkflowStatusResponse,
     WorkflowStep,
 )
@@ -169,8 +167,6 @@ def _make_workflow_doc(workflow: Workflow | None = None, **overrides) -> Workflo
 # singleton; tests patch its methods instead of a raw session.
 _REPO = "app.services.workflow.service.workflow_repository"
 
-_create = partial(WorkflowService.create_workflow, created_via=WorkflowOrigin.USER_CREATED)
-
 
 def _stores() -> AsyncMock:
     """Answer the repository's create the way it does: with the document it stored."""
@@ -275,7 +271,7 @@ class TestEnsurePublicWorkflowSlug:
         return_value="explore-row",
     )
     async def test_explore_only_row_is_backfilled(self, _mock_generate, mock_backfill):
-        row = _make_workflow_doc(is_public=False, is_explore=True, slug=None)
+        row = _make_workflow_doc(is_public=False, is_explore=True, activated=False, slug=None)
         mock_backfill.return_value = _make_workflow_doc(slug="explore-row")
 
         await ensure_public_workflow_slug(row)
@@ -332,7 +328,7 @@ class TestCreateWorkflow:
     ):
         """Regression: a workflow was saved for "system", the template owner, and then ran."""
         with pytest.raises(auth_utils.OwnerNotFoundError):
-            await _create(_make_create_request(), owner)
+            await WorkflowService.create_workflow(_make_create_request(), owner)
 
         mock_create.assert_not_awaited()
 
@@ -345,7 +341,7 @@ class TestCreateWorkflow:
     @patch(f"{_REPO}.create", new_callable=_stores)
     async def test_create_manual_workflow_success(self, mock_create, mock_scheduler, mock_queue):
         request = _make_create_request()
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert isinstance(result, Workflow)
         assert result.title == "New Workflow"
@@ -365,7 +361,7 @@ class TestCreateWorkflow:
     ):
         steps = [WorkflowStep(id="s1", title="Pre-existing", description="Already defined")]
         request = _make_create_request(steps=steps)
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert isinstance(result, Workflow)
         # Should NOT queue generation when steps are provided
@@ -391,7 +387,7 @@ class TestCreateWorkflow:
         )
         request.system_workflow_key = "gmail:email_intelligence"
 
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert result is already_provisioned
         mock_find_system.assert_awaited_once_with(USER_ID, "gmail:email_intelligence")
@@ -412,7 +408,7 @@ class TestCreateWorkflow:
         request = _make_create_request(
             steps=[WorkflowStep(id="s1", title="Read inbox", description="d")]
         )
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert result.activated is False
         mock_create.assert_awaited_once()
@@ -450,7 +446,7 @@ class TestCreateWorkflow:
             steps=[WorkflowStep(id="s1", title="File it", description="d")],
         )
 
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         mock_register.assert_not_awaited()
         assert result.activated is False
@@ -471,7 +467,7 @@ class TestCreateWorkflow:
         request = _make_create_request(
             steps=[WorkflowStep(id="s1", title="Remind me", description="d")]
         )
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert result.activated is True
 
@@ -492,7 +488,7 @@ class TestCreateWorkflow:
         mock_get.return_value = generated_wf
 
         request = _make_create_request(generate_immediately=True)
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         mock_gen.assert_awaited_once()
         assert result == generated_wf
@@ -512,7 +508,7 @@ class TestCreateWorkflow:
             trigger_config=trigger,
             steps=[WorkflowStep(id="s1", title="s", description="d")],
         )
-        await _create(request, USER_ID, user_timezone="America/New_York")
+        await WorkflowService.create_workflow(request, USER_ID, user_timezone="America/New_York")
 
         mock_scheduler.schedule_workflow_execution.assert_awaited_once()
 
@@ -550,7 +546,7 @@ class TestCreateWorkflow:
             trigger_config=trigger,
             steps=[WorkflowStep(id="s1", title="s", description="d")],
         )
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         mock_register.assert_awaited_once()
         assert result.activated is True
@@ -567,16 +563,16 @@ class TestCreateWorkflow:
         self, mock_create, mock_scheduler, mock_register
     ):
         mock_register.side_effect = TriggerRegistrationError(
-            "Registration failed", trigger_name="test_trigger"
+            "Registration failed", trigger_name="gmail_new_message"
         )
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
         )
 
         request = _make_create_request(trigger_config=trigger)
         with pytest.raises(TriggerRegistrationError):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         mock_create.assert_not_awaited()
 
@@ -589,7 +585,7 @@ class TestCreateWorkflow:
 
         request = _make_create_request()
         with pytest.raises(ValueError, match="Failed to create workflow"):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
     @patch(
         "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
@@ -604,7 +600,7 @@ class TestCreateWorkflow:
         """If queueing generation fails, the workflow is still returned."""
 
         request = _make_create_request()
-        result = await _create(request, USER_ID)
+        result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert isinstance(result, Workflow)
 
@@ -641,7 +637,7 @@ class TestCreateWorkflow:
         )
 
         with pytest.raises(RuntimeError, match="insert refused"):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         workflow_id = mock_register.await_args.kwargs["owner_id"]
         unregister.assert_awaited_once_with(
@@ -670,7 +666,7 @@ class TestBriefDeliveryWhileBriefsOff:
         request = _make_create_request().model_copy(update={"delivery": WorkflowDelivery.BRIEF})
 
         with pytest.raises(AppError) as refused:
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         assert (refused.value.status_code, refused.value.code) == (409, BRIEFS_OFF)
         mock_create.assert_not_awaited()
@@ -685,7 +681,7 @@ class TestBriefDeliveryWhileBriefsOff:
     async def test_a_workflow_that_tells_the_user_now_is_still_created(
         self, mock_create, _mock_scheduler, _mock_queue
     ):
-        result = await _create(_make_create_request(), USER_ID)
+        result = await WorkflowService.create_workflow(_make_create_request(), USER_ID)
 
         assert result.delivery is WorkflowDelivery.NOW
         mock_create.assert_awaited_once()
@@ -1048,12 +1044,12 @@ class TestUpdateWorkflow:
     ):
         old_trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="old_trigger",
+            trigger_name="slack_new_message",
             composio_trigger_ids=["old_id_1"],
         )
         new_trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="new_trigger",
+            trigger_name="slack_new_message",
         )
         wf = _make_workflow(trigger_config=old_trigger, activated=True)
         updated_wf = _make_workflow(trigger_config=new_trigger)
@@ -1282,7 +1278,9 @@ class TestCreateWorkflowGate:
         )
 
     async def test_a_drafted_condition_is_stored_as_gaias_gate(self, stored: AsyncMock) -> None:
-        await _create(self._request(runs_only_when="the email is about billing"), USER_ID)
+        await WorkflowService.create_workflow(
+            self._request(runs_only_when="the email is about billing"), USER_ID
+        )
 
         assert stored.await_args.args[0].gate == AuthoredGate(
             condition="the email is about billing", author=GateAuthor.GAIA
@@ -1295,14 +1293,14 @@ class TestCreateWorkflowGate:
             gate={"kind": "authored", "condition": "anything", "author": "user"},
         )
 
-        await _create(request, USER_ID)
+        await WorkflowService.create_workflow(request, USER_ID)
 
         assert stored.await_args.args[0].gate == AuthoredGate(
             condition="the email is about billing", author=GateAuthor.GAIA
         )
 
     async def test_a_create_with_no_condition_has_no_gate(self, stored: AsyncMock) -> None:
-        await _create(self._request(), USER_ID)
+        await WorkflowService.create_workflow(self._request(), USER_ID)
 
         assert stored.await_args.args[0].gate is None
 
@@ -1362,7 +1360,7 @@ class TestDeleteWorkflow:
     ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="calendar_event",
+            trigger_name="calendar_event_created",
             composio_trigger_ids=["tid_1", "tid_2"],
         )
         wf = _make_workflow(trigger_config=trigger)
@@ -1622,11 +1620,13 @@ class TestActivateWorkflow:
     async def test_activate_trigger_registration_failure_raises(self, mock_get, mock_register):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="test_trigger",
+            trigger_name="gmail_new_message",
         )
         wf = _make_workflow(activated=False, trigger_config=trigger)
         mock_get.return_value = wf
-        mock_register.side_effect = TriggerRegistrationError("Failed", trigger_name="test_trigger")
+        mock_register.side_effect = TriggerRegistrationError(
+            "Failed", trigger_name="gmail_new_message"
+        )
 
         with pytest.raises(TriggerRegistrationError):
             await WorkflowService.activate_workflow(WORKFLOW_ID, USER_ID)
@@ -1745,7 +1745,7 @@ class TestDeactivateWorkflow:
     ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
-            trigger_name="calendar_event",
+            trigger_name="calendar_event_created",
             composio_trigger_ids=["tid_1"],
         )
         wf = _make_workflow(activated=True, trigger_config=trigger)
@@ -1937,7 +1937,7 @@ class TestRegisterIntegrationTriggers:
     )
     async def test_integration_trigger_success(self, mock_register):
         trigger = _make_trigger_config(
-            trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event"
+            trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event_created"
         )
         result = await WorkflowService._register_integration_triggers(WORKFLOW_ID, USER_ID, trigger)
         assert result == ["tid_1"]
@@ -2829,7 +2829,7 @@ class TestTriggerConfiguredWaits:
         request = _make_create_request().model_copy(update={"draft_id": draft_id})
 
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         if draft_id:
             report.assert_awaited_once_with(
@@ -2860,7 +2860,7 @@ class TestTriggerConfiguredWaits:
         )
 
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
-            created = await _create(request, USER_ID)
+            created = await WorkflowService.create_workflow(request, USER_ID)
 
         mock_queue.assert_awaited_once_with(created.id, USER_ID)
         failed_logs = [
@@ -2901,7 +2901,7 @@ class TestTriggerConfiguredWaits:
         )
 
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         workflow_id, user_id = mock_generate.await_args.args
         assert workflow_id and user_id == USER_ID
@@ -2932,7 +2932,7 @@ class TestTriggerConfiguredWaits:
             patch("app.utils.auth_utils.user_repository.get", new=users_get),
             pytest.raises(RuntimeError, match="generation failed"),
         ):
-            await _create(request, USER_ID)
+            await WorkflowService.create_workflow(request, USER_ID)
 
         report.assert_not_awaited()
 
@@ -2989,7 +2989,7 @@ class TestTriggerIntegrationIsRequired:
             patch("app.services.workflow.service.workflow_scheduler"),
             patch(f"{_REPO}.create", new_callable=_stores),
         ):
-            result = await _create(request, USER_ID)
+            result = await WorkflowService.create_workflow(request, USER_ID)
 
         assert result.activated is False
         # The gate asked about this user's connections, not anyone's.

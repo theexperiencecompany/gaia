@@ -29,7 +29,7 @@ def test_an_applied_step_moves_as_its_row_so_the_release_never_reruns_it() -> No
 
     moved = SPEC.move(document)
 
-    assert moved.rows == {"deploy_steps": [{"name": "fill_memory_vectors", "applied_at": APPLIED}]}
+    assert moved.rows == {"deploy_steps": [{"name": "fill_memory_vectors"}]}
 
 
 def test_a_step_claimed_but_never_finished_is_left_to_run_again() -> None:

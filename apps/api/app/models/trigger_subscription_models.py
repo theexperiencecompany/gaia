@@ -14,6 +14,8 @@ from uuid import uuid4
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.todos import GAIA_WAKE_TRIGGERS
+from app.models.field_types import FiniteFloat, Int32, NonBlankStr
+from app.models.trigger_configs import SubscriptionTriggerName
 from app.models.trigger_gate_models import QuietHoursBypass, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 
@@ -169,7 +171,7 @@ class SubscriptionCondition(BaseModel):
     field_name: str = Field(description="A field name from the trigger's matchable catalog")
     operator: ConditionOperator
     # bool first: in a smart union an int field would otherwise read True as 1.
-    value: bool | str | int | float
+    value: bool | str | int | FiniteFloat
 
 
 def stored_deadline(value: datetime) -> datetime:
@@ -182,8 +184,8 @@ class TriggerSubscription(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    id: str = Field(default_factory=lambda: str(uuid4()))
-    trigger_name: str
+    id: NonBlankStr = Field(default_factory=lambda: str(uuid4()))
+    trigger_name: SubscriptionTriggerName
     account_id: str | None = Field(
         default=None,
         description="GAIA id of the one connected account whose events fire it; None for every account",
@@ -194,7 +196,7 @@ class TriggerSubscription(BaseModel):
         description="Whether all conditions must hold (AND) or any one (OR)",
     )
     action: SubscriptionAction
-    cooldown_seconds: int = Field(
+    cooldown_seconds: Int32 = Field(
         default=900,
         ge=0,
         description="Minimum gap between two fires of this subscription",
@@ -217,7 +219,7 @@ class TriggerSubscription(BaseModel):
         description="The check a fired event must pass before an EXECUTE subscription runs",
     )
     status: TriggerSubscriptionStatus = TriggerSubscriptionStatus.ACTIVE
-    max_fires: int | None = Field(
+    max_fires: Int32 | None = Field(
         default=None,
         ge=1,
         description="The subscription ends after this many fires; None for no limit",
@@ -226,7 +228,7 @@ class TriggerSubscription(BaseModel):
         default=None,
         description="When the subscription ends, in UTC; None for never",
     )
-    fire_count: int = Field(
+    fire_count: Int32 = Field(
         default=0,
         ge=0,
         description="Fires so far; written only by the atomic fire claim",

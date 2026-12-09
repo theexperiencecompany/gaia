@@ -122,7 +122,7 @@ def _workflow() -> WorkflowDocument:
         title="Daily agenda",
         prompt="Mail the agenda",
         steps=[],
-        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.SCHEDULE),
     )
 
 

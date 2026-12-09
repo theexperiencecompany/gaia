@@ -484,7 +484,7 @@ def _make_multi_step_workflow(user_id: str) -> Workflow:
         title="Morning briefing",
         description="Summarize overnight mail and post it to Slack.",
         prompt="Summarize overnight mail and post it to Slack.",
-        trigger_config=TriggerConfig(type=TriggerType.MANUAL, enabled=True),
+        trigger_config=TriggerConfig(type=TriggerType.MANUAL),
         steps=[
             WorkflowStep(id="s1", title="Read overnight email", category="gmail", description="a"),
             WorkflowStep(

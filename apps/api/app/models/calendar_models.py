@@ -18,6 +18,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from app.models.document_models import StoredDocument
+from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
 
 
@@ -254,7 +255,7 @@ class CalendarEventPageResponse(BaseModel):
     next_page_token: str | None = Field(default=None, serialization_alias="nextPageToken")
 
 
-class CalendarEventFetchResult(BaseModel):
+class CalendarEventFetchResult(WireModel):
     """Result of paging one calendar's events to exhaustion — internal to the
     calendar service."""
 
@@ -282,7 +283,7 @@ class CalendarListCard(ResponseModel):
     backgroundColor: str | None
 
 
-class CalendarSearchResult(BaseModel):
+class CalendarSearchResult(WireModel):
     """Result of a native Google Calendar search across the user's calendars."""
 
     query: str
@@ -298,14 +299,14 @@ class GoogleConferenceSolutionKey(BaseModel):
     type: str
 
 
-class GoogleConferenceCreateRequest(BaseModel):
+class GoogleConferenceCreateRequest(WireModel):
     """Google ``conferenceData.createRequest`` — asks Google to mint a Meet link."""
 
     requestId: str
     conferenceSolutionKey: GoogleConferenceSolutionKey
 
 
-class GoogleConferenceData(BaseModel):
+class GoogleConferenceData(WireModel):
     """``conferenceData`` asking Google to attach a Meet link to a new event."""
 
     createRequest: GoogleConferenceCreateRequest
@@ -446,7 +447,7 @@ class BatchEventDeleteRequest(BaseModel):
     events: list[EventDeleteRequest] = Field(..., title="List of events to delete")
 
 
-class RecurrenceRule(BaseModel):
+class RecurrenceRule(WireModel):
     """Recurrence rule (RRULE) for a recurring event following RFC 5545."""
 
     frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] = Field(
@@ -578,7 +579,7 @@ class RecurrenceRule(BaseModel):
                     raise ValueError(f"Invalid date: {date}") from e
         return v
 
-    model_config = {"extra": "forbid"}
+    model_config = ConfigDict(extra="forbid")
 
 
 class RecurrenceData(BaseModel):
@@ -606,7 +607,7 @@ class RecurrenceData(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-class EventUpdateRequest(BaseModel):
+class EventUpdateRequest(WireModel):
     """Request to update one event's fields, identified by id and calendar."""
 
     event_id: str = Field(..., title="Event ID to update")

@@ -19,6 +19,7 @@ from app.services.todos.open_state import (
     touches_open_state,
     wake_reason,
 )
+from tests.factories import closed_when_completed
 
 NOW = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
 WAITING_ON_MISSING = f"waiting_on is missing: say what this todo waits for: {WAITING_ON_CHOICES}."
@@ -30,9 +31,9 @@ SCHEDULED_AT_MISSING = (
 
 
 def _todo(**fields: object) -> TodoDocument:
-    base: dict[str, object] = {"id": "t1", "user_id": "u1", "title": "t"}
+    base: dict[str, object] = {"id": "628b49d96dcde97a430dd4f5", "user_id": "u1", "title": "t"}
     base.update(fields)
-    return TodoDocument.model_validate(base)
+    return TodoDocument.model_validate(closed_when_completed(base))
 
 
 def _waiting(on: WaitingOn, days: float = 3, **fields: object) -> TodoDocument:

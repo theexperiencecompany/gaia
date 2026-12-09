@@ -33,7 +33,7 @@ class StepClaimRepository(ConversationRepository):
     """Epoch-fenced writes of the step's holder and of the comms phase it owns."""
 
     async def take_runner(
-        self, conversation_id: str, *, user_id: str, runner_epoch: int, alive_key: str
+        self, conversation_id: str, *, user_id: str, runner_epoch: int
     ) -> TakenFrom | None:
         """Hand the step to epoch runner_epoch + 1, only while runner_epoch is still the last one handed out; None when it is not."""
         async with unit_of_work():
@@ -48,7 +48,7 @@ class StepClaimRepository(ConversationRepository):
             await self._rowcount(
                 sql_update(_Head)
                 .where(*head_is(conversation_id, user_id))
-                .values(runner_epoch=epoch, runner_held_epoch=epoch, runner_alive_key=alive_key)
+                .values(runner_epoch=epoch, runner_held_epoch=epoch)
             )
         return TakenFrom(holder=rows[0]["runner_held_epoch"])
 
@@ -61,7 +61,7 @@ class StepClaimRepository(ConversationRepository):
                 _Head.runner_held_epoch == epoch,
                 _Head.has_unsettled_waking.is_(False),
             )
-            .values(runner_held_epoch=None, runner_alive_key=None)
+            .values(runner_held_epoch=None)
             .returning(_Head.conversation_id)
         )
         return bool(released)

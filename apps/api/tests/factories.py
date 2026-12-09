@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
+import hashlib
 from typing import Any, TypedDict, Unpack
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -22,7 +23,7 @@ from app.models.workflow_execution_models import RunEndReason, WorkflowExecution
 from app.services.storage._vfs_common import TodoProjectionMeta
 from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
-from shared.py.ids import new_object_id
+from shared.py.ids import is_object_id, new_object_id
 
 #: The conversation a unit test projects its screen for.
 CONVERSATION_ID = "c1"
@@ -33,17 +34,36 @@ def make_user_id() -> str:
     return new_object_id()
 
 
+def stable_object_id(label: str) -> str:
+    """Return the ObjectId-format id a label always maps to, so a test names its rows by a readable label."""
+    if is_object_id(label):
+        return label
+    return hashlib.sha256(label.encode()).hexdigest()[: len(new_object_id())]
+
+
 def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:
-    """Build a todo titled title, its id the title unless fields name one; open unless fields say."""
+    """Build a todo titled title, its id the stable id of fields' id or else the title; open unless fields say."""
+    todo_id = fields.pop("id", title)
     return TodoDocument.model_validate(
-        {
-            "id": title,
-            "user_id": user_id or make_user_id(),
-            "title": title,
-            "labels": list(labels),
-            **fields,
-        }
+        closed_when_completed(
+            {
+                "id": stable_object_id(todo_id),
+                "user_id": user_id or make_user_id(),
+                "title": title,
+                "labels": list(labels),
+                **fields,
+            }
+        )
     )
+
+
+def closed_when_completed(fields: dict[str, Any]) -> dict[str, Any]:
+    """Return todo fields that, when they mark it completed, also say when: the two always travel together."""
+    if fields.get("completed") and fields.get("completed_at") is None:
+        return {**fields, "completed_at": datetime.now(UTC)}
+    if fields.get("completed_at") is not None:
+        return {**fields, "completed": True}
+    return fields
 
 
 def make_authenticated_user(**overrides: Any) -> AuthenticatedUser:
@@ -251,7 +271,9 @@ def make_oauth_integration(**overrides: object) -> OAuthIntegration:
     return OAuthIntegration.model_validate(params)
 
 
-def make_reply_item(text: str, *, reply_id: str = "r1", seq: int = 1) -> ReplyItem:
+def make_reply_item(
+    text: str, *, reply_id: str = "82f3e9c695dc6b8d1b11818d", seq: int = 1
+) -> ReplyItem:
     """Build a settled reply's screen item carrying only its text, as one bubble."""
     return ReplyItem(
         id=reply_id,
@@ -299,7 +321,12 @@ def todo_projection_meta(title: str, **fields: Unpack[TodoProjectionFields]) -> 
     }
 
 
-def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> dict[str, object]:
+class RunOutcome(TypedDict, total=False):
+    completed_at: datetime
+    end_reason: RunEndReason | None
+
+
+def run_outcome(status: WorkflowExecutionStatus, started_at: datetime) -> RunOutcome:
     """Return the closing fields a stored run of this status carries: when it ended, and why."""
     if status == "running":
         return {}

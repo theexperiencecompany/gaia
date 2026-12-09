@@ -23,6 +23,7 @@ from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import LoggedEntry
 from app.models.conversation_models import ConversationDocument
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY
+from app.services.conversation.log_store_claim import alive_key
 from gaia_db_migration.build import Rules, Shape, collection, mongo_id, plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
 from gaia_db_migration.load import DocumentKey
@@ -114,7 +115,6 @@ def head_columns(document: RawDocument) -> Row:
         "state": None if head.state is None else head.state.model_dump(mode="json"),
         "runner_epoch": head.runner_epoch,
         "runner_held_epoch": None if head.runner is None else head.runner.epoch,
-        "runner_alive_key": None if head.runner is None else head.runner.alive_key,
         "workflow_id": (document.get("metadata") or {}).get("workflow_id"),
     }
 
@@ -124,7 +124,12 @@ def head_back(document: RawDocument, row: RowMapping) -> RawDocument:
     stored = {k: v for k, v in document.items() if k != AWAITING}
     stored.update(log_head=row["log_head"], state=row["state"], runner_epoch=row["runner_epoch"])
     if row["runner_held_epoch"] is not None:
-        stored["runner"] = {"epoch": row["runner_held_epoch"], "alive_key": row["runner_alive_key"]}
+        stored["runner"] = {
+            "epoch": row["runner_held_epoch"],
+            "alive_key": alive_key(
+                str(document["conversation_id"]), str(document["user_id"]), row["runner_held_epoch"]
+            ),
+        }
     if row["workflow_id"] is not None:
         stored["metadata"] = {"workflow_id": row["workflow_id"]}
     return stored
@@ -223,6 +228,8 @@ class StoredEntry(BaseModel):
 
 #: The legacy notify flag a run's trigger folds into its workflow_delivery on read.
 ENTRY_FOLDED_FIELDS = frozenset({f"run.trigger.{LEGACY_RUN_NOTIFY_KEY}"})
+#: The retired background browser job's flag; no entry sets it now.
+RETIRED_ENTRY_FIELDS = frozenset({"result_follows"})
 
 
 def _entry(document: RawDocument) -> StoredEntry:
@@ -231,7 +238,8 @@ def _entry(document: RawDocument) -> StoredEntry:
         envelope = parse(
             StoredEntryEnvelope, {k: document[k] for k in envelope_keys if k in document}
         )
-        entry_fields = {k: v for k, v in document.items() if k not in envelope_keys and k != "_id"}
+        retired = envelope_keys | RETIRED_ENTRY_FIELDS | {"_id"}
+        entry_fields = {k: v for k, v in document.items() if k not in retired}
         entry = ENTRY_ADAPTER.validate_python(entry_fields)
         parse(type(entry), entry_fields, dropped=ENTRY_FOLDED_FIELDS)
     except UnfaithfulParseError as error:

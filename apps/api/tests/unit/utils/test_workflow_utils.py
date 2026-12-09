@@ -15,7 +15,7 @@ from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_gate_models import AuthoredGate, GateEdit
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowOrigin
+from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.utils.workflow_utils import (
     WorkflowConfigError,
@@ -92,11 +92,11 @@ class TestEditedTrigger:
         current = TriggerConfig(
             type=TriggerType.SCHEDULE,
             cron_expression="0 9 * * *",
-            trigger_name="daily_digest",
+            trigger_name="gmail_poll_inbox",
             timezone="Asia/Kolkata",
         )
         result = _edited_trigger(
-            _draft(cron_expression="0 9 * * *", trigger_slug="daily_digest"),
+            _draft(cron_expression="0 9 * * *", trigger_slug="gmail_poll_inbox"),
             _workflow(current),
             "UTC",
         )
@@ -122,11 +122,11 @@ class TestEditedTrigger:
         current = TriggerConfig(
             type=TriggerType.SCHEDULE,
             cron_expression="0 9 * * *",
-            trigger_name="daily_digest",
+            trigger_name="gmail_poll_inbox",
             timezone="Asia/Kolkata",
         )
         config, needs_editor = _edited_trigger(
-            _draft(cron_expression="0 8 * * *", trigger_slug="daily_digest"),
+            _draft(cron_expression="0 8 * * *", trigger_slug="gmail_poll_inbox"),
             _workflow(current, activated=False),
             "UTC",
         )
@@ -134,13 +134,13 @@ class TestEditedTrigger:
         assert config is not None
         assert config.type == TriggerType.SCHEDULE
         assert config.cron_expression == "0 8 * * *"
-        assert config.trigger_name == "daily_digest"
+        assert config.trigger_name == "gmail_poll_inbox"
         # "Move it to 8am" means 8am where the workflow already runs.
         assert config.timezone == "Asia/Kolkata"
 
     def test_a_slug_only_change_on_an_integration_trigger_needs_the_editor(self) -> None:
         current = TriggerConfig(
-            type=TriggerType.INTEGRATION, trigger_name="gmail_new_email", timezone="UTC"
+            type=TriggerType.INTEGRATION, trigger_name="gmail_new_message", timezone="UTC"
         )
         result = _edited_trigger(
             _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email"),
@@ -267,7 +267,7 @@ class TestApplyWorkflowEdit:
 
     async def test_an_applied_edit_says_the_integration_trigger_was_left_alone(self) -> None:
         """The title change lands but the trigger change silently does not; without this sentence the user believes both were applied."""
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(
             title="Evening digest",
@@ -293,7 +293,7 @@ class TestApplyWorkflowEdit:
         )
 
     async def test_a_trigger_sent_to_the_editor_keeps_the_run_waiting_on_its_save(self) -> None:
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email")
         run = AgentConfigurableView(conversation_id="conv-1", execution_mode="interactive")
@@ -326,7 +326,7 @@ class TestApplyWorkflowEdit:
         wait.assert_not_awaited()
 
     async def test_an_integration_trigger_change_alone_is_sent_to_the_editor(self) -> None:
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email")
         writer = MagicMock()
@@ -595,5 +595,4 @@ class TestCreateWorkflowDirectly:
             )
 
         created = mock_create.await_args.kwargs
-        assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
         assert created["source_conversation_id"] == CONVERSATION_ID

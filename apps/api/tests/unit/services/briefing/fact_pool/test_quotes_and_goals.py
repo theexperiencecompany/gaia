@@ -222,7 +222,7 @@ class TestGoalStates:
     def test_a_goal_that_names_nothing_has_no_linked_work(self) -> None:
         [goal] = goal_states(
             [StatedGoal("Close 10 customers")],
-            [make_todo("Customer call")],
+            [make_todo("2c329d592aeaa4d266a3629a")],
             _NOW,
             _SINCE,
         )

@@ -439,7 +439,7 @@ class NotificationOrchestrator:
 
         await self.storage.update_notification(
             notification_id,
-            NotificationUpdate(status=NotificationStatus.ARCHIVED, archived_at=datetime.now(UTC)),
+            NotificationUpdate(status=NotificationStatus.ARCHIVED),
         )
 
         return True

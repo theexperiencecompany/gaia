@@ -302,7 +302,9 @@ class TestProcessEmailContent:
     def test_message_id_is_the_summary_id(self) -> None:
         """A Gmail-API-shaped message cites its id (the summary's id) too."""
         emails = [
-            GmailMessageSummary(id="alt_id_1", sender="test@example.com", body="<p>Hello</p>")
+            GmailMessageSummary.model_validate(
+                {"id": "alt_id_1", "from": "test@example.com", "body": "<p>Hello</p>"}
+            )
         ]
         processed, failed = process_email_content(emails)
         assert len(processed) == 1

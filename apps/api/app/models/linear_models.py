@@ -2,10 +2,12 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import Field
+
+from app.models.wire_models import WireModel
 
 
-class ResolveContextInput(BaseModel):
+class ResolveContextInput(WireModel):
     """Input for resolving fuzzy names to Linear IDs."""
 
     team_name: str | None = Field(
@@ -34,7 +36,7 @@ class ResolveContextInput(BaseModel):
     )
 
 
-class GetMyTasksInput(BaseModel):
+class GetMyTasksInput(WireModel):
     """Input for getting current user's assigned issues."""
 
     filter: Literal["all", "today", "this_week", "overdue", "high_priority"] | None = Field(
@@ -52,7 +54,7 @@ class GetMyTasksInput(BaseModel):
     )
 
 
-class SearchIssuesInput(BaseModel):
+class SearchIssuesInput(WireModel):
     """Input for searching issues with natural language."""
 
     query: str = Field(
@@ -88,7 +90,7 @@ class SearchIssuesInput(BaseModel):
     )
 
 
-class GetIssueFullContextInput(BaseModel):
+class GetIssueFullContextInput(WireModel):
     """Input for getting complete issue context."""
 
     issue_id: str | None = Field(
@@ -101,7 +103,7 @@ class GetIssueFullContextInput(BaseModel):
     )
 
 
-class CreateIssueSubItem(BaseModel):
+class CreateIssueSubItem(WireModel):
     """Sub-issue to create along with parent issue."""
 
     title: str = Field(
@@ -124,7 +126,7 @@ class CreateIssueSubItem(BaseModel):
     )
 
 
-class CreateIssueInput(BaseModel):
+class CreateIssueInput(WireModel):
     """Input for creating an issue with full field support."""
 
     # Required fields
@@ -190,7 +192,7 @@ class CreateIssueInput(BaseModel):
     )
 
 
-class SubIssueItem(BaseModel):
+class SubIssueItem(WireModel):
     """Single sub-issue definition for batch creation."""
 
     title: str = Field(
@@ -213,7 +215,7 @@ class SubIssueItem(BaseModel):
     )
 
 
-class CreateSubIssuesInput(BaseModel):
+class CreateSubIssuesInput(WireModel):
     """Input for batch creating sub-issues under a parent."""
 
     parent_issue_id: str | None = Field(
@@ -231,7 +233,7 @@ class CreateSubIssuesInput(BaseModel):
     )
 
 
-class CreateIssueRelationInput(BaseModel):
+class CreateIssueRelationInput(WireModel):
     """Input for creating issue relationships."""
 
     issue_id: str = Field(
@@ -248,7 +250,7 @@ class CreateIssueRelationInput(BaseModel):
     )
 
 
-class GetIssueActivityInput(BaseModel):
+class GetIssueActivityInput(WireModel):
     """Input for getting issue change history."""
 
     issue_id: str | None = Field(
@@ -266,7 +268,7 @@ class GetIssueActivityInput(BaseModel):
     )
 
 
-class GetActiveSprintInput(BaseModel):
+class GetActiveSprintInput(WireModel):
     """Input for getting current/active cycle context."""
 
     team_id: str | None = Field(
@@ -280,7 +282,7 @@ class GetActiveSprintInput(BaseModel):
     )
 
 
-class BulkUpdateIssuesInput(BaseModel):
+class BulkUpdateIssuesInput(WireModel):
     """Input for batch updating multiple issues."""
 
     issue_ids: list[str] = Field(
@@ -319,7 +321,7 @@ class BulkUpdateIssuesInput(BaseModel):
     )
 
 
-class GetNotificationsInput(BaseModel):
+class GetNotificationsInput(WireModel):
     """Input for getting user notifications."""
 
     include_read: bool = Field(
@@ -333,5 +335,5 @@ class GetNotificationsInput(BaseModel):
     )
 
 
-class GetWorkspaceContextInput(BaseModel):
+class GetWorkspaceContextInput(WireModel):
     """Input for getting full workspace context (no parameters needed)."""

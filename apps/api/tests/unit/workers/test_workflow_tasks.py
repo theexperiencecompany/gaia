@@ -106,7 +106,7 @@ from shared.py.conversation_wire import ReplyOutcome
 from shared.py.ids import new_object_id
 from shared.py.wide_events import WorkflowContext
 from tests.helpers import UNKNOWN_USER_ID, users_get
-from tests.unit.workers.conftest import RunLedger
+from tests.workflow_run_ledger import RunLedger
 
 #: An owner id that names no GAIA user.
 NOT_A_USER_ID = "system"

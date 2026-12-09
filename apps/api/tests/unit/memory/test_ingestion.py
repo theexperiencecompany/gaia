@@ -588,7 +588,11 @@ class TestStoreConversationChunks:
     ) -> None:
         await ingestion._store_conversation_chunks(
             USER,
-            [{"role": "user", "content": "a"}, {"role": "user", "content": "b"}] * 3,
+            [
+                {"role": "user", "content": "ca978112ca1bbdcafac231b3"},
+                {"role": "user", "content": "b"},
+            ]
+            * 3,
             conversation_id="conv-7",
             local_now=datetime(2026, 3, 5, 12, 0, tzinfo=UTC),
         )
@@ -744,7 +748,7 @@ class TestSummarizeRolledOverDays:
         days = [date_type(2026, 1, 1), date_type(2026, 1, 2)]
         boundaries.get_unsummarized_episode_dates.return_value = days
         boundaries.get_episode.side_effect = [
-            make_episode(entries=[{"time": "10:00", "text": "a"}]),
+            make_episode(entries=[{"time": "10:00", "text": "ca978112ca1bbdcafac231b3"}]),
             make_episode(entries=[{"time": "10:00", "text": "b"}]),
         ]
         await ingestion._summarize_rolled_over_days(USER, today=date_type(2026, 1, 3))
@@ -760,20 +764,26 @@ class TestSummarizeRolledOverDays:
 class TestApplyReconciled:
     async def test_new_facts_are_inserted_and_counted(self, boundaries: Boundaries) -> None:
         reconciled = [
-            make_reconciled(make_fact("a"), embedding=[1.0]),
+            make_reconciled(make_fact("ca978112ca1bbdcafac231b3"), embedding=[1.0]),
             make_reconciled(make_fact("b"), embedding=[2.0]),
         ]
         applied = await ingestion._apply_reconciled(
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, conversation_id="s1"
         )
         assert (applied.new, applied.updated, applied.extended, applied.duplicates) == (2, 0, 0, 0)
-        assert [record.content for record in boundaries.inserted_records] == ["a", "b"]
+        assert [record.content for record in boundaries.inserted_records] == [
+            "ca978112ca1bbdcafac231b3",
+            "b",
+        ]
         assert all(record.source_conversation_id == "s1" for record in boundaries.inserted_records)
 
     async def test_new_facts_get_a_fast_lane_vector_for_their_owner(
         self, boundaries: Boundaries
     ) -> None:
-        reconciled = [make_reconciled(make_fact("a")), make_reconciled(make_fact("b"))]
+        reconciled = [
+            make_reconciled(make_fact("ca978112ca1bbdcafac231b3")),
+            make_reconciled(make_fact("b")),
+        ]
         await ingestion._apply_reconciled(
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, conversation_id=None
         )
@@ -890,7 +900,11 @@ class TestApplyReconciled:
     async def test_vectors_are_stored_under_the_row_id_for_the_active_model(
         self, boundaries: Boundaries
     ) -> None:
-        reconciled = [make_reconciled(make_fact("a", category_path="work/x"), embedding=[7.0])]
+        reconciled = [
+            make_reconciled(
+                make_fact("ca978112ca1bbdcafac231b3", category_path="work/x"), embedding=[7.0]
+            )
+        ]
         applied = await ingestion._apply_reconciled(
             USER, reconciled, source_type=MemorySourceType.CONVERSATION, conversation_id=None
         )
@@ -900,7 +914,7 @@ class TestApplyReconciled:
 
     async def test_each_row_gets_its_own_vector_id(self, boundaries: Boundaries) -> None:
         reconciled = [
-            make_reconciled(make_fact("a"), embedding=[1.0]),
+            make_reconciled(make_fact("ca978112ca1bbdcafac231b3"), embedding=[1.0]),
             make_reconciled(make_fact("b"), embedding=[2.0]),
         ]
         await ingestion._apply_reconciled(
@@ -913,7 +927,7 @@ class TestApplyReconciled:
         replay = datetime(2019, 7, 4, tzinfo=UTC)
         boundaries.supersede_memory.return_value = make_row()
         reconciled = [
-            make_reconciled(make_fact("a")),
+            make_reconciled(make_fact("ca978112ca1bbdcafac231b3")),
             make_reconciled(make_fact("b"), ReconcileOutcome.UPDATES, target_memory_id="t"),
         ]
         applied = await ingestion._apply_reconciled(
@@ -1347,7 +1361,7 @@ class TestRetain:
     async def test_counts_from_apply_are_reported_on_the_result(
         self, boundaries: Boundaries
     ) -> None:
-        facts = [make_fact("a"), make_fact("b")]
+        facts = [make_fact("ca978112ca1bbdcafac231b3"), make_fact("b")]
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(facts=facts)
         boundaries.supersede_memory.return_value = make_row()
         boundaries.reconcile.return_value = [
@@ -1409,7 +1423,7 @@ class TestRetain:
 
     async def test_explicit_now_drives_every_timestamp(self, boundaries: Boundaries) -> None:
         replay = datetime(2019, 7, 4, 8, 15, tzinfo=UTC)
-        fact = make_fact("a")
+        fact = make_fact("ca978112ca1bbdcafac231b3")
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(
             facts=[fact], episode_entries=["did a thing"]
         )
@@ -1511,7 +1525,7 @@ class TestRetain:
         assert chunk.content == "user: the transcript body"
 
     async def test_caches_are_invalidated_after_a_write(self, boundaries: Boundaries) -> None:
-        fact = make_fact("a")
+        fact = make_fact("ca978112ca1bbdcafac231b3")
         boundaries.extract_memories.return_value = ExtractedMemoryBatch(facts=[fact])
         boundaries.reconcile.return_value = [make_reconciled(fact, embedding=[1.0])]
         await retain(
@@ -1815,7 +1829,10 @@ class TestApplyReconciledCounts:
         boundaries.supersede_memory.return_value = make_row()
         reconciled = [
             make_reconciled(
-                make_fact("a"), ReconcileOutcome.EXTENDS, embedding=[1.0], target_memory_id="t1"
+                make_fact("ca978112ca1bbdcafac231b3"),
+                ReconcileOutcome.EXTENDS,
+                embedding=[1.0],
+                target_memory_id="t1",
             ),
             make_reconciled(
                 make_fact("b"), ReconcileOutcome.EXTENDS, embedding=[2.0], target_memory_id="t2"
@@ -1832,7 +1849,10 @@ class TestApplyReconciledCounts:
         boundaries.supersede_memory.return_value = make_row()
         reconciled = [
             make_reconciled(
-                make_fact("a"), ReconcileOutcome.UPDATES, embedding=[1.0], target_memory_id="t1"
+                make_fact("ca978112ca1bbdcafac231b3"),
+                ReconcileOutcome.UPDATES,
+                embedding=[1.0],
+                target_memory_id="t1",
             ),
             make_reconciled(
                 make_fact("b"), ReconcileOutcome.UPDATES, embedding=[2.0], target_memory_id="t2"
@@ -2396,15 +2416,15 @@ class TestJournalNearDuplicateGate:
         )
 
     def test_a_similarity_exactly_at_the_dedupe_ratio_is_a_duplicate(self) -> None:
-        candidate = "a" * 17 + "xyz"
-        prior = "a" * 18 + "bc"
+        candidate = "ca978112ca1bbdcafac231b3" * 17 + "xyz"
+        prior = "ca978112ca1bbdcafac231b3" * 18 + "bc"
         # This pair sits exactly ON the threshold (2*17 matching / 40 chars).
         assert SequenceMatcher(None, candidate, prior).ratio() == EPISODE_ENTRY_DEDUPE_RATIO
         assert ingestion._is_near_duplicate(candidate, [prior]) is True
 
     def test_a_length_bound_exactly_at_the_dedupe_ratio_still_compares(self) -> None:
-        candidate = "a" * 17
-        prior = "a" * 17 + "b" * 6
+        candidate = "ca978112ca1bbdcafac231b3" * 17
+        prior = "ca978112ca1bbdcafac231b3" * 17 + "b" * 6
         # The lengths alone cap the ratio at 2*17/40, and the full match reaches it.
         matcher = SequenceMatcher(None, candidate, prior)
         assert matcher.real_quick_ratio() == matcher.ratio() == EPISODE_ENTRY_DEDUPE_RATIO

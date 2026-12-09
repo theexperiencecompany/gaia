@@ -74,8 +74,9 @@ def _make_record(
         status=status,
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
         original_request=NotificationRequest(
-            id="n-read",
+            id=notification_id,
             user_id=FAKE_USER_ID,
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
             source=NotificationSourceEnum.AI_AGENT,
             type=NotificationType.INFO,
             content=NotificationContent(title="Hello", body="Body"),

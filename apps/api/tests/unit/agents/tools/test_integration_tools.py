@@ -88,7 +88,6 @@ class TestFindIntegrations:
         seams.writer.assert_called_once_with(
             {
                 "integration_list_data": {
-                    "hasSuggestions": True,
                     "suggested": [
                         {
                             "id": "datadog-id",

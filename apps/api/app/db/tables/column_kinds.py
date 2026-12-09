@@ -56,8 +56,16 @@ class Author(StrEnum):
     RUN_CHECK = "check that judged the run"
 
 
+class Reader(StrEnum):
+    """Who reads a recorded fact, since the app itself never does."""
+
+    OPERATOR_QUERIES = "operator queries"
+
+
 #: The column.info key a declared kind sits under.
 DECLARED = "declared_kind"
+#: The column.info key a recorded fact's reader sits under.
+RECORDED = "recorded_fact"
 
 
 @dataclass(frozen=True)
@@ -104,3 +112,18 @@ def provider_vocabulary(issuer: IdIssuer) -> KindOptions:
 def free_label(author: Author) -> KindOptions:
     """Declare a label a person or a model writes, with no fixed set."""
     return _declare(ColumnKind.FREE_LABEL, author, f"A label the {author} writes; no fixed set")
+
+
+class RecordedOptions(TypedDict):
+    """The mapped_column keyword arguments that declare a recorded fact."""
+
+    info: dict[str, Reader]
+    comment: str
+
+
+def recorded_fact(reader: Reader) -> RecordedOptions:
+    """Declare a column the app writes for analysis and never reads back."""
+    return {
+        "info": {RECORDED: reader},
+        "comment": f"Recorded for analysis by {reader}; the app writes it, SQL reads it",
+    }

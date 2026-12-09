@@ -12,6 +12,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, Str
 
 from app.constants.auth import MIN_PASSWORD_LENGTH
 from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.utils.email_utils import canonical_email
 
 ADMIN_CREDENTIAL_SLOT = "admin"
@@ -61,7 +62,7 @@ class LocalCredentialDocument(StoredDocument):
     # Monotonic session revocation counter. Embedded as ``ver`` in the JWT;
     # bumping it (e.g. on password change) invalidates all previously issued
     # tokens whose ``ver`` no longer matches.
-    token_version: int = 0
+    token_version: Int32 = 0
     disabled_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -72,7 +73,7 @@ class LocalCredentialUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     password_hash: str | None = None
-    token_version: int | None = None
+    token_version: Int32 | None = None
     disabled_at: datetime | None = None
 
 
@@ -81,11 +82,10 @@ class LocalInviteDocument(StoredDocument):
 
     model_config = ConfigDict(extra="ignore")
 
-    token_hash: str
+    token_hash: NonBlankStr
     created_by: str
     expires_at: datetime
     used_at: datetime | None = None
-    used_by: str | None = None
     revoked_at: datetime | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
@@ -96,7 +96,6 @@ class LocalInviteUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     used_at: datetime | None = None
-    used_by: str | None = None
     revoked_at: datetime | None = None
 
 

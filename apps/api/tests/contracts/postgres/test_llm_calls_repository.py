@@ -122,7 +122,7 @@ class TestCreate:
             "SELECT user_id, model_requested, model_served, provider, input_tokens, cached_tokens,"
             " output_tokens, reasoning_tokens, cost_usd, cost_source, generation_id,"
             " conversation_id, lane_thread, root_request_id, workflow_id, workflow_execution_id,"
-            " job_id, task_name, duration_ms, created_at, error_family, backfilled FROM llm_calls",
+            " job_id, task_name, duration_ms, created_at, error_family FROM llm_calls",
         )
         assert row == (
             USER,
@@ -146,7 +146,6 @@ class TestCreate:
             1843,
             METERED_AT,
             None,
-            False,
         )
 
     async def test_a_system_lane_call_with_no_user_is_still_recorded(self, repo, pg_engine):
@@ -185,8 +184,8 @@ class TestBackfillIdempotency:
 
     async def test_re_running_the_same_batch_creates_nothing_the_second_time(self, repo, pg_engine):
         batch = [
-            _doc(user_id=USER, cost_usd=0.01, backfilled=True, backfill_key="key-a"),
-            _doc(user_id=USER, cost_usd=0.02, backfilled=True, backfill_key="key-b"),
+            _doc(user_id=USER, cost_usd=0.01, backfill_key="key-a"),
+            _doc(user_id=USER, cost_usd=0.02, backfill_key="key-b"),
         ]
 
         first = await repo.insert_backfilled(batch)
@@ -198,21 +197,19 @@ class TestBackfillIdempotency:
     async def test_a_partial_re_run_fills_only_the_gap_and_keeps_the_first_row(
         self, repo, pg_engine
     ):
-        await repo.insert_backfilled(
-            [_doc(user_id=USER, cost_usd=0.01, backfilled=True, backfill_key="key-a")]
-        )
+        await repo.insert_backfilled([_doc(user_id=USER, cost_usd=0.01, backfill_key="key-a")])
 
         created = await repo.insert_backfilled(
             [
-                _doc(user_id=USER, cost_usd=0.99, backfilled=True, backfill_key="key-a"),
-                _doc(user_id=USER, cost_usd=0.02, backfilled=True, backfill_key="key-b"),
+                _doc(user_id=USER, cost_usd=0.99, backfill_key="key-a"),
+                _doc(user_id=USER, cost_usd=0.02, backfill_key="key-b"),
             ]
         )
 
         assert created == 1
         assert await _rows(
-            pg_engine, "SELECT backfill_key, cost_usd, backfilled FROM llm_calls ORDER BY 1"
-        ) == [("key-a", pytest.approx(0.01), True), ("key-b", pytest.approx(0.02), True)]
+            pg_engine, "SELECT backfill_key, cost_usd FROM llm_calls ORDER BY 1"
+        ) == [("key-a", pytest.approx(0.01)), ("key-b", pytest.approx(0.02))]
 
     async def test_live_rows_without_a_key_never_conflict(self, repo, pg_engine):
         await repo.insert_backfilled([_doc(user_id=USER), _doc(user_id=USER)])

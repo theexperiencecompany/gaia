@@ -19,6 +19,7 @@ from tests.unit.sandbox.test_lifecycle_pause import (
 from app.config.settings import settings
 from app.constants.todos import GAIA_TRACKED_LABEL
 from app.models.todo_models import TodoDocument
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from app.models.trigger_subscription_models import (
     SubscriptionAction,
     SubscriptionResolution,
@@ -30,13 +31,13 @@ from app.services.sandbox.pool import PooledSandbox
 
 def _run_todo(started_ago_hours: float) -> TodoDocument:
     return TodoDocument(
-        id="todo-lab",
+        id="ec4e4d58ac3cd064cccd5c7e",
         user_id="u1",
         title="Lab run",
         labels=[GAIA_TRACKED_LABEL],
         trigger_subscriptions=[
             TriggerSubscription(
-                trigger_name=lab_runs.SANDBOX_RUN_TRIGGER,
+                trigger_name=SANDBOX_RUN_TRIGGER,
                 action=SubscriptionAction.EXECUTE,
                 resolution=SubscriptionResolution.ACCOUNT,
                 trigger_data={lab_runs.RUN_ID_KEY: "run-1"},

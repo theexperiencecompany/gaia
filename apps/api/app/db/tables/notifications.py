@@ -46,7 +46,6 @@ class NotificationRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     request_source: Mapped[str] = mapped_column(Text, nullable=False)
     request_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="info")
     request_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="3")

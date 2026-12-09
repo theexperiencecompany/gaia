@@ -36,12 +36,10 @@ class LocalInvitesRepository(PostgresRepository[LocalInviteDocument, LocalInvite
         """Look up a live invite without spending it; None when unknown, used, revoked or expired."""
         return await self._find_one(LocalInviteRow.token_hash == token_hash, *_live(now))
 
-    async def redeem(
-        self, token_hash: str, now: datetime, used_by: str
-    ) -> LocalInviteDocument | None:
-        """Mark a live invite used by an account; None when unknown, used, revoked or expired."""
+    async def redeem(self, token_hash: str, now: datetime) -> LocalInviteDocument | None:
+        """Mark a live invite used; None when unknown, used, revoked or expired."""
         return await self._update_one(
-            LocalInviteUpdate(used_at=now, used_by=used_by),
+            LocalInviteUpdate(used_at=now),
             LocalInviteRow.token_hash == token_hash,
             *_live(now),
         )

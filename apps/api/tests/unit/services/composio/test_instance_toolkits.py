@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 import re
 
+from pydantic import JsonValue
 import pytest
 
 from app.agents.core.subagents.registry import (
@@ -48,7 +49,7 @@ ATTIO = ToolkitRecord(
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
         self.reads = 0
         self.published: list[str] = []
         self.registry = FakeIntegrationRegistry()
@@ -59,7 +60,7 @@ class FakeInstanceSettings:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 

@@ -12,7 +12,7 @@ CHECK = datetime(2026, 11, 4, 12, 0, tzinfo=UTC)
 
 def _woke(**fields: object) -> TodoDocument:
     base: dict[str, object] = {
-        "id": "t1",
+        "id": "628b49d96dcde97a430dd4f5",
         "user_id": "u1",
         "title": "t",
         "scheduled_at": CHECK,

@@ -2,13 +2,12 @@
 
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr, StoredEmail
 from app.schemas.common import ResponseModel
-from app.utils.email_utils import canonical_email
 
 
 class SupportRequestType(str, Enum):
@@ -164,10 +163,11 @@ class SupportRequestDocument(StoredDocument):
     The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
+    id: NonBlankStr
     # Defaulted: the base drops None fields on insert, so a visitor's row has no user_id key.
     user_id: str | None = None
-    ticket_id: str
-    user_email: Annotated[str, AfterValidator(canonical_email)]
+    ticket_id: NonBlankStr
+    user_email: StoredEmail
     user_name: str | None = None
     type: SupportRequestType
     title: str
