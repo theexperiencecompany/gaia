@@ -22,6 +22,7 @@ from app.db.postgresql import (
     Base,
     _adapt_url_for_asyncpg,
     close_postgresql_db,
+    create_postgres_engine,
     get_db_session,
     get_postgresql_engine,
     init_postgresql_engine,
@@ -424,6 +425,13 @@ class TestBaseDeclarativeModel:
         assert hasattr(Base, "metadata")
 
 
+def _first_pem(bundle: str) -> str:
+    """Return the first certificate of a PEM bundle."""
+    text = Path(bundle).read_text()
+    end = "-----END CERTIFICATE-----"
+    return text[text.index("-----BEGIN CERTIFICATE-----") : text.index(end) + len(end)]
+
+
 class TestAdaptUrlForAsyncpg:
     """Direct tests for the sslmode -> ssl connect_arg translation.
 
@@ -460,6 +468,16 @@ class TestAdaptUrlForAsyncpg:
         assert isinstance(context, ssl.SSLContext)
         assert context.verify_mode is ssl.CERT_REQUIRED
         assert context.check_hostname is True
+
+    def test_a_ca_file_is_the_only_trust_the_context_loads(self, tmp_path: Path) -> None:
+        ca = tmp_path / "ca.pem"
+        ca.write_text(_first_pem(certifi.where()))
+
+        _, args = _adapt_url_for_asyncpg(
+            f"postgresql://u:p@h/db?sslmode=verify-ca&sslrootcert={ca}"
+        )
+
+        assert len(args["ssl"].get_ca_certs()) == 1
 
     def test_verify_ca_checks_the_chain_but_not_the_name(self, tmp_path: Path) -> None:
         ca = tmp_path / "ca.pem"
@@ -539,3 +557,25 @@ class TestWithoutNul:
             {"k": "v\ufffd"},
             None,
         )
+
+
+class TestCreatePostgresEngine:
+    """The engine every writer shares: the URL's SSL mapping reaches the driver and NULs never reach the server."""
+
+    def test_the_ssl_a_url_asks_for_reaches_the_driver(self) -> None:
+        with (
+            patch("app.db.postgresql.create_async_engine") as create,
+            patch("app.db.postgresql.event.listen"),
+        ):
+            create_postgres_engine("postgresql://u:p@h/db?sslmode=require")
+
+        assert create.call_args.kwargs["connect_args"] == {"ssl": "require"}
+
+    def test_text_bound_to_a_statement_is_cleaned_of_nul_before_it_runs(self) -> None:
+        engine = create_postgres_engine("postgresql://u:p@h/db")
+
+        statement, parameters = "SELECT 1", ("a\x00b", {"k": ["c\x00"]})
+        for listener in engine.sync_engine.dispatch.before_cursor_execute:
+            statement, parameters = listener(None, None, statement, parameters, None, False)
+
+        assert (statement, parameters) == ("SELECT 1", ("a\ufffdb", {"k": ["c\ufffd"]}))

@@ -9,9 +9,13 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from unittest.mock import patch
 
+from sqlalchemy import Executable
+from sqlalchemy.dialects import postgresql
+
 from app.constants.chat import ConversationSource
 from app.db.repositories.conversations import ConversationRepository, StoredRow, read_beside
 from app.models.conversation_log_models import (
+    PINNABLE_KINDS,
     Entry,
     LoggedEntry,
     Notice,
@@ -20,6 +24,7 @@ from app.models.conversation_log_models import (
     UserMessage,
 )
 from app.models.conversation_screen_models import NoticeItem
+from app.services.conversation.screen import RELATED_KINDS
 from app.utils.artifact_utils import FILE_LINKS
 from shared.py.conversation_wire import ReplyOutcome
 
@@ -76,3 +81,61 @@ async def test_a_pinned_message_links_its_files_to_its_own_conversation() -> Non
 
     assert isinstance(hit.item, NoticeItem)
     assert hit.item.bubbles == (f"Wrote [a.csv]({FILE_LINKS.conversation_page(CONVERSATION_ID)})",)
+
+
+def _sql(statement: Executable) -> str:
+    return str(
+        statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+    )
+
+
+def _kinds(kinds: frozenset[str]) -> str:
+    return "conversation_entries.kind IN (" + ", ".join(f"'{kind}'" for kind in sorted(kinds)) + ")"
+
+
+async def test_the_pinned_read_asks_for_the_users_pinned_pinnable_entries_only() -> None:
+    repo = ConversationRepository()
+    sent: list[str] = []
+
+    async def rows(statement: Executable) -> list[object]:
+        sent.append(_sql(statement))
+        return []
+
+    with patch.object(repo, "_rows", side_effect=rows):
+        assert await repo.list_pinned_messages(USER_ID) == []
+
+    [statement] = sent
+    assert f"conversation_entries.user_id = '{USER_ID}'" in statement
+    assert "AND conversation_entries.pinned" in statement
+    assert _kinds(PINNABLE_KINDS) in statement
+
+
+async def test_what_a_hit_reads_beside_it_is_the_same_users_settles_and_quotes() -> None:
+    repo = ConversationRepository()
+    reply = Reply(id="o-r1", reply_id="r1", attempt_id="a1", text="the answer")
+    sent: list[str] = []
+    find_entries = repo._find_entries
+
+    async def pinned_then_beside(
+        user_id: str, *where: object, **options: object
+    ) -> list[StoredRow]:
+        if not sent and not options.get("counted"):
+            sent.append("pinned")
+            return [_row(2, reply)]
+        return await find_entries(user_id, *where, **options)
+
+    async def rows(statement: Executable) -> list[object]:
+        sent.append(_sql(statement))
+        return []
+
+    with (
+        patch.object(repo, "_find_entries", side_effect=pinned_then_beside),
+        patch.object(repo, "_rows", side_effect=rows),
+    ):
+        await repo.list_pinned_messages(USER_ID)
+
+    [_, beside] = sent
+    assert f"conversation_entries.user_id = '{USER_ID}'" in beside
+    assert _kinds(RELATED_KINDS) in beside
+    assert "conversation_entries.entry_id IN ('work:r1:finished', 'work:r1:lost')" in beside
+    assert "OR conversation_entries.reply_id IN ('r1')" in beside

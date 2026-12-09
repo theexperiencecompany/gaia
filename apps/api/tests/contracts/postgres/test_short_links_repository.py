@@ -24,9 +24,11 @@ from app.db.repositories.short_links import ShortLinksRepository
 from app.models.brief_document_models import BriefingModel
 from app.models.openui_artifact_models import ArtifactKind, OpenUIArtifact
 from app.models.short_link_models import (
+    ContentRestriction,
     DeletedTarget,
     LinkAccess,
     LinkSnapshot,
+    PublishRejection,
     RecordTarget,
     RenderMode,
     RevokeReason,
@@ -461,6 +463,20 @@ class TestATargetsDeletion:
             )
 
 
+class TestADeletedTargetsLink:
+    async def test_a_link_to_a_deleted_file_keeps_its_path_and_a_deleted_record_has_none(
+        self, repo, make_doc
+    ):
+        file = DeletedTarget(type=ShortLinkTargetType.WORKSPACE_FILE, path="r.html")
+        record = DeletedTarget(type=ShortLinkTargetType.BRIEFING)
+
+        kept = await repo.create(make_doc(target=file))
+        bare = await repo.create(make_doc(target=record))
+
+        assert (await repo.get_by_slug(kept.slug)).target == file
+        assert (await repo.get_by_slug(bare.slug)).target == record
+
+
 class TestShortLinksWorkspaceFilesInAConversation:
     async def test_are_the_owners_live_linked_files_in_that_conversation_only(self, repo, make_doc):
         for conversation_id, path in (("c1", "a.png"), ("c1", "b/c.md"), ("c2", "a.png")):
@@ -562,6 +578,19 @@ class TestShortLinksSnapshots:
 
         assert await repo.count_takedowns(USER) == 1
 
+    async def test_takedowns_are_not_the_other_ways_a_link_ends(self, repo, make_doc):
+        for name, reason in (
+            ("1", RevokeReason.TAKEDOWN),
+            ("2", RevokeReason.OWNER),
+            ("3", RevokeReason.OWNER),
+            ("4", RevokeReason.ROTATED),
+        ):
+            link = await repo.create(make_doc(target=_todo(name)))
+            await repo.revoke(USER, link.slug, reason)
+        await repo.create(make_doc(target=_todo("5")))
+
+        assert await repo.count_takedowns(USER) == 1
+
 
 class TestInsertUnlessTaken:
     """The mint inserts without raising, so neither conflict aborts a surrounding transaction."""
@@ -626,3 +655,26 @@ class TestSnapshotColumns:
         await repo.create(make_doc(user_id=OTHER, snapshot=self._snapshot()))
 
         assert await repo.pinned_snapshots(USER) == [self._snapshot()]
+
+    async def test_a_snapshot_whose_bytes_were_never_published_pins_nothing(self, repo, make_doc):
+        unpublished = self._snapshot().model_copy(update={"content_id": None})
+        await repo.create(make_doc(snapshot=unpublished, target=_todo("a")))
+        await repo.create(make_doc(snapshot=self._snapshot(), target=_todo("b")))
+        theirs = self._snapshot().model_copy(update={"content_id": "z" * 26})
+        await repo.create(make_doc(user_id=OTHER, snapshot=theirs))
+
+        assert await repo.pinned_snapshots(USER) == [self._snapshot()]
+
+    async def test_a_rejection_and_a_restriction_round_trip(self, repo, make_doc):
+        snapshot = self._snapshot().model_copy(
+            update={
+                "content_id": None,
+                "rejected": PublishRejection.TOO_LARGE,
+                "restricted_by": ContentRestriction.EXECUTABLE,
+                "max_access": LinkAccess.UNLISTED,
+            }
+        )
+
+        created = await repo.create(make_doc(snapshot=snapshot))
+
+        assert (await repo.get_by_slug(created.slug)).snapshot == snapshot

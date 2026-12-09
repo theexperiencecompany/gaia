@@ -175,7 +175,9 @@ def _run_statistics() -> list[ColumnElement[object]]:
 
 def _trigger_values(trigger: TriggerConfig) -> dict[str, object]:
     """Return the trigger_* column values of a trigger config; trigger_data is the one JSON member."""
+    # pragma: no mutate start — a trigger's members are text, numbers and StrEnums in every dump mode
     dumped = trigger.model_dump(mode="json")
+    # pragma: no mutate end
     values: dict[str, object] = {
         column_name: dumped[member] for member, column_name in _TRIGGER_COLUMNS.items()
     }
@@ -311,7 +313,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         self,
         *where: ColumnElement[bool],
         sort: Sequence[tuple[str, int]] = (),
-        limit: int = 0,
+        limit: int = 0,  # pragma: no mutate — only the lookup of one unique key leaves it out
         offset: int = 0,
     ) -> list[PublicWorkflowRow]:
         statement = self._public_select().where(*where).order_by(*self._order_by(sort))
@@ -634,7 +636,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
     async def get_public_with_creator(self, ref: str, *, by_slug: bool) -> PublicWorkflowRow | None:
         """Return a public workflow by id (by_slug=False) or slug, with its creator; None when none matches."""
         key = WorkflowRow.slug if by_slug else WorkflowRow.id
-        rows = await self._find_public(key == ref, WorkflowRow.is_public.is_(True), limit=1)
+        rows = await self._find_public(key == ref, WorkflowRow.is_public.is_(True))
         return rows[0] if rows else None
 
     async def find_community(self, *, limit: int, offset: int) -> list[PublicWorkflowRow]:
@@ -931,10 +933,8 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             )
 
     async def distinct_users_with_activated_workflows(self) -> list[str]:
-        """Every user owning at least one activated workflow; GAIA's own templates have no user."""
-        return await self._distinct(
-            "user_id", WorkflowRow.activated.is_(True), WorkflowRow.user_id.is_not(None)
-        )
+        """Every user owning at least one activated workflow; GAIA's own templates are never activated."""
+        return await self._distinct("user_id", WorkflowRow.activated.is_(True))
 
     async def claim_limit_notice(self, user_id: str, workflow_id: str) -> bool:
         """Whether this run may send the workflow's limit-wall notice.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import json
+from unittest.mock import patch
 
 import pytest
 from sqlalchemy import text
@@ -20,6 +21,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
 from app.db.repositories.workflows import WorkflowsRepository
+from app.db.unit_of_work import unit_of_work
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus, TaskRearm
 from app.models.trigger_configs import GmailNewMessageConfig
 from app.models.trigger_gate_models import GateSkipRecord, SystemGate
@@ -1156,3 +1158,278 @@ class TestToolPayloadJsonSafety:
         assert payload["data"]["trigger_config"]["next_run"].startswith("2026-12-05T09:00:00")
         with pytest.raises(TypeError, match="not JSON serializable"):
             json.dumps({"data": doc.model_dump()})
+
+
+class TestWritesTouchOnlyTheirWorkflow:
+    """Every write names its workflow: a sibling of the same owner is left exactly as it was."""
+
+    async def test_a_status_write_leaves_the_owners_other_workflows_alone(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        target = await repo.create(_workflow())
+        sibling = await repo.create(_workflow())
+
+        await repo.mark_error(target.id, OWNER, deactivate=True)
+        await repo.set_error_message(target.id, OWNER, "boom")
+        await repo.update_for_user(target.id, OWNER, WorkflowUpdate(title="Renamed"))
+
+        kept = await _stored(repo, sibling.id)
+        assert (kept.activated, kept.error_message, kept.title) == (True, None, sibling.title)
+
+    async def test_publishing_and_trigger_writes_leave_other_workflows_alone(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        target = await repo.create(
+            _workflow(is_public=True, slug="t", trigger_config=_integration(ids=["old"]))
+        )
+        sibling = await repo.create(
+            _workflow(is_public=True, slug="s", trigger_config=_integration(ids=["old"]))
+        )
+
+        await repo.set_composio_trigger_ids(target.id, ["new"])
+        await repo.unpublish(target.id)
+
+        kept = await _stored(repo, sibling.id)
+        assert (kept.is_public, kept.trigger_config.composio_trigger_ids) == (True, ["old"])
+
+    async def test_a_system_reset_rewrites_that_workflow_and_no_other(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        target = await repo.create(_workflow(title="Old", system_workflow_key="k1"))
+        sibling = await repo.create(_workflow(title="Mine", steps=[_STEP]))
+
+        await repo.reset_system_workflow(
+            target.id,
+            SystemWorkflowDefinition(
+                title="Fresh",
+                description="d",
+                prompt="p",
+                steps=[WorkflowStep(title="s2", category="notion", description="d2")],
+                trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+                composio_trigger_ids=[],
+            ),
+        )
+
+        assert await _stored(repo, sibling.id) == sibling
+
+    async def test_a_system_workflow_is_the_owners_to_reset(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        system = await repo.create(_workflow(system_workflow_key="k1"))
+
+        assert await repo.get_system_workflow_for_user(system.id, OTHER) is None
+
+
+class TestWrittenValues:
+    async def test_a_manual_workflow_stores_no_trigger_data_and_no_gate_skips(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        created = await repo.create(_workflow())
+
+        assert await _sql(
+            pg_engine,
+            "SELECT trigger_data IS NULL, gate_skipped_count FROM workflows WHERE id = :id",
+            id=created.id,
+        ) == [(True, 0)]
+
+    async def test_an_empty_update_names_what_was_wrong_and_how_to_fix_it(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        created = await repo.create(_workflow())
+
+        with pytest.raises(EmptyUpdateError) as refused:
+            await repo.update_for_user(created.id, OWNER, WorkflowUpdate())
+
+        assert refused.value.to_dict() == {
+            "message": "update contains no fields to set",
+            "why": "a write that changes nothing is a bug (a typo'd or empty update)",
+            "fix": "set at least one field on the update model",
+        }
+
+    async def test_a_workflow_that_vanishes_mid_write_is_named_in_the_error(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        with patch.object(repo, "_fetch", return_value=None):
+            with pytest.raises(RepositoryError, match="workflow wf_gone vanished mid-write"):
+                await repo._reread("wf_gone")
+
+    async def test_a_gateless_workflow_counts_no_skip(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        created = await repo.create(_workflow())
+
+        await repo.remember_gate_skip(
+            created.id, OWNER, GateSkipRecord(event="mail", at=NOW, certainty=0.9)
+        )
+
+        assert await _sql(
+            pg_engine, "SELECT gate_skipped_count FROM workflows WHERE id = :id", id=created.id
+        ) == [(0,)]
+
+
+class TestFiltersAndPages:
+    async def test_a_page_of_a_users_workflows_holds_only_its_limit(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        made = [
+            await repo.create(_workflow(created_at=NOW - timedelta(hours=hours)))
+            for hours in range(3)
+        ]
+
+        newest_two = await repo.list_for_user(OWNER, unlisted_keys=UNLISTED_KEYS, limit=2)
+
+        assert [w.id for w in newest_two] == [made[0].id, made[1].id]
+
+    async def test_workflows_found_by_id_are_only_the_ones_named(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        named = await repo.create(_workflow())
+        await repo.create(_workflow())
+
+        assert [w.id for w in await repo.find_by_ids_for_user([named.id], OWNER)] == [named.id]
+
+    async def test_trigger_references_count_the_other_workflows_only(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        first = await repo.create(_workflow(trigger_config=_integration(ids=["ti_a", "ti_b"])))
+
+        assert await repo.count_trigger_references("ti_b", excluding_workflow_id=first.id) == 0
+
+    async def test_a_slug_held_by_another_public_workflow_still_conflicts(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        public = await repo.create(_workflow(is_public=True, slug="s"))
+
+        assert await repo.find_public_slug_conflict("s", exclude_id="wf_other") == public
+
+    async def test_a_public_lookup_returns_the_one_asked_for(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        await repo.create(_workflow(is_public=True, slug="first"))
+        wanted = await repo.create(_workflow(is_public=True, slug="second"))
+        await repo.create(_workflow(is_public=True, slug="third"))
+
+        by_slug = await repo.get_public_with_creator("second", by_slug=True)
+        by_id = await repo.get_public_with_creator(wanted.id, by_slug=False)
+
+        assert by_slug is not None and by_slug.id == wanted.id
+        assert by_id is not None and by_id.id == wanted.id
+
+    async def test_seeding_explore_templates_leaves_other_workflows_with_the_same_slug(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        mine = await repo.create(_workflow(slug="a"))
+        other = await repo.create(_workflow(slug="elsewhere"))
+        template = ExploreTemplate(
+            workflow=_workflow(user_id=None, is_explore=True, slug="a"), categories=["featured"]
+        )
+
+        pruned = await repo.replace_explore_templates([template], prune=True)
+
+        assert pruned == 0
+        assert {w.id for w in await repo.find_by_ids([mine.id, other.id])} == {mine.id, other.id}
+
+
+class TestMarketplacePages:
+    async def _publics(self, repo: WorkflowsRepository, count: int) -> list[str]:
+        return [
+            (
+                await repo.create(
+                    _workflow(
+                        is_public=True,
+                        slug=f"p{number}",
+                        created_at=NOW - timedelta(hours=number),
+                        steps=[WorkflowStep(title="s", category="gmail", description="d")],
+                    )
+                )
+            ).id
+            for number in range(count)
+        ]
+
+    async def test_a_community_page_holds_only_its_limit(self, repo: WorkflowsRepository) -> None:
+        newest, *_ = await self._publics(repo, 3)
+
+        assert [r.id for r in await repo.find_community(limit=1, offset=0)] == [newest]
+
+    async def test_an_explore_page_holds_its_limit_from_its_offset(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        made = [
+            await repo.create(_workflow(is_explore=True, slug=f"e{number}")) for number in range(3)
+        ]
+        for number, workflow in enumerate(made):
+            await _age(pg_engine, [workflow.id], NOW - timedelta(hours=number))
+
+        page = await repo.find_explore(limit=1, offset=1)
+
+        assert [r.id for r in page] == [made[1].id]
+
+    async def test_a_step_category_page_lists_only_the_matching_busiest_first(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        idle, busy, _ = await self._publics(repo, 3)
+        await _ran(busy, 2)
+        await repo.create(
+            _workflow(
+                is_public=True,
+                slug="slack-only",
+                steps=[WorkflowStep(title="s", category="slack", description="d")],
+            )
+        )
+
+        page = await repo.find_public_by_step_category("gmail", limit=2, offset=0)
+
+        assert [r.id for r in page] == [busy, idle]
+        assert await repo.count_public_by_step_category("gmail") == 3
+
+
+class TestSchedulerBoundaries:
+    async def test_a_workflow_stale_exactly_at_the_cutoff_is_not_yet_stale(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        cutoff = datetime.now(UTC) - timedelta(hours=1)
+        created = await repo.create(_workflow(status=ScheduledTaskStatus.EXECUTING))
+        await _age(pg_engine, [created.id], cutoff)
+
+        assert await repo.find_stale_executing(cutoff) == []
+
+    async def test_a_claim_pinned_to_an_occurrence_claims_that_workflow_alone(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        fire = NOW + timedelta(hours=5)
+        target = await repo.create(_scheduled(fire))
+        sibling = await repo.create(_scheduled(fire))
+
+        assert await repo.claim_for_execution(target.id, expected_next_run=fire) is True
+        assert (await _stored(repo, sibling.id)).status == ScheduledTaskStatus.SCHEDULED
+
+    async def test_a_claim_pinned_to_one_second_refuses_the_next_second(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        fire = NOW + timedelta(hours=5)
+        created = await repo.create(_scheduled(fire + timedelta(seconds=1)))
+
+        assert await repo.claim_for_execution(created.id, expected_next_run=fire) is False
+
+    async def test_a_stamp_exactly_one_interval_old_is_not_renewed(
+        self, repo: WorkflowsRepository
+    ) -> None:
+        created = await repo.create(_workflow(trigger_config=_integration()))
+        age = {"age": TRIGGER_EVENT_STAMP_INTERVAL, "id": created.id}
+
+        async with unit_of_work() as uow:
+            await uow.execute(
+                text(
+                    "UPDATE workflows SET trigger_last_event_at = now() - CAST(:age AS interval)"
+                    " WHERE id = :id"
+                ).bindparams(**age)
+            )
+            await repo.note_trigger_event([created.id])
+            kept = await uow.execute(
+                text(
+                    "SELECT trigger_last_event_at = now() - CAST(:age AS interval)"
+                    " FROM workflows WHERE id = :id"
+                ).bindparams(**age)
+            )
+
+        assert kept.scalar_one() is True

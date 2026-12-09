@@ -31,7 +31,7 @@ class LogAmendRepository(LogReadRepository):
     async def hold_step(self, conversation_id: str, *, user_id: str, epoch: int) -> bool:
         """Lock the head FOR SHARE while epoch holds the step, for the rest of the unit; False when it does not."""
         held = await self._scalars(
-            select(_Head.conversation_id)
+            select(_Head.conversation_id)  # pragma: no mutate — only presence is read
             .where(*head_is(conversation_id, user_id), _Head.runner_held_epoch == epoch)
             .with_for_update(read=True)
         )
@@ -62,7 +62,7 @@ class LogAmendRepository(LogReadRepository):
         """
         async with unit_of_work() as uow:
             locked = await self._scalars(
-                select(_Head.conversation_id)
+                select(_Head.conversation_id)  # pragma: no mutate — only presence is read
                 .where(*head_is(conversation_id, user_id))
                 .with_for_update()
             )
