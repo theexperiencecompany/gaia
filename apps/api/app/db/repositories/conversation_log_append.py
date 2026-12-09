@@ -104,18 +104,16 @@ class LogAppendRepository(ConversationRepository):
         if epoch is not None:
             guard.append(_Head.runner_held_epoch == epoch)
         advances_sync = unread or logged.entry.kind in SYNCED_KINDS
-        values: dict[str, object] = {
-            "log_head": logged.seq,
-            "state": state.model_dump(mode="json"),
-        }
+        # pragma: no mutate start — the state holds only json-native values and str enums
+        state_document = state.model_dump(mode="json")
+        # pragma: no mutate end
+        values: dict[str, object] = {"log_head": logged.seq, "state": state_document}
         if unread:
             values["is_unread"] = True
         if advances_sync:
             values["activity_at"] = func.now()
         async with unit_of_work() as uow:
-            moved = await self._scalars(
-                sql_update(_Head).where(*guard).values(values).returning(_Head.conversation_id)
-            )
+            moved = await self._rowcount(sql_update(_Head).where(*guard).values(values))
             if not moved:
                 return False
             await self._rowcount(
