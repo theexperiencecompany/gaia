@@ -6,14 +6,21 @@ from unittest.mock import AsyncMock
 
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.factories import make_user_id
-from tests.helpers import ensure_postgres_conversation, ensure_postgres_user, worker_redis_url
+from tests.helpers import (
+    ensure_postgres_conversation,
+    ensure_postgres_user,
+    worker_database_url,
+    worker_redis_url,
+)
 
 from app.config.settings import settings
+from app.constants.db import RELEASE_STEPS_LOCK_ID
 from app.constants.workflows import EXECUTE_WORKFLOW_TASK, WorkflowDelivery
 from app.db.deploy_steps import release_lock
+import app.db.postgresql as postgresql_module
 from app.db.repositories.workflows import workflow_repository
 from app.db.tables.release import DeployStepRow
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
@@ -121,6 +128,25 @@ async def test_the_lock_tells_the_caller_it_is_waiting_only_while_another_runner
         assert len(waits) == 1
         assert not inner.done()
     await asyncio.wait_for(inner, timeout=timedelta(seconds=5).total_seconds())
+
+
+async def test_the_lock_is_free_for_another_session_once_the_block_ends_on_a_pooled_engine(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pooled = postgresql_module.create_postgres_engine(worker_database_url("pgrepo"))
+
+    async def pooled_accessor() -> AsyncEngine:
+        return pooled
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", pooled_accessor)
+    async with release_lock(on_wait=lambda: None):
+        pass
+
+    async with pooled.connect() as idle_holder, pooled.connect() as other_session:
+        taken = await other_session.scalar(select(func.pg_try_advisory_lock(RELEASE_STEPS_LOCK_ID)))
+        assert idle_holder is not other_session
+    await pooled.dispose()
+    assert taken is True
 
 
 async def _take_lock(waits: list[datetime]) -> None:
