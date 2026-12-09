@@ -437,13 +437,24 @@ cmd_regression_proof() {
   # setup-python-test-env action synced deps there; a fresh worktree has no venv
   # and `uv run --no-sync` would spawn a bare environment with no pytest — which
   # must NOT read as "tests fail on base"). Fail loud if that python is missing.
-  local VENV_PY="" candidate
-  for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
-    if [ -x "$candidate" ]; then
-      VENV_PY="$candidate"
-      break
-    fi
-  done
+  # Except when the lockfile differs from base: the base app then imports what ITS lock
+  # installs, and the head's venv may lack it (a PR that drops a dependency failed every
+  # base run at conftest import). The base gets its own venv, synced from its own lock.
+  local VENV_PY="" candidate lock_diff
+  lock_diff="$(git -C "$REPO_ROOT" diff --name-only "$BASE" HEAD -- uv.lock)"
+  if [ -n "$lock_diff" ]; then
+    ci_group "uv.lock differs from base: sync the base revision's own venv"
+    (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
+    ci_endgroup
+    VENV_PY="$WT/.venv/bin/python"
+  else
+    for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
+      if [ -x "$candidate" ]; then
+        VENV_PY="$candidate"
+        break
+      fi
+    done
+  fi
   if [ -z "$VENV_PY" ]; then
     ci_verdict_die --lane "$LANE" --status error \
       --summary "main checkout venv not found under $REPO_ROOT" \

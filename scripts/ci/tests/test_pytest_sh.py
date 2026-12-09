@@ -564,7 +564,7 @@ def _base_and_head(
 
 
 def _prove_on_base(
-    tmp_path: Path, root: Path, path_prefix: str = "", **env: str
+    tmp_path: Path, root: Path, path_prefix: str = "", uv_stub: str = UV_STUB, **env: str
 ) -> tuple[subprocess.CompletedProcess[str], int]:
     """Run regression-proof against HEAD~1 with a real pytest; return the run and its pytest starts."""
     venv_bin = root / ".venv" / "bin"
@@ -573,7 +573,7 @@ def _prove_on_base(
     (venv_bin / "python").chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "uv").write_text(UV_STUB)
+    (bin_dir / "uv").write_text(uv_stub)
     (bin_dir / "uv").chmod(0o755)
     starts = tmp_path / "pytest-starts"
     result = subprocess.run(
@@ -658,6 +658,35 @@ def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path:
         },
     )
     result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
+
+
+BASE_LOCK_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+if [ "$1" = "sync" ] && [ "$2" = "--frozen" ]; then
+  mkdir -p .venv/bin .venv/site
+  echo "BASE_DEP = 1" > .venv/site/basedep.py
+  printf '#!/usr/bin/env bash\\nexport PYTHONPATH="%s/.venv/site:$PYTHONPATH"\\nexec {sys.executable} "$@"\\n' "$PWD" > .venv/bin/python
+  chmod +x .venv/bin/python
+  exit 0
+fi
+exit 2
+"""
+
+
+def test_regression_proof_runs_the_base_in_the_venv_its_own_lock_installs(
+    tmp_path: Path,
+) -> None:
+    """The Postgres PR dropped motor from uv.lock; the base app still imported it from the head's venv."""
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n", "app/y.py": "import basedep\n\nY = 1\n"},
+    )
+    result, _ = _prove_on_base(tmp_path, root, uv_stub=BASE_LOCK_UV_STUB)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
