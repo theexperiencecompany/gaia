@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, call, patch
+from zoneinfo import ZoneInfo
 
 from langchain_core.exceptions import OutputParserException
 from pydantic import ValidationError
@@ -63,7 +64,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.triggers import TriggerGateEdited
 from tests.brief_schedule_helpers import NO_BRIEFS
 from tests.briefing_helpers import briefs_on
-from tests.helpers import UNKNOWN_USER_ID, users_get
+from tests.helpers import UNKNOWN_USER_ID, captured_wide_event, users_get
 
 # ---------------------------------------------------------------------------
 # Shared helpers / constants
@@ -654,6 +655,199 @@ class TestCreateWorkflow:
         )
 
 
+class TestCreateWorkflowStoresWhatWasAsked:
+    """The document create_workflow writes is the request, the owner and the schedule it resolved."""
+
+    @pytest.fixture(autouse=True)
+    def _seams(self):
+        with (
+            patch("app.utils.auth_utils.user_repository.get", new=users_get),
+            patch("app.services.workflow.service.workflow_scheduler") as scheduler,
+            patch(
+                "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
+            patch(f"{_REPO}.create", new_callable=_stores) as create,
+            patch(f"{_REPO}.find_system_workflow", new_callable=AsyncMock, return_value=None),
+            patch(
+                "app.services.workflow.service.filter_existing_integration_ids",
+                new_callable=AsyncMock,
+                return_value=["gmail"],
+            ) as filter_ids,
+        ):
+            scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
+            self.scheduler = scheduler
+            self.create = create
+            self.filter_ids = filter_ids
+            yield
+
+    @staticmethod
+    def _schedule(*, timezone: str | None = None) -> TriggerConfig:
+        trigger = _make_trigger_config(
+            trigger_type=TriggerType.SCHEDULE, cron_expression="0 9 * * *"
+        )
+        return trigger.model_copy(update={"timezone": timezone})
+
+    async def test_every_field_the_caller_gave_is_stored(self):
+        request = _make_create_request().model_copy(
+            update={
+                "icon": "rocket",
+                "icon_color": "#12abEF",
+                "source_integration": "gmail",
+                "system_workflow_key": "gmail:email_intelligence",
+                "integration_ids": ["gmail", "made-up"],
+            }
+        )
+
+        await WorkflowService.create_workflow(
+            request, USER_ID, source_todo_id="todo-1", source_conversation_id="conv-1"
+        )
+
+        stored = self.create.await_args.args[0]
+        assert (stored.title, stored.description, stored.prompt) == (
+            "New Workflow",
+            "A test workflow",
+            "Do something useful",
+        )
+        assert (stored.icon, stored.icon_color) == ("rocket", "#12abEF")
+        assert (stored.source_todo_id, stored.source_conversation_id) == ("todo-1", "conv-1")
+        assert (stored.source_integration, stored.system_workflow_key) == (
+            "gmail",
+            "gmail:email_intelligence",
+        )
+        assert stored.integration_ids == ["gmail"]
+        self.filter_ids.assert_awaited_once_with(["gmail", "made-up"])
+
+    async def test_a_workflow_with_no_description_is_stored_with_an_empty_one(self):
+        await WorkflowService.create_workflow(_make_create_request(description=None), USER_ID)
+
+        assert self.create.await_args.args[0].description == ""
+
+    @pytest.mark.parametrize(
+        ("schedule_zone", "user_zone", "stored_zone"),
+        [
+            (None, "America/New_York", "America/New_York"),
+            ("Europe/Paris", "America/New_York", "Europe/Paris"),
+            (None, None, "UTC"),
+        ],
+        ids=["the user's zone", "the schedule's own zone wins", "UTC when neither is known"],
+    )
+    async def test_a_schedule_runs_in_the_zone_it_was_authored_against(
+        self, schedule_zone: str | None, user_zone: str | None, stored_zone: str
+    ):
+        request = _make_create_request(
+            trigger_config=self._schedule(timezone=schedule_zone),
+            steps=[WorkflowStep(id="s1", title="s", description="d")],
+        )
+
+        result = await WorkflowService.create_workflow(request, USER_ID, user_timezone=user_zone)
+
+        assert result.trigger_config.timezone == stored_zone
+        assert result.trigger_config.next_run is not None
+        local_next_run = result.trigger_config.next_run.astimezone(ZoneInfo(stored_zone))
+        assert (local_next_run.hour, local_next_run.minute) == (9, 0)
+
+    async def test_a_workflow_that_is_not_a_schedule_gets_no_zone(self):
+        request = _make_create_request(steps=[WorkflowStep(id="s1", title="s", description="d")])
+
+        result = await WorkflowService.create_workflow(
+            request, USER_ID, user_timezone="America/New_York"
+        )
+
+        assert result.trigger_config.timezone is None
+
+    async def test_an_active_schedule_is_armed_for_its_next_run_on_its_cron(self):
+        request = _make_create_request(
+            trigger_config=self._schedule(),
+            steps=[WorkflowStep(id="s1", title="s", description="d")],
+        )
+
+        result = await WorkflowService.create_workflow(request, USER_ID)
+
+        self.scheduler.schedule_workflow_execution.assert_awaited_once_with(
+            result.id, result.trigger_config.next_run, repeat="0 9 * * *"
+        )
+
+    async def test_a_schedule_waiting_on_an_integration_is_not_armed(self):
+        request = _make_create_request(
+            trigger_config=self._schedule(),
+            steps=[WorkflowStep(id="s1", title="Read inbox", description="d")],
+        )
+
+        with patch(
+            "app.services.workflow.service.compute_missing_integrations",
+            new_callable=AsyncMock,
+            return_value=[IntegrationRef(id="gmail", name="Gmail")],
+        ):
+            result = await WorkflowService.create_workflow(request, USER_ID)
+
+        assert result.activated is False
+        self.scheduler.schedule_workflow_execution.assert_not_awaited()
+
+    @pytest.mark.parametrize(
+        ("connected", "status"), [(True, "activated"), (False, "pending_connection")]
+    )
+    async def test_the_created_workflow_is_on_the_wide_event_with_its_status(
+        self, connected: bool, status: str
+    ):
+        missing = [] if connected else [IntegrationRef(id="gmail", name="Gmail")]
+        request = _make_create_request(steps=[WorkflowStep(id="s1", title="s", description="d")])
+
+        with patch(
+            "app.services.workflow.service.compute_missing_integrations",
+            new_callable=AsyncMock,
+            return_value=missing,
+        ):
+            async with captured_wide_event() as event:
+                result = await WorkflowService.create_workflow(request, USER_ID)
+
+        assert event["workflow"] == {
+            "id": result.id,
+            "status": status,
+            "title": "New Workflow",
+            "trigger_type": str(TriggerType.MANUAL),
+            "step_count": 1,
+        }
+
+    @patch(
+        "app.services.workflow.service.TriggerService.unregister_triggers",
+        new_callable=AsyncMock,
+    )
+    @patch(
+        "app.services.workflow.service.TriggerService.register_triggers",
+        new_callable=AsyncMock,
+        return_value=[],
+    )
+    @patch(
+        "app.services.oauth.oauth_service.check_integration_status",
+        new_callable=AsyncMock,
+        return_value=True,
+    )
+    async def test_a_failed_insert_unregisters_nothing_when_no_trigger_was_registered(
+        self, _mock_status, _mock_register, unregister
+    ):
+        self.create.side_effect = RuntimeError("insert refused")
+        request = _make_create_request(
+            trigger_config=_make_trigger_config(
+                trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event_created"
+            ),
+            steps=[WorkflowStep(id="s1", title="s", description="d")],
+        )
+
+        with (
+            patch(
+                "app.services.workflow.service.compute_missing_integrations",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+            pytest.raises(RuntimeError, match="insert refused"),
+        ):
+            await WorkflowService.create_workflow(request, USER_ID)
+
+        unregister.assert_not_awaited()
+
+
 # ===========================================================================
 # WorkflowService.get_workflow tests
 # ===========================================================================
@@ -990,6 +1184,42 @@ class TestUpdateWorkflow:
         workflow_id, next_run = mock_scheduler.reschedule_workflow.await_args.args
         assert workflow_id == WORKFLOW_ID
         assert next_run == datetime(2026, 10, 14, 2, 30, tzinfo=UTC)  # 08:00 IST that day
+
+    @pytest.mark.parametrize(
+        ("was_activated", "activated_in_request", "rearmed"),
+        [(False, True, True), (True, None, False)],
+        ids=["switching on rearms it", "an untouched schedule is left armed"],
+    )
+    @patch("app.services.workflow.service.workflow_scheduler")
+    @patch(
+        "app.services.workflow.service.WorkflowService.get_workflow",
+        new_callable=AsyncMock,
+    )
+    @patch(f"{_REPO}.update_for_user", new_callable=AsyncMock)
+    async def test_only_a_changed_schedule_or_a_switch_on_is_rearmed(
+        self,
+        mock_update,
+        mock_get,
+        mock_scheduler,
+        was_activated: bool,
+        activated_in_request: bool | None,
+        rearmed: bool,
+    ):
+        trigger = _make_trigger_config(
+            trigger_type=TriggerType.SCHEDULE, cron_expression="0 8 * * *"
+        ).model_copy(update={"timezone": "UTC"})
+        wf = _make_workflow(trigger_config=trigger, activated=was_activated)
+        mock_get.side_effect = [wf, _make_workflow(trigger_config=trigger)]
+        mock_update.return_value = _make_workflow_doc(wf)
+        mock_scheduler.reschedule_workflow = AsyncMock(return_value=True)
+
+        await WorkflowService.update_workflow(
+            WORKFLOW_ID,
+            _make_update_request(trigger_config=trigger, activated=activated_in_request),
+            USER_ID,
+        )
+
+        assert mock_scheduler.reschedule_workflow.await_count == int(rearmed)
 
     @patch("app.services.workflow.service.workflow_scheduler")
     @patch(
