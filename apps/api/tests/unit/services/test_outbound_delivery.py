@@ -655,6 +655,7 @@ class TestPublishConversationWake:
                 _session(Platform.TELEGRAM, BotDelivery(delivered_seq=3))
             )
 
+        assert publisher.publish_outbound.await_args.args[0] == "outbound.telegram"
         body = json.loads(publisher.publish_outbound.await_args.args[1])
         assert (body["destination_id"], body["follow"]["conversation_id"]) == ("556677", "conv-1")
         assert (body["follow"]["after_seq"], body["is_channel"]) == (3, False)
