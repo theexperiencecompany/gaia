@@ -71,6 +71,12 @@ class _FeedFrame(BaseModel):
     tool_data: list[_CardEntry] | _CardEntry | None = None
 
 
+@dataclass(frozen=True)
+class _HostedSession:
+    session_id: str
+    host_url: str
+
+
 @dataclass
 class DrainReport:
     """What one run found and, when applied, removed."""
@@ -138,7 +144,7 @@ async def _release_session(session_id: str) -> bool:
     """Dispose the session on whichever host holds it; False when neither does."""
     for host_url in dict.fromkeys((chrome_host_url(), settings.BROWSER_HOST_URL)):
         try:
-            await host_client.delete_session(session_id, host_url)
+            await host_client.delete_session(_HostedSession(session_id, host_url))
         except BrowserSessionGone:
             continue
         return True
