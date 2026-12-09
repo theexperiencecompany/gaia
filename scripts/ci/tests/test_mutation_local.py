@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import mutation
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -69,3 +70,19 @@ def test_a_module_ci_never_mutates_is_refused_before_anything_runs(path: str) ->
         assert earlier_log.read_text() == "an earlier run's log\n"
     finally:
         earlier_log.unlink(missing_ok=True)
+
+
+def _module(name: str, testfile: str) -> mutation.ModuleWork:
+    return mutation.ModuleWork(module=name, testfiles=(testfile,), ranges="[[1,1]]", mutants=1)
+
+
+def test_modules_that_map_contract_tests_share_one_lane() -> None:
+    """Two contract-mapped modules run side by side emptied each other's Postgres tables mid-test."""
+    unit_a = _module("app/a.py", "tests/unit/test_a.py")
+    unit_b = _module("app/b.py", "tests/unit/test_b.py")
+    contract_c = _module("app/c.py", "tests/contracts/postgres/test_c.py")
+    contract_d = _module("app/d.py", "tests/contracts/postgres/test_d.py")
+
+    lanes = mutation.local_lanes([contract_c, unit_a, contract_d, unit_b])
+
+    assert lanes == [[unit_a], [unit_b], [contract_c, contract_d]]
