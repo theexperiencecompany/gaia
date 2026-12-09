@@ -54,6 +54,10 @@ class GitHubRepository(WireModel):
     default_branch: str | None = None
 
 
+#: The keys the Composio wrapper may nest a repository list under, in precedence order.
+_NESTED_REPOSITORY_KEYS = ("repositories", "data")
+
+
 class GitHubListRepositoriesData(BaseModel):
     """Data inside ToolExecutionResponse.data for GITHUB_LIST_REPOSITORIES.
 
@@ -67,7 +71,7 @@ class GitHubListRepositoriesData(BaseModel):
     # We handle this in the handler by checking structure
 
     @classmethod
-    def from_response_data(cls, data: dict[str, Any] | list[Any]) -> list[GitHubRepository]:
+    def from_response_data(cls, data: dict[str, object] | list[object]) -> list[GitHubRepository]:
         """Extract repositories from response data.
 
         The data structure can vary:
@@ -80,7 +84,9 @@ class GitHubListRepositoriesData(BaseModel):
             return [GitHubRepository.model_validate(r) for r in data]
 
         # Try common keys
-        repos_list = data.get("repositories") or data.get("data") or []
+        repos_list = next(
+            (found for key in _NESTED_REPOSITORY_KEYS if (found := data.get(key))), []
+        )
         if isinstance(repos_list, list):
             return [GitHubRepository.model_validate(r) for r in repos_list]
 

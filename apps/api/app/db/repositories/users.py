@@ -19,7 +19,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import ClassVar
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
     Column,
     ColumnClause,
@@ -63,7 +63,7 @@ from app.db.tables.identity import (
 from app.db.unit_of_work import unit_of_work
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
-from app.models.nurture_models import NurtureState
+from app.models.nurture_models import NurtureHistoryEntry, NurtureState
 from app.models.onboarding_models import (
     PersistedTriageSummary,
     SocialProfile,
@@ -212,8 +212,8 @@ def _nurture_history_subquery() -> ColumnElement[object]:
 
 def _hil_preferences(row: RowMapping) -> HILPreferences | None:
     """Compose the preferences from the users columns and the override and permission rows; None when the user set none."""
-    mode = row["hil_mode"]
-    never_auto_tools = row["hil_never_auto_tools"]
+    mode = row[_USER_COLUMNS.hil_mode]
+    never_auto_tools = row[_USER_COLUMNS.hil_never_auto_tools]
     tool_overrides = row[_HIL_TOOL_OVERRIDES]
     permissions = row[_STANDING_PERMISSIONS]
     if mode is None and not (never_auto_tools or tool_overrides or permissions):
@@ -228,12 +228,16 @@ def _hil_preferences(row: RowMapping) -> HILPreferences | None:
     return HILPreferences.model_validate(stored)
 
 
+_NURTURE_HISTORY_EVENTS = TypeAdapter(list[NurtureHistoryEntry])
+
+
 def _nurture_state(history: Sequence[Mapping[str, object]] | None) -> NurtureState | None:
     """Compose the nurture state: a step is completed once it has any recorded outcome."""
     if not history:
         return None
-    completed = list(dict.fromkeys(str(event["step"]) for event in history))
-    return NurtureState.model_validate({"completed_steps": completed, "history": history})
+    events = _NURTURE_HISTORY_EVENTS.validate_python(history)
+    completed = list(dict.fromkeys(event.step for event in events))
+    return NurtureState(completed_steps=completed, history=events)
 
 
 def _onboarding_document(
@@ -260,7 +264,17 @@ def _onboarding_document(
     )
 
 
-_CONNECTED_AT = TypeAdapter(dict[str, datetime])
+class _StoredLink(BaseModel):
+    """One user_platform_links row as the links subquery aggregates it."""
+
+    platform: str
+    platform_user_id: str
+    username: str | None = None
+    display_name: str | None = None
+    connected_at: datetime | None = None
+
+
+_STORED_LINKS = TypeAdapter(list[_StoredLink])
 
 
 def _link_records(
@@ -269,19 +283,17 @@ def _link_records(
     if not stored:
         return None, None
     links: dict[str, PlatformLinkRecord] = {}
-    connected: dict[str, object] = {}
-    for row in stored:
-        platform = str(row["platform"])
-        record: PlatformLinkRecord = {"id": str(row["platform_user_id"])}
-        username, display_name = row.get("username"), row.get("display_name")
-        if isinstance(username, str):
-            record["username"] = username
-        if isinstance(display_name, str):
-            record["display_name"] = display_name
-        links[platform] = record
-        if row.get("connected_at") is not None:
-            connected[platform] = row["connected_at"]
-    return links, _CONNECTED_AT.validate_python(connected) or None
+    connected: dict[str, datetime] = {}
+    for link in _STORED_LINKS.validate_python(stored):
+        record: PlatformLinkRecord = {"id": link.platform_user_id}
+        if link.username is not None:
+            record["username"] = link.username
+        if link.display_name is not None:
+            record["display_name"] = link.display_name
+        links[link.platform] = record
+        if link.connected_at is not None:
+            connected[link.platform] = link.connected_at
+    return links, connected or None
 
 
 def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[bool]:
@@ -297,8 +309,8 @@ def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[boo
         return and_(*bounds)
 
     branches = [
-        within(_USER_COLUMNS["last_active_at"]),
-        and_(UserRow.last_active_at.is_(None), within(_USER_COLUMNS["created_at"])),
+        within(_USER_COLUMNS.last_active_at),
+        and_(UserRow.last_active_at.is_(None), within(_USER_COLUMNS.created_at)),
     ]
     if status is ActivityStatus.DORMANT:
         branches.append(and_(UserRow.last_active_at.is_(None), UserRow.created_at.is_(None)))
@@ -356,16 +368,16 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             for name in UserDocument.model_fields
             if name not in self.composed_fields
         }
-        if row["quiet_hours_enabled"] is not None:
+        if row[_USER_COLUMNS.quiet_hours_enabled] is not None:
             fields["quiet_hours"] = QuietHours(
-                enabled=row["quiet_hours_enabled"],
-                start_hour=row["quiet_hours_start_hour"],
-                end_hour=row["quiet_hours_end_hour"],
+                enabled=row[_USER_COLUMNS.quiet_hours_enabled],
+                start_hour=row[_USER_COLUMNS.quiet_hours_start_hour],
+                end_hour=row[_USER_COLUMNS.quiet_hours_end_hour],
             )
-        if row["first_steps_collapsed"] is not None:
+        if row[_USER_COLUMNS.first_steps_collapsed] is not None:
             fields["first_steps"] = FirstStepsState(
-                collapsed=row["first_steps_collapsed"],
-                collapsed_at=row["first_steps_collapsed_at"],
+                collapsed=row[_USER_COLUMNS.first_steps_collapsed],
+                collapsed_at=row[_USER_COLUMNS.first_steps_collapsed_at],
             )
         fields["hil_preferences"] = _hil_preferences(row)
         fields["nurture"] = _nurture_state(row[_NURTURE_HISTORY])
@@ -541,14 +553,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         row = rows[0]
         hours = (
             None
-            if row["quiet_hours_enabled"] is None
+            if row[_USER_COLUMNS.quiet_hours_enabled] is None
             else QuietHours(
-                enabled=row["quiet_hours_enabled"],
-                start_hour=row["quiet_hours_start_hour"],
-                end_hour=row["quiet_hours_end_hour"],
+                enabled=row[_USER_COLUMNS.quiet_hours_enabled],
+                start_hour=row[_USER_COLUMNS.quiet_hours_start_hour],
+                end_hour=row[_USER_COLUMNS.quiet_hours_end_hour],
             )
         )
-        return UserHours(timezone=row["timezone"], quiet_hours=hours)
+        return UserHours(timezone=row[_USER_COLUMNS.timezone], quiet_hours=hours)
 
     async def find_named_with_email(self) -> list[NamedEmailRow]:
         """Return every user holding a name, with their email: the derived-name cleanup scan."""
@@ -824,7 +836,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             style["example"] = writing_style_example.model_dump(mode="json")
         values: dict[str, object] = {}
         if style:
-            values["writing_style"] = _jsonb_merge(_ONBOARDING_COLUMNS["writing_style"], style)
+            values["writing_style"] = _jsonb_merge(_ONBOARDING_COLUMNS.writing_style, style)
         if triage_summary is not None:
             values["triage_summary"] = triage_summary.model_dump(mode="json")
         if values:
@@ -840,7 +852,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             user_id,
             {
                 "writing_style": _jsonb_merge(
-                    _ONBOARDING_COLUMNS["writing_style"], {"user_edited_summary": summary}
+                    _ONBOARDING_COLUMNS.writing_style, {"user_edited_summary": summary}
                 )
             },
         )
@@ -1015,7 +1027,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 user_id,
                 {
                     "notification_channel_prefs": _jsonb_merge(
-                        _USER_COLUMNS["notification_channel_prefs"], preferences
+                        _USER_COLUMNS.notification_channel_prefs, preferences
                     )
                 },
             )
@@ -1024,7 +1036,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         """Store the user's choice for one flag, leaving their other choices alone; returns whether the user existed."""
         stored = await self._set(
             user_id,
-            {"feature_flags": _jsonb_merge(_USER_COLUMNS["feature_flags"], {flag.value: enabled})},
+            {"feature_flags": _jsonb_merge(_USER_COLUMNS.feature_flags, {flag.value: enabled})},
         )
         return stored is not None
 

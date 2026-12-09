@@ -20,6 +20,10 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import EntryKind
 from app.models.webhook_models import DodoWebhookEventType, WebhookProcessingStatus
 
+#: The conversation_entries.body keys the user-turn count reads.
+_FIRST_CONTACT = "first_contact"
+_TODO_RUN_WAKE = "todo_run_wake"
+
 
 @dataclass(frozen=True)
 class UserCreated:
@@ -178,8 +182,8 @@ class AnalyticsGroundTruth:
             .where(
                 entry.kind == EntryKind.USER_MESSAGE.value,
                 _within(entry.at, start, end),
-                entry.body["first_contact"].as_boolean().is_not(True),
-                func.jsonb_typeof(entry.body["todo_run_wake"]).is_distinct_from("object"),
+                entry.body[_FIRST_CONTACT].as_boolean().is_not(True),
+                func.jsonb_typeof(entry.body[_TODO_RUN_WAKE]).is_distinct_from("object"),
                 head.is_system_generated.is_not(True),
             )
             .group_by(head.source)

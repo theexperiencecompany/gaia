@@ -22,7 +22,7 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.messages import BaseMessage
 import pytest
 
-from app.memory.extraction import extract_memories
+from app.memory.extraction import ExtractionContext, extract_memories
 from app.memory.schemas import ExtractedMemoryBatch
 
 pytestmark = pytest.mark.unit
@@ -48,11 +48,13 @@ async def _messages_for(
         await extract_memories(
             _TRANSCRIPT,
             user_id="u1",
-            user_name=user_name,
-            folder_tree=folder_tree,
-            recent_facts=recent_facts or [],
-            journaled_today=journaled_today,
-            current_date=_WHEN,
+            context=ExtractionContext(
+                user_name=user_name,
+                folder_tree=folder_tree,
+                recent_facts=recent_facts or [],
+                journaled_today=journaled_today,
+                current_date=_WHEN,
+            ),
         )
     return invoke.await_args.args[1]
 
@@ -146,10 +148,12 @@ class TestTheCacheablePrefixSurvivesMemoryGrowth:
             await extract_memories(
                 _TRANSCRIPT,
                 user_id="u1",
-                user_name="Aryan",
-                folder_tree="relationships",
-                recent_facts=[],
-                current_date=_WHEN,
+                context=ExtractionContext(
+                    user_name="Aryan",
+                    folder_tree="relationships",
+                    recent_facts=[],
+                    current_date=_WHEN,
+                ),
             )
 
         config = invoke.await_args.kwargs["config"]

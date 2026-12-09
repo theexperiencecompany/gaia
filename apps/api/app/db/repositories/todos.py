@@ -100,6 +100,11 @@ _WATCHES = "trigger_subscriptions"
 _EXTERNAL_REF = "external_ref"
 _INBOX_DESK = "inbox_desk"
 _TOTAL = "total"
+_COMPLETED = "completed"
+_COMPLETED_AT = "completed_at"
+_PAUSE_REASON = "pause_reason"
+_ACTIVITY_AT = "activity_at"
+_CREATED_AT = "created_at"
 #: Columns read with every todo that no document field names: the external_ref and inbox_desk groups.
 _GROUP_COLUMNS = (
     "external_ref_source",
@@ -152,13 +157,13 @@ def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
 
 def _facts_in_step(values: dict[str, object]) -> dict[str, object]:
     """Keep completed_at with completed and paused_at with pause_reason: each pair is one fact."""
-    if "completed" in values:
-        if not values["completed"]:
+    if _COMPLETED in values:
+        if not values[_COMPLETED]:
             values["completed_at"] = None
-        elif values.get("completed_at") is None:
+        elif values.get(_COMPLETED_AT) is None:
             values["completed_at"] = func.coalesce(Todo.completed_at, func.now())
-    if "pause_reason" in values:
-        paused = values["pause_reason"] is not None
+    if _PAUSE_REASON in values:
+        paused = values[_PAUSE_REASON] is not None
         values["paused_at"] = func.coalesce(Todo.paused_at, func.now()) if paused else None
     return values
 
@@ -219,8 +224,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     def _insert_values(self, doc: TodoDocument) -> dict[str, object]:
         values = super()._insert_values(doc)
-        if values.get("activity_at") is None:
-            values["activity_at"] = values["created_at"]
+        if values.get(_ACTIVITY_AT) is None:
+            values[_ACTIVITY_AT] = values[_CREATED_AT]
         if doc.completed and doc.completed_at is None:
             values["completed_at"] = func.now()
         if doc.pause_reason is not None and doc.paused_at is None:
@@ -433,7 +438,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .order_by(page.c.created_at.desc().nulls_last(), page.c.id.desc())
         )
         return TodoPage(
-            items=[self._to_model(row) for row in rows if row["id"] is not None],
+            items=[self._to_model(row) for row in rows if row[page.c.id] is not None],
             total=rows[0][_TOTAL],
         )
 
@@ -442,28 +447,35 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Aggregate todo statistics for a user (totals, buckets, top labels) in one statement."""
         mine = Todo.user_id == user_id
         pending = Todo.completed.is_(False)
+        total_count = func.count().label("total")
+        completed_count = count_where(Todo.completed.is_(True)).label("completed")
+        overdue_count = count_where(*overdue(window)).label("overdue")
+        by_priority = counts_by(Todo.priority, mine).label("by_priority")
+        by_project = counts_by(Todo.project_id, mine).label("by_project")
+        pending_by_project = counts_by(Todo.project_id, mine, pending).label("pending_by_project")
+        labels = top_labels(user_id, TODO_STATS_LABEL_LIMIT).label("labels")
         (row,) = await self._rows(
             select(
-                func.count().label("total"),
-                count_where(Todo.completed.is_(True)).label("completed"),
-                count_where(*overdue(window)).label("overdue"),
-                counts_by(Todo.priority, mine).label("by_priority"),
-                counts_by(Todo.project_id, mine).label("by_project"),
-                counts_by(Todo.project_id, mine, pending).label("pending_by_project"),
-                top_labels(user_id, TODO_STATS_LABEL_LIMIT).label("labels"),
+                total_count,
+                completed_count,
+                overdue_count,
+                by_priority,
+                by_project,
+                pending_by_project,
+                labels,
             ).where(mine)
         )
-        total, completed = int(row["total"]), int(row["completed"])
+        total, completed = int(row[total_count]), int(row[completed_count])
         return TodoStats(
             total=total,
             completed=completed,
             pending=total - completed,
-            overdue=row["overdue"],
-            by_priority=row["by_priority"],
-            by_project=row["by_project"],
-            pending_by_project=row["pending_by_project"],
+            overdue=row[overdue_count],
+            by_priority=row[by_priority],
+            by_project=row[by_project],
+            pending_by_project=row[pending_by_project],
             completion_rate=round((completed / total * 100) if total > 0 else 0, 2),
-            labels=row["labels"],
+            labels=row[labels],
         )
 
     @cached_query(TodoCounts)
@@ -536,8 +548,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Open sub-todos per parent, for the parents that have any."""
         if not parent_ids:
             return {}
+        open_count = func.count().label("n")
         rows = await self._rows(
-            select(Todo.parent_todo_id, func.count().label("n"))
+            select(Todo.parent_todo_id, open_count)
             .where(
                 Todo.user_id == user_id,
                 Todo.parent_todo_id.in_(parent_ids),
@@ -545,7 +558,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             )
             .group_by(Todo.parent_todo_id)
         )
-        return {str(row["parent_todo_id"]): int(row["n"]) for row in rows}
+        return {str(row[Todo.__table__.c.parent_todo_id]): int(row[open_count]) for row in rows}
 
     async def list_active_gaia_tracked_since(
         self, user_id: str, *, completed_since: datetime
@@ -583,9 +596,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Return how many of the user's todos about one kind of outside object opened and closed on each day."""
 
         async def per_day_of(moment: SQLColumnExpression[datetime]) -> list[int]:
-            day = day_of(moment, day_starts)
+            day = day_of(moment, day_starts).label("day")
+            count = func.count().label("count")
             rows = await self._rows(
-                select(day.label("day"), func.count().label("count"))
+                select(day, count)
                 .where(
                     Todo.user_id == user_id,
                     Todo.external_ref_source == source.value,
@@ -593,7 +607,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 )
                 .group_by(day)
             )
-            return per_day([(row["day"], row["count"]) for row in rows], day_starts)
+            return per_day([(row[day], row[count]) for row in rows], day_starts)
 
         return ThreadActivity(
             taken=await per_day_of(Todo.created_at), closed=await per_day_of(Todo.completed_at)

@@ -74,6 +74,7 @@ _MCP_CONFIG = "mcp_config"
 _COMPOSIO_CONFIG = "composio_config"
 _TOOLS = "tools"
 _MCP_PREFIX = "mcp_"
+_MCP_OAUTH_METADATA = "mcp_oauth_metadata"
 _COMPOSIO_PREFIX = "composio_"
 _Tool = IntegrationToolRow
 #: The enclosing statement's integrations.integration_id, named outright: a child subquery in an
@@ -197,8 +198,8 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             not exclude_unset or _MCP_CONFIG in sets
         ):
             mcp = _prefixed_values(MCPConfig, _MCP_PREFIX, model.mcp_config)
-            if mcp["mcp_oauth_metadata"] is None:
-                mcp["mcp_oauth_metadata"] = null()
+            if mcp[_MCP_OAUTH_METADATA] is None:
+                mcp[_MCP_OAUTH_METADATA] = null()
             values.update(mcp)
         if isinstance(model, Integration) and (not exclude_unset or _COMPOSIO_CONFIG in sets):
             values.update(
@@ -583,7 +584,10 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             .order_by(_Tool.position)
         )
         return [
-            StoredIntegrationTool(name=row["name"], description=row["description"]) for row in rows
+            StoredIntegrationTool(
+                name=row[_Tool.__table__.c.name], description=row[_Tool.__table__.c.description]
+            )
+            for row in rows
         ]
 
     def _tools_records_select(self) -> Select[tuple[str, str, str, object]]:
@@ -606,9 +610,9 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         rows = await self._rows(self._tools_records_select().where(*where))
         return [
             IntegrationToolsRecord(
-                integration_id=row["integration_id"],
-                name=row["name"],
-                icon_url=row["icon_url"],
+                integration_id=row[_Tool.__table__.c.integration_id],
+                name=row[IntegrationRow.__table__.c.name],
+                icon_url=row[IntegrationRow.__table__.c.icon_url],
                 tools=row[_TOOLS],
             )
             for row in rows

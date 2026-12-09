@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from datetime import datetime
 import json
 
+from pydantic_core import to_jsonable_python
 from sqlalchemy import (
     ColumnClause,
     ColumnElement,
@@ -294,8 +295,7 @@ def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> Column
 
     Conditions compare as sets and trigger_data ignores key order, as Python equality does.
     """
-    stored = subscription.model_dump(mode="json", include={"conditions", "trigger_data"})
-    conditions = _json(stored["conditions"])
+    conditions = _json(to_jsonable_python(subscription.conditions))
     return exists().where(
         Watch.todo_id == todo_id,
         Watch.trigger_name == subscription.trigger_name,
@@ -306,5 +306,5 @@ def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> Column
         Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
         Watch.conditions.op("@>")(conditions),
         Watch.conditions.op("<@")(conditions),
-        Watch.trigger_data == _json(stored["trigger_data"]),
+        Watch.trigger_data == _json(to_jsonable_python(subscription.trigger_data)),
     )

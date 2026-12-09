@@ -186,12 +186,12 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         rows = await self._rows(select(daily).order_by(daily.c.day))
         return [
             DailyUsage(
-                date=row["day"],
-                count=row["count"],
-                input_tokens=row["input_tokens"],
-                output_tokens=row["output_tokens"],
-                cached_tokens=row["cached_tokens"],
-                reasoning_tokens=row["reasoning_tokens"],
+                date=row[daily.c.day],
+                count=row[daily.c.count],
+                input_tokens=row[daily.c.input_tokens],
+                output_tokens=row[daily.c.output_tokens],
+                cached_tokens=row[daily.c.cached_tokens],
+                reasoning_tokens=row[daily.c.reasoning_tokens],
             )
             for row in rows
         ]
@@ -214,8 +214,9 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             .label(key)
             for key, fraction in rank_fractions.items()
         ]
-        [row] = await self._rows(select(func.count().label("users"), *thresholds))
-        if not row["users"]:
+        users = func.count().label("users")
+        [row] = await self._rows(select(users, *thresholds))
+        if not row[users]:
             return {}
         return {key: float(row[key]) for key in rank_fractions}
 
@@ -223,12 +224,13 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         """Every active user's summed daily request count since window_start, one pass."""
         totals = self._window_totals(window_start)
         rows = await self._rows(select(totals))
-        return [(str(row["user_id"]), int(row["total"])) for row in rows]
+        return [(str(row[totals.c.user_id]), int(row[totals.c.total])) for row in rows]
 
     async def latest_active_days(self) -> dict[str, str]:
         """Every user's latest UTC day with a request they started, as YYYY-MM-DD."""
+        day = func.max(_utc_day()).label("day")
         rows = await self._rows(
-            select(LLMCallRow.user_id, func.max(_utc_day()).label("day"))
+            select(LLMCallRow.user_id, day)
             .where(
                 LLMCallRow.charge_to_budget,
                 LLMCallRow.user_id.is_not(None),
@@ -236,7 +238,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             )
             .group_by(LLMCallRow.user_id)
         )
-        return {str(row["user_id"]): str(row["day"]) for row in rows}
+        return {str(row[LLMCallRow.__table__.c.user_id]): str(row[day]) for row in rows}
 
     @staticmethod
     def _charged_daily(since_day: calendar_date) -> _DailyUsageSelect:

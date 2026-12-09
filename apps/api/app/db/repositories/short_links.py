@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, inspect, or_, select
 from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
@@ -61,14 +61,19 @@ def _target_columns(target: LinkTarget | DeletedTarget) -> dict[str, object]:
     return values
 
 
+_COLUMNS = inspect(ShortLinkRow).columns
+
+
 def _target_of(row: RowMapping) -> LinkTarget | DeletedTarget:
     """Compose a row's target from the key its kind names; a cleared key is a deleted target."""
-    kind = ShortLinkTargetType(row["target_type"])
+    kind = ShortLinkTargetType(row[_COLUMNS.target_type])
     if kind is ShortLinkTargetType.WORKSPACE_FILE:
-        if row["target_conversation_id"] is None:
-            return DeletedTarget(type=kind, path=row["target_path"])
+        if row[_COLUMNS.target_conversation_id] is None:
+            return DeletedTarget(type=kind, path=row[_COLUMNS.target_path])
         return WorkspaceFileTarget(
-            type=kind, conversation_id=row["target_conversation_id"], path=row["target_path"]
+            type=kind,
+            conversation_id=row[_COLUMNS.target_conversation_id],
+            path=row[_COLUMNS.target_path],
         )
     record_id = row[RECORD_TARGET_COLUMNS[kind]]
     if record_id is None:
@@ -99,7 +104,7 @@ def _is_target(target: LinkTarget) -> ColumnElement[bool]:
 
 
 def _snapshot_of(row: RowMapping) -> LinkSnapshot | None:
-    if row["snapshot_filename"] is None:
+    if row[_COLUMNS.snapshot_filename] is None:
         return None
     return LinkSnapshot.model_validate(
         {field: row[column] for field, column in _SNAPSHOT_COLUMNS.items()}
@@ -193,8 +198,8 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         return [
             WorkspaceFileTarget(
                 type=ShortLinkTargetType.WORKSPACE_FILE,
-                conversation_id=str(row["target_conversation_id"]),
-                path=str(row["target_path"]),
+                conversation_id=str(row[_COLUMNS.target_conversation_id]),
+                path=str(row[_COLUMNS.target_path]),
             )
             for row in rows
         ]

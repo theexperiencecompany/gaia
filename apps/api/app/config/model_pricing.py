@@ -8,7 +8,7 @@ them, so a rate changes in the same reviewed deploy as the model id, and the
 unit suite fails if a runtime-referenced model has no rate.
 """
 
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 from app.config.settings import settings
 from app.constants.llm import (
@@ -208,12 +208,19 @@ def _is_dev_custom_model(model_name: str) -> bool:
     return settings.deployment.dev_tools and model_name == settings.DEV_LLM_MODEL
 
 
+class TokenCost(TypedDict):
+    input_cost: float
+    cached_input_cost: float
+    output_cost: float
+    total_cost: float
+
+
 def calculate_token_cost(
     model_name: str,
     input_tokens: int,
     output_tokens: int,
     cached_tokens: int | None = 0,
-) -> dict[str, float]:
+) -> TokenCost:
     """Calculate the cost in USD for token usage.
 
     cached_tokens is the subset of input_tokens that hit the prompt cache. A request

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, select, type_coerce, update as sql_update
+from sqlalchemy import func, inspect, select, type_coerce, update as sql_update
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.repositories.conversation_entries import EMPTY_LOG_STATE, current_state
@@ -19,6 +19,7 @@ from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import CommsPhase, ConversationState
 
 _Head = ConversationRow
+_HEAD_COLUMNS = inspect(_Head).columns
 _EMPTY_STATE = EMPTY_LOG_STATE.model_dump(mode="json")
 
 
@@ -42,7 +43,7 @@ class StepClaimRepository(ConversationRepository):
                 .where(*head_is(conversation_id, user_id))
                 .with_for_update()
             )
-            if not rows or rows[0]["runner_epoch"] != runner_epoch:
+            if not rows or rows[0][_HEAD_COLUMNS.runner_epoch] != runner_epoch:
                 return None
             epoch = runner_epoch + 1
             await self._rowcount(
@@ -50,7 +51,7 @@ class StepClaimRepository(ConversationRepository):
                 .where(*head_is(conversation_id, user_id))
                 .values(runner_epoch=epoch, runner_held_epoch=epoch)
             )
-        return TakenFrom(holder=rows[0]["runner_held_epoch"])
+        return TakenFrom(holder=rows[0][_HEAD_COLUMNS.runner_held_epoch])
 
     async def release_runner(self, conversation_id: str, *, user_id: str, epoch: int) -> bool:
         """Clear the step's holder, only while epoch holds it and nothing waking is unsettled."""
@@ -84,5 +85,6 @@ class StepClaimRepository(ConversationRepository):
         if not rows:
             return None
         return current_state(
-            ConversationState.model_validate(rows[0]["state"]), int(rows[0]["log_head"] or 0)
+            ConversationState.model_validate(rows[0][_HEAD_COLUMNS.state]),
+            int(rows[0][_HEAD_COLUMNS.log_head] or 0),
         )

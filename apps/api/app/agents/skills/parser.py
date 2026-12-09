@@ -7,10 +7,21 @@ Agent Skills spec (agentskills.io/specification).
 
 import re
 
+from pydantic import BaseModel, ConfigDict
 import yaml
 
 from app.agents.skills.models import SkillMetadata
 from app.utils.markdown_utils import split_yaml_frontmatter
+
+
+class _FrontmatterChecked(BaseModel):
+    """The frontmatter fields whose values validate_skill_content inspects."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str | None = None
+    description: object = ""
+    compatibility: object = None
 
 
 def parse_skill_md(content: str) -> tuple[SkillMetadata, str]:
@@ -50,12 +61,39 @@ def parse_skill_md(content: str) -> tuple[SkillMetadata, str]:
         frontmatter["target"] = frontmatter.pop("subagent_id")
 
     # Ensure metadata field is dict[str, str]
-    if "metadata" in frontmatter and isinstance(frontmatter["metadata"], dict):
-        frontmatter["metadata"] = {str(k): str(v) for k, v in frontmatter["metadata"].items()}
+    if "metadata" in frontmatter:
+        metadata_raw = frontmatter.pop("metadata")
+        frontmatter["metadata"] = (
+            {str(k): str(v) for k, v in metadata_raw.items()}
+            if isinstance(metadata_raw, dict)
+            else metadata_raw
+        )
 
     metadata = SkillMetadata(**frontmatter)
 
     return metadata, body
+
+
+def _name_errors(name: str | None) -> list[str]:
+    errors: list[str] = []
+    if name:
+        if len(name) > 64:
+            errors.append(f"name too long ({len(name)} chars, max 64)")
+        if not re.match(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name):
+            errors.append("name must be lowercase alphanumeric with hyphens only")
+        if "--" in name:
+            errors.append("name must not contain consecutive hyphens")
+    return errors
+
+
+def _description_errors(description: object) -> list[str]:
+    errors: list[str] = []
+    if isinstance(description, str):
+        if not description.strip():
+            errors.append("description must not be empty")
+        if len(description) > 1024:
+            errors.append(f"description too long ({len(description)} chars, max 1024)")
+    return errors
 
 
 def validate_skill_content(content: str) -> list[str]:
@@ -90,26 +128,12 @@ def validate_skill_content(content: str) -> list[str]:
     if "description" not in frontmatter:
         errors.append("Missing required field: description")
 
-    # Validate name format
-    name = frontmatter.get("name", "")
-    if name:
-        if len(name) > 64:
-            errors.append(f"name too long ({len(name)} chars, max 64)")
-        if not re.match(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name):
-            errors.append("name must be lowercase alphanumeric with hyphens only")
-        if "--" in name:
-            errors.append("name must not contain consecutive hyphens")
-
-    # Validate description
-    description = frontmatter.get("description", "")
-    if isinstance(description, str):
-        if not description.strip():
-            errors.append("description must not be empty")
-        if len(description) > 1024:
-            errors.append(f"description too long ({len(description)} chars, max 1024)")
+    checked = _FrontmatterChecked.model_validate(frontmatter)
+    errors += _name_errors(checked.name)
+    errors += _description_errors(checked.description)
 
     # Validate optional fields
-    compatibility = frontmatter.get("compatibility")
+    compatibility = checked.compatibility
     if compatibility and len(str(compatibility)) > 500:
         errors.append("compatibility too long (max 500 chars)")
 

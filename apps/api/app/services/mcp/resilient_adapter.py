@@ -13,13 +13,13 @@ subsequent cold connect (post worker restart, post LRU eviction) skips it.
 
 from functools import lru_cache
 import json
-from typing import Any, cast
+from typing import cast
 
 from langchain_core.tools import BaseTool
 import mcp_use.agents.adapters.langchain_adapter as _mcp_use_lc_adapter
 from mcp_use.client.client import MCPClient
 from mcp_use.client.connectors.base import BaseConnector
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.constants.log_tags import LogTag
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
@@ -30,6 +30,67 @@ from shared.py.wide_events import log
 _ORIGINAL_JSONSCHEMA_TO_PYDANTIC = _mcp_use_lc_adapter.jsonschema_to_pydantic
 
 
+class _McpUiMeta(BaseModel):
+    """The ``ui`` object an MCP tool's metadata carries for its embedded view."""
+
+    resource_uri: object = Field(default=None, alias="resourceUri")
+    csp: object = None
+    permissions: object = Field(default_factory=list)
+
+
+class _McpToolMeta(BaseModel):
+    """An MCP tool's metadata: the nested ``ui`` object, or the legacy flat resource key."""
+
+    ui: object = None
+    legacy_resource_uri: object = Field(default=None, alias="ui/resourceUri")
+
+
+def _normalize_tools(mcp_tools: list[Tool], integration_id: str) -> list[Tool]:
+    """Patch each tool's schema; a tool whose schema cannot be normalized is kept as it came."""
+    normalized: list[Tool] = []
+    for tool in mcp_tools:
+        try:
+            normalized.append(patch_tool_schema(tool))
+        except Exception as e:
+            log.warning(
+                f"{LogTag.MCP} Could not normalize schema for",
+                integration_id=integration_id,
+                name=tool.name,
+                error=str(e),
+                error_type=type(e).__name__,
+            )
+            normalized.append(tool)
+    return normalized
+
+
+def _attach_ui_meta(langchain_tool: BaseTool, tool: Tool, integration_id: str) -> None:
+    """Copy the raw MCP tool's _meta.ui view onto the LangChain tool, from the nested or legacy key."""
+    raw_meta = getattr(tool, "meta", None)
+    if not isinstance(raw_meta, dict):
+        raw_meta = getattr(tool, "_meta", None)
+    if not isinstance(raw_meta, dict):
+        return
+    tool_meta = _McpToolMeta.model_validate(raw_meta)
+    ui_meta = (
+        _McpUiMeta.model_validate(tool_meta.ui) if isinstance(tool_meta.ui, dict) else _McpUiMeta()
+    )
+    resource_uri = ui_meta.resource_uri or tool_meta.legacy_resource_uri
+    if not (isinstance(resource_uri, str) and resource_uri):
+        return
+    if langchain_tool.metadata is None:
+        langchain_tool.metadata = {}
+    langchain_tool.metadata["mcp_ui"] = {
+        "resource_uri": resource_uri,
+        "csp": ui_meta.csp,
+        "permissions": ui_meta.permissions,
+    }
+    log.debug(
+        f"{LogTag.MCP} Attached mcp_ui metadata to tool",
+        integration_id=integration_id,
+        name=tool.name,
+    )
+
+
 @lru_cache(maxsize=10000)
 def _cached_jsonschema_to_pydantic_by_key(schema_key: str) -> type[BaseModel]:
     # mcp_use's jsonschema_to_pydantic is untyped (returns Any); it always
@@ -37,7 +98,7 @@ def _cached_jsonschema_to_pydantic_by_key(schema_key: str) -> type[BaseModel]:
     return cast(type[BaseModel], _ORIGINAL_JSONSCHEMA_TO_PYDANTIC(json.loads(schema_key)))
 
 
-def _memoized_jsonschema_to_pydantic(schema: dict[str, Any]) -> type[BaseModel]:
+def _memoized_jsonschema_to_pydantic(schema: dict[str, object]) -> type[BaseModel]:
     """Drop-in replacement for mcp_use's jsonschema_to_pydantic with an LRU cache.
 
     Falls through to the original when the schema isn't JSON-serializable. Do
@@ -103,22 +164,7 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
             )
             return []
 
-        # Normalize schemas before conversion
-        normalized_tools: list[Tool] = []
-        for tool in mcp_tools:
-            try:
-                normalized_tool = patch_tool_schema(tool)
-                normalized_tools.append(normalized_tool)
-            except Exception as e:
-                log.warning(
-                    f"{LogTag.MCP} Could not normalize schema for",
-                    integration_id=integration_id,
-                    name=tool.name,
-                    error=str(e),
-                    error_type=type(e).__name__,
-                )
-                # Still try to use the original tool
-                normalized_tools.append(tool)
+        normalized_tools = _normalize_tools(mcp_tools, integration_id)
 
         # Try to convert each tool individually
         successfully_converted: list[BaseTool] = []
@@ -130,31 +176,7 @@ class ResilientLangChainAdapter(SanitizingLangChainAdapter):
                 # This way if conversion fails, it only affects this tool
                 langchain_tool = await self._convert_single_tool(tool, connector)
 
-                # Attach _meta.ui info if present on the raw MCP tool.
-                # Support both modern nested metadata and legacy flat key.
-                raw_meta = getattr(tool, "meta", None)
-                if not isinstance(raw_meta, dict):
-                    raw_meta = getattr(tool, "_meta", None)
-
-                if isinstance(raw_meta, dict):
-                    ui_meta = raw_meta.get("ui")
-                    if not isinstance(ui_meta, dict):
-                        ui_meta = {}
-
-                    resource_uri = ui_meta.get("resourceUri") or raw_meta.get("ui/resourceUri")
-                    if isinstance(resource_uri, str) and resource_uri:
-                        if langchain_tool.metadata is None:
-                            langchain_tool.metadata = {}
-                        langchain_tool.metadata["mcp_ui"] = {
-                            "resource_uri": resource_uri,
-                            "csp": ui_meta.get("csp"),
-                            "permissions": ui_meta.get("permissions", []),
-                        }
-                        log.debug(
-                            f"{LogTag.MCP} Attached mcp_ui metadata to tool",
-                            integration_id=integration_id,
-                            name=tool.name,
-                        )
+                _attach_ui_meta(langchain_tool, tool, integration_id)
 
                 successfully_converted.append(langchain_tool)
                 log.debug(

@@ -1215,7 +1215,7 @@ def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False
     return f"{session_id}{AUX_SESSION_SUFFIX}" if auxiliary else str(session_id)
 
 
-def _requested_model(runnable: Any) -> str:  # noqa: ANN401 -- any Runnable shape
+def _requested_model(runnable: Runnable) -> str:
     """Return the model id this runnable was going to ask for, or UNKNOWN_MODEL_NAME.
 
     A failed call has no reply to read the served model off, so the ledger's
@@ -1312,12 +1312,12 @@ async def ainvoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Invoke a runnable: retry transient errors, then fall back on a provider failure.
 
     Bugs and CancelledError propagate. timeout wall-clocks retries, backoff and the fallback attempt (None disables it) — expiring mid-fallback raises TimeoutError rather than starting a second unbounded attempt.
 
-    Return stays Any (Type Safety item 14): a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict[str, Any] | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
+    Returns object: a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
     """
     # The one metering seam for auxiliary spend. The agent graph also comes
     # through here but is already metered by LLMAccountingMiddleware, so it
@@ -1436,7 +1436,7 @@ def invoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Sync counterpart of :func:ainvoke_llm.
 
     Only options.max_attempts, options.fallback_config and
@@ -1629,7 +1629,7 @@ class _GenerationIdCallback(BaseCallbackHandler):
         response: LLMResult,
         # The callback contract passes run_id/parent_run_id/tags by keyword;
         # the base signature types them Any and this handler reads none.
-        **_kwargs: Any,  # noqa: ANN401 -- LangChain BaseCallbackHandler contract
+        **_kwargs: object,
     ) -> None:
         self._attempts += 1
         reported = _reported_cost(response)

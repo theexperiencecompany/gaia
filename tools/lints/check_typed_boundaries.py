@@ -83,6 +83,8 @@ BOUNDARY_MODULES: dict[str, str] = {
 # header name, an environment variable), so reading it by string is honest.
 PROTOCOL_MAPS = ("os.environ",)
 PROTOCOL_MAP_ATTRIBUTES = ("headers", "query_params", "path_params", "cookies")
+# Attributes that always hold a TypedDict: pydantic's ``model_config`` is a ConfigDict.
+TYPEDDICT_ATTRIBUTES = ("model_config",)
 
 # A key read on a TypedDict is a declared shape, not a guess: mypy checks the key
 # (apps/api/CLAUDE.md, Type Safety item 6). Repo TypedDicts are discovered from
@@ -213,10 +215,13 @@ def _loose_annotations(tree: ast.AST) -> list[int]:
     return lines
 
 
-def _is_protocol_map(receiver: ast.expr) -> bool:
+def _is_declared_map(receiver: ast.expr) -> bool:
     if ast.unparse(receiver) in PROTOCOL_MAPS:
         return True
-    return isinstance(receiver, ast.Attribute) and receiver.attr in PROTOCOL_MAP_ATTRIBUTES
+    return isinstance(receiver, ast.Attribute) and receiver.attr in (
+        *PROTOCOL_MAP_ATTRIBUTES,
+        *TYPEDDICT_ATTRIBUTES,
+    )
 
 
 def _is_string_key_get(node: ast.AST) -> bool:
@@ -227,7 +232,7 @@ def _is_string_key_get(node: ast.AST) -> bool:
         and bool(node.args)
         and isinstance(node.args[0], ast.Constant)
         and isinstance(node.args[0].value, str)
-        and not _is_protocol_map(node.func.value)
+        and not _is_declared_map(node.func.value)
     )
 
 
@@ -239,7 +244,7 @@ def _is_string_key_load(node: ast.AST) -> bool:
         and isinstance(node.slice, ast.Constant)
         and isinstance(node.slice.value, str)
         and ast.unparse(node.value).split(".")[-1] != "Literal"
-        and not _is_protocol_map(node.value)
+        and not _is_declared_map(node.value)
     )
 
 

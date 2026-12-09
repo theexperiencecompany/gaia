@@ -12,7 +12,9 @@ into a separate, clearly-labeled "formula" cell instead.
 Run via: bash scripts/build.sh report.py out.xlsx
 """
 
+from dataclasses import dataclass
 import sys
+from typing import NamedTuple
 
 from openpyxl import Workbook
 from openpyxl.cell.cell import Cell
@@ -41,26 +43,65 @@ BORDER_ALL = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 
 
 # --- Assumptions (the only inputs a user edits) -------------------------------
-# A single dict drives the whole model. Change these numbers and rerun.
-ASSUMPTIONS = {
-    "company": "Acme Robotics, Inc.",
-    "start_year": 2025,
-    "years": 5,
-    "starting_revenue": 4_800_000.0,  # Year-1 revenue
-    "revenue_growth": 0.28,  # YoY growth rate
-    "cogs_pct": 0.42,  # COGS as % of revenue
-    "tax_rate": 0.21,  # corporate tax on positive EBIT
-    "starting_headcount": 32,
-    "headcount_growth": 0.18,  # YoY headcount growth
-    "cost_per_head": 145_000.0,  # fully-loaded annual cost / employee
+# A single frozen dataclass drives the whole model. Change these numbers and rerun.
+@dataclass(frozen=True)
+class Assumptions:
+    company: str
+    start_year: int
+    years: int
+    starting_revenue: float  # Year-1 revenue
+    revenue_growth: float  # YoY growth rate
+    cogs_pct: float  # COGS as % of revenue
+    tax_rate: float  # corporate tax on positive EBIT
+    starting_headcount: int
+    headcount_growth: float  # YoY headcount growth
+    cost_per_head: float  # fully-loaded annual cost / employee
     # Opex line items as % of revenue (salaries handled separately via headcount)
-    "opex_pct": {
+    opex_pct: dict[str, float]
+    depreciation: float  # flat annual D&A
+
+
+ASSUMPTIONS = Assumptions(
+    company="Acme Robotics, Inc.",
+    start_year=2025,
+    years=5,
+    starting_revenue=4_800_000.0,
+    revenue_growth=0.28,
+    cogs_pct=0.42,
+    tax_rate=0.21,
+    starting_headcount=32,
+    headcount_growth=0.18,
+    cost_per_head=145_000.0,
+    opex_pct={
         "Sales & Marketing": 0.16,
         "Research & Development": 0.11,
         "General & Admin": 0.07,
     },
-    "depreciation": 240_000.0,  # flat annual D&A
-}
+    depreciation=240_000.0,
+)
+
+
+class PnlRow(NamedTuple):
+    """One P&L line: its label, one value per year, number format, and subtotal emphasis."""
+
+    label: str
+    values: list[float]
+    fmt: str
+    bold: bool
+
+
+@dataclass(frozen=True)
+class Model:
+    """Every authoritative number, computed in Python before any cell is written."""
+
+    years: list[int]
+    rows: list[PnlRow]
+    margin_rows: list[tuple[str, list[float]]]
+    summary: dict[str, tuple[float, str]]
+    revenue: list[float]
+    net_income: list[float]
+    net_margin: list[float]
+    headcount: list[int]
 
 
 # --- DRY styling helpers ------------------------------------------------------
@@ -113,36 +154,34 @@ def merge_title(ws: Worksheet, span: str, text: str) -> None:
 
 
 # --- Core computation (pure Python — produces every authoritative number) -----
-def compute_model() -> dict:
+def compute_model() -> Model:
     """Build the 5-year P&L.
 
-    Returns a dict of label -> list-of-yearly-values plus the year labels
-    and derived summary metrics. No spreadsheet math.
+    Returns the yearly values of every line plus the year labels and derived
+    summary metrics. No spreadsheet math.
     """
     a = ASSUMPTIONS
-    n = a["years"]
-    years = [a["start_year"] + i for i in range(n)]
+    n = a.years
+    years = [a.start_year + i for i in range(n)]
 
     # Revenue compounds off the starting figure at the growth rate.
-    revenue = [a["starting_revenue"] * (1 + a["revenue_growth"]) ** i for i in range(n)]
-    cogs = [r * a["cogs_pct"] for r in revenue]
+    revenue = [a.starting_revenue * (1 + a.revenue_growth) ** i for i in range(n)]
+    cogs = [r * a.cogs_pct for r in revenue]
     gross_profit = [r - c for r, c in zip(revenue, cogs)]
 
     # Opex: each %-of-revenue line, plus a headcount-driven personnel line.
-    headcount = [
-        round(a["starting_headcount"] * (1 + a["headcount_growth"]) ** i) for i in range(n)
-    ]
-    personnel = [hc * a["cost_per_head"] for hc in headcount]
+    headcount = [round(a.starting_headcount * (1 + a.headcount_growth) ** i) for i in range(n)]
+    personnel = [hc * a.cost_per_head for hc in headcount]
     opex_lines: dict[str, list[float]] = {"Personnel": personnel}
-    for name, pct in a["opex_pct"].items():
+    for name, pct in a.opex_pct.items():
         opex_lines[name] = [r * pct for r in revenue]
 
     total_opex = [sum(opex_lines[k][i] for k in opex_lines) for i in range(n)]
     ebitda = [gp - ox for gp, ox in zip(gross_profit, total_opex)]
-    depreciation = [a["depreciation"]] * n
+    depreciation = [a.depreciation] * n
     ebit = [e - d for e, d in zip(ebitda, depreciation)]
     # Tax only on positive EBIT (a simple but realistic guard).
-    tax = [max(0.0, e) * a["tax_rate"] for e in ebit]
+    tax = [max(0.0, e) * a.tax_rate for e in ebit]
     net_income = [e - t for e, t in zip(ebit, tax)]
 
     # Derived margins (ratios computed in Python, written as percent values).
@@ -153,27 +192,27 @@ def compute_model() -> dict:
     # Compound annual growth rate of revenue across the projected periods.
     rev_cagr = (revenue[-1] / revenue[0]) ** (1 / (n - 1)) - 1 if n > 1 else 0.0
 
-    return {
-        "years": years,
-        "rows": [
-            ("Revenue", revenue, FMT_CURRENCY, True),
-            ("COGS", cogs, FMT_CURRENCY, False),
-            ("Gross Profit", gross_profit, FMT_CURRENCY, True),
+    return Model(
+        years=years,
+        rows=[
+            PnlRow("Revenue", revenue, FMT_CURRENCY, True),
+            PnlRow("COGS", cogs, FMT_CURRENCY, False),
+            PnlRow("Gross Profit", gross_profit, FMT_CURRENCY, True),
             # Opex breakdown (indented under a section header handled at render).
-            *[(f"  {k}", v, FMT_CURRENCY, False) for k, v in opex_lines.items()],
-            ("Total Opex", total_opex, FMT_CURRENCY, True),
-            ("EBITDA", ebitda, FMT_CURRENCY, True),
-            ("Depreciation & Amort.", depreciation, FMT_CURRENCY, False),
-            ("EBIT", ebit, FMT_CURRENCY, True),
-            ("Tax", tax, FMT_CURRENCY, False),
-            ("Net Income", net_income, FMT_CURRENCY, True),
+            *[PnlRow(f"  {k}", v, FMT_CURRENCY, False) for k, v in opex_lines.items()],
+            PnlRow("Total Opex", total_opex, FMT_CURRENCY, True),
+            PnlRow("EBITDA", ebitda, FMT_CURRENCY, True),
+            PnlRow("Depreciation & Amort.", depreciation, FMT_CURRENCY, False),
+            PnlRow("EBIT", ebit, FMT_CURRENCY, True),
+            PnlRow("Tax", tax, FMT_CURRENCY, False),
+            PnlRow("Net Income", net_income, FMT_CURRENCY, True),
         ],
-        "margin_rows": [
+        margin_rows=[
             ("Gross Margin", gross_margin),
             ("EBITDA Margin", ebitda_margin),
             ("Net Margin", net_margin),
         ],
-        "summary": {
+        summary={
             "Total Revenue (5y)": (sum(revenue), FMT_CURRENCY),
             "Total Net Income (5y)": (sum(net_income), FMT_CURRENCY),
             "Revenue CAGR": (rev_cagr, FMT_PERCENT),
@@ -181,35 +220,35 @@ def compute_model() -> dict:
             "Avg Net Margin": (sum(net_margin) / n, FMT_PERCENT),
             "Ending Headcount": (headcount[-1], "#,##0"),
         },
-        "revenue": revenue,
-        "net_income": net_income,
-        "net_margin": net_margin,
-        "headcount": headcount,
-    }
+        revenue=revenue,
+        net_income=net_income,
+        net_margin=net_margin,
+        headcount=headcount,
+    )
 
 
 # --- Sheet 1: Assumptions -----------------------------------------------------
 def build_assumptions(ws: Worksheet) -> None:
     a = ASSUMPTIONS
     set_widths(ws, {"A": 30, "B": 18, "C": 44})
-    merge_title(ws, "A1:C1", f"{a['company']} — Model Assumptions")
+    merge_title(ws, "A1:C1", f"{a.company} — Model Assumptions")
 
-    style_header(ws["A3"], "Parameter")
-    style_header(ws["B3"], "Value")
-    style_header(ws["C3"], "Notes")
+    style_header(ws.cell(row=3, column=1), "Parameter")
+    style_header(ws.cell(row=3, column=2), "Value")
+    style_header(ws.cell(row=3, column=3), "Notes")
 
     # (label, value, number_format, note)
     params = [
-        ("Start Year", a["start_year"], "0", "First projected year"),
-        ("Projection Horizon", a["years"], '0" yrs"', "Number of years modeled"),
-        ("Starting Revenue", a["starting_revenue"], FMT_CURRENCY, "Year-1 top line"),
-        ("Revenue Growth (YoY)", a["revenue_growth"], FMT_PERCENT, "Compounded annually"),
-        ("COGS % of Revenue", a["cogs_pct"], FMT_PERCENT, "Cost of goods sold"),
-        ("Tax Rate", a["tax_rate"], FMT_PERCENT, "Applied to positive EBIT"),
-        ("Starting Headcount", a["starting_headcount"], "#,##0", "Year-1 employees"),
-        ("Headcount Growth (YoY)", a["headcount_growth"], FMT_PERCENT, "Hiring pace"),
-        ("Cost per Head", a["cost_per_head"], FMT_CURRENCY, "Fully-loaded annual"),
-        ("Depreciation & Amort.", a["depreciation"], FMT_CURRENCY, "Flat per year"),
+        ("Start Year", a.start_year, "0", "First projected year"),
+        ("Projection Horizon", a.years, '0" yrs"', "Number of years modeled"),
+        ("Starting Revenue", a.starting_revenue, FMT_CURRENCY, "Year-1 top line"),
+        ("Revenue Growth (YoY)", a.revenue_growth, FMT_PERCENT, "Compounded annually"),
+        ("COGS % of Revenue", a.cogs_pct, FMT_PERCENT, "Cost of goods sold"),
+        ("Tax Rate", a.tax_rate, FMT_PERCENT, "Applied to positive EBIT"),
+        ("Starting Headcount", a.starting_headcount, "#,##0", "Year-1 employees"),
+        ("Headcount Growth (YoY)", a.headcount_growth, FMT_PERCENT, "Hiring pace"),
+        ("Cost per Head", a.cost_per_head, FMT_CURRENCY, "Fully-loaded annual"),
+        ("Depreciation & Amort.", a.depreciation, FMT_CURRENCY, "Flat per year"),
     ]
     row = 4
     for label, value, fmt, note in params:
@@ -233,7 +272,7 @@ def build_assumptions(ws: Worksheet) -> None:
     style_header(ws[f"B{row}"], "% of Revenue")
     style_header(ws[f"C{row}"], "Notes")
     row += 1
-    for name, pct in a["opex_pct"].items():
+    for name, pct in a.opex_pct.items():
         style_label(ws[f"A{row}"], name)
         style_number(ws[f"B{row}"], pct, FMT_PERCENT)
         ws[f"C{row}"] = "Scales with revenue"
@@ -245,7 +284,7 @@ def build_assumptions(ws: Worksheet) -> None:
 
 
 # --- Sheet 2: Model (the P&L) -------------------------------------------------
-def _style_pnl_row(ws: Worksheet, r: int, total_col: int, row: tuple) -> None:
+def _style_pnl_row(ws: Worksheet, r: int, total_col: int, row: PnlRow) -> None:
     """Render a single P&L line item with subtotal/zebra emphasis."""
     label, values, fmt, bold = row
     is_indented = label.startswith("  ")
@@ -270,11 +309,13 @@ def _style_pnl_row(ws: Worksheet, r: int, total_col: int, row: tuple) -> None:
             ws.cell(row=r, column=c).fill = PatternFill("solid", fgColor=ZEBRA)
 
 
-def _build_pnl_rows(ws: Worksheet, model: dict, total_col: int, data_start: int) -> tuple[int, int]:
+def _build_pnl_rows(
+    ws: Worksheet, model: Model, total_col: int, data_start: int
+) -> tuple[int, int]:
     """Render all P&L line items. Returns (revenue_row, next_free_row)."""
     revenue_row = 0
     r = data_start
-    for row in model["rows"]:
+    for row in model.rows:
         if row[0] == "Revenue":
             revenue_row = r
         _style_pnl_row(ws, r, total_col, row)
@@ -283,7 +324,7 @@ def _build_pnl_rows(ws: Worksheet, model: dict, total_col: int, data_start: int)
 
 
 def _build_margin_table(
-    ws: Worksheet, model: dict, years: list, total_col: int, start_row: int
+    ws: Worksheet, model: Model, years: list[int], total_col: int, start_row: int
 ) -> tuple[int, int, int]:
     """Render the margin sub-table. Returns (margin_hdr, margin_first, margin_last)."""
     margin_hdr = start_row
@@ -293,7 +334,7 @@ def _build_margin_table(
     style_header(ws.cell(row=start_row, column=total_col), "Avg")
     r = start_row + 1
     margin_first = r
-    for label, values in model["margin_rows"]:
+    for label, values in model.margin_rows:
         style_label(ws.cell(row=r, column=1), label)
         for i, v in enumerate(values):
             style_number(ws.cell(row=r, column=2 + i), v, FMT_PERCENT)
@@ -302,13 +343,13 @@ def _build_margin_table(
     return margin_hdr, margin_first, r - 1
 
 
-def build_model(ws: Worksheet, model: dict) -> tuple[int, int]:
+def build_model(ws: Worksheet, model: Model) -> tuple[int, int]:
     """Render the P&L.
 
     Returns the 1-based row index of the Revenue row so the dashboard
     charts can build References into it.
     """
-    years = model["years"]
+    years = model.years
     n = len(years)
     # Columns: A=label, B..=years, last=Total.
     total_col = 2 + n  # column index of the 'Total' column
@@ -379,19 +420,19 @@ def build_model(ws: Worksheet, model: dict) -> tuple[int, int]:
 
 # --- Sheet 3: Summary / Dashboard --------------------------------------------
 def build_dashboard(
-    ws: Worksheet, model_ws: Worksheet, model: dict, revenue_row: int, margin_hdr: int
+    ws: Worksheet, model_ws: Worksheet, model: Model, revenue_row: int, margin_hdr: int
 ) -> None:
-    years = model["years"]
+    years = model.years
     n = len(years)
     set_widths(ws, {"A": 26, "B": 18})
     merge_title(ws, "A1:E1", "Executive Dashboard")
 
     # KPI cards (label / value), each value pre-computed in Python.
-    style_header(ws["A3"], "Key Metric")
-    style_header(ws["B3"], "Value")
+    style_header(ws.cell(row=3, column=1), "Key Metric")
+    style_header(ws.cell(row=3, column=2), "Value")
     r = 4
     metric_first = r
-    for label, (value, fmt) in model["summary"].items():
+    for label, (value, fmt) in model.summary.items():
         style_label(ws[f"A{r}"], label)
         style_number(ws[f"B{r}"], value, fmt, bold=True)
         if r % 2 == 0:
@@ -410,7 +451,7 @@ def build_dashboard(
     # References point at the MODEL sheet. Net Income is the last row of the
     # P&L block (rows are contiguous).
     net_income_row = (
-        revenue_row + sum(1 for _ in model["rows"]) - 1
+        revenue_row + sum(1 for _ in model.rows) - 1
     )  # rows are contiguous; Net Income is last
     bar = BarChart()
     bar.type = "col"

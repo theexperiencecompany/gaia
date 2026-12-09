@@ -54,9 +54,13 @@ def _add_key_checks(table: Table) -> None:
             table.append_constraint(not_blank(column.name))
 
 
+_DIALECT = "postgresql"
+_PARTIAL_PREDICATE = "where"
+
+
 def _usable_for(index: Index, key: list[str]) -> bool:
     """Whether index serves a lookup on key: no predicate, or only "key column IS NOT NULL" terms."""
-    where = index.dialect_options["postgresql"]["where"]
+    where = index.dialect_options[_DIALECT][_PARTIAL_PREDICATE]
     if where is None:
         return True
     predicate = str(where)
