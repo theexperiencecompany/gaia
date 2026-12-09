@@ -12,6 +12,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import InjectedToolCallId, ToolException, tool
 from pydantic import BaseModel, StringConstraints, ValidationError
 
+from app.agents.core.agent_utils import ToolCallView
 from app.config.oauth_config import get_integration_by_id
 from app.constants.general import ASK_USER_TOOL_NAME
 from app.constants.waits import WaitCondition
@@ -20,7 +21,6 @@ from app.models.agent_config import get_user_id, read_agent_configurable
 from app.services.hil.notify import notify_question_pending
 from app.services.question_service import ask_question
 from app.services.wait_service import wait_for_user
-from app.utils.agent_utils import ToolCallView
 
 
 class AskUserArgs(BaseModel):

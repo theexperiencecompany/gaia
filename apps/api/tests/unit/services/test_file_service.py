@@ -209,7 +209,7 @@ class TestFileServiceUpload:
     ):
         file = _upload_file_mock()
         with (
-            patch("app.config.cloudinary.providers.get", return_value=None),
+            patch("app.services.cloudinary_config.providers.get", return_value=None),
             patch("app.services.files.service.generate_file_summary") as summarize,
             pytest.raises(AppError) as raised,
         ):
@@ -1195,7 +1195,7 @@ def selfhost_volume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator
     monkeypatch.setattr(settings, "LOCAL_FILE_STORAGE_PATH", str(tmp_path))
     monkeypatch.setattr("app.services.blob_store._is_mountpoint", lambda _p: True)
     with (
-        patch("app.config.cloudinary.providers.get", return_value=None),
+        patch("app.services.cloudinary_config.providers.get", return_value=None),
         patch("app.services.blob_store.cloudinary.uploader") as cloudinary_sdk,
     ):
         yield tmp_path

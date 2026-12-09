@@ -431,6 +431,15 @@ def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank)
         _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
 
 
+@pytest.mark.regression
+def test_the_retired_fallback_host_name_refuses_to_boot(monkeypatch):
+    """Regression: prod kept setting the old name after the rename and silently lost its Fortress host."""
+    monkeypatch.setenv("BROWSER_FALLBACK_HOST_URL", "http://browser-host-fallback:8931")
+
+    with pytest.raises(RuntimeError, match="BROWSER_CHROME_HOST_URL"):
+        _prod_settings()
+
+
 def test_a_selfhost_without_a_browser_boots_without_the_takeover_secret(monkeypatch):
     monkeypatch.delenv("BROWSER_TAKEOVER_TOKEN_SECRET")
 

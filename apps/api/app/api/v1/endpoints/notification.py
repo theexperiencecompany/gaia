@@ -47,9 +47,9 @@ from app.schemas.errors import NON_JSON_ROUTE_ERROR_RESPONSES
 from app.services import device_token_service
 from app.services.account_fs import schedule_account_sync
 from app.services.analytics_service import capture
+from app.services.notification.channel_preferences import fetch_channel_preferences
+from app.services.notification.unsubscribe import verify_unsubscribe_token
 from app.services.notification_service import notification_service
-from app.utils.notification.channel_preferences import fetch_channel_preferences
-from app.utils.notification.unsubscribe import verify_unsubscribe_token
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.notifications import (
     NotificationActionExecuted,

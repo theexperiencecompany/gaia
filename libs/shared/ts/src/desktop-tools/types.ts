@@ -97,6 +97,9 @@ export interface DesktopSettings {
   launchAtLogin: boolean;
   /** Origin of the self-hosted GAIA server the app loads, or null for GAIA Cloud. */
   selfHostOrigin: string | null;
+  /** Listen for "Hey GAIA" in a hidden window. Off by default: it keeps the
+   * microphone open and a renderer (~65 MB) running. */
+  wakeWordEnabled: boolean;
 }
 
 /** Query param on the bundled /desktop-login that opens the self-hosted server
@@ -116,6 +119,14 @@ export interface DesktopAppIconOption {
   label: string;
   /** Data-URL preview image for the picker grid. */
   preview: string;
+}
+
+/** The desktop app's update, as the sidebar shows it: the version that is
+ * downloaded and installs on restart, or null when there is none. */
+export interface DesktopUpdateState {
+  readyVersion: string | null;
+  /** "Restart to update" was chosen and the app is quitting to install. */
+  installing: boolean;
 }
 
 /** Everything the desktop settings UI needs in one round trip. */

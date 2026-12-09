@@ -13,6 +13,7 @@ from cryptography.fernet import Fernet
 from playwright.sync_api import StorageState
 import pytest
 
+from app.browser_host.storage_state_types import OriginState
 from app.config.settings import settings
 from app.db.repositories.browser_profiles import browser_profile_repository
 from app.services.browser import storage_persistence as sp
@@ -20,7 +21,6 @@ from app.services.browser.storage_persistence import (
     load_storage_state,
     save_storage_state,
 )
-from app.services.browser.storage_state_types import OriginState
 from tests.helpers import captured_wide_event
 
 

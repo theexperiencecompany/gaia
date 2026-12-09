@@ -315,6 +315,7 @@ cmd_dispatch_cli_publish() {
     return 0
   fi
 
+  ensure_release_verification "$SHA" "$TAG"
   echo "Dispatching $WORKFLOW for $TAG ($VERSION)"
   gh workflow run "$WORKFLOW" --ref master -f "tag=$TAG" -f "version=$VERSION" -f "sha=$SHA"
 
@@ -604,6 +605,37 @@ ci_quality_gate() {
   echo "$verdict"
 }
 
+# A queue group lands on master as several commits in one push, and only the
+# push head gets a ci.yml push run and build.yml images; the others' merge_group
+# runs are cancelled. A release commit that is not the head would wait for a
+# push gate and :<sha> images that never come, so it is verified on its own:
+# ci.yml and build.yml dispatched on the tag, whose head_sha is exactly sha.
+ensure_release_verification() {
+  local sha="$1" ref="$2" api existing
+  api="repos/${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}/actions/workflows/ci.yml/runs?head_sha=$sha"
+  existing=$(gh api "$api&event=push" --jq '.workflow_runs | length') ||
+    ci_die "could not read ci.yml's push runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
+  if ((existing > 0)); then
+    return 0
+  fi
+  echo "$sha had no ci.yml push run (not its push's head); verifying it on $ref"
+  # Each workflow is checked on its own, so a retry after one dispatch failed
+  # still dispatches the other.
+  local workflow
+  for workflow in ci.yml build.yml; do
+    existing=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&event=workflow_dispatch" \
+      --jq "[.workflow_runs[] | select(.head_branch == \"$ref\")] | length") ||
+      ci_die "could not read $workflow's dispatched runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
+    if ((existing > 0)); then
+      echo "$workflow was already dispatched on $sha"
+    elif [[ "$workflow" == build.yml ]]; then
+      gh workflow run build.yml --ref "$ref" -f release_images=true
+    else
+      gh workflow run ci.yml --ref "$ref"
+    fi
+  done
+}
+
 # A merge right after the release superseded its runs; the release still needs
 # its own verdict, so re-run each cancelled one (GH_TOKEN needs actions:write).
 rerun_cancelled_gate() {
@@ -620,8 +652,9 @@ cmd_wait_quality_gate() {
   : "${RELEASE_TAG:?RELEASE_TAG is required}"
   local sha gate deadline=$((SECONDS + ${GATE_WAIT_SECONDS:-1800}))
   sha="$(git rev-parse "$RELEASE_TAG^{commit}")"
+  ensure_release_verification "$sha" "$RELEASE_TAG"
   while :; do
-    gate=$(ci_quality_gate "$sha" push) ||
+    gate=$(ci_quality_gate "$sha" push workflow_dispatch) ||
       ci_die "could not read ci.yml's runs for $sha from the Actions API (GH_TOKEN needs actions:read)."
     case "$gate" in
       passed) ci_ok "ci.yml's quality gate passed on $sha ($RELEASE_TAG)"; return 0 ;;
@@ -647,9 +680,10 @@ cmd_pin_selfhost_release() {
   [[ "$head" == "$SHA" ]] || ci_die "checked-out commit $head is not the release commit $SHA"
 
   local tag="v${VERSION}"
-  # A stable release is a master commit, judged by its push run. A beta may be
+  # A stable release is a master commit, judged by its push run, or by the
+  # ci.yml dispatched on it when it was not its push's head. A beta may be
   # cut from a PR head, whose only gate is that PR's run on the same sha.
-  local gate_events=(push)
+  local gate_events=(push workflow_dispatch)
   is_cli_beta "$VERSION" && gate_events+=(pull_request)
   local repo pending=()
   for repo in gaia "$WEB_IMAGE_REPO" "$POSTGRES_IMAGE_REPO" "${SELFHOST_BOT_IMAGE_REPOS[@]}"; do

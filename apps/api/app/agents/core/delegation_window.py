@@ -17,13 +17,13 @@ from app.agents.context.slots import (
     is_conversation_summary,
     is_gaia_authored_note,
 )
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.agents import (
     PLAYBOOK_DECISION_NUDGE_MESSAGE,
     REQUEST_AGENT_TAGS,
     leading_agent_tag,
 )
 from app.override.langgraph_bigtool.utils import State
-from app.utils.multimodal import extract_text_content
 
 
 def is_playbook_nudge(message: AnyMessage) -> bool:

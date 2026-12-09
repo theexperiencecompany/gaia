@@ -33,6 +33,7 @@ GH_STUB = (
     + """\
 case "$1 $2" in
   "workflow run") touch "$STATE/dispatched"; exit 0 ;;
+  "api "*) echo 1; exit 0 ;;
   "release view") [ "$(next_answer release)" = complete ] && echo gaia-selfhost-1.2.3.tar.gz; exit 0 ;;
   "run list")
     answer=$(next_answer gh)
@@ -73,6 +74,7 @@ def _publish(
             "PATH": f"{bin_dir}:{os.environ['PATH']}",
             "STATE": str(state),
             "GH_TOKEN": "t0ken",
+            "GITHUB_REPOSITORY": "theexperiencecompany/gaia",
             "TAG": "cli-v1.2.3",
             "VERSION": "1.2.3",
             "SHA": RELEASE_SHA,

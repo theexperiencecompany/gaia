@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.29.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.28.0...web-v0.29.0) (2026-12-08)
+
+
+### ⚠ BREAKING CHANGES
+
+* **browser:** drive the browser with browser-use 1.0 from the user's sandbox ([#2183](https://github.com/theexperiencecompany/gaia/issues/2183))
+
+### Features
+
+* **browser:** drive the browser with browser-use 1.0 from the user's sandbox ([#2183](https://github.com/theexperiencecompany/gaia/issues/2183)) ([0d689c4](https://github.com/theexperiencecompany/gaia/commit/0d689c4ca4c4b8224270570e44e0dcce41ad1a0e))
+* **desktop:** load heygaia.io instead of a bundled web app; working restart-to-update ([#2184](https://github.com/theexperiencecompany/gaia/issues/2184)) ([8dc6b7c](https://github.com/theexperiencecompany/gaia/commit/8dc6b7ccc14934bba3d55b812cb7d41ac18f259c))
+
+## [0.28.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.27.0...web-v0.28.0) (2026-12-06)
+
+
+### ⚠ BREAKING CHANGES
+
+* CHROMADB_HOST, CHROMADB_PORT and GAIA_CHROMA_COLLECTION_SUFFIX are gone and the chromadb compose service is removed. A self-host install that has not run CLI 0.8.0 must update through CLI 0.8.0 first: that release copies conversation chunks out of ChromaDB, and this one refuses to start until it has. Keep the gaia-selfhost_chroma_data volume until then; after that it is orphaned and can be deleted.
+
+### Features
+
+* **browser:** the executor drives the browser itself; delete the Browser-Use job path ([#2088](https://github.com/theexperiencecompany/gaia/issues/2088)) ([08d7297](https://github.com/theexperiencecompany/gaia/commit/08d72977cf639a2f8678340bbd45de6ed2bf0a96))
+* remove ChromaDB ([b5e92d3](https://github.com/theexperiencecompany/gaia/commit/b5e92d357734ef6522bd7750fc77089878d6f1e2))
+
+
+### Bug Fixes
+
+* **api:** refuse to boot without the browser takeover secret; approval card names the real reason ([#2136](https://github.com/theexperiencecompany/gaia/issues/2136)) ([403ba3b](https://github.com/theexperiencecompany/gaia/commit/403ba3b421e0707c7bbcd561227b5dd8f2e1c117))
+* **seo:** link every community marketplace page from the one before it ([#2167](https://github.com/theexperiencecompany/gaia/issues/2167)) ([3874c4a](https://github.com/theexperiencecompany/gaia/commit/3874c4a38fedf6eb31df19fd992b963686ba597c))
+* **seo:** link every community marketplace page from the one before it, so a category of one is not an orphan ([3874c4a](https://github.com/theexperiencecompany/gaia/commit/3874c4a38fedf6eb31df19fd992b963686ba597c))
+
 ## [0.27.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.26.0...web-v0.27.0) (2026-12-05)
 
 

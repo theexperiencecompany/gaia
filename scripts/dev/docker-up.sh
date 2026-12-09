@@ -9,6 +9,7 @@
 
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 compose_dir="$(git rev-parse --show-toplevel)/infra/docker"
 cd "$compose_dir"
 env_file_args=()
@@ -43,5 +44,5 @@ user="${credentials%%:*}"
 curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT -H 'content-type: application/json' \
   -d '{"configure":".*","write":".*","read":".*"}' "$management/permissions/$RABBITMQ_VHOST/$user"
 
-"$(dirname "$0")/ensure-postgres-db.sh"
+"$script_dir/ensure-postgres-db.sh"
 echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Mongo database ${MONGO_DB_NAME:-GAIA}, Postgres database ${POSTGRES_URL##*/}"
