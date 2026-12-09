@@ -116,7 +116,7 @@ def _sweep_patches(**overrides) -> tuple[MagicMock, dict[str, AsyncMock], list]:
         patch(f"{MODULE}._read_canvas", mocks["canvas"]),
         patch(f"{MODULE}._health_check_verdict", mocks["health"]),
         patch(f"{MODULE}.tracked_todo_service.archive_tracked_todo", mocks["archive"]),
-        patch(f"{MODULE}.tracked_todo_service.schedule_execution", mocks["schedule"]),
+        patch(f"{MODULE}.schedule_execution", mocks["schedule"]),
         patch(f"{MODULE}.todo_repository.update", mocks["store_schedule"]),
         patch(f"{MODULE}.record_todo_activity", mocks["activity"]),
         patch(f"{MODULE}.todo_repository.add_labels", mocks["add_labels"]),
@@ -371,7 +371,7 @@ class TestHealthCheckDormant:
         with (
             patch(f"{MODULE}._read_canvas", AsyncMock(return_value="")),
             patch(f"{MODULE}._health_check_verdict", verdict),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", schedule),
+            patch(f"{MODULE}.schedule_execution", schedule),
             patch(f"{MODULE}.todo_repository.update", store) as store,
             patch(f"{MODULE}.record_todo_activity", syslog),
         ):
@@ -410,7 +410,7 @@ class TestHealthCheckDormant:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="NEEDS_ATTENTION: blocked on client sign-off"),
             ),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", schedule),
+            patch(f"{MODULE}.schedule_execution", schedule),
         ):
             outcome = await _health_check_dormant(_doc(), pool)
 
@@ -1127,7 +1127,7 @@ class TestDormantTierDetails:
                 f"{MODULE}._health_check_verdict",
                 AsyncMock(return_value="EXECUTE: send the follow-up email"),
             ),
-            patch(f"{MODULE}.tracked_todo_service.schedule_execution", AsyncMock()) as schedule,
+            patch(f"{MODULE}.schedule_execution", AsyncMock()) as schedule,
             patch(f"{MODULE}.todo_repository.update", AsyncMock()),
             patch(f"{MODULE}.record_todo_activity", AsyncMock()),
             patch(f"{MODULE}.random.randint", return_value=42) as randint,

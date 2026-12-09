@@ -717,7 +717,7 @@ class TestUpdateTodoReschedule:
         schedule = AsyncMock(return_value=True)
         with (
             patch(f"{TODOS_ENDPOINT}.TodoService.update_todo", new=AsyncMock(return_value=updated)),
-            patch(f"{TODOS_ENDPOINT}.tracked_todo_service.schedule_execution", new=schedule),
+            patch(f"{TODOS_ENDPOINT}.schedule_execution", new=schedule),
         ):
             resp = await client.put("/api/v1/todos/todo-1", json={"scheduled_at": when.isoformat()})
 

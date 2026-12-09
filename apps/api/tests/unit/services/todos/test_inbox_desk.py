@@ -142,9 +142,7 @@ def seams() -> Iterator[SimpleNamespace]:
         patch.object(
             TrackedTodoService, "create_tracked_todo", AsyncMock(side_effect=_create)
         ) as create,
-        patch.object(
-            TrackedTodoService, "schedule_execution", AsyncMock(return_value=True)
-        ) as schedule,
+        patch(f"{MODULE}.schedule_execution", AsyncMock(return_value=True)) as schedule,
         patch(f"{MODULE}.record_field_changes", AsyncMock()) as timeline,
         patch(f"{MODULE}.capture", MagicMock()) as capture,
     ):

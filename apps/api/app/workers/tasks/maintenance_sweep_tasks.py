@@ -30,6 +30,7 @@ from app.services.canvas_markdown import bounded_canvas
 from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
+from app.services.todos.tracked_lifecycle import schedule_execution
 from app.services.tracked_todo_service import tracked_todo_service
 from app.utils.redis_utils import RedisPoolManager
 from shared.py.wide_events import log
@@ -430,7 +431,7 @@ async def _health_check_dormant(todo: TodoDocument, pool: ArqRedis) -> DormantOu
         await todo_repository.update(
             todo_id, user_id=user_id, update=TodoUpdate(scheduled_at=scheduled_at)
         )
-        await tracked_todo_service.schedule_execution(todo_id, scheduled_at)
+        await schedule_execution(todo_id, scheduled_at)
         action = response[len("EXECUTE:") :].strip()
         await record_todo_activity(
             todo_id,

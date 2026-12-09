@@ -33,7 +33,7 @@ from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.todo_models import TodoUpdate
 from app.models.workflow_models import DeactivationReason
-from app.services.tracked_todo_service import tracked_todo_service
+from app.services.todos.tracked_lifecycle import complete_tracked_todo
 from app.services.workflow.service import WorkflowService
 
 SYSTEM_OWNED_TODO_IDS = (
@@ -141,9 +141,7 @@ async def _archive_todo(todo_id: str) -> None:
         todo_id, user_id=SYSTEM_USER_ID, update=TodoUpdate(scheduled_at=None)
     )
     # Completing a tracked todo is its archive, and tears down its trigger subscriptions.
-    await tracked_todo_service.complete_tracked_todo(
-        todo_id, SYSTEM_USER_ID, ARCHIVE_SUMMARY, by=TodoCompleter.SYSTEM
-    )
+    await complete_tracked_todo(todo_id, SYSTEM_USER_ID, ARCHIVE_SUMMARY, by=TodoCompleter.SYSTEM)
 
 
 async def _archive_workflow(workflow_id: str) -> None:

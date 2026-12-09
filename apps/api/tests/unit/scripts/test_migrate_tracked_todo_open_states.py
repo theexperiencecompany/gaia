@@ -102,12 +102,11 @@ class TestApplyingThePlan:
         row = Migration("t1", "u1", "t", NOW + timedelta(days=1), kept_schedule=False)
         repo = MagicMock()
         repo.update = AsyncMock(return_value=MagicMock())
-        service = MagicMock()
-        service.schedule_execution = AsyncMock()
+        schedule = AsyncMock()
         record = AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}.tracked_todo_service", service),
+            patch(f"{MODULE}.schedule_execution", schedule),
             patch(f"{MODULE}.record_todo_activity", record),
         ):
             await apply_plan([row])
@@ -117,7 +116,7 @@ class TestApplyingThePlan:
             user_id="u1",
             update=TodoUpdate(waiting_on=WaitingOn.UNPLANNED, scheduled_at=row.scheduled_at),
         )
-        service.schedule_execution.assert_awaited_once_with("t1", row.scheduled_at)
+        schedule.assert_awaited_once_with("t1", row.scheduled_at)
         assert record.await_args.args[:3] == ("t1", "u1", TodoActivityEvent.WAITING_CHANGED)
 
     async def test_a_kept_check_is_not_enqueued_again(self):
@@ -125,30 +124,28 @@ class TestApplyingThePlan:
         row = Migration("t1", "u1", "t", NOW + timedelta(days=1), kept_schedule=True)
         repo = MagicMock()
         repo.update = AsyncMock(return_value=MagicMock())
-        service = MagicMock()
-        service.schedule_execution = AsyncMock()
+        schedule = AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}.tracked_todo_service", service),
+            patch(f"{MODULE}.schedule_execution", schedule),
             patch(f"{MODULE}.record_todo_activity", AsyncMock()),
         ):
             await apply_plan([row])
 
-        service.schedule_execution.assert_not_awaited()
+        schedule.assert_not_awaited()
 
     async def test_a_todo_deleted_meanwhile_is_skipped(self):
         row = Migration("t1", "u1", "t", NOW + timedelta(days=1), kept_schedule=False)
         repo = MagicMock()
         repo.update = AsyncMock(return_value=None)
-        service = MagicMock()
-        service.schedule_execution = AsyncMock()
+        schedule = AsyncMock()
         record = AsyncMock()
         with (
             patch(f"{MODULE}.todo_repository", repo),
-            patch(f"{MODULE}.tracked_todo_service", service),
+            patch(f"{MODULE}.schedule_execution", schedule),
             patch(f"{MODULE}.record_todo_activity", record),
         ):
             await apply_plan([row])
 
-        service.schedule_execution.assert_not_awaited()
+        schedule.assert_not_awaited()
         record.assert_not_awaited()

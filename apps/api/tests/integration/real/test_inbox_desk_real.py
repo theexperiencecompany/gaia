@@ -44,6 +44,7 @@ def _offline_seams(arq_queue: ArqRedis) -> Iterator[MagicMock]:
         patch("app.services.todos.todo_service.schedule_user_todos_sync"),
         patch("app.services.tracked_todo_service.update_canvas_embedding", new_callable=AsyncMock),
         patch("app.services.tracked_todo_service.schedule_gaia_tasks_sync"),
+        patch("app.services.todos.tracked_lifecycle.schedule_gaia_tasks_sync"),
     ):
         yield capture
 
