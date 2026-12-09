@@ -55,12 +55,6 @@ def _since(
     )
 
 
-def _now() -> datetime:
-    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
-    return datetime.now(UTC)
-    # pragma: no mutate end
-
-
 class WorkflowExecutionsRepository(
     PostgresRepository[WorkflowExecutionDocument, WorkflowExecutionUpdate]
 ):
@@ -74,7 +68,7 @@ class WorkflowExecutionsRepository(
         self, execution_ids: Sequence[str], error_message: str
     ) -> list[WorkflowExecutionDocument]:
         """Fail those of execution_ids still running; a run that already closed keeps its outcome."""
-        closed_at = _now()
+        closed_at = datetime.now(UTC)  # pragma: no mutate — naive reads as local
         statement = (
             sql_update(_Run)
             .where(_Run.execution_id.in_(list(execution_ids)), _Run.status == "running")
@@ -106,7 +100,7 @@ class WorkflowExecutionsRepository(
         }
         values: dict[str, object] = {
             "status": status,
-            "completed_at": _now(),
+            "completed_at": datetime.now(UTC),  # pragma: no mutate — naive reads as local
             "end_reason": None if end_reason is None else end_reason.value,
             **{column: value for column, value in added.items() if value},
         }
