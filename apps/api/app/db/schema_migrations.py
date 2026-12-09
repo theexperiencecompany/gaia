@@ -17,7 +17,9 @@ CONNECTION_ATTRIBUTE = "connection"
 def alembic_config() -> Config:
     """Return the Alembic config the app runs with: the migrations shipped beside this module."""
     config = Config()
+    # pragma: no mutate start — configparser lowercases option names, so any case is one key
     config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    # pragma: no mutate end
     return config
 
 

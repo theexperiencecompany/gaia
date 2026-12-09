@@ -22,7 +22,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, MappedColumn, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column
 
 from app.agents.skills.models import SkillSource
 from app.constants.waits import WaitCondition, WaiterKind
@@ -47,6 +47,7 @@ from app.db.tables.columns import (
     one_of,
     owned_reference,
     owner_key,
+    system_owned_user_id_column,
     updated_at_column,
     user_id_column,
 )
@@ -73,22 +74,13 @@ _SKIP_END_REASONS = ", ".join(f"'{reason.value}'" for reason in sorted(SKIP_END_
 RUN_DURATION_SECONDS = "extract(epoch FROM completed_at - started_at)"
 
 
-def _system_owned_user_id() -> MappedColumn[str | None]:
-    """Return the owner column of a table whose NULL owner means GAIA's own (system) rows."""
-    return mapped_column(
-        Text,
-        ForeignKey(USERS_ID, ondelete="CASCADE"),
-        comment="The owning user; NULL for a row GAIA itself owns",
-    )
-
-
 class WorkflowRow(Base):
     """A workflow: what to run, what starts it, and how its results reach the user."""
 
     __tablename__ = "workflows"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str | None] = _system_owned_user_id()
+    user_id: Mapped[str | None] = system_owned_user_id_column()
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     prompt: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
@@ -503,7 +495,7 @@ class SkillRow(Base):
     __tablename__ = "skills"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
-    user_id: Mapped[str | None] = _system_owned_user_id()
+    user_id: Mapped[str | None] = system_owned_user_id_column()
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     #: The integration whose agent runs the skill; NULL for the executor.

@@ -8,14 +8,18 @@ from __future__ import annotations
 from collections.abc import Iterator
 from urllib.parse import urlsplit, urlunsplit
 
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 import psycopg
 import pytest
 from scripts.schema_db import violations
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
 from tests.helpers import ensure_migrated_database, worker_database_url
 
 from app.db.postgresql import create_postgres_engine
-from app.db.schema_migrations import validate_constraints
+from app.db.schema_migrations import alembic_config, upgrade_to_head, validate_constraints
 
 USERS = (
     "CREATE TABLE users (id text PRIMARY KEY CHECK (id <> ''))",
@@ -164,3 +168,53 @@ def test_each_rule_reports_its_planted_violation(
     assert [v for v in _rule_violations(planted) if v.startswith(expected)] != [], _rule_violations(
         planted
     )
+
+
+def _planted_engine() -> Engine:
+    url = urlsplit(_sync_url(worker_database_url("schemarules")))
+    return create_engine(urlunsplit(url._replace(scheme="postgresql+psycopg")), poolclass=NullPool)
+
+
+def test_upgrade_to_head_brings_an_empty_database_to_the_head_revision(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute("DROP TABLE users")
+    engine = _planted_engine()
+    with engine.begin() as connection:
+        upgrade_to_head(connection)
+    with engine.connect() as connection:
+        current = MigrationContext.configure(connection).get_current_revision()
+    engine.dispose()
+    assert current == ScriptDirectory.from_config(alembic_config()).get_current_head()
+
+
+def test_a_key_added_not_valid_is_validated_and_named(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute("CREATE TABLE owned (id text PRIMARY KEY, user_id text NOT NULL)")
+    planted.execute("INSERT INTO users VALUES ('u1')")
+    planted.execute("INSERT INTO owned VALUES ('o1', 'u1')")
+    planted.execute(
+        'ALTER TABLE owned ADD CONSTRAINT "Owner Key" FOREIGN KEY (user_id) REFERENCES users NOT VALID'
+    )
+    engine = _planted_engine()
+    with engine.begin() as connection:
+        validated = validate_constraints(connection)
+    engine.dispose()
+
+    assert validated == ['owned "Owner Key"']
+    assert planted.execute("SELECT bool_and(convalidated) FROM pg_constraint").fetchone() == (True,)
+
+
+def test_a_key_its_old_rows_break_fails_validation(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute("CREATE TABLE owned (id text PRIMARY KEY, user_id text NOT NULL)")
+    planted.execute("INSERT INTO owned VALUES ('o1', 'nobody')")
+    planted.execute(
+        "ALTER TABLE owned ADD CONSTRAINT owner_key FOREIGN KEY (user_id) REFERENCES users NOT VALID"
+    )
+    engine = _planted_engine()
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        validate_constraints(connection)
+    engine.dispose()

@@ -206,6 +206,15 @@ def user_id_column() -> MappedColumn[str]:
     return mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False)
 
 
+def system_owned_user_id_column() -> MappedColumn[str | None]:
+    """Return the owner column of a table whose NULL owner means GAIA's own (system) rows."""
+    return mapped_column(
+        Text,
+        ForeignKey(USERS_ID, ondelete="CASCADE"),
+        comment="The owning user; NULL for a row GAIA itself owns",
+    )
+
+
 def created_at_column() -> MappedColumn[datetime]:
     """Return the creation column: the inserting statement's now() unless the row brings its own."""
     return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
