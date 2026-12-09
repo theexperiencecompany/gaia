@@ -8,7 +8,7 @@ and the get_linked_platforms filtering.
 """
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, call, patch
 
 import pytest
@@ -194,6 +194,9 @@ class TestLinkAccount:
         assert result.status == "linked"
         assert result.platform_user_id == "discord456"
         assert result.is_new_link is True
+        assert datetime.fromisoformat(result.connected_at).utcoffset() == timedelta(0)
+        connected_at = mock_repo.link_platform.call_args[0][3]
+        assert connected_at.utcoffset() == timedelta(0)
 
     async def test_link_with_profile_builds_link_value(self, mock_repo, sample_user_id):
         mock_repo.get.return_value = _user(id=sample_user_id, platform_links={})
