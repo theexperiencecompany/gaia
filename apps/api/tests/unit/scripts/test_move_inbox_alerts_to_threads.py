@@ -180,7 +180,7 @@ async def test_a_todo_that_fails_is_reported_and_the_rest_still_run(seams: _Seam
 
     assert result.failures["0741a320e613baac937e2644"] == "RuntimeError: database down"
     assert result.failures["46e9bc3476c92ea24fb17ada"].startswith(
-        "LookupError: Thread todo t-1 vanished"
+        "LookupError: Thread todo 46e9bc3476c92ea24fb17ada vanished"
     )
     assert (result.watches_removed, result.threads_speaking) == (1, 1)
     seams.unregister.assert_any_await("22207cf4365d2f3f08ffee61", "u-2", second.id)

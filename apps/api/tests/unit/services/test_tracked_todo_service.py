@@ -438,7 +438,9 @@ class TestACreateForACompletedRefReopensIt:
     async def test_an_open_newest_todo_leaves_the_insert_to_refuse_the_create(
         self, mock_repo, mock_deps, reopen
     ):
-        mock_repo.find_latest_by_external_ref.return_value = _closed_thread_todo(completed=False)
+        mock_repo.find_latest_by_external_ref.return_value = _closed_thread_todo(
+            completed=False, completed_at=None
+        )
         mock_deps.create.return_value = _todo_response()
 
         with patch(f"{_MOD}.watch_external_ref", new_callable=AsyncMock):
@@ -1395,7 +1397,7 @@ class TestTheSummaryCollapsesSubTodos:
         assert summary.split("\n")[1] == (
             '  "Prepare Q3 report" [work] (2d old, updated 0d ago)'
             " | next check in 3d"
-            " | ID: d7071d09ca908f903e13d1b4 | files: /workspace/gaia-tasks/prepare-q3-report-d7071d09ca908f903e13d1b4/"
+            " | ID: d7071d09ca908f903e13d1b4 | files: /workspace/gaia-tasks/prepare-q3-report-3e13d1b4/"
         )
 
     async def test_a_todo_waiting_on_the_user_shows_the_question_its_run_asked(self, mock_repo):

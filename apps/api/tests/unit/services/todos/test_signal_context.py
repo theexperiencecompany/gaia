@@ -38,7 +38,7 @@ def _todo_doc(**overrides: object) -> TodoDocument:
         "updated_at": now - timedelta(hours=1),
     }
     data.update(overrides)
-    return TodoDocument(**data)
+    return TodoDocument.model_validate(data)
 
 
 @pytest.fixture

@@ -16,6 +16,7 @@ from app.models.workflow_execution_models import (
     WorkflowExecution,
     WorkflowExecutionDocument,
     WorkflowExecutionsResponse,
+    WorkflowExecutionStatus,
 )
 from app.models.workflow_models import (
     TriggerConfig,
@@ -70,7 +71,7 @@ def _make_execution(
     *,
     execution_id: str = EXECUTION_ID,
     started_at: datetime | None = None,
-    status: str = "running",
+    status: WorkflowExecutionStatus = "running",
     duration_seconds: float | None = None,
     **overrides: object,
 ) -> WorkflowExecutionDocument:

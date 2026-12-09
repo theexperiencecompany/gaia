@@ -1,6 +1,5 @@
 """Unit tests for app.agents.tools.notification_tool."""
 
-from datetime import UTC, datetime
 import inspect
 from typing import Any, Literal
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -690,10 +689,10 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
         return Notified(
             target=None,
             record=NotificationRecord(
-                id="notif-9",
-                user_id=FAKE_USER_ID,
+                id=request.id,
+                user_id=request.user_id,
                 status=NotificationStatus.DELIVERED,
-                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+                created_at=request.created_at,
                 channels=[
                     ChannelDeliveryStatus(
                         channel_type=NotificationChannel.INAPP, status=NotificationStatus.DELIVERED
@@ -723,7 +722,7 @@ async def test_a_sent_notification_is_streamed_as_the_result_it_returns(
     # The rate-limiting decorator adds its own _rate_limit_info key.
     assert {k: v for k, v in result.items() if k != "_rate_limit_info"} == {
         "success": True,
-        "notification_id": "notif-9",
+        "notification_id": mock_service.notify.await_args.args[0].id,
         "title": "Build",
         "message": "Build done",
         "notification_type": NotificationType.INFO.value,
@@ -750,10 +749,10 @@ async def _delivered_on_every_channel(request: NotificationRequest) -> Notified:
     return Notified(
         target=None,
         record=NotificationRecord(
-            id="notif-7",
-            user_id=FAKE_USER_ID,
+            id=request.id,
+            user_id=request.user_id,
             status=NotificationStatus.DELIVERED,
-            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            created_at=request.created_at,
             channels=[
                 ChannelDeliveryStatus(
                     channel_type=ch.channel_type, status=NotificationStatus.DELIVERED

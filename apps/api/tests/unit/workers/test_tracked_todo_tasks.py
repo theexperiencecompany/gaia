@@ -184,7 +184,7 @@ from shared.py.analytics.context import (
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
 from shared.py.conversation_wire import ReplyOutcome
 from shared.py.wide_events import log
-from tests.factories import closed_when_completed
+from tests.factories import closed_when_completed, stable_object_id
 from tests.helpers import (
     UNKNOWN_USER_ID,
     FakeEmailVerdicts,
@@ -289,6 +289,7 @@ def _doc(**overrides) -> TodoDocument:
         "scheduled_at": datetime.now(UTC) - timedelta(minutes=1),
     }
     fields.update(overrides)
+    fields["id"] = stable_object_id(fields["id"])
     return TodoDocument(**closed_when_completed(fields))
 
 
@@ -4818,13 +4819,15 @@ class TestSafetyNet:
         )
         assert pool.enqueue_job.await_args.kwargs["scheduled_for"] == stamp
         assert (
-            pool.enqueue_job.await_args.kwargs["_job_id"] == f"execute_tracked_todo:orphan:{stamp}"
+            pool.enqueue_job.await_args.kwargs["_job_id"]
+            == f"execute_tracked_todo:{orphan.id}:{stamp}"
         )
         assert before <= run_at <= after + timedelta(seconds=60)
 
     async def test_a_todo_already_executing_is_skipped_not_double_enqueued(self):
         result, _repo, pool = await self._run(
-            [_doc(id="c071cf5f5ed6f884cc70155b")], locked={"gaia_todo_exec:running"}
+            [_doc(id="c071cf5f5ed6f884cc70155b")],
+            locked={"gaia_todo_exec:c071cf5f5ed6f884cc70155b"},
         )
         assert result == "re_enqueued:0 skipped:1"
         pool.enqueue_job.assert_not_awaited()
@@ -4835,7 +4838,9 @@ class TestSafetyNet:
             _doc(id="3e23e8160039594a33894f65"),
             _doc(id="2e7d2c03a9507ae265ecf5b5"),
         ]
-        result, _repo, pool = await self._run(candidates, locked={"gaia_todo_exec:b"})
+        result, _repo, pool = await self._run(
+            candidates, locked={"gaia_todo_exec:3e23e8160039594a33894f65"}
+        )
 
         assert result == "re_enqueued:2 skipped:1"
         enqueued = {c.args[1] for c in pool.enqueue_job.call_args_list}
@@ -4848,7 +4853,9 @@ class TestSafetyNet:
             _doc(id="2e7d2c03a9507ae265ecf5b5"),
         ]
         result, _repo, _pool_ = await self._run(
-            candidates, locked={"gaia_todo_exec:a"}, queued={"3e23e8160039594a33894f65"}
+            candidates,
+            locked={"gaia_todo_exec:ca978112ca1bbdcafac231b3"},
+            queued={"3e23e8160039594a33894f65"},
         )
 
         assert result == "re_enqueued:1 skipped:2"

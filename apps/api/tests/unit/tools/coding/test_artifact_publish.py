@@ -204,5 +204,8 @@ async def test_bash_links_only_the_files_its_command_wrote(mint: AsyncMock) -> N
     with patch(WRITER, return_value=lambda _: None):
         links = await bash_tool._publish_artifacts(sandbox, "u1", "c1", changed_since=MTIME)
 
-    assert links == {"new.html": link_placeholder(LINK_TARGET)}
+    new_html = WorkspaceFileTarget(
+        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id="c1", path="new.html"
+    )
+    assert links == {"new.html": link_placeholder(new_html)}
     mint.assert_awaited_once()

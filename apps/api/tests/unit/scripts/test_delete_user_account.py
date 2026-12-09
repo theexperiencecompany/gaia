@@ -770,7 +770,7 @@ class TestRunExecuteMode:
         args = argparse.Namespace(
             email="user@example.com", execute=True, uid=UID, confirm_email="user@example.com"
         )
-        resolved_users.return_value = _user_doc(uid="9e689b39c52e9fc9c1a70273")
+        resolved_users.return_value = _user_doc(uid="")
 
         with (
             pytest.raises(SystemExit, match="not a 24-hex ObjectId"),
@@ -804,8 +804,8 @@ class TestRunExecuteMode:
         self, resolved_users: AsyncMock
     ) -> None:
         """Must abort even when the fallback string would coincidentally compare equal to the email."""
-        args = argparse.Namespace(email="xxxx", execute=True, uid=UID, confirm_email=None)
-        resolved_users.return_value = _user_doc(email="xxxx")
+        args = argparse.Namespace(email="x@x.co", execute=True, uid=UID, confirm_email=None)
+        resolved_users.return_value = _user_doc(email="x@x.co")
 
         with (
             pytest.raises(SystemExit, match=r"^ABORT: --confirm-email does not match email$"),

@@ -271,7 +271,7 @@ class TestEnsurePublicWorkflowSlug:
         return_value="explore-row",
     )
     async def test_explore_only_row_is_backfilled(self, _mock_generate, mock_backfill):
-        row = _make_workflow_doc(is_public=False, is_explore=True, slug=None)
+        row = _make_workflow_doc(is_public=False, is_explore=True, activated=False, slug=None)
         mock_backfill.return_value = _make_workflow_doc(slug="explore-row")
 
         await ensure_public_workflow_slug(row)

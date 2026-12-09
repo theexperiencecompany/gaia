@@ -262,7 +262,10 @@ class TestOwnTodosJoinThePool:
 
 def _tracked(todo_id: str, title: str, label: str) -> TodoDocument:
     return TodoDocument(
-        id=todo_id, user_id=USER_ID, title=title, labels=[GAIA_TRACKED_LABEL, label]
+        id=stable_object_id(todo_id),
+        user_id=USER_ID,
+        title=title,
+        labels=[GAIA_TRACKED_LABEL, label],
     )
 
 
@@ -668,7 +671,7 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
     @staticmethod
     def _held(held_id: str, title: str, text: str) -> PendingBriefItemDocument:
         return PendingBriefItemDocument(
-            id=held_id,
+            id=stable_object_id(held_id),
             user_id=USER_ID,
             source=BriefItemSource.WORKFLOW,
             workflow_id=f"wf-{held_id}",
@@ -708,7 +711,10 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             "Invoice: Paid in full",
             "Standup",
         ]
-        assert gathered.duplicate_held_ids == ["8700b022eb25fef942c7391a", "h-digest-again"]
+        assert gathered.duplicate_held_ids == [
+            "8700b022eb25fef942c7391a",
+            stable_object_id("h-digest-again"),
+        ]
 
 
 async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(

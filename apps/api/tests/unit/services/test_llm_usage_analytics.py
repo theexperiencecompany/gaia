@@ -334,7 +334,7 @@ def test_an_error_row_says_it_failed_and_why(posthog: Any) -> None:
 def test_the_event_is_keyed_by_the_ledger_row(posthog: Any) -> None:
     """One row is one event: a replayed emit collapses, two real calls (two rows) never do."""
     capture_llm_call(_row(id="4aed7eeb466400644c1d5e59"))
-    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:row-42")
+    expected = uuid5(NAMESPACE_URL, f"{AiLlmCallCompleted.event}:{USER}:4aed7eeb466400644c1d5e59")
     assert _captured(posthog)["uuid"] == str(expected)
 
 

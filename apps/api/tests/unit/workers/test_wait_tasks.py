@@ -155,7 +155,7 @@ class TestResumeWaiter:
             "conv-1",
             USER,
             WaitMet(
-                id=f"wait_met:w1:{wait.created_at.isoformat()}",
+                id=f"wait_met:{wait.id}:{wait.created_at.isoformat()}",
                 condition=WaitCondition.INTEGRATION_CONNECTED,
                 subject_name="Gmail",
                 asked_at=wait.created_at,

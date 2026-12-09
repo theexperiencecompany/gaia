@@ -25,6 +25,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     wrote,
 )
+from tests.factories import stable_object_id
 
 from app.constants.briefing import (
     BriefAction,
@@ -97,7 +98,7 @@ class TestHeldResults:
         texts = [i.text for s in world.stored().sections for i in s.items]
         assert texts == ["Paper digest: 3 new papers on retrieval", "Digest: 3 new papers"]
         assert [sorted(ids) for ids in world.pending.consumed] == [
-            ["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d", "h3"]
+            sorted(["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d", stable_object_id("h3")])
         ]
         assert world.held == []
 
@@ -131,7 +132,10 @@ class TestOneSubjectIsOneItem:
 
         payload = world.stored()
         items = [(it.text, it.todo_id, it.count) for s in payload.sections for it in s.items]
-        assert items == [("Approve the Acme MSA renewal", "b1", 3), ("Reply to Daniel", "b4", 1)]
+        assert items == [
+            ("Approve the Acme MSA renewal", stable_object_id("b1"), 3),
+            ("Reply to Daniel", stable_object_id("b4"), 1),
+        ]
         assert world.fact("Acme MSA renewal").count == 3
         assert world.writing is not None
         assert world.writing.values.counts[CountName.NEEDS_YOU] == 2
@@ -148,7 +152,11 @@ class TestSourcesReachTheBrief:
             held(
                 "33112ee14ee469c3eb52fe90", "Inbox desk", "Stripe payout of 2,400 dollars landed"
             ).model_copy(
-                update={"source": BriefItemSource.TODO, "workflow_id": None, "todo_id": "desk-1"}
+                update={
+                    "source": BriefItemSource.TODO,
+                    "workflow_id": None,
+                    "todo_id": stable_object_id("desk-1"),
+                }
             )
         ]
         pending = [
@@ -317,7 +325,7 @@ class TestAnOverdueItemRests:
             SignalMemoryDocument(
                 user_id=USER,
                 integration_id=None,
-                external_id="todo:grant",
+                external_id=f"todo:{stable_object_id('grant')}",
                 first_seen=NOW - timedelta(days=5),
                 times_shown=0 if last_shown is None else 1,
                 last_shown=last_shown,

@@ -50,7 +50,7 @@ from app.workers.tasks.maintenance_sweep_tasks import (
     _send_user_dormant_digest,
     maintenance_sweep_tracked_todos,
 )
-from tests.factories import closed_when_completed
+from tests.factories import closed_when_completed, stable_object_id
 
 MODULE = "app.workers.tasks.maintenance_sweep_tasks"
 
@@ -66,6 +66,7 @@ def _doc(**overrides) -> TodoDocument:
         "activity_at": NOW - timedelta(days=10),
     }
     fields.update(overrides)
+    fields["id"] = stable_object_id(fields["id"])
     return TodoDocument(**closed_when_completed(fields))
 
 
@@ -227,7 +228,7 @@ class TestClassifyTrackedTodos:
         ]
         expired, overdue, dormant = await self._classify(pool, todos)
 
-        assert [t.id for t in expired] == ["exp"]
+        assert [t.id for t in expired] == ["dd7a946de80abf4179703633"]
         assert [t.id for t in overdue] == ["458a4770df2b51b57769fc80"]
         assert [t.id for t in dormant] == ["f3cf3f52140e146702cb77f0"]
 
@@ -646,8 +647,8 @@ class TestMigrateAllLegacyCanvases:
 
         assert migrate.await_count == 2
         assert [c.args[0][0].id for c in migrate.await_args_list] == [
-            "4e1195df020de59e0d65a33a",
-            "last",
+            stable_object_id("a0"),
+            stable_object_id("last"),
         ]
 
     async def test_short_first_page_stops_immediately(self):
@@ -796,10 +797,10 @@ class TestMaintenanceSweep:
         }
         assert finder.await_args_list[1].kwargs == {
             "limit": _MIGRATION_PAGE_SIZE,
-            "after_id": f"migr-{_MIGRATION_PAGE_SIZE - 1}",
+            "after_id": stable_object_id(f"migr-{_MIGRATION_PAGE_SIZE - 1}"),
         }
         assert migrate.await_count == _MIGRATION_PAGE_SIZE + 1
-        assert "done-legacy" in [c.args[0].id for c in migrate.await_args_list]
+        assert stable_object_id("done-legacy") in [c.args[0].id for c in migrate.await_args_list]
         assert classify.await_args.args[2] == active
 
     async def test_a_dormant_owners_todos_are_not_swept(self):
@@ -1253,7 +1254,7 @@ class TestDormantTierDetails:
         )
         mocks["schedule"].assert_awaited_once()
         pool.set.assert_awaited_once_with(
-            "gaia_maintenance_notified:dor-1", "1", ex=SECONDS_PER_DAY
+            "gaia_maintenance_notified:31f060ffc4c020a70be53405", "1", ex=SECONDS_PER_DAY
         )
 
 

@@ -115,13 +115,11 @@ apps/api/tests/unit/services/test_trigger_handlers_extras.py	attr-defined
 apps/api/tests/unit/services/test_turnstile_service.py	arg-type
 apps/api/tests/unit/services/test_usage_summary.py	attr-defined
 apps/api/tests/unit/services/test_voice_service.py	arg-type
-apps/api/tests/unit/services/todos/test_signal_context.py	arg-type
 apps/api/tests/unit/storage/test_storage_bootstrap.py	attr-defined
 apps/api/tests/unit/storage/test_storage_bootstrap.py	func-returns-value
 apps/api/tests/unit/test_wide_event_isolation.py	attr-defined
 apps/api/tests/unit/tools/coding/test_account_write_refusal.py	arg-type
 apps/api/tests/unit/tools/coding/test_bash_exit.py	attr-defined
-apps/api/tests/unit/tools/coding/test_bash_lab_run.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	arg-type
 apps/api/tests/unit/tools/coding/test_query_json_tool.py	index
 apps/api/tests/unit/tools/test_context_tool.py	attr-defined

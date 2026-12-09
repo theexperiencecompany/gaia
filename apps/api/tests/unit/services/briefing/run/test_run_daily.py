@@ -30,6 +30,7 @@ from tests.briefing_run_world import (
     weekly_reply,
     with_block,
 )
+from tests.factories import stable_object_id
 
 from app.agents.prompts.brief_fact_prompts import UNNAMED_READER
 from app.constants.briefing import (
@@ -103,7 +104,10 @@ class TestADailyBrief:
             ("Needs you", ["Approve the Priya reply"]),
             ("GAIA's work", ["Investor update"]),
         ]
-        assert [i.todo_id for s in payload.sections for i in s.items] == ["b1", "c1"]
+        assert [i.todo_id for s in payload.sections for i in s.items] == [
+            stable_object_id("b1"),
+            stable_object_id("c1"),
+        ]
         message = "Approve the Priya reply\nInvestor update\nSequoia"
         assert payload.message == message
         assert world.today().edition == EditionRender(

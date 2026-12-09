@@ -1413,7 +1413,7 @@ class TestActiveTodoBanner:
             TodoDocument(id="cadd8afa5e959dcca4cf5e96", user_id="user1", title="")
         )
 
-        assert "   id: todo-9\n" in banner
+        assert "   id: cadd8afa5e959dcca4cf5e96\n" in banner
         assert "   title: Untitled\n" in banner
 
     async def test_it_reads_the_bound_todo_scoped_to_its_owner(self) -> None:

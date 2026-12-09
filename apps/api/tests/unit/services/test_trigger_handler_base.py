@@ -228,7 +228,7 @@ class TestQueueOneWorkflowDispatch:
 
     async def test_any_positive_window_batches_even_one_second(self) -> None:
         """The boundary is zero, exactly: any positive window means the trigger declared a cadence and belongs in a batch."""
-        workflow = self._workflow("stub_trigger", None)
+        workflow = self._workflow("gmail_new_message", None)
         buffer = AsyncMock(return_value=True)
         queue = AsyncMock()
         with (

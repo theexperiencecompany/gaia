@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from langchain_core.tools import BaseTool, tool
 import pytest
-from tests.factories import make_user_id
+from tests.factories import make_user_id, stable_object_id
 from tests.integration_account_factories import make_integration_record
 
 from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY
@@ -140,8 +140,12 @@ def native(monkeypatch: pytest.MonkeyPatch) -> _Registry:
 
 
 def _account(identity: dict[str, str]) -> IntegrationAccount:
+    account_key = stable_object_id(str(identity))
     return IntegrationAccount(
-        id="acct_1", connected_account_id="ca_1", identity=identity, label="account"
+        id=f"acct_{account_key}",
+        connected_account_id=f"ca_{account_key}",
+        identity=identity,
+        label="account",
     )
 
 

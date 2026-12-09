@@ -24,9 +24,13 @@ from app.agents.tools.reminder_tool import (
     search_reminders_tool,
 )
 from app.models.reminder_models import ReminderDocument, StaticReminderPayload
+from tests.factories import stable_object_id
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 MODULE = "app.agents.tools.reminder_tool"
+
+
+REMINDER_ID = stable_object_id("rem-917")
 
 
 def _cfg() -> RunnableConfig:
@@ -34,7 +38,7 @@ def _cfg() -> RunnableConfig:
 
 
 def _reminder_document(
-    reminder_id: str = "rem-917", title: str = "Dentist check-up"
+    reminder_id: str = REMINDER_ID, title: str = "Dentist check-up"
 ) -> ReminderDocument:
     """Build a real document, not a mock — its model_dump() carries datetimes."""
     return ReminderDocument(
@@ -79,14 +83,14 @@ class TestSearchRemindersTool917:
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_search_matches_real_documents(self, mock_scheduler: MagicMock) -> None:
         doc = _reminder_document()
-        other = _reminder_document(reminder_id="rem-other", title="Car service")
+        other = _reminder_document(reminder_id=stable_object_id("rem-other"), title="Car service")
         mock_scheduler.list_user_reminders = AsyncMock(return_value=[doc, other])
 
         result = await search_reminders_tool.ainvoke({"query": "dentist"}, config=_cfg())
 
         assert isinstance(result, list), f"search failed: {result}"
         assert len(result) == 1
-        assert result[0]["id"] == "rem-917"
+        assert result[0]["id"] == REMINDER_ID
 
     @patch(f"{MODULE}.reminder_scheduler")
     async def test_search_payload_is_json_safe(self, mock_scheduler: MagicMock) -> None:
@@ -122,8 +126,8 @@ class TestReminderReadToolsJsonSafePayloads917:
         doc = _reminder_document()
         mock_scheduler.get_reminder = AsyncMock(return_value=doc)
 
-        result = await get_reminder_tool.ainvoke({"reminder_id": "rem-917"}, config=_cfg())
+        result = await get_reminder_tool.ainvoke({"reminder_id": REMINDER_ID}, config=_cfg())
 
-        assert result["id"] == "rem-917"
+        assert result["id"] == REMINDER_ID
         assert isinstance(result["scheduled_at"], str)
         _assert_json_safe(result)

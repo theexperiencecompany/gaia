@@ -226,7 +226,7 @@ class Scouts:
             self.recipes[scout.recipe_id] = _recipe(integration, fingerprint=scout.tool_fingerprint)
 
     async def store_recipe(self, recipe: ScoutRecipeDocument) -> ScoutRecipeDocument:
-        key = f"{recipe.integration_id}:{recipe.tool_fingerprint}:{recipe.user_id}"
+        key = _recipe_id(recipe.integration_id, recipe.tool_fingerprint, recipe.user_id)
         stored = recipe.model_copy(update={"id": key})
         self.recipes[key] = stored
         return stored
@@ -234,7 +234,7 @@ class Scouts:
     async def find_shared(
         self, integration_id: str, fingerprint: str
     ) -> ScoutRecipeDocument | None:
-        return self.recipes.get(f"{integration_id}:{fingerprint}:None")
+        return self.recipes.get(_recipe_id(integration_id, fingerprint, None))
 
     async def get_recipe(self, recipe_id: str) -> ScoutRecipeDocument | None:
         return self.recipes.get(recipe_id)

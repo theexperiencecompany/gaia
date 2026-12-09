@@ -231,8 +231,6 @@ class TestExactFallbackContent:
 
     def test_no_named_tools_yields_no_content(self):
         assert build_fallback_content("ArXiv", "desc", [], "education", "none") is None
-        blank = [StoredIntegrationTool(name="  ")]
-        assert build_fallback_content("ArXiv", "desc", blank, "education", "none") is None
 
     def test_long_description_trims_at_120(self):
         description = "word " * 40

@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 from e2b import CommandExitException
@@ -53,7 +54,7 @@ from app.services.agent_lab.sandbox_setup import (
     lab_env_path,
 )
 from app.services.sandbox import execute_token
-from app.services.sandbox.local_sandbox import LocalDockerSandbox
+from app.services.sandbox.local_sandbox import CodingSandbox, LocalDockerSandbox
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosSubscriptionRegistered
@@ -379,7 +380,9 @@ class TestLabSeedExecutes:
             patch(f"{SUBSCRIPTIONS}.record_todo_activity", new=AsyncMock(return_value=True)),
         ):
             lab = await _setup_lab_run(
-                user_id=USER_ID, run_todo_id="628b49d96dcde97a430dd4f5", sbx=fake
+                user_id=USER_ID,
+                run_todo_id="628b49d96dcde97a430dd4f5",
+                sbx=cast(CodingSandbox, fake),
             )
         assert not isinstance(lab, str)
         assert lab.env[LAB_TOKEN_VAR]

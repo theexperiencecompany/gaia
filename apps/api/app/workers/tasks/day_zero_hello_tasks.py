@@ -38,7 +38,6 @@ from app.services.delivery.chat_channel import ChatChannel, channel_for
 from app.services.outbound_delivery import OutboundResult
 from app.utils.auth_utils import build_user_context
 from app.utils.errors import ConversationNotFoundError
-from app.utils.timezone import as_utc
 from app.utils.user_display import display_first_name
 from app.workers.queue import enqueue_worker_job
 from app.workers.task_envelope import ArqJobContext
@@ -85,7 +84,7 @@ async def send_day_zero_hello(
             log.set(skipped="already_sent")
             return f"skip {user_id}: day-zero hello already sent"
 
-        account_age = datetime.now(UTC) - as_utc(user.created_at)
+        account_age = datetime.now(UTC) - user.created_at
         if account_age > timedelta(days=DAY_ZERO_MAX_ACCOUNT_AGE_DAYS):
             log.set(skipped="account_too_old")
             return f"skip {user_id}: account older than {DAY_ZERO_MAX_ACCOUNT_AGE_DAYS} days"

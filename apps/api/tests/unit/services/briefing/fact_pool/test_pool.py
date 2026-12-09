@@ -107,7 +107,7 @@ class Stores:
         self.completed = AsyncMock(
             return_value=[
                 make_todo(
-                    "166c0398e9c67b15ecb99dda",
+                    "GAIA privacy labels",
                     GAIA_TRACKED_LABEL,
                     completed=True,
                     completed_at=_at(10, 9),
@@ -220,7 +220,7 @@ class TestTheFactPool:
         assert (goal.done, goal.open, goal.linked) == (
             1,
             1,
-            ["166c0398e9c67b15ecb99dda", "GAIA beta invite email"],
+            ["GAIA privacy labels", "GAIA beta invite email"],
         )
         assert pool.composable
 

@@ -27,6 +27,7 @@ from app.services.nurture.service import (
 from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent
+from tests.factories import stable_object_id
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -356,4 +357,4 @@ class TestRunNurtureSequence:
         mock_find.assert_awaited_once()
 
     def _user(self, user_id: str) -> UserDocument:
-        return UserDocument(id=user_id, email=f"{user_id}@example.com")
+        return UserDocument(id=stable_object_id(user_id), email=f"{user_id}@example.com")

@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from tests.briefing_helpers import user_clock
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, stable_object_id
 from tests.helpers import local_timezone
 
 from app.constants.briefing import WEEK_LIST_LIMIT
@@ -126,7 +126,7 @@ class TestReadWork:
 
         assert [d.id for d in work.completed] == ["d0f631ca1ddba8db3bcfcb9e"]
         assert [d.id for d in work.failed] == ["3f524cdc07a11d7c6220bdb0"]
-        assert [d.id for d in work.blocked] == ["b1"]
+        assert [d.id for d in work.blocked] == [stable_object_id("b1")]
         assert [d.id for d in work.running] == ["82f3e9c695dc6b8d1b11818d"]
         assert not work.is_empty
 
@@ -306,13 +306,13 @@ class TestCountWeek:
                     "Brief", GAIA_TRACKED_LABEL, completed_at=datetime(2026, 10, 12, 23, tzinfo=tz)
                 ),
                 make_todo("Gym", completed_at=datetime(2026, 10, 12, 20, tzinfo=tz)),
-                make_todo("Run", completed_at=datetime(2026, 10, 12, 10)),
+                make_todo("Run", completed_at=datetime(2026, 10, 12, 10, tzinfo=UTC)),
             ]
         )
         completed = CompletedWork([Finish(closed, TodoCompleter.TRIGGER), *counted.finished])
         clock = user_clock("Pacific/Kiritimati", date(2026, 10, 14), 12)
 
-        # A naive "Run" stamp is UTC whatever zone the server itself runs in.
+        # The server's own zone never moves a completion off its user's local day.
         with local_timezone("Asia/Kolkata"):
             week = count_week(clock, completed, [])
 

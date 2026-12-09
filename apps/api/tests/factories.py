@@ -42,11 +42,12 @@ def stable_object_id(label: str) -> str:
 
 
 def make_todo(title: str, *labels: str, user_id: str | None = None, **fields: Any) -> TodoDocument:
-    """Build a todo titled title, its id the title's stable id unless fields name one; open unless fields say."""
+    """Build a todo titled title, its id the stable id of fields' id or else the title; open unless fields say."""
+    todo_id = fields.pop("id", title)
     return TodoDocument.model_validate(
         closed_when_completed(
             {
-                "id": stable_object_id(title),
+                "id": stable_object_id(todo_id),
                 "user_id": user_id or make_user_id(),
                 "title": title,
                 "labels": list(labels),

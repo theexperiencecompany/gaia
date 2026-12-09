@@ -7,6 +7,7 @@ import pytest
 
 from app.models.user_models import OnboardingPhase, OnboardingSubdocument, UserDocument
 from app.workers.tasks.cleanup_tasks import cleanup_stuck_personalization
+from tests.factories import stable_object_id
 
 _FIND = "app.workers.tasks.cleanup_tasks.user_repository.find_stuck_personalization"
 _IS_LIVE = "app.workers.tasks.cleanup_tasks.is_intelligence_job_live"
@@ -22,7 +23,7 @@ def _make_stuck_user(
     updated_at = datetime.now(UTC) - timedelta(minutes=updated_at_minutes_ago)
     return UserDocument(
         email="user@example.com",
-        id=user_id,
+        id=stable_object_id(user_id),
         onboarding=OnboardingSubdocument(phase=OnboardingPhase.PERSONALIZATION_PENDING),
         updated_at=updated_at,
     )

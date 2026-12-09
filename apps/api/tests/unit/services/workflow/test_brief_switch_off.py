@@ -71,6 +71,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
             PendingBriefItemDocument(
                 user_id=user_id,
                 source=BriefItemSource.WORKFLOW,
+                workflow_id="wf-digest",
                 source_title="Digest",
                 conversation_id="c1",
                 text="Three new leads",
@@ -174,6 +175,7 @@ class TestTellMeNow:
             PendingBriefItemDocument(
                 user_id=seams.user_id,
                 source=BriefItemSource.WORKFLOW,
+                workflow_id="wf-other",
                 source_title="Other",
                 conversation_id="c2",
                 text="Still for the brief",

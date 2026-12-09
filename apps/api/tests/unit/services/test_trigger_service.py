@@ -406,7 +406,7 @@ class TestTriggerHandlerBase:
                 configs=[{"a": 1}, {"b": 2}],
                 composio_slug="TEST_SLUG",
             )
-        assert exc_info.value.trigger_name == "test_trigger"
+        assert exc_info.value.trigger_name == "gmail_new_message"
 
     # -- process_event --
 

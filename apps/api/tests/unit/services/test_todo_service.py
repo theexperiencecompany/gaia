@@ -1512,7 +1512,9 @@ class TestBulkUpdateCapturesWhatChanged:
             todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH, completed=True
         )
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
-        req = BulkUpdateRequest(todo_ids=["t"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43"], updates=TodoUpdateRequest(completed=True)
+        )
 
         with (
             patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True),
@@ -1554,7 +1556,8 @@ class TestBulkUpdateCapturesWhatChanged:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[done])
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["t"], updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH)
+            todo_ids=["e3b98a4da31a127d4bde6e43"],
+            updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH),
         )
 
         with (
@@ -1594,20 +1597,24 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
         mock_todo_repo.find_by_ids = AsyncMock(return_value=[tracked, plain])
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["t", "148de9c5a7a44d19e56cd9ae"], updates=TodoUpdateRequest(completed=True)
+            todo_ids=["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"],
+            updates=TodoUpdateRequest(completed=True),
         )
 
         with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True) as complete:
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         complete.assert_awaited_once_with(
-            "t", FAKE_USER_ID, summary="Completed via bulk operation", by=TodoCompleter.USER
+            "e3b98a4da31a127d4bde6e43",
+            FAKE_USER_ID,
+            summary="Completed via bulk operation",
+            by=TodoCompleter.USER,
         )
         assert mock_todo_repo.bulk_update.await_args.args[1] == ["148de9c5a7a44d19e56cd9ae"]
-        assert sorted(result.success) == ["148de9c5a7a44d19e56cd9ae", "t"]
+        assert sorted(result.success) == ["148de9c5a7a44d19e56cd9ae", "e3b98a4da31a127d4bde6e43"]
         assert mock_todo_repo.find_by_ids.await_args_list == [
-            call(FAKE_USER_ID, ["t", "148de9c5a7a44d19e56cd9ae"]),
-            call(FAKE_USER_ID, ["t", "148de9c5a7a44d19e56cd9ae"]),
+            call(FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"]),
+            call(FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"]),
         ]
 
     async def test_the_rest_of_the_update_still_reaches_the_tracked_todos(
@@ -1619,7 +1626,7 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
         )
         mock_todo_repo.bulk_update = AsyncMock(return_value=1)
         req = BulkUpdateRequest(
-            todo_ids=["t", "148de9c5a7a44d19e56cd9ae"],
+            todo_ids=["e3b98a4da31a127d4bde6e43", "148de9c5a7a44d19e56cd9ae"],
             updates=TodoUpdateRequest(completed=True, priority=Priority.HIGH),
         )
 
@@ -1627,7 +1634,7 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         tracked_write, plain_write = mock_todo_repo.bulk_update.await_args_list
-        assert tracked_write.args[:2] == (FAKE_USER_ID, ["t"])
+        assert tracked_write.args[:2] == (FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43"])
         assert tracked_write.args[2].model_dump(exclude_unset=True) == {"priority": Priority.HIGH}
         assert plain_write.args[:2] == (FAKE_USER_ID, ["148de9c5a7a44d19e56cd9ae"])
         written = plain_write.args[2].model_dump(exclude_unset=True)
@@ -1643,12 +1650,16 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
     ):
         mock_todo_repo.bulk_update = AsyncMock(return_value=2)
         retitled_chats.side_effect = RuntimeError("db is down")
-        req = BulkUpdateRequest(todo_ids=["t", "u"], updates=TodoUpdateRequest(title="Renamed"))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43", "u"], updates=TodoUpdateRequest(title="Renamed")
+        )
 
         with pytest.raises(RuntimeError, match="db is down"):
             await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        retitled_chats.assert_awaited_once_with(FAKE_USER_ID, ["t", "u"], "Renamed")
+        retitled_chats.assert_awaited_once_with(
+            FAKE_USER_ID, ["e3b98a4da31a127d4bde6e43", "u"], "Renamed"
+        )
         mock_todo_repo.bulk_update.assert_not_awaited()
 
     async def test_only_tracked_todos_means_no_plain_write(
@@ -1659,13 +1670,15 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
                 _make_todo_doc(todo_id="e3b98a4da31a127d4bde6e43", vfs_path=_TRACKED_PATH)
             ]
         )
-        req = BulkUpdateRequest(todo_ids=["t"], updates=TodoUpdateRequest(completed=True))
+        req = BulkUpdateRequest(
+            todo_ids=["e3b98a4da31a127d4bde6e43"], updates=TodoUpdateRequest(completed=True)
+        )
 
         with patch(_COMPLETE_TRACKED, new_callable=AsyncMock, return_value=True):
             result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
         mock_todo_repo.bulk_update.assert_not_awaited()
-        assert result.success == ["t"]
+        assert result.success == ["e3b98a4da31a127d4bde6e43"]
 
     async def test_a_tracked_completion_that_fails_is_reported_and_the_rest_still_complete(
         self, mock_todo_repo, mock_project_repo, mock_vector_utils, mock_sync
@@ -2449,7 +2462,9 @@ class TestReopenUnderItsParent:
                 FAKE_USER_ID,
             )
 
-        assert refused.value.message.startswith(f"Sub-todo {FAKE_TODO_ID}, sibling cannot reopen")
+        assert refused.value.message.startswith(
+            f"Sub-todo {FAKE_TODO_ID}, 7d10de8554ed5ca40f9d0f0e cannot reopen"
+        )
 
         mock_todo_repo.bulk_update.assert_not_awaited()
 

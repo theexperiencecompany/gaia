@@ -229,7 +229,12 @@ class TestTodosAndCanvases:
         )
         present = _stub_present(
             monkeypatch,
-            {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3", "t4"},
+            {
+                "628b49d96dcde97a430dd4f5",
+                "c44474038d459e40e4714afe",
+                stable_object_id("t3"),
+                stable_object_id("t4"),
+            },
             {"c44474038d459e40e4714afe"},
         )
         upsert = AsyncMock()
@@ -290,15 +295,27 @@ class TestTodosAndCanvases:
         )
 
         assert [call.args for call in present.await_args_list] == [
-            (fill.TODO_TABLE, ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3"]),
+            (
+                fill.TODO_TABLE,
+                ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", stable_object_id("t3")],
+            ),
             (fill.CANVAS_TABLE, ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"]),
-            (fill.TODO_TABLE, ["t4"]),
-            (fill.CANVAS_TABLE, ["t4"]),
+            (fill.TODO_TABLE, [stable_object_id("t4")]),
+            (fill.CANVAS_TABLE, [stable_object_id("t4")]),
         ]
         assert todos == Tally(seen=4, present=1, embed=3, embed_chars=82, written=3)
         assert canvases == Tally(seen=3, present=1, embed=2, embed_chars=5, written=2)
-        assert todo_ids == {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3", "t4"}
-        assert canvas_ids == {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t4"}
+        assert todo_ids == {
+            "628b49d96dcde97a430dd4f5",
+            "c44474038d459e40e4714afe",
+            stable_object_id("t3"),
+            stable_object_id("t4"),
+        }
+        assert canvas_ids == {
+            "628b49d96dcde97a430dd4f5",
+            "c44474038d459e40e4714afe",
+            stable_object_id("t4"),
+        }
 
 
 class TestDocuments:

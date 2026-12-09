@@ -58,6 +58,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRunResultDelivered
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
 from tests.briefing_helpers import brief_loop_awake
+from tests.factories import closed_when_completed
 from tests.helpers import captured_wide_event
 from tests.unit.services.conversation.log_helpers import todo_run as typed_todo_run
 
@@ -199,12 +200,14 @@ async def deliver(
 
 def _todo(**fields: object) -> TodoDocument:
     return TodoDocument.model_validate(
-        {
-            "id": "d7071d09ca908f903e13d1b4",
-            "user_id": USER_ID,
-            "title": "Watch the deploy",
-            **fields,
-        }
+        closed_when_completed(
+            {
+                "id": "d7071d09ca908f903e13d1b4",
+                "user_id": USER_ID,
+                "title": "Watch the deploy",
+                **fields,
+            }
+        )
     )
 
 

@@ -28,6 +28,7 @@ from app.models.notification.notification_models import (
     ActionType,
     NotificationSourceEnum,
     NotificationType,
+    notification_id,
 )
 from app.models.onboarding_models import (
     EmailSummary,
@@ -689,7 +690,7 @@ class TestAnnouncePersonalization:
         await _announce_personalization(USER, card_ready=False)
 
         first, retry = (call.args[0].id for call in notifications.notify.await_args_list)
-        assert first == retry == "6328267a-09ab-5046-aa8c-975e94fed809"
+        assert first == retry == notification_id(USER, "personalization_ready", USER)
 
     async def test_the_notification_is_built_field_for_field(self, announce_stack: Any) -> None:
         """Every field here is rendered or acted on by the client — nothing is filler."""

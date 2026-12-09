@@ -31,7 +31,6 @@ from app.models.todo_models import ExternalRefSource, TodoDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.work import TrackedWork, finished_by
-from app.utils.timezone import as_utc
 
 
 def _source(doc: TodoDocument) -> tuple[str, str]:
@@ -133,11 +132,11 @@ def own_todo_candidates(
     tracked_ids = {doc.id for doc in tracked}
     tracked_subjects = {subject_key(doc) for doc in tracked}
     due = sorted(
-        (d for d in open_own if d.due_date is not None and as_utc(d.due_date) < due_before),
-        key=lambda d: (as_utc(d.due_date), d.id),
+        (d for d in open_own if d.due_date is not None and d.due_date < due_before),
+        key=lambda d: (d.due_date, d.id),
     )[:DUE_TODO_CANDIDATES_LIMIT]
     undated = sorted(
-        (d for d in open_own if d.due_date is None), key=lambda d: (as_utc(d.created_at), d.id)
+        (d for d in open_own if d.due_date is None), key=lambda d: (d.created_at, d.id)
     )[:UNDATED_TODO_CANDIDATES_LIMIT]
     own = [
         d

@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_todo, make_user_id
+from tests.factories import make_todo, make_user_id, run_outcome, stable_object_id
 
 from app.config.settings import settings
 from app.constants.briefing import (
@@ -50,7 +50,7 @@ from app.models.scout_models import (
     SignalMemoryDocument,
 )
 from app.models.todo_models import ExternalRef, ExternalRefSource
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument, WorkflowExecutionStatus
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.candidates.app_signals import app_signal_candidates
@@ -368,8 +368,14 @@ class TestOwnTodos:
         found = own_todo_candidates(open_own, NOW + timedelta(hours=20), TrackedWork())
 
         assert [(c.title, c.detail, c.due_at, c.todo_id, c.origin) for c in found] == [
-            ("File the VAT return", None, overdue, "o1", CandidateOrigin.OWN_TODO),
-            ("Renew the passport", None, NOW, "o2", CandidateOrigin.OWN_TODO),
+            (
+                "File the VAT return",
+                None,
+                overdue,
+                "2352da7280f1decc3acf1ba8",
+                CandidateOrigin.OWN_TODO,
+            ),
+            ("Renew the passport", None, NOW, "9250b9912ee91d6b46e23299", CandidateOrigin.OWN_TODO),
         ]
         assert {(c.state, c.action, c.app) for c in found} == {("you", BriefAction.ATTEND, "GAIA")}
 
@@ -377,12 +383,6 @@ class TestOwnTodos:
         open_own = [make_todo("File the VAT return", due_date=NOW, id="2352da7280f1decc3acf1ba8")]
 
         assert own_todo_candidates(open_own, NOW, TrackedWork()) == []
-
-    def test_a_naive_due_date_is_read_as_utc(self) -> None:
-        naive = (NOW - timedelta(minutes=1)).replace(tzinfo=None)
-        open_own = [make_todo("File the VAT return", due_date=naive, id="2352da7280f1decc3acf1ba8")]
-
-        assert [c.todo_id for c in own_todo_candidates(open_own, NOW, TrackedWork())] == ["o1"]
 
     def test_only_the_most_overdue_are_offered_and_ties_keep_creation_order(self) -> None:
         open_own = [
@@ -403,9 +403,11 @@ class TestOwnTodos:
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
-        oldest = [f"n{n}" for n in reversed(range(2, UNDATED_TODO_CANDIDATES_LIMIT + 2))]
+        oldest = [
+            stable_object_id(f"n{n}") for n in reversed(range(2, UNDATED_TODO_CANDIDATES_LIMIT + 2))
+        ]
         assert [(c.todo_id, c.backlog) for c in found] == [
-            ("o1", False),
+            ("2352da7280f1decc3acf1ba8", False),
             *((todo_id, True) for todo_id in oldest),
         ]
         assert {(c.state, c.action) for c in found} == {("you", BriefAction.ATTEND)}
@@ -446,7 +448,9 @@ class TestOwnTodos:
 
         found = own_todo_candidates(open_own, NOW + timedelta(hours=1), TrackedWork())
 
-        assert [(c.todo_id, c.count, c.backlog) for c in found] == [("o1", 2, False)]
+        assert [(c.todo_id, c.count, c.backlog) for c in found] == [
+            ("2352da7280f1decc3acf1ba8", 2, False)
+        ]
 
 
 def _held(
@@ -1096,19 +1100,22 @@ class TestReminders:
             BriefAction.ATTEND,
         )
         assert read.await_args.args == (USER_ID, start, end)
-        assert str(found.seen_as) == "reminder:rem-1"
+        assert str(found.seen_as) == f"reminder:{due.id}"
 
 
 def _run(
     execution_id: str, workflow_id: str, hours_ago: int, error: str | None = None
 ) -> WorkflowExecutionDocument:
     """Return a run that failed with error, or succeeded without one."""
+    started_at = NOW - timedelta(hours=hours_ago)
+    status: WorkflowExecutionStatus = "success" if error is None else "failed"
     return WorkflowExecutionDocument(
+        **run_outcome(status, started_at),
         execution_id=execution_id,
         workflow_id=workflow_id,
         user_id=USER_ID,
-        status="success" if error is None else "failed",
-        started_at=NOW - timedelta(hours=hours_ago),
+        status=status,
+        started_at=started_at,
         error_message=error,
     )
 
