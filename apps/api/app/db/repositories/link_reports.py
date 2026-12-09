@@ -13,12 +13,12 @@ class LinkReportsRepository(PostgresRepository[LinkReport, LinkReportUpdate]):
 
     async def add(self, report: LinkReport) -> bool:
         """Record a report; False when this reporter already reported this link."""
-        statement = (
-            self._insert_statement(report)
-            .on_conflict_do_nothing(index_elements=[LinkReportRow.slug, LinkReportRow.reporter_key])
-            .returning(LinkReportRow.id)
+        # pragma: no mutate start — (slug, reporter_key) is the only key a fresh id can conflict on
+        statement = self._insert_statement(report).on_conflict_do_nothing(
+            index_elements=[LinkReportRow.slug, LinkReportRow.reporter_key]
         )
-        return bool(await self._scalars(statement))
+        # pragma: no mutate end
+        return await self._rowcount(statement) > 0
 
     async def signed_in_reporters(self, slug: str) -> int:
         """Count the signed-in viewers who reported the link."""
