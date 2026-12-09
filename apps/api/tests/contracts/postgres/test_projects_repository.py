@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.projects import ProjectsRepository
 from app.models.todo_models import ProjectDocument, ProjectUpdate, ProjectWithCount
 
@@ -105,6 +107,17 @@ class TestInbox:
 
         assert {inbox.id for inbox in inboxes} == {inboxes[0].id}
         assert await repo.count_for_user(OWNER) == 1
+
+    async def test_an_inbox_that_conflicts_yet_cannot_be_read_back_is_an_error(
+        self, repo, monkeypatch
+    ):
+        await repo.get_or_create_inbox(OWNER)
+        monkeypatch.setattr(repo, "get_default_inbox", AsyncMock(return_value=None))
+
+        with pytest.raises(
+            RepositoryError, match="projects: the inbox insert conflicted, yet no inbox exists"
+        ):
+            await repo.get_or_create_inbox(OWNER)
 
     async def test_a_plain_project_is_not_the_inbox(self, repo):
         await repo.create(_project("Work"))
