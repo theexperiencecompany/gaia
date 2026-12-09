@@ -29,6 +29,7 @@ from app.models.payment_models import (
     PlanTier,
     PlanUpdate,
 )
+from app.utils.errors import RepositoryMisconfiguredError
 from shared.py.ids import new_object_id
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -106,6 +107,115 @@ class TestReadThrough:
         created = await plans.create(_plan())
 
         assert await plans.get(created.id) == created
+
+
+class TestEntityVersionAndTtl:
+    async def test_every_committed_write_bumps_the_entity_version(self, redis: Redis) -> None:
+        created = await plans.create(_plan())
+        version_key = PLAN_POLICY.version_key("global", created.id)
+        assert int(await redis.get(version_key)) == 1
+
+        await plans.update(created.id, PlanUpdate(amount=4000))
+        assert int(await redis.get(version_key)) == 2
+
+        await plans.delete(created.id)
+        assert int(await redis.get(version_key)) == 3
+
+    async def test_a_stored_after_image_expires_with_the_policys_entity_ttl(
+        self, redis: Redis
+    ) -> None:
+        created = await plans.create(_plan())
+
+        ttl = await redis.ttl(PLAN_POLICY.entity_key("global", created.id))
+
+        assert 0 < ttl <= PLAN_POLICY.entity_ttl
+
+    async def test_a_read_of_a_missing_row_caches_nothing(self, redis: Redis) -> None:
+        missing = new_object_id()
+
+        assert await plans.get(missing) is None
+        assert await redis.get(PLAN_POLICY.entity_key("global", missing)) is None
+
+
+class TestOwnership:
+    async def test_a_cold_read_by_another_user_finds_nothing(self, make_user: MakeUser) -> None:
+        owner, stranger = await make_user(new_object_id()), await make_user(new_object_id())
+        created = await sessions.create(_session(owner))
+
+        assert await sessions.get(created.id, user_id=stranger) is None
+
+    async def test_a_read_inside_a_unit_that_wrote_the_strangers_scope_finds_nothing(
+        self, make_user: MakeUser
+    ) -> None:
+        owner, stranger = await make_user(new_object_id()), await make_user(new_object_id())
+        created = await sessions.create(_session(owner))
+
+        async with unit_of_work():
+            await sessions.create(_session(stranger))
+            assert await sessions.get(created.id, user_id=stranger) is None
+
+    async def test_another_users_update_and_delete_leave_the_row_alone(
+        self, make_user: MakeUser
+    ) -> None:
+        owner, stranger = await make_user(new_object_id()), await make_user(new_object_id())
+        created = await sessions.create(_session(owner))
+        renamed = CheckoutSessionDocument(user_id=stranger, session_id="cks_renamed")
+
+        assert await sessions.update(created.id, user_id=stranger, update=renamed) is None
+        assert await sessions.delete(created.id, user_id=stranger) is False
+
+        assert await sessions.get(created.id, user_id=owner) == created
+
+    async def test_deleting_one_row_leaves_the_owners_others(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        doomed, kept = (
+            await sessions.create(_session(owner)),
+            await sessions.create(_session(owner)),
+        )
+
+        assert await sessions.delete(doomed.id, user_id=owner) is True
+
+        assert await sessions.get(kept.id, user_id=owner) == kept
+
+    async def test_a_read_that_names_no_user_is_refused(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        created = await sessions.create(_session(owner))
+
+        with pytest.raises(RepositoryMisconfiguredError) as refused:
+            await sessions._read_entity(created.id, None)
+
+        assert refused.value.message == "CachedSessions read names no user_id"
+        assert refused.value.why == "a cached user-scoped read must say whose cache it reads"
+
+
+class TestDefinition:
+    def test_a_cached_repository_without_a_cache_policy_is_refused(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as refused:
+
+            class Unset(CachedPostgresRepository[PlanDocument, PlanUpdate]):
+                table = SubscriptionPlanRow
+                document_model = PlanDocument
+                update_model = PlanUpdate
+                uses_object_id = True
+
+        assert refused.value.message == "Unset is a cached repository without a cache_policy"
+        assert refused.value.fix == "set cache_policy = CachePolicy(...) on Unset"
+
+    def test_an_abstract_cached_base_needs_neither_a_policy_nor_a_table(self) -> None:
+        class Base(CachedPostgresRepository[PlanDocument, PlanUpdate], abstract=True):
+            pass
+
+        assert Base.__name__ == "Base"
+
+    def test_an_unknown_class_keyword_is_refused(self) -> None:
+        with pytest.raises(TypeError):
+
+            class Stray(CachedPostgresRepository[PlanDocument, PlanUpdate], unknown=True):
+                table = SubscriptionPlanRow
+                document_model = PlanDocument
+                update_model = PlanUpdate
+                uses_object_id = True
+                cache_policy = PLAN_POLICY
 
 
 class TestWrites:
