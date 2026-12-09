@@ -6,9 +6,11 @@ import asyncio
 from collections.abc import Awaitable, Sequence
 from datetime import UTC, datetime
 from unittest.mock import patch
+import uuid
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 from tests.unit.services.conversation.log_helpers import (
@@ -26,6 +28,7 @@ from app.db.repositories.conversation_entries import EMPTY_LOG_STATE
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversation_log_append import LogHead
 from app.db.repositories.conversation_step_claim import TakenFrom
+from app.db.unit_of_work import unit_of_work
 from app.models.conversation_log_models import (
     SYNCED_KINDS,
     CommsPhase,
@@ -362,6 +365,115 @@ async def test_nothing_to_pin_is_false_and_leaves_the_activity(
     assert not await repository.set_pinned(conversation, user_id=UID, message_id="n1", pinned=True)
     assert not await repository.set_pinned("c-missing", user_id=UID, message_id="n1", pinned=True)
     assert (await _head_row(pg_engine, conversation))[2] == _STALE
+
+
+async def _is_locked(engine: AsyncEngine, sql: str, **params: object) -> bool:
+    """Whether another connection's NOWAIT lock on the rows sql selects is refused."""
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text(sql), params)
+    except DBAPIError as error:
+        if "could not obtain lock" in str(error):
+            return True
+        raise
+    return False
+
+
+async def test_holding_the_step_locks_the_head_against_a_takeover_but_not_against_readers(
+    repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
+) -> None:
+    await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
+    head = "SELECT 1 FROM conversations WHERE conversation_id = :c FOR {mode} NOWAIT"
+
+    async with unit_of_work():
+        assert await repository.hold_step(conversation, user_id=UID, epoch=1)
+
+        assert not await _is_locked(pg_engine, head.format(mode="SHARE"), c=conversation)
+        assert await _is_locked(pg_engine, head.format(mode="UPDATE"), c=conversation)
+
+
+async def test_a_pin_lands_on_the_message_it_names_and_on_none_when_it_names_nothing(
+    repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
+) -> None:
+    await log.append(conversation, UID, user("u1"))
+    await log.append(conversation, UID, user("u2"))
+
+    assert not await repository.set_pinned(conversation, user_id=UID, message_id="no", pinned=True)
+    assert await repository.set_pinned(conversation, user_id=UID, message_id="u2", pinned=True)
+
+    first, second = await repository.read_log(conversation, user_id=UID) or []
+    assert isinstance(first.entry, UserMessage) and isinstance(second.entry, UserMessage)
+    assert (first.entry.pinned, second.entry.pinned) == (False, True)
+
+
+async def test_a_pin_announces_the_conversation_to_its_owner(
+    repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
+) -> None:
+    await log.append(conversation, UID, user("u1"))
+
+    calls = await _announced_by(
+        repository.set_pinned(conversation, user_id=UID, message_id="u1", pinned=True)
+    )
+
+    assert [(user_id, event["conversation_id"]) for user_id, event in calls] == [
+        (UID, conversation)
+    ]
+
+
+async def test_a_pin_finds_the_pinnable_entry_a_note_of_the_same_id_comes_before(
+    repository: ConversationLogRepository, log: ConversationLogStore, conversation: str
+) -> None:
+    await log.append(conversation, UID, notice("r1"))
+    await log.append(conversation, UID, opened("open-1", reply_id="r1"))
+
+    assert await repository.set_pinned(conversation, user_id=UID, message_id="r1", pinned=True)
+
+    (reply,) = await repository.read_log(conversation, user_id=UID, reply_ids=["r1"]) or []
+    assert isinstance(reply.entry, Reply) and reply.entry.pinned
+
+
+async def test_a_pin_by_an_id_two_entries_answer_to_takes_the_earlier_and_locks_only_it(
+    repository: ConversationLogRepository,
+    log: ConversationLogStore,
+    conversation: str,
+    pg_engine: AsyncEngine,
+) -> None:
+    await log.append(conversation, UID, user("m1"))
+    await log.append(conversation, UID, opened("open-1", reply_id="m1"))
+    later = "SELECT 1 FROM conversation_entries WHERE conversation_id = :c AND seq = 2 FOR UPDATE NOWAIT"
+
+    for pinned in (True, False):
+        async with unit_of_work():
+            assert await repository.set_pinned(
+                conversation, user_id=UID, message_id="m1", pinned=pinned
+            )
+            assert not await _is_locked(pg_engine, later, c=conversation)
+
+    (message, reply) = await repository.read_log(conversation, user_id=UID) or []
+    assert isinstance(message.entry, UserMessage) and isinstance(reply.entry, Reply)
+    assert (message.entry.pinned, message.entry.revision) == (False, 2)
+    assert (reply.entry.pinned, reply.entry.revision) == (False, 0)
+
+
+async def test_a_locked_entry_is_read_only_from_the_asked_users_asked_conversation(
+    repository: ConversationLogRepository,
+    log: ConversationLogStore,
+    conversation: str,
+    pg_engine: AsyncEngine,
+) -> None:
+    elsewhere = f"c-{uuid.uuid4().hex}"
+    await ensure_postgres_conversation(pg_engine, elsewhere, UID)
+    await log.append(conversation, UID, user("u0"))
+    await log.append(conversation, UID, user("u1"))
+    await log.append(elsewhere, UID, user("u1"))
+
+    here = await repository.entry_for_update(conversation, user_id=UID, entry_id="u1")
+    stranger = await repository.entry_for_update(
+        conversation, user_id=new_object_id(), entry_id="u1"
+    )
+
+    assert here is not None and here.seq == 2
+    assert stranger is None
 
 
 # ---- reads of the log ----
