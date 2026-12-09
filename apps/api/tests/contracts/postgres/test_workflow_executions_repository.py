@@ -509,7 +509,7 @@ class TestHistory:
     ) -> None:
         left_out = await _workflow_of(OWNER)
         day_starts = [SINCE + timedelta(days=n) for n in range(4)]
-        for started_at, status in (
+        runs: tuple[tuple[datetime, WorkflowExecutionStatus], ...] = (
             (SINCE, "success"),
             (SINCE + timedelta(hours=23, minutes=59), "success"),
             (SINCE + timedelta(days=1), "failed"),
@@ -517,7 +517,8 @@ class TestHistory:
             (SINCE + timedelta(days=2), "skipped"),
             (SINCE - timedelta(seconds=1), "success"),
             (SINCE + timedelta(days=3), "success"),
-        ):
+        )
+        for started_at, status in runs:
             await repo.create(_execution(workflow_id, started_at=started_at, status=status))
         await repo.create(_execution(left_out, started_at=SINCE, status="success"))
         await repo.create(

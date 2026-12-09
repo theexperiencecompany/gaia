@@ -56,6 +56,7 @@ from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.models.workflow_execution_models import (
     RecordedCall,
+    WorkflowExecution,
     WorkflowExecutionDocument,
 )
 from app.models.workflow_models import (
@@ -465,16 +466,21 @@ class _StoredRuns:
     def __init__(self, owner_id: str) -> None:
         self.owner_id = owner_id
 
-    async def of(self, workflow_id: str) -> list[WorkflowExecutionDocument]:
+    async def of(self, workflow_id: str) -> list[WorkflowExecution]:
         runs, _ = await workflow_executions_repository.list_for_workflow(
             workflow_id, self.owner_id, limit=0, offset=0
         )
         return runs
 
     async def only(self, workflow_id: str) -> WorkflowExecutionDocument:
+        """Return the fire's one run in full: the history page leaves its trace out."""
         runs = await self.of(workflow_id)
         assert len(runs) == 1, f"Expected exactly one execution, got {runs!r}"
-        return runs[0]
+        stored = await workflow_executions_repository.get_for_user(
+            runs[0].execution_id, self.owner_id
+        )
+        assert stored is not None
+        return stored
 
 
 def _make_multi_step_workflow(user_id: str) -> Workflow:
