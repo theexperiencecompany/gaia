@@ -66,9 +66,13 @@ class LogReadRepository(ConversationRepository):
         # A reply the run holds settles in the run, so only the entries it names are ever missing.
         async def lookup(ids: Sequence[str], _replies: Sequence[str]) -> list[StoredRow]:
             named = await self._entries(head, EntryWindow(ids=ids))
+            # pragma: no mutate start — read_beside reads each row's entry, never its conversation
             return [StoredRow(conversation_id, logged) for logged in named]
+            # pragma: no mutate end
 
+        # pragma: no mutate start — read_beside reads each row's entry, never its conversation
         rows = [StoredRow(conversation_id, logged) for logged in run]
+        # pragma: no mutate end
         beside = await read_beside(rows, lookup)
         entries = sorted([*run, *(row.logged for row in beside)], key=lambda logged: logged.seq)
         return ScreenWindow(entries=entries, start=run[0].seq if run else 1)
