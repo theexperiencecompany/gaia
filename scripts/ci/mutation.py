@@ -928,6 +928,16 @@ def cmd_local(args: list[str]) -> int:
         return _run_local(args)
 
 
+def local_lanes(modules: list[ModuleWork]) -> list[list[ModuleWork]]:
+    """Split modules into lanes that run side by side; every services module shares one lane.
+
+    The contract tests of every module read and empty one Postgres database and one Redis, so
+    two of them at once delete each other's rows mid-test.
+    """
+    services = [m for m in modules if m.needs_services]
+    return [[m] for m in modules if not m.needs_services] + ([services] if services else [])
+
+
 def _run_local(args: list[str]) -> int:
     shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
     LOCAL_LOG_DIR.mkdir(parents=True)
@@ -949,7 +959,8 @@ def _run_local(args: list[str]) -> int:
     # modules, so the weighting favours mutmut's children.
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
-    jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(modules)), 4, budget), 1)
+    lanes = local_lanes(modules)
+    jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(lanes)), 4, budget), 1)
     children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(max(budget // jobs, 1))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
@@ -987,8 +998,11 @@ def _run_local(args: list[str]) -> int:
         print(line, flush=True)
         return work, status
 
+    def run_lane(lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
+        return [run_one(work) for work in lane]
+
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        outcomes = list(pool.map(run_one, modules))
+        outcomes = [outcome for lane in pool.map(run_lane, lanes) for outcome in lane]
 
     errored = [w.module for w, status in outcomes if status == "error"]
     failed = [w.module for w, status in outcomes if status == "survivors"]
