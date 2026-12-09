@@ -65,6 +65,13 @@ MUTABLE_NODES = (
 # apps/api/scripts/ never reaches the lane (outside app/).
 SCRIPTS_DIR = "app/scripts/"
 MIGRATION_PREFIXES = ("migrate_", "backfill_")
+# Alembic loads these by path, so no test imports them; the schema contract tests run every
+# upgrade and downgrade on real Postgres. Founder-approved 2026-12-09.
+SCHEMA_MIGRATIONS_DIR = "app/db/migrations/"
+# A skill's templates are example programs the agent copies into its sandbox, not app logic.
+# Founder-approved 2026-12-09.
+SKILLS_DIR = "app/agents/skills/"
+SKILL_TEMPLATES_PART = "templates"
 ENUM_BASES = frozenset({"Enum", "StrEnum", "IntEnum", "Flag", "IntFlag"})
 # A module-level value holding any of these is logic, and keeps its module in the lane.
 LOGIC_NODES = (
@@ -273,6 +280,10 @@ def exclusion(module_rel: str) -> str | None:
     """Return why the lane leaves this app module (app/...) unmutated, or None when it mutates it."""
     if module_rel.startswith(SCRIPTS_DIR) and Path(module_rel).name.startswith(MIGRATION_PREFIXES):
         return "a one-shot data migration or backfill"
+    if module_rel.startswith(SCHEMA_MIGRATIONS_DIR):
+        return "an Alembic schema migration, run by the schema contract tests"
+    if module_rel.startswith(SKILLS_DIR) and SKILL_TEMPLATES_PART in Path(module_rel).parts:
+        return "a skill template: example code the agent copies, not app logic"
     path = APP_DIR.parent / module_rel
     if path.is_file() and is_declarative(path.read_text(encoding="utf-8")):
         return "only prompt text, constants or enums: no function for mutmut to mutate"

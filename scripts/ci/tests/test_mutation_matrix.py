@@ -758,11 +758,14 @@ def test_a_module_with_any_logic_is_not_declarative(source: str) -> None:
     [
         "app/scripts/migrate_integration_accounts.py",
         "app/scripts/backfill_public_workflow_descriptions.py",
+        "app/db/migrations/env.py",
+        "app/db/migrations/versions/0002_schema.py",
+        "app/agents/skills/builtin/create-spreadsheet/templates/report.py",
         "app/agents/prompts/brief_check_prompts.py",
         "app/constants/waits.py",
     ],
 )
-def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
+def test_scripts_migrations_skill_templates_prompt_text_and_constants_leave_the_lane(
     module: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(REPO_ROOT)
@@ -784,6 +787,8 @@ def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
         "app/scripts/delete_user_account.py",
         "app/scripts/reset_admin_password.py",
         "app/scripts/purge_retired_integrations.py",
+        "app/db/schema_migrations.py",
+        "app/agents/skills/registry.py",
     ],
 )
 def test_logic_modules_stay_in_the_lane(module: str, monkeypatch: pytest.MonkeyPatch) -> None:
