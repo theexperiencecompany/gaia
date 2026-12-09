@@ -1,6 +1,7 @@
 {
   "name": "db-migration",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "implicitDependencies": ["api", "shared-python"],
   "projectType": "application",
   "sourceRoot": "tools/db-migration/src",
   "targets": {
@@ -20,6 +21,7 @@
         "{workspaceRoot}/apps/api/pyproject.toml",
         "{workspaceRoot}/uv.lock",
         "python",
+        "^production",
         {
           "externalDependencies": []
         }
@@ -43,6 +45,7 @@
         "{workspaceRoot}/apps/api/pyproject.toml",
         "{workspaceRoot}/uv.lock",
         "python",
+        "^production",
         {
           "externalDependencies": []
         }

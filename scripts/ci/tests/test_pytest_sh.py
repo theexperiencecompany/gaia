@@ -539,14 +539,19 @@ PROVEN_ON_BASE = (
 )
 
 
-def _base_and_head(tmp_path: Path, head_files: dict[str, str]) -> Path:
-    """Commit a base whose app.y lacks X, then a head that adds X and ``head_files``."""
+def _base_and_head(
+    tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
+) -> Path:
+    """Commit a base whose app.y lacks X (plus ``base_files``), then a head that adds X and ``head_files``."""
     root = _repo(tmp_path)
     api = root / "apps" / "api"
     (api / "app").mkdir()
     (api / "app" / "__init__.py").write_text("")
     (api / "app" / "y.py").write_text("Y = 1\n")
     (api / "pytest.ini").write_text("[pytest]\nmarkers =\n    regression: pins a bug\n")
+    for rel, body in (base_files or {}).items():
+        (api / rel).parent.mkdir(parents=True, exist_ok=True)
+        (api / rel).write_text(body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base")
     (api / "app" / "y.py").write_text("Y = 1\nX = 2\n")
@@ -638,6 +643,23 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert "FAILED tests.unit.test_b::test_pins_x" in result.stdout
     # the one run that hit the collection error, then one run per test file
     assert starts == 1 + 2
+
+
+def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path: Path) -> None:
+    """The Postgres PR dropped MONGO_DB from offline_env; the base's Settings still required it."""
+    root = _base_and_head(
+        tmp_path,
+        {"tests/offline_env.py": "", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={
+            "app/y.py": "import os\n\nREQUIRED = os.environ['BASE_SETTING']\nY = 1\n",
+            "tests/offline_env.py": "import os\n\nos.environ.setdefault('BASE_SETTING', 'x')\n",
+            "tests/conftest.py": "import tests.offline_env  # noqa: F401\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
 
 
 PNPM_STUB = """#!/usr/bin/env bash

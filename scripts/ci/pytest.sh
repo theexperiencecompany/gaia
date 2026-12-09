@@ -411,6 +411,12 @@ cmd_regression_proof() {
   rm -rf "$WT/apps/api/tests"
   cp -R "$API_DIR/tests" "$WT/apps/api/tests"
   cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
+  # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
+  # alembic_offline import it too), so it has to match the base's Settings. A PR that
+  # dropped a required setting otherwise fails every base run at conftest import.
+  if git -C "$REPO_ROOT" cat-file -e "$BASE:apps/api/tests/offline_env.py" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$BASE:apps/api/tests/offline_env.py" > "$WT/apps/api/tests/offline_env.py"
+  fi
 
   # Run from the worktree ROOT so the repo-root-relative test paths resolve
   # (pytest is given paths like apps/api/tests/...). PYTHONPATH points at the

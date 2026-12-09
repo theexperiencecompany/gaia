@@ -181,7 +181,7 @@ def test_per_job_up_starts_every_container_without_a_restart_policy(tmp_path: Pa
     proc = run(tmp_path, "up", RUNNER_NAME="GitHub Actions 1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 4
+    assert len(runs) == 3
     assert not any("--restart" in line for line in runs)
 
 
@@ -189,7 +189,7 @@ def test_the_box_gives_every_container_a_restart_policy(tmp_path: Path) -> None:
     proc = run(tmp_path, "up", RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0, proc.stderr
     runs = [line for line in docker_log(tmp_path).splitlines() if line.startswith("run ")]
-    assert len(runs) == 4
+    assert len(runs) == 3
     assert all("--restart unless-stopped" in line for line in runs)
 
 
@@ -259,6 +259,15 @@ def test_prepare_clears_the_other_two_namespaces(tmp_path: Path) -> None:
     assert "import_definitions" in log
 
 
+def _worker_databases_dropped(log: str, names: list[str]) -> list[str]:
+    """Return the names the logged worker-database LIKE pattern selects for dropping."""
+    found = re.search(r"WHERE datname LIKE '(.+?)'", log)
+    assert found is not None
+    pattern = re.escape(found.group(1)).replace(r"\\_", "\x00").replace("%", ".*")
+    regex = re.compile(pattern.replace("_", ".").replace("\x00", "_"))
+    return [name for name in names if regex.fullmatch(name)]
+
+
 @pytest.mark.parametrize("command", [("prepare", "4"), ("reset", "4")])
 def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     tmp_path: Path, command: tuple[str, str]
@@ -267,11 +276,10 @@ def test_the_lane_drops_the_apps_database_and_its_workers_and_no_other_lanes(
     # made the next job's live-server fuzz refuse to boot.
     proc = run(tmp_path, *command, RUNNER_NAME="gaia-home-1")
     assert proc.returncode == 0
-    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", docker_log(tmp_path))
-    assert found is not None
-    lane = re.compile(found.group(1))
-    names = ["gaia_test_r4", "gaia_test_r4_gw0", "gaia_test_r40", "gaia_test_r41_gw0", "GAIA"]
-    assert [name for name in names if lane.search(name)] == ["gaia_test_r4", "gaia_test_r4_gw0"]
+    log = docker_log(tmp_path)
+    assert "DROP DATABASE IF EXISTS gaia_test_r4 WITH (FORCE)" in log
+    names = ["gaia_test_r4_pgrepo_gw0", "gaia_test_r40", "gaia_test_r41_pgrepo_gw0", "gaia_test"]
+    assert _worker_databases_dropped(log, names) == ["gaia_test_r4_pgrepo_gw0"]
 
 
 def _provisioned_vhosts(tmp_path: Path) -> dict[str, str]:
@@ -399,11 +407,11 @@ def test_perjob_prepare_cleans_containers_an_earlier_run_left_behind(tmp_path: P
     deleted = re.search(r"grep -xE '(.+?)'", log)
     assert deleted is not None and re.fullmatch(deleted.group(1), "/")
     assert "/" in _provisioned_vhosts(tmp_path)
-    found = re.search(r"\.filter\(n => /(.+?)/\.test\(n\)\)", log)
-    assert found is not None
-    job = re.compile(found.group(1))
-    names = ["gaia_test", "gaia_test_gw0", "gaia_testing", "admin", "GAIA"]
-    assert [name for name in names if job.search(name)] == ["gaia_test", "gaia_test_gw0"]
+    names = ["gaia_test_pgrepo_gw0", "gaia_test_browser_gw1", "gaia_testing", "postgres"]
+    assert _worker_databases_dropped(log, names) == [
+        "gaia_test_pgrepo_gw0",
+        "gaia_test_browser_gw1",
+    ]
 
 
 def test_a_developer_machine_defaults_to_a_lane_clear_of_the_dev_stacks_ports(
