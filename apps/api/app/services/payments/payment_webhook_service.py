@@ -294,9 +294,7 @@ class PaymentWebhookService:
     @staticmethod
     def _sync_account_after_commit(uow: UnitOfWork, webhook_data: DodoWebhookPayload) -> None:
         """Keep the workspace's account and subscription projection honest after a billing change."""
-        webhook_user_id = DodoWebhookLogFields.model_validate(
-            webhook_data.get("data", {})
-        ).metadata.user_id
+        webhook_user_id = DodoWebhookLogFields.model_validate(webhook_data["data"]).metadata.user_id
         if not webhook_user_id:
             return
 

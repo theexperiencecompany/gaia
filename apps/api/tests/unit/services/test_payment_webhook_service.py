@@ -3,6 +3,8 @@
 The subscription state changes themselves are the reducer's (test_subscription_events.py); these tests pin how a delivery reaches it and what comes back.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import get_args
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
@@ -13,6 +15,7 @@ import pytest
 
 from app.constants.log_tags import LogTag
 from app.constants.payments import WEBHOOK_ROW_WAIT_MAX
+from app.db.unit_of_work import AfterCommitError
 from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
 from app.models.webhook_models import (
     DodoWebhookEvent,
@@ -427,6 +430,7 @@ class TestProcessWebhookLogFields:
             999,
             "USD",
         )
+        assert payment["event_type"] == "payment.succeeded"
 
     async def test_a_top_level_customer_id_is_logged_when_there_is_no_customer_object(
         self, webhook_service, mock_processed_webhook_repository
@@ -1456,6 +1460,66 @@ class TestWebhookAccountSync:
 
         assert result.status == "abandoned"
         mock_schedule_sync.assert_not_called()
+
+
+@asynccontextmanager
+async def _unit_whose_effects_fail() -> AsyncIterator[MagicMock]:
+    """Stand in for a unit that commits, then reports that an after-commit effect failed."""
+    yield MagicMock()
+    raise AfterCommitError("side effects failed after commit", [RuntimeError("effect failed")])
+
+
+class TestAnEffectThatFailsAfterTheCommit:
+    """The writes stand; a delivery the unit committed is answered with its own result."""
+
+    async def test_a_committed_delivery_is_answered_with_its_result(
+        self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
+    ):
+        event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
+        webhook_service.handlers = {}
+
+        with patch(f"{MODULE}.unit_of_work", _unit_whose_effects_fail):
+            result = await webhook_service.process_webhook(event_data, "wh_effect_fails")
+
+        assert result.status == WebhookProcessingStatus.IGNORED
+        assert "No handler" in result.message
+
+    async def test_a_failure_with_nothing_decided_is_raised_not_answered(
+        self, webhook_service, mock_processed_webhook_repository
+    ):
+        mock_processed_webhook_repository.claim = AsyncMock(return_value=False)
+        event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
+
+        with patch(f"{MODULE}.unit_of_work", _unit_whose_effects_fail):
+            with pytest.raises(AfterCommitError):
+                await webhook_service.process_webhook(event_data, "wh_effect_fails_early")
+
+
+class TestAHandlerThatFailedIsOnTheRecord:
+    async def test_a_failed_handler_is_logged_with_its_reason_for_the_retry(
+        self, webhook_service, mock_processed_webhook_repository, mock_payment_capture
+    ):
+        failed = DodoWebhookProcessingResult(
+            event_type=DodoWebhookEventType.PAYMENT_SUCCEEDED.value,
+            status=WebhookProcessingStatus.FAILED,
+            message="handler declined",
+        )
+        webhook_service.handlers[DodoWebhookEventType.PAYMENT_SUCCEEDED] = AsyncMock(
+            return_value=failed
+        )
+        event_data = _make_webhook_event("payment.succeeded", PAYMENT_DATA_PAYLOAD)
+
+        async with captured_wide_event() as wide:
+            await webhook_service.process_webhook(event_data, "wh_failed_logged")
+
+        assert wide["errors"] == [
+            {
+                "msg": f"{LogTag.PAYMENT} Webhook handler did not complete; nothing kept for the retry",
+                "webhook_id": "wh_failed_logged",
+                "event_type": "payment.succeeded",
+                "failure_reason": "handler declined",
+            }
+        ]
 
 
 # ============================================================================
