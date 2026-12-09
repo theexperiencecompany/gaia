@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.agents.skills.models import Skill, SkillSource, SkillUpdate
+from app.db.repositories import skills as skills_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.skills import SkillsRepository
 
@@ -115,6 +116,27 @@ class TestSkillsRepository:
         assert found is not None and found.target == "gmail_agent"
         assert await repo.find_by_name(OTHER, "dup") is None
 
+    async def test_find_by_name_returns_the_skill_of_that_name(self, repo):
+        await repo.create(_skill(name="other-name"))
+        wanted = await repo.create(_skill(name="wanted"))
+
+        assert await repo.find_by_name(USER, "wanted") == wanted
+
+    async def test_list_on_can_hide_disabled_skills(self, repo):
+        on = await repo.create(_skill(integration_id="gmail"))
+        await repo.create(_skill(integration_id="gmail", enabled=False))
+
+        assert [s.id for s in await repo.list_on(USER, "gmail", enabled_only=True)] == [on.id]
+
+    async def test_a_listing_is_capped_at_the_list_limit(self, repo, monkeypatch):
+        monkeypatch.setattr(skills_module, "_LIST_LIMIT", 2)
+        now = datetime.now(UTC)
+        newest = await repo.create(_skill(installed_at=now))
+        second = await repo.create(_skill(installed_at=now - timedelta(hours=1)))
+        await repo.create(_skill(installed_at=now - timedelta(hours=2)))
+
+        assert [s.id for s in await repo.list_for_user(USER)] == [newest.id, second.id]
+
     async def test_for_agent_includes_system_and_excludes_disabled_newest_first(self, repo):
         now = datetime.now(UTC)
         mine = await repo.create(
@@ -147,6 +169,15 @@ class TestSkillsRepository:
         await _sql(pg_engine, "DELETE FROM integrations WHERE integration_id = :id", id=gmail)
 
         assert await _sql(pg_engine, "SELECT id FROM skills") == []
+
+    async def test_set_enabled_changes_only_the_named_skill(self, repo):
+        named = await repo.create(_skill())
+        sibling = await repo.create(_skill())
+
+        assert await repo.set_enabled(USER, named.id, False) is True
+
+        kept = await repo.get_for_user(sibling.id, USER)
+        assert kept is not None and kept.enabled is True
 
     async def test_set_enabled_reports_change_and_noop(self, repo):
         sid = str(uuid.uuid4())

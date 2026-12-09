@@ -114,6 +114,25 @@ class TestScouts:
         assert await scouts.delete_for(OWNER, "linear") == 1
         assert await scouts.find_for(OWNER, "linear") is None
 
+    async def test_a_scout_is_found_and_deleted_by_its_own_integration_only(self, scouts):
+        await scouts.replace(_scout("fp-1"))
+        await scouts.replace(_scout("fp-2", integration_id="github"))
+
+        found = await scouts.find_for(OWNER, "github")
+        assert found is not None and found.tool_fingerprint == "fp-2"
+        assert await scouts.delete_for(OWNER, "github") == 1
+        remaining = await scouts.find_for(OWNER, "linear")
+        assert remaining is not None and remaining.tool_fingerprint == "fp-1"
+
+    async def test_a_relearn_keeps_the_scouts_id(self, scouts):
+        await scouts.replace(_scout("fp-1"))
+        [first] = await scouts.list_for_user(OWNER)
+
+        await scouts.replace(_scout("fp-2"))
+
+        [again] = await scouts.list_for_user(OWNER)
+        assert again.id == first.id
+
     async def test_a_second_scout_for_one_integration_is_refused(self, scouts):
         await scouts.create(_scout("fp-1"))
 

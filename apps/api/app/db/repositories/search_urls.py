@@ -23,9 +23,11 @@ class SearchUrlsRepository(PostgresRepository[SearchUrlDocument, SearchUrlUpdate
 
     async def store_if_absent(self, doc: SearchUrlDocument) -> None:
         """Cache a scraped url's metadata; a url another request cached first keeps that copy."""
-        await self._rowcount(
-            self._insert_statement(doc).on_conflict_do_nothing(index_elements=[SearchUrlRow.url])
-        )
+        insert = self._insert_statement(doc)
+        # pragma: no mutate start — the url primary key is the table's only unique key
+        cache = insert.on_conflict_do_nothing(index_elements=[SearchUrlRow.url])
+        # pragma: no mutate end
+        await self._rowcount(cache)
 
 
 search_url_repository = SearchUrlsRepository()
