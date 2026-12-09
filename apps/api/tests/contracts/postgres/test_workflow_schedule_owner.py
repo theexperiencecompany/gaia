@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
 
@@ -93,11 +94,16 @@ class TestTheScanReadsTheTrigger:
 
 class TestExploreTemplatesNeverFire:
     async def test_an_explore_template_cannot_be_activated(self, repo):
-        with pytest.raises(RepositoryError):
-            await repo.create(_workflow(user_id="system", is_explore=True, activated=True))
+        with pytest.raises(ValidationError, match="never activated"):
+            _workflow(user_id=None, is_explore=True, activated=True)
+        unchecked = _workflow(user_id=None, is_explore=True, activated=False).model_copy(
+            update={"activated": True}
+        )
+        with pytest.raises(RepositoryError, match="explore_never_activated"):
+            await repo.create(unchecked)
 
     async def test_a_seeded_explore_template_is_never_due(self, repo):
-        template = _workflow(user_id="system", is_explore=True, activated=False, slug="digest")
+        template = _workflow(user_id=None, is_explore=True, activated=False, slug="digest")
 
         await repo.replace_explore_templates(
             [ExploreTemplate(workflow=template, categories=["featured"])], prune=False
@@ -106,5 +112,10 @@ class TestExploreTemplatesNeverFire:
         assert await _due_ids(repo, NOW) == []
 
     async def test_a_workflow_with_no_owner_must_be_an_explore_template(self, repo):
-        with pytest.raises(RepositoryError):
-            await repo.create(_workflow(user_id="system", is_explore=False, activated=False))
+        with pytest.raises(ValidationError, match="explore"):
+            _workflow(user_id=None, is_explore=False, activated=False)
+        unchecked = _workflow(user_id=None, is_explore=True, activated=False).model_copy(
+            update={"is_explore": False}
+        )
+        with pytest.raises(RepositoryError, match="owner_unless_explore"):
+            await repo.create(unchecked)

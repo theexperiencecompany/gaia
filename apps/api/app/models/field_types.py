@@ -43,6 +43,8 @@ StoredEmail = Annotated[
 ClassifierFingerprint = Annotated[str, StringConstraints(pattern=CLASSIFIER_FINGERPRINT_SHAPE)]
 #: A float JSON can carry: Postgres refuses NaN and infinity in a JSONB value.
 FiniteFloat = Annotated[float, Field(allow_inf_nan=False)]
+#: A probability; NaN and infinity are not probabilities and not JSON.
+Probability = Annotated[float, Field(ge=0, le=1)]
 #: An integer a Postgres integer column holds.
 Int32 = Annotated[int, Field(ge=-(2**31), le=2**31 - 1)]
 MediaType = Annotated[str, StringConstraints(pattern=MEDIA_TYPE_SHAPE)]
@@ -66,3 +68,12 @@ def is_iso_datetime(value: str) -> str:
 IsoDay = Annotated[str, AfterValidator(is_iso_day)]
 #: A date and time as an ISO string, which a timestamp column reads.
 IsoDateTime = Annotated[str, AfterValidator(is_iso_datetime)]
+
+
+def first_of_each_id(ids: list[str]) -> list[str]:
+    """Return ids with each repeat after its first dropped, in order."""
+    return list(dict.fromkeys(ids))
+
+
+#: Ids a child table keys one row each, in order; a repeat names a row already there.
+DistinctIds = Annotated[list[str], AfterValidator(first_of_each_id)]

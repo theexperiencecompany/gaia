@@ -246,7 +246,8 @@ async def upsert(
     staging_name = f"staging_{name}"
     await connection.execute(
         text(
-            f"CREATE TEMP TABLE {staging_name} (LIKE {target.name} INCLUDING DEFAULTS) ON COMMIT DROP"
+            f"CREATE TEMP TABLE {staging_name}"
+            f" (LIKE {target.name} INCLUDING DEFAULTS INCLUDING GENERATED) ON COMMIT DROP"
         )
     )
     driver = await _driver(connection)

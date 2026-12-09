@@ -82,9 +82,11 @@ async def _connect_calendar(engine: AsyncEngine, user_id: str) -> None:
         "googlecalendar",
         # A provider account belongs to one user, so each user connects their own.
         accounts=[
-            IntegrationAccount(id="acct-1", connected_account_id=f"ca_{user_id}", label="work")
+            IntegrationAccount(
+                id=f"acct-{user_id}", connected_account_id=f"ca_{user_id}", label="work"
+            )
         ],
-        primary_account_id="acct-1",
+        primary_account_id=f"acct-{user_id}",
         status=IntegrationStatus.CONNECTED,
     )
 

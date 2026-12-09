@@ -688,8 +688,8 @@ async def test_a_search_hit_is_the_item_its_chat_shows_for_messages_replies_and_
 
     found = await repo.search(user_id, pattern="acme")
     assert [(hit.conversation_id, hit.item) for hit in found.messages] == [
-        (conversation_id, screen["u1"]),
         (conversation_id, screen["r1"]),
+        (conversation_id, screen["u1"]),
     ]
     delivered = await repo.search(user_id, pattern="deliver")
     assert [hit.item for hit in delivered.messages] == [screen["n"]]

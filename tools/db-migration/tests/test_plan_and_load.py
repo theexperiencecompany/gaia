@@ -1,13 +1,14 @@
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
+from asyncpg.exceptions import NotNullViolationError
 from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.load import kept_tables, record_groups, row_problems, table
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.plan import check_decided, decisions, load_order, writers_of
 from gaia_db_migration.spec import CollectionSpec, KeySet, Moved, OnMissing, Reference
-from gaia_db_migration.transfer import DERIVED_TABLES
+from gaia_db_migration.transfer import DERIVED_TABLES, refusal_reason
 import pytest
 from sqlalchemy import null
 
@@ -161,3 +162,9 @@ def test_every_table_the_transfer_truncates_is_named_only_by_tables_it_truncates
         if referenced in truncated and referencing not in truncated
     )
     assert blocking == []
+
+
+def test_a_not_null_refusal_names_the_column_it_left_empty() -> None:
+    refused = NotNullViolationError("null value in column")
+    refused.table_name, refused.column_name = "conversations", "title"
+    assert refusal_reason(refused).endswith("NotNullViolationError conversations.title")

@@ -18,7 +18,7 @@ from app.constants.todos import (
 from app.constants.workflows import WorkflowDelivery
 from app.models.brief_settings_models import BriefFreeDelivery
 from app.models.document_models import UserScopedDocument
-from app.models.field_types import Int32, Int64, IsoDay, NonBlankStr
+from app.models.field_types import DistinctIds, Int32, Int64, IsoDay, NonBlankStr
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionView
 from app.models.workflow_models import WorkflowWithIntegrations
@@ -146,7 +146,7 @@ class TodoBase(BaseModel):
         default=None,
         description="When this todo becomes irrelevant regardless of completion (LLM-set relevance window)",
     )
-    references: list[str] = Field(
+    references: DistinctIds = Field(
         default_factory=list,
         description="IDs of related past tracked todos (institutional memory references)",
     )
@@ -649,7 +649,7 @@ class TodoDocument(UserScopedDocument):
     recurrence: str | None = None
     gaia_retry_count: Int32 = 0
     expires_at: datetime | None = None
-    references: list[str] = Field(default_factory=list)
+    references: DistinctIds = Field(default_factory=list)
     # Set only through tracked_todo_service, which enforces one level under an open tracked todo.
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery = WorkflowDelivery.NOW
@@ -737,7 +737,7 @@ class TodoUpdate(BaseModel):
     recurrence: str | None = None
     gaia_retry_count: Int32 | None = None
     expires_at: datetime | None = None
-    references: list[str] | None = None
+    references: DistinctIds | None = None
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery | None = None
     pause_reason: DeactivationReason | None = None

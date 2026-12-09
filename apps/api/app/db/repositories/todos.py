@@ -697,12 +697,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         )
 
     async def distinct_users_with_active_subscription(self, trigger_name: str) -> list[str]:
-        """Every user id with an incomplete todo actively watching trigger_name."""
-        return await self._distinct(
-            "user_id",
-            Todo.completed.is_(False),
-            watch_in_status(trigger_name, TriggerSubscriptionStatus.ACTIVE),
+        """Every user id with an incomplete todo actively watching trigger_name.
+
+        Read from the watches (indexed by trigger and status), each reaching its todo by key.
+        """
+        statement = (
+            select(Todo.user_id)
+            .select_from(Watch)
+            .join(Todo, Todo.id == Watch.todo_id)
+            .where(
+                Watch.trigger_name == trigger_name,
+                Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
+                Todo.completed.is_(False),
+            )
+            .distinct()
         )
+        return [str(user_id) for user_id in await self._scalars(statement)]
 
     async def find_paused_by_user_and_trigger(
         self, user_id: str, trigger_name: str

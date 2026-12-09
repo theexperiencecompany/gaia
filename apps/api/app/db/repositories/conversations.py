@@ -850,7 +850,7 @@ class ConversationRepository(
             statement = statement.limit(limit)
         return [
             StoredRow(
-                conversation_id=str(row[_HEAD_COLUMNS.conversation_id]), logged=logged_from_row(row)
+                conversation_id=str(row[ENTRIES.conversation_id]), logged=logged_from_row(row)
             )
             for row in await self._rows(statement)
         ]

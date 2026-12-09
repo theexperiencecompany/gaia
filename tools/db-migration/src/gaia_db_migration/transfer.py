@@ -150,6 +150,12 @@ def _self_references(spec: CollectionSpec) -> list[tuple[str, str, OnMissing]]:
     ]
 
 
+def refusal_reason(refused: IntegrityConstraintViolationError) -> str:
+    """Name the constraint a refused document broke, or the column when it has no name (NOT NULL)."""
+    where = refused.constraint_name or f"{refused.table_name}.{refused.column_name}"
+    return f"refused by the database: {type(refused).__name__} {where}"
+
+
 async def move_collection(
     connection: AsyncConnection, source: Database[RawDocument], prepared: Prepared, run: Run
 ) -> None:
@@ -258,10 +264,7 @@ async def _flush(
                 async with connection.begin_nested():
                     loaded += await _copy_rows(connection, spec, [(document, rows)], run)
             except IntegrityConstraintViolationError as refused:
-                reason = (
-                    f"refused by the database: {type(refused).__name__} {refused.constraint_name}"
-                )
-                run.quarantine.add(spec.name, str(document["_id"]), reason)
+                run.quarantine.add(spec.name, str(document["_id"]), refusal_reason(refused))
                 run.counts[spec.name].quarantined += 1
     run.counts[spec.name].moved += len({id(document) for document, _, _ in loaded})
     for _, table, table_rows in loaded:

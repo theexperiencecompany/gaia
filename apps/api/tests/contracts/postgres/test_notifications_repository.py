@@ -76,11 +76,12 @@ def _request(notification_id: str, user_id: str = USER, **overrides: object) -> 
 def _record(
     notification_id: str = "n1", user_id: str = USER, **overrides: object
 ) -> NotificationRecord:
+    created_at = overrides.pop("created_at", CREATED)
     fields: dict[str, object] = {
         "id": notification_id,
         "user_id": user_id,
-        "created_at": CREATED,
-        "original_request": _request(notification_id, user_id),
+        "created_at": created_at,
+        "original_request": _request(notification_id, user_id, created_at=created_at),
     }
     fields.update(overrides)
     return NotificationRecord.model_validate(fields)

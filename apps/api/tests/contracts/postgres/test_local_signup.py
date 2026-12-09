@@ -38,7 +38,9 @@ SECRET = "s" * 64  # pragma: allowlist secret
 @pytest.fixture(autouse=True)
 def _signup_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Pin the instance secret and switch off the rate-limit bucket the racing requests would share."""
-    monkeypatch.setattr(local_auth_utils, "get_instance_secret", AsyncMock(return_value=SECRET))
+    monkeypatch.setattr(
+        local_auth_utils, "existing_instance_secret", AsyncMock(return_value=SECRET)
+    )
     monkeypatch.setattr(local_auth_utils, "_resolved_secret", SECRET)
     previous = limiter.enabled
     limiter.enabled = False

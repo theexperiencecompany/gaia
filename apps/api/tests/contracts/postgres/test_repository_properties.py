@@ -14,7 +14,6 @@ import asyncio
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from functools import partial
 import importlib
 import pkgutil
 import re
@@ -123,6 +122,15 @@ def _types_in(annotation: Any) -> Iterator[Any]:
         yield from _types_in(argument)
 
 
+def _deferred_model(model: type[BaseModel]) -> st.SearchStrategy[BaseModel]:
+    """Build model's strategy on first draw, so a model that reaches itself can register first."""
+
+    def build() -> st.SearchStrategy[BaseModel]:
+        return _model_strategy(model)
+
+    return st.deferred(build)
+
+
 def _register_nested(annotation: Any) -> None:
     """Teach Hypothesis to build every model an annotation reaches from the model's own fields."""
     for candidate in _types_in(annotation):
@@ -132,7 +140,7 @@ def _register_nested(annotation: Any) -> None:
             and candidate not in _REGISTERED
         ):
             _REGISTERED.add(candidate)
-            st.register_type_strategy(candidate, st.deferred(partial(_model_strategy, candidate)))
+            st.register_type_strategy(candidate, _deferred_model(candidate))
             for info in candidate.model_fields.values():
                 _register_nested(info.annotation)
 

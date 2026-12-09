@@ -78,7 +78,14 @@ GLOBAL_TABLES = frozenset(
     }
 )
 #: Float columns, each holding a value that is approximate by nature.
-FLOAT_COLUMNS = frozenset({"memories.importance"})
+FLOAT_COLUMNS = frozenset(
+    {
+        "memories.importance",
+        # a classifier's probability, compared against a threshold and never summed
+        "todo_watch_gate_skips.certainty",
+        "workflow_gate_skips.certainty",
+    }
+)
 
 PG_INDEX_HEALTH = Path(__file__).resolve().parent / "pg_index_health"
 #: pg-index-health findings that are deliberate, each as it prints up to its volatile part (an
@@ -122,9 +129,17 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
     "ix_short_links_user_id_target_conversation_id_target_path": (
         "The partial index's rows are workspace-file links, where the target_shape CHECK sets both columns"
     ),
-    "unique_indexes_with_nullable_columns: short_links | "
-    "ix_short_links_user_id_target_type_target_id": (
-        "The partial index's rows are not workspace-file links, where the target_shape CHECK sets target_id"
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_artifact_id": (
+        "The partial index's rows set target_artifact_id: one live link per artifact"
+    ),
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_briefing_id": (
+        "The partial index's rows set target_briefing_id: one live link per briefing"
+    ),
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_execution_id": (
+        "The partial index's rows set target_execution_id: one live link per execution"
+    ),
+    "unique_indexes_with_nullable_columns: short_links | ix_short_links_user_id_target_todo_id": (
+        "The partial index's rows set target_todo_id: one live link per todo"
     ),
     "unique_indexes_with_nullable_columns: todos | ix_todos_user_id_external_ref_open": (
         "The partial index's rows have an external_ref_id, and the external_ref_whole CHECK sets the source too"

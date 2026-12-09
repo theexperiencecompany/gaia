@@ -1,0 +1,74 @@
+"""The migration tool's writes against the real schema: what its COPY and upsert paths hand Postgres."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from bson import ObjectId
+from gaia_db_migration import load
+from gaia_db_migration.mapping import SPECS
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_user
+
+from shared.py.ids import new_object_id
+
+CONVERSATIONS = next(spec for spec in SPECS if spec.collection == "conversations")
+
+
+def _stored_conversation(user_id: str, conversation_id: str) -> dict[str, object]:
+    """Return a conversation as a v0.9.0 self-host stored it: a head with log state, no derived columns."""
+    return {
+        "_id": ObjectId(),
+        "conversation_id": conversation_id,
+        "description": "New Chat",
+        "is_system_generated": False,
+        "is_unread": False,
+        "source": "web",
+        "is_onboarding_demo": False,
+        "user_id": user_id,
+        "artifacts": [],
+        "createdAt": "2026-12-09T03:04:47.493170+00:00",
+        "updatedAt": datetime(2026, 12, 9, 3, 4, 47, tzinfo=UTC),
+        "log_head": 3,
+        "outbox": {},
+        "state": {
+            "head": 3,
+            "settled_through": 1,
+            "stopped_through": 0,
+            "unsettled_waking": [],
+            "comms": "idle",
+            "open_reply": None,
+            "open_reply_seq": None,
+            "work": [],
+            "finished_work": [],
+            "unsettled_fires": [],
+            "approvals_asked": 0,
+            "amended_approvals": [],
+        },
+        "runner": None,
+        "runner_epoch": 1,
+    }
+
+
+async def test_an_upserted_conversation_gets_its_generated_columns_from_its_state(
+    pg_engine: AsyncEngine,
+) -> None:
+    user_id, conversation_id = new_object_id(), "2ee46406-d198-46c4-9701-421defc8d9ff"
+    await ensure_postgres_user(pg_engine, user_id)
+    rows = CONVERSATIONS.move(_stored_conversation(user_id, conversation_id)).rows["conversations"]
+
+    async with pg_engine.begin() as connection:
+        await load.upsert(connection, "conversations", rows, key="conversation_id")
+
+    async with pg_engine.connect() as connection:
+        stored = (
+            await connection.execute(
+                text(
+                    "SELECT comms, has_work, has_unsettled_waking, awaiting_approval"
+                    " FROM conversations WHERE conversation_id = :c"
+                ),
+                {"c": conversation_id},
+            )
+        ).one()
+    assert tuple(stored) == ("idle", False, False, False)

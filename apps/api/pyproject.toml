@@ -72,6 +72,8 @@ detect_secrets = "uvx detect-secrets scan --all-files"  # pragma: allowlist secr
 
 [dependency-groups]
 dev = [
+  # the migration tool's load path is tested against the real schema (tests/contracts/postgres)
+  "gaia-db-migration",
   "mypy>=1.16.1",
   "ruff>=0.4.4",
   "pre-commit>=4.2.0",
@@ -228,6 +230,7 @@ backend = [
 
 [tool.uv.sources]
 gaia-shared = { workspace = true }
+gaia-db-migration = { workspace = true }
 
 [tool.uv]
 prerelease = "if-necessary-or-explicit"

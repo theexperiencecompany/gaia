@@ -141,10 +141,10 @@ class TestSkillsRepository:
     async def test_an_integrations_skills_are_deleted_with_it(
         self, repo, make_integration: MakeIntegration, pg_engine
     ):
-        crm = await make_integration("crm-123")
-        await repo.create(_skill(integration_id=crm, name="crm-skill"))
+        gmail = await make_integration("gmail")
+        await repo.create(_skill(integration_id=gmail, name="gmail-skill"))
 
-        await _sql(pg_engine, "DELETE FROM integrations WHERE integration_id = :id", id=crm)
+        await _sql(pg_engine, "DELETE FROM integrations WHERE integration_id = :id", id=gmail)
 
         assert await _sql(pg_engine, "SELECT id FROM skills") == []
 

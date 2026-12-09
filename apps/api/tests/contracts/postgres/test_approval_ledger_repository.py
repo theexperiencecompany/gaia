@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import NotRequired, Protocol, TypedDict, Unpack
 
+from pydantic import ValidationError
 import pytest
 from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -14,7 +15,6 @@ from tests.helpers import ensure_postgres_conversation
 
 from app.constants.hil import BackgroundOwner
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository, new_approval_id
-from app.db.repositories.errors import RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalProposal
@@ -464,10 +464,10 @@ class TestReads:
     async def test_an_owner_kind_without_its_id_is_refused(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
     ) -> None:
-        with pytest.raises(RepositoryError) as caught:
+        with pytest.raises(ValidationError, match="owner_run_type and owner_id are set together"):
             await _register(conversation_id, user_id, "a", owner_run_type="todo")
 
-        assert "approval_ledger_owner_whole_check" in str(caught.value.__cause__)
+        assert await _rows(pg_engine, conversation_id) == 0
 
     async def test_rows_by_owner_are_one_query_since_a_time_oldest_first(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str

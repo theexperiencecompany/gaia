@@ -94,7 +94,9 @@ async def test_a_todo_search_ranks_filters_and_scopes_to_the_user(
     user_id: str, make_user: MakeUser
 ) -> None:
     garden = await _todo(user_id, "water the garden", priority="high")
-    invoice = await _todo(user_id, "pay the invoice", completed=True)
+    invoice = await _todo(
+        user_id, "pay the invoice", completed=True, completed_at=datetime.now(UTC)
+    )
     stranger = await _todo(await make_user(new_object_id()), "pay the invoice")
     for todo in (garden, invoice, stranger):
         assert await todo_vectors.store_todo_embedding(todo)

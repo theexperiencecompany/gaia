@@ -240,7 +240,7 @@ class ShortLinkRow(Base):
                     "user_id",
                     column,
                     unique=True,
-                    postgresql_where=text(_LIVE),
+                    postgresql_where=text(f"{column} IS NOT NULL AND {_LIVE}"),
                 ),
                 Index(
                     f"ix_short_links_user_id_{column}_created_at",
