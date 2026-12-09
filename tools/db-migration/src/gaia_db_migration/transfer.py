@@ -208,6 +208,10 @@ def _resolve_within(
                 if value is None:
                     continue
                 if on_missing is OnMissing.PRUNE:
+                    if not isinstance(value, list):
+                        raise TypeError(
+                            f"{path} must hold a list of ids to prune, not {type(value).__name__}"
+                        )
                     kept = [item for item in value if str(item) in alive]
                     if len(kept) != len(value):
                         run.index.resolved[f"prune {path} -> {target}"] += len(value) - len(kept)

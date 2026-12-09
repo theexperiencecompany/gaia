@@ -86,7 +86,7 @@ from app.models.user_models import (
 )
 from app.utils.email_utils import canonical_email
 from shared.py.analytics.catalog.onboarding import OnboardingStep
-from shared.py.ids import object_id_floor, object_id_time
+from shared.py.ids import object_id_floor
 
 _ONBOARDING = "onboarding"
 _CASCADE = "CASCADE"
@@ -488,10 +488,6 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         return existing, False
 
     # ---------------------------------------------------------------- reads
-
-    def id_created_at(self, user_id: str) -> datetime:
-        """When user_id was minted, read from the creation second its id carries."""
-        return object_id_time(user_id)
 
     @cached_query(UserDocument)
     async def get_by_email(self, email: str) -> UserDocument | None:

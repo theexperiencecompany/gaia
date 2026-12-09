@@ -9,7 +9,6 @@ from datetime import datetime
 import json
 
 from sqlalchemy import (
-    ARRAY,
     ColumnClause,
     ColumnElement,
     Text,
@@ -56,10 +55,6 @@ WATCH_JSON_FIELDS = frozenset({"conditions", "trigger_data"})
 
 def _json(value: object) -> ColumnElement[object]:
     return cast(literal(json.dumps(value)), JSONB)
-
-
-def _path(key: str) -> ColumnElement[Sequence[str]]:
-    return cast([key], ARRAY(Text))
 
 
 # ------------------------------------------------------------------ composing a document

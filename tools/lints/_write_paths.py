@@ -247,7 +247,9 @@ class _Runner:
         )
 
     def sequence(self, items: Iterable[Node], start: Paths) -> Outcome:
-        through, exited, ended = start, {}, {}
+        through = start
+        exited: Paths = {}
+        ended: Paths = {}
         for item in items:
             step = self.run(item, through)
             exited, ended = union(exited, step.exited), union(ended, step.ended)

@@ -13,7 +13,7 @@ import datetime as dt
 from datetime import UTC, datetime
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel
 from sqlalchemy import (
     ColumnElement,
     and_,
@@ -43,12 +43,6 @@ from app.models.brief_document_models import (
     DeliveryStep,
     new_briefing_id,
 )
-
-
-class _BriefingOwner(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    user_id: str
 
 
 class ExpiredBriefing(BaseModel):

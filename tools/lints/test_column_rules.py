@@ -40,7 +40,7 @@ def _table(base: Path, extra: str = "") -> Path:
 
 
 def _openapi(base: Path, **response_properties: list[str]) -> None:
-    schemas = {
+    schemas: dict[str, dict[str, dict[str, dict[str, object]]]] = {
         name: {"properties": {prop: {} for prop in props}}
         for name, props in response_properties.items()
     }

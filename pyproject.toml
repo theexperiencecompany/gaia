@@ -91,7 +91,7 @@ members = [
 # (matched globally, so keep it tiny). Never suppress a real finding — delete it.
 [tool.vulture]
 min_confidence = 60
-paths = ["apps/api", "apps/voice-agent", "libs/shared/py"]
+paths = ["apps/api", "apps/voice-agent", "libs/shared/py", "tools/db-migration/src"]
 exclude = [
   "*/tests/*",
   "*/test_*.py",
@@ -123,6 +123,7 @@ ignore_decorators = [
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to
+  "@computed_field", # Pydantic serializes it into the response (the web reads it)
 ]
 ignore_names = [
   "model_config",   # Pydantic v2 config attribute (set on every model)
@@ -139,6 +140,8 @@ ignore_names = [
   "on_llm_error",  # LangChain BaseCallbackHandler override (called by the framework)
   "_llm_type",      # LangChain BaseChatModel abstract member: required to subclass,
   "_generate",      # dispatched by the framework, never called by our code
+  "process_bind_param",   # SQLAlchemy TypeDecorator override (called by the framework)
+  "process_result_value", # SQLAlchemy TypeDecorator override (called by the framework)
   "reindex_note",   # notes repair API consumed only by unit tests (vulture excludes tests)
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
@@ -459,7 +462,6 @@ unfixable = [
 "apps/api/app/agents/tools/executor_tool.py" = ["PLR0913"]  # @tool args are the model-facing tool schema, not reducible complexity: call_executor's brief (task, acceptance criteria, desired outcome, time horizon, defaults, approval, bound todo) is what the model fills in, and nesting it would hide each field from the schema (same as todo_tool.py and tracked_todo_tools.py)
 "apps/api/app/agents/middleware/subagent.py" = ["PLR0913"]  # spawn_subagent's @tool args are the model-facing tool schema (task, context, background, integration_ids) plus the injected call id, state and config, not reducible complexity (same as executor_tool.py)
 "apps/api/app/agents/tools/tracked_todo_tools.py" = ["PLR0913"]  # @tool args are the model-facing tool schema, not reducible complexity; PLR0911/0912 stay enforced (update_tracked_todo was refactored to satisfy them)
-"apps/api/app/db/repositories/todos.py" = ["PLR0912"]  # _list_filter predates this change; the triggers feature only adds subscription finders to this file
 "apps/api/app/agents/tools/integrations/calendar_tool.py" = ["PLR0912", "PLR0915"]  # register_calendar_custom_tools is a registration factory whose PLR0915 statement count is just its ~10 nested @custom_tool bodies (inherent to the pattern). The individual tool bodies (CUSTOM_GET_DAY_SUMMARY / CUSTOM_CREATE_EVENT) are branch-heavy Google-payload builders; extracting their loops adds indirection the mutation gate can't test (debug-log calls, tz-sensitive ids). The loop-dispatch fix only touches _run_sync, so this predates it.
 "apps/api/app/services/outbound_delivery.py" = ["PLR0913"]  # publish_outbound_file predates this change; the reminder/proactive-delivery feature only adds channel-targeted delivery to publish_outbound_message here
 "apps/api/app/services/todos/todo_service.py" = ["PLR0913"]  # get_all_todos predates this change; the triggers feature only adds subscription teardown-on-delete here
