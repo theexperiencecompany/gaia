@@ -935,6 +935,25 @@ class TestTearingDownADeadIntegration:
         update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, status)
         deleted.assert_awaited_once_with(INTEGRATION_ID)
 
+    async def test_a_status_reset_that_fails_is_named_in_the_warning_and_the_rest_still_runs(
+        self,
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch.object(client.token_store, "delete_credentials", AsyncMock()) as deleted,
+            patch.object(client.token_store, "delete_dcr_client", AsyncMock()),
+            patch("app.services.mcp.mcp_client.delete_cache", new_callable=AsyncMock),
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                AsyncMock(side_effect=RuntimeError("db down")),
+            ),
+            patch("app.services.mcp.mcp_client.log") as log,
+        ):
+            await client._reset_to_disconnected(INTEGRATION_ID)
+
+        deleted.assert_awaited_once_with(INTEGRATION_ID)
+        assert log.warning.call_args.kwargs["what"] == "status reset"
+
 
 class TestMCPClientGetTools:
     async def test_returns_tools_for_connected(self):
