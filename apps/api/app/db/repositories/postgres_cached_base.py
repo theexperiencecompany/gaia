@@ -32,7 +32,12 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
-from app.db.unit_of_work import unit_of_work, written_in_open_unit
+from app.db.unit_of_work import (
+    UnitOfWork,
+    run_in_unit_of_work,
+    unit_of_work,
+    written_in_open_unit,
+)
 from app.utils.errors import RepositoryMisconfiguredError
 
 
@@ -93,26 +98,37 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
             await publish_entity_if_unwritten(policy, scope, doc_id, doc, version)
         return doc
 
+    # A write and its cache bookkeeping are one transaction body, re-run whole on a lost conflict.
     async def _insert(self, doc: TDoc) -> TDoc:
-        async with unit_of_work():
-            stored = await super()._insert(doc)
+        insert = super()._insert
+
+        async def body(_: UnitOfWork) -> TDoc:
+            stored = await insert(doc)
             await self._after_write([stored], [])
-        return stored
+            return stored
+
+        return await run_in_unit_of_work(body)
 
     async def _update_one(self, update: BaseModel, *where: ColumnElement[bool]) -> TDoc | None:
-        async with unit_of_work():
-            stored = await super()._update_one(update, *where)
+        update_one = super()._update_one
+
+        async def body(_: UnitOfWork) -> TDoc | None:
+            stored = await update_one(update, *where)
             if stored is not None:
                 await self._after_write([stored], [])
-        return stored
+            return stored
+
+        return await run_in_unit_of_work(body)
 
     async def _delete_returning(self, *where: ColumnElement[bool]) -> list[TDoc]:
-        async with unit_of_work():
+        async def body(_: UnitOfWork) -> list[TDoc]:
             removed = await self._all(
                 self._delete_statement(*where).returning(*self._document_columns())
             )
             await self._after_write([], removed)
-        return removed
+            return removed
+
+        return await run_in_unit_of_work(body)
 
     async def _remove(self, doc_id: str, *where: ColumnElement[bool]) -> bool:
         return bool(await self._delete_returning(self._identity_is(doc_id), *where))
