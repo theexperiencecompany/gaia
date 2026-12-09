@@ -39,6 +39,7 @@ async def _messages_for(
     recent_facts: list[str] | None = None,
     journaled_today: list[str] | None = None,
     user_name: str = "Aryan",
+    extraction_hints: str | None = None,
 ) -> list[BaseMessage]:
     """Build the messages one extraction call would send, for a given memory state."""
     with patch(
@@ -53,6 +54,7 @@ async def _messages_for(
                 folder_tree=folder_tree,
                 recent_facts=recent_facts or [],
                 journaled_today=journaled_today,
+                extraction_hints=extraction_hints,
                 current_date=_WHEN,
             ),
         )
@@ -200,3 +202,45 @@ class TestTheCacheablePrefixSurvivesMemoryGrowth:
 
         assert "None's" not in str(messages[0].content)
         assert "None's" not in str(messages[-1].content)
+
+
+_JOURNAL_HEADING = "## Today's journal so far (do NOT repeat these events, even reworded)\n"
+_FACTS_HEADING = "\n## Recently stored facts (do NOT re-extract these)\n"
+
+
+@pytest.mark.unit
+class TestVolatileTailSections:
+    async def test_stored_facts_are_listed_one_per_line(self) -> None:
+        tail = str(
+            (await _messages_for("work", recent_facts=["likes tea", "lives in Pune"]))[-1].content
+        )
+
+        assert tail.endswith(f"{_FACTS_HEADING}- likes tea\n- lives in Pune")
+
+    async def test_no_stored_facts_reads_none_yet(self) -> None:
+        tail = str((await _messages_for("work"))[-1].content)
+
+        assert tail.endswith(f"{_FACTS_HEADING}(none yet)")
+
+    async def test_journaled_events_are_listed_one_per_line(self) -> None:
+        tail = str(
+            (await _messages_for("work", journaled_today=["went for a run", "met Priya"]))[
+                -1
+            ].content
+        )
+
+        assert (
+            f"{_JOURNAL_HEADING}- went for a run\n- met Priya\n## Existing memory folders" in tail
+        )
+
+    async def test_an_empty_journal_reads_empty(self) -> None:
+        tail = str((await _messages_for("work", journaled_today=[]))[-1].content)
+
+        assert f"{_JOURNAL_HEADING}(empty)\n## Existing memory folders" in tail
+
+    async def test_extraction_hints_close_the_tail_on_their_own_lines(self) -> None:
+        tail = str(
+            (await _messages_for("work", extraction_hints="Prefer first names."))[-1].content
+        )
+
+        assert tail.endswith(f"{_FACTS_HEADING}(none yet)\nPrefer first names.\n")
