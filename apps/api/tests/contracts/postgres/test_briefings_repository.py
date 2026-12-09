@@ -1203,3 +1203,236 @@ class TestCardsOfOlderPayloads:
         assert [[item.kind for item in s.items] for s in card.payload.sections] == [
             [ItemState.NOTE]
         ]
+
+
+class TestBriefsBelongToTheirUser:
+    async def test_another_users_brief_is_not_the_one_before_a_date(self, repo):
+        await _upsert(
+            repo,
+            _user("other-user"),
+            dt.date(2026, 8, 1),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+
+        assert (
+            await repo.get_before_date(
+                _user("u-before"), kind=None, before_date=dt.date(2026, 8, 5)
+            )
+            is None
+        )
+
+    async def test_another_users_daily_is_not_a_first_briefing_gate_pass(self, repo):
+        await _upsert(
+            repo,
+            _user("other-user"),
+            dt.date(2026, 8, 1),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+
+        assert await repo.has_daily_briefing(_user("u-has-daily")) is False
+
+    async def test_a_card_is_the_brief_asked_for_not_the_newest(self, repo):
+        user_id = _user("u-card")
+        older = await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 5),
+            BriefingKind.DAILY,
+            make_briefing_payload(headline="Older"),
+            edition=_EDITION,
+        )
+        await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(headline="Newer"),
+            edition=_EDITION,
+        )
+
+        card = await repo.get_card(older.id, user_id=user_id)
+
+        assert card is not None
+        assert (card.id, card.payload.headline) == (older.id, "Older")
+
+
+class TestRetentionAndStampEdges:
+    async def test_a_brief_made_at_the_cutoff_is_not_yet_expired(self, repo, pg_engine):
+        cutoff = datetime(2026, 5, 1, tzinfo=UTC)
+        stored = await _upsert(
+            repo,
+            _user("u-old"),
+            dt.date(2026, 8, 1),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+        await _backdate(pg_engine, stored.id, cutoff)
+
+        assert await repo.list_expired(cutoff, limit=10) == []
+        assert [b.id for b in await repo.list_expired(cutoff + timedelta(seconds=1), 10)] == [
+            stored.id
+        ]
+
+    async def test_a_city_first_arrives_with_the_brief_made_first_that_day(self, repo, pg_engine):
+        user_id = _user("u-stamped")
+        date = dt.date(2026, 8, 5)
+        made_second = await _upsert(
+            repo,
+            user_id,
+            date,
+            BriefingKind.DAILY,
+            make_briefing_payload(stamp_city="tokyo"),
+            edition=_EDITION,
+        )
+        made_first = await _upsert(
+            repo,
+            user_id,
+            date,
+            BriefingKind.WEEKLY,
+            make_briefing_payload(stamp_city="tokyo"),
+            edition=_EDITION,
+        )
+        now = datetime.now(UTC)
+        await _backdate(pg_engine, made_second.id, now)
+        await _backdate(pg_engine, made_first.id, now - timedelta(hours=1))
+        for kind in (BriefingKind.DAILY, BriefingKind.WEEKLY):
+            await _deliver(repo, user_id, date, kind, [NotificationChannel.INAPP])
+
+        assert [b.id for b in await repo.list_stamped(user_id)] == [made_first.id]
+
+
+class TestCardsCarryEverySectionAndItem:
+    async def test_item_states_keep_their_order_and_an_empty_section_is_an_empty_list(self, repo):
+        user_id = _user("u-card")
+        sections = [
+            BriefingSection(
+                numeral="I",
+                title="Needs you",
+                items=[
+                    BriefingItem(text="Sign", action="approve", kind=ItemState.YOU),
+                    BriefingItem(text="Sent", action="read", kind=ItemState.GAIA),
+                    BriefingItem(text="Missed", action="read", kind=ItemState.FAILED),
+                ],
+            ),
+            BriefingSection(numeral="II", title="Nothing yet", items=[]),
+        ]
+        stored = await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(sections=sections),
+            edition=_EDITION,
+        )
+
+        card = await repo.get_card(stored.id, user_id=user_id)
+
+        assert card is not None
+        assert [[item.kind for item in section.items] for section in card.payload.sections] == [
+            [ItemState.YOU, ItemState.GAIA, ItemState.FAILED],
+            [],
+        ]
+
+    async def test_a_brief_with_no_sections_has_an_empty_list_of_them(self, repo):
+        user_id = _user("u-card")
+        stored = await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(sections=[]),
+            edition=_EDITION,
+        )
+
+        card = await repo.get_card(stored.id, user_id=user_id)
+
+        assert card is not None
+        assert card.payload.sections == []
+
+
+class TestAStoredBriefIsMintedAndGuarded:
+    async def test_a_brief_arriving_with_a_history_is_stored_as_new(self, repo):
+        user_id = _user("u-mint")
+        carried = BriefingModel(
+            user_id=user_id,
+            date=dt.date(2026, 8, 6),
+            payload=make_briefing_payload(),
+            created_at=datetime(2020, 1, 1, tzinfo=UTC),
+            delivered_channels=[NotificationChannel.INAPP],
+            opened_at=datetime(2020, 1, 2, tzinfo=UTC),
+        )
+
+        with local_timezone("Asia/Kolkata"):
+            stored = await repo.upsert_briefing(carried)
+
+        assert _is_now(stored.created_at)
+        assert (stored.delivered_channels, stored.opened_at) == ([], None)
+
+    async def test_an_id_held_by_another_user_or_kind_is_refused_with_its_reason(self, repo):
+        held = await _upsert(
+            repo,
+            _user("u-race"),
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+
+        for taken in (
+            held.model_copy(update={"user_id": _user("other-user")}),
+            held.model_copy(update={"kind": BriefingKind.WEEKLY}),
+        ):
+            with pytest.raises(
+                AlreadyExistsError, match=f"^briefing id {held.id} belongs to another brief$"
+            ):
+                await repo.upsert_briefing(taken)
+        assert await repo.get(held.id, user_id=_user("u-race")) == held
+
+    async def test_a_delivery_step_marks_only_its_own_brief(self, repo):
+        user_id = _user("u-channels")
+        first = await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 5),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+        second = await _upsert(
+            repo,
+            user_id,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=_EDITION,
+        )
+
+        await repo.record_step(
+            user_id, first.id, DeliveryStep.NOTIFICATION, [NotificationChannel.INAPP]
+        )
+
+        untouched = await repo.get(second.id, user_id=user_id)
+        assert untouched is not None and untouched.delivery is not None
+        assert (untouched.delivery.done, untouched.delivered_channels) == ([], [])
+
+    async def test_only_the_owner_completes_a_delivery(self, repo):
+        owner = _user("u-complete")
+        stored = await _upsert(
+            repo,
+            owner,
+            dt.date(2026, 8, 6),
+            BriefingKind.DAILY,
+            make_briefing_payload(),
+            edition=None,
+        )
+
+        await repo.complete_delivery(_user("attacker"), stored.id)
+
+        fetched = await repo.get(stored.id, user_id=owner)
+        assert fetched is not None and fetched.delivery is not None
+        assert fetched.delivery.completed_at is None
