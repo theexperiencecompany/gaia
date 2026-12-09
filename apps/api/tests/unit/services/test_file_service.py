@@ -467,6 +467,32 @@ class TestFileServiceUpload:
         store.delete.assert_awaited_once_with(USER_ID, public_id)
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_row_write_discards_the_workspace_copy_nothing_references(
+        self, mock_del_cache, mock_file_repo, mock_vector_index, mock_sandbox_mirror
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            patch(
+                "app.services.files.service.delete_upload", new_callable=AsyncMock
+            ) as delete_workspace,
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(
+                file=_upload_file_mock(), user_id=USER_ID, conversation_id="conv-1"
+            )
+
+        delete_workspace.assert_awaited_once_with(
+            user_id=USER_ID, conversation_id="conv-1", name="report.pdf"
+        )
+
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_a_failure_after_the_row_is_stored_keeps_the_blob_it_points_at(
         self, mock_del_cache, mock_file_repo, mock_vector_index
     ):
@@ -801,6 +827,7 @@ class TestFileServiceDelete:
         with pytest.raises(HTTPException) as exc_info:
             await FileService.delete(file_id="f-1", user_id=USER_ID)
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "File not found"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_cloudinary_fails_continues(
