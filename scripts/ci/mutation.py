@@ -145,6 +145,10 @@ PLUGIN_FENCE = (
 )
 PLAIN_RUN_ADDOPTS = f"addopts={PLUGIN_FENCE} --timeout=300"
 LOCAL_LOG_DIR = Path("verify-logs/mutation")
+# A wide local run's lanes each take two mutant workers: a module's startup is serial.
+LOCAL_WORKERS_PER_LANE = 2
+# Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
+LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -938,6 +942,20 @@ def local_lanes(modules: list[ModuleWork]) -> list[list[ModuleWork]]:
     return [[m] for m in modules if not m.needs_services] + ([services] if services else [])
 
 
+def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
+    """Return how many lanes run at once and how many mutant workers each gets.
+
+    Modules x workers split one CPU budget. A module spends most of its run on serial startup
+    (copy, clean run, stats), so many lanes of two workers finish a wide diff far sooner than a
+    few lanes of many; a lone lane still takes the whole budget. Each lane holds about
+    LOCAL_LANE_MEMORY_BYTES, so RAM caps the lane count too.
+    """
+    by_cpu = max(budget // LOCAL_WORKERS_PER_LANE, 1)
+    by_memory = max(ram_bytes // LOCAL_LANE_MEMORY_BYTES, 1)
+    jobs = max(min(lanes, by_cpu, by_memory), 1)
+    return jobs, max(budget // jobs, 1)
+
+
 def _run_local(args: list[str]) -> int:
     shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
     LOCAL_LOG_DIR.mkdir(parents=True)
@@ -954,14 +972,13 @@ def _run_local(args: list[str]) -> int:
         return 0
     print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
 
-    # Two levels of parallelism multiply (modules x mutant workers), so they
-    # split one budget, two cores left for the OS; most runs touch one or two
-    # modules, so the weighting favours mutmut's children.
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
     lanes = local_lanes(modules)
-    jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(lanes)), 4, budget), 1)
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(max(budget // jobs, 1))
+    ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    jobs, workers = local_parallelism(len(lanes), budget, ram)
+    jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
+    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(workers)
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
