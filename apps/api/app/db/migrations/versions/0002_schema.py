@@ -1702,7 +1702,7 @@ def upgrade() -> None:
     sa.Column('target_artifact_id', sa.Text(), nullable=True),
     sa.Column('target_conversation_id', sa.Text(), nullable=True),
     sa.Column('target_path', sa.Text(), nullable=True),
-    sa.Column('short_id', sa.Text(), nullable=True),
+    sa.Column('short_id', sa.Text(), nullable=True, comment="This row's own handle; it references nothing"),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('revoked', sa.Boolean(), sa.Computed('revoked_reason IS NOT NULL', persisted=True), nullable=False),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),

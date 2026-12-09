@@ -173,7 +173,7 @@ class ShortLinkRow(Base):
     #: A workspace file's path in its chat's workspace, kept when the chat goes.
     target_path: Mapped[str | None] = mapped_column(Text)
     #: The placeholder id of the target the link was minted for (target_short_id), kept when the target goes.
-    short_id: Mapped[str | None] = mapped_column(Text)
+    short_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     created_at: Mapped[datetime] = created_at_column()
     revoked: Mapped[bool] = mapped_column(
         Boolean, Computed("revoked_reason IS NOT NULL", persisted=True), nullable=False
