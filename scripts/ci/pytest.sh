@@ -424,6 +424,12 @@ cmd_regression_proof() {
   rm -rf "$WT/apps/api/tests"
   cp -R "$API_DIR/tests" "$WT/apps/api/tests"
   cp -f "$API_DIR/pytest.ini" "$WT/apps/api/pytest.ini"
+  # Except offline_env.py: it is the environment the APP needs to boot (export_openapi and
+  # alembic_offline import it too), so it has to match the base's Settings. A PR that
+  # dropped a required setting otherwise fails every base run at conftest import.
+  if git -C "$REPO_ROOT" cat-file -e "$BASE:apps/api/tests/offline_env.py" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$BASE:apps/api/tests/offline_env.py" > "$WT/apps/api/tests/offline_env.py"
+  fi
 
   # Run from the worktree ROOT so the repo-root-relative test paths resolve
   # (pytest is given paths like apps/api/tests/...). PYTHONPATH points at the
@@ -431,13 +437,24 @@ cmd_regression_proof() {
   # setup-python-test-env action synced deps there; a fresh worktree has no venv
   # and `uv run --no-sync` would spawn a bare environment with no pytest — which
   # must NOT read as "tests fail on base"). Fail loud if that python is missing.
-  local VENV_PY="" candidate
-  for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
-    if [ -x "$candidate" ]; then
-      VENV_PY="$candidate"
-      break
-    fi
-  done
+  # Except when the lockfile differs from base: the base app then imports what ITS lock
+  # installs, and the head's venv may lack it (a PR that drops a dependency failed every
+  # base run at conftest import). The base gets its own venv, synced from its own lock.
+  local VENV_PY="" candidate lock_diff
+  lock_diff="$(git -C "$REPO_ROOT" diff --name-only "$BASE" HEAD -- uv.lock)"
+  if [ -n "$lock_diff" ]; then
+    ci_group "uv.lock differs from base: sync the base revision's own venv"
+    (cd "$WT" && uv sync --frozen --package gaia --group backend --group dev)
+    ci_endgroup
+    VENV_PY="$WT/.venv/bin/python"
+  else
+    for candidate in "$REPO_ROOT/.venv/bin/python" "$API_DIR/.venv/bin/python"; do
+      if [ -x "$candidate" ]; then
+        VENV_PY="$candidate"
+        break
+      fi
+    done
+  fi
   if [ -z "$VENV_PY" ]; then
     ci_verdict_die --lane "$LANE" --status error \
       --summary "main checkout venv not found under $REPO_ROOT" \
