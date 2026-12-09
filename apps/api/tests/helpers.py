@@ -1306,3 +1306,8 @@ def search_store(answer: Callable[[SearchOp], list[Any]]) -> MagicMock:
 def searched_namespaces(store: MagicMock) -> list[tuple[str, ...]]:
     """Return the namespace of every search the double's abatch received."""
     return [op.namespace_prefix for call in store.abatch.await_args_list for op in call.args[0]]
+
+
+def value_error_match(message: str) -> str:
+    """Return the pytest.raises match for a model validator whose ValueError says exactly message."""
+    return rf"Value error, {re.escape(message)} \[type=value_error"
