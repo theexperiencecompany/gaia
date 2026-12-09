@@ -90,6 +90,20 @@ class TestSubscriptions:
         assert await subscriptions.get_active_for_user(other) is None
         assert await subscriptions.active_user_ids() == [user]
 
+    async def test_latest_and_history_never_include_another_users_subscriptions(
+        self, make_user: MakeUser
+    ) -> None:
+        user, other = await make_user(new_object_id()), await make_user(new_object_id())
+        await subscriptions.create(_sub(user, "mine", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
+        await subscriptions.create(
+            _sub(other, "theirs", created_at=datetime(2026, 2, 1, tzinfo=UTC))
+        )
+
+        latest = await subscriptions.get_latest_active_for_user(user)
+
+        assert latest is not None and latest.dodo_subscription_id == "mine"
+        assert [s.dodo_subscription_id for s in await subscriptions.list_for_user(user)] == ["mine"]
+
     async def test_list_for_user_is_every_status_newest_first(self, make_user: MakeUser) -> None:
         user = await make_user(new_object_id())
         await subscriptions.create(_sub(user, "a", created_at=datetime(2026, 1, 1, tzinfo=UTC)))
@@ -174,6 +188,22 @@ class TestSubscriptions:
         stored = await subscriptions.get_by_dodo_id("s")
         assert refused is False
         assert stored is not None and stored.status == "expired"
+
+    async def test_apply_update_by_dodo_id_accepts_an_event_as_new_as_the_stored_one(
+        self, make_user: MakeUser
+    ) -> None:
+        user = await make_user(new_object_id())
+        await subscriptions.create(_sub(user, "s", status="expired", last_event_at=EVENT_AT))
+
+        applied = await subscriptions.apply_update_by_dodo_id(
+            "s",
+            SubscriptionUpdate(status=SubscriptionStatus.ACTIVE, last_event_at=EVENT_AT),
+            if_not_newer_than=EVENT_AT,
+        )
+
+        stored = await subscriptions.get_by_dodo_id("s")
+        assert applied is True
+        assert stored is not None and stored.status == "active"
 
     async def test_every_dodo_field_the_reducer_keeps_round_trips(
         self, make_user: MakeUser
@@ -350,9 +380,10 @@ class TestPlans:
 
     async def test_get_by_name_and_duration(self) -> None:
         monthly = await plans.create(_plan("Pro", 3000))
-        await plans.create(_plan("Pro", 30000, duration=PlanDuration.YEARLY))
+        yearly = await plans.create(_plan("Pro", 30000, duration=PlanDuration.YEARLY))
 
         assert await plans.get_by_name_and_duration("Pro", PlanDuration.MONTHLY) == monthly
+        assert await plans.get_by_name_and_duration("Pro", PlanDuration.YEARLY) == yearly
         assert await plans.get_by_name_and_duration("Team", PlanDuration.MONTHLY) is None
 
 

@@ -142,6 +142,14 @@ class TestInvites:
         assert await invites.redeem("old", now) is None
         assert await invites.redeem("live", now) is None
 
+    async def test_an_invite_expiring_this_instant_is_no_longer_redeemable(
+        self, people: tuple[str, str]
+    ) -> None:
+        admin, member = people
+        invite = await invites.create(self._invite(admin, "edge", expires_in=timedelta(days=1)))
+
+        assert await invites.find_redeemable("edge", invite.expires_at) is None
+
     async def test_pending_lists_only_redeemable_invites_newest_first(
         self, people: tuple[str, str]
     ) -> None:

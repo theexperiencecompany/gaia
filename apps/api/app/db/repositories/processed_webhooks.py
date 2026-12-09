@@ -41,7 +41,9 @@ class ProcessedWebhooksRepository(
         )
         statement = (
             self._insert_statement(document)
-            .on_conflict_do_nothing(index_elements=[ProcessedWebhookRow.webhook_id])
+            .on_conflict_do_nothing(  # pragma: no mutate — webhook_id is the only unique key
+                index_elements=[ProcessedWebhookRow.webhook_id]
+            )
             .returning(*self._document_columns())
         )
         return await self._one(statement) is not None

@@ -33,9 +33,11 @@ class FilesRepository(UserScopedPostgresRepository[FileDocument, FileUpdate]):
 
     async def find_for_conversation(self, conversation_id: str, user_id: str) -> list[FileDocument]:
         """Return every file the user uploaded in this conversation."""
+        # pragma: no mutate start — the conversation foreign key already pins its files to one user
         return await self._find(
             FileRow.user_id == user_id, FileRow.conversation_id == conversation_id
         )
+        # pragma: no mutate end
 
     async def find_ids_for_conversation(self, conversation_id: str, user_id: str) -> list[str]:
         """Return the user's file_ids visible in one conversation.

@@ -107,6 +107,25 @@ async def test_a_delete_leaves_a_tombstone_naming_the_document_and_owner(
     assert await _tombstones(scratch) == [("d1", "u1"), ("d2", None)]
 
 
+async def test_a_log_attached_without_a_column_names_the_id_column(
+    scratch: AsyncConnection,
+) -> None:
+    await scratch.execute(
+        text("CREATE TABLE trigger_scratch_ids (id text PRIMARY KEY, user_id text)")
+    )
+    await scratch.execute(text("INSERT INTO trigger_scratch_ids VALUES ('x1', 'u9')"))
+    await scratch.execute(text(attach_trigger("trigger_scratch_ids")))
+
+    await scratch.execute(text("DELETE FROM trigger_scratch_ids"))
+
+    tombstones = await scratch.execute(
+        select(RowTombstoneRow.id, RowTombstoneRow.user_id).where(
+            RowTombstoneRow.table_name == "trigger_scratch_ids"
+        )
+    )
+    assert [tuple(row) for row in tombstones] == [("x1", "u9")]
+
+
 async def test_a_detached_log_records_no_delete(scratch: AsyncConnection) -> None:
     await scratch.execute(text(attach_trigger(SCRATCH.name, "doc_id")))
     await scratch.execute(text(detach_trigger(SCRATCH.name)))

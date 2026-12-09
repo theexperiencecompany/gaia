@@ -19,7 +19,7 @@ from sqlalchemy import (
     literal_column,
     select,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.db.repositories.errors import RepositoryError
@@ -38,7 +38,7 @@ _KEY = (ScoutRecipeRow.integration_id, ScoutRecipeRow.tool_fingerprint, ScoutRec
 
 def _failed_user_ids_subquery() -> ColumnElement[object]:
     return (
-        select(func.jsonb_agg(_Failure.user_id, type_=JSONB))
+        select(func.jsonb_agg(_Failure.user_id))
         .where(_Failure.recipe_id == _OUTER_RECIPE_ID)
         .scalar_subquery()
         .label(_FAILED_USER_IDS)
@@ -106,16 +106,15 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
 
         None when the recipe is gone. A user already counted is counted once.
         """
-        counted = (
-            pg_insert(_Failure)
-            .from_select(
-                ["recipe_id", "user_id"],
-                select(ScoutRecipeRow.id, literal(user_id, Text)).where(
-                    ScoutRecipeRow.id == recipe_id
-                ),
-            )
-            .on_conflict_do_nothing(index_elements=[_Failure.recipe_id, _Failure.user_id])
+        failure = pg_insert(_Failure).from_select(
+            ["recipe_id", "user_id"],
+            select(ScoutRecipeRow.id, literal(user_id)).where(ScoutRecipeRow.id == recipe_id),
         )
+        # pragma: no mutate start — the pair is the table's only unique key
+        counted = failure.on_conflict_do_nothing(
+            index_elements=[_Failure.recipe_id, _Failure.user_id]
+        )
+        # pragma: no mutate end
         async with unit_of_work():
             await self._rowcount(counted)
             return await self.get(recipe_id)

@@ -211,6 +211,18 @@ class TestEmbeddedText:
         ):
             _embedded_text(op)
 
+    def test_a_put_with_no_value_is_refused_naming_the_document(self) -> None:
+        op = PutOp(namespace=("gmail",), key="send", value=None, index=["description"])
+
+        with pytest.raises(
+            ValueError, match=r"^catalog put \('gmail',\)/'send' has no value to embed$"
+        ):
+            _embedded_text(op)
+
+    def test_a_delete_that_returns_no_cursor_result_is_refused_naming_its_type(self) -> None:
+        with pytest.raises(TypeError, match=r"^a catalog DELETE returns a CursorResult, got str$"):
+            catalog_store._rowcount("not a result")
+
 
 class TestContentHashValue:
     def test_the_hash_is_the_sha256_of_the_sorted_value_and_index(self) -> None:

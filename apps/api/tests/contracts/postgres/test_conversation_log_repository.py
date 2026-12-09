@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import ensure_postgres_conversation
 from tests.unit.services.conversation.log_helpers import (
     notice,
     opened,
@@ -145,6 +146,16 @@ async def test_the_head_after_commits_names_its_seq_state_holder_and_the_asked_e
     assert (head.holder, head.runner_epoch) == (3, 3)
     assert head.known == {"u1": 1}
     assert (await _read(repository, conversation, entry_id="u9")).known == {}
+
+
+async def test_an_entry_id_committed_in_another_conversation_is_not_known_here(
+    repository: ConversationLogRepository, conversation: str, pg_engine: AsyncEngine
+) -> None:
+    elsewhere = "c-elsewhere"
+    await ensure_postgres_conversation(pg_engine, elsewhere, UID)
+    assert await _commit(repository, elsewhere, user("u1"))
+
+    assert (await _read(repository, conversation, entry_id="u1")).known == {}
 
 
 async def test_a_commit_against_a_moved_head_writes_nothing(

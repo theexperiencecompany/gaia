@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import NotRequired, Protocol, TypedDict, Unpack
+from unittest.mock import AsyncMock
 
 from pydantic import ValidationError
 import pytest
@@ -12,9 +13,12 @@ from sqlalchemy import text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
+import time_machine
 
 from app.constants.hil import BackgroundOwner
+import app.db.repositories.approval_ledger as ledger_module
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository, new_approval_id
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
 from app.db.unit_of_work import unit_of_work
 from app.models.hil_models import ApprovalProposal
@@ -179,6 +183,25 @@ class TestRegister:
 
         assert await _register(here, user_id) != await _register(there, user_id)
 
+    async def test_a_reused_approval_id_is_refused_not_mistaken_for_a_duplicate(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        taken = await _register(conversation_id, user_id, "first")
+
+        with pytest.raises(AlreadyExistsError):
+            await ledger.register(_proposal(conversation_id, user_id, "second"), taken)
+
+        assert await _rows(pg_engine, conversation_id) == 1
+
+    async def test_a_conflict_whose_live_row_ended_before_the_read_is_an_error(
+        self, monkeypatch: pytest.MonkeyPatch, conversation_id: str, user_id: str
+    ) -> None:
+        await _register(conversation_id, user_id)
+        monkeypatch.setattr(ledger, "find_live", AsyncMock(return_value=None))
+
+        with pytest.raises(RepositoryError, match="conflicted with a live row that ended"):
+            await _register(conversation_id, user_id)
+
     async def test_racing_registers_of_one_call_converge_on_one_live_row(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
     ) -> None:
@@ -332,6 +355,26 @@ class TestExecution:
         assert [row.fingerprint for row in scoped] == ["older", "newer"]
         assert [row.fingerprint for row in everywhere] == ["older", "elsewhere", "newer"]
 
+    async def test_a_finished_action_is_no_longer_stalled(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _approved(conversation_id, user_id)
+        await ledger.claim_executing(approval_id)
+        await ledger.finish_action(approval_id, ActionResult.EXECUTED)
+        await _set(pg_engine, approval_id, executing_started_at=datetime.now(UTC) - LEASE)
+
+        assert await ledger.list_stalled_executing(datetime.now(UTC)) == []
+
+    async def test_an_action_claimed_exactly_at_the_cutoff_is_not_yet_stalled(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _approved(conversation_id, user_id)
+        await ledger.claim_executing(approval_id)
+        cutoff = datetime.now(UTC)
+        await _set(pg_engine, approval_id, executing_started_at=cutoff)
+
+        assert await ledger.list_stalled_executing(cutoff) == []
+
 
 class TestDelivery:
     async def test_racing_claims_take_one_hand_off(
@@ -391,6 +434,24 @@ class TestDelivery:
         stale = await ledger.list_stale_deliveries(now - LEASE)
 
         assert [row.fingerprint for row in stale] == ["older", "newer"]
+
+    async def test_a_hand_off_that_began_exactly_a_lease_ago_is_still_in_its_lease(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _register(conversation_id, user_id)
+        now = datetime.now(UTC)
+        await ledger.claim_delivery(approval_id, now - LEASE, LEASE)
+
+        assert await ledger.claim_delivery(approval_id, now, LEASE) is None
+
+    async def test_a_hand_off_that_began_exactly_at_the_cutoff_is_not_yet_stale(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _register(conversation_id, user_id)
+        cutoff = datetime.now(UTC)
+        await ledger.claim_delivery(approval_id, cutoff, LEASE)
+
+        assert await ledger.list_stale_deliveries(cutoff) == []
 
 
 class TestReads:
@@ -498,10 +559,99 @@ class TestReads:
             await _set(pg_engine, approval_id, decided_at=now - timedelta(days=days_ago))
             decided.append(approval_id)
         await _register(conversation_id, user_id, "undecided")
-        await _register(conversation_id, user_id, "other-tool", tool_name="SLACK_SEND")
+        other_tool = await _register(conversation_id, user_id, "other-tool", tool_name="SLACK_SEND")
+        await ledger.settle(other_tool, ApprovalOutcome.APPROVED, decided_by=user_id)
 
         outcomes = await ledger.recent_tool_outcomes(user_id, "GMAIL_SEND_EMAIL")
         two = await ledger.recent_tool_outcomes(user_id, "GMAIL_SEND_EMAIL", limit=2)
 
         assert [row.fingerprint for row in outcomes] == ["b", "c", "a"]
         assert [row.fingerprint for row in two] == ["b", "c"]
+
+    async def test_a_denial_in_another_conversation_is_not_this_ones_reject_memory(
+        self, make_conversation: MakeConversation, conversation_id: str, user_id: str
+    ) -> None:
+        elsewhere = await make_conversation()
+        denied = await _register(elsewhere, user_id)
+        await ledger.settle(denied, ApprovalOutcome.DENIED)
+
+        assert await ledger.find_latest_denied("fp", conversation_id) is None
+
+    async def test_a_denied_call_with_feedback_is_not_an_amended_approval(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        denied = await _register(conversation_id, user_id)
+        await ledger.settle(denied, ApprovalOutcome.DENIED, feedback="no")
+
+        assert await ledger.find_amended(denied, conversation_id) is None
+
+    async def test_rows_by_owner_include_one_created_exactly_at_the_cutoff(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _register(
+            conversation_id, user_id, "a", owner_run_type="todo", owner_id="t1"
+        )
+        since = datetime.now(UTC)
+        await _set(pg_engine, approval_id, created_at=since)
+
+        rows = await ledger.list_by_owners("todo", ["t1"], created_since=since)
+
+        assert [row.approval_id for row in rows] == [approval_id]
+
+    async def test_a_decision_exactly_at_the_window_edge_still_counts(
+        self, pg_engine: AsyncEngine, conversation_id: str, user_id: str
+    ) -> None:
+        now = datetime.now(UTC)
+        approval_id = await _register(conversation_id, user_id)
+        await ledger.settle(approval_id, ApprovalOutcome.APPROVED, decided_by=user_id)
+        await _set(pg_engine, approval_id, decided_at=now - timedelta(days=30))
+
+        with time_machine.travel(now, tick=False):
+            outcomes = await ledger.recent_tool_outcomes(user_id, "GMAIL_SEND_EMAIL")
+
+        assert [row.approval_id for row in outcomes] == [approval_id]
+
+
+class TestListCap:
+    @pytest.fixture(autouse=True)
+    def _cap_of_two(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(ledger_module, "_LIST_LIMIT", 2)
+
+    async def test_stale_hand_offs_stop_at_the_cap(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        long_ago = datetime.now(UTC) - timedelta(hours=1)
+        for fingerprint in "abc":
+            approval_id = await _register(conversation_id, user_id, fingerprint)
+            await ledger.claim_delivery(approval_id, long_ago, LEASE)
+
+        assert len(await ledger.list_stale_deliveries(datetime.now(UTC))) == 2
+
+    async def test_stalled_actions_stop_at_the_cap(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        for fingerprint in "abc":
+            approval_id = await _approved(conversation_id, user_id, fingerprint)
+            await ledger.claim_executing(approval_id)
+
+        assert len(await ledger.list_stalled_executing(datetime.now(UTC))) == 2
+
+    async def test_pending_rows_of_a_user_stop_at_the_cap(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        for fingerprint in "abc":
+            await _register(conversation_id, user_id, fingerprint)
+
+        assert len(await ledger.list_pending_for_user(user_id)) == 2
+
+    async def test_rows_by_owner_stop_at_the_cap(self, conversation_id: str, user_id: str) -> None:
+        for fingerprint in "abc":
+            await _register(
+                conversation_id, user_id, fingerprint, owner_run_type="todo", owner_id="t1"
+            )
+
+        rows = await ledger.list_by_owners(
+            "todo", ["t1"], created_since=datetime.now(UTC) - timedelta(days=1)
+        )
+
+        assert len(rows) == 2

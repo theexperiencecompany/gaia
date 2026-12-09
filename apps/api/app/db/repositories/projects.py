@@ -39,14 +39,17 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
             color="#6B7280",
             is_default=True,
         )
-        async with unit_of_work():
-            created = await self._one(
-                self._insert_statement(inbox)
-                .on_conflict_do_nothing(
-                    index_elements=[ProjectRow.user_id], index_where=ProjectRow.is_default == true()
-                )
-                .returning(*self._document_columns())
+        # pragma: no mutate start — only the one-inbox index can conflict here
+        insert_inbox = (
+            self._insert_statement(inbox)
+            .on_conflict_do_nothing(
+                index_elements=[ProjectRow.user_id], index_where=ProjectRow.is_default == true()
             )
+            .returning(*self._document_columns())
+        )
+        # pragma: no mutate end
+        async with unit_of_work():
+            created = await self._one(insert_inbox)
             if created is not None:
                 await self._after_write([created], [])
                 return created
@@ -62,12 +65,14 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
         todo_count is eventually consistent: this query cache is orphaned by project writes, not
         todo writes, so a count can lag a todo move by up to REPO_QUERY_TTL.
         """
+        # pragma: no mutate start — a foreign key pins a todo to its project's own user
         todo_count = (
             select(func.count())
             .where(TodoRow.project_id == ProjectRow.id, TodoRow.user_id == user_id)
             .scalar_subquery()
             .label(_TODO_COUNT)
         )
+        # pragma: no mutate end
         rows = await self._rows(
             select(*self._document_columns(), todo_count)
             .where(ProjectRow.user_id == user_id)

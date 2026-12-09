@@ -39,6 +39,8 @@ from app.services.conversation.log_store import ConversationLogStore
 MakeUser = Callable[[str], Awaitable[str]]
 #: Registers the platform integrations row a record naming an id outside the catalogue needs.
 MakeIntegration = Callable[[str], Awaitable[str]]
+#: Sets a per-database session default (a planner switch, the time zone) until the test ends.
+SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
 
 
 @pytest.fixture
@@ -66,6 +68,39 @@ async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngin
     assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
         str(scan) for scan in unindexed
     )
+
+
+@pytest.fixture
+async def database_setting(pg_engine: AsyncEngine) -> AsyncIterator[SetDatabaseSetting]:
+    """Return a setter of this database's session default for a setting, reset at teardown."""
+    names: list[str] = []
+
+    async def alter(name: str, value: str) -> None:
+        names.append(name)
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET {name} = %L',"
+                    f" current_database(), '{value}'); END $$"
+                )
+            )
+
+    yield alter
+    for name in names:
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I RESET {name}',"
+                    " current_database()); END $$"
+                )
+            )
+
+
+@pytest.fixture
+async def scans_in_heap_order(database_setting: SetDatabaseSetting) -> None:
+    """Keep the planner off every index, so rows come back as stored unless the query orders them."""
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await database_setting(setting, "off")
 
 
 @pytest.fixture

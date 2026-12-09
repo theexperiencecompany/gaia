@@ -83,6 +83,7 @@ class TestFiles:
     async def test_find_by_ids_for_user_filters_and_scopes(self, repo):
         mine = [(await repo.create(_file())).file_id for _ in range(2)]
         theirs = (await repo.create(_file(user_id=OTHER))).file_id
+        await repo.create(_file())
 
         found = await repo.find_by_ids_for_user([*mine, theirs], USER)
 
@@ -94,6 +95,7 @@ class TestFiles:
         legacy = (await repo.create(_file())).file_id
         await repo.create(_file(conversation_id="conv-2"))
         await repo.create(_file(user_id=OTHER, conversation_id=OTHER_CONVERSATION))
+        await repo.create(_file(user_id=OTHER))
 
         assert sorted(await repo.find_ids_for_conversation("conv-1", USER)) == sorted(
             [here, legacy]
@@ -136,6 +138,16 @@ class TestFiles:
             )
             is None
         )
+
+    async def test_a_metadata_update_patches_only_the_named_file(self, repo):
+        target, bystander = await repo.create(_file()), await repo.create(_file())
+
+        await repo.apply_metadata_update(
+            target.file_id, user_id=USER, update=FileUpdate(filename="renamed.pdf")
+        )
+
+        untouched = await repo.get_by_file_id(bystander.file_id, USER)
+        assert untouched is not None and untouched.filename == "report.pdf"
 
     async def test_a_summary_cleared_to_none_is_sql_null(self, repo, pg_engine):
         created = await repo.create(_file(page_wise_summary="whole summary"))

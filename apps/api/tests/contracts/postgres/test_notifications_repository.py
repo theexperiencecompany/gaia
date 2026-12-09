@@ -19,6 +19,7 @@ from tests.helpers import ensure_postgres_conversation
 
 from app.constants.briefing import BriefingKind, EditionFamily
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.notifications import NotificationRepository
 from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
@@ -173,6 +174,65 @@ class TestStorage:
             "SELECT notification_id, channel_type, status, error_message FROM notification_channels",
         ) == [("with-channels", "email", "failed", "x")]
 
+    async def test_a_channels_error_and_skip_flag_read_back(self, repo):
+        channels = [
+            ChannelDeliveryStatus(
+                channel_type="email",
+                status=NotificationStatus.FAILED,
+                error_message="bounced",
+                skipped=True,
+            )
+        ]
+
+        await repo.create(_record("flags", channels=channels))
+
+        stored = await repo.get_for_user("flags", USER)
+        assert stored is not None and stored.channels == channels
+
+    async def test_a_notification_that_vanishes_inside_its_own_insert_is_an_error(
+        self, repo, monkeypatch
+    ):
+        monkeypatch.setattr(repo, "_fetch", AsyncMock(return_value=None))
+
+        with pytest.raises(RepositoryError, match="notification gone vanished"):
+            await repo.create(_record("gone"))
+
+    async def test_insert_if_absent_stores_the_channels_with_the_notification(self, repo):
+        channels = [ChannelDeliveryStatus(channel_type="push", status=NotificationStatus.PENDING)]
+
+        assert await repo.insert_if_absent(_record("with-channels", channels=channels)) is True
+
+        stored = await repo.get_for_user("with-channels", USER)
+        assert stored is not None and stored.channels == channels
+
+    async def test_a_recorded_outcome_keeps_its_error_and_skip_flag(self, repo):
+        await repo.insert_if_absent(_record("failed"))
+        await repo.claim_channel("failed", "email")
+        outcome = ChannelDeliveryStatus(
+            channel_type="email",
+            status=NotificationStatus.FAILED,
+            error_message="nope",
+            skipped=True,
+        )
+
+        await repo.record_channel("failed", outcome)
+
+        stored = await repo.get_for_user("failed", USER)
+        assert stored is not None and stored.channels == [outcome]
+
+    async def test_recording_an_outcome_leaves_another_notifications_claim_alone(self, repo):
+        for notification_id in ("mine", "theirs"):
+            await repo.insert_if_absent(_record(notification_id))
+            await repo.claim_channel(notification_id, "email")
+
+        await repo.record_channel(
+            "mine", ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.DELIVERED)
+        )
+
+        theirs = await repo.get_for_user("theirs", USER)
+        assert theirs is not None
+        assert [channel.status for channel in theirs.channels] == [NotificationStatus.PENDING]
+
     async def test_update_sets_status_and_its_timestamp(self, repo):
         await repo.create(_record("uuid-2"))
         read_at = datetime(2026, 11, 30, 10, 0, tzinfo=UTC)
@@ -248,6 +308,7 @@ class TestListing:
         assert await ids(source=NotificationSourceEnum.WORKFLOW_FAILED) == ["r"]
         assert await ids(channel_type="email") == ["r"]
         assert await repo.count_for_user(USER, channel_type="inapp") == 0
+        assert await repo.count_for_user(USER, status=NotificationStatus.READ) == 1
 
 
 class TestMarkAllReadForUser:

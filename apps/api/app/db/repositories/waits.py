@@ -15,7 +15,11 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
-from app.db.repositories.postgres_base import UserScopedPostgresRepository
+from app.db.repositories.postgres_base import (
+    ASCENDING,
+    DESCENDING,
+    UserScopedPostgresRepository,
+)
 from app.db.tables.automation import WAIT_SUBJECT_COLUMNS, WAITER_COLUMNS, WaitRow
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 from shared.py.ids import new_object_id
@@ -123,7 +127,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             WaitRow.waiter == waiter.value,
             self._column(WAITER_COLUMNS[waiter]) == waiter_id,
             _live(condition),
-            sort=[("created_at", -1)],
+            sort=[("created_at", DESCENDING)],
         )
 
     async def find_open(
@@ -144,7 +148,10 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
             if given is not None
         ]
         return await self._find(
-            WaitRow.user_id == user_id, _live(condition), *narrowed, sort=[("created_at", 1)]
+            WaitRow.user_id == user_id,
+            _live(condition),
+            *narrowed,
+            sort=[("created_at", ASCENDING)],
         )
 
     async def address(self, wait_id: str, *, reply_to: str) -> None:
@@ -200,9 +207,11 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
 
 def _live(condition: WaitCondition) -> ColumnElement[bool]:
     # Read here, not left to purge_expired: it keeps a wait past its condition's life until its hourly run.
+    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+    now = datetime.now(UTC)
+    # pragma: no mutate end
     return and_(
-        WaitRow.condition == condition.value,
-        WaitRow.created_at >= datetime.now(UTC) - WAIT_TTL[condition],
+        WaitRow.condition == condition.value, WaitRow.created_at >= now - WAIT_TTL[condition]
     )
 
 

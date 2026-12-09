@@ -6,7 +6,7 @@ registering it again moves it to whoever is signed in there now.
 
 from collections.abc import Sequence
 
-from sqlalchemy import Boolean, ColumnClause, func, literal_column, update as sql_update
+from sqlalchemy import Boolean, ColumnClause, literal_column, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -36,7 +36,7 @@ class DeviceTokensRepository(UserScopedPostgresRepository[DeviceTokenDocument, D
         }
         statement = (
             pg_insert(DeviceTokenRow)
-            .values(token=token, created_at=func.now(), **claim)
+            .values(token=token, **claim)
             .on_conflict_do_update(index_elements=[DeviceTokenRow.token], set_=claim)
             .returning(_INSERTED)
         )

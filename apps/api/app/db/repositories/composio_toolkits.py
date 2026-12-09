@@ -8,7 +8,7 @@ The definition outlives the user who added it: a deleted adder leaves created_by
 from dataclasses import dataclass
 
 from app.db.repositories.errors import RepositoryError
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.integrations import ComposioToolkitRow
 from app.models.composio_toolkit_models import ComposioToolkitDoc, ComposioToolkitUpdate
 
@@ -30,7 +30,7 @@ class ComposioToolkitsRepository(PostgresRepository[ComposioToolkitDoc, Composio
 
     async def list_all(self) -> list[ComposioToolkitDoc]:
         """Return every stored toolkit definition, ordered by slug."""
-        return await self._find(sort=[("slug", 1)])
+        return await self._find(sort=[("slug", ASCENDING)])
 
     async def insert_if_absent(self, doc: ComposioToolkitDoc) -> InsertOutcome:
         """Store doc unless its slug is taken; otherwise return the stored winner untouched.
@@ -38,11 +38,13 @@ class ComposioToolkitsRepository(PostgresRepository[ComposioToolkitDoc, Composio
         INSERT ... ON CONFLICT (slug) DO NOTHING lets exactly one of concurrent adders through;
         every other reads and returns that winner with created=False.
         """
+        # pragma: no mutate start — slug is the only key a fresh id can conflict on
         statement = (
             self._insert_statement(doc)
             .on_conflict_do_nothing(index_elements=[ComposioToolkitRow.slug])
             .returning(*self._document_columns())
         )
+        # pragma: no mutate end
         stored = await self._one(statement)
         if stored is not None:
             return InsertOutcome(doc=stored, created=True)

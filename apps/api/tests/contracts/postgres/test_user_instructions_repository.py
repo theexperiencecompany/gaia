@@ -65,6 +65,23 @@ class TestUserInstructionsRepository:
         assert saved is not None
         assert (saved.content, saved.revision) == ("b", 2)
 
+    async def test_a_revision_guarded_write_leaves_the_users_other_scopes_alone(self, repo):
+        for scope in ("slack", "linear"):
+            await repo.write(
+                OWNER,
+                scope,
+                content="a",
+                updated_by=InstructionsEditor.USER,
+                expected_revision=None,
+            )
+
+        await repo.write(
+            OWNER, "slack", content="b", updated_by=InstructionsEditor.USER, expected_revision=1
+        )
+
+        kept = await repo.get_record(OWNER, "linear")
+        assert kept is not None and (kept.content, kept.revision) == ("a", 1)
+
     async def test_stale_revision_is_refused_and_leaves_record_untouched(self, repo):
         user = _user()
         await repo.write(

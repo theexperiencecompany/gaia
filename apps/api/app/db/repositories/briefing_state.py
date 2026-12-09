@@ -19,7 +19,7 @@ from sqlalchemy import (
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.briefing import BriefingBag
@@ -57,7 +57,7 @@ _OUTER_USER_ID: ColumnClause[str] = literal_column(
 def _shuffle_bags_subquery() -> ColumnElement[object]:
     bag = func.jsonb_build_object("order", _Bag.member_order, "index", _Bag.next_index)
     return (
-        select(func.jsonb_object_agg(_Bag.bag, bag, type_=JSONB))
+        select(func.jsonb_object_agg(_Bag.bag, bag))
         .where(_Bag.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_SHUFFLE_BAGS)
@@ -134,11 +134,15 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
 
     async def enter_wind_down(self, user_id: str) -> None:
         """Stamp now as when the brief loop wound down."""
+        # pragma: no mutate start — a naive local time reads as the same instant
         await self._set(user_id, {"wind_down_wound_down_since": datetime.now(UTC)})
+        # pragma: no mutate end
 
     async def record_goal_question(self, user_id: str) -> None:
         """Stamp now as when a brief last asked whether the user's goal is still live."""
+        # pragma: no mutate start — a naive local time reads as the same instant
         await self._set(user_id, {"wind_down_goal_asked_at": datetime.now(UTC)})
+        # pragma: no mutate end
 
     async def clear_wind_down(self, user_id: str) -> None:
         """Wake the loop: clear the idle streak and the wind-down, keeping when a goal was last asked about."""
@@ -151,7 +155,9 @@ class BriefingStateRepository(PostgresRepository[BriefingStateDocument, Briefing
     async def mark_day_zero_hello_sent(self, user_id: str, platform: str) -> None:
         """Record that GAIA's first text after a platform link went out, and where."""
         hello = DayZeroHello(platform=platform)
+        # pragma: no mutate start — DayZeroHello holds one str, which dumps the same in either mode
         await self._set(user_id, {"day_zero_hello": hello.model_dump(mode="json")})
+        # pragma: no mutate end
 
 
 briefing_state_repository = BriefingStateRepository()

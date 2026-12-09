@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.scout_recipes import ScoutRecipesRepository
 from app.db.repositories.scouts import ScoutsRepository
 from app.models.playbook_models import PlaybookBody, ToolStep
@@ -113,6 +114,25 @@ class TestScouts:
         assert await scouts.delete_for(OWNER, "linear") == 1
         assert await scouts.find_for(OWNER, "linear") is None
 
+    async def test_a_scout_is_found_and_deleted_by_its_own_integration_only(self, scouts):
+        await scouts.replace(_scout("fp-1"))
+        await scouts.replace(_scout("fp-2", integration_id="github"))
+
+        found = await scouts.find_for(OWNER, "github")
+        assert found is not None and found.tool_fingerprint == "fp-2"
+        assert await scouts.delete_for(OWNER, "github") == 1
+        remaining = await scouts.find_for(OWNER, "linear")
+        assert remaining is not None and remaining.tool_fingerprint == "fp-1"
+
+    async def test_a_relearn_keeps_the_scouts_id(self, scouts):
+        await scouts.replace(_scout("fp-1"))
+        [first] = await scouts.list_for_user(OWNER)
+
+        await scouts.replace(_scout("fp-2"))
+
+        [again] = await scouts.list_for_user(OWNER)
+        assert again.id == first.id
+
     async def test_a_second_scout_for_one_integration_is_refused(self, scouts):
         await scouts.create(_scout("fp-1"))
 
@@ -159,6 +179,22 @@ class TestScoutRecipes:
 
         assert (await recipes.store(_recipe())).id == first.id
         assert (await recipes.store(_recipe(user_id=OWNER))).id != first.id
+
+    async def test_a_recipe_stored_with_failed_users_keeps_them(self, recipes):
+        recipe = _recipe().model_copy(update={"failed_user_ids": {U1, U2}})
+
+        stored = await recipes.store(recipe)
+
+        assert stored.failed_user_ids == {U1, U2}
+        assert (await recipes.get(stored.id)).failed_user_ids == {U1, U2}
+
+    async def test_a_recipe_that_cannot_be_read_back_after_storing_is_an_error(
+        self, recipes, monkeypatch
+    ):
+        monkeypatch.setattr(recipes, "get", AsyncMock(return_value=None))
+
+        with pytest.raises(RepositoryError, match=r"scout recipe \w{24} vanished mid-store"):
+            await recipes.store(_recipe())
 
     async def test_each_failing_user_counts_once(self, recipes):
         recipe = await recipes.store(_recipe())

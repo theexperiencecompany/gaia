@@ -10,11 +10,12 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.desk_buckets import DeskBucket, Judgment
+from app.constants.trigger_gates import UrgentChoice
 from app.db.postgresql import Base
 from app.db.repositories.email_verdicts import EmailVerdictsRepository
 from app.db.repositories.hil import HilToolRiskRepository, ToolReadOnlyVerdictRepository
@@ -25,6 +26,7 @@ from app.db.tables.briefings import EmailVerdictRow
 from app.models.email_verdict_models import EmailVerdictDocument
 from app.models.hil_models import HILToolRiskRecord, ToolReadOnlyVerdict
 from app.models.scout_models import Signal
+from app.services.quiet_hours_urgency import Urgency
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
@@ -66,6 +68,7 @@ class TestHilCaches:
 
         assert got is not None and (got.is_destructive, got.rationale) == (False, "reads only")
         assert await repo.find_classification("t", "other-hash") is None
+        assert await repo.find_classification("other-tool", "h1") is None
         assert await _count(pg_engine, HilToolRiskRow) == 1
 
     async def test_a_read_only_verdict_is_keyed_by_tool_hash_and_classifier(self, pg_engine):
@@ -90,6 +93,7 @@ class TestHilCaches:
 
         assert got is not None and got.read_only is False
         assert await repo.find_verdict("h1", OTHER_CLASSIFIER) is None
+        assert await repo.find_verdict("other-hash", CLASSIFIER) is None
         assert await _count(pg_engine, ToolReadOnlyVerdictRow) == 1
 
 
@@ -147,6 +151,27 @@ class TestEmailVerdicts:
         assert kept.answers == {Judgment.REPORTS_ISSUE: 0.9, Judgment.IS_PERSON: 0.1}
         assert kept.created_at is not None and kept.created_at >= before
         assert await _count(pg_engine, EmailVerdictRow) == 1
+
+    async def test_a_kept_verdict_reads_back_with_its_urgency(self):
+        repo = EmailVerdictsRepository()
+        urgent = _verdict().model_copy(
+            update={"urgency": Urgency(probability=0.8, choice=UrgentChoice.INCIDENT)}
+        )
+
+        await repo.keep(urgent)
+
+        kept = await repo.get("m1", user_id=USER)
+        assert kept is not None and kept.urgency == urgent.urgency
+
+    async def test_a_verdict_last_asked_exactly_at_since_is_counted(self, pg_engine):
+        repo = EmailVerdictsRepository()
+        await repo.keep(_verdict())
+        async with pg_engine.begin() as connection:
+            created_at = (
+                await connection.execute(text("SELECT created_at FROM email_verdicts"))
+            ).scalar_one()
+
+        assert await repo.count_by_bucket_since(USER, since=created_at) == {DeskBucket.ACT: 1}
 
     async def test_verdicts_are_counted_per_bucket_for_one_user_since_a_time(self):
         repo = EmailVerdictsRepository()

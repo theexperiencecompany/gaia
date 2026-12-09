@@ -144,6 +144,30 @@ class TestRemindersCore:
 
 
 class TestRemindersScheduler:
+    async def test_a_reminder_due_this_very_instant_is_pending(self, repo):
+        instant = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
+        due = await repo.create(_reminder(scheduled_at=instant))
+
+        assert [r.id for r in await repo.find_pending_before(instant)] == [due.id]
+
+    async def test_the_owner_can_change_their_own_reminders_status(self, repo):
+        rem = await repo.create(_reminder())
+
+        assert await repo.set_status(rem.id, ReminderStatus.CANCELLED, user_id=OWNER) is True
+        assert (await repo.get(rem.id)).status == ReminderStatus.CANCELLED
+
+    async def test_claim_pin_window_ends_before_the_next_second(self, repo):
+        armed = datetime(2026, 3, 1, 9, 0, 1, tzinfo=UTC)
+        rem = await repo.create(_reminder(scheduled_at=armed))
+
+        assert (
+            await repo.claim_for_execution(
+                rem.id, expected_scheduled_at=armed - timedelta(seconds=1)
+            )
+            is False
+        )
+        assert await repo.claim_for_execution(rem.id, expected_scheduled_at=armed) is True
+
     async def test_find_pending_before_only_due_scheduled(self, repo):
         now = datetime.now(UTC)
         due = await repo.create(
@@ -287,6 +311,13 @@ class TestRemindersScheduler:
 
         assert [r.id for r in stale] == [wedged.id]
 
+    async def test_a_claim_started_exactly_at_the_cutoff_is_not_yet_stale(self, repo, pg_engine):
+        cutoff = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
+        rem = await repo.create(_reminder(status=ReminderStatus.EXECUTING))
+        await _age(pg_engine, [rem.id], cutoff)
+
+        assert await repo.find_stale_executing(cutoff) == []
+
     async def test_claim_without_a_pin_still_claims(self, repo):
         """Jobs enqueued before the stamp existed carry none — a deploy must not strand them."""
         rem = await repo.create(_reminder(status=ReminderStatus.SCHEDULED))
@@ -378,6 +409,14 @@ class TestRemindersUpdate:
         assert await repo.get(recent_done.id) is not None
         assert await repo.get(old_done.id) is None
         assert await repo.get(old_cancelled.id) is None
+
+    async def test_a_reminder_finished_exactly_at_the_cutoff_is_kept(self, repo, pg_engine):
+        cutoff = datetime(2026, 3, 1, 9, 0, tzinfo=UTC)
+        done = await repo.create(_reminder(status=ReminderStatus.COMPLETED))
+        await _age(pg_engine, [done.id], cutoff)
+
+        assert await repo.delete_finished_before(cutoff) == 0
+        assert await repo.get(done.id) is not None
 
     async def test_update_replaces_payload(self, repo):
         owner = OWNER

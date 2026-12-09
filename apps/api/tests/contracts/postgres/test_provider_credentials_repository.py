@@ -19,6 +19,12 @@ async def test_an_unconfigured_provider_has_no_row() -> None:
     assert await repo.exists(CredentialProviderName.OPENAI) is False
 
 
+async def test_a_saved_provider_does_not_make_another_provider_exist() -> None:
+    await repo.upsert_encrypted(CredentialProviderName.OPENAI, "cipher-1")
+
+    assert await repo.exists(CredentialProviderName.GEMINI) is False
+
+
 async def test_a_save_writes_one_row_and_a_resave_replaces_its_ciphertext(
     pg_engine: AsyncEngine,
 ) -> None:

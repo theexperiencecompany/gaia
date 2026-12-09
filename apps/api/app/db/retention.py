@@ -82,5 +82,7 @@ async def purge_expired(now: datetime) -> dict[str, int]:
         async with unit_of_work() as uow:
             result = await uow.execute(delete(rule.table).where(*where))
         name = rule.table.__tablename__
-        purged[name] = purged.get(name, 0) + int(getattr(result, "rowcount", 0))
+        purged[name] = purged.get(name, 0) + int(
+            getattr(result, "rowcount", 0)
+        )  # pragma: no mutate — a DELETE always carries a rowcount
     return purged

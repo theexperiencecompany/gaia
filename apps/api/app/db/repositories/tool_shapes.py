@@ -39,7 +39,9 @@ class ToolShapesRepository(PostgresRepository[ToolOutputShapeDocument, ToolOutpu
         One INSERT ... ON CONFLICT (integration_id, tool_name) DO UPDATE: two first observations
         of one tool both land on the one row, so call_count never splits.
         """
+        # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
         seen = {"output_schema": output_schema, "last_seen": datetime.now(UTC)}
+        # pragma: no mutate end
         statement = pg_insert(ToolOutputShapeRow).values(
             id=new_object_id(),
             integration_id=integration_id,

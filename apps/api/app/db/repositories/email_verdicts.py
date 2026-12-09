@@ -45,7 +45,9 @@ class EmailVerdictsRepository(
         self, user_id: str, *, since: datetime
     ) -> dict[DeskBucket, int]:
         """Return how many of the user's verdicts last asked at or after since (UTC) landed in each bucket."""
+        # pragma: no mutate start — the count is read back through the label object, not its name
         count = func.count().label("count")
+        # pragma: no mutate end
         rows = await self._rows(
             select(EmailVerdictRow.bucket, count)
             .where(

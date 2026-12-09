@@ -124,6 +124,28 @@ class TestDailyUsage:
 
         assert (day.date, day.count) == (DAY, 1)
 
+    @pytest.mark.usefixtures("local_time_offset_from_utc")
+    async def test_the_window_opens_at_utc_midnight_whatever_zone_the_worker_runs_in(self, repo):
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 3, 23, 59, tzinfo=UTC)),
+            _call(at=datetime(2026, 3, 4, 0, 0, tzinfo=UTC)),
+        )
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert (day.date, day.count) == (DAY, 1)
+
+    async def test_days_are_utc_days_whatever_zone_the_database_session_runs_in(
+        self, repo, database_setting
+    ):
+        await database_setting("timezone", "Asia/Kolkata")
+        await _write(repo, _call(at=datetime(2026, 3, 4, 20, 0, tzinfo=UTC)))
+
+        [day] = await repo.daily_usage_since(USER, DAY)
+
+        assert day.date == DAY
+
     async def test_only_the_users_own_calls_count(self, repo):
         await _write(repo, _call(), _call(user=OTHER))
 
@@ -155,6 +177,22 @@ class TestDailyUsage:
         assert day.count == 1
 
 
+class TestCostSince:
+    async def test_a_user_with_no_calls_has_spent_nothing(self, repo):
+        assert await repo.cost_since(USER, NOON) == 0.0
+
+    async def test_it_sums_only_the_users_calls_from_the_instant_on(self, repo):
+        await _write(
+            repo,
+            _call(cost_usd=0.5),
+            _call(cost_usd=0.25, at=NOON + timedelta(hours=1)),
+            _call(cost_usd=0.125, at=NOON - timedelta(hours=1)),
+            _call(user=OTHER, cost_usd=4.0),
+        )
+
+        assert await repo.cost_since(USER, NOON) == 0.75
+
+
 class TestCrossUserFigures:
     @pytest.fixture(autouse=True)
     async def _three_users(self, repo: LLMCallsRepository) -> None:
@@ -175,6 +213,13 @@ class TestCrossUserFigures:
 
         assert "6812f0b3c9a14e2b7d5a91cf" not in totals
 
+    async def test_calls_with_no_user_are_nobodys_usage(self, repo):
+        await _write(repo, _call(user=None), _call(user=None))
+
+        totals = dict(await repo.user_window_totals(DAY))
+
+        assert totals == {USER: 4, OTHER: 2, THIRD: 1}
+
     async def test_thresholds_are_the_total_at_each_rank_from_the_top(self, repo):
         thresholds = await repo.rank_thresholds(DAY, {"top": 0.01, "half": 0.5, "all": 1.0})
 
@@ -193,6 +238,14 @@ class TestCrossUserFigures:
         latest = await repo.latest_active_days()
 
         assert latest == {USER: "2026-03-04", OTHER: "2026-03-06", THIRD: "2026-03-04"}
+
+    async def test_the_latest_active_day_ignores_uncharged_and_userless_calls(self, repo):
+        later = datetime(2026, 3, 9, 8, tzinfo=UTC)
+        await _write(repo, _call(at=later, charge_to_budget=False), _call(user=None, at=later))
+
+        latest = await repo.latest_active_days()
+
+        assert latest == {USER: "2026-03-04", OTHER: "2026-03-04", THIRD: "2026-03-04"}
 
 
 class TestAgainstTheBudgetWindows:

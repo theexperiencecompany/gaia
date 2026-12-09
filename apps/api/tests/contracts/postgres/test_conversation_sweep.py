@@ -120,3 +120,14 @@ async def test_live_heads_are_the_sources_heads_with_work_or_unanswered_inputs(
     in_order = await _in_id_order(pg_engine, unsettled, working)
     assert _names(live) == in_order
     assert _names(capped) == in_order[:1]
+
+
+async def test_the_sweep_lists_in_key_order_whatever_order_the_heads_were_created_in(
+    pg_engine: AsyncEngine,
+) -> None:
+    for name in ("zeta", "mid", "alpha"):
+        await _with_work(pg_engine, await _head(pg_engine, name))
+
+    heads = await ConversationSweepRepository().list_heads_to_sweep(10, None)
+
+    assert _names(heads) == ["c-alpha", "c-mid", "c-zeta"]

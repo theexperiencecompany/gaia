@@ -7,7 +7,7 @@ carries slot=admin and a partial unique index on slot admits at most one such ro
 concurrent requests both read an empty table. Member rows carry no slot.
 """
 
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.identity import LocalCredentialRow
 from app.models.auth_models import (
     ADMIN_CREDENTIAL_SLOT,
@@ -36,7 +36,7 @@ class LocalCredentialsRepository(
 
     async def list_all(self) -> list[LocalCredentialDocument]:
         """Every local account, oldest first."""
-        return await self._find(sort=[("created_at", 1)])
+        return await self._find(sort=[("created_at", ASCENDING)])
 
     async def try_create(self, doc: LocalCredentialDocument) -> LocalCredentialDocument | None:
         """Insert the credential, or return None when a unique key (the admin slot) is already held.

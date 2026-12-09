@@ -36,11 +36,13 @@ class InstanceSettingsRepository(
         INSERT ... ON CONFLICT DO NOTHING: a loser leaves the winner's value untouched, and
         the caller must re-read instead of assuming its own value was stored.
         """
+        # pragma: no mutate start — key is the only unique column, so no other conflict can arise
         statement = (
             self._insert_statement(InstanceSettingsDocument(key=key, value=value))
             .on_conflict_do_nothing(index_elements=[InstanceSettingRow.key])
             .returning(*self._document_columns())
         )
+        # pragma: no mutate end
         return await self._one(statement) is not None
 
 

@@ -80,10 +80,11 @@ async def test_only_trusted_reporters_of_that_link_are_counted_as_trusted(
     repo: LinkReportsRepository,
 ) -> None:
     await repo.add(_report("s1", "user-a", trusted=True))
+    await repo.add(_report("s1", "user-c", trusted=True))
     await repo.add(_report("s1", "user-b"))
     await repo.add(_report("s2", "user-d", trusted=True))
 
-    assert await repo.trusted_reporters("s1") == 1
+    assert await repo.trusted_reporters("s1") == 2
 
 
 async def test_deleting_a_reporter_takes_only_their_reports(repo: LinkReportsRepository) -> None:
