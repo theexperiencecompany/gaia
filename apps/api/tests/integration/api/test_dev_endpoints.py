@@ -209,7 +209,7 @@ class TestDevRouterMounting:
             "app.api.v1.endpoints.dev.mint_dev_user",
             new_callable=AsyncMock,
             return_value=UserDocument.model_validate(
-                {"id": "u1", "email": DEV_EMAIL, "name": "dev"}
+                {"id": new_object_id(), "email": DEV_EMAIL, "name": "dev"}
             ),
         ) as mock_mint:
             client = await _client(app)
@@ -403,10 +403,10 @@ class TestDevServiceLogic:
 
         created: list[UserDocument] = []
 
-        async def capture_create(document: UserDocument) -> UserDocument:
+        async def capture_create(document: UserDocument) -> tuple[UserDocument, bool]:
             stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
-            return stored
+            return stored, True
 
         async def load_created(user_id: str) -> UserDocument:
             return created[-1]
@@ -418,7 +418,7 @@ class TestDevServiceLogic:
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            patch.object(user_repository, "create", side_effect=capture_create),
+            patch.object(user_repository, "get_or_create_by_email", side_effect=capture_create),
             patch.object(user_repository, "get", side_effect=load_created),
         ):
             user = await dev_service.mint_dev_user(DEV_EMAIL, name="Ada Lovelace")
@@ -432,10 +432,10 @@ class TestDevServiceLogic:
 
         created: list[UserDocument] = []
 
-        async def capture_create(document: UserDocument) -> UserDocument:
+        async def capture_create(document: UserDocument) -> tuple[UserDocument, bool]:
             stored = document.model_copy(update={"id": new_object_id()})
             created.append(stored)
-            return stored
+            return stored, True
 
         async def load_created(user_id: str) -> UserDocument:
             return created[-1]
@@ -447,7 +447,7 @@ class TestDevServiceLogic:
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            patch.object(user_repository, "create", side_effect=capture_create),
+            patch.object(user_repository, "get_or_create_by_email", side_effect=capture_create),
             patch.object(user_repository, "get", side_effect=load_created),
         ):
             user = await dev_service.mint_dev_user("ada.lovelace@gaia.local")
