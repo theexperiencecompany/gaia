@@ -36,6 +36,10 @@
     "sentry": {
       "type": "http",
       "url": "https://mcp.sentry.dev/mcp"
+    },
+    "e2e": {
+      "command": "npx",
+      "args": ["e2e", "mcp"]
     }
   }
 }

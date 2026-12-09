@@ -30,6 +30,12 @@ export {
   olderBefore,
 } from "./history";
 export { CONVERSATION_ID_TAKEN, isConversationIdTaken } from "./idTaken";
+export type { ConversationSample } from "./observation";
+export {
+  firstShownAt,
+  loadingGaps,
+  longestBlindWorkMs,
+} from "./observation";
 export type { LoadingRow, ScreenRow } from "./selectors";
 export {
   cardData,

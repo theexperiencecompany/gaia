@@ -13,6 +13,8 @@ const PRIORITY_RINGS = {
 } as const;
 
 interface TodoCheckboxProps {
+  /** The control's accessible name, specific to the row it completes. */
+  label: string;
   completed: boolean;
   priority: Priority;
   onChange: (completed: boolean) => void;
@@ -23,6 +25,7 @@ interface TodoCheckboxProps {
 
 /** A todo's round completion control: a dashed ring in its priority colour until it is done. */
 export function TodoCheckbox({
+  label,
   completed,
   priority,
   onChange,
@@ -31,7 +34,7 @@ export function TodoCheckbox({
 }: TodoCheckboxProps) {
   return (
     <Checkbox
-      aria-label={completed ? "Mark as not done" : "Mark as done"}
+      aria-label={label}
       className={shapeVariants({
         shape: "pill",
         className: checkboxVariants({

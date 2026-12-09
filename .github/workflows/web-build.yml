@@ -113,8 +113,10 @@ jobs:
       # real routes: a Next minor can change a manifest OpenNext cannot load and
       # every dynamic route 500s with a green build (2026-10-23). Here, not in
       # deploy-prod, so a PR and the merge queue fail on it before it lands.
-      # The browser half drives the runner image's Google Chrome, so no
-      # Playwright browser download.
+      # The browser half runs e2e's pinned Chromium, so it downloads that build.
+      - name: Install the e2e browser
+        run: pnpm exec e2e-web install chromium
+
       - name: Smoke the built worker (real routes must render and hydrate)
         run: bash scripts/ci/smoke-worker.sh
 

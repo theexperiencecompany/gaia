@@ -315,6 +315,7 @@
 @source "../../../../../../libs/shared/ts/src/conversation/index.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/live.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/liveStore.ts";
+@source "../../../../../../libs/shared/ts/src/conversation/observation.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/patch.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/selectors.ts";
 @source "../../../../../../libs/shared/ts/src/conversation/view.ts";
@@ -945,6 +946,7 @@
 @source "../../../features/todo/hooks/useTodoWorkflowGlobalListener.ts";
 @source "../../../features/todo/hooks/useTodoWorkflowWebSocket.ts";
 @source "../../../features/todo/hooks/useUrlTodoSelection.ts";
+@source "../../../features/todo/utils/listMembership.ts";
 @source "../../../features/todo/utils/priorityColors.ts";
 @source "../../../features/use-cases/components/UseCaseSection.tsx";
 @source "../../../features/use-cases/hooks/useScrollContainer.ts";
