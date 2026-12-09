@@ -97,6 +97,13 @@ async def database_setting(pg_engine: AsyncEngine) -> AsyncIterator[SetDatabaseS
 
 
 @pytest.fixture
+async def scans_in_heap_order(database_setting: SetDatabaseSetting) -> None:
+    """Keep the planner off every index, so rows come back as stored unless the query orders them."""
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await database_setting(setting, "off")
+
+
+@pytest.fixture
 def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
     """Return a registrar of platform integration rows for ids outside the code catalogue."""
 

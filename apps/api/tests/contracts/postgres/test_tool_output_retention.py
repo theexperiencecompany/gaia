@@ -15,7 +15,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser, SetDatabaseSetting
+from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import captured_wide_event, shown_items
 
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
@@ -381,13 +381,6 @@ async def test_an_entry_committed_exactly_at_the_cutoff_is_not_yet_listed(chats:
     )
 
     assert await tool_output_retention_repository.list_unswept(cutoff, 10) == []
-
-
-@pytest.fixture
-async def scans_in_heap_order(database_setting: SetDatabaseSetting) -> None:
-    """Keep the planner off every index, so rows come back as stored unless the query orders them."""
-    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
-        await database_setting(setting, "off")
 
 
 @pytest.mark.usefixtures("scans_in_heap_order")

@@ -21,7 +21,7 @@ from sqlalchemy import (
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
+from sqlalchemy.dialects.postgresql import aggregate_order_by, insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
@@ -62,7 +62,7 @@ def _accounts_subquery() -> ColumnElement[object]:
         pairs.extend((name, getattr(_Account, name)))
     account = func.jsonb_build_object(*pairs)
     return (
-        select(func.jsonb_agg(aggregate_order_by(account, _Account.position), type_=JSONB))
+        select(func.jsonb_agg(aggregate_order_by(account, _Account.position)))
         .where(_Account.user_id == _OUTER_USER_ID, _Account.integration_id == _OUTER_INTEGRATION_ID)
         .scalar_subquery()
         .label(_ACCOUNTS)
@@ -74,6 +74,13 @@ def _record_of(user_id: str, integration_id: str) -> tuple[ColumnElement[bool], 
         UserIntegrationRow.user_id == user_id,
         UserIntegrationRow.integration_id == integration_id,
     )
+
+
+def _status_write(status: IntegrationStatus, expired_reason: str | None) -> dict[str, object]:
+    """Return the values a status move writes, stamped now."""
+    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+    return {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))}
+    # pragma: no mutate end
 
 
 def _status_stamps(
@@ -129,6 +136,7 @@ class UserIntegrationsRepository(
         self, doc: UserIntegrationDocument
     ) -> UserIntegrationDocument | None:
         """Insert the record and its accounts unless the user already has the integration; None when they do."""
+        # pragma: no mutate start — the (user, integration) pair is the table's only unique key
         claim = (
             self._insert_statement(doc)
             .on_conflict_do_nothing(
@@ -136,6 +144,7 @@ class UserIntegrationsRepository(
             )
             .returning(*self._document_columns())
         )
+        # pragma: no mutate end
         async with unit_of_work():
             stored = await self._one(claim)
             if stored is None:
@@ -235,7 +244,6 @@ class UserIntegrationsRepository(
             .values(
                 user_id=user_id,
                 integration_id=integration_id,
-                created_at=func.now(),
                 **changed,
             )
             .on_conflict_do_update(
@@ -344,11 +352,7 @@ class UserIntegrationsRepository(
         connected_at/expired_at/expired_reason stamp on their transitions; reconnecting
         clears the expiry stamps.
         """
-        await self._upsert(
-            user_id,
-            integration_id,
-            {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))},
-        )
+        await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
         return True
 
     async def set_tools_setup(
@@ -381,11 +385,7 @@ class UserIntegrationsRepository(
         Status stamps follow set_status: connected clears the expiry, expired records it.
         """
         async with unit_of_work():
-            await self._upsert(
-                user_id,
-                integration_id,
-                {"status": status, **_status_stamps(status, expired_reason, datetime.now(UTC))},
-            )
+            await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
             await self._replace_accounts(user_id, integration_id, accounts)
             # After the accounts: the primary's foreign key needs its account row to exist.
             return await self._upsert(
@@ -396,6 +396,7 @@ class UserIntegrationsRepository(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None
     ) -> UserIntegrationDocument | None:
         """Name one account in place, so concurrent writes to other accounts survive; None when absent."""
+        # pragma: no mutate start — an account id is unique on its own; the record key only restates it
         renamed = (
             sql_update(_Account)
             .where(
@@ -406,6 +407,7 @@ class UserIntegrationsRepository(
             .values(nickname=nickname)
             .returning(_Account.id)
         )
+        # pragma: no mutate end
         async with unit_of_work():
             if not await self._scalars(renamed):
                 return None

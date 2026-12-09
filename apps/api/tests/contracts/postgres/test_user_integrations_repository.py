@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import text, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.integration_account_factories import EXPIRED_AT
 
 from app.agents.tools.integration_account_tools import rename_integration_account
+from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import UserIntegrationsRepository
+from app.db.tables.integrations import UserIntegrationRow
+from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
 # The rename tool reports analytics, whose user id must be an ObjectId.
@@ -435,6 +440,136 @@ class TestTheReadCache:
 
         assert int(await redis.get(repo.cache_policy.generation_key(U))) == int(before[U]) + 1
         assert await redis.get(repo.cache_policy.generation_key(V)) == before[V]
+
+
+def _acct(account_id: str) -> IntegrationAccount:
+    return IntegrationAccount(id=account_id, connected_account_id=account_id, label=account_id)
+
+
+async def _save(
+    repo: UserIntegrationsRepository, user_id: str, integration_id: str, *account_ids: str
+) -> UserIntegrationDocument:
+    return await repo.save_accounts(
+        user_id,
+        integration_id,
+        accounts=[_acct(account_id) for account_id in account_ids],
+        primary_account_id=account_ids[0],
+        status="connected",
+    )
+
+
+class TestAccountScoping:
+    async def test_a_record_reads_only_its_own_accounts(self, repo):
+        await _save(repo, U, "gmail", "ca_1")
+        await _save(repo, U, "slack", "ca_2")
+        await _save(repo, V, "gmail", "ca_3")
+
+        assert [a.id for a in (await repo.get_for_user(U, "gmail")).accounts] == ["ca_1"]
+        assert [a.id for a in (await repo.get_for_user(U, "slack")).accounts] == ["ca_2"]
+        assert [a.id for a in (await repo.get_for_user(V, "gmail")).accounts] == ["ca_3"]
+
+    async def test_replacing_one_records_accounts_leaves_the_users_other_records(self, repo):
+        await _save(repo, U, "gmail", "ca_1")
+        await _save(repo, U, "slack", "ca_2")
+
+        await _save(repo, U, "gmail", "ca_9")
+
+        assert [a.id for a in (await repo.get_for_user(U, "gmail")).accounts] == ["ca_9"]
+        assert [a.id for a in (await repo.get_for_user(U, "slack")).accounts] == ["ca_2"]
+
+    @pytest.mark.usefixtures("scans_in_heap_order")
+    async def test_accounts_come_back_in_the_order_they_were_saved(self, repo):
+        await _save(repo, U, "gmail", "ca_1", "ca_2", "ca_3")
+        # Rewriting the first row moves it to the end of the table's storage.
+        await repo.set_account_nickname(U, "gmail", "ca_1", "Moved")
+
+        stored = await repo.get_for_user(U, "gmail")
+
+        assert [a.id for a in stored.accounts] == ["ca_1", "ca_2", "ca_3"]
+
+
+class TestCreateIfAbsent:
+    async def test_the_first_call_stores_the_record_with_its_accounts(self, repo):
+        doc = _ui(U, "gmail", accounts=[_acct("ca_1"), _acct("ca_2")], primary_account_id="ca_1")
+
+        created = await repo.create_if_absent(doc)
+
+        assert created is not None
+        assert [a.id for a in created.accounts] == ["ca_1", "ca_2"]
+        assert created == await repo.get_for_user(U, "gmail")
+
+    async def test_a_record_without_accounts_is_stored_and_cached_fresh(self, repo):
+        created = await repo.create_if_absent(_ui(U, "gmail"))
+
+        assert created is not None and created.accounts == []
+        assert await repo.get_for_user(U, "gmail") == created
+
+    async def test_a_second_call_returns_none_and_keeps_the_first_record(self, repo):
+        await repo.create_if_absent(
+            _ui(U, "gmail", accounts=[_acct("ca_1")], primary_account_id="ca_1")
+        )
+
+        assert await repo.create_if_absent(_ui(U, "gmail", accounts=[_acct("ca_2")])) is None
+
+        assert [a.id for a in (await repo.get_for_user(U, "gmail")).accounts] == ["ca_1"]
+
+
+class TestLockRecord:
+    async def test_it_takes_the_advisory_lock_of_that_record_and_reads_it_fresh(self, repo):
+        await repo.create(_ui(U, "gmail"))
+
+        async with unit_of_work():
+            record = await repo.lock_record(U, "gmail")
+            [held] = await repo._rows(
+                text(
+                    "SELECT classid::int AS classid, objid::int AS objid FROM pg_locks"
+                    " WHERE locktype = 'advisory' AND pid = pg_backend_pid()"
+                )
+            )
+            [expected] = await repo._rows(
+                text("SELECT hashtext(:key) AS objid").bindparams(key=f"{U}:gmail")
+            )
+
+        assert record is not None and record.integration_id == "gmail"
+        assert (held["classid"], held["objid"]) == (
+            USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
+            expected["objid"],
+        )
+
+    async def test_a_record_that_is_absent_reads_as_none(self, repo):
+        async with unit_of_work():
+            assert await repo.lock_record(U, "gmail") is None
+
+    async def test_a_read_after_the_lock_in_the_same_unit_sees_the_units_own_writes(
+        self, repo, pg_engine
+    ):
+        await repo.create(_ui(U, "gmail", status="connected"))
+        assert (await repo.get_for_user(U, "gmail")).status == "connected"
+
+        async with unit_of_work():
+            await repo.lock_record(U, "gmail")
+            await repo._rowcount(
+                sql_update(UserIntegrationRow)
+                .where(UserIntegrationRow.user_id == U)
+                .values(status="expired")
+            )
+            assert (await repo.get_for_user(U, "gmail")).status == "expired"
+
+
+class TestWriteFailures:
+    async def test_a_record_that_vanishes_mid_write_is_an_error(self, repo):
+        with pytest.raises(
+            RepositoryError, match="user_integrations record gmail vanished mid-write"
+        ):
+            await repo._refresh(U, "gmail")
+
+    async def test_an_upsert_that_returns_no_row_is_an_error(self, repo, monkeypatch):
+        monkeypatch.setattr(repo, "_one", AsyncMock(return_value=None))
+
+        with pytest.raises(
+            RepositoryError, match="user_integrations upsert returned no row for gmail"
+        ):
+            await repo._upsert(U, "gmail", {"status": "connected"})
 
 
 class TestAccountRows:
