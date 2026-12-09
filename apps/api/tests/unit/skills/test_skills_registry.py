@@ -286,6 +286,12 @@ class TestSkillRegistryCRUD:
         )
         skills = await list_skills("u1")
         assert len(skills) == 3 and all(isinstance(s, Skill) for s in skills)
+        mock_skill_repo.list_for_user.assert_awaited_once_with("u1", enabled_only=False)
+
+    async def test_list_skills_can_ask_for_enabled_ones_only(self, mock_skill_repo):
+        mock_skill_repo.list_for_user = AsyncMock(return_value=[])
+        await list_skills("u1", enabled_only=True)
+        mock_skill_repo.list_for_user.assert_awaited_once_with("u1", enabled_only=True)
 
     async def test_list_skills_on_an_agent_reads_its_integration(self, mock_skill_repo):
         mock_skill_repo.list_on = AsyncMock(return_value=[])
@@ -301,6 +307,7 @@ class TestSkillRegistryCRUD:
         mock_skill_repo.find_by_name = AsyncMock(return_value=_skill(name="my-skill"))
         skill = await get_skill_by_name("u1", "my-skill")
         assert skill is not None and skill.name == "my-skill"
+        mock_skill_repo.find_by_name.assert_awaited_once_with("u1", "my-skill")
 
 
 class TestGetSkillsForAgent:
