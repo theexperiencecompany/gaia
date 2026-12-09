@@ -6,7 +6,7 @@ partial index) and the ARQ task the daily cron runs.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Collection
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import json
@@ -15,7 +15,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.contracts.postgres.conftest import MakeUser
+from tests.contracts.postgres.conftest import MakeUser, SetDatabaseSetting
 from tests.helpers import captured_wide_event, shown_items
 
 from app.constants.chat import SUBAGENT_GROUP_TOOL_NAME, TOOL_CALLS_CARD
@@ -384,19 +384,10 @@ async def test_an_entry_committed_exactly_at_the_cutoff_is_not_yet_listed(chats:
 
 
 @pytest.fixture
-async def scans_in_heap_order(chats: Chats) -> AsyncIterator[None]:
+async def scans_in_heap_order(database_setting: SetDatabaseSetting) -> None:
     """Keep the planner off every index, so rows come back as stored unless the query orders them."""
     for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
-        await chats.execute(
-            "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET " + setting + " = off',"
-            " current_database()); END $$"
-        )
-    yield
-    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
-        await chats.execute(
-            "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I RESET " + setting + "',"
-            " current_database()); END $$"
-        )
+        await database_setting(setting, "off")
 
 
 @pytest.mark.usefixtures("scans_in_heap_order")

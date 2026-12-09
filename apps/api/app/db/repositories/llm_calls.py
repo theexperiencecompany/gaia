@@ -15,8 +15,8 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
+    ColumnClause,
     ColumnElement,
-    Double,
     Select,
     Subquery,
     func,
@@ -95,6 +95,7 @@ class DailyUsage(BaseModel):
     reasoning_tokens: int
 
 
+_UTC_ZONE: ColumnClause[str] = literal_column("'UTC'")
 _DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
 
 
@@ -103,7 +104,7 @@ def _utc_midnight(day: calendar_date) -> datetime:
 
 
 def _utc_day() -> ColumnElement[calendar_date]:
-    return func.date(func.timezone(literal_column("'UTC'"), LLMCallRow.created_at))
+    return func.date(func.timezone(_UTC_ZONE, LLMCallRow.created_at))
 
 
 def _started_by_a_person() -> ColumnElement[bool]:
@@ -131,6 +132,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         if not docs:
             return 0
         async with unit_of_work():
+            # pragma: no mutate start — backfill_key is the only unique key a fresh id can conflict on
             statement = (
                 pg_insert(LLMCallRow)
                 .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
@@ -138,9 +140,9 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
                     index_elements=[LLMCallRow.backfill_key],
                     index_where=LLMCallRow.backfill_key.is_not(None),
                 )
-                .returning(LLMCallRow.id)
             )
-            return len(await self._scalars(statement))
+            # pragma: no mutate end
+            return await self._rowcount(statement)
 
     async def _clear_gone_runs(self, docs: Sequence[LLMCallDocument]) -> list[LLMCallDocument]:
         """Clear each run id naming no live row of its call's user; the live ones stay locked until commit.
@@ -159,11 +161,11 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
                 for user_id, run_ids in named.items()
                 for found in await self._scalars(live_parents(key, owner, user_id, run_ids))
             }
-            for doc, gone in zip(docs, cleared, strict=True):
+            for index, doc in enumerate(docs):
                 run_id = getattr(doc, field)
                 if run_id is not None and (doc.user_id, run_id) not in live:
-                    gone[field] = None
-        return [doc.model_copy(update=gone) for doc, gone in zip(docs, cleared, strict=True)]
+                    cleared[index][field] = None
+        return [doc.model_copy(update=cleared[index]) for index, doc in enumerate(docs)]
 
     async def cost_since(self, user_id: str, since: datetime) -> float:
         """Return what one user's calls since since cost, charged and background alike."""
@@ -183,7 +185,9 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         every charged call. Background work, not charged to the allowance, is left out.
         """
         daily = self._charged_daily(since_day).where(LLMCallRow.user_id == user_id).subquery()
+        # pragma: no mutate start — the distinct count groups on sorted input, so days already arrive in order
         rows = await self._rows(select(daily).order_by(daily.c.day))
+        # pragma: no mutate end
         return [
             DailyUsage(
                 date=row[daily.c.day],
@@ -209,12 +213,12 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             return {}
         totals = self._window_totals(window_start)
         thresholds = [
-            func.percentile_disc(literal(fraction, Double))
-            .within_group(totals.c.total.desc())
-            .label(key)
+            func.percentile_disc(literal(fraction)).within_group(totals.c.total.desc()).label(key)
             for key, fraction in rank_fractions.items()
         ]
+        # pragma: no mutate start — the count is read back through the label object, not its name
         users = func.count().label("users")
+        # pragma: no mutate end
         [row] = await self._rows(select(users, *thresholds))
         if not row[users]:
             return {}
@@ -228,7 +232,9 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
 
     async def latest_active_days(self) -> dict[str, str]:
         """Every user's latest UTC day with a request they started, as YYYY-MM-DD."""
+        # pragma: no mutate start — the day is read back through the label object, not its name
         day = func.max(_utc_day()).label("day")
+        # pragma: no mutate end
         rows = await self._rows(
             select(LLMCallRow.user_id, day)
             .where(
