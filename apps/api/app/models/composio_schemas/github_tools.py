@@ -85,7 +85,7 @@ class GitHubListRepositoriesData(BaseModel):
 
         # Try common keys
         repos_list = next(
-            (found for key in _NESTED_REPOSITORY_KEYS if (found := data.get(key))), []
+            (found for key in _NESTED_REPOSITORY_KEYS if (found := data.get(key))), None
         )
         if isinstance(repos_list, list):
             return [GitHubRepository.model_validate(r) for r in repos_list]
