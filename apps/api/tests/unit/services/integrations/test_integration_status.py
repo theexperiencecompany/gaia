@@ -170,7 +170,7 @@ class TestGetAllIntegrationsStatus:
         assert result["posthog"] is False
         token_store_class.assert_called_once_with("user123")
         token_store.are_connected.assert_awaited_once_with(["posthog"])
-        mock_user_integration_repo.list_for_user.assert_awaited_once_with("user123", limit=100)
+        mock_user_integration_repo.list_for_user.assert_awaited_once_with("user123")
 
     async def test_connected_auth_mcp_with_valid_credentials_remains_connected(
         self,
@@ -348,7 +348,7 @@ class TestGetAllIntegrationsStatus:
         mock_composio_service.check_connection_status.assert_awaited_once_with(
             ["twitter"], "user123"
         )
-        mock_user_integration_repo.list_for_user.assert_awaited_once_with("user123", limit=100)
+        mock_user_integration_repo.list_for_user.assert_awaited_once_with("user123")
 
     async def test_a_provider_composio_does_not_report_is_not_connected(
         self,
