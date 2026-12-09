@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.prompts.onboarding_prompts import HOLO_CARD_PROMPT
-from app.constants.profession_bios import PROFESSION_BIOS
+from app.constants.profession_bios import PROFESSION_BIOS, get_random_bio_for_profession
 from app.models.onboarding_models import HOUSES, HoloCardLLMOutput
 from app.models.user_models import (
     BioStatus,
@@ -191,6 +191,15 @@ class TestAccountNumber:
 def _bios_for(profession: str, name: str) -> list[str]:
     """Every bio the production pool can hand back for a profession."""
     return [bio.format(name=name) for bio in PROFESSION_BIOS[profession]]
+
+
+class TestRandomBioForProfession:
+    def test_a_profession_with_no_pool_of_its_own_gets_the_other_pool(self) -> None:
+        assert "astronaut" not in PROFESSION_BIOS
+        assert get_random_bio_for_profession("Ada", "astronaut") in _bios_for("other", "Ada")
+
+    def test_the_profession_is_matched_ignoring_case_and_padding(self) -> None:
+        assert get_random_bio_for_profession("Ada", "  DEVELOPER ") in _bios_for("developer", "Ada")
 
 
 class TestGenerateHoloCardContentProfession:
