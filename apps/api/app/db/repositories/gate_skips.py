@@ -38,7 +38,11 @@ _JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
 
 def stored_gate(gate: TriggerGate | None) -> object:
     """Return the gate as its JSONB column stores it, without its skips; SQL NULL when there is none."""
-    return null() if gate is None else gate.model_dump(mode="json", exclude=set(SKIP_MEMBERS))
+    if gate is None:
+        return null()
+    # pragma: no mutate start — a stored gate holds only text, flags and StrEnums, which dump alike in every mode
+    return gate.model_dump(mode="json", exclude=set(SKIP_MEMBERS))
+    # pragma: no mutate end
 
 
 def starts_fresh(gate: TriggerGate | None) -> bool:
