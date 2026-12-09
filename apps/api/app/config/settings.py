@@ -78,6 +78,9 @@ class Settings(BrowserHostSettings):
     # Where the scripted stub lives when sim mode is on; consumed only by
     # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
+    # Dev-only: where hosted memory embeddings are asked instead of api.openai.com/v1;
+    # the sim stack points it at the stub's /embeddings route.
+    OPENAI_EMBEDDINGS_BASE_URL: str | None = None
     # Every request authenticates as this Mongo user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
@@ -787,6 +790,7 @@ class Settings(BrowserHostSettings):
             "DEV_AUTH_BYPASS_EMAIL": bool(self.DEV_AUTH_BYPASS_EMAIL),
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
+            "OPENAI_EMBEDDINGS_BASE_URL": bool(self.OPENAI_EMBEDDINGS_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
         }
 
