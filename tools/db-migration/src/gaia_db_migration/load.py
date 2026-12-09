@@ -36,12 +36,10 @@ from app.db.postgresql import Base, postgres_json
 from app.db.tables.touch import TOUCH_UPDATED_AT
 from gaia_db_migration.spec import Row
 
-#: Foreign keys from a table the transfer does not own into one it does.
-EXTERNAL_REFERENCES = text(
-    "SELECT DISTINCT confrelid::regclass::text, conrelid::regclass::text FROM pg_constraint "
-    "WHERE contype = 'f' AND confrelid::regclass::text = ANY(:owned) "
-    "AND NOT (conrelid::regclass::text = ANY(:owned)) "
-    "AND NOT (conrelid::regclass::text = ANY(:derived))"
+#: Every foreign key in the target, as (referencing table, referenced table).
+FOREIGN_KEYS = text(
+    "SELECT DISTINCT conrelid::regclass::text, confrelid::regclass::text "
+    "FROM pg_constraint WHERE contype = 'f'"
 )
 OWNED_SEQUENCES = text(
     "SELECT c.relname, a.attname, pg_get_serial_sequence(c.relname, a.attname) "
@@ -171,16 +169,33 @@ async def require_head(connection: AsyncConnection, head: str) -> None:
         raise TargetNotAtHeadError(f"target is at {found!r}; this build needs {head!r}")
 
 
-async def externally_referenced(
-    connection: AsyncConnection, owned: Sequence[str], derived: Sequence[str]
-) -> dict[str, list[str]]:
-    """Return each owned table a table the transfer neither owns nor clears as derived references."""
-    found: dict[str, list[str]] = {}
-    for referenced, referencing in await connection.execute(
-        EXTERNAL_REFERENCES, {"owned": list(owned), "derived": list(derived)}
-    ):
-        found.setdefault(str(referenced), []).append(str(referencing))
-    return found
+def kept_tables(
+    references: Sequence[tuple[str, str]], owned: Collection[str], derived: Collection[str]
+) -> set[str]:
+    """Return the owned tables to upsert rather than truncate.
+
+    One a table the transfer neither owns nor derives references, and, closed over, every owned
+    table a kept one references: Postgres refuses to truncate a table a surviving table names.
+    """
+    kept = {
+        referenced
+        for referencing, referenced in references
+        if referenced in owned and referencing not in owned and referencing not in derived
+    }
+    grown = True
+    while grown:
+        named = {b for a, b in references if a in kept and b in owned and b not in kept}
+        grown = bool(named)
+        kept |= named
+    return kept
+
+
+async def kept_in_target(
+    connection: AsyncConnection, owned: Collection[str], derived: Collection[str]
+) -> set[str]:
+    """Return kept_tables over the target's own foreign keys."""
+    rows = await connection.execute(FOREIGN_KEYS)
+    return kept_tables([(str(a), str(b)) for a, b in rows], owned, derived)
 
 
 async def truncate(connection: AsyncConnection, tables: Sequence[str]) -> None:

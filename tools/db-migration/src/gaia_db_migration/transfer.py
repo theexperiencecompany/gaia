@@ -337,9 +337,7 @@ async def transfer(
     started = time.perf_counter()
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())
-        run.external = set(
-            await load.externally_referenced(connection, list(writers), DERIVED_TABLES)
-        )
+        run.external = await load.kept_in_target(connection, writers, DERIVED_TABLES)
         await load.truncate(
             connection, [*DERIVED_TABLES, *(t for t in cleared if t not in run.external)]
         )

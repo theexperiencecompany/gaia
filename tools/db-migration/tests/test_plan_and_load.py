@@ -3,12 +3,15 @@ from datetime import UTC, datetime
 
 from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
-from gaia_db_migration.load import record_groups, row_problems, table
+from gaia_db_migration.load import kept_tables, record_groups, row_problems, table
 from gaia_db_migration.mapping import SPECS
-from gaia_db_migration.plan import check_decided, decisions, load_order
+from gaia_db_migration.plan import check_decided, decisions, load_order, writers_of
 from gaia_db_migration.spec import CollectionSpec, KeySet, Moved, OnMissing, Reference
+from gaia_db_migration.transfer import DERIVED_TABLES
 import pytest
 from sqlalchemy import null
+
+from app.db.postgresql import Base
 
 PARENT = KeySet("parents", ("id",))
 CHILD = KeySet("children", ("id",))
@@ -136,3 +139,25 @@ def test_instants_compare_at_the_millisecond_mongo_keeps() -> None:
     precise = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=UTC)
     assert canonical(precise) == canonical(precise.replace(microsecond=123000))
     assert canonical(precise) != canonical(precise.replace(microsecond=124000))
+
+
+def test_a_table_a_kept_table_references_is_kept_too() -> None:
+    references = [("memories", "conversations"), ("conversations", "todos"), ("todos", "users")]
+    owned = {"conversations", "todos", "users", "notes"}
+    assert kept_tables(references, owned, derived=()) == {"conversations", "todos", "users"}
+
+
+def test_every_table_the_transfer_truncates_is_named_only_by_tables_it_truncates() -> None:
+    references = [
+        (table.name, key.column.table.name)
+        for table in Base.metadata.sorted_tables
+        for key in table.foreign_keys
+    ]
+    owned = set(writers_of(SPECS))
+    truncated = (owned - kept_tables(references, owned, DERIVED_TABLES)) | set(DERIVED_TABLES)
+    blocking = sorted(
+        (referencing, referenced)
+        for referencing, referenced in references
+        if referenced in truncated and referencing not in truncated
+    )
+    assert blocking == []
