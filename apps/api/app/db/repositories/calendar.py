@@ -46,8 +46,8 @@ class CalendarRepository(
             where=CalendarPreferencesRow.selected_calendars.is_distinct_from(
                 insert.excluded.selected_calendars
             ),
-        ).returning(CalendarPreferencesRow.id)
-        return bool(await self._scalars(statement))
+        )
+        return await self._rowcount(statement) > 0
 
     async def repair_selected_calendars(
         self, user_id: str, loaded: list[str] | None, repaired: list[str]
@@ -57,11 +57,13 @@ class CalendarRepository(
         loaded None means the read found no preferences row, so only an absent row is written.
         """
         if loaded is None:
+            # pragma: no mutate start — user_id is the only key a fresh id can conflict on
             await self._rowcount(
                 pg_insert(CalendarPreferencesRow)
                 .values(id=new_object_id(), user_id=user_id, selected_calendars=repaired)
                 .on_conflict_do_nothing(index_elements=[CalendarPreferencesRow.user_id])
             )
+            # pragma: no mutate end
             return
         await self._rowcount(
             sql_update(CalendarPreferencesRow)

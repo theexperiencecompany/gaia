@@ -5,7 +5,6 @@ written once when a task ends with a fresh storage_state. Rows expire 90 days af
 write (app/db/retention.py).
 """
 
-from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
@@ -50,7 +49,7 @@ class BrowserProfilesRepository(
         if provenance is not None:
             written.update(provenance.model_dump())
         statement = pg_insert(BrowserProfileRow).values(
-            id=new_object_id(), user_id=user_id, domain=domain, created_at=func.now(), **written
+            id=new_object_id(), user_id=user_id, domain=domain, **written
         )
         await self._rowcount(
             statement.on_conflict_do_update(

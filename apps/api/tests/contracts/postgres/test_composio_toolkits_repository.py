@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.db.repositories.composio_toolkits import ComposioToolkitsRepository
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.users import user_repository
 from app.models.composio_toolkit_models import ComposioToolkitDoc
 from shared.py.ids import new_object_id
@@ -87,3 +89,14 @@ async def test_a_definition_outlives_the_user_who_added_it(make_user: MakeUser) 
     stored = await repo.get("attio")
     assert stored is not None
     assert (stored.auth_config_id, stored.created_by) == ("ac_a", None)
+
+
+async def test_a_refused_insert_whose_winner_is_gone_is_an_error(
+    make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adder = await make_user(new_object_id())
+    await repo.insert_if_absent(_doc("attio", "ac_a", adder))
+    monkeypatch.setattr(repo, "get", AsyncMock(return_value=None))
+
+    with pytest.raises(RepositoryError, match="attio refused the insert but holds no row"):
+        await repo.insert_if_absent(_doc("attio", "ac_b", adder))
