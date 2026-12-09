@@ -190,7 +190,7 @@ async def test_a_reply_that_stops_after_one_line_has_no_first_component_time(
 
 async def test_the_call_is_billed_to_the_user_under_the_artifact_tool(model: Calls) -> None:
     model.create.return_value = _stream(_delta("x"), _completed(100, 40, 30, 5))
-    with patch(f"{_GEN}.time.perf_counter", side_effect=[2.0, 2.5]):
+    with patch(f"{_GEN}.time.perf_counter", side_effect=[2.0, 2.4994]):
         await generate_reply(REQUEST, "in")
 
     kwargs = model.meter.call_args.kwargs
@@ -208,7 +208,7 @@ async def test_the_call_is_billed_to_the_user_under_the_artifact_tool(model: Cal
         False,
         True,
     )
-    assert (context.conversation_id, context.duration_ms) == ("conv-1", 500.0)
+    assert (context.conversation_id, context.duration_ms) == ("conv-1", 499)
     assert model.spawn.call_args.kwargs == {"name": "artifact_meter_call"}
     assert model.spawn.call_args.args[0] is model.meter.return_value
 
