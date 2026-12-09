@@ -73,6 +73,8 @@ async def apply_role_timeouts(
     connection: AsyncConnection, roles: Mapping[str, RoleSettings]
 ) -> None:
     """Give each role its timeouts in the database connection is on; a repeat changes nothing."""
+    # pragma: no mutate start — SQL keywords and function names are case-insensitive
     database = str(await connection.scalar(text("SELECT current_database()")))
+    # pragma: no mutate end
     for statement in role_timeout_statements(database, roles):
         await connection.exec_driver_sql(statement)

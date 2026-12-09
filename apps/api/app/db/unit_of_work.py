@@ -151,12 +151,11 @@ async def unit_of_work() -> AsyncIterator[UnitOfWork]:
 def _conflict_sqlstate(error: BaseException | None) -> str | None:
     """Return the SQLSTATE of the lost conflict behind error, or None when error is not one.
 
-    Follows the cause chain: a repository raises the driver's error as the cause of its own.
+    Follows the cause chain, where the driver's own error carries the SQLSTATE: a repository
+    raises it as the cause of its RepositoryError, SQLAlchemy as the cause of its DBAPIError.
     """
     while error is not None:
-        sqlstate = getattr(error, "sqlstate", None) or getattr(
-            getattr(error, "orig", None), "sqlstate", None
-        )
+        sqlstate = getattr(error, "sqlstate", None)
         if sqlstate in _CONFLICT_SQLSTATES:
             return str(sqlstate)
         error = error.__cause__
