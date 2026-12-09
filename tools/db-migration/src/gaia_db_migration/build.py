@@ -19,6 +19,7 @@ from pymongo.database import Database
 from sqlalchemy import select, tuple_
 from sqlalchemy.engine import RowMapping
 
+from app.db.postgresql import Base
 from app.db.repositories.postgres_base import _PostgresBase
 from app.models.document_models import Document
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
@@ -144,8 +145,10 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         rows: TableRows = {self.table: [row]}
         if shape.children is not None:
             for child_table, child_rows in shape.children(doc, row).items():
-                for child in child_rows:
-                    _stamp_updated_at(child, row[UPDATED_AT])
+                # A write-once child (an event ledger) has no updated_at to stamp.
+                if UPDATED_AT in Base.metadata.tables[child_table].c:
+                    for child in child_rows:
+                        _stamp_updated_at(child, row[UPDATED_AT])
                 rows[child_table] = child_rows
         return Moved(key=self.key_of(doc), rows=rows)
 

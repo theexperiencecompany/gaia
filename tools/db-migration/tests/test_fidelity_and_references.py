@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 
+from bson import ObjectId
 from gaia_db_migration.build import plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, parse
 from gaia_db_migration.mapping import SPECS
@@ -18,6 +19,7 @@ from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference, Wh
 from pydantic import BaseModel, Field, computed_field
 import pytest
 
+from app.db.postgresql import Base
 from app.models.short_link_models import DeletedTarget, ShortLink
 
 USERS = KeySet("users", ("id",))
@@ -422,3 +424,29 @@ def test_a_draft_trigger_wait_names_no_row_and_moves_as_its_draft() -> None:
 
     (row,) = WAITS.move(resolved).rows["waits"]
     assert (row["condition"], row["subject_draft_id"]) == ("draft_trigger_configured", draft_id)
+
+
+USERS_SPEC = next(spec for spec in SPECS if spec.collection == "users")
+
+
+def test_a_users_child_rows_set_only_columns_their_table_has() -> None:
+    created = datetime(2026, 1, 1, tzinfo=UTC)
+    document = {
+        "_id": ObjectId("6a1008534efbb8df2fbab520"),
+        "email": "someone@example.com",
+        "name": "Someone",
+        "created_at": created,
+        "updated_at": created,
+        "nurture": {
+            "completed_steps": ["day_1", "day_3"],
+            "history": [{"step": "day_1", "at": created, "status": "sent"}],
+        },
+    }
+
+    moved = USERS_SPEC.move(document)
+
+    for table_name, rows in moved.rows.items():
+        columns = set(Base.metadata.tables[table_name].c.keys())
+        for row in rows:
+            assert set(row) <= columns, (table_name, sorted(set(row) - columns))
+    assert len(moved.rows["user_nurture_events"]) == 2
