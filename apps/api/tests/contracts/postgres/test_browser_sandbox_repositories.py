@@ -287,6 +287,37 @@ class TestE2bSandboxes:
             E2bSandboxState.ACTIVE,
         )
 
+    async def test_marking_the_current_sandbox_dead_by_id_kills_it(self, repo):
+        now = datetime.now(UTC)
+        await repo.record_acquisition(_acquisition(USER, sandbox_id="current", when=now))
+
+        await repo.mark_dead(USER, sandbox_id="current", timestamp=now)
+
+        doc = await repo.get_for_user(USER)
+        assert doc is not None and doc.state == E2bSandboxState.DEAD
+
+    async def test_pausing_and_touching_one_users_sandbox_leaves_the_others_alone(self, repo):
+        now = datetime.now(UTC)
+        await repo.record_acquisition(_acquisition(USER, sandbox_id="mine", when=now))
+        await repo.record_acquisition(_acquisition(OTHER, sandbox_id="theirs", when=now))
+
+        await repo.mark_paused(USER, timestamp=now + timedelta(minutes=1))
+        await repo.touch_last_used(USER, timestamp=now + timedelta(minutes=2))
+
+        theirs = await repo.get_for_user(OTHER)
+        assert theirs is not None
+        assert (theirs.state, theirs.paused_at, theirs.last_used_at) == (
+            E2bSandboxState.ACTIVE,
+            None,
+            now,
+        )
+
+    async def test_a_sandbox_last_used_exactly_at_the_cutoff_is_not_yet_idle(self, repo):
+        cutoff = datetime.now(UTC)
+        await repo.record_acquisition(_acquisition(USER, sandbox_id="edge", when=cutoff))
+
+        assert await repo.find_idle_user_ids(cutoff=cutoff) == []
+
     async def test_idle_and_keep_warm_scans_skip_the_dead(self, repo):
         cutoff = datetime.now(UTC) - timedelta(days=7)
         await repo.record_acquisition(
