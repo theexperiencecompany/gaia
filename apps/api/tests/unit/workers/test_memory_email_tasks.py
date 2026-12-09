@@ -24,9 +24,10 @@ class TestProcessGmailEmailsToMemory:
             "app.workers.tasks.memory_email_tasks.process_gmail_to_memory",
             new_callable=AsyncMock,
             return_value={"already_processed": True},
-        ):
+        ) as process:
             result = await process_gmail_emails_to_memory(ctx, "user_abc")
 
+        process.assert_awaited_once_with("user_abc")
         assert "already processed" in result
         assert "user_abc" in result
 
