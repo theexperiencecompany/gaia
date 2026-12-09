@@ -1,3 +1,4 @@
+import type { IntegrationToolsResponse } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
 import { test } from "./support/fixtures";
 
@@ -28,6 +29,23 @@ function readChipStyle(pattern: string): ChipStyle | null {
   };
 }
 
+const NOTION_TOOLS = {
+  integrationId: "notion",
+  count: 2,
+  tools: [
+    {
+      name: "NOTION_ADD_MULTIPLE_PAGE_CONTENT",
+      approval_key: "NOTION_ADD_MULTIPLE_PAGE_CONTENT",
+      description: "Add content blocks to a Notion page.",
+    },
+    {
+      name: "NOTION_ADD_PAGE_CONTENT",
+      approval_key: "NOTION_ADD_PAGE_CONTENT",
+      description: "Add one content block to a Notion page.",
+    },
+  ],
+} satisfies IntegrationToolsResponse;
+
 // HeroUI v3's secondary chip ships no border, so a bare `border-1` fell through
 // to the near-white default: the white ring this pins shut, on the real page.
 test("an integration's tool chips keep the bordered pill look", async ({
@@ -35,6 +53,11 @@ test("an integration's tool chips keep the bordered pill look", async ({
   browser,
   screen,
 }) => {
+  // The tool catalogue is indexed from Composio at API startup, which needs a key
+  // the sim stack does not have; this test pins the chips' CSS, not the catalogue.
+  await browser.route(/\/integrations\/notion\/tools$/, (route) =>
+    route.fulfill({ json: NOTION_TOOLS }),
+  );
   await app.open("/integrations");
   await screen.getByRole("button", "Notion", { exact: false }).first().tap();
   await screen.getByRole("heading", "Available tools").waitFor();
