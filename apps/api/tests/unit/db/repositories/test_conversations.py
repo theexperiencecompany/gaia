@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from unittest.mock import patch
 
-from sqlalchemy import Executable
+from sqlalchemy import ClauseElement, ColumnElement
 from sqlalchemy.dialects import postgresql
 
 from app.constants.chat import ConversationSource
@@ -83,7 +83,7 @@ async def test_a_pinned_message_links_its_files_to_its_own_conversation() -> Non
     assert hit.item.bubbles == (f"Wrote [a.csv]({FILE_LINKS.conversation_page(CONVERSATION_ID)})",)
 
 
-def _sql(statement: Executable) -> str:
+def _sql(statement: ClauseElement) -> str:
     return str(
         statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
     )
@@ -97,7 +97,7 @@ async def test_the_pinned_read_asks_for_the_users_pinned_pinnable_entries_only()
     repo = ConversationRepository()
     sent: list[str] = []
 
-    async def rows(statement: Executable) -> list[object]:
+    async def rows(statement: ClauseElement) -> list[object]:
         sent.append(_sql(statement))
         return []
 
@@ -117,14 +117,20 @@ async def test_what_a_hit_reads_beside_it_is_the_same_users_settles_and_quotes()
     find_entries = repo._find_entries
 
     async def pinned_then_beside(
-        user_id: str, *where: object, **options: object
+        user_id: str,
+        *where: ColumnElement[bool],
+        counted: ColumnElement[bool] | None = None,
+        newest_first: bool = False,
+        limit: int = 0,
     ) -> list[StoredRow]:
-        if not sent and not options.get("counted"):
+        if not sent and counted is None:
             sent.append("pinned")
             return [_row(2, reply)]
-        return await find_entries(user_id, *where, **options)
+        return await find_entries(
+            user_id, *where, counted=counted, newest_first=newest_first, limit=limit
+        )
 
-    async def rows(statement: Executable) -> list[object]:
+    async def rows(statement: ClauseElement) -> list[object]:
         sent.append(_sql(statement))
         return []
 

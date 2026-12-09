@@ -14,6 +14,7 @@ from tests.integration_account_factories import EXPIRED_AT
 
 from app.agents.tools.integration_account_tools import rename_integration_account
 from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
+from app.constants.integrations import IntegrationStatus
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.user_integrations import UserIntegrationsRepository
 from app.db.tables.integrations import UserIntegrationRow
@@ -454,7 +455,7 @@ async def _save(
         integration_id,
         accounts=[_acct(account_id) for account_id in account_ids],
         primary_account_id=account_ids[0],
-        status="connected",
+        status=IntegrationStatus.CONNECTED,
     )
 
 

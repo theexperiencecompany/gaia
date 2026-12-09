@@ -9,10 +9,12 @@ that must be escaped or spawnXanything matches too.
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 from langgraph.checkpoint.base.id import uuid6
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg_pool import AsyncConnectionPool
 import pytest
 
 from app.workers.tasks import checkpoint_retention_tasks as tasks
@@ -83,6 +85,16 @@ class FakeCheckpointer:
         self.deleted.append(thread_id)
 
 
+def _as_pool(pool: FakePool) -> AsyncConnectionPool:
+    """Hand the sweep its fake pool: it only ever calls connection()."""
+    return cast(AsyncConnectionPool, pool)
+
+
+def _as_saver(checkpointer: FakeCheckpointer) -> AsyncPostgresSaver:
+    """Hand the sweep its fake saver: it only ever calls adelete_thread()."""
+    return cast(AsyncPostgresSaver, checkpointer)
+
+
 class TestCheckpointWrittenAt:
     def test_a_real_uuid6_decodes_to_its_mint_time(self) -> None:
         # The saver's own generator, not a hand-rolled id — if LangGraph ever
@@ -110,7 +122,9 @@ class TestSweepStaleSpawnThreads:
         )
         checkpointer = FakeCheckpointer()
 
-        result = await sweep_stale_spawn_threads(FakePool(cursor), checkpointer)
+        result = await sweep_stale_spawn_threads(
+            _as_pool(FakePool(cursor)), _as_saver(checkpointer)
+        )
 
         assert sorted(checkpointer.deleted) == ["spawn_conv1_old", "spawn_conv2_just_stale"]
         assert result == {"spawn_threads_total": 4, "spawn_threads_deleted": 2}
@@ -119,7 +133,7 @@ class TestSweepStaleSpawnThreads:
         # Without ESCAPE, `spawn_%` also matches `spawnX...` — `_` is a wildcard.
         cursor = FakeCursor([])
 
-        await sweep_stale_spawn_threads(FakePool(cursor), FakeCheckpointer())
+        await sweep_stale_spawn_threads(_as_pool(FakePool(cursor)), _as_saver(FakeCheckpointer()))
 
         sql, params = cursor.executed[0]
         assert "ESCAPE" in sql
@@ -130,7 +144,9 @@ class TestSweepStaleSpawnThreads:
         cursor = FakeCursor([("spawn_a_1", uuid6_aged(30)), ("spawn_b_2", uuid6_aged(30))])
         checkpointer = FakeCheckpointer()
 
-        result = await sweep_stale_spawn_threads(FakePool(cursor), checkpointer)
+        result = await sweep_stale_spawn_threads(
+            _as_pool(FakePool(cursor)), _as_saver(checkpointer)
+        )
 
         assert len(checkpointer.deleted) == 1
         assert result["spawn_threads_deleted"] == 1

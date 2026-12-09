@@ -21,7 +21,7 @@ from app.constants.memory import (
 )
 from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
-from app.memory.pg_store import memories as memories_module
+from app.memory.pg_store import _session as session_module, memories as memories_module
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -245,7 +245,7 @@ async def test_the_expiry_sweep_commits_no_more_than_one_batch_at_a_time(
     await pg_store.insert_memories([_due(USER, past) for _ in range(5)])
     monkeypatch.setattr(memories_module, "EXPIRY_SWEEP_BATCH_SIZE", 2, raising=False)
     transactions = 0
-    real_session = memories_module.memory_session
+    real_session = session_module.memory_session
 
     @asynccontextmanager
     async def counting_session() -> AsyncIterator[AsyncSession]:

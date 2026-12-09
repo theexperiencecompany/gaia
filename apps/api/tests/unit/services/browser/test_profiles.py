@@ -22,7 +22,9 @@ def _doc(
     *,
     user_id: str = "u1",
     updated_at: datetime = datetime(2026, 1, 1, tzinfo=UTC),
-    **provenance: str | None,
+    source: str | None = None,
+    source_browser: str | None = None,
+    source_ip: str | None = None,
 ) -> BrowserProfileDocument:
     return BrowserProfileDocument.model_validate(
         {
@@ -31,7 +33,9 @@ def _doc(
             "domain": domain,
             "storage_state_blob": "blob",
             "updated_at": updated_at,
-            **provenance,
+            "source": source,
+            "source_browser": source_browser,
+            "source_ip": source_ip,
         }
     )
 
@@ -123,10 +127,14 @@ class TestListSavedLogins:
 
 @pytest.mark.unit
 class TestProvenanceIsOnlyForImportedLogins:
-    @pytest.mark.parametrize("field", ["source_browser", "source_ip"])
-    def test_a_browsed_login_refuses_import_provenance(self, field: str) -> None:
+    @pytest.mark.parametrize(
+        ("source_browser", "source_ip"), [("Arc", None), (None, "Arc")], ids=["browser", "ip"]
+    )
+    def test_a_browsed_login_refuses_import_provenance(
+        self, source_browser: str | None, source_ip: str | None
+    ) -> None:
         with pytest.raises(
             ValidationError,
             match=value_error_match("source_browser and source_ip belong to an imported login"),
         ):
-            _doc("example.com", **{field: "Arc"})
+            _doc("example.com", source_browser=source_browser, source_ip=source_ip)

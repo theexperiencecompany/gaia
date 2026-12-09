@@ -38,7 +38,7 @@ def _github(handler: httpx.MockTransport):
     def build(**kwargs: object) -> httpx.AsyncClient:
         return real_client(transport=handler, base_url="https://api.github.com")
 
-    return patch.object(releases_module.httpx, "AsyncClient", build)
+    return patch.object(httpx, "AsyncClient", build)
 
 
 async def _resolve():

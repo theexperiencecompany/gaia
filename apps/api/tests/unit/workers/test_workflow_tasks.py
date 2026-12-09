@@ -59,7 +59,9 @@ from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
 from app.models.workflow_models import (
     IntegrationRef,
+    TriggerConfig,
     TriggerType,
+    Workflow,
     WorkflowExecutionRequest,
     WorkflowStep,
 )
@@ -2953,13 +2955,19 @@ class TestARecurringWorkflowIsRearmedOnlyWhileItIsLive:
     """Only a scheduler-originated fire of an activated recurring workflow arms the next occurrence."""
 
     @staticmethod
-    def _live(**overrides: object) -> SimpleNamespace:
-        fields: dict[str, object] = {
-            "recurrence": "0 9 * * *",
-            "activated": True,
-            "occurrence_count": 2,
-        }
-        return SimpleNamespace(**{**fields, **overrides})
+    def _live(
+        *, cron: str | None = "0 9 * * *", activated: bool = True, occurrence_count: int = 2
+    ) -> Workflow:
+        trigger_type = TriggerType.SCHEDULE if cron else TriggerType.MANUAL
+        return Workflow(
+            user_id=USER_ID,
+            title="Standup",
+            steps=[WorkflowStep(id="s1", title="Step 1", description="Do it")],
+            trigger_config=TriggerConfig(type=trigger_type, cron_expression=cron),
+            delivery=WorkflowDelivery.NOW,
+            activated=activated,
+            occurrence_count=occurrence_count,
+        )
 
     async def test_a_live_recurring_schedule_fire_arms_the_next_occurrence(self) -> None:
         scheduler, workflow = AsyncMock(), self._live()
@@ -2972,13 +2980,13 @@ class TestARecurringWorkflowIsRearmedOnlyWhileItIsLive:
         "workflow",
         [
             None,
-            SimpleNamespace(recurrence=None, activated=True, occurrence_count=0),
-            SimpleNamespace(recurrence="0 9 * * *", activated=False, occurrence_count=0),
+            _live(cron=None, occurrence_count=0),
+            _live(activated=False, occurrence_count=0),
         ],
         ids=["no_workflow", "not_recurring", "deactivated_mid_fire"],
     )
     async def test_a_workflow_that_is_gone_one_shot_or_off_is_not_rearmed(
-        self, workflow: SimpleNamespace | None
+        self, workflow: Workflow | None
     ) -> None:
         scheduler = AsyncMock()
 

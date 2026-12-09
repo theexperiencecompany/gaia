@@ -70,11 +70,25 @@ def no_llm(monkeypatch):
     monkeypatch.setattr(svc, "resolve_model", raise_not_configured)
 
 
-def _email(body: str, **overrides) -> dict:
+def _email(
+    body: str,
+    *,
+    sender: str = "friend@example.com",
+    subject: str = "hello",
+    snippet: str = "",
+    label_ids: list[str] | None = None,
+) -> dict:
     """One message dump as the onboarding scan produces it (GmailMessagesResponse.raw_messages)."""
-    fields = {"id": "m1", "body": body, "sender": "friend@example.com", "subject": "hello"}
-    fields.update(overrides)
-    return GmailMessageSummary(**fields).model_dump(by_alias=True)
+    return GmailMessageSummary.model_validate(
+        {
+            "id": "m1",
+            "body": body,
+            "sender": sender,
+            "subject": subject,
+            "snippet": snippet,
+            "label_ids": label_ids or [],
+        }
+    ).model_dump(by_alias=True)
 
 
 class TestIsTrackingUrl:

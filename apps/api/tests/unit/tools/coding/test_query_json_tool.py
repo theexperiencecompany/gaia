@@ -110,7 +110,7 @@ def test_match_condition(cond: _Condition, expected: bool) -> None:
     ],
 )
 def test_ordering_ops_are_strict_for_numbers_and_strings(
-    op: str, actual: object, value: object, expected: bool
+    op: str, actual: int | str, value: int | str, expected: bool
 ) -> None:
     cond = _Condition(field="n", op=op, value=value)
     assert _match_condition({"n": actual}, cond) is expected

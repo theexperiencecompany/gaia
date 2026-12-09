@@ -477,7 +477,9 @@ class TestAdaptUrlForAsyncpg:
             f"postgresql://u:p@h/db?sslmode=verify-ca&sslrootcert={ca}"
         )
 
-        assert len(args["ssl"].get_ca_certs()) == 1
+        context = args["ssl"]
+        assert isinstance(context, ssl.SSLContext)
+        assert len(context.get_ca_certs()) == 1
 
     def test_verify_ca_checks_the_chain_but_not_the_name(self, tmp_path: Path) -> None:
         ca = tmp_path / "ca.pem"

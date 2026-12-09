@@ -20,13 +20,15 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import captured_wide_event
 
-from app.api.v1.endpoints import auth_local
 from app.api.v1.endpoints.auth_local import router as auth_router
 from app.api.v1.middleware.rate_limiter import limiter
 from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, REGISTRATION_SETTINGS_KEY, InstanceRole
 from app.core.exception_handlers import register_exception_handlers
 from app.db.repositories.instance_settings import instance_settings_repository
-from app.db.repositories.local_credentials import LocalCredentialsRepository
+from app.db.repositories.local_credentials import (
+    LocalCredentialsRepository,
+    local_credentials_repository,
+)
 from app.db.repositories.local_invites import LocalInvitesRepository
 from app.db.repositories.users import UserRepository
 from app.models.auth_models import LocalInviteDocument
@@ -187,9 +189,7 @@ async def test_losing_the_admin_claim_audits_the_refused_email(
     client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert (await _signup(client, "admin@gaia.dev")).status_code == 201
-    monkeypatch.setattr(
-        auth_local.local_credentials_repository, "admin_exists", AsyncMock(return_value=False)
-    )
+    monkeypatch.setattr(local_credentials_repository, "admin_exists", AsyncMock(return_value=False))
 
     response, audit = await _signup_with_audit(client, "loser@gaia.dev")
 

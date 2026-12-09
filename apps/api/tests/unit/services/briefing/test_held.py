@@ -286,14 +286,14 @@ class TestReleaseHeldItems:
 @pytest.mark.unit
 class TestPendingBriefItemNamesOnlyItsOwnSource:
     @pytest.mark.parametrize(
-        ("source", "field", "message"),
+        ("source", "workflow_id", "todo_id", "message"),
         [
-            (BriefItemSource.TODO, "workflow_id", "workflow_id belongs to a workflow's item"),
-            (BriefItemSource.WORKFLOW, "todo_id", "todo_id belongs to a todo's item"),
+            (BriefItemSource.TODO, "x1", None, "workflow_id belongs to a workflow's item"),
+            (BriefItemSource.WORKFLOW, None, "x1", "todo_id belongs to a todo's item"),
         ],
     )
     def test_an_item_naming_the_other_sources_id_is_refused(
-        self, source: BriefItemSource, field: str, message: str
+        self, source: BriefItemSource, workflow_id: str | None, todo_id: str | None, message: str
     ) -> None:
         with pytest.raises(ValidationError, match=value_error_match(message)):
             PendingBriefItemDocument(
@@ -302,5 +302,6 @@ class TestPendingBriefItemNamesOnlyItsOwnSource:
                 source_title="Digest",
                 conversation_id="c1",
                 text="Three new leads",
-                **{field: "x1"},
+                workflow_id=workflow_id,
+                todo_id=todo_id,
             )
