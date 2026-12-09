@@ -12,8 +12,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import ensure_postgres_conversation
+import time_machine
 
 from app.constants.waits import (
+    ASK_TTL,
     QUESTION_TTL,
     RESUME_WAITER_LEASE,
     WaitCondition,
@@ -191,6 +193,48 @@ class TestWaitsRepository:
 
         assert await repo.find_met(USER, CONNECTED, "gmail") == []
         assert await repo.claim(wait.id, user_id=USER, job_id="job-a") is None
+
+    async def test_a_repeat_ask_that_names_no_number_keeps_the_number_it_had(
+        self, repo: WaitsRepository
+    ) -> None:
+        key = _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO)
+        await repo.keep(key, WaitUpdate(subject_name="Which?", stream_id=None, number=3))
+
+        again = await repo.keep(key, WaitUpdate(subject_name="Which one?", stream_id="s2"))
+
+        assert again is not None
+        assert (again.subject_name, again.stream_id, again.number) == ("Which one?", "s2", 3)
+
+    async def test_claiming_one_wait_leases_no_other(self, repo: WaitsRepository) -> None:
+        await _keep(repo, _key(subject_id="gmail"))
+        await _keep(repo, _key(subject_id="slack"))
+        [gmail] = await repo.find_met(USER, CONNECTED, "gmail")
+        [slack] = await repo.find_met(USER, CONNECTED, "slack")
+
+        assert await repo.claim(gmail.id, user_id=USER, job_id="job-a") is not None
+
+        assert await repo.claim(slack.id, user_id=USER, job_id="job-b") is not None
+
+    async def test_a_lease_exactly_as_old_as_the_limit_still_holds(
+        self, repo: WaitsRepository
+    ) -> None:
+        await _keep(repo)
+        [wait] = await repo.find_met(USER, CONNECTED, "gmail")
+        start = datetime.now(UTC)
+        with time_machine.travel(start, tick=False):
+            assert await repo.claim(wait.id, user_id=USER, job_id="job-a") is not None
+        with time_machine.travel(start + RESUME_WAITER_LEASE, tick=False):
+            assert await repo.claim(wait.id, user_id=USER, job_id="job-b") is None
+
+    async def test_a_wait_exactly_as_old_as_its_time_to_live_is_still_live(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await _keep(repo)
+        now = datetime.now(UTC)
+        await _sql(pg_engine, "UPDATE waits SET created_at = :at", at=now - ASK_TTL)
+
+        with time_machine.travel(now, tick=False):
+            assert len(await repo.find_met(USER, CONNECTED, "gmail")) == 1
 
     async def test_another_users_claim_takes_nothing(self, repo: WaitsRepository) -> None:
         await _keep(repo)
@@ -389,8 +433,9 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         [asked] = await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, TODO_1)
 
         assert await repo.take(asked.model_copy(update={"user_id": OTHER})) is None
-        await _asked_ago(pg_engine, QUESTION_TTL + timedelta(minutes=1))
-        assert await repo.take(asked) is None
+        expired_at = datetime.now(UTC) - QUESTION_TTL - timedelta(minutes=1)
+        await _sql(pg_engine, "UPDATE waits SET created_at = :at", at=expired_at)
+        assert await repo.take(asked.model_copy(update={"created_at": expired_at})) is None
 
     async def test_a_waiters_newest_question_comes_first(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
