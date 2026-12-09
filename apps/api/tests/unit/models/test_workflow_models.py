@@ -6,6 +6,7 @@ in test_timezone.py / test_cron_utils.py; here we assert the composition.
 """
 
 from datetime import UTC, datetime
+import re
 
 from pydantic import ValidationError
 import pytest
@@ -21,6 +22,7 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowStep,
     WorkflowUpdate,
+    new_workflow_id,
     public_workflow_steps,
 )
 
@@ -71,6 +73,12 @@ class TestTriggerConfigCalculateNextRun:
     def test_result_is_utc(self) -> None:
         result = _schedule(tz="America/New_York").calculate_next_run(base_time=BASE)
         assert result.tzinfo == UTC
+
+
+class TestTriggerConfigUnknownTimezone:
+    def test_an_unknown_zone_names_itself_in_the_error(self) -> None:
+        with pytest.raises(ValueError, match="schedule timezone 'Mars/Olympus' names no zone"):
+            _schedule().calculate_next_run(base_time=BASE, user_timezone="Mars/Olympus")
 
 
 class TestTriggerConfigUpdateNextRun:
@@ -233,3 +241,57 @@ class TestStoredWorkflowsAreStrict:
         """The editor posts draft-only keys beside the config; none of them is stored."""
         trigger = TriggerConfig.model_validate({"type": "integration", "trigger_slug": "X"})
         assert "trigger_slug" not in trigger.model_dump()
+
+
+class TestWorkflowIdentityAndOwnership:
+    def test_a_minted_workflow_id_is_wf_plus_twelve_hex_digits(self) -> None:
+        assert re.fullmatch(r"wf_[0-9a-f]{12}", new_workflow_id())
+
+    def test_a_workflow_is_a_system_workflow_only_when_it_has_a_definition_key(self) -> None:
+        manual = TriggerConfig(type=TriggerType.MANUAL)
+        assert _workflow(manual, system_workflow_key="gmail:email_intelligence").is_system_workflow
+        assert not _workflow(manual).is_system_workflow
+
+
+class TestStoredWorkflowStateAgreesWithTheTable:
+    """The table's CHECK constraints, refused at the model with the reason named."""
+
+    @staticmethod
+    def _stored(**fields: object) -> dict[str, object]:
+        return TestStoredWorkflowsAreStrict._stored(**fields)
+
+    def test_a_deactivation_time_on_an_activated_workflow_is_refused(self) -> None:
+        stored = self._stored(activated=True, deactivated_at=BASE)
+        with pytest.raises(
+            ValidationError,
+            match=r"Value error, deactivated_at is set only while the workflow is off \[",
+        ):
+            WorkflowDocument.model_validate(stored)
+
+    def test_a_deactivation_time_on_a_switched_off_workflow_is_kept(self) -> None:
+        stored = self._stored(activated=False, deactivated_at=BASE)
+        assert WorkflowDocument.model_validate(stored).deactivated_at == BASE
+
+    def test_an_activated_explore_template_is_refused(self) -> None:
+        stored = self._stored(is_explore=True, activated=True, user_id=None)
+        with pytest.raises(
+            ValidationError, match=r"Value error, an explore template is never activated \["
+        ):
+            WorkflowDocument.model_validate(stored)
+
+    def test_an_ownerless_workflow_must_be_an_explore_template(self) -> None:
+        with pytest.raises(
+            ValidationError, match=r"Value error, only an explore template has no owner \["
+        ):
+            WorkflowDocument.model_validate(self._stored(user_id=None))
+
+    def test_an_ownerless_explore_template_is_accepted(self) -> None:
+        stored = self._stored(is_explore=True, activated=False, user_id=None)
+        assert WorkflowDocument.model_validate(stored).user_id is None
+
+    def test_a_repeated_step_id_is_refused(self) -> None:
+        step = {"id": "step_1", "title": "Read", "description": "Read mail", "category": "gmail"}
+        with pytest.raises(
+            ValidationError, match=r"Value error, a workflow lists each step once, by id \["
+        ):
+            WorkflowDocument.model_validate(self._stored(steps=[step, step]))

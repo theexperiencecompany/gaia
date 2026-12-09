@@ -330,14 +330,17 @@ class TestCreateWorkflow:
             mock_writer_factory.return_value = _writer_mock()
             mock_runner.execute = AsyncMock(return_value="output")
 
+            config = _make_config()
+            config["configurable"]["conversation_id"] = "conv-from-chat"
             result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(),
+                config=config,
                 user_request="run daily at 9am",
                 delivery=WorkflowDelivery.NOW,
             )
 
         assert result == direct_result
         assert mock_direct.await_args.kwargs["delivery"] is WorkflowDelivery.NOW
+        assert mock_direct.await_args.kwargs["source_conversation_id"] == "conv-from-chat"
         capture.assert_called_once_with(
             UserId(FAKE_USER_ID),
             WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="now"),

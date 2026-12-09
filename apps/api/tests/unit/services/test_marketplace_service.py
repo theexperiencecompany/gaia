@@ -11,6 +11,7 @@ import pytest
 
 from app.models.integration_models import (
     Integration,
+    IntegrationWithCreator,
     McpToolsRollupEntry,
     StoredIntegrationTool,
 )
@@ -207,6 +208,41 @@ class TestGetAllIntegrations:
         # (fetch_custom_integrations returns early)
         mock_repo.list_public_custom.assert_not_called()
         assert result.total == 0
+
+
+class TestPublicCustomIntegrations:
+    @pytest.mark.asyncio
+    @patch(f"{MODULE}.get_all_mcp_tools", new_callable=AsyncMock)
+    @patch(f"{MODULE}.integration_repository")
+    @patch("app.config.oauth_config.OAUTH_INTEGRATIONS", [])
+    async def test_each_listed_custom_integration_carries_its_own_clone_count(
+        self, mock_repo: MagicMock, mock_get_all: AsyncMock
+    ) -> None:
+        mock_get_all.return_value = {}
+        mock_repo.list_public_custom = AsyncMock(
+            return_value=[
+                IntegrationWithCreator(
+                    integration_id=f"custom-{n}",
+                    name=f"Custom {n}",
+                    description="Shared",
+                    category="developer",
+                    managed_by="mcp",
+                    is_public=True,
+                    clone_count=n,
+                )
+                for n in (3, 8)
+            ]
+        )
+
+        from app.services.integrations.marketplace import get_all_integrations
+
+        result = await get_all_integrations(category="developer")
+
+        mock_repo.list_public_custom.assert_awaited_once_with("developer")
+        assert {i.integration_id: i.clone_count for i in result.integrations} == {
+            "custom-3": 3,
+            "custom-8": 8,
+        }
 
 
 class TestGetIntegrationDetails:

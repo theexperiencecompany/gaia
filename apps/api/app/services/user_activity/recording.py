@@ -36,7 +36,7 @@ async def mark_user_seen(user_id: str, surface: EntrySurface) -> None:
             if not await client.set(gate, "1", nx=True, ex=LAST_ACTIVE_DEBOUNCE_SECONDS):
                 return
         except RedisError as e:
-            claimed = False
+            claimed = False  # pragma: no mutate — None is falsy too
             _log_redis_failure("gate_claim", e)
     recorded = False
     try:

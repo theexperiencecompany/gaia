@@ -918,7 +918,6 @@ class ProjectService:
                     name=project.name,
                     description=project.description,
                     color=project.color,
-                    is_default=False,
                 )
             )
         todo_count = await todo_repository.count_in_project(user_id, created.id)

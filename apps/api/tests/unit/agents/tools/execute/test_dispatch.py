@@ -530,6 +530,27 @@ class TestObservedShapeRecording:
         record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id=None)
         spawn.assert_called_once()
 
+    async def test_an_mcp_tools_shape_is_recorded_under_its_integration(self) -> None:
+        tool = _tool()
+        resolved = ResolvedTool(
+            tool.name, tool, is_integration=True, mcp_integration_id="custom-notes"
+        )
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.record_observed_shape") as record,
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+            )
+        record.assert_called_once_with(
+            "GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id="custom-notes"
+        )
+
     async def test_internal_tools_and_failures_record_nothing(self) -> None:
         tool = _tool(name="create_todo")
         with (

@@ -38,7 +38,7 @@ from app.services.files.store import (
     index_file,
     stored_summary,
 )
-from app.services.files.summaries import process_summary
+from app.services.files.summaries import process_summary, render_summary_markdown
 from app.utils.errors import AppError
 from app.utils.upload_validation import MAX_UPLOAD_BYTES
 from shared.py.analytics import UserId
@@ -1744,3 +1744,32 @@ class TestStoredSummary:
 
     def test_a_file_without_page_summaries_falls_back_to_its_description(self) -> None:
         assert stored_summary(_file_doc(page_wise_summary=None, description="plain")) == "plain"
+
+
+class TestRenderSummaryMarkdown:
+    def test_a_page_wise_summary_renders_each_page_in_order(self) -> None:
+        pages = [
+            {"summary": " first gist ", "data": {"page_number": 1, "content": " first body "}},
+            {"summary": "second gist", "data": {"page_number": 2, "content": "second body"}},
+        ]
+
+        markdown = render_summary_markdown("a.pdf", "application/pdf", "About a", pages)
+
+        assert markdown == (
+            "# Summary: a.pdf\n\n- Type: `application/pdf`\n\n"
+            "## Overview\n\nAbout a\n\n"
+            "## Page 1\n\n**Summary:** first gist\n\nfirst body\n\n"
+            "## Page 2\n\n**Summary:** second gist\n\nsecond body\n"
+        )
+
+    def test_a_page_without_summary_or_content_keeps_only_its_heading(self) -> None:
+        markdown = render_summary_markdown("a.pdf", "application/pdf", None, [{"data": {}}])
+
+        assert markdown == "# Summary: a.pdf\n\n- Type: `application/pdf`\n\n## Page ?\n"
+
+    def test_a_single_page_summary_renders_its_content_section(self) -> None:
+        markdown = render_summary_markdown(
+            "a.txt", "text/plain", None, {"data": {"content": " the text "}}
+        )
+
+        assert markdown.endswith("## Content\n\nthe text\n")

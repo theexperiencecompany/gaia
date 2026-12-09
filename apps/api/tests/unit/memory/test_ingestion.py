@@ -45,7 +45,7 @@ from app.constants.memory import (
     ReconcileOutcome,
 )
 from app.db.repositories.users import user_repository
-from app.db.tables.memory import MemoryEpisodeEntry, MemoryRecord
+from app.db.tables.memory import MemoryEpisode, MemoryEpisodeEntry, MemoryRecord
 from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
 from app.memory import cap_counter, ingestion, pg_store, vector_index
@@ -2508,3 +2508,24 @@ async def test_the_free_cap_is_read_for_the_retaining_user(boundaries: Boundarie
 
     plan_lookup.assert_awaited_with(USER)
     cached_lookup.assert_awaited_with(USER)
+
+
+class TestJournalEntries:
+    def test_a_stored_days_lines_keep_their_time_text_and_source_in_order(self) -> None:
+        episode = cast(
+            MemoryEpisode,
+            SimpleNamespace(
+                entries=[
+                    MemoryEpisodeEntry(time="09:15", text="Met Priya", source="conversation"),
+                    MemoryEpisodeEntry(time="11:40", text="Booked flights", source="email"),
+                ]
+            ),
+        )
+
+        assert pg_store.journal_entries(episode) == [
+            {"time": "09:15", "text": "Met Priya", "source": "conversation"},
+            {"time": "11:40", "text": "Booked flights", "source": "email"},
+        ]
+
+    def test_a_day_with_no_journal_has_no_lines(self) -> None:
+        assert pg_store.journal_entries(None) == []

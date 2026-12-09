@@ -207,6 +207,7 @@ class TestFormatWorkflowExecutionMessage:
 
         assert "DB Workflow" in result
         assert "DB Step" in result
+        assert "**Goal:** DB prompt" in result
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("trigger_type", ["gmail", None], ids=["email", "other"])

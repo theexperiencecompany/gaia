@@ -1,9 +1,14 @@
 """A skill's target as callers name it, against the integration the skills table keys it by."""
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 import pytest
 
 from app.agents.skills.target_integration import integration_target, target_integration_id
 from app.constants.skills import EXECUTOR_SUBAGENT_ID
+
+_MODULE = "app.agents.skills.target_integration"
 
 
 @pytest.mark.parametrize(
@@ -27,3 +32,14 @@ def test_a_target_no_integration_runs_is_refused() -> None:
 def test_an_integration_with_no_subagent_runs_no_skill() -> None:
     with pytest.raises(ValueError, match="runs no subagent"):
         integration_target("no-such-integration")
+
+
+def test_an_integration_whose_agent_config_turns_the_subagent_off_runs_no_skill() -> None:
+    integration = SimpleNamespace(
+        subagent_config=SimpleNamespace(has_subagent=False, agent_name="quiet_agent")
+    )
+    with (
+        patch(f"{_MODULE}.get_integration_by_id", return_value=integration),
+        pytest.raises(ValueError, match="runs no subagent"),
+    ):
+        integration_target("quiet")

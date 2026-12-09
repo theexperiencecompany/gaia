@@ -424,6 +424,28 @@ class TestHealthCheckDormant:
             "gaia_maintenance_notified:d7071d09ca908f903e13d1b4", "1", ex=SECONDS_PER_DAY
         )
 
+    @pytest.mark.parametrize(
+        ("activity_at", "idle_days"),
+        [(NOW - timedelta(days=12, hours=3), 12), (None, DORMANT_DAYS)],
+    )
+    @time_machine.travel(NOW, tick=False)
+    async def test_the_idle_days_it_reports_come_from_the_last_activity(
+        self, activity_at: datetime | None, idle_days: int
+    ):
+        syslog = AsyncMock()
+        verdict = AsyncMock(return_value="EXECUTE: send the follow-up email")
+        with (
+            patch(f"{MODULE}._read_canvas", AsyncMock(return_value="")),
+            patch(f"{MODULE}._health_check_verdict", verdict),
+            patch(f"{MODULE}.tracked_todo_service.schedule_execution", AsyncMock()),
+            patch(f"{MODULE}.todo_repository.update", AsyncMock()),
+            patch(f"{MODULE}.record_todo_activity", syslog),
+        ):
+            await _health_check_dormant(_doc(activity_at=activity_at), _pool())
+
+        assert f"dormant for {idle_days} days" in verdict.await_args.args[1]
+        assert syslog.await_args.args[3].startswith(f"re-queued after {idle_days} idle days to:")
+
     async def test_needs_attention_does_not_touch_the_schedule(self):
         pool = _pool()
         schedule = AsyncMock()

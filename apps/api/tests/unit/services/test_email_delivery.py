@@ -6,6 +6,7 @@ and the support/pro senders (per-recipient isolation).
 """
 
 from datetime import UTC, datetime
+import re
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -296,6 +297,42 @@ class TestSendSupportTeamNotification:
 
         m_send.assert_not_awaited()
 
+    async def test_rendered_body_carries_every_ticket_field(self):
+        notification = _support_notification(
+            type=SupportRequestType.FEATURE,
+            ticket_id="TKT-77",
+            title="Dark mode please",
+            description="Eyes hurt at night",
+            user_name="Zed Zephyr",
+            user_email="zed@example.com",
+        )
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_team_notification
+
+            await send_support_team_notification(notification, SUPPORT_EMAIL)
+
+        html = m_send.await_args.args[0].html
+        for expected in (
+            "Feature Request",
+            "[TKT-77]",
+            "Dark mode please",
+            "Eyes hurt at night",
+            "Zed Zephyr",
+            "zed@example.com",
+            f"{settings.FRONTEND_URL}/admin/support/TKT-77",
+        ):
+            assert expected in html
+
+    async def test_support_type_is_labelled_support_request(self):
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_team_notification
+
+            await send_support_team_notification(_support_notification(), SUPPORT_EMAIL)
+
+        html = m_send.await_args.args[0].html
+        assert "Support Request" in html
+        assert "Feature Request" not in html
+
 
 class TestSendSupportToUserEmail:
     async def test_confirmation_message_contract(self):
@@ -326,6 +363,38 @@ class TestSendSupportToUserEmail:
 
             with pytest.raises(RuntimeError, match="down"):
                 await send_support_to_user_email(_support_notification())
+
+    async def test_rendered_body_carries_every_ticket_field(self):
+        notification = _support_notification(
+            type=SupportRequestType.FEATURE,
+            ticket_id="TKT-88",
+            title="Dark mode please",
+            description="Eyes hurt at night",
+            user_name="Zed Zephyr",
+        )
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_to_user_email
+
+            await send_support_to_user_email(notification)
+
+        html = m_send.await_args.args[0].html
+        for expected in (
+            "Feature Request #TKT-88",
+            "Dark mode please",
+            "Eyes hurt at night",
+            "Zed Zephyr",
+        ):
+            assert expected in html
+        assert re.search(r"within\s+24 hours\s*<", html)
+
+    async def test_support_type_is_labelled_support_request(self):
+        with patch(f"{SENDERS_MOD}.send_email", new_callable=AsyncMock) as m_send:
+            from app.services.email.senders import send_support_to_user_email
+
+            await send_support_to_user_email(_support_notification())
+
+        html = m_send.await_args.args[0].html
+        assert "Support Request #TKT-1" in html
 
 
 class TestSendProSubscriptionEmail:
