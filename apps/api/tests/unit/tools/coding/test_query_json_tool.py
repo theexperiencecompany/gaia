@@ -56,6 +56,10 @@ RECORDS: list[JSONRecord] = [
 ]
 
 
+def _letter_records(letters: str) -> list[JSONRecord]:
+    return [{"letter": letter} for letter in letters]
+
+
 def _jsonl(tmp_path: Path, records=RECORDS) -> Path:
     f = tmp_path / "inbox.jsonl"
     f.write_text("\n".join(json.dumps(r) for r in records) + "\n")
@@ -88,6 +92,28 @@ def _mock_resolve(path: Path):
 )
 def test_match_condition(cond: _Condition, expected: bool) -> None:
     assert _match_condition(RECORDS[0], cond) is expected
+
+
+@pytest.mark.parametrize(
+    "op,actual,value,expected",
+    [
+        ("gt", 5, 3, True),
+        ("gt", 3, 5, False),
+        ("gt", 3, 3, False),
+        ("lt", 3, 5, True),
+        ("lt", 5, 3, False),
+        ("lt", 3, 3, False),
+        ("gt", "b", "a", True),
+        ("gt", "a", "a", False),
+        ("lt", "a", "b", True),
+        ("lt", "a", "a", False),
+    ],
+)
+def test_ordering_ops_are_strict_for_numbers_and_strings(
+    op: str, actual: object, value: object, expected: bool
+) -> None:
+    cond = _Condition(field="n", op=op, value=value)
+    assert _match_condition({"n": actual}, cond) is expected
 
 
 def test_match_condition_type_mismatch_is_false_not_error() -> None:
@@ -190,6 +216,28 @@ def test_unique_by() -> None:
     )
     assert isinstance(out, list)
     assert [r["threadId"] for r in out] == ["t1", "t2"]  # t1 deduped
+
+
+def test_group_count_by_orders_groups_by_count_not_by_value() -> None:
+    out = _apply_query(
+        _letter_records("azamaam"),
+        _Query(
+            where=[],
+            match="all",
+            fields=None,
+            sort_by=None,
+            order="desc",
+            limit=50,
+            count_only=False,
+            unique_by=None,
+            group_count_by="letter",
+        ),
+    )
+    assert out == [
+        {"value": "a", "count": 4},
+        {"value": "m", "count": 2},
+        {"value": "z", "count": 1},
+    ]
 
 
 def test_group_count_by() -> None:
@@ -493,3 +541,37 @@ async def test_tool_group_count_by_labels_end_to_end(tmp_path: Path) -> None:
             {"path": "inbox.jsonl", "group_count_by": "labels"}, config=CONFIG
         )
     assert "count" in out and "Error" not in out  # list-valued group key, no crash
+
+
+async def test_tool_sorts_by_field_in_the_requested_order(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "sort_by": "time", "order": "asc", "fields": ["time"]},
+            config=CONFIG,
+        )
+    assert [json.loads(line)["time"] for line in out.splitlines()] == [
+        "2026-06-01",
+        "2026-06-02",
+        "2026-06-03",
+    ]
+
+
+async def test_tool_defaults_to_newest_first(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "sort_by": "time", "fields": ["time"]}, config=CONFIG
+        )
+    assert [json.loads(line)["time"] for line in out.splitlines()] == [
+        "2026-06-03",
+        "2026-06-02",
+        "2026-06-01",
+    ]
+
+
+async def test_tool_dedupes_by_field(tmp_path: Path) -> None:
+    with _mock_resolve(_jsonl(tmp_path)):
+        out = await query_json.ainvoke(
+            {"path": "inbox.jsonl", "unique_by": "threadId", "fields": ["threadId"]},
+            config=CONFIG,
+        )
+    assert [json.loads(line)["threadId"] for line in out.splitlines()] == ["t1", "t2"]
