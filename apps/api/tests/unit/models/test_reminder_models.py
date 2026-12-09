@@ -1,6 +1,6 @@
 """Unit tests for reminder Pydantic models."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import ValidationError
@@ -94,7 +94,17 @@ class TestReminderModel:
     def test_naive_scheduled_at_becomes_utc(self):
         naive_dt = datetime(2030, 1, 1, 12, 0, 0)
         m = ReminderModel(**self._base_data(scheduled_at=naive_dt))
-        assert m.scheduled_at.tzinfo is not None
+        assert m.scheduled_at == datetime(2030, 1, 1, 12, 0, 0, tzinfo=UTC)
+
+    def test_an_aware_scheduled_at_keeps_its_own_zone(self):
+        kolkata = timezone(timedelta(hours=5, minutes=30))
+        aware = datetime(2030, 1, 1, 12, 0, 0, tzinfo=kolkata)
+        m = ReminderModel(**self._base_data(scheduled_at=aware))
+        assert m.scheduled_at.utcoffset() == timedelta(hours=5, minutes=30)
+
+    def test_a_reminder_with_no_scheduled_at_stays_without_one(self):
+        m = ReminderModel(**self._base_data(scheduled_at=None))
+        assert m.scheduled_at is None
 
 
 # ---------------------------------------------------------------------------
