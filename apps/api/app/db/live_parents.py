@@ -23,5 +23,5 @@ def live_parents(
         select(key)
         .where(owner == user_id, key.in_(sorted(keys)))
         .order_by(key)
-        .with_for_update(key_share=True)
+        .with_for_update(read=True, key_share=True)
     )
