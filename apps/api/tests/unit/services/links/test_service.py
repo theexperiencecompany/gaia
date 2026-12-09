@@ -837,6 +837,7 @@ class TestRotate:
             409,
             "link_rotate_conflict",
         )
+        store.links.get_live_for_target.assert_awaited_once_with(OWNER, link.live_target)
 
 
 class TestResolve:
