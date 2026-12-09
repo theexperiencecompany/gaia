@@ -307,6 +307,68 @@ class TestExtractUsernameWithLLM:
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "NOT_FOUND"
 
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_prompt_shows_each_email_subject_and_a_placeholder_when_missing(
+        self, mock_ainvoke_structured: AsyncMock, _mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        emails: list[dict[str, object]] = [
+            {"messageText": "Welcome back, @octocat! Your PR was merged.", "subject": "PR merged"},
+            {"messageText": "Security alert for your repository, please review soon."},
+        ]
+
+        await extract_username_with_llm("github", emails, user_id="u1")
+
+        prompt = mock_ainvoke_structured.await_args.args[1]
+        assert "Subject: PR merged\n" in prompt
+        assert "Subject: [No Subject]\n" in prompt
+
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_repeated_emails_reach_the_prompt_once(
+        self, mock_ainvoke_structured: AsyncMock, _mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        repeated: dict[str, object] = {
+            "messageText": "Your pull request was merged by octocat in the repo",
+            "subject": "PR merged",
+        }
+
+        await extract_username_with_llm("github", [repeated, dict(repeated)], user_id="u1")
+
+        prompt = mock_ainvoke_structured.await_args.args[1]
+        assert prompt.count("Subject: PR merged") == 1
+
+    @patch("app.agents.memory.profile_extractor._write_debug_json", new_callable=AsyncMock)
+    @patch("app.agents.memory.profile_extractor.ainvoke_structured", new_callable=AsyncMock)
+    async def test_debug_dump_lists_the_deduplicated_emails(
+        self, mock_ainvoke_structured: AsyncMock, mock_debug: AsyncMock
+    ) -> None:
+        mock_ainvoke_structured.return_value = UsernameExtraction(
+            username="octocat", confidence="high"
+        )
+        email: dict[str, object] = {
+            "messageText": "Your pull request was merged by octocat in the repo",
+            "subject": "PR merged",
+            "sender": "noreply@github.com",
+        }
+
+        await extract_username_with_llm("github", [email, dict(email)], user_id="u1")
+
+        dedup_call = next(c for c in mock_debug.await_args_list if c.args[1] == "deduplication")
+        assert dedup_call.args[2] == {
+            "platform": "github",
+            "original_count": 2,
+            "deduplicated_count": 1,
+            "removed_count": 1,
+            "unique_emails": [{"subject": "PR merged", "sender": "noreply@github.com"}],
+        }
+
 
 # ---------------------------------------------------------------------------
 # PLATFORM_CONFIG completeness
