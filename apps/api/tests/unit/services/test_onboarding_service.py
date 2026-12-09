@@ -694,11 +694,17 @@ class TestResetOnboarding:
             deleted.append(conversation_id)
             return True
 
+        async def _delete_demos(user_id: str) -> int:
+            return 3 if user_id == sample_user_id else 0
+
+        async def _delete_todos(user_id: str) -> int:
+            return 2 if user_id == sample_user_id else 0
+
         conversations.delete.side_effect = _delete
-        conversations.delete_onboarding_demos.return_value = 0
+        conversations.delete_onboarding_demos.side_effect = _delete_demos
 
         todos = AsyncMock()
-        todos.delete_onboarding_todos.return_value = 0
+        todos.delete_onboarding_todos.side_effect = _delete_todos
 
         integrations = AsyncMock()
         integrations.list_for_user.return_value = []
@@ -731,6 +737,8 @@ class TestResetOnboarding:
 
         assert deleted_conversations == ["conv-legacy", "conv-holo"]
         assert counts.conversation_deleted == 2
+        assert counts.todos_deleted == 2
+        assert counts.demo_conversations_deleted == 3
         mock_repo.reset_onboarding.assert_awaited_once_with(sample_user_id)
 
     async def test_a_full_reset_disconnects_integrations_and_clears_memories_for_that_user(
