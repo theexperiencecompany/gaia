@@ -189,11 +189,12 @@ class TestCreateReminder:
     ):
         m_schedule, _m_reschedule = mock_scheduler_base
         m_schedule.return_value = False
-        mock_repo.create.return_value = _reminder_document()
+        stored = _reminder_document()
+        mock_repo.create.return_value = stored
 
         with (
             patch("app.services.reminder_service.capture") as capture_event,
-            pytest.raises(ReminderNotArmedError),
+            pytest.raises(ReminderNotArmedError) as refused,
         ):
             await scheduler.create_reminder(
                 CreateReminderRequest(payload=sample_payload, scheduled_at=future_time),
@@ -201,6 +202,13 @@ class TestCreateReminder:
             )
 
         capture_event.assert_not_called()
+        assert refused.value == ReminderNotArmedError(
+            message="Reminder saved but its job could not be queued",
+            why="the job queue is unavailable",
+            fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+            status_code=503,
+            meta={"reminder_id": stored.id},
+        )
 
     async def test_creates_recurring_reminder_with_cron(
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
