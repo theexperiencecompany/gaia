@@ -17,7 +17,7 @@ Tests the real workflow service functions with mocked I/O boundaries
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import NoReturn
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,7 +27,7 @@ import pytest
 from app.agents.llm.exceptions import MalformedStructuredOutputError
 from app.constants.llm import LLM_RETRY_MAX_ATTEMPTS
 from app.constants.workflows import WorkflowDelivery
-from app.models.workflow_execution_models import WorkflowExecutionDocument
+from app.models.workflow_execution_models import RunEndReason, WorkflowExecutionDocument
 from app.models.workflow_models import (
     CreateWorkflowRequest,
     GeneratedStep,
@@ -337,6 +337,7 @@ class TestExecutionTracking:
             user_id=FAKE_USER_ID,
             status="success",
             started_at=started_at,
+            completed_at=started_at + timedelta(seconds=1.5),
             summary="Completed all steps",
             duration_seconds=1.5,
         )
@@ -369,6 +370,8 @@ class TestExecutionTracking:
             user_id=FAKE_USER_ID,
             status="failed",
             started_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
+            completed_at=datetime(2026, 1, 1, 12, 0, 2, tzinfo=UTC),
+            end_reason=RunEndReason.TIMED_OUT,
             error_message="Step 2 timed out",
             duration_seconds=2.0,
         )
@@ -410,6 +413,7 @@ class TestExecutionTracking:
                 user_id=FAKE_USER_ID,
                 status="success",
                 started_at=datetime(2026, 1, 1, 12, i, 0, tzinfo=UTC),
+                completed_at=datetime(2026, 1, 1, 12, i, 30, tzinfo=UTC),
                 trigger_type=TriggerType.MANUAL,
             )
             for i in range(3)
@@ -614,6 +618,7 @@ class TestExecutionFailure:
             started_at=started_at,
             completed_at=datetime(2026, 3, 15, 10, 5, 0, tzinfo=UTC),
             duration_seconds=300.0,
+            end_reason=RunEndReason.AGENT_ERROR,
             error_message="LLM API rate limit exceeded at step 3",
         )
 
