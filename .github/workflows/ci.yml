@@ -1221,6 +1221,7 @@ jobs:
           name: ${{ github.job }}-shard-${{ matrix.shard }}
           path: |
             .e2e/results
+            .e2e/timelines
             .e2e/report.html
             .e2e/report.json
             apps/bots/harness/test-results

@@ -47,6 +47,7 @@ from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 
 from app.config.settings import settings
 from app.constants.cache import PLANS_CACHE_KEYS
+from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
 from app.db.redis import redis_cache
 from app.models.payment_models import PlanDocument, PlanDuration, PlanTier
 from app.services.payments.payment_service import payment_service
@@ -283,7 +284,7 @@ async def setup_payment_plans(
     try:
         # The API reads the database named by the URI, not a hardcoded GAIA:
         # a linked worktree or the CI sim stack names its own database.
-        collection = client.get_default_database()["subscription_plans"]
+        collection = client[MONGO_DATABASE_NAME]["subscription_plans"]
 
         # Clean up old payment gateway indexes first
         if not dry_run:

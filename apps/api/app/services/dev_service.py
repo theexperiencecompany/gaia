@@ -267,7 +267,7 @@ async def _holds_other_account(user_id: str, platform: str, platform_user_id: st
 
 
 async def delete_dev_user(email: str) -> DeleteDevUserResponse:
-    """Remove a dev user and the todos/conversations/projects it owns."""
+    """Remove a dev user and the todos, conversations, projects and subscriptions it owns."""
     user = await require_dev_user(email)
     user_id = user.id
 
@@ -282,6 +282,7 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
     conversations_deleted = len(await conversation_repository.delete_all_for_user(user_id))
     projects_deleted = await project_repository.delete_all_for_user(user_id)
     await briefing_state_repository.delete(user_id)
+    await subscription_repository.delete_all_for_user(user_id)
     user_deleted = int(await user_repository.delete(user_id))
 
     log.info(

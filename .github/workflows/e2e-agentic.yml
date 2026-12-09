@@ -95,7 +95,7 @@ jobs:
 
       # The catalogue lives in Mongo. Reading the real test-mode prices needs
       # the key; without it the payment tests stay excluded below. The script
-      # writes to the URI's own database, which is the one the API reads.
+      # writes to MONGO_DB_NAME, the database the API reads.
       - name: Seed the Dodo test plans
         if: env.DODO_PAYMENTS_API_KEY != ''
         working-directory: apps/api

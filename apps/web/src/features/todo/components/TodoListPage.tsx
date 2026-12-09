@@ -181,7 +181,13 @@ export default function TodoListPage({ filters }: TodoListPageProps) {
   const handleTodoUpdate = useCallback(
     async (todoId: string, updates: TodoUpdate) => {
       try {
-        await updateTodoRef.current(todoId, updates);
+        if (useTodoStore.getState().todos.some((t) => t.id === todoId)) {
+          await updateTodoRef.current(todoId, updates);
+        } else {
+          // Left the shown list (e.g. just completed) but its sidebar is still
+          // open, so the store has no row to update: write it by id.
+          setFetchedTodo(await todoApi.updateTodo(todoId, updates));
+        }
         // The server decides which list a todo belongs on, so reload the one shown.
         if (changesListMembership(updates)) await refreshRef.current();
       } catch (error) {

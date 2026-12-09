@@ -89,6 +89,34 @@ test.describe("todos", () => {
     await expect(screen.getByRole("button", "Completed 1")).toBeVisible();
   });
 
+  test("a todo completed from its open sidebar can be reopened from that sidebar", async ({
+    account,
+    app,
+    request,
+    screen,
+    todo,
+  }) => {
+    await app.open("/todos");
+    const row = screen.getByRole("button", `Open todo ${todo.title}`);
+    await row.tap();
+    // The open sidebar carries its own checkbox beside the row's.
+    const checkbox = screen.getByRole(
+      "checkbox",
+      `Mark ${todo.title} complete`,
+    );
+    await expect(checkbox).toHaveCount(2);
+
+    await checkbox.last().tap();
+    await expect(row).toHaveCount(0);
+
+    await checkbox.last().tap();
+    await expect(row).toBeVisible();
+    const read = await request.get(apiUrl(`/api/v1/todos/${todo.id}`), {
+      headers: account.headers,
+    });
+    expect((await read.json<TodoRecord>()).completed).toBe(false);
+  });
+
   test("reopening a todo takes it off the Completed view without a reload", async ({
     account,
     app,
