@@ -424,6 +424,7 @@ class TestDeleteConversation:
         with patch("app.services.conversation_service.capture") as mock_capture:
             result = await delete_all_conversations(test_user)
         assert result.message == "All conversations deleted successfully"
+        mock_repo.chat_ids_for_user.assert_awaited_once_with(USER_ID)
         mock_repo.delete_all_chats_for_user.assert_awaited_once_with(USER_ID)
         owned = ((USER_ID, "conv_1"), (USER_ID, "conv_2"))
         unowned = (("conv_1",), ("conv_2",))
@@ -576,6 +577,20 @@ class TestGetStarredMessages:
         assert len(result.results) == 1
         assert result.results[0].conversation_id == "conv_1"
         mock_repo.list_pinned_messages.assert_awaited_once_with(USER_ID)
+
+    async def test_a_shown_list_that_lost_an_item_fails_loudly(self, mock_repo, test_user):
+        mock_repo.list_pinned_messages.return_value = [
+            ConversationMessageHit(conversation_id="conv_1", item=make_reply_item("a")),
+            ConversationMessageHit(conversation_id="conv_2", item=make_reply_item("b")),
+        ]
+        with (
+            patch(
+                "app.services.conversation_service.shown_items",
+                AsyncMock(return_value=[make_reply_item("a")]),
+            ),
+            pytest.raises(ValueError, match="zip"),
+        ):
+            await get_starred_messages(test_user)
 
     async def test_returns_empty(self, mock_repo, test_user):
         mock_repo.list_pinned_messages.return_value = []
@@ -760,6 +775,10 @@ class TestTrackedTodoChat:
         with patch("app.services.conversation_service.capture") as mock_capture:
             await delete_todo_conversations(USER_ID, ["todo-1", "todo-2"])
 
+        assert [c.args for c in mock_repo.find_todo_conversation_id.await_args_list] == [
+            (USER_ID, "todo-1"),
+            (USER_ID, "todo-2"),
+        ]
         mock_repo.delete_for_todos.assert_awaited_once_with(USER_ID, ["todo-1", "todo-2"])
         owned = ((USER_ID, "conv-1"), (USER_ID, "conv-2"))
         unowned = (("conv-1",), ("conv-2",))
