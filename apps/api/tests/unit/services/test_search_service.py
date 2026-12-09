@@ -175,6 +175,21 @@ class TestSearchMessagesErrors:
         assert exc_info.value.status_code == 500
         assert "Failed to perform search" in exc_info.value.detail
 
+    async def test_a_hit_that_loses_its_shown_item_fails_the_search_instead_of_dropping_it(
+        self, mock_conversation_repo, mock_note_repo, mock_get_context_window
+    ):
+        mock_conversation_repo.search.return_value = _conversation_results()
+        mock_note_repo.search_by_plaintext.return_value = []
+        first_hit = _conversation_results().messages[0].item
+
+        with (
+            patch.object(search_service, "shown_items", AsyncMock(return_value=[first_hit])),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            await search_messages("Python", FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 500
+
     async def test_error_detail_contains_exception_message(
         self, mock_conversation_repo, mock_note_repo, mock_get_context_window
     ):
