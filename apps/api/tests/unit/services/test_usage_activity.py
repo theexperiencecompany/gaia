@@ -6,6 +6,7 @@ tests/contracts/postgres/test_llm_calls_usage.py; everything inside usage_activi
 
 from collections.abc import Iterator
 from datetime import date
+import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -116,6 +117,8 @@ class TestGetActivity:
         await get_activity(USER, 2)
 
         rollups.assert_any_await(USER, date(2026, 3, 3))
+        # The window is too short to reuse for the percentile total, so it is read again, for the same user.
+        assert [read.args[0] for read in rollups.await_args_list] == [USER, USER]
 
     async def test_an_earned_tier_and_its_percentile_reach_the_response(
         self, rollups: AsyncMock
@@ -127,11 +130,27 @@ class TestGetActivity:
 
         with patch.object(
             llm_calls_repository, "rank_thresholds", AsyncMock(return_value=thresholds)
-        ):
+        ) as ranks:
             result = await get_activity(USER, 365)
 
         assert result.tier == "gold"
         assert result.percentile == 99.0
+        ranks.assert_awaited_once_with(
+            date(2026, 2, 3), {"p999": 0.001, "p99": 0.01, "p90": 0.10, "p75": 0.25}
+        )
+
+    async def test_days_are_utc_days_whatever_zone_the_server_runs_in(
+        self, rollups: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("TZ", "America/Los_Angeles")
+        time.tzset()
+        try:
+            result = await get_activity(USER, 2)
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+        assert [day.date for day in result.days] == [date(2026, 3, 3), TODAY]
 
     async def test_a_row_predating_the_token_fields_contributes_its_count_and_zero_tokens(
         self, rollups: AsyncMock
