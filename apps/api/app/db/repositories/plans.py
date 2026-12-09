@@ -5,7 +5,7 @@ plan-list cache in the payment service (a non-entity Redis cache of PlanResponse
 where it is, so this repository holds no policy.
 """
 
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.billing import SubscriptionPlanRow
 from app.models.payment_models import PlanDocument, PlanDuration, PlanUpdate
 
@@ -20,7 +20,7 @@ class PlansRepository(PostgresRepository[PlanDocument, PlanUpdate]):
     async def list_plans(self, *, active_only: bool = True) -> list[PlanDocument]:
         """All plans (or only active ones), cheapest first."""
         where = (SubscriptionPlanRow.is_active.is_(True),) if active_only else ()
-        return await self._find(*where, sort=[("amount", 1)])
+        return await self._find(*where, sort=[("amount", ASCENDING)])
 
     async def get_by_name_and_duration(
         self, name: str, duration: PlanDuration

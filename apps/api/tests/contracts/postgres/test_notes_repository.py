@@ -112,6 +112,14 @@ class TestListNotes:
         assert [note.id for note in notes] == [first.id, second.id]
         assert [note.plaintext for note in notes] == ["a", "b"]
 
+    async def test_notes_list_by_creation_time_whatever_order_they_were_stored_in(self, repo):
+        recent = await repo.create(_note("recent", created_at=datetime(2026, 3, 2, tzinfo=UTC)))
+        old = await repo.create(_note("old", created_at=datetime(2026, 3, 1, tzinfo=UTC)))
+
+        notes = await repo.list_notes(user_id=OWNER)
+
+        assert [note.id for note in notes] == [old.id, recent.id]
+
     async def test_a_cached_list_hides_a_row_written_behind_the_repository_until_the_next_write(
         self, repo, pg_engine
     ):

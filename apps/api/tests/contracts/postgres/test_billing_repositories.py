@@ -350,9 +350,10 @@ class TestPlans:
 
     async def test_get_by_name_and_duration(self) -> None:
         monthly = await plans.create(_plan("Pro", 3000))
-        await plans.create(_plan("Pro", 30000, duration=PlanDuration.YEARLY))
+        yearly = await plans.create(_plan("Pro", 30000, duration=PlanDuration.YEARLY))
 
         assert await plans.get_by_name_and_duration("Pro", PlanDuration.MONTHLY) == monthly
+        assert await plans.get_by_name_and_duration("Pro", PlanDuration.YEARLY) == yearly
         assert await plans.get_by_name_and_duration("Team", PlanDuration.MONTHLY) is None
 
 

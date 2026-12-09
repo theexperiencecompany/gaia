@@ -10,7 +10,7 @@ from datetime import datetime
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.platform_links import Platform
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.identity import PendingPlatformRegistrationRow
 from app.db.unit_of_work import unit_of_work
 from app.models.platform_models import (
@@ -69,7 +69,7 @@ class PendingPlatformRegistrationsRepository(
         self, platform: str, cutoff: datetime
     ) -> list[PendingPlatformRegistrationDocument]:
         return await self._find(
-            _Row.platform == platform, _Row.created_at < cutoff, sort=[("created_at", 1)]
+            _Row.platform == platform, _Row.created_at < cutoff, sort=[("created_at", ASCENDING)]
         )
 
     async def delete_for_user(self, user_id: str, platform: str) -> int:

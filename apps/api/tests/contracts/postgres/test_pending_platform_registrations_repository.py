@@ -149,6 +149,39 @@ class TestPendingPlatformRegistrationsRepository:
         # Oldest first: a partially-drained sweep releases the longest-held seats.
         assert [record.user_id for record in expired] == [USERS["oldest"], USERS["newer"]]
 
+    async def test_a_record_exactly_at_the_cutoff_is_not_yet_expired(self, repo):
+        await repo.record(
+            user_id=USERS["u1"], platform="imessage", platform_user_id="+1", created_at=NOW
+        )
+
+        assert await repo.find_older_than("imessage", NOW) == []
+
+    async def test_delete_for_user_leaves_the_users_other_platforms(self, repo):
+        for platform in ("imessage", "discord"):
+            await repo.record(
+                user_id=USERS["u1"], platform=platform, platform_user_id="+1", created_at=NOW
+            )
+
+        assert await repo.delete_for_user(USERS["u1"], "imessage") == 1
+
+        assert await repo.get_for_user(USERS["u1"], "discord") is not None
+
+    async def test_delete_by_platform_user_id_takes_only_that_platforms_handle(self, repo):
+        await repo.record(
+            user_id=USERS["u1"], platform="imessage", platform_user_id="+1", created_at=NOW
+        )
+        await repo.record(
+            user_id=USERS["u2"], platform="discord", platform_user_id="+1", created_at=NOW
+        )
+        await repo.record(
+            user_id=USERS["other"], platform="imessage", platform_user_id="+2", created_at=NOW
+        )
+
+        assert await repo.delete_by_platform_user_id("imessage", "+1") == 1
+
+        assert await repo.get_for_user(USERS["u2"], "discord") is not None
+        assert await repo.get_for_user(USERS["other"], "imessage") is not None
+
     async def test_delete_for_user_removes_only_that_users_platform_record(self, repo):
         await repo.record(
             user_id=USERS["u1"],

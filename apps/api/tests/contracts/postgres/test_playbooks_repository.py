@@ -8,6 +8,7 @@ write's lifecycle arithmetic is checked against lifecycle.transition for every s
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
@@ -15,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.workflows import WorkflowDelivery
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.playbooks import PlaybooksRepository
 from app.db.repositories.workflows import workflow_repository
 from app.models.playbook_models import (
@@ -181,6 +182,29 @@ class TestUpsert:
         )
         assert stored.last_run_status is PlaybookRunStatus.NOT_RUN
         assert await _rows(pg_engine) == 1
+
+    async def test_a_first_write_ignores_the_outcome_the_caller_carried(
+        self, repo: PlaybooksRepository
+    ) -> None:
+        carried = make_doc(
+            last_run_status=PlaybookRunStatus.SUCCESS, last_run_reason="old", heal_attempts=3
+        )
+
+        stored = await repo.upsert_for_workflow(carried)
+
+        assert (stored.last_run_status, stored.last_run_reason, stored.heal_attempts) == (
+            PlaybookRunStatus.NOT_RUN,
+            None,
+            0,
+        )
+
+    async def test_an_upsert_that_returns_no_row_is_an_error(
+        self, repo: PlaybooksRepository, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(repo, "_one", AsyncMock(return_value=None))
+
+        with pytest.raises(RepositoryError, match=f"workflow {WORKFLOW_ID} returned no row"):
+            await repo.upsert_for_workflow(make_doc())
 
     async def test_a_rewrite_overwrites_in_place_keeping_the_id_and_created_at(
         self, repo: PlaybooksRepository, pg_engine: AsyncEngine
