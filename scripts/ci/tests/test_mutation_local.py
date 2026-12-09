@@ -86,3 +86,23 @@ def test_modules_that_map_contract_tests_share_one_lane() -> None:
     lanes = mutation.local_lanes([contract_c, unit_a, contract_d, unit_b])
 
     assert lanes == [[unit_a], [unit_b], [contract_c, contract_d]]
+
+
+GIB = 1024**3
+
+
+@pytest.mark.parametrize(
+    ("lanes", "budget", "ram", "expected"),
+    [
+        (1, 13, 64 * GIB, (1, 13)),
+        (400, 13, 64 * GIB, (6, 2)),
+        (400, 13, 8 * GIB, (4, 3)),
+        (3, 13, 64 * GIB, (3, 4)),
+        (400, 1, 64 * GIB, (1, 1)),
+    ],
+)
+def test_a_wide_run_spreads_the_budget_over_lanes_within_memory(
+    lanes: int, budget: int, ram: int, expected: tuple[int, int]
+) -> None:
+    """A 477-module run used to start 4 modules at a time, each with idle workers through its serial startup."""
+    assert mutation.local_parallelism(lanes, budget, ram) == expected
