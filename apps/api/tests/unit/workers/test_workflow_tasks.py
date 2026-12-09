@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator
 from contextlib import ExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import uuid4
@@ -50,13 +51,18 @@ from app.models.notification.notification_models import (
     RedirectConfig,
     notification_id,
 )
-from app.models.playbook_models import PlaybookRunStatus
+from app.models.playbook_models import PlaybookRunOutcome, PlaybookRunStatus
 from app.models.scheduler_models import DeactivationReason
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.models.trigger_gate_models import QuietHoursBypass
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.models.workflow_execution_models import RecordedCall, RunEndReason, RunMode
-from app.models.workflow_models import TriggerType, WorkflowExecutionRequest, WorkflowStep
+from app.models.workflow_models import (
+    IntegrationRef,
+    TriggerType,
+    WorkflowExecutionRequest,
+    WorkflowStep,
+)
 from app.services.briefing.held import HeldSource
 from app.services.conversation.outcome import EntryOutcome
 from app.services.delivery.chat_channel import ChatChannel, InApp
@@ -65,6 +71,7 @@ from app.services.links.urls import build_url
 from app.services.notification.orchestrator import Notified
 from app.services.workflow.conversation_service import build_selected_workflow_data
 from app.services.workflow.execution_service import (
+    WorkflowFireInterrupted,
     WorkflowFireTimedOut,
     WorkflowRunContinues,
     WorkflowTurnFailed,
@@ -2940,3 +2947,153 @@ async def test_a_system_run_never_checks_a_fresh_playbook() -> None:
     assert closed.close == workflow_tasks.FireClose(
         summary="Brief sent", checks_fresh_playbook=False
     )
+
+
+class TestARecurringWorkflowIsRearmedOnlyWhileItIsLive:
+    """Only a scheduler-originated fire of an activated recurring workflow arms the next occurrence."""
+
+    @staticmethod
+    def _live(**overrides: object) -> SimpleNamespace:
+        fields: dict[str, object] = {
+            "recurrence": "0 9 * * *",
+            "activated": True,
+            "occurrence_count": 2,
+        }
+        return SimpleNamespace(**{**fields, **overrides})
+
+    async def test_a_live_recurring_schedule_fire_arms_the_next_occurrence(self) -> None:
+        scheduler, workflow = AsyncMock(), self._live()
+
+        await workflow_tasks._rearm_if_scheduled(scheduler, workflow, TriggerType.SCHEDULE.value)
+
+        scheduler.handle_recurring_task.assert_awaited_once_with(workflow, 3)
+
+    @pytest.mark.parametrize(
+        "workflow",
+        [
+            None,
+            SimpleNamespace(recurrence=None, activated=True, occurrence_count=0),
+            SimpleNamespace(recurrence="0 9 * * *", activated=False, occurrence_count=0),
+        ],
+        ids=["no_workflow", "not_recurring", "deactivated_mid_fire"],
+    )
+    async def test_a_workflow_that_is_gone_one_shot_or_off_is_not_rearmed(
+        self, workflow: SimpleNamespace | None
+    ) -> None:
+        scheduler = AsyncMock()
+
+        await workflow_tasks._rearm_if_scheduled(scheduler, workflow, TriggerType.SCHEDULE.value)
+
+        scheduler.handle_recurring_task.assert_not_awaited()
+
+    async def test_a_manual_fire_never_moves_the_schedule(self) -> None:
+        scheduler = AsyncMock()
+
+        await workflow_tasks._rearm_if_scheduled(scheduler, self._live(), TriggerType.MANUAL.value)
+
+        scheduler.handle_recurring_task.assert_not_awaited()
+
+
+class TestAFireTheGateRefusesSaysWhy:
+    async def test_a_duplicate_scheduled_fire_reports_the_claim_it_lost(self) -> None:
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        seams.scheduler.claim_task_for_execution = AsyncMock(return_value=False)
+
+        with ExitStack() as stack:
+            seams.enter(stack)
+            result = await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
+
+        assert result == f"Workflow {workflow.id} already claimed; skipped duplicate scheduled fire"
+
+    async def test_a_disconnected_fire_records_a_skip_naming_every_integration_by_name(
+        self,
+    ) -> None:
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        missing = [
+            IntegrationRef(id="gmail", name="Gmail"),
+            IntegrationRef(id="notion", name="Notion"),
+        ]
+
+        with ExitStack() as stack:
+            seams.enter(stack)
+            stack.enter_context(
+                patch(f"{MODULE}.pause_workflow_before_fire", AsyncMock(return_value=missing))
+            )
+            stack.enter_context(
+                patch(f"{MODULE}._notify_workflow_paused_for_integrations", AsyncMock())
+            )
+            seams.scheduler.claim_task_for_execution = AsyncMock(return_value=True)
+            await execute_workflow_by_id({}, workflow.id, SCHEDULED_FIRE)
+
+        skipped = seams.skipped_row.await_args.args[0]
+        assert skipped.summary == "Skipped: Gmail, Notion is not connected"
+
+
+class TestARunnerThatQuotaStopsAFireMidRunRecordsNoSkip:
+    async def test_a_quota_refusal_after_the_run_opened_leaves_the_run_as_the_record(self):
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        seams.chat.side_effect = RateLimitExceededException(
+            feature="trigger_workflow_executions", plan_required="pro"
+        )
+
+        with ExitStack() as stack:
+            seams.enter(stack)
+            stack.enter_context(patch(f"{MODULE}._record_run_failure", AsyncMock()))
+            await execute_workflow_by_id({}, workflow.id)
+
+        seams.skipped_row.assert_not_awaited()
+
+    async def test_a_quota_refusal_before_any_run_is_recorded_as_a_skipped_run(self):
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        seams.cost_budget.side_effect = RateLimitExceededException(
+            feature="trigger_workflow_executions", plan_required="pro"
+        )
+
+        with ExitStack() as stack:
+            seams.enter(stack)
+            await execute_workflow_by_id({}, workflow.id)
+
+        seams.create_execution.assert_not_awaited()
+        assert seams.skipped_row.await_args.args[0].end_reason is RunEndReason.QUOTA_EXHAUSTED
+
+
+class TestADeadTriesOpenRunsAreClosedAndFailTheirShortcut:
+    async def test_a_run_a_dead_try_left_open_is_closed_as_interrupted_and_fails_its_playbook(
+        self,
+    ) -> None:
+        workflow = _make_workflow()
+        seams = _FirePatches(workflow)
+        stranded = SimpleNamespace(
+            workflow_id="wf_dead", user_id="u_dead", execution_id="exec_dead"
+        )
+        closed = AsyncMock(return_value=[stranded])
+
+        with ExitStack() as stack:
+            seams.enter(stack)
+            stack.enter_context(
+                patch.object(workflow_executions_repository, "close_interrupted", closed)
+            )
+            await execute_workflow_by_id({**FIRE_JOB, "job_try": 2}, workflow.id)
+
+        interrupted = str(WorkflowFireInterrupted())
+        assert closed.await_args.args[1] == interrupted
+        seams.record_run_outcome.assert_any_await(
+            "wf_dead",
+            "u_dead",
+            PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=interrupted),
+        )
+
+    async def test_two_jobs_enqueued_at_the_same_instant_never_share_a_run_id(self) -> None:
+        workflow = _make_workflow()
+        first, _ = await _fire_try(
+            workflow, {**FIRE_JOB, "job_id": "execute_workflow_by_id:a", "job_try": 1}
+        )
+        second, _ = await _fire_try(
+            workflow, {**FIRE_JOB, "job_id": "execute_workflow_by_id:b", "job_try": 1}
+        )
+
+        assert _opened_id(first) != _opened_id(second)
