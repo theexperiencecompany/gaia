@@ -130,3 +130,15 @@ async def test_an_entry_that_changes_nothing_shown_publishes_alone_to_its_conver
     logged = accepted.appended.logged
     assert rt.frames.published == [EntryFrame(seq=logged.seq, at=logged.at, entry=user("u2"))]
     assert rt.frames.conversations == [CONVERSATION]
+
+
+async def test_an_entry_commits_with_the_write_the_caller_asked_to_go_alongside() -> None:
+    rt = Runtime()
+    ran: list[str] = []
+
+    async def alongside() -> None:
+        ran.append("alongside")
+
+    await accept(rt.ports, CONVERSATION, USER, user("u1"), alongside=alongside)
+
+    assert ran == ["alongside"]
