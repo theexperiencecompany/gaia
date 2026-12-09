@@ -85,7 +85,24 @@ def test_modules_that_map_contract_tests_share_one_lane() -> None:
 
     lanes = mutation.local_lanes([contract_c, unit_a, contract_d, unit_b])
 
-    assert lanes == [[unit_a], [unit_b], [contract_c, contract_d]]
+    assert lanes == [[contract_c, contract_d], [unit_a], [unit_b]]
+
+
+def test_services_modules_spread_over_lanes_that_each_have_their_own_worker() -> None:
+    """191 contract-mapped modules ran one after another in a single lane: hours on one core."""
+    contracts = [
+        _module(f"app/c{i}.py", f"tests/contracts/postgres/test_c{i}.py") for i in range(5)
+    ]
+    unit = _module("app/u.py", "tests/unit/test_u.py")
+
+    lanes = mutation.local_lanes([*contracts, unit], services_lanes=2)
+
+    assert lanes == [
+        [contracts[0], contracts[2], contracts[4]],
+        [contracts[1], contracts[3]],
+        [unit],
+    ]
+    assert [mutation.local_services_worker(i) for i in range(2)] == ["gw1", "gw2"]
 
 
 GIB = 1024**3

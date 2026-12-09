@@ -149,6 +149,9 @@ LOCAL_LOG_DIR = Path("verify-logs/mutation")
 LOCAL_WORKERS_PER_LANE = 2
 # Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
 LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
+# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# RabbitMQ vhosts, gw0 being the unit lanes'.
+LOCAL_MAX_SERVICES_LANES = 8
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -932,14 +935,26 @@ def cmd_local(args: list[str]) -> int:
         return _run_local(args)
 
 
-def local_lanes(modules: list[ModuleWork]) -> list[list[ModuleWork]]:
-    """Split modules into lanes that run side by side; every services module shares one lane.
+def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list[ModuleWork]]:
+    """Split modules into lanes that run side by side, the services lanes first.
 
-    The contract tests of every module read and empty one Postgres database and one Redis, so
-    two of them at once delete each other's rows mid-test.
+    Services modules are dealt over at most services_lanes lanes, each later given its own
+    xdist worker id (local_services_worker): the test-services databases, Redis DB and vhost
+    are keyed on it, so lanes never empty each other's rows mid-test. A services lane runs its
+    modules one after another, so they start first.
     """
     services = [m for m in modules if m.needs_services]
-    return [[m] for m in modules if not m.needs_services] + ([services] if services else [])
+    count = min(max(services_lanes, 1), len(services))
+    shared = [services[i::count] for i in range(count)]
+    return shared + [[m] for m in modules if not m.needs_services]
+
+
+def local_services_worker(lane_index: int) -> str:
+    """Return the xdist worker id services lane lane_index runs its contract tests as.
+
+    gw0 stays with the unit lanes, which share it as they always have.
+    """
+    return f"gw{lane_index + 1}"
 
 
 def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
@@ -974,7 +989,7 @@ def _run_local(args: list[str]) -> int:
 
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
-    lanes = local_lanes(modules)
+    lanes = local_lanes(modules, min(budget // LOCAL_WORKERS_PER_LANE, LOCAL_MAX_SERVICES_LANES))
     ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     jobs, workers = local_parallelism(len(lanes), budget, ram)
     jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
@@ -985,7 +1000,7 @@ def _run_local(args: list[str]) -> int:
         flush=True,
     )
 
-    def run_one(work: ModuleWork) -> tuple[ModuleWork, str]:
+    def run_one(work: ModuleWork, lane_env: dict[str, str]) -> tuple[ModuleWork, str]:
         slug = work.module.replace("/", "_")
         output = LOCAL_LOG_DIR / f"{slug}.out"
         with output.open("w") as out:
@@ -996,6 +1011,7 @@ def _run_local(args: list[str]) -> int:
                     "GROUP": _compact([work.to_group()]),
                     "SHARD_LOG": str(LOCAL_LOG_DIR / f"{slug}.log"),
                     "MUTMUT_MAX_CHILDREN": children,
+                    **lane_env,
                 },
                 stdout=out,
                 stderr=subprocess.STDOUT,
@@ -1015,11 +1031,16 @@ def _run_local(args: list[str]) -> int:
         print(line, flush=True)
         return work, status
 
-    def run_lane(lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
-        return [run_one(work) for work in lane]
+    def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
+        lane_env = (
+            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+        )
+        return [run_one(work, lane_env) for work in lane]
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        outcomes = [outcome for lane in pool.map(run_lane, lanes) for outcome in lane]
+        outcomes = [
+            outcome for lane in pool.map(run_lane, range(len(lanes)), lanes) for outcome in lane
+        ]
 
     errored = [w.module for w, status in outcomes if status == "error"]
     failed = [w.module for w, status in outcomes if status == "survivors"]
