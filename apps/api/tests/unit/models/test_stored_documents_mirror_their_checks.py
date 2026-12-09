@@ -32,6 +32,7 @@ from app.models.short_link_models import DeletedTarget, ShortLinkTargetType
 from app.models.todo_models import InboxDeskState, SubTask, TodoDocument
 from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument, WorkflowStep
+from tests.helpers import value_error_match
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 OWNER = "6b186d3621a7b3e563cbd586"
@@ -120,7 +121,10 @@ def test_a_reminder_pause_time_belongs_to_a_paused_reminder() -> None:
         "payload": {"title": "x", "body": "y"},
         "paused_at": NOW,
     }
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("paused_at is set only while the reminder is paused"),
+    ):
         ReminderDocument.model_validate(fields)
     assert ReminderDocument.model_validate({**fields, "status": "paused"}).paused_at == NOW
 
@@ -152,21 +156,39 @@ def test_a_workflow_names_only_a_registered_trigger() -> None:
 
 
 def test_a_run_has_no_completion_time_exactly_while_it_runs() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a run has no completed_at exactly while it is running"),
+    ):
         _execution(status="running", completed_at=NOW)
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a run has no completed_at exactly while it is running"),
+    ):
         _execution(status="success")
 
 
 def test_a_run_has_an_end_reason_exactly_when_it_neither_runs_nor_succeeded() -> None:
-    with pytest.raises(ValidationError):
+    reason = "a run has an end_reason exactly when it neither runs nor succeeded"
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
         _execution(status="success", completed_at=NOW, end_reason="agent_error")
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
         _execution(status="failed", completed_at=NOW)
 
 
+def test_a_skip_reason_belongs_to_a_skipped_run_and_only_to_one() -> None:
+    reason = "a skip reason belongs to a skipped run, and only to one"
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
+        _execution(status="failed", completed_at=NOW, end_reason="overlapped")
+    with pytest.raises(ValidationError, match=value_error_match(reason)):
+        _execution(status="skipped", completed_at=NOW, end_reason="agent_error")
+
+
 def test_a_skipped_run_ends_when_it_started() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a skipped run never ran, so it ends when it started"),
+    ):
         _execution(
             status="skipped",
             completed_at=datetime(2026, 1, 2, tzinfo=UTC),
@@ -180,20 +202,28 @@ def test_a_run_names_one_of_the_trigger_kinds() -> None:
 
 
 def test_a_deleted_target_keeps_a_path_only_for_a_workspace_file() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError, match=value_error_match("only a workspace file keeps a path")
+    ):
         DeletedTarget(type=ShortLinkTargetType.BRIEFING, path="a.txt")
     assert DeletedTarget(type=ShortLinkTargetType.WORKSPACE_FILE, path="a.txt").path == "a.txt"
 
 
 def test_a_notification_carries_the_request_it_stores() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("the stored request carries the record's id, owner and time"),
+    ):
         _notification(id="another")
 
 
 def test_a_notification_holds_one_status_per_channel_in_channel_order() -> None:
     delivered = ChannelDeliveryStatus(channel_type="push", status=NotificationStatus.DELIVERED)
     other = ChannelDeliveryStatus(channel_type="conversation", status=NotificationStatus.DELIVERED)
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a notification holds one delivery status per channel"),
+    ):
         _notification(channels=[delivered, delivered])
     kept = _notification(channels=[delivered, other]).channels
     assert [channel.channel_type for channel in kept] == ["conversation", "push"]
@@ -204,13 +234,18 @@ def test_an_account_appears_once_on_a_user_integration() -> None:
     again = IntegrationAccount(id="a1", connected_account_id="c2", label="two")
     same_provider = IntegrationAccount(id="a2", connected_account_id="c1", label="three")
     for accounts in ([first, again], [first, same_provider]):
-        with pytest.raises(ValidationError):
+        with pytest.raises(
+            ValidationError,
+            match=value_error_match("an account appears once, by its id and by the provider's"),
+        ):
             UserIntegrationDocument(user_id=OWNER, integration_id="gmail", accounts=accounts)
 
 
 def test_an_integration_lists_each_tool_once() -> None:
     twice = [StoredIntegrationTool(name="read"), StoredIntegrationTool(name="read")]
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError, match=value_error_match("an integration lists each tool once, by name")
+    ):
         Integration(
             integration_id="i",
             name="n",

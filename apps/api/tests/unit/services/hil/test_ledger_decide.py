@@ -9,6 +9,7 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 import pytest
 import time_machine
 
@@ -65,7 +66,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
-from tests.helpers import ledger_facts
+from tests.helpers import ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
 
 MODULE = "app.services.hil.ledger_decide"
@@ -2684,3 +2685,15 @@ class TestDraftSendVerificationAtRedeem:
         assert "LookupError" in res.detail
         dispatch.assert_not_awaited()
         repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+
+
+@pytest.mark.unit
+class TestApprovalLedgerOwner:
+    @pytest.mark.parametrize(
+        "half", [{"owner_run_type": "workflow"}, {"owner_id": "wf-1"}], ids=["type_only", "id_only"]
+    )
+    def test_an_owner_missing_its_run_type_or_its_id_is_refused(self, half: dict[str, str]) -> None:
+        with pytest.raises(
+            ValidationError, match=value_error_match("owner_run_type and owner_id are set together")
+        ):
+            _doc(**half)

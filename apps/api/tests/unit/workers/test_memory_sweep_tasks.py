@@ -86,9 +86,13 @@ class TestSweepExpiredMemoriesTask:
             ]
         )
 
-        assert mocks["render"].await_count == 2
-        assert mocks["set_count"].await_count == 2
-        assert mocks["invalidate"].await_count == 2
+        for seam in ("render", "invalidate"):
+            assert sorted(call.args for call in mocks[seam].await_args_list) == [("u1",), ("u2",)]
+        assert sorted(call.args for call in mocks["count"].await_args_list) == [("u1",), ("u2",)]
+        assert sorted(call.args for call in mocks["set_count"].await_args_list) == [
+            ("u1", 3),
+            ("u2", 3),
+        ]
 
     async def test_users_are_repaired_concurrently_up_to_the_bound(self) -> None:
         mocks = self._patches(

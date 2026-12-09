@@ -140,7 +140,8 @@ class TestNightlyJobComposition:
     async def test_the_nightly_job_runs_all_three_phases(self) -> None:
         # The cron table wires the job; this pins that the job itself still calls
         # every phase — the stale-spawn sweep has no other trigger.
-        manager = SimpleNamespace(pool=object(), get_checkpointer=lambda: object())
+        pool, checkpointer = object(), object()
+        manager = SimpleNamespace(pool=pool, get_checkpointer=lambda: checkpointer)
         orphan = AsyncMock(
             return_value={
                 "threads_total": 5,
@@ -167,7 +168,7 @@ class TestNightlyJobComposition:
         ):
             summary = await prune_checkpoint_versions({})
 
-        orphan.assert_awaited_once()
-        spawn.assert_awaited_once()
-        prune.assert_awaited_once()
+        orphan.assert_awaited_once_with(pool, checkpointer)
+        spawn.assert_awaited_once_with(pool, checkpointer)
+        prune.assert_awaited_once_with(pool)
         assert "stale_spawns=2" in summary

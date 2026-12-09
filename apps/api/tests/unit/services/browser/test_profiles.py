@@ -8,11 +8,13 @@ queries the user's own logins most-recently-used first.
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+from pydantic import ValidationError
 import pytest
 
 from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.models.browser_models import BrowserProfileDocument
 from app.services.browser import profiles
+from tests.helpers import value_error_match
 
 
 def _doc(
@@ -117,3 +119,14 @@ class TestListSavedLogins:
         assert login.updated_at == last_used
         assert login.expires_at == last_used + timedelta(seconds=BROWSER_PROFILE_TTL_SECONDS)
         assert login.expires_at > login.updated_at
+
+
+@pytest.mark.unit
+class TestProvenanceIsOnlyForImportedLogins:
+    @pytest.mark.parametrize("field", ["source_browser", "source_ip"])
+    def test_a_browsed_login_refuses_import_provenance(self, field: str) -> None:
+        with pytest.raises(
+            ValidationError,
+            match=value_error_match("source_browser and source_ip belong to an imported login"),
+        ):
+            _doc("example.com", **{field: "Arc"})

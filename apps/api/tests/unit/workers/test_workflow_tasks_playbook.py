@@ -3300,3 +3300,98 @@ async def test_a_replay_never_checks_its_own_playbook_as_freshly_frozen(
     await _fire(harness)
 
     assert distrust.await_args.kwargs == {"healing": True}
+
+
+def _recorded_paths(run_ledger: RunLedger) -> list[tuple[RunMode, RunPathReason]]:
+    """Return the (mode, reason) pairs a fire wrote onto its run, in order."""
+    return [
+        (recorded.kwargs["run_mode"], recorded.kwargs["playbook_reason"])
+        for recorded in run_ledger.run_path.await_args_list
+    ]
+
+
+class TestEveryPathIsRecordedOnItsRun:
+    async def test_a_wait_met_fire_is_recorded_as_the_agents(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+
+        await _fire_with_context(harness, {"wait_met": "The user just connected Gmail."})
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.WAIT_MET)]
+
+    async def test_a_playbook_lookup_failure_is_recorded_as_the_agents(
+        self, run_ledger: RunLedger
+    ) -> None:
+        harness = _Harness(_workflow())
+        harness.get_for_workflow = AsyncMock(side_effect=RuntimeError("database down"))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.LOOKUP_FAILED)]
+
+    async def test_a_stale_playbook_is_recorded_as_the_agents(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow, stale=True))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.AGENT, RunPathReason.STALE_WORKFLOW_HASH)]
+
+    async def test_a_playbook_out_of_heal_attempts_is_recorded_as_the_agents(
+        self, run_ledger: RunLedger
+    ) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(
+            return_value=_distrusted(workflow, PLAYBOOK_HEAL_ATTEMPT_LIMIT)
+        )
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [
+            (RunMode.AGENT, RunPathReason.HEAL_ATTEMPTS_EXHAUSTED)
+        ]
+
+    async def test_a_heal_run_is_recorded_as_a_heal(self, run_ledger: RunLedger) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_distrusted(workflow))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger) == [(RunMode.HEAL, RunPathReason.HEAL)]
+
+    @pytest.mark.parametrize(
+        ("result", "reason"),
+        [
+            (
+                PlaybookRunResult(ok=False, failure="stopped at step 2", llm_calls=0),
+                RunPathReason.REPLAY_STOPPED,
+            ),
+            (
+                PlaybookRunResult(
+                    ok=True,
+                    text="t",
+                    suspect="empty",
+                    suspect_source="record",
+                    trace=[],
+                    llm_calls=1,
+                ),
+                RunPathReason.REPLAY_SUSPECT,
+            ),
+        ],
+        ids=["stopped", "suspect"],
+    )
+    async def test_a_replay_handed_to_the_agent_is_recorded_as_a_replay_fallback(
+        self, run_ledger: RunLedger, result: PlaybookRunResult, reason: RunPathReason
+    ) -> None:
+        workflow = _workflow()
+        harness = _Harness(workflow)
+        harness.get_for_workflow = AsyncMock(return_value=_playbook(workflow))
+        harness.playbook_run = AsyncMock(return_value=("conv_1", result))
+
+        await _fire(harness)
+
+        assert _recorded_paths(run_ledger)[-1] == (RunMode.REPLAY_FALLBACK, reason)

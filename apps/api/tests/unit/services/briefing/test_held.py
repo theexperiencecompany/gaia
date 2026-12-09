@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
+from tests.helpers import value_error_match
 import time_machine
 
 from app.constants.briefing import (
@@ -279,3 +281,26 @@ class TestReleaseHeldItems:
         seams.consume.assert_awaited_once_with(
             seams.user.id, ["f998fe06afa0cfbe73e0449d", "33112ee14ee469c3eb52fe90"]
         )
+
+
+@pytest.mark.unit
+class TestPendingBriefItemNamesOnlyItsOwnSource:
+    @pytest.mark.parametrize(
+        ("source", "field", "message"),
+        [
+            (BriefItemSource.TODO, "workflow_id", "workflow_id belongs to a workflow's item"),
+            (BriefItemSource.WORKFLOW, "todo_id", "todo_id belongs to a todo's item"),
+        ],
+    )
+    def test_an_item_naming_the_other_sources_id_is_refused(
+        self, source: BriefItemSource, field: str, message: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=value_error_match(message)):
+            PendingBriefItemDocument(
+                user_id=make_user_id(),
+                source=source,
+                source_title="Digest",
+                conversation_id="c1",
+                text="Three new leads",
+                **{field: "x1"},
+            )

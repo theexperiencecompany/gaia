@@ -174,3 +174,15 @@ def test_a_session_token_with_a_non_integer_version_is_refused() -> None:
     forged = forge_jwt({"sub": "u1", "ver": "abc", "exp": int(time.time()) + 600}, TEST_SECRET)
 
     assert local_auth_utils._decode_session(forged, TEST_SECRET) is None
+
+
+async def test_a_session_cannot_be_issued_before_an_instance_secret_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(local_auth_utils, "existing_instance_secret", AsyncMock(return_value=None))
+    monkeypatch.setattr(local_auth_utils, "_resolved_secret", None)
+
+    with pytest.raises(
+        RuntimeError, match=r"^no instance secret to sign a session with; signup creates it$"
+    ):
+        await issue_session_token("u1", 0)

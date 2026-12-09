@@ -1,14 +1,17 @@
-"""The memory store's version bumps on real Postgres: two concurrent writers never fork a chain or reuse a document version."""
+"""The memory store on real Postgres: concurrent writers never fork a chain or reuse a version, a write keeps only live conversation links, and the expiry sweep is ordered, bounded and non-blocking."""
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from tests.contracts.postgres.conftest import MakeUser
+from tests.helpers import ensure_postgres_conversation
 
 from app.constants.memory import (
     MemoryDocType,
@@ -161,3 +164,114 @@ async def test_the_expiry_sweep_is_served_by_a_partial_index_on_forget_after(
             )
         ).scalar_one()
     assert "forget_after" in definition and "is_forgotten" in definition
+
+
+LIVE_CHAT = "c-live"
+GONE_CHAT = "c-deleted"
+
+
+def _learned_from(conversation_id: str, owner: str = USER) -> MemoryRecord:
+    record = _record("a fact")
+    record.user_id = owner
+    record.source_conversation_id = conversation_id
+    return record
+
+
+async def test_a_write_keeps_the_link_to_a_live_conversation_and_drops_a_gone_one(
+    pg_engine: AsyncEngine,
+) -> None:
+    await ensure_postgres_conversation(pg_engine, LIVE_CHAT, USER)
+
+    [live, gone] = await pg_store.insert_memories(
+        [_learned_from(LIVE_CHAT), _learned_from(GONE_CHAT)]
+    )
+
+    assert (live.source_conversation_id, gone.source_conversation_id) == (LIVE_CHAT, None)
+
+
+async def test_a_write_never_links_to_another_users_conversation(
+    make_user: MakeUser, pg_engine: AsyncEngine
+) -> None:
+    other = "507f1f77bcf86cd799439012"
+    await ensure_postgres_conversation(pg_engine, LIVE_CHAT, USER)
+    await make_user(other)
+
+    [theirs] = await pg_store.insert_memories([_learned_from(LIVE_CHAT, owner=other)])
+
+    assert theirs.source_conversation_id is None
+
+
+async def test_a_superseding_write_keeps_a_live_link_and_drops_a_gone_one(
+    pg_engine: AsyncEngine,
+) -> None:
+    await ensure_postgres_conversation(pg_engine, LIVE_CHAT, USER)
+    [root] = await pg_store.insert_memories([_record("works at A")])
+
+    kept = await pg_store.supersede_memory(str(root.id), USER, _learned_from(LIVE_CHAT))
+    assert kept is not None
+    dropped = await pg_store.supersede_memory(str(kept.id), USER, _learned_from(GONE_CHAT))
+
+    assert dropped is not None
+    assert (kept.source_conversation_id, dropped.source_conversation_id) == (LIVE_CHAT, None)
+
+
+def _due(owner: str, forget_after: datetime) -> MemoryRecord:
+    record = _record("a fact")
+    record.user_id = owner
+    record.forget_after = forget_after
+    return record
+
+
+async def test_the_expiry_sweep_retires_the_longest_overdue_rows_first(
+    make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await make_user(USER)
+    now = datetime.now(UTC)
+    newest_first = [_due(USER, now - timedelta(hours=hours)) for hours in (1, 2, 3, 4)]
+    rows = await pg_store.insert_memories(newest_first)
+    monkeypatch.setattr(memories_module, "EXPIRY_SWEEP_BATCH_SIZE", 2, raising=False)
+
+    swept = await pg_store.sweep_expired_memories()
+
+    first_batch = {row.memory_id for row in swept[:2]}
+    assert first_batch == {str(rows[2].id), str(rows[3].id)}
+
+
+async def test_the_expiry_sweep_commits_no_more_than_one_batch_at_a_time(
+    make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await make_user(USER)
+    past = datetime.now(UTC) - timedelta(hours=1)
+    await pg_store.insert_memories([_due(USER, past) for _ in range(5)])
+    monkeypatch.setattr(memories_module, "EXPIRY_SWEEP_BATCH_SIZE", 2, raising=False)
+    transactions = 0
+    real_session = memories_module.memory_session
+
+    @asynccontextmanager
+    async def counting_session() -> AsyncIterator[AsyncSession]:
+        nonlocal transactions
+        transactions += 1
+        async with real_session() as session:
+            yield session
+
+    monkeypatch.setattr(memories_module, "memory_session", counting_session)
+
+    swept = await pg_store.sweep_expired_memories()
+
+    assert (len(swept), transactions) == (5, 3)
+
+
+async def test_the_expiry_sweep_skips_a_row_another_transaction_holds(
+    make_user: MakeUser, pg_engine: AsyncEngine
+) -> None:
+    await make_user(USER)
+    past = datetime.now(UTC) - timedelta(hours=1)
+    [held, free] = await pg_store.insert_memories([_due(USER, past), _due(USER, past)])
+
+    async with pg_engine.begin() as connection:
+        await connection.execute(
+            select(MemoryRecord.id).where(MemoryRecord.id == held.id).with_for_update()
+        )
+        swept = await asyncio.wait_for(pg_store.sweep_expired_memories(), timeout=15)
+
+    assert [row.memory_id for row in swept] == [str(free.id)]
