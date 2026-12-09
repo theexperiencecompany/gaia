@@ -25,6 +25,7 @@ from app.models.field_types import (
     StoredEmail,
 )
 from app.models.trigger_configs import TRIGGER_CONFIG_CLASSES, TriggerName
+from tests.helpers import value_error_match
 
 
 class _Fields(BaseModel):
@@ -93,6 +94,8 @@ def test_a_stored_document_refuses_a_time_without_a_zone() -> None:
     class Stamped(Document):
         at: datetime
 
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError, match=value_error_match("a stored timestamp must carry a time zone")
+    ):
         Stamped(at=datetime(2026, 1, 1))
     assert Stamped(at=datetime(2026, 1, 1, tzinfo=UTC)).at.tzinfo is not None
