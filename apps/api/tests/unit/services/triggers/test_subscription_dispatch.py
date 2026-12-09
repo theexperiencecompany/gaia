@@ -181,6 +181,16 @@ class TestResolution:
         deps.repo.find_active_by_composio_trigger.assert_awaited_once_with("ti_1")
         deps.repo.find_active_by_user_and_trigger.assert_not_awaited()
 
+    async def test_a_matching_event_is_noted_on_the_watching_subscription(self, deps) -> None:
+        subscription = _subscription()
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[subscription])
+        ]
+
+        await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {"thread_id": "t-1"})
+
+        deps.repo.note_watch_event.assert_awaited_once_with(TODO_ID, subscription.id)
+
     async def test_a_resource_scoped_sub_ignores_another_instances_event(self, deps) -> None:
         # Two repo-scoped subs share a trigger name but watch different Composio
         # instances. The account lookup returns both; an event from instance ti_A

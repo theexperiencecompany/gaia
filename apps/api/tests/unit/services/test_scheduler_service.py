@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from prometheus_client import REGISTRY
 from pydantic import ConfigDict
 import pytest
+import time_machine
 
 from app.config.arq_redis import arq_redis_settings
 from app.constants.db import ARQ_REDIS_CONNECT_TIMEOUT_SECONDS
@@ -490,12 +491,14 @@ class TestScanAndSchedulePendingTasks:
             ),
         ]
         service.mock_get_pending_task.return_value = tasks
-        mock_job = MagicMock(job_id="j")
-        service.arq_pool.enqueue_job = AsyncMock(return_value=mock_job)
 
-        await service.scan_and_schedule_pending_tasks()
+        with patch(
+            "app.services.scheduler_service.enqueue_worker_job",
+            new=AsyncMock(return_value=MagicMock(job_id="j")),
+        ) as mock_enqueue:
+            await service.scan_and_schedule_pending_tasks()
 
-        assert service.arq_pool.enqueue_job.await_count == 2
+        assert [call.args[2] for call in mock_enqueue.await_args_list] == ["t1", "t2"]
 
     async def test_skips_tasks_without_id(self, service):
         tasks = [
@@ -624,6 +627,24 @@ class TestTheReArmWrite:
             TaskRearm(scheduled_at=self.NEXT, occurrence_count=3),
             None,
         )
+
+    @time_machine.travel(datetime(2030, 1, 1, 12, 0, tzinfo=UTC), tick=False)
+    async def test_the_next_fire_is_computed_from_now_in_utc_not_from_the_stale_due_time(
+        self, service
+    ):
+        task = _Task(
+            id="t-rearm",
+            user_id="user1",
+            repeat="0 9 * * *",
+            status=ScheduledTaskStatus.EXECUTING,
+        )
+        service.reschedule_task = AsyncMock()
+        with patch(
+            "app.services.scheduler_service.get_next_run_time", return_value=self.NEXT
+        ) as next_run:
+            await service.handle_recurring_task(task, 3)
+
+        assert next_run.call_args.args[1] == datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
 
 
 # ---------------------------------------------------------------------------

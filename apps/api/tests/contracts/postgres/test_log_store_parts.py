@@ -201,6 +201,20 @@ async def test_an_entry_is_stored_at_the_next_seq_stamped_with_the_clock(
     assert (await redis.hgetall(hint_key(conversation, UID)))[HintField.HEAD] == "2"
 
 
+async def test_a_write_alongside_an_append_runs_once_the_entry_commits_and_not_for_its_duplicate(
+    store: ConversationLogStore, conversation: str
+) -> None:
+    ran: list[str] = []
+
+    async def alongside() -> None:
+        ran.append("ran")
+
+    await store.append(conversation, UID, user("m1"), alongside=alongside)
+    await store.append(conversation, UID, user("m1"), alongside=alongside)
+
+    assert ran == ["ran"]
+
+
 async def test_each_approval_request_is_stored_under_the_next_number_the_user_sees(
     store: ConversationLogStore, conversation: str
 ) -> None:

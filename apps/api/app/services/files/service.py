@@ -162,7 +162,9 @@ class FileService:
             content_type=content_type,
         )
 
+        # pragma: no mutate start — an empty path and None both skip the workspace delete
         sandbox_path: str | None = None
+        # pragma: no mutate end
         row_created = False
         try:
             # 1. Durable blob + AI content summary, in parallel.

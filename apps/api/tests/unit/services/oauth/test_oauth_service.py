@@ -204,6 +204,8 @@ class TestStoreUserInfo:
         fields = mock_user_repo.update.call_args.args[1].model_dump(exclude_unset=True)
         assert "name" not in fields
         assert mock_track_login.call_args.kwargs["name"] == "Alice Wonderland"
+        assert mock_track_login.call_args.kwargs["user_id"] == UserId(uid)
+        assert mock_track_login.call_args.kwargs["email"] == "alice@test.com"
 
     async def test_login_fills_an_empty_stored_name(self, mock_user_repo, mock_track_login):
         uid = new_object_id()

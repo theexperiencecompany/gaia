@@ -2409,6 +2409,20 @@ async def test_a_tap_leases_its_hand_off_settles_the_row_and_ends_the_lease_it_t
     repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
 
 
+@time_machine.travel(TAPPED_AT, tick=False)
+async def test_a_tap_followed_by_a_stop_hands_nothing_off_and_ends_the_lease_it_took() -> None:
+    repo = _repo(_row())
+    with (
+        patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=True)),
+        patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+    ):
+        await ledger_decide.decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+    deliver.assert_not_awaited()
+    repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
+
+
 def _stale_hand_off(outcome: ApprovalOutcome) -> tuple[MagicMock, MagicMock]:
     """Build a row the log decided whose hand-off never finished, and a repo that leases it to the sweep."""
     row = _row(outcome=outcome)

@@ -322,6 +322,15 @@ class TestTodoDispatchHandoff:
 
         enqueue.assert_awaited_once()
 
+    async def test_every_matched_workflow_is_noted_as_triggered(self):
+        workflows = [self._workflow(), self._workflow().model_copy(update={"id": "wf_second"})]
+
+        with patch("app.services.triggers.base.workflow_repository") as repository:
+            repository.note_trigger_event = AsyncMock()
+            await self._process(workflows=workflows, enqueue=AsyncMock())
+
+        repository.note_trigger_event.assert_awaited_once_with(["wf_todo_tap", "wf_second"])
+
     async def test_a_failed_handoff_does_not_take_the_workflow_dispatch_down(self):
         # Letting a subscription problem fail workflow queueing turns a small bug
         # into an outage.

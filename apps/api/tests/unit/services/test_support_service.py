@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 import re
 from unittest.mock import AsyncMock, MagicMock, call, patch
+import uuid
 
 from fastapi import HTTPException, UploadFile
 import pytest
@@ -393,6 +394,9 @@ class TestCreateSupportRequest:
             SupportRequestStatus.OPEN,
         )
         assert result.success is True
+        assert result.message == (
+            "Support request submitted successfully. You will receive an email confirmation shortly."
+        )
         assert result.ticket_id == stored.ticket_id
         assert result.support_request is not None and result.support_request.id == stored.id
         mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
@@ -474,6 +478,20 @@ class TestCreateSupportRequestWithAttachments:
         mock_blob_store.delete.assert_not_awaited()
         mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
         assert result.ticket_id == stored.ticket_id
+        assert result.success is True
+        assert result.message == (
+            "Support request with images submitted successfully. "
+            "You will receive an email confirmation shortly."
+        )
+        assert result.support_request is not None and result.support_request.id == stored.id
+        assert (stored.user_id, stored.user_email, stored.user_name) == (
+            USER_ID,
+            USER_EMAIL,
+            USER_NAME,
+        )
+        uuid.UUID(stored.id)
+        uploaded_ids = [c.args[1] for c in mock_blob_store.put.await_args_list]
+        assert uploaded_ids == [f"support/{stored.ticket_id}_{n}" for n in ("a.png", "b.png")]
 
     async def test_a_filed_request_is_captured_once_with_its_attachment_count(
         self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data

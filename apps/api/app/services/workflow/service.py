@@ -215,7 +215,7 @@ class WorkflowService:
             # was built against); fall back to the request-resolved user timezone, then UTC.
             trigger_config.timezone = trigger_config.timezone or user_timezone or "UTC"
             if trigger_config.cron_expression:
-                trigger_config.update_next_run(user_timezone=trigger_config.timezone)
+                trigger_config.update_next_run()
             log.set(
                 cron_expression=trigger_config.cron_expression,
                 trigger_timezone=trigger_config.timezone,

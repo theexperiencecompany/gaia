@@ -1,5 +1,6 @@
 """contains_profanity: one LLM moderation verdict, the offline wordlist whenever it can't answer."""
 
+import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -48,6 +49,31 @@ class TestTheModelsVerdictDecides:
         invoke.assert_awaited_once()
         prompt = invoke.await_args.args[1][0].content
         assert json.dumps({"name": "My Tool", "description": "Does things"}) in prompt
+
+    async def test_the_structured_model_is_asked_once_with_no_retry_under_the_moderation_deadline(
+        self,
+    ) -> None:
+        model = MagicMock()
+        invoke = AsyncMock(return_value=profanity._ModerationResult(is_offensive=False))
+        real_wait_for = asyncio.wait_for
+        deadlines: list[float | None] = []
+
+        async def spy_wait_for(awaitable, timeout):
+            deadlines.append(timeout)
+            return await real_wait_for(awaitable, timeout)
+
+        with (
+            patch(f"{_MOD}.resolve_model", return_value=model),
+            patch(f"{_MOD}.ainvoke_llm", invoke),
+            patch(f"{_MOD}.asyncio.wait_for", spy_wait_for),
+        ):
+            await contains_profanity(name="My Tool")
+
+        assert invoke.await_args.args[0] is model.with_structured_output.return_value
+        model.with_structured_output.assert_called_once_with(profanity._ModerationResult)
+        assert invoke.await_args.kwargs["label"] == "profanity"
+        assert invoke.await_args.kwargs["options"].max_attempts == 1
+        assert deadlines == [profanity._MODERATION_TIMEOUT_SECONDS]
 
 
 class TestTheWordlistAnswersWhenTheModelCannot:

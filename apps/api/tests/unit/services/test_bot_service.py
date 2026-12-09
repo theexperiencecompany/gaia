@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, call, patch
+from uuid import UUID
 
 from fastapi import HTTPException
 import pytest
@@ -11,6 +12,7 @@ from app.constants.platform_links import Platform
 from app.models.bot_models import BotSessionDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_service import BOT_RATE_LIMIT, BOT_RATE_WINDOW, BotService
+from app.utils.errors import ConversationIdTakenError
 from shared.py.analytics import PlatformIdentity
 
 
@@ -270,6 +272,90 @@ class TestGetOrCreateSession:
         conversation_model = call_args[0][0]
         assert conversation_model.description == "Telegram Chat"
 
+    async def test_a_new_session_mints_a_uuid_conversation_the_session_and_chat_share(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+
+        result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        UUID(result)
+        created, owner = mock_create_conversation.await_args.args
+        assert created.conversation_id == result
+        assert owner is sample_user
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert claim["candidate_conversation_id"] == result
+
+    async def test_the_claim_carries_the_platform_user_and_channel(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+
+        await BotService.get_or_create_session("slack", "user123", "C42", sample_user)
+
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert claim["platform"] == "slack"
+        assert claim["platform_user_id"] == "user123"
+        assert claim["channel_id"] == "C42"
+
+    async def test_a_session_naming_another_users_conversation_is_refused(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.get_by_session_key = AsyncMock(return_value=_session("conv-foreign"))
+        mock_conversations.exists = AsyncMock(return_value=False)
+
+        with pytest.raises(ConversationIdTakenError) as refused:
+            await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        assert "discord:user123:user123" in refused.value.message
+        assert refused.value.meta == {"conversation_id": "conv-foreign"}
+
+    async def test_a_lost_claim_race_discards_the_conversation_this_call_made(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-winner"))
+        unit = MagicMock()
+
+        with patch("app.services.bot_service.unit_of_work") as unit_of_work:
+            unit_of_work.return_value.__aenter__ = AsyncMock(return_value=unit)
+            unit_of_work.return_value.__aexit__ = AsyncMock(return_value=False)
+            result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        assert result == "conv-winner"
+        unit.discard.assert_called_once_with()
+
+    async def test_a_won_claim_keeps_the_conversation_this_call_made(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
+        unit = MagicMock()
+
+        with patch("app.services.bot_service.unit_of_work") as unit_of_work:
+            unit_of_work.return_value.__aenter__ = AsyncMock(return_value=unit)
+            unit_of_work.return_value.__aexit__ = AsyncMock(return_value=False)
+            await BotService.get_or_create_session("discord", "user123", None, sample_user)
+
+        unit.discard.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # The DM flag: one DM, one session key, on every platform
@@ -501,3 +587,18 @@ class TestResetSession:
 
         assert result is not None
         mock_bot_repo.delete_by_session_key.assert_awaited_once_with("discord:user123:user123")
+
+    async def test_resetting_a_channel_session_deletes_that_channels_key(
+        self,
+        mock_bot_repo: MagicMock,
+        mock_conversations: MagicMock,
+        mock_create_conversation: AsyncMock,
+        sample_user: AuthenticatedUser,
+    ) -> None:
+        mock_bot_repo.delete_by_session_key = AsyncMock()
+        mock_bot_repo.claim_session = AsyncMock(side_effect=TestGetOrCreateSession._claim_insert)
+        mock_conversations.exists = AsyncMock(return_value=False)
+
+        await BotService.reset_session("slack", "user123", "C42", sample_user)
+
+        mock_bot_repo.delete_by_session_key.assert_awaited_once_with("slack:user123:C42")

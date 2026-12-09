@@ -285,6 +285,7 @@ async def extract_social_profiles_from_emails(
         emails_count=len(emails),
     )
 
+    # pragma: no mutate start — the sent label is only written to the log line below
     for entry in capped:
         sent_label = "SENT" if entry.is_sent else "recv"
         log.info(
@@ -294,6 +295,7 @@ async def extract_social_profiles_from_emails(
             entry_frequency=entry.frequency,
             sent_label=sent_label,
         )
+    # pragma: no mutate end
 
     candidates_text = _candidates_prompt_text(capped)
 
