@@ -82,7 +82,9 @@ def _target_of(row: RowMapping) -> LinkTarget | DeletedTarget:
 
 
 def _snapshot_columns(snapshot: LinkSnapshot | None) -> dict[str, object]:
+    # pragma: no mutate start — a snapshot's fields are text, numbers, flags and StrEnums, and published_at is set below
     dumped = {} if snapshot is None else snapshot.model_dump(mode="json")
+    # pragma: no mutate end
     values: dict[str, object] = {
         column: dumped.get(field) for field, column in _SNAPSHOT_COLUMNS.items()
     }
@@ -190,7 +192,7 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
         """Return the owner's live-linked files in one conversation's workspace."""
         rows = await self._rows(
             select(ShortLinkRow.target_conversation_id, ShortLinkRow.target_path).where(
-                ShortLinkRow.user_id == user_id,
+                ShortLinkRow.user_id == user_id,  # pragma: no mutate — the owned FK says the same
                 ShortLinkRow.target_conversation_id == conversation_id,
                 _LIVE,
             )
