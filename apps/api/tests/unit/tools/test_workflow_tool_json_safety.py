@@ -24,7 +24,7 @@ from app.models.agent_config import AgentConfigurableView
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowWithIntegrations
 
 MODULE = "app.agents.tools.workflow_tool"
-UTILS_MODULE = "app.utils.workflow_utils"
+UTILS_MODULE = "app.services.workflow.workflow_utils"
 
 FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
@@ -142,7 +142,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
 
     async def test_apply_workflow_edit_stream_frame_is_json_safe(self) -> None:
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import apply_workflow_edit
+        from app.services.workflow.workflow_utils import apply_workflow_edit
 
         current = _make_real_workflow()
         updated = _make_real_workflow()
@@ -177,7 +177,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
     async def test_create_directly_uses_prompt_not_description_as_instructions(self) -> None:
         """create_workflow_directly builds the execution instructions from the draft's prompt, falling back to its description only when absent."""
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import create_workflow_directly
+        from app.services.workflow.workflow_utils import create_workflow_directly
 
         workflow = _make_real_workflow()
         draft = FinalizedOutput(
@@ -206,7 +206,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
 
     async def test_a_workflow_created_directly_streams_its_created_card(self) -> None:
         from app.services.workflow.subagent_output import FinalizedOutput
-        from app.utils.workflow_utils import create_workflow_directly
+        from app.services.workflow.workflow_utils import create_workflow_directly
 
         workflow = _make_real_workflow()
         workflow.trigger_config.trigger_name = "gmail_poll_inbox"

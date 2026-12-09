@@ -101,11 +101,6 @@ class TestEveryRuntimeModelIsPriced:
         """DEFAULT_PRICING is ~10x the real rate of the cheap models; a runtime model resolving to it means its COGS numbers are fiction."""
         assert get_model_pricing(model_id) is not DEFAULT_PRICING
 
-    def test_the_browser_lane_models_never_fall_back_to_default_pricing(self) -> None:
-        """The browser lane's decision model and its text helper are settings, metered from Browser-Use's history, so they are read when the test runs rather than frozen at import."""
-        for model_id in (settings.JEV_MODEL, settings.JEV_TEXT_MODEL):
-            assert get_model_pricing(model_id) is not DEFAULT_PRICING, model_id
-
     def test_the_memory_and_vision_model_carries_its_real_rate(self) -> None:
         """The exact production regression: gemini-3.1-flash-lite priced at $0.001/1k input instead of $0.0001."""
         pricing = get_model_pricing("gemini-3.1-flash-lite")

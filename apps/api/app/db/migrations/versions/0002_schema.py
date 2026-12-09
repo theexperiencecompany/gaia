@@ -637,7 +637,6 @@ def upgrade() -> None:
     sa.Column('handoff_domain', sa.Text(), nullable=True),
     sa.Column('session_id', sa.Text(), nullable=False, comment='An id the browser host issues; not a row of ours'),
     sa.Column('steps', sa.Integer(), server_default='0', nullable=False),
-    sa.Column('actions', sa.Integer(), server_default='0', nullable=False),
     sa.Column('step_goals', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('step_screenshots', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('source', sa.Text(), nullable=True),

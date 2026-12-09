@@ -71,7 +71,6 @@ class BrowserTaskRow(Base):
         Text, nullable=False, **external_id(IdIssuer.BROWSER_HOST)
     )
     steps: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    actions: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     step_goals: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
     step_screenshots: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"

@@ -1259,6 +1259,9 @@
         "{workspaceRoot}/scripts/ci/smoke-worker.sh",
         "{workspaceRoot}/.github/actions/setup-node-pnpm/**/*",
         "{workspaceRoot}/.github/actions/restore-nextjs-cache/**/*",
+        "{workspaceRoot}/tests/worker/**/*",
+        "{workspaceRoot}/tests/support/worker-page.ts",
+        "{workspaceRoot}/e2e.worker.config.ts",
         {
           "externalDependencies": []
         }
@@ -1266,6 +1269,46 @@
       "metadata": {
         "ci": {
           "job": "web-build"
+        }
+      }
+    },
+    "e2e-agentic": {
+      "executor": "nx:noop",
+      "inputs": [
+        "{workspaceRoot}/tests/**/*",
+        "{workspaceRoot}/e2e.config.ts",
+        "{workspaceRoot}/e2e.selfhost.config.ts",
+        "{workspaceRoot}/e2e.worker.config.ts",
+        "{workspaceRoot}/.e2e/cache/**/*",
+        "{workspaceRoot}/apps/web/src/**/*",
+        "{workspaceRoot}/apps/web/package.json",
+        "{workspaceRoot}/apps/web/next.config.*",
+        "{workspaceRoot}/apps/web/public/**/*",
+        "{workspaceRoot}/apps/api/app/**/*",
+        "{workspaceRoot}/apps/api/scripts/**/*",
+        "{workspaceRoot}/apps/api/pyproject.toml",
+        "{workspaceRoot}/libs/shared/ts/**/*",
+        "{workspaceRoot}/libs/shared/py/**/*",
+        "{workspaceRoot}/scripts/ci/browser.sh",
+        "{workspaceRoot}/scripts/ci/sim-stack.sh",
+        "{workspaceRoot}/scripts/ci/test-services.sh",
+        "{workspaceRoot}/scripts/ci/verdict.py",
+        "{workspaceRoot}/scripts/ci/lib/**/*",
+        "{workspaceRoot}/tools/llm-stub/**/*",
+        "{workspaceRoot}/.github/workflows/e2e-agentic.yml",
+        "{workspaceRoot}/.github/actions/setup-python-test-env/**/*",
+        "{workspaceRoot}/package.json",
+        "{workspaceRoot}/pnpm-lock.yaml",
+        "{workspaceRoot}/uv.lock",
+        "{workspaceRoot}/mise.toml",
+        "{workspaceRoot}/tools/ci/**/*",
+        {
+          "externalDependencies": []
+        }
+      ],
+      "metadata": {
+        "ci": {
+          "job": "e2e-agentic"
         }
       }
     },
@@ -1278,7 +1321,6 @@
         },
         "{workspaceRoot}/.github/workflows/desktop-pr-build.yml",
         "{workspaceRoot}/.github/actions/setup-node-pnpm/**/*",
-        "{workspaceRoot}/.github/actions/restore-nextjs-cache/**/*",
         {
           "externalDependencies": []
         }

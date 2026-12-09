@@ -662,6 +662,33 @@ def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path:
     assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
 
 
+GREEN_ON_BASE = (
+    "import pytest\n\nfrom app import y\n\n\n@pytest.mark.regression\n"
+    "def test_pins_y():\n    assert y.Y == 1\n"
+)
+
+
+def test_regression_proof_does_not_reprove_a_marked_test_whose_file_only_moved(
+    tmp_path: Path,
+) -> None:
+    """A moved test file keeps the marks it had: they were proven when they were added."""
+    root = _base_and_head(tmp_path, {})
+    api = root / "apps" / "api"
+    (api / "tests" / "unit").mkdir(parents=True)
+    (api / "tests" / "unit" / "test_old.py").write_text(GREEN_ON_BASE)
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "marked")
+    (api / "tests" / "unit" / "moved").mkdir()
+    _git(root, "mv", "apps/api/tests/unit/test_old.py", "apps/api/tests/unit/moved/test_new.py")
+    _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "move")
+
+    result, starts = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+    assert starts == 0
+
+
 PNPM_STUB = """#!/usr/bin/env bash
 echo "$PWD $*" >> "$PNPM_CALLS"
 while [ "$#" -gt 0 ]; do

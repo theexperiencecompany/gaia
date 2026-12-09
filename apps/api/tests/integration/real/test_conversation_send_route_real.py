@@ -48,11 +48,11 @@ from app.services.conversation.runtime import install_runtime_ports, runtime_por
 from app.services.conversation.send import submit_bot_message
 from app.services.conversation_service import delete_conversation
 from app.services.files.sandbox import UploadMirror
-from app.utils.artifact_utils import FILE_LINKS
-from app.utils.notification.channels.conversation import (
+from app.services.notification.channels.conversation import (
     ConversationChannelAdapter,
     ConversationPayload,
 )
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics.catalog.chat import ChatMessageSubmitted
 from shared.py.conversation_wire import ConversationUpdatedFrame, ReplyOutcome
 from shared.py.wide_events import _spawned_tasks

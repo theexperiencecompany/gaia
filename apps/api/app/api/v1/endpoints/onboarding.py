@@ -61,7 +61,7 @@ from app.services.onboarding.writing_style_service import (
     save_generated_example,
     save_user_edited_summary,
 )
-from app.utils.profile_card import account_number, member_since
+from app.services.onboarding.profile_card import account_number, member_since
 from app.utils.user_preferences_utils import WritingStylePromptFields
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import (

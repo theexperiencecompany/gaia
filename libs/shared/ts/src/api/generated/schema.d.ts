@@ -13080,6 +13080,12 @@ export interface components {
             task_id: string;
         };
         /**
+         * LiveViewCloseCode
+         * @description Live-view and CDP socket close codes GAIA sends; the web reads them from the API types.
+         * @enum {integer}
+         */
+        LiveViewCloseCode: 4404;
+        /**
          * LiveViewTokenResponse
          * @description A short-lived takeover token for opening the cross-origin live view.
          */
@@ -13089,6 +13095,11 @@ export interface components {
              * @description Seconds until the token expires.
              */
             expires_in: number;
+            /**
+             * @description The close code the live view ends with once the session is gone: never redial it.
+             * @default 4404
+             */
+            session_gone_code: components["schemas"]["LiveViewCloseCode"];
             /** Token */
             token: string;
         };
@@ -22487,6 +22498,7 @@ export type LinkSettings = components['schemas']['LinkSettings'];
 export type LinkSettingsUpdate = components['schemas']['LinkSettingsUpdate'];
 export type LinkTokenInfoResponse = components['schemas']['LinkTokenInfoResponse'];
 export type LiveTask = components['schemas']['LiveTask'];
+export type LiveViewCloseCode = components['schemas']['LiveViewCloseCode'];
 export type LiveViewTokenResponse = components['schemas']['LiveViewTokenResponse'];
 export type LoadedConversation = components['schemas']['LoadedConversation'];
 export type LoginRequest = components['schemas']['LoginRequest'];

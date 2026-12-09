@@ -403,6 +403,19 @@ class TestDrainHook:
 
         assert result.get(INJECTED_MESSAGES_KEY, []) == []
 
+    @pytest.mark.regression
+    async def test_a_winding_down_call_leaves_pending_work_for_the_next_run(
+        self, inbox: ExecutorInbox
+    ) -> None:
+        """Regression: an approval's change landed in the tool-less report call and was never acted on."""
+        await inbox.append("t1", "APPROVAL_READY a1: make the call again with the change")
+        winding: RunnableConfig = {"configurable": {**CONFIG["configurable"], "winding_down": True}}
+
+        result = await drain_inbox_hook(_state(), winding, STORE)
+
+        assert result.get(INJECTED_MESSAGES_KEY, []) == []
+        assert [entry.id for entry in await inbox.read()] == ["t1"]
+
     async def test_injecting_does_not_remove_the_entry(self, inbox: ExecutorInbox) -> None:
         """Staging is not committing: a run that dies at the model call must leave the entry pending, so the thread stays the only record of what was actually delivered."""
         await inbox.append("t1", "also check spam")

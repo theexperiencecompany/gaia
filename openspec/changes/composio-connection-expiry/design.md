@@ -29,7 +29,7 @@ So once a Composio account is revoked or its refresh token expires, GAIA keeps b
 ### What already exists and should be reused
 
 - **A connect card in chat.** Streaming `{"integration_connection_required": {"integration_id", "message"}}` renders `apps/web/src/features/chat/components/bubbles/bot/IntegrationConnectionPrompt.tsx` and the mobile equivalent in `apps/mobile/src/features/chat/tool-data/renderers.tsx`. On develop there are exactly two emitters left — `handoff_tools.py:143` and `integration_tool.py:304` — each constructing the payload inline. Adding a third inline copy would be the "one canonical way" violation the repo rules call out, so this change extracts the emitter once and converts both existing sites.
-- **Surface-aware agent copy.** `build_integration_connection_message()` (`app/utils/integration_checker.py:30`) branches on UI vs. text-only clients; `build_connect_link_url()` mints the single-use link.
+- **Surface-aware agent copy.** `build_integration_connection_message()` (`app/services/integrations/integration_checker.py:30`) branches on UI vs. text-only clients; `build_connect_link_url()` mints the single-use link.
 - **Reverse lookup from Composio auth config to integration.** `get_integration_by_config(auth_config_id)` (`app/config/oauth_config.py:1976`).
 - **Proxy account-id cache invalidation.** `invalidate_connected_account_cache(user_id, toolkit)` (`app/services/composio/proxy_client.py:395`).
 - **Cache patterns.** `USER_INTEGRATION_CACHE_PATTERNS` (`app/constants/cache.py:97`) covers `tools:user:{user_id}:*`, `tool_namespaces:{user_id}` and `oauth_status:{user_id}`.

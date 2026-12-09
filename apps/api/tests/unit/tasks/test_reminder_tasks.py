@@ -16,12 +16,12 @@ from app.models.notification.details_models import ReminderNotification
 from app.models.notification.notification_models import notification_id
 from app.models.reminder_models import ReminderModel, StaticReminderPayload
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
+from app.services.notification.orchestrator import Notified
 from app.tasks.reminder_tasks import (
     _deliver_reminder,
     _reminder_result_text,
     execute_reminder,
 )
-from app.utils.notification.orchestrator import Notified
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.delivery import ProactiveDestinationBasis, ProactiveDestinationKind
 from shared.py.analytics.catalog.reminders import ReminderCompleted

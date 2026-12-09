@@ -15,6 +15,14 @@ import secrets
 from typing import TypedDict
 import urllib.parse
 
+from mcp.client.auth.exceptions import OAuthRegistrationError
+from mcp.client.auth.oauth2 import PKCEParameters
+from mcp.client.auth.utils import (
+    create_client_registration_request,
+    get_client_metadata_scopes,
+    handle_registration_response,
+)
+from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from pydantic import AnyHttpUrl, AnyUrl, BaseModel, ConfigDict, JsonValue
 
 from app.constants.integrations import IntegrationStatus
@@ -53,14 +61,6 @@ from app.utils.mcp_oauth_utils import (
     validate_pkce_support,
 )
 from app.utils.url_safety import assert_may_carry_credentials
-from mcp.client.auth.exceptions import OAuthRegistrationError
-from mcp.client.auth.oauth2 import PKCEParameters
-from mcp.client.auth.utils import (
-    create_client_registration_request,
-    get_client_metadata_scopes,
-    handle_registration_response,
-)
-from mcp.shared.auth import OAuthClientMetadata, OAuthMetadata
 from shared.py.wide_events import log
 
 

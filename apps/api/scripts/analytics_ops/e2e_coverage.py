@@ -189,6 +189,7 @@ UNCOVERED: dict[str, Gap] = {
     "cta:get_started_clicked": Gap.WEB_CLIENT,
     "desktop_popup:dismissed": Gap.WEB_CLIENT,
     "desktop_popup:opened": Gap.WEB_CLIENT,
+    "desktop_update:restarted": Gap.WEB_CLIENT,
     "error:occurred": Gap.WEB_CLIENT,
     "error:route_error_shown": Gap.WEB_CLIENT,
     "feature:discovered": Gap.WEB_CLIENT,

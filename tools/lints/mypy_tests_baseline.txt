@@ -33,8 +33,6 @@ apps/api/tests/unit/agents/test_active_integrations.py	misc
 apps/api/tests/unit/agents/test_github_discovery.py	arg-type
 apps/api/tests/unit/agents/test_profile_crawler.py	return-value
 apps/api/tests/unit/agents/test_subagent_channel.py	arg-type
-apps/api/tests/unit/agents/test_vision_describe.py	arg-type
-apps/api/tests/unit/agents/test_vision_describe.py	attr-defined
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	dict-item
 apps/api/tests/unit/agents/tools/execute/test_schema_notation.py	list-item
 apps/api/tests/unit/agents/tools/test_manage_linked_account_tool.py	arg-type
@@ -45,13 +43,9 @@ apps/api/tests/unit/agents/tools/test_mutations_factory.py	var-annotated
 apps/api/tests/unit/api/test_payments_smoke.py	arg-type
 apps/api/tests/unit/api/test_payments_smoke.py	call-arg
 apps/api/tests/unit/api/test_platform_auth_endpoint.py	override
-apps/api/tests/unit/browser_host/test_cdp_mux.py	attr-defined
 apps/api/tests/unit/browser_host/test_memory.py	attr-defined
 apps/api/tests/unit/browser_host/test_metrics.py	attr-defined
 apps/api/tests/unit/browser_host/test_process.py	attr-defined
-apps/api/tests/unit/browser_host/test_proxy.py	attr-defined
-apps/api/tests/unit/browser_host/test_proxy.py	index
-apps/api/tests/unit/browser_host/test_proxy.py	var-annotated
 apps/api/tests/unit/browser_host/test_storage.py	arg-type
 apps/api/tests/unit/config/test_settings_hermetic.py	attr-defined
 apps/api/tests/unit/config/test_workos.py	attr-defined
@@ -89,9 +83,6 @@ apps/api/tests/unit/schemas/mcp/test_responses.py	call-arg
 apps/api/tests/unit/schemas/mcp/test_responses.py	list-item
 apps/api/tests/unit/scripts/test_loki.py	no-redef
 apps/api/tests/unit/scripts/test_save_provider.py	arg-type
-apps/api/tests/unit/services/browser/test_capability_code.py	arg-type
-apps/api/tests/unit/services/browser/test_capability_code.py	assignment
-apps/api/tests/unit/services/browser/test_capability_code.py	attr-defined
 apps/api/tests/unit/services/composio/test_wrap_tool_output_schema.py	arg-type
 apps/api/tests/unit/services/delivery_alerts/test_alerting.py	attr-defined
 apps/api/tests/unit/services/delivery_alerts/test_dead_letter_tap.py	arg-type
@@ -135,7 +126,6 @@ apps/api/tests/unit/utils/search/test_providers.py	misc
 apps/api/tests/unit/utils/test_context_utils.py	index
 apps/api/tests/unit/utils/test_context_utils.py	return-value
 apps/api/tests/unit/utils/test_property_never_raises.py	func-returns-value
-apps/api/tests/unit/utils/test_research_utils.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	arg-type
 apps/api/tests/unit/utils/test_schema_fixes.py	index
 apps/api/tests/unit/utils/test_schema_fixes.py	operator

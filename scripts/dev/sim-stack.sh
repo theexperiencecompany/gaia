@@ -142,6 +142,9 @@ cmd_up() {
   export LLM_STUB_PORT="${LLM_STUB_PORT:-9797}"
   # Forced, never inherited: an OPENROUTER_BASE_URL from Infisical would reach the real model.
   export OPENROUTER_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
+  # Hosted memory embeddings are asked of the stub, on a stub OpenAI key.
+  export OPENAI_EMBEDDINGS_BASE_URL="http://localhost:$LLM_STUB_PORT/api/v1"
+  export OPENAI_API_KEY="sk-stub-dev" # pragma: allowlist secret
   # A scripted model's traces mean nothing, and exporting them logs an OTEL ERROR per
   # batch whenever the Langfuse host is unreachable; blank is "not configured".
   export LANGFUSE_HOST=""

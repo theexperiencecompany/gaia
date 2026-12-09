@@ -10,7 +10,7 @@
  * @module api-origin
  */
 
-import { isProductionServer } from "./server-config";
+import { isProductionBuild } from "./server-config";
 import { getDesktopSettings } from "./settings";
 
 /** Local FastAPI dev server origin. */
@@ -33,10 +33,5 @@ export function getApiOrigin(): string {
   const fromEnv = process.env["NEXT_PUBLIC_API_BASE_URL"];
   if (fromEnv) return fromEnv.replace(/\/api\/v1\/?$/, "");
 
-  return isProductionServer() ? PROD_API_ORIGIN : DEV_API_ORIGIN;
-}
-
-/** Whether the resolved API origin is served over HTTPS. */
-export function isApiOriginSecure(): boolean {
-  return getApiOrigin().startsWith("https://");
+  return isProductionBuild() ? PROD_API_ORIGIN : DEV_API_ORIGIN;
 }

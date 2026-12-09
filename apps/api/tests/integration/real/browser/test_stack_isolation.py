@@ -24,7 +24,7 @@ def _stores_of(
 ) -> tuple[str, str, str]:
     """Build (not start) the stack worker would boot; return the Redis, Postgres database and RabbitMQ its app processes get."""
     monkeypatch.setenv("PYTEST_XDIST_WORKER", worker)
-    stack = BrowserStack(tmp_path / worker, progress)
+    stack = BrowserStack(tmp_path / worker, progress, sandbox_venv=tmp_path / "venv")
     site = ((), tmp_path / "ca.pem")
     stack.chrome = browser_host(BrowserEngine.CHROMIUM, "chrome", stack.host_key, site, tmp_path)
     stack.obscura = browser_host(BrowserEngine.OBSCURA, "obscura", stack.host_key, site, tmp_path)
@@ -49,13 +49,13 @@ async def test_a_stack_this_process_abandoned_is_ended_and_its_database_taken_ov
     tmp_path: Path, progress: Progress
 ) -> None:
     """Run 47084398983: a teardown the timeout cut short kept this process's claim, and the rerun's boot refused it."""
-    abandoned = BrowserStack(tmp_path / "abandoned", progress)
+    abandoned = BrowserStack(tmp_path / "abandoned", progress, sandbox_venv=tmp_path / "venv")
     await abandoned._own_the_stores()
     api = abandoned.api = StackProcess(
         name="api", argv=["sleep", "300"], env=dict(os.environ), log_path=tmp_path / "api.log"
     )
     api.start()
-    rerun = BrowserStack(tmp_path / "rerun", progress)
+    rerun = BrowserStack(tmp_path / "rerun", progress, sandbox_venv=tmp_path / "venv")
     try:
         await rerun._own_the_stores()
         assert api.proc is not None
@@ -70,7 +70,7 @@ async def test_a_stack_this_process_abandoned_is_ended_and_its_database_taken_ov
 async def test_a_stack_refused_the_claim_leaves_the_holders_database_alone(
     tmp_path: Path, progress: Progress
 ) -> None:
-    stack = BrowserStack(tmp_path / "refused", progress)
+    stack = BrowserStack(tmp_path / "refused", progress, sandbox_venv=tmp_path / "venv")
     holder = Redis.from_url(stack.redis_url, decode_responses=True)
     try:
         await holder.set(CLAIM_KEY, "another-host:1")

@@ -276,6 +276,8 @@ async def process_workflow_generation_task(
             # Verify workflow actually has steps before linking
             if not workflow.steps or len(workflow.steps) == 0:
                 reason = workflow.error_message or "unknown error"
+                # Nothing may be left holding a workflow no todo points at.
+                await WorkflowService.delete_workflow(workflow.id, user_id)
                 raise create_error(
                     message=f"Workflow {workflow.id} created but has no steps — {reason}",
                     why="workflow generation completed without producing any steps",

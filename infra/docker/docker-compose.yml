@@ -635,6 +635,8 @@ services:
       # host renders attacker-controlled pages in-container, so a page could
       # otherwise hit the control plane on localhost. Empty in dev is allowed.
       BROWSER_HOST_KEY: ${BROWSER_HOST_KEY:-}
+      # https base the user's E2B sandbox reaches this host's /cdp route at; empty: BROWSER_HOST_URL.
+      BROWSER_HOST_SANDBOX_URL: ${BROWSER_HOST_SANDBOX_URL:-}
       # http://[user:password@]host:port every engine browses through; empty: direct.
       BROWSER_HOST_EGRESS_PROXY: ${BROWSER_HOST_EGRESS_PROXY:-}
     # No published ports — internal network only. Deliberately NOT on gaia_network:
@@ -672,6 +674,7 @@ services:
       BROWSER_HOST_URL: http://browser-host-chrome:8931
       BROWSER_HOST_PORT: 8931
       BROWSER_HOST_KEY: ${BROWSER_HOST_KEY:-}
+      BROWSER_HOST_SANDBOX_URL: ${BROWSER_HOST_CHROME_SANDBOX_URL:-}
       # Off by default. On, Fortress presents one pinned persona and this service must
       # run the gaia-fortress image (docker build --target fortress -t gaia-fortress,
       # BROWSER_HOST_CHROME_IMAGE=gaia-fortress); a deployment sets

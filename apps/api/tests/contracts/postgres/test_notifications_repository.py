@@ -42,8 +42,8 @@ from app.models.notification.notification_models import (
 )
 from app.services.briefing.editions import DAILY_FAMILY_WEIGHTS
 from app.services.briefing.view import briefing_card
-from app.utils.notification import orchestrator as orchestrator_module
-from app.utils.notification.orchestrator import NotificationOrchestrator
+from app.services.notification import orchestrator as orchestrator_module
+from app.services.notification.orchestrator import NotificationOrchestrator
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"

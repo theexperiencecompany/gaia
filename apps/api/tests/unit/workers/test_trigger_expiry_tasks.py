@@ -39,7 +39,8 @@ pytestmark = pytest.mark.unit
 _TASK = "app.workers.tasks.trigger_expiry_tasks"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 TODO_ID = "d7071d09ca908f903e13d1b4"
-DEADLINE = datetime(2026, 12, 2, 17, 30, tzinfo=UTC)
+# Relative, not a fixed date: a pinned deadline silently becomes the past.
+DEADLINE = (datetime.now(UTC) + timedelta(hours=1)).replace(microsecond=0)
 AFTER_DEADLINE = DEADLINE + timedelta(minutes=1)
 
 
@@ -121,7 +122,7 @@ class TestAWatchThatNeverFired:
         assert origin.payload == {
             "trigger_name": "gmail_new_message",
             "conditions": "sender contains acme.com",
-            "expired_at": "2026-12-02T17:30:00Z",
+            "expired_at": DEADLINE.strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
         seams.unregister.assert_awaited_once_with(
             TODO_ID, USER_ID, "sub-1", reason="its deadline passed"

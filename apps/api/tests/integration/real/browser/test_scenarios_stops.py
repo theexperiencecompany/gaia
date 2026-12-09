@@ -14,8 +14,8 @@ import time
 import pytest
 
 from app.services.browser.store import load_record
-from tests.integration.real.browser._stack.fake_models import ExecutorCall, Text
-from tests.integration.real.browser._stack.scenario import Play, act, scenario
+from tests.integration.real.browser._stack.fake_models import ExecutorCall
+from tests.integration.real.browser._stack.scenario import Play, cell, fill, scenario
 from tests.integration.real.browser._stack.scenario_site import BROKEN, BROKEN_STATUS
 from tests.integration.real.browser._stack.stack import (
     RUN_SECONDS,
@@ -120,13 +120,13 @@ async def test_a_run_that_reaches_its_time_cap_ends_saying_what_was_and_was_not_
     if not play.driven:
         pytest.skip("the shortened run cap is the driven stack's")
     apply = stack.site.url("/apply")
-    waits = [act({"action": "wait", "seconds": _WAIT_SECONDS})] * _WAITS_PAST_THE_CAP
+    waits = [cell("Waiting for the page", f"wait({_WAIT_SECONDS})")] * _WAITS_PAST_THE_CAP
     reply = await play.ask(
         f"Apply for the engineer role as {_NAME}",
         apply,
         [
             ExecutorCall("browser_open", {"task": "Apply for the engineer role", "url": apply}),
-            act({"action": "type", "index": Text("Full name"), "text": _NAME}),
+            cell("Filling in your name", fill("input[name=name]", _NAME)),
             *waits,
             "Still filling the form.",
         ],

@@ -16,6 +16,8 @@ from e2b import NotFoundException
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 
+from app.agents.llm.image_codec import ImageCodec, InvalidImageError
+from app.agents.llm.multimodal import ContentBlock, text_content_block
 from app.agents.tools.coding._context import (
     canonical_path,
     get_session_id,
@@ -36,8 +38,6 @@ from app.services.storage.juicefs import (
     user_owns_regular_file,
 )
 from app.templates.docstrings.coding_tools_docs import READ_TOOL
-from app.utils.image_codec import ImageCodec, InvalidImageError
-from app.utils.multimodal import ContentBlock, text_content_block
 from shared.py.wide_events import log
 
 DEFAULT_LIMIT = 2000

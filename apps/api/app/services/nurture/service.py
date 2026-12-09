@@ -30,14 +30,14 @@ from app.models.nurture_models import NurtureHistoryEntry, NurtureState, Nurture
 from app.models.user_models import UserDocument
 from app.services.analytics_service import capture
 from app.services.email import EmailMessage, render_email_template, send_email
+from app.services.notification.channel_preferences import normalize_channel_preferences
+from app.services.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
 from app.services.nurture.context_builders import CONTEXT_BUILDERS
 from app.services.nurture.predicates import SKIP_PREDICATES
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolve as resolve_resend_config,
 )
-from app.utils.notification.channel_preferences import normalize_channel_preferences
-from app.utils.notification.unsubscribe import build_unsubscribe_headers, build_unsubscribe_url
 from app.utils.timezone import as_utc, is_within_local_daytime
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent

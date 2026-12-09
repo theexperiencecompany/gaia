@@ -77,6 +77,7 @@ behavior belongs in `test:real`, not in the default run.
   - `tests/helpers.py` — `create_fake_llm`, `create_fake_llm_with_tool_calls`, auth middlewares, `worker_redis_url` / `worker_database_url` / `worker_rabbitmq_url`
   - `tests/factories.py` — `make_user`, `make_conversation`, `make_state`, `make_config`
   - `tests/integration_account_factories.py` — `make_integration_account`, `make_integration_record` (kept apart for the same reason; `tests/factories.py` is imported by every unit conftest)
+  - `tests/browser_factories.py` — `element`, `form`, `refusal_info` (kept apart likewise, so a base revision without this browser stack can still collect the unit tree)
   - `tests/unit/conftest.py` — `mock_redis`
   - `tests/e2e/_harness/graph_run.py` — `RecordingFakeModel` (`last_chat_messages`, `chat_messages_log`), `CallAllToolsModel`, `comms_graph` / `executor_graph`, `run_graph`, `GraphRun`
   - `tests/integration/real/db_fixtures.py` — `redis_url`, `postgres_url`, `pg_engine`, `real_redis` (shared by e2e and real-infra suites)
@@ -109,22 +110,22 @@ live value is genuinely required.
 
 ## Browser automation
 
-Gates, in order: the unit tests of the browser (`tests/unit/services/browser/`,
-`driver/` and `jev/` included), the Obscura conformance suite
-(`tests/integration/real/test_obscura_conformance.py`), and the browser stack
-(`tests/integration/real/browser/`, the `browser` CI slice; `mise test:python:browser`),
-whose user scenarios are `test_scenarios_signin.py`, `test_scenarios_tasks.py` and
-`test_scenarios_stops.py`, and whose
-safety promises past them are `test_live_browser.py`. The stack runs the API as a process
-(the executor and its browser tools run there), a Chrome and an Obscura host, one
-fake model server that scripts the executor's calls and Jev's moves, and a two-origin
-fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
-(refused in production), puts the self-host Caddyfile in front of the API so a
-user's live view and links work only where a deployed proxy forwards them, and
-judges each scenario on the Telegram user's transcript read off the outbound
-queue. Its models are scripted, so it proves plumbing and promises, never model
-judgement. There is no real-model browser eval for the browser yet: the old one drove
-the retired Browser-Use job and was deleted with it.
+Gates, in order: the unit tests of the browser (`tests/unit/services/browser/` and
+`tests/unit/browser_host/`), and the browser stack (`tests/integration/real/browser/`, the
+`browser` CI slice; `mise test:python:browser`), whose user scenarios are
+`test_scenarios_signin.py`, `test_scenarios_tasks.py` and `test_scenarios_stops.py`, and
+whose safety promises past them are `test_live_browser.py` and `test_cdp_gate.py`. The stack
+runs the API as a process (the executor and its browser tools run there), a Chrome and an
+Obscura host (the API's own, so every scenario drives Obscura), each browser_python cell
+through the real sandbox runner and browser-use on this machine in place of E2B
+(`_stack/sandbox.py`), one fake model server that scripts the executor's calls, and a
+two-origin fixture site the hosts may reach through `BROWSER_HOST_ALLOW_PRIVATE_ORIGINS`
+(refused in production), puts the self-host Caddyfile in front of the API so a user's live
+view and links work only where a deployed proxy forwards them, and judges each scenario on
+the Telegram user's transcript read off the outbound queue. Its models are scripted, so it
+proves plumbing and promises, never model judgement: the page check's judge answers every
+held step as harmless there. `mise eval:browser` runs the same scenarios on the real
+models, billed and opt-in, never a CI gate.
 
 Unit tests here carry invariants and regressions only: an owner-checked lease, a final
 step refused until approved, a secret typed only on its site, the handoff timeout

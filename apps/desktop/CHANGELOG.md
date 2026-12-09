@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.9.0...desktop-v0.10.0) (2026-12-08)
+
+
+### Features
+
+* **desktop:** load heygaia.io instead of a bundled web app; working restart-to-update ([#2184](https://github.com/theexperiencecompany/gaia/issues/2184)) ([8dc6b7c](https://github.com/theexperiencecompany/gaia/commit/8dc6b7ccc14934bba3d55b812cb7d41ac18f259c))
+
 ## [0.9.0](https://github.com/theexperiencecompany/gaia/compare/desktop-v0.8.0...desktop-v0.9.0) (2026-12-05)
 
 

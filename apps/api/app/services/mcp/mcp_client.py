@@ -64,6 +64,7 @@ from app.services.mcp.mcp_tools_service import (
     RawToolMetadata,
     store_mcp_tools,
 )
+from app.services.mcp.mcp_utils import wrap_tools_with_null_filter
 from app.services.mcp.oauth_discovery import discover_oauth_config, probe_mcp_connection
 from app.services.mcp.oauth_session_auth import StoredOAuthTokenAuth
 from app.services.mcp.resilient_adapter import ResilientLangChainAdapter
@@ -86,7 +87,6 @@ from app.services.providers.provider_credentials_service import (
     resolve as resolve_composio_config,
 )
 from app.utils.background_tasks import spawn_background_task
-from app.utils.mcp_utils import wrap_tools_with_null_filter
 from app.utils.url_safety import assert_endpoint_url_allowed, assert_may_carry_credentials
 from shared.py.wide_events import log, log_context, spawn_logged_task
 

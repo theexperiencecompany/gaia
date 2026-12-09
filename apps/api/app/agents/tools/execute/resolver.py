@@ -26,7 +26,7 @@ from app.constants.execute import (
 from app.constants.log_tags import LogTag
 from app.services.composio.composio_service import get_composio_service
 from app.services.mcp.mcp_client import mcp_tool_owner
-from app.utils.mcp_utils import canonical_tool_name_map
+from app.services.mcp.mcp_utils import canonical_tool_name_map
 from shared.py.wide_events import log
 
 

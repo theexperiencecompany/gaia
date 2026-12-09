@@ -50,7 +50,7 @@ from app.services.user_timezone import set_user_timezone
 from app.utils.auth_utils import clear_session_cookie
 from app.utils.errors import AppError
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
-from app.utils.profile_card import account_number, member_since
+from app.services.onboarding.profile_card import account_number, member_since
 from app.utils.timezone import is_valid_timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import UserLoggedOut

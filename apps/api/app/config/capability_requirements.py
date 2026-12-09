@@ -105,9 +105,9 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
         keys=("COMPOSIO_KEY", "COMPOSIO_WEBHOOK_SECRET"),
     ),
     CapabilityRequirement(
-        capability="browser_automation: signs the live-view takeover links",
+        capability="browser_automation: signs the live-view takeover links, runs cells in E2B",
         applies=lambda profile: profile.browser_automation,
-        keys=("BROWSER_TAKEOVER_TOKEN_SECRET",),
+        keys=("BROWSER_TAKEOVER_TOKEN_SECRET", "E2B_API_KEY", "E2B_TEMPLATE_ID", "E2B_DOMAIN"),
     ),
     CapabilityRequirement(
         capability="GAIA Cloud's own integrations, voice and operations",

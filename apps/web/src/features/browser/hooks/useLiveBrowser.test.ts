@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LIVE_VIEW_SESSION_GONE_CLOSE_CODE } from "../constants";
+import { useLiveBrowser } from "./useLiveBrowser";
+
+class FakeSocket {
+  static opened: FakeSocket[] = [];
+  readonly url: string;
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  onmessage: ((event: MessageEvent<string>) => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeSocket.opened.push(this);
+  }
+
+  readonly send = vi.fn();
+  readonly close = vi.fn();
+
+  closeFromServer(code: number) {
+    this.onclose?.({ code });
+  }
+}
+
+describe("useLiveBrowser", () => {
+  beforeEach(() => {
+    FakeSocket.opened = [];
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", FakeSocket);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for a fresh link and redials when the socket drops", () => {
+    const onDropped = vi.fn();
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false, onDropped),
+    );
+
+    act(() => FakeSocket.opened[0].closeFromServer(1006));
+    act(() => vi.runAllTimers());
+
+    expect(onDropped).toHaveBeenCalledOnce();
+    expect(FakeSocket.opened).toHaveLength(2);
+    expect(result.current.status).toBe("connecting");
+  });
+
+  it("settles closed without asking for a link when the session is gone", () => {
+    const onDropped = vi.fn();
+    const { result } = renderHook(() =>
+      useLiveBrowser("wss://api/live/s1?t=a", false, onDropped),
+    );
+
+    act(() =>
+      FakeSocket.opened[0].closeFromServer(LIVE_VIEW_SESSION_GONE_CLOSE_CODE),
+    );
+    act(() => vi.runAllTimers());
+
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(FakeSocket.opened).toHaveLength(1);
+    expect(result.current.status).toBe("closed");
+  });
+});

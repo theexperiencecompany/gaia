@@ -2165,7 +2165,7 @@ async def test_an_executor_runs_custom_mcp_tool_card_names_the_integration_it_ca
     with (
         patch("app.agents.core.subagents.subagent_runner.log"),
         patch(
-            "app.utils.agent_utils.get_tool_registry",
+            "app.agents.core.agent_utils.get_tool_registry",
             new_callable=AsyncMock,
             return_value=_UnknownToolRegistry(),
         ),
@@ -2175,12 +2175,12 @@ async def test_an_executor_runs_custom_mcp_tool_card_names_the_integration_it_ca
             return_value=_ColdMcpClient(),
         ),
         patch(
-            "app.utils.agent_utils.get_mcp_client",
+            "app.agents.core.agent_utils.get_mcp_client",
             new_callable=AsyncMock,
             return_value=_ColdMcpClient(),
         ),
         patch(
-            "app.utils.agent_utils._integration_display",
+            "app.agents.core.agent_utils._integration_display",
             new_callable=AsyncMock,
             return_value=("https://weather.example/icon.png", "Bundle Weather"),
         ),

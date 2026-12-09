@@ -49,8 +49,6 @@ class BrowserHostSession(BaseModel):
     host_url: str
     #: The engine the host runs this context on, as the host reported it.
     engine: BrowserEngine
-    #: Whether that engine is Fortress, which fingerprints itself, as the host reported it.
-    fortress: bool
     #: Where the host streams this context's live view; None when it streams none.
     live_ws: str | None
     #: The site the session opened on, where a sign-in on an unknown page is saved.
@@ -85,13 +83,11 @@ class BrowserHostSession(BaseModel):
 async def engine_failure(session: BrowserHostSession) -> EngineFailure | None:
     """Ask the host whether the engine under session still serves it; None when it does.
 
-    The host is the one witness a run can trust here: Browser-Use reports a
-    crashed, dropped or wedged engine only as step failures it ends the run on.
+    The host is the one witness a run can trust here: the sandbox sees a
+    crashed, dropped or wedged engine only as a failed cell.
     """
     try:
-        info = await host_client.get_session(
-            session.session_id, session.host_url, timeout=BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS
-        )
+        info = await host_client.get_session(session, timeout=BROWSER_ENGINE_PROBE_TIMEOUT_SECONDS)
     except BrowserSessionGone:
         return EngineFailure.SESSION_GONE
     except BrowserUnavailableError:
@@ -118,7 +114,6 @@ async def open_host_session(
         cdp_url=host.cdp_ws,
         host_url=host_url,
         engine=host.engine,
-        fortress=host.fortress,
         live_ws=host.live_ws,
         start_domain=domain,
         seeded_domains=seeded_domains,
@@ -149,7 +144,7 @@ async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
     if not session.login_domains:
         return
     try:
-        state = await host_client.read_storage_state(session.session_id, session.host_url)
+        state = await host_client.read_storage_state(session)
     except BrowserAutomationError as exc:
         log.warning(
             f"{LogTag.BROWSER} Signed-in state unread; it is saved when the browser closes",
@@ -163,7 +158,7 @@ async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:
 async def release_host_session(session: BrowserHostSession, user_id: str) -> None:
     """Dispose the host session and save each of its login_domains its own slice of the returned state; never raises."""
     try:
-        returned_state = await host_client.delete_session(session.session_id, session.host_url)
+        returned_state = await host_client.delete_session(session)
         await _save_logins(session, user_id, returned_state)
         log.info(f"{LogTag.BROWSER} Browser session released")
     except Exception as exc:

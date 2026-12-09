@@ -132,7 +132,6 @@ def _browser_record(session_id: str, user_id: str = USER_ID) -> BrowserRecord:
             cdp_url=f"ws://host/cdp/{session_id}",
             host_url="http://host",
             engine=BrowserEngine.CHROMIUM,
-            fortress=False,
             live_ws=f"ws://host/live/{session_id}",
             start_domain="shop.test",
         ),

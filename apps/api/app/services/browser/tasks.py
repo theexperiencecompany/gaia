@@ -41,7 +41,6 @@ async def record_browser_task(
             and end in BROWSER_ENDS_WAITING_ON_USER,
             session_id=record.host.session_id,
             steps=result.steps,
-            actions=record.actions,
             step_goals=[frame.caption or "" for frame in record.frames],
             step_screenshots=[frame.url for frame in record.frames],
             source=record.source,

@@ -70,9 +70,9 @@ from app.override.langgraph_bigtool.utils import _replace_todos, dedupe_str_list
 from app.services.conversation.outcome import EntryOutcome
 from app.services.delivery.chat_channel import InApp
 from app.services.notification_service import notification_service
+from app.services.notification.orchestrator import Notified
 from app.services.workflow.execution_service import WorkflowTurnFailed
 from app.services.workflow.scheduler import WorkflowScheduler
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import workflow_tasks
 from app.workers.tasks.workflow_tasks import execute_workflow_by_id
 from shared.py.conversation_wire import ReplyOutcome

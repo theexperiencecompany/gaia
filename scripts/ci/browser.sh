@@ -12,8 +12,8 @@
 #                   missing fails: the browser slice never skips a scenario. A
 #                   pinned release is fetched up to DOWNLOAD_ATTEMPTS times until
 #                   it matches its digest, and never used unverified.
-#   install-playwright
-#                   Install Playwright's Chromium and its apt dependencies, up to
+#   install-chromium
+#                   Install the e2e runner's Chromium and its apt dependencies, up to
 #                   INSTALL_ATTEMPTS times, INSTALL_RETRY_SECONDS apart: an Ubuntu
 #                   mirror that 404s a package its index still names clears itself
 #                   within seconds. The last attempt's error fails the lane.
@@ -96,17 +96,17 @@ cmd_locate() {
   ci_ok "browsers: $("$chrome" --version), Obscura at $obscura, Fortress $(dockerfile_arg FORTRESS_VERSION) at $fortress, proxy $("$caddy" version)"
 }
 
-cmd_install_playwright() {
+cmd_install_chromium() {
   local attempt
   for ((attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++)); do
-    if pnpm --filter ./apps/web exec playwright install --with-deps chromium; then
+    if pnpm exec e2e-web install chromium --with-deps; then
       return 0
     fi
     [ "$attempt" -lt "$INSTALL_ATTEMPTS" ] || break
-    ci_warn "playwright install ${attempt}/${INSTALL_ATTEMPTS} failed, retrying in ${INSTALL_RETRY_SECONDS}s"
+    ci_warn "chromium install ${attempt}/${INSTALL_ATTEMPTS} failed, retrying in ${INSTALL_RETRY_SECONDS}s"
     sleep "$INSTALL_RETRY_SECONDS"
   done
-  ci_die "playwright install failed after ${INSTALL_ATTEMPTS} attempts"
+  ci_die "chromium install failed after ${INSTALL_ATTEMPTS} attempts"
 }
 
 usage() {
@@ -118,7 +118,7 @@ main() {
   shift || true
   case "$sub" in
     locate) cmd_locate "$@" ;;
-    install-playwright) cmd_install_playwright "$@" ;;
+    install-chromium) cmd_install_chromium "$@" ;;
     *)
       echo "browser.sh: unknown subcommand '${sub}'" >&2
       usage

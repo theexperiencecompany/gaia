@@ -23,6 +23,7 @@ from app.agents.context.slots import (
     is_gaia_authored_note,
     slot_of,
 )
+from app.agents.llm.multimodal import extract_text_content
 from app.config.oauth_config import get_memory_extraction_prompt
 from app.constants.log_tags import LogTag
 from app.constants.memory import (
@@ -39,7 +40,6 @@ from app.memory.fast_recall import precompute_next_turn
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.override.langgraph_bigtool.utils import State
 from app.utils.background_tasks import spawn_background_task
-from app.utils.multimodal import extract_text_content
 from shared.py.wide_events import UserContext, log, wide_task
 
 MAX_TOOL_OUTPUT_SIZE = 500

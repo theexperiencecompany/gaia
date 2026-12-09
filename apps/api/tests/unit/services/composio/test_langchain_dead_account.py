@@ -37,7 +37,7 @@ from tests.factories import make_composio_not_found, make_composio_tool
 from tests.integration_account_factories import EXPIRED_AT
 
 MODULE = "app.services.composio.langchain_composio_service"
-CHECKER = "app.utils.integration_checker"
+CHECKER = "app.services.integrations.integration_checker"
 ACCOUNTS = "app.services.integrations.integration_accounts"
 
 DEAD_ACCOUNT_BODY = {

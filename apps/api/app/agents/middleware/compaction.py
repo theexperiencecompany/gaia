@@ -36,6 +36,12 @@ from langgraph.types import Command
 
 from app.agents.llm.client import SILENT_LLM_CONFIG
 from app.agents.llm.lane import run_input_window
+from app.agents.llm.multimodal import (
+    MessageContent,
+    approx_content_chars,
+    extract_text_content,
+    has_media_blocks,
+)
 from app.agents.tools.execute.unwrap import unwrap_execute_call
 from app.agents.workspace.offload import (
     OffloadInfo,
@@ -59,12 +65,6 @@ from app.constants.summarization import (
 )
 from app.models.agent_models import AgentConfigurable, runtime_configurable
 from app.services.storage import JuiceFSUnavailable, write_session_file
-from app.utils.multimodal import (
-    MessageContent,
-    approx_content_chars,
-    extract_text_content,
-    has_media_blocks,
-)
 from shared.py.wide_events import log
 
 # The file-format discriminator carried by every offload marker.

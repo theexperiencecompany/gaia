@@ -580,7 +580,7 @@ asserted. Where a heavy package may be imported FROM is a separate question
 and belongs in `[tool.importlinter]`'s layers contract, not in a list here.
 
 **Fix:** the failure prints the most expensive path out of the module —
-`app.utils.chat_utils -> app.agents.llm.chatbot (6487 ms) -> ...`. Cut the
+`app.services.conversation.chat_utils -> app.agents.llm.chatbot (6487 ms) -> ...`. Cut the
 first edge. A base-layer module must not reach up into a layer above it, and
 a type-only import is still a runtime import in this repo (no
 `TYPE_CHECKING`), so move the shared type down rather than importing the
@@ -595,7 +595,7 @@ change no answer.
 **Status (2026-09-17):** the CI step runs with `--report` and gates nothing.
 Measured on the home box, every module under `app/utils` and `app/models`
 costs 6-15 s alone, because those layers import upward
-(`app.utils.chat_utils` -> `app.agents.llm.chatbot`). Gating today would red
+(`app.services.conversation.chat_utils` -> `app.agents.llm.chatbot`). Gating today would red
 ~200 modules on a PR that caused none of them. Drop `--report` from the
 `ci:import-cost` target in `tools/ci/project.json` once the layering is fixed —
 that is the whole change.

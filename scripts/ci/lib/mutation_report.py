@@ -149,9 +149,12 @@ class ModuleVerdict:
         }
 
 
-def module_slug(module: str) -> str:
-    """`app/services/x.py` -> `app_services_x`, the verdict file's name."""
-    return module.removesuffix(".py").replace("/", "_")
+def record_name(module: str) -> str:
+    """`app/services/x.py` -> `app_services_x.py.verdict.json`, a module record's file name.
+
+    Always .verdict.json, so no module name can make its record read as a timing sidecar.
+    """
+    return f"{module.replace('/', '_')}.verdict.json"
 
 
 def qualified_function(mutant_name: str) -> str:
@@ -923,12 +926,17 @@ def _record_from_dict(data: dict[str, object], path: Path) -> ModuleVerdict:
         raise SystemExit(f"mutation: {path} is not a mutation record (bad {exc})") from exc
 
 
+#: The per-module timing sidecar a shard writes beside its log and record.
+DURATIONS_SUFFIX = ".durations.json"
+
+
 def load_verdicts(source: Path, api_prefix: str) -> list[ModuleVerdict]:
     """Read records from shard.verdict.json, a directory of them, or a shard log."""
     if source.is_dir():
         return [
             verdict
             for path in sorted(source.glob("*.json"))
+            if not path.name.endswith(DURATIONS_SUFFIX)
             for verdict in _verdicts_from_json(path)
         ]
     if source.suffix == ".json":

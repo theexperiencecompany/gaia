@@ -195,6 +195,7 @@ export type WebEventName =
   | "cta:get_started_clicked"
   | "desktop_popup:dismissed"
   | "desktop_popup:opened"
+  | "desktop_update:restarted"
   | "error:occurred"
   | "error:route_error_shown"
   | "feature:discovered"
@@ -736,6 +737,7 @@ export interface EventProperties {
   "desktop_popup:opened": {
     "triggered_by_wake_word": boolean;
   };
+  "desktop_update:restarted": Record<string, never>;
   "device:approved": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
@@ -1058,7 +1060,7 @@ export interface EventProperties {
     "surface": "web" | "desktop" | "bot" | "voice" | "worker";
   };
   "navigation:cta_clicked": {
-    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/signup" | "/c";
+    "destination": "workos_oauth" | "github_releases" | "download" | "/login" | "/desktop-login" | "/signup" | "/c";
     "location"?: "desktop_login_page" | "login_modal";
     "is_logged_in"?: boolean;
     "os"?: "mac" | "windows" | "linux";
@@ -1378,8 +1380,9 @@ export interface EventProperties {
     "count": number;
   };
   "settings:desktop_preference_changed": {
-    "setting": "popup_shortcut" | "app_icon";
+    "setting": "popup_shortcut" | "app_icon" | "wake_word";
     "app_icon_id"?: string;
+    "enabled"?: boolean;
   };
   "settings:notifications_toggled": {
     "actor": "user" | "staff" | "agent";

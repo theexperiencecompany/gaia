@@ -278,7 +278,7 @@ class TestCompleteOnboarding:
         mock_repo.complete_onboarding.return_value = sample_user
 
         with patch(
-            "app.utils.seeding_utils.seed_holo_card_conversation",
+            "app.services.conversation.seeding_utils.seed_holo_card_conversation",
             new_callable=AsyncMock,
         ) as mock_seed:
             await complete_onboarding(sample_user_id, sample_onboarding_request)

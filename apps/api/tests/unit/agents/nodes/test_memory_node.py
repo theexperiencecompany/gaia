@@ -21,6 +21,7 @@ from app.agents.core.nodes.memory_node import (
     _store_user_memory_background,
     memory_node,
 )
+from app.agents.llm.multimodal import extract_text_content
 from app.constants.memory import (
     MEMORY_DELTA_CONTEXT_MESSAGES,
     MEMORY_INGEST_MARK_KEY,
@@ -28,7 +29,6 @@ from app.constants.memory import (
     MemorySourceType,
 )
 from app.override.langgraph_bigtool.utils import State
-from app.utils.multimodal import extract_text_content
 from tests.helpers import WideEventRecorder
 
 NODE = "app.agents.core.nodes.memory_node"

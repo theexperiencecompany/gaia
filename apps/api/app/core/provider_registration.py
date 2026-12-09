@@ -23,7 +23,6 @@ from app.agents.llm.client import register_llm_providers
 from app.agents.llm.model_catalog import init_openrouter_model_catalog
 from app.agents.tools.core.registry import init_tool_registry
 from app.agents.tools.core.store import init_embeddings
-from app.config.cloudinary import init_cloudinary
 from app.config.langfuse import init_langfuse
 from app.config.posthog import init_posthog
 from app.config.settings import settings
@@ -53,6 +52,7 @@ from app.helpers.lifespan_helpers import (
     init_workflow_service,
 )
 from app.services.blob_store import ensure_blob_store_ready
+from app.services.cloudinary_config import init_cloudinary
 from app.services.composio.composio_service import init_composio_service
 from app.services.composio.custom_tools.fetched_mail_buckets import install_fetched_mail_bucketer
 from app.services.delivery_alerts.slack import init_delivery_alerts_slack

@@ -54,10 +54,14 @@ export function useProviderConnect(
     setError(null);
   }, []);
 
-  const refreshCredentialReads = useCallback(() => {
-    for (const queryKey of CREDENTIAL_DEPENDENT_KEYS) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
+  const refreshCredentialReads = useCallback(async () => {
+    // Await the refetches: a caller that advances straight after a save (the
+    // setup wizard) must read the new provider state, not the cached one.
+    await Promise.all(
+      CREDENTIAL_DEPENDENT_KEYS.map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
+    );
   }, [queryClient]);
 
   const probe = useCallback(
@@ -79,7 +83,7 @@ export function useProviderConnect(
         setPhase("saving");
         await providersApi.upsertProvider(provider, body);
         if (!connectionTestable) setOutcome(SAVED_OUTCOME);
-        refreshCredentialReads();
+        await refreshCredentialReads();
         return true;
       } catch (err) {
         setError(apiErrorMessage(err) ?? SAVE_UNREACHABLE_COPY);
@@ -94,7 +98,7 @@ export function useProviderConnect(
   /** Remove the stored credential; rejects with the API's error. */
   const disconnect = useCallback(async (): Promise<void> => {
     await providersApi.deleteProvider(provider);
-    refreshCredentialReads();
+    await refreshCredentialReads();
   }, [provider, refreshCredentialReads]);
 
   /** Probe without storing anything. */

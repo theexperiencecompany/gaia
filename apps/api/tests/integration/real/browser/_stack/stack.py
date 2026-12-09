@@ -85,6 +85,7 @@ from tests.integration.real.browser._stack.processes import (
     proxy_process,
 )
 from tests.integration.real.browser._stack.progress import Progress
+from tests.integration.real.browser._stack.sandbox import SANDBOX_ROOT_ENV, SANDBOX_VENV_ENV
 from tests.integration.real.browser._stack.tls import FixtureTls, issue
 from tests.integration.real.browser._stack.transcript import Transcript
 
@@ -150,10 +151,15 @@ class BrowserStack:
         log_dir: Path,
         progress: Progress,
         *,
+        sandbox_venv: Path,
         real_models: bool = False,
         run_cap_seconds: int | None = None,
     ) -> None:
         self.log_dir = log_dir
+        #: The venv holding the pinned browser-use every user's sandbox links in.
+        self.sandbox_venv = sandbox_venv
+        #: Where each user's sandbox home lives (sandbox.py).
+        self.sandboxes = log_dir / "sandboxes"
         self.progress = progress
         self.real_models = real_models
         #: The API's BROWSER_RUN_CAP_SECONDS, shortened for a module that reaches the cap; None keeps it.
@@ -315,6 +321,7 @@ class BrowserStack:
         for process in processes:
             if process is not None:
                 process.stop()
+        await self._end_sandbox_runners()
         await self.models.stop()
         await self.site.stop()
         if self._claim is not None:
@@ -334,6 +341,11 @@ class BrowserStack:
         if self in _RUNNING:
             _RUNNING.remove(self)
         self.progress.say("stopped")
+
+    async def _end_sandbox_runners(self) -> None:
+        """End the browser runners and daemons the users' sandboxes still run: all run from under sandboxes."""
+        ended = await asyncio.create_subprocess_exec("pkill", "-f", str(self.sandboxes))
+        await ended.wait()
 
     async def restart_api(self) -> None:
         """Kill the API as a crashed machine would and serve again: what it held in memory is gone."""
@@ -366,12 +378,12 @@ class BrowserStack:
             "BROWSER_HOST_URL": self.obscura.url,
             "BROWSER_HOST_KEY": self.host_key,
             "BROWSER_CHROME_HOST_URL": self.chrome.url,
-            # The API refuses a private page before any host sees it, as the hosts do.
-            "BROWSER_HOST_ALLOW_PRIVATE_ORIGINS": ",".join(self.site.origins),
             "HOST": self.public_url,
             "GAIA_BOT_API_KEY": _BOT_KEY,
             "BOT_SESSION_TOKEN_SECRET": _BOT_SESSION_SECRET,
             "BROWSER_STATE_ENCRYPTION_KEY": self.state_key,
+            SANDBOX_ROOT_ENV: str(self.sandboxes),
+            SANDBOX_VENV_ENV: str(self.sandbox_venv),
             **(
                 {}
                 if self.run_cap_seconds is None
@@ -380,7 +392,7 @@ class BrowserStack:
         }
 
     def _fake_model_environment(self) -> dict[str, str]:
-        """Point every model the API calls (the dev lane, Jev's provider, Gemini's embeddings) at the fake models."""
+        """Point every model the API calls (the dev lane, OpenRouter, Gemini's embeddings) at the fake models."""
         return {
             "DEV_DEFAULT_MODEL": LLMProviderName.CUSTOM.value,
             "DEV_LLM_BASE_URL": self.models.base_url,
@@ -389,7 +401,6 @@ class BrowserStack:
             "DEV_LLM_API": "chat_completions",
             "OPENROUTER_BASE_URL": self.models.base_url,
             "OPENROUTER_API_KEY": _FAKE_KEY,
-            "BROWSER_JEV_PROVIDER": "openrouter",
             "GOOGLE_GEMINI_BASE_URL": self.models.gemini_base_url,
         }
 

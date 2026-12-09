@@ -11,12 +11,12 @@ from app.models.notification.notification_models import (
     NotificationView,
 )
 from app.services.briefing.notification_email import BRIEFING_EMAIL_RENDERERS
-from app.utils.notification.actions import (
+from app.services.notification.actions import (
     ActionHandler,
 )
-from app.utils.notification.channels import ChannelAdapter
-from app.utils.notification.channels.email import EmailRenderers
-from app.utils.notification.orchestrator import NotificationOrchestrator, Notified
+from app.services.notification.channels import ChannelAdapter
+from app.services.notification.channels.email import EmailRenderers
+from app.services.notification.orchestrator import NotificationOrchestrator, Notified
 
 #: Every notification kind's email renderer, as the email channel reads them.
 EMAIL_RENDERERS: EmailRenderers = {**BRIEFING_EMAIL_RENDERERS}
