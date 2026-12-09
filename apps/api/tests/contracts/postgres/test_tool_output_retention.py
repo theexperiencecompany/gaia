@@ -6,7 +6,7 @@ partial index) and the ARQ task the daily cron runs.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import AsyncIterator, Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import json
@@ -369,3 +369,55 @@ async def test_a_run_within_its_budget_sweeps_every_page_whatever_the_clock_read
         assert (await drop_expired_tool_outputs({})).startswith("entries=4 ")
     assert event["tool_output_retention"]["out_of_time"] is False
     assert [row.outputs_dropped for row in await chats.stored(*old)] == [True] * 4
+
+
+async def test_an_entry_committed_exactly_at_the_cutoff_is_not_yet_listed(chats: Chats) -> None:
+    doc = await chats.chat()
+    cutoff = datetime.now(UTC)
+    await chats.execute(
+        "UPDATE conversation_entries SET at = :at WHERE conversation_id = :c",
+        at=cutoff,
+        c=doc.conversation_id,
+    )
+
+    assert await tool_output_retention_repository.list_unswept(cutoff, 10) == []
+
+
+@pytest.fixture
+async def scans_in_heap_order(chats: Chats) -> AsyncIterator[None]:
+    """Keep the planner off every index, so rows come back as stored unless the query orders them."""
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await chats.execute(
+            "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET " + setting + " = off',"
+            " current_database()); END $$"
+        )
+    yield
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await chats.execute(
+            "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I RESET " + setting + "',"
+            " current_database()); END $$"
+        )
+
+
+@pytest.mark.usefixtures("scans_in_heap_order")
+async def test_unswept_entries_come_oldest_first_whatever_order_they_were_stored_in(
+    chats: Chats,
+) -> None:
+    newer, older = await chats.chat(_PAST), await chats.chat(_PAST + timedelta(days=5))
+
+    page = await tool_output_retention_repository.list_unswept(datetime.now(UTC), 10)
+
+    oldest_two = {row.id for row in page[:2]}
+    assert oldest_two == {row.id for row in await chats.stored(older)}
+    assert len(page) == len(await chats.stored(older, newer))
+
+
+async def test_a_cut_entry_is_written_once_and_never_rewritten(chats: Chats) -> None:
+    await chats.chat(_PAST)
+    page = await tool_output_retention_repository.list_unswept(datetime.now(UTC), 10)
+
+    first = await tool_output_retention_repository.store_cut(page)
+    again = await tool_output_retention_repository.store_cut(page)
+
+    assert first == {row.id for row in page}
+    assert again == frozenset()
