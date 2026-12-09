@@ -43,6 +43,11 @@ import {
 } from "../../lib/update-check.js";
 import { CLI_VERSION, GAIA_RELEASE_IMAGE_TAG } from "../../lib/version.js";
 import type { CLIStore } from "../../ui/store.js";
+import { assertDataReadableBy } from "../../upgrades/applied.js";
+import {
+  UPGRADE_STEP,
+  upgradeRowReporter,
+} from "../../upgrades/upgrade-row.js";
 import {
   applyGitUpdate,
   applyReleaseUpdate,
@@ -135,12 +140,15 @@ function stepReporter(store: CLIStore): UpdateReporter {
       const steps = store.currentState.data[STEPS_KEY] ?? [];
       const active = steps.find((step) => step.state === "active");
       if (active && active.id !== stage) finishStep(store, active.id);
+      // The upgrade row starts only once the runner finds a pending step.
+      if (stage === UPGRADE_STEP.id) return;
       if (steps.find((step) => step.id === stage)?.state !== "active") {
         startStep(store, stage);
       }
     },
     onBundleDownload: downloadReporter(store, "files"),
     onCompose,
+    onUpgrade: upgradeRowReporter(store),
   };
 }
 
@@ -216,6 +224,14 @@ async function runReleaseUpdate(
     );
     store.updateData(UPDATE_NOTICE_KEY, cause);
     return;
+  }
+  if (decision.kind === "offer" && decision.downgrade) {
+    try {
+      assertDataReadableBy(target);
+    } catch (e) {
+      fail(store, e as Error);
+      return;
+    }
   }
   const plan =
     decision.kind === "offer"
@@ -300,6 +316,7 @@ async function runUpdateFlow(
             label: "Pulling the new commits",
             doneLabel: "Pulled the new commits",
           },
+          UPGRADE_STEP,
           imagesStep(true),
         ]
       : [
@@ -316,6 +333,7 @@ async function runUpdateFlow(
             doneLabel: "Switched to the new setup files",
             minor: true,
           },
+          UPGRADE_STEP,
         ]),
     START_STEP,
   ]);

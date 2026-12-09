@@ -1,0 +1,242 @@
+/**
+ * Move an install's data from the MongoDB volume a release before PostgreSQL
+ * left behind into the stack's PostgreSQL.
+ *
+ * A temporary MongoDB container opens the old volume on the compose network,
+ * the `migrate` service's image runs `db-transfer` (then `db-verify`) against
+ * it, and the container is removed whether that worked or not. The volume is kept.
+ *
+ * @module upgrades/steps/mongo-to-postgres
+ */
+
+import { randomBytes } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { execa } from "execa";
+import { runCommand } from "../../lib/child-process.js";
+import {
+  COMPOSE_PROJECT_BY_MODE,
+  dockerVolumeExists,
+} from "../../lib/docker.js";
+import { delay } from "../../lib/flow-utils.js";
+import { homeRelative } from "../../lib/paths.js";
+import { readComposeServices } from "../../lib/pull-size.js";
+import type { UpgradeInstall, UpgradeStep } from "../upgrades.types.js";
+
+const PROJECT = COMPOSE_PROJECT_BY_MODE.selfhost;
+
+export const MONGO_TO_POSTGRES = "mongo-to-postgres";
+
+/** The volume the `mongo` service of a release before PostgreSQL stored everything in. */
+export const LEGACY_MONGO_VOLUME = `${PROJECT}_mongo_data`;
+/** The compose service that held it: while an install's release still has one, its server reads that volume. */
+const LEGACY_MONGO_SERVICE = "mongo";
+
+/** The MongoDB release that wrote the volume; a newer major could refuse its files. */
+export const SOURCE_IMAGE = "mongo:8.3.13";
+export const SOURCE_CONTAINER = `${PROJECT}-mongo-source`;
+const COMPOSE_NETWORK = `${PROJECT}_gaia_network`;
+
+/** db-transfer refuses a source login that is not read-only, so it reads as this user. */
+const READER_USER = "gaia-migrate";
+const READER_PASSWORD_ENV = "GAIA_MIGRATE_READER_PASSWORD";
+export const SOURCE_URI_ENV = "MIGRATION_SOURCE_MONGO_URI";
+
+/** The stack service whose image and settings (POSTGRES_URL) the tools run with. */
+export const TOOL_SERVICE = "migrate";
+
+/** The transfer and verify reports, on the host under the install and in the tool's container. */
+const REPORTS_DIR = "upgrade-reports";
+const CONTAINER_REPORTS = "/var/lib/gaia/upgrade-report";
+const TRANSFER_REPORT = "transfer-report.json";
+const VERIFY_REPORT = "verify-report.json";
+
+const SOURCE_READY_ATTEMPTS = 60;
+const SOURCE_READY_INTERVAL_MS = 1000;
+const SOURCE_LOG_TAIL_LINES = 20;
+
+/** On kernel 6.19+ mongod crashes in TCMalloc unless rseq is off (SERVER-121912). */
+const SECCOMP_PROFILE = "seccomp-mongo.json";
+const RSEQ_OFF = "GLIBC_TUNABLES=glibc.pthread.rseq=0";
+
+const UPSERT_READER_SCRIPT = `
+const admin = db.getSiblingDB("admin");
+const pwd = process.env.${READER_PASSWORD_ENV};
+const roles = [{ role: "readAnyDatabase", db: "admin" }];
+if (admin.getUser("${READER_USER}")) admin.updateUser("${READER_USER}", { pwd, roles });
+else admin.createUser({ user: "${READER_USER}", pwd, roles });
+`;
+
+function reportsDir(install: UpgradeInstall): string {
+  return path.join(install.repoPath, REPORTS_DIR, MONGO_TO_POSTGRES);
+}
+
+async function composeRunsMongo(install: UpgradeInstall): Promise<boolean> {
+  const services = await readComposeServices(
+    install.dockerDir,
+    install.composeArgs,
+    undefined,
+  );
+  return LEGACY_MONGO_SERVICE in services;
+}
+
+/** Run one db-migration tool in the `migrate` image, reading the old data through `sourceUri`. */
+async function runTool(
+  install: UpgradeInstall,
+  sourceUri: string,
+  command: string[],
+): Promise<void> {
+  const reports = reportsDir(install);
+  fs.mkdirSync(reports, { recursive: true });
+  // The tool runs as the image's own user, whatever owns the install on the host.
+  fs.chmodSync(reports, 0o777);
+  await runCommand(
+    "docker",
+    [
+      "compose",
+      ...install.composeArgs,
+      "run",
+      "--rm",
+      "--no-deps",
+      "-e",
+      SOURCE_URI_ENV,
+      "-v",
+      `${reports}:${CONTAINER_REPORTS}`,
+      TOOL_SERVICE,
+      ...command,
+    ],
+    { cwd: install.dockerDir, env: { [SOURCE_URI_ENV]: sourceUri } },
+  );
+}
+
+/** Run `work` while a temporary MongoDB serves the old volume; the container is always removed. */
+async function withSourceContainer(
+  install: UpgradeInstall,
+  work: (sourceUri: string) => Promise<void>,
+): Promise<void> {
+  const { dockerDir } = install;
+  const password = randomBytes(24).toString("hex");
+  // A container left by an interrupted run would hold the volume's lock.
+  await removeSourceContainer(dockerDir);
+  let failure: unknown;
+  try {
+    await runCommand(
+      "docker",
+      [
+        "run",
+        "--detach",
+        "--name",
+        SOURCE_CONTAINER,
+        "--network",
+        COMPOSE_NETWORK,
+        "--volume",
+        `${LEGACY_MONGO_VOLUME}:/data/db`,
+        "--env",
+        RSEQ_OFF,
+        "--security-opt",
+        `seccomp=${path.join(dockerDir, SECCOMP_PROFILE)}`,
+        SOURCE_IMAGE,
+      ],
+      { cwd: dockerDir },
+    );
+    await waitForSource(dockerDir);
+    await runCommand(
+      "docker",
+      [
+        "exec",
+        "--env",
+        READER_PASSWORD_ENV,
+        SOURCE_CONTAINER,
+        "mongosh",
+        "--quiet",
+        "--eval",
+        UPSERT_READER_SCRIPT,
+      ],
+      { cwd: dockerDir, env: { [READER_PASSWORD_ENV]: password } },
+    );
+    await work(
+      `mongodb://${READER_USER}:${password}@${SOURCE_CONTAINER}:27017/?authSource=admin`,
+    );
+  } catch (e) {
+    failure = e;
+  }
+  try {
+    await removeSourceContainer(dockerDir);
+  } catch (e) {
+    if (failure === undefined) throw e;
+  }
+  if (failure !== undefined) throw failure;
+}
+
+async function removeSourceContainer(dockerDir: string): Promise<void> {
+  await runCommand("docker", ["rm", "--force", SOURCE_CONTAINER], {
+    cwd: dockerDir,
+  });
+}
+
+/** Wait until mongod answers a ping; it only listens once its files are open. */
+async function waitForSource(dockerDir: string): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < SOURCE_READY_ATTEMPTS; attempt++) {
+    try {
+      await runCommand(
+        "docker",
+        [
+          "exec",
+          SOURCE_CONTAINER,
+          "mongosh",
+          "--quiet",
+          "--eval",
+          "db.adminCommand({ ping: 1 })",
+        ],
+        { cwd: dockerDir },
+      );
+      return;
+    } catch (e) {
+      lastError = e;
+      await delay(SOURCE_READY_INTERVAL_MS);
+    }
+  }
+  const { stdout } = await execa("docker", [
+    "logs",
+    "--tail",
+    String(SOURCE_LOG_TAIL_LINES),
+    SOURCE_CONTAINER,
+  ]);
+  throw new Error(
+    `the old MongoDB data didn't open within ${SOURCE_READY_ATTEMPTS}s (${(lastError as Error).message.split("\n")[0]}). Its last log lines:\n${stdout}`,
+  );
+}
+
+export const mongoToPostgres: UpgradeStep = {
+  id: MONGO_TO_POSTGRES,
+  label: "Moving your data from MongoDB into PostgreSQL",
+  needed: async (install) =>
+    (await dockerVolumeExists(LEGACY_MONGO_VOLUME)) &&
+    !(await composeRunsMongo(install)),
+  // db-transfer clears every table it loads first, so a rerun starts clean.
+  run: (install) =>
+    withSourceContainer(install, (uri) =>
+      runTool(install, uri, [
+        "db-transfer",
+        "--report",
+        `${CONTAINER_REPORTS}/${TRANSFER_REPORT}`,
+      ]),
+    ),
+  verify: (install) =>
+    withSourceContainer(install, async (uri) => {
+      try {
+        await runTool(install, uri, [
+          "db-verify",
+          "--transfer-report",
+          `${CONTAINER_REPORTS}/${TRANSFER_REPORT}`,
+          "--report",
+          `${CONTAINER_REPORTS}/${VERIFY_REPORT}`,
+        ]);
+      } catch (e) {
+        throw new Error(
+          `PostgreSQL doesn't hold exactly what MongoDB did: ${(e as Error).message}\nThe differences are listed in ${homeRelative(path.join(reportsDir(install), VERIFY_REPORT))}`,
+        );
+      }
+    }),
+};

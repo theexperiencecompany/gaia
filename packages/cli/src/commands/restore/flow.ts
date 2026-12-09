@@ -13,8 +13,10 @@ import * as path from "node:path";
 import { execa } from "execa";
 import {
   backupFileSet,
+  backupTakenAt,
   latestBackupStamp,
   legacyMongoDump,
+  postgresBackupStamp,
 } from "../../lib/backup-files.js";
 import type { ComposePhase } from "../../lib/compose-progress.types.js";
 import {
@@ -36,6 +38,9 @@ import {
   type VolumeFile,
   volumeRestoreScript,
 } from "../../lib/volume-backups.js";
+import { forgetUpgradesAppliedAfter } from "../../upgrades/applied.js";
+import { runUpgradeSteps, upgradeInstall } from "../../upgrades/runner.js";
+import type { UpgradeReporter } from "../../upgrades/upgrades.types.js";
 
 export interface RestoreOptions {
   postgresFile?: string;
@@ -57,7 +62,7 @@ export interface ResolvedRestoreFiles {
 export function legacyBackupMessage(mongoDump: string): string {
   return (
     `This backup is from before GAIA moved to PostgreSQL: its data is a MongoDB dump (${path.basename(mongoDump)}) this version can't load.\n` +
-    "Restore it with the GAIA release that took it, then update and run 'gaia db migrate' to move its data into PostgreSQL."
+    "Restore it with the GAIA release that took it, then run 'gaia update': it moves the data into PostgreSQL."
   );
 }
 
@@ -133,6 +138,8 @@ export function restoreParts(
 export interface RestoreReporter {
   /** The id of each restoreParts entry as the restore starts on it. */
   onPart: (id: string) => void;
+  /** The data upgrade steps the restored data still needs, before the restart. */
+  onUpgrade: UpgradeReporter;
   /** The restart: compose's phases, once every part is back. */
   onRestart: (phase: ComposePhase) => void;
 }
@@ -278,6 +285,8 @@ export async function runRestore(
     }
   }
 
+  await upgradeRestoredData(repoPath, postgresFile, report.onUpgrade);
+
   // The `gaia start` path: the same compose files (the code sandbox included),
   // and compose recreates every container whose env files changed.
   const { startedServices } = await startServices(
@@ -288,6 +297,17 @@ export async function runRestore(
     report.onRestart,
   );
   return { repoPath, startedServices };
+}
+
+/** Forget the upgrades applied after the restored dump was taken, then run every pending one. */
+async function upgradeRestoredData(
+  repoPath: string,
+  postgresFile: string | undefined,
+  report: UpgradeReporter,
+): Promise<void> {
+  const stamp = postgresFile && postgresBackupStamp(postgresFile);
+  if (stamp) forgetUpgradesAppliedAfter(backupTakenAt(stamp));
+  await runUpgradeSteps(upgradeInstall(repoPath), report);
 }
 
 /**

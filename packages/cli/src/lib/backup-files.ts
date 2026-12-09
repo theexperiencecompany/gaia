@@ -69,6 +69,25 @@ export function volumeBackupFile(
   };
 }
 
+/** When a run was taken; a date-only stamp counts as the end of its day, the latest it can be. */
+export function backupTakenAt(stamp: string): Date {
+  const [date, time] = stamp.split("T");
+  return new Date(
+    time
+      ? `${date}T${time.slice(0, 8).replaceAll("-", ":")}Z`
+      : `${date}T23:59:59Z`,
+  );
+}
+
+/** The run stamp in a PostgreSQL dump's file name, when it is one `gaia backup` named. */
+export function postgresBackupStamp(file: string): string | undefined {
+  const name = path.basename(file);
+  if (!name.startsWith(POSTGRES.prefix) || !name.endsWith(POSTGRES.suffix))
+    return undefined;
+  const stamp = name.slice(POSTGRES.prefix.length, -POSTGRES.suffix.length);
+  return BACKUP_STAMP_RE.test(stamp) ? stamp : undefined;
+}
+
 /** The run's MongoDB dump when the run predates PostgreSQL, else undefined. */
 export function legacyMongoDump(
   dir: string,

@@ -30,6 +30,10 @@ import { MARK } from "../../ui/constants.js";
 import { printHeader } from "../../ui/header/header-lines.js";
 import type { CLIStore } from "../../ui/store.js";
 import {
+  UPGRADE_STEP,
+  upgradeRowReporter,
+} from "../../upgrades/upgrade-row.js";
+import {
   getRestoreCommands,
   legacyBackupMessage,
   type RestoreOptions,
@@ -80,19 +84,31 @@ async function runRestoreFlow(
       label: "Restoring your data",
       doneLabel: "Restored your data",
     },
+    UPGRADE_STEP,
     START_STEP,
   ]);
   startStep(store, "restore");
   let restored: { repoPath: string; startedServices: number };
   try {
     const onCompose = composePhaseReporter(store);
+    const upgrade = upgradeRowReporter(store);
+    // Each later stage begins once the rows before it are done.
+    const finishActive = (...ids: string[]): void => {
+      for (const id of ids) {
+        if (findStep(store, id)?.state === "active") finishStep(store, id);
+      }
+    };
     restored = await runRestore(options, {
       onPart: (id) => advanceSubstep(store, "restore", parts, id),
+      onUpgrade: {
+        onPlan: (planned) => {
+          finishActive("restore");
+          upgrade.onPlan(planned);
+        },
+        onPart: upgrade.onPart,
+      },
       onRestart: (phase) => {
-        // The restart begins once every part is back.
-        if (findStep(store, "restore")?.state === "active") {
-          finishStep(store, "restore");
-        }
+        finishActive("restore", UPGRADE_STEP.id);
         onCompose(phase);
       },
     });

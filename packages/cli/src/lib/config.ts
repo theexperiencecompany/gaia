@@ -10,6 +10,15 @@ export const CONFIG_PATH = path.join(GAIA_CONFIG_DIR, "config.json");
 /** How `gaia setup` filled apps/api/.env: prompts, or an Infisical project. */
 export type EnvMethod = "manual" | "infisical";
 
+/** One data upgrade step this install has applied (src/upgrades). */
+export interface AppliedUpgrade {
+  appliedAt: string;
+  /** The release the install ran when it applied; an older release can't read the result. */
+  release?: string;
+  /** The backup taken right before it. */
+  backupDir?: string;
+}
+
 export interface GaiaConfig {
   version: string;
   setupComplete: boolean;
@@ -39,7 +48,9 @@ export interface GaiaConfig {
    * recordedLocalName: CLIs before 0.7.0-beta.9 wrote true for gaia.
    */
   localName?: string | true;
-  /** When `gaia db migrate` moved the pre-PostgreSQL MongoDB data in; a rerun stops there. */
+  /** The data upgrade steps applied to this install, by step id. */
+  upgradeSteps?: Record<string, AppliedUpgrade>;
+  /** Written by `gaia db migrate` before upgrade steps existed; read once into upgradeSteps. */
   legacyDataMigratedAt?: string;
   createdAt: string;
   updatedAt: string;
