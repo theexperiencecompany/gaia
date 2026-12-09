@@ -134,6 +134,24 @@ class TestRecordActivity:
         # The window goes back, so the next request records the activity.
         seam.redis.delete.assert_awaited_once_with(f"{LAST_ACTIVE_GATE_PREFIX}:u1")
 
+    async def test_a_window_that_was_never_claimed_is_not_given_back(self, seam):
+        seam.redis.set.side_effect = RedisConnectionError("redis down")
+        seam.write.side_effect = RepositoryError("database down")
+
+        with pytest.raises(RepositoryError):
+            await mark_user_seen("u1", EntrySurface.WEB)
+
+        seam.redis.delete.assert_not_awaited()
+
+    async def test_a_failed_window_release_is_logged_and_the_db_failure_still_surfaces(self, seam):
+        seam.write.side_effect = RepositoryError("database down")
+        seam.redis.delete.side_effect = RedisConnectionError("redis down")
+
+        with pytest.raises(RepositoryError):
+            await mark_user_seen("u1", EntrySurface.WEB)
+
+        _assert_redis_failure_logged(seam.log, "gate_release")
+
     @pytest.mark.parametrize("status", [ActivityStatus.ACTIVE, ActivityStatus.IDLE])
     async def test_only_a_dormant_user_is_reactivated(self, seam, status):
         seam.status.return_value = status
