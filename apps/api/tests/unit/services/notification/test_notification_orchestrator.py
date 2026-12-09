@@ -1,6 +1,6 @@
 """Unit tests for the notification orchestrator."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -354,6 +354,34 @@ class TestExecuteAction:
             "updates": {"status": "read"},
         }
 
+    async def test_a_dated_update_reaches_the_websocket_as_json_text(self) -> None:
+        read_at = datetime(2026, 12, 9, 10, 30, tzinfo=UTC)
+        storage = AsyncMock()
+        storage.get_notification.return_value = _make_record(
+            request=_make_request(actions=[_make_action(action_id="act-1")])
+        )
+        orch = NotificationOrchestrator(email_renderers={}, storage=storage)
+        handler = MagicMock()
+        handler.action_type = "redirect"
+        handler.can_handle.return_value = True
+        handler.execute = AsyncMock(
+            return_value=ActionResult(
+                success=True,
+                message="ok",
+                update_notification=NotificationUpdate(
+                    status=NotificationStatus.READ, read_at=read_at
+                ),
+            )
+        )
+        orch.action_handlers["redirect"] = handler
+
+        with patch("app.services.notification.orchestrator.websocket_manager") as ws:
+            ws.broadcast_to_user = AsyncMock()
+            await orch.execute_action("notif-1", "act-1", "user-1", None)
+
+        updates = ws.broadcast_to_user.call_args[0][1]["updates"]
+        assert updates == {"status": "read", "read_at": "2026-12-09T10:30:00Z"}
+
     async def test_modal_action_fills_template_variables_in_props(self) -> None:
         """The real modal handler substitutes the notification, action and user ids into string props only."""
         storage = AsyncMock()
@@ -437,6 +465,7 @@ class TestMarkAsRead:
         update = call_args[0][1]
         assert update.status == NotificationStatus.READ
         assert update.read_at is not None
+        assert update.read_at.utcoffset() == timedelta(0)
 
         ws.broadcast_to_user.assert_awaited_once()
         payload = ws.broadcast_to_user.call_args[0][1]
