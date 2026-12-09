@@ -1238,14 +1238,14 @@ class TestAinvokeLlm:
         assert context.workflow_id == "wf-1"
 
     async def test_an_auxiliary_calls_wall_time_is_reported_in_milliseconds(self) -> None:
-        """Measured around the whole retry/fallback chain with a pinned clock: 50.1234 ms survives rounding to whole milliseconds, exposing a scale or precision bug."""
+        """Measured around the whole retry/fallback chain with a pinned clock: 499.4 ms rounds to 499 whole milliseconds, where a scale error of even a tenth of a percent would read 500."""
         primary = self._runnable(result=AIMessage(content="ok"))
         clock = iter([100.0])
 
         def _monotonic() -> float:
             # First read is the start; every later read is the finish, so an
             # extra clock read inside the retry wrapper cannot shift the result.
-            return next(clock, 100.0501234)
+            return next(clock, 100.4994)
 
         with (
             patch(f"{_CLIENT}._record_auxiliary_usage", new_callable=AsyncMock) as record,
@@ -1253,7 +1253,7 @@ class TestAinvokeLlm:
         ):
             await ainvoke_llm(primary, [HumanMessage(content="hi")], config=RunnableConfig())
 
-        assert record.await_args.kwargs["context"].duration_ms == 50
+        assert record.await_args.kwargs["context"].duration_ms == 499
 
     async def test_an_auxiliary_call_with_a_bare_config_attributes_nothing_it_lacks(self) -> None:
         """Most one-shots run outside any conversation; their ledger rows say so rather than inheriting whichever ids happened to be around."""
@@ -4462,7 +4462,7 @@ class TestFailedCallsReachTheLedger:
 
         with (
             patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed,
-            patch.object(time, "monotonic", lambda: next(clock, 100.0501234)),
+            patch.object(time, "monotonic", lambda: next(clock, 100.4994)),
         ):
             with pytest.raises(TimeoutError):
                 await ainvoke_llm(primary, [HumanMessage(content="hi")], config=config)
@@ -4470,7 +4470,7 @@ class TestFailedCallsReachTheLedger:
         assert isinstance(failed.await_args.kwargs["error"], TimeoutError)
         # Whose call failed — an error rate with no user cannot be triaged.
         assert failed.await_args.kwargs["user_id"] == "u-7"
-        assert failed.await_args.kwargs["context"].duration_ms == 50
+        assert failed.await_args.kwargs["context"].duration_ms == 499
 
     async def test_a_failure_with_no_user_records_none_rather_than_a_string(self) -> None:
         """System lanes fail too. "None" would look like a real user id."""
