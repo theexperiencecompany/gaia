@@ -191,8 +191,10 @@ class ShortLinksRepository(UserScopedPostgresRepository[ShortLink, ShortLinkUpda
     ) -> list[WorkspaceFileTarget]:
         """Return the owner's live-linked files in one conversation's workspace."""
         rows = await self._rows(
-            select(ShortLinkRow.target_conversation_id, ShortLinkRow.target_path).where(
-                ShortLinkRow.user_id == user_id,  # pragma: no mutate — the owned FK says the same
+            select(  # pragma: no mutate — the owned FK keeps links to their owner's chats
+                ShortLinkRow.target_conversation_id, ShortLinkRow.target_path
+            ).where(
+                ShortLinkRow.user_id == user_id,
                 ShortLinkRow.target_conversation_id == conversation_id,
                 _LIVE,
             )
