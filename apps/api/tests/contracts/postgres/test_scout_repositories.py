@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
-from app.db.repositories.errors import AlreadyExistsError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.scout_recipes import ScoutRecipesRepository
 from app.db.repositories.scouts import ScoutsRepository
 from app.models.playbook_models import PlaybookBody, ToolStep
@@ -159,6 +160,22 @@ class TestScoutRecipes:
 
         assert (await recipes.store(_recipe())).id == first.id
         assert (await recipes.store(_recipe(user_id=OWNER))).id != first.id
+
+    async def test_a_recipe_stored_with_failed_users_keeps_them(self, recipes):
+        recipe = _recipe().model_copy(update={"failed_user_ids": {U1, U2}})
+
+        stored = await recipes.store(recipe)
+
+        assert stored.failed_user_ids == {U1, U2}
+        assert (await recipes.get(stored.id)).failed_user_ids == {U1, U2}
+
+    async def test_a_recipe_that_cannot_be_read_back_after_storing_is_an_error(
+        self, recipes, monkeypatch
+    ):
+        monkeypatch.setattr(recipes, "get", AsyncMock(return_value=None))
+
+        with pytest.raises(RepositoryError, match=r"scout recipe \w{24} vanished mid-store"):
+            await recipes.store(_recipe())
 
     async def test_each_failing_user_counts_once(self, recipes):
         recipe = await recipes.store(_recipe())
