@@ -19,6 +19,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
+from app.db.postgresql import run_with_postgres
 from app.services.sandbox.legacy_workspace_migration import (
     migrate_legacy_sandbox_workspace,
     report_path,
@@ -32,7 +33,7 @@ def main() -> None:
     parser.add_argument("--legacy-root", type=Path, required=True)
     args = parser.parse_args()
 
-    report = asyncio.run(migrate_legacy_sandbox_workspace(args.legacy_root))
+    report = asyncio.run(run_with_postgres(migrate_legacy_sandbox_workspace(args.legacy_root)))
     if report is None:
         print(f"Legacy sandbox workspace already migrated (report: {report_path()})")
         return

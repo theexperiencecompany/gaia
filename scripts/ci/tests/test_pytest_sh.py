@@ -652,6 +652,7 @@ def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path:
         {"tests/offline_env.py": "", "tests/unit/test_a.py": PROVEN_ON_BASE},
         base_files={
             "app/y.py": "import os\n\nREQUIRED = os.environ['BASE_SETTING']\nY = 1\n",
+            "tests/__init__.py": "",
             "tests/offline_env.py": "import os\n\nos.environ.setdefault('BASE_SETTING', 'x')\n",
             "tests/conftest.py": "import tests.offline_env  # noqa: F401\n",
         },

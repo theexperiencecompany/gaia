@@ -20,6 +20,7 @@ import os
 import sys
 
 from app.constants.providers import CredentialProviderName
+from app.db.postgresql import run_with_postgres
 from app.schemas.providers import ProviderCredentialBody
 from app.services.providers.provider_credentials_service import upsert
 from app.services.providers.provider_probe_service import probe_provider
@@ -75,4 +76,4 @@ async def run(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(asyncio.run(run(sys.argv[1:])))
+    sys.exit(asyncio.run(run_with_postgres(run(sys.argv[1:]))))

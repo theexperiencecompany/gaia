@@ -31,6 +31,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.config.oauth_config import get_integration_by_id
+from app.db.postgresql import run_with_postgres
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.services.composio.user_toolkits import load_user_toolkits
@@ -115,7 +116,7 @@ def main() -> None:
         metavar="ID",
         help="Integration ids removed from OAUTH_INTEGRATIONS (default: %(default)s).",
     )
-    asyncio.run(_run(parser.parse_args()))
+    asyncio.run(run_with_postgres(_run(parser.parse_args())))
 
 
 if __name__ == "__main__":
