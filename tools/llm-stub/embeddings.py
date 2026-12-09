@@ -38,7 +38,7 @@ def embed(item: object, dimensions: int) -> list[float]:
 def _is_embeddable(item: object) -> bool:
     if isinstance(item, str):
         return bool(item)
-    return isinstance(item, list) and bool(item) and all(isinstance(token, int) for token in item)
+    return isinstance(item, list) and bool(item) and all(type(token) is int for token in item)
 
 
 def build_embeddings_response(body: dict[str, object]) -> dict[str, object]:
