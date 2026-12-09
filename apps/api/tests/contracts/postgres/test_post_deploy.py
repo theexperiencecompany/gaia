@@ -1,13 +1,18 @@
 """The post-deploy release against real Postgres: each step once, in order, a failure retried."""
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
+from urllib.parse import quote, urlsplit, urlunsplit
 
+import psycopg
 import pytest
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from scripts.schema_db import role_timeout_violations
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.contracts.postgres.conftest import SetDatabaseSetting
 from tests.factories import make_user_id
 from tests.helpers import (
     ensure_postgres_conversation,
@@ -22,6 +27,7 @@ from app.constants.workflows import EXECUTE_WORKFLOW_TASK, WorkflowDelivery
 from app.db.deploy_steps import release_lock
 import app.db.postgresql as postgresql_module
 from app.db.repositories.workflows import workflow_repository
+from app.db.role_timeouts import APP_ROLE_TIMEOUTS, MIGRATOR_ROLE_TIMEOUTS
 from app.db.tables.release import DeployStepRow
 from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.services.workflow.scheduler import workflow_scheduler
@@ -149,6 +155,18 @@ async def test_the_lock_is_free_for_another_session_once_the_block_ends_on_a_poo
     assert taken is True
 
 
+async def test_a_waiting_runner_outwaits_the_roles_lock_timeout(
+    pg_engine: AsyncEngine, database_setting: SetDatabaseSetting
+) -> None:
+    await database_setting("lock_timeout", "100ms")
+    waits: list[datetime] = []
+    async with release_lock(on_wait=lambda: None):
+        inner = asyncio.create_task(_take_lock(waits))
+        await asyncio.sleep(0.5)
+        assert not inner.done()
+    await asyncio.wait_for(inner, timeout=5)
+
+
 async def _take_lock(waits: list[datetime]) -> None:
     async with release_lock(on_wait=lambda: waits.append(datetime.now(UTC))):
         pass
@@ -203,3 +221,63 @@ async def test_an_install_holding_a_conversation_refuses_to_release_without_the_
 
     with pytest.raises(RuntimeError, match="ChromaDB"):
         await post_deploy.require_chunk_migration(apply=True)
+
+
+@pytest.fixture
+async def app_role(pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[str]:
+    """Point POSTGRES_URL at a role of its own, kept apart from the migrator the suite connects as."""
+    migrator_url = worker_database_url("pgrepo")
+    database = urlsplit(migrator_url).path.lstrip("/")
+    role = f"gaia-app-{database}"
+    async with pg_engine.begin() as connection:
+        await connection.exec_driver_sql(f'DROP ROLE IF EXISTS "{role}"')
+        await connection.exec_driver_sql(f'CREATE ROLE "{role}" NOLOGIN')
+    parts = urlsplit(migrator_url)
+    app_url = urlunsplit(parts._replace(netloc=f"{quote(role)}@{parts.hostname}:{parts.port}"))
+    monkeypatch.setattr(settings, "POSTGRES_URL", app_url)
+    monkeypatch.setattr(settings, "POSTGRES_MIGRATION_URL", migrator_url)
+    yield role
+    async with pg_engine.begin() as connection:
+        await connection.exec_driver_sql(f'ALTER ROLE "{role}" IN DATABASE "{database}" RESET ALL')
+        await connection.exec_driver_sql(f'DROP ROLE "{role}"')
+        await connection.exec_driver_sql(
+            f'ALTER ROLE CURRENT_USER IN DATABASE "{database}" RESET ALL'
+        )
+
+
+def _sync_url(url: str) -> str:
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(scheme=parts.scheme.split("+", 1)[0]))
+
+
+async def test_the_release_gives_each_role_its_timeouts_and_a_repeat_changes_nothing(
+    app_role: str, pg_engine: AsyncEngine
+) -> None:
+    migrator = str(urlsplit(worker_database_url("pgrepo")).username)
+    expected = {app_role: APP_ROLE_TIMEOUTS, migrator: MIGRATOR_ROLE_TIMEOUTS}
+
+    await post_deploy.set_role_timeouts()
+    await post_deploy.set_role_timeouts()
+
+    with psycopg.connect(_sync_url(worker_database_url("pgrepo"))) as conn:
+        assert role_timeout_violations(conn, expected) == []
+    async with pg_engine.connect() as connection:
+        assert await connection.scalar(text("SHOW statement_timeout")) == "1h"
+
+
+async def test_the_schema_check_names_a_role_timeout_that_drifted(
+    app_role: str, pg_engine: AsyncEngine
+) -> None:
+    await post_deploy.set_role_timeouts()
+    database = urlsplit(worker_database_url("pgrepo")).path.lstrip("/")
+    async with pg_engine.begin() as connection:
+        await connection.exec_driver_sql(
+            f'ALTER ROLE "{app_role}" IN DATABASE "{database}" SET lock_timeout = \'1s\''
+        )
+
+    with psycopg.connect(_sync_url(worker_database_url("pgrepo"))) as conn:
+        problems = role_timeout_violations(conn, {app_role: APP_ROLE_TIMEOUTS})
+
+    assert problems == [
+        f"{app_role}: sessions do not start with lock_timeout = {APP_ROLE_TIMEOUTS['lock_timeout']}"
+    ]

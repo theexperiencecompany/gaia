@@ -52,5 +52,22 @@ TRANSACTION_CONFLICT_ATTEMPTS = 4
 TRANSACTION_CONFLICT_RETRY_INITIAL_SECONDS = 0.05
 TRANSACTION_CONFLICT_RETRY_MAX_SECONDS = 1.0
 
+# Role session defaults the release step sets (app/db/role_timeouts.py). Room for the app's slowest
+# statements (an account's cascade delete, the retention purge's unbatched DELETE per table); a
+# runaway past it would hold one of PgBouncer's few server connections.
+APP_STATEMENT_TIMEOUT = "2min"
+# A row lock held this long is a stuck transaction; queueing requests behind it only spreads the stall.
+APP_LOCK_TIMEOUT = "30s"
+# A unit does no outside I/O before it commits (after-commit effects run after), so idling this
+# long inside one is a leaked transaction holding its locks and a server connection.
+APP_IDLE_IN_TRANSACTION_SESSION_TIMEOUT = "2min"
+# The migrator validates constraints and builds indexes over whole tables; each Alembic migration
+# bounds itself further (MIGRATION_STATEMENT_TIMEOUT in app/db/migrations/env.py).
+MIGRATOR_STATEMENT_TIMEOUT = "1h"
+# Unbounded: the migrator's waits are the advisory locks that queue one release runner behind
+# another's whole run, and each migration sets its own table-lock bound after taking them.
+MIGRATOR_LOCK_TIMEOUT = "0"
+MIGRATOR_IDLE_IN_TRANSACTION_SESSION_TIMEOUT = "10min"
+
 # arq's own 1s default is overrun by a booting worker's busy event loop on a loaded box.
 ARQ_REDIS_CONNECT_TIMEOUT_SECONDS = 10

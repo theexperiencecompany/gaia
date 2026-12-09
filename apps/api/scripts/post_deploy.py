@@ -4,8 +4,9 @@ A one-off process of the new image that finishes before that image serves: GAIA 
 it as a Swarm job before the stack rolls (scripts/ci/deploy.sh migrate); the self-host
 compose runs it before the API and worker start.
 
-With --apply it first brings Alembic's schema and LangGraph's tables to this release; it is the
-only process that runs DDL outside development, so only it needs a role that may. Dry run unless
+With --apply it first brings Alembic's schema and LangGraph's tables to this release and re-asserts
+every role's session timeouts (app/db/role_timeouts.py); it is the only process that runs DDL
+outside development, so only it needs a role that may. Dry run unless
 --apply. With --apply the data steps hold the release lock (app/db/deploy_steps.py),
 so a second runner waits and then finds the steps applied; each finished step is recorded in
 deploy_steps and never re-runs. A failed step records nothing and stops the sequence loudly;
@@ -26,6 +27,7 @@ from app.db.deploy_steps import release_lock
 from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
+from app.db.role_timeouts import apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
@@ -89,6 +91,20 @@ async def validate_not_valid_constraints(*, apply: bool) -> None:
     print(f"  {len(validated)} constraints {'validated' if apply else 'to validate'}")
 
 
+async def set_role_timeouts() -> None:
+    """Give the app and migrator roles their session timeouts, as the migrator, which may alter them."""
+    roles = role_timeouts(settings.POSTGRES_URL, settings.POSTGRES_MIGRATION_URL)
+    engine = create_postgres_engine(
+        settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL, poolclass=NullPool
+    )
+    try:
+        async with engine.begin() as connection:
+            await apply_role_timeouts(connection, roles)
+    finally:
+        await engine.dispose()
+    print(f"  role timeouts set for {sorted(roles)}")
+
+
 #: Order matters: activity is backfilled before dormancy reads it, and briefs are provisioned
 #: before the desk follows them. A migration reads only the fields it rewrites, never a whole old row.
 POST_DEPLOY_STEPS: tuple[tuple[str, Callable[..., Awaitable[object]]], ...] = (
@@ -133,6 +149,7 @@ async def release(apply: bool) -> list[str]:
     """Migrate the schema, then run the steps with the workflow scheduler's ARQ pool open, so a workflow a step arms is queued now."""
     if apply:
         await migrate_schema()
+        await set_role_timeouts()
     # The steps read Postgres and the embedders through the lazy providers, which only a boot registers.
     boot_process()
     await workflow_scheduler.initialize()
