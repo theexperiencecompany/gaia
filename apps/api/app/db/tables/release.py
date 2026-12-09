@@ -1,9 +1,12 @@
-"""The release's own bookkeeping: which data-migration steps have been applied."""
+"""The release's own bookkeeping: which data-migration and self-host upgrade steps have been applied."""
 
-from sqlalchemy import Text
+from datetime import datetime
+
+from sqlalchemy import DateTime, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
+from app.db.tables.column_kinds import cli_owned
 
 
 class DeployStepRow(Base):
@@ -12,3 +15,21 @@ class DeployStepRow(Base):
     __tablename__ = "deploy_steps"
 
     name: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
+class UpgradeStepRow(Base):
+    """A self-host data upgrade step (packages/cli/src/upgrades) applied to this database; no row means pending."""
+
+    __tablename__ = "upgrade_steps"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    applied_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, **cli_owned("When the step's verify passed")
+    )
+    release: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        **cli_owned(
+            "The GAIA release the install ran when the step applied; older ones can't read it"
+        ),
+    )

@@ -79,15 +79,6 @@ export function backupTakenAt(stamp: string): Date {
   );
 }
 
-/** The run stamp in a PostgreSQL dump's file name, when it is one `gaia backup` named. */
-export function postgresBackupStamp(file: string): string | undefined {
-  const name = path.basename(file);
-  if (!name.startsWith(POSTGRES.prefix) || !name.endsWith(POSTGRES.suffix))
-    return undefined;
-  const stamp = name.slice(POSTGRES.prefix.length, -POSTGRES.suffix.length);
-  return BACKUP_STAMP_RE.test(stamp) ? stamp : undefined;
-}
-
 /** The run's MongoDB dump when the run predates PostgreSQL, else undefined. */
 export function legacyMongoDump(
   dir: string,
@@ -106,7 +97,12 @@ export function partialPath(file: string): string {
 
 /** The stamp of the newest complete run in `dir`, or undefined when it holds none. */
 export function latestBackupStamp(dir: string): string | undefined {
-  if (!fs.existsSync(dir)) return undefined;
+  return backupStamps(dir).at(-1);
+}
+
+/** Every run's stamp in `dir`, oldest first; none when it does not exist. */
+export function backupStamps(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
   const stamps = fs.readdirSync(dir).flatMap((file) =>
     ALL_KINDS.flatMap(({ prefix, suffix }) => {
       if (!file.startsWith(prefix) || !file.endsWith(suffix)) return [];
@@ -114,5 +110,5 @@ export function latestBackupStamp(dir: string): string | undefined {
       return BACKUP_STAMP_RE.test(stamp) ? [stamp] : [];
     }),
   );
-  return stamps.sort().at(-1);
+  return [...new Set(stamps)].sort();
 }

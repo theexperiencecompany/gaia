@@ -5,7 +5,8 @@ is a column to delete (table, migration, model field, repository), not to keep. 
 a generated, defaulted or identity column itself; a column a response schema carries is read by
 the client; a repository's name-prefixed family (snapshot_<field>) is read and written through the
 nested model whose field it spells. A column declared with recorded_fact(Reader) is written for
-analysis and read by SQL, so it needs no app reader.
+analysis and read by SQL, so it needs no app reader. A column declared with cli_owned(...) is read
+and written by the self-host CLI over psql, so it needs neither.
 """
 
 from __future__ import annotations
@@ -33,6 +34,14 @@ def is_recorded_fact(column: Column) -> bool:
     )
 
 
+def is_cli_owned(column: Column) -> bool:
+    """Return whether the column declares the self-host CLI reads and writes it."""
+    return any(
+        isinstance(node, ast.Call) and getattr(node.func, "id", None) == "cli_owned"
+        for node in ast.walk(column.call)
+    )
+
+
 def _written_by_database(column: Column) -> bool:
     if any(keyword.arg in _DATABASE_WRITTEN for keyword in column.call.keywords):
         return True
@@ -56,6 +65,8 @@ def check(files: list[Path]) -> list[Violation]:
         usage = Usage(index)
         served = set().union(*response_properties(root.parent / "openapi.json").values())
         for column in columns:
+            if is_cli_owned(column):
+                continue
             unread = not (
                 usage.reaches(column, usage.reads)
                 or column.name in served

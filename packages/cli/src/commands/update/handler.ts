@@ -44,6 +44,7 @@ import {
 import { CLI_VERSION, GAIA_RELEASE_IMAGE_TAG } from "../../lib/version.js";
 import type { CLIStore } from "../../ui/store.js";
 import { assertDataReadableBy } from "../../upgrades/applied.js";
+import { upgradeInstall } from "../../upgrades/runner.js";
 import {
   UPGRADE_STEP,
   upgradeRowReporter,
@@ -227,7 +228,7 @@ async function runReleaseUpdate(
   }
   if (decision.kind === "offer" && decision.downgrade) {
     try {
-      assertDataReadableBy(target);
+      await assertDataReadableBy(upgradeInstall(repoPath), target);
     } catch (e) {
       fail(store, e as Error);
       return;

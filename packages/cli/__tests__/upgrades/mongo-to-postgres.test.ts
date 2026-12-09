@@ -69,7 +69,12 @@ beforeEach(() => {
   readComposeServices
     .mockReset()
     .mockResolvedValue({ postgres: {}, "gaia-backend": {}, migrate: {} });
-  execa.mockReset().mockResolvedValue({ stdout: "mongod log line" });
+  // No old-release MongoDB is running unless a test says so.
+  execa
+    .mockReset()
+    .mockImplementation(async (_cmd: string, args: string[]) => ({
+      stdout: args[0] === "ps" ? "" : "mongod log line",
+    }));
   runCommand
     .mockReset()
     .mockImplementation(
@@ -132,6 +137,27 @@ describe("moving a MongoDB-era install's data into PostgreSQL", () => {
     );
     expect(transfer?.args).toContain(`${reports}:/var/lib/gaia/upgrade-report`);
     expect(fs.statSync(reports).isDirectory()).toBe(true);
+  });
+
+  it("stops the old release's own MongoDB first, which still holds the volume's lock after the file swap", async () => {
+    execa.mockImplementation(async (_cmd: string, args: string[]) => ({
+      stdout: args[0] === "ps" ? "0ld5e1fh05t\n" : "",
+    }));
+
+    await mongoToPostgres.run(install);
+
+    const lookup = execa.mock.calls.find(([, args]) => args[0] === "ps");
+    expect(lookup?.[1]).toEqual(
+      expect.arrayContaining([
+        "label=com.docker.compose.project=gaia-selfhost",
+        "label=com.docker.compose.service=mongo",
+      ]),
+    );
+    const order = verbs();
+    expect(order.indexOf("stop 0ld5e1fh05t")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("stop 0ld5e1fh05t")).toBeLessThan(
+      order.indexOf("run --detach"),
+    );
   });
 
   it("verifies with db-verify against the transfer's report, through the same temporary MongoDB", async () => {

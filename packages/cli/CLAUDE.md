@@ -10,7 +10,7 @@ The `@heygaia/cli` package — a Node.js CLI tool (`gaia`) for self-hosting GAIA
 | `gaia update [--yes] [--version <tag>] [--git]` | Move to the release this CLI ships: download + verify its `gaia-selfhost-<version>.tar.gz` bundle, pull the `v<version>` images, swap the setup files in (dropping removed ones), keep `.env` files and volumes, restart (the compose `migrate` service runs the release's data migrations to the end before the API starts). Moves a clean detached release-tag checkout from an older `gaia up` to the bundle layout; refuses a branch or edited checkout (use `--git`) |
 | `gaia doctor` | Ordered diagnostics, incl. per-dependency `/health/ready` |
 | `gaia uninstall [--yes] [--delete-data]` | Remove the recorded self-host install: containers, networks, images, gaia.local, the install folder and ~/.gaia; volumes only on --delete-data (kept data keeps apps/api/.env and packages/cli/selfhost/.env) |
-| `gaia backup` / `gaia restore` | Dump / restore PostgreSQL, the storage volumes and `apps/api/.env` (INSTANCE_SECRET); restore refuses a backup holding a MongoDB dump (made before PostgreSQL); a PostgreSQL restore forgets the data upgrades applied after the backup was taken, so its restart reruns them |
+| `gaia backup` / `gaia restore` | Dump / restore PostgreSQL, the storage volumes and `apps/api/.env` (INSTANCE_SECRET); restore refuses a backup holding a MongoDB dump (made before PostgreSQL); the dump carries its own upgrade_steps record; data from before a pending upgrade is left with the server stopped, for `gaia up` or an older release |
 | `gaia init [--branch <branch>]` | Developer setup wizard (clone, configure) |
 | `gaia setup` | Interactive env setup (wizard) |
 | `gaia start [-b/--build] [--pull]` | Start services via Docker Compose |
@@ -84,7 +84,8 @@ src/
     version.ts              - CLI version and the image tag it pins
   upgrades/                 - Data upgrade steps: registry.ts lists them in order, steps/ holds one file each,
                               runner.ts runs the pending ones (writers stopped, schema, backup, run, verify, record)
-                              before up, start, update and restore start the app; applied.ts keeps the record
+                              before up, start and update start the app; record.ts keeps the record in the
+                              install's upgrade_steps table; applied.ts refuses a release older than the data
   ui/
     app.tsx / store.ts      - Root Ink component and the reactive store every flow mutates
     header/                 - The logo baked from apps/web/public/brand/gaia_logo.svg (scripts/bake-logo.mjs)

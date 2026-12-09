@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Copy the pre-isolation shared sandbox volume into per-user workspaces.
 
-`gaia start`, `gaia up` and `gaia update` run this automatically while the old
-gaia-sandbox-workspace volume exists, mounted read-only at --legacy-root::
+The CLI's legacy-sandbox-workspace upgrade step (packages/cli/src/upgrades) runs this
+once, before GAIA starts, while the old gaia-sandbox-workspace volume exists, mounted
+read-only at --legacy-root::
 
     docker compose -f docker-compose.selfhost.yml run --rm --no-deps \\
       -v gaia-sandbox-workspace:/legacy-sandbox-workspace:ro gaia-backend \\

@@ -116,7 +116,8 @@ async function withSourceContainer(
 ): Promise<void> {
   const { dockerDir } = install;
   const password = randomBytes(24).toString("hex");
-  // A container left by an interrupted run would hold the volume's lock.
+  // The old release's MongoDB, or a container an interrupted run left, would hold the volume's lock.
+  await stopLegacyMongo(dockerDir);
   await removeSourceContainer(dockerDir);
   let failure: unknown;
   try {
@@ -166,6 +167,26 @@ async function withSourceContainer(
     if (failure === undefined) throw e;
   }
   if (failure !== undefined) throw failure;
+}
+
+/** Stop the old release's own MongoDB: swapping in this release's files leaves it running, with no service left to name it. */
+async function stopLegacyMongo(dockerDir: string): Promise<void> {
+  const { stdout } = await execa(
+    "docker",
+    [
+      "ps",
+      "--quiet",
+      "--filter",
+      `label=com.docker.compose.project=${PROJECT}`,
+      "--filter",
+      `label=com.docker.compose.service=${LEGACY_MONGO_SERVICE}`,
+    ],
+    { cwd: dockerDir },
+  );
+  const running = stdout.split("\n").filter(Boolean);
+  if (running.length > 0) {
+    await runCommand("docker", ["stop", ...running], { cwd: dockerDir });
+  }
 }
 
 async function removeSourceContainer(dockerDir: string): Promise<void> {

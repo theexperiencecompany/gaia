@@ -20,14 +20,13 @@ from collections.abc import Awaitable, Callable
 from sqlalchemy import exists, select
 from sqlalchemy.pool import NullPool
 
-from app.agents.core.graph_builder.checkpointer_manager import migrate_langgraph_tables
 from app.config.settings import settings
 from app.core.provider_registration import boot_process
 from app.db.deploy_steps import release_lock
 from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
-from app.db.schema_migrations import not_valid_constraints, upgrade_to_head, validate_constraints
+from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
@@ -36,6 +35,7 @@ from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.drain_browser_jobs import migrate as drain_browser_jobs
+from scripts.migrate_schema import migrate_schema
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
 from scripts.reindex_vectors import run as fill_user_vectors
 
@@ -126,18 +126,6 @@ async def run_post_deploy(apply: bool) -> list[str]:
             applied.append(name)
             print(f"  {name}: applied")
     return applied
-
-
-async def migrate_schema() -> None:
-    """Bring Alembic's schema and LangGraph's tables to this release before any step or server reads them."""
-    migrator = settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
-    engine = create_postgres_engine(migrator, poolclass=NullPool)
-    try:
-        async with engine.begin() as connection:
-            await connection.run_sync(upgrade_to_head)
-    finally:
-        await engine.dispose()
-    await migrate_langgraph_tables(migrator)
 
 
 async def release(apply: bool) -> list[str]:

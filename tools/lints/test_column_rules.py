@@ -123,6 +123,18 @@ def test_a_recorded_fact_needs_a_writer_but_no_reader(tmp_path: Path) -> None:
     ]
 
 
+def test_a_column_the_self_host_cli_owns_needs_no_app_reader_or_writer(tmp_path: Path) -> None:
+    owned = "    pinned: Mapped[bool] = mapped_column(Text, **cli_owned('Pinned'))\n"
+    plain = "    pinned: Mapped[bool] = mapped_column(Text)\n"
+    declared, undeclared = tmp_path / "declared", tmp_path / "undeclared"
+    _write(declared, "api/app/services/notes.py", _USES_TITLE)
+    _write(undeclared, "api/app/services/notes.py", _USES_TITLE)
+    assert dead_columns.check([_table(declared, owned)]) == []
+    assert _details(dead_columns.check([_table(undeclared, plain)])) == [
+        "NoteRow.pinned is never read or written in app/"
+    ]
+
+
 def test_a_column_a_response_schema_carries_is_read_by_the_client(tmp_path: Path) -> None:
     table = _table(tmp_path, "    pinned: Mapped[bool] = mapped_column(Text)\n")
     _write(

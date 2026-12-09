@@ -2,26 +2,30 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GaiaConfig } from "../../src/lib/config.js";
+import type { AppliedUpgrade } from "../../src/upgrades/record.js";
 
-const { config, runBackup, runCommand } = vi.hoisted(() => ({
-  config: { current: null as Partial<GaiaConfig> | null },
+/** The install's upgrade_steps table, as the runner reads and writes it. */
+const { database, runBackup, runCommand } = vi.hoisted(() => ({
+  database: { rows: {} as Record<string, AppliedUpgrade>, reads: 0 },
   runBackup: vi.fn(),
   runCommand: vi.fn(),
 }));
 vi.mock("../../src/lib/child-process.js", () => ({ runCommand }));
 vi.mock("../../src/commands/backup/flow.js", () => ({ runBackup }));
-vi.mock("../../src/lib/config.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../src/lib/config.js")>()),
-  readConfig: () => config.current,
-  updateConfig: (partial: Partial<GaiaConfig>) => {
-    config.current = { ...config.current, ...partial };
+vi.mock("../../src/upgrades/record.js", () => ({
+  readAppliedUpgrades: async () => {
+    database.reads += 1;
+    return { ...database.rows };
+  },
+  recordAppliedUpgrade: async (install: { version: string }, id: string) => {
+    database.rows[id] = {
+      appliedAt: new Date().toISOString(),
+      release: install.version,
+    };
   },
 }));
 
-import { UPGRADE_STEPS } from "../../src/upgrades/registry.js";
 import { runUpgradeSteps, WRITER_SERVICES } from "../../src/upgrades/runner.js";
-import { MONGO_TO_POSTGRES } from "../../src/upgrades/steps/mongo-to-postgres.js";
 import type {
   UpgradeInstall,
   UpgradeStep,
@@ -30,7 +34,6 @@ import type {
 /** Everything the runner and its steps did, in order. */
 let log: string[];
 let install: UpgradeInstall;
-let backupDir: string;
 
 /**
  * A step that exists only in this test: adding one is writing this object and
@@ -54,7 +57,7 @@ function testStep(
     verify: async () => {
       log.push(`${id}.verify`);
       // The record must not exist yet while verify runs.
-      log.push(`${id}.recorded=${config.current?.upgradeSteps?.[id] ? 1 : 0}`);
+      log.push(`${id}.recorded=${database.rows[id] ? 1 : 0}`);
       if (options.failIn === "verify") throw new Error(`${id} is wrong`);
     },
   };
@@ -68,8 +71,9 @@ function composeVerbs(): string[] {
 
 beforeEach(() => {
   log = [];
-  config.current = null;
-  backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-backups-"));
+  database.rows = {};
+  database.reads = 0;
+  const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "gaia-backups-"));
   install = {
     repoPath: "/srv/gaia",
     dockerDir: "/srv/gaia/packages/cli/selfhost",
@@ -99,7 +103,7 @@ describe("the data upgrade runner", () => {
       "second.needed",
       "third.needed",
       `docker stop ${WRITER_SERVICES.at(-1)}`,
-      "docker run migrate",
+      "docker run scripts.migrate_schema",
       "backup",
       "first.run",
       "first.verify",
@@ -111,20 +115,13 @@ describe("the data upgrade runner", () => {
       "third.verify",
       "third.recorded=0",
     ]);
-    expect(Object.keys(config.current?.upgradeSteps ?? {})).toEqual([
-      "first",
-      "second",
-      "third",
-    ]);
-    expect(config.current?.upgradeSteps?.second).toMatchObject({
-      release: "v1.4.0",
-      backupDir,
-    });
+    expect(Object.keys(database.rows)).toEqual(["first", "second", "third"]);
+    expect(database.rows.second?.release).toBe("v1.4.0");
   });
 
-  it("skips a step already recorded as applied without probing it, and one that is not needed", async () => {
-    config.current = {
-      upgradeSteps: { done: { appliedAt: "2026-12-01T00:00:00.000Z" } },
+  it("skips a step its database records as applied, and one that is not needed", async () => {
+    database.rows = {
+      done: { appliedAt: "2026-12-01T00:00:00.000Z", release: "v1.3.0" },
     };
     const steps = [
       testStep("done"),
@@ -135,13 +132,12 @@ describe("the data upgrade runner", () => {
     const outcome = await runUpgradeSteps(install, quiet, steps);
 
     expect(outcome.applied).toEqual(["pending"]);
-    expect(log).not.toContain("done.needed");
     expect(log).not.toContain("done.run");
     expect(log).not.toContain("not-needed.run");
-    expect(config.current?.upgradeSteps?.["not-needed"]).toBeUndefined();
+    expect(database.rows["not-needed"]).toBeUndefined();
   });
 
-  it("touches nothing, and never stops GAIA, when no step is pending", async () => {
+  it("never touches the database, nor stops GAIA, when no step is needed", async () => {
     const plans: number[] = [];
 
     const outcome = await runUpgradeSteps(
@@ -151,9 +147,23 @@ describe("the data upgrade runner", () => {
     );
 
     expect(outcome.applied).toEqual([]);
+    expect(database.reads).toBe(0);
     expect(composeVerbs()).toEqual([]);
     expect(runBackup).not.toHaveBeenCalled();
     expect(plans).toEqual([0]);
+  });
+
+  it("only reads the record, and never stops GAIA, when every needed step already applied", async () => {
+    database.rows = {
+      done: { appliedAt: "2026-12-01T00:00:00.000Z", release: "v1.3.0" },
+    };
+
+    const outcome = await runUpgradeSteps(install, quiet, [testStep("done")]);
+
+    expect(outcome.applied).toEqual([]);
+    expect(database.reads).toBe(1);
+    expect(composeVerbs()).toEqual([]);
+    expect(runBackup).not.toHaveBeenCalled();
   });
 
   it("records a step only after its verify passes", async () => {
@@ -162,7 +172,7 @@ describe("the data upgrade runner", () => {
     await expect(runUpgradeSteps(install, quiet, steps)).rejects.toThrow(
       "Upgrading bad didn't finish: bad is wrong",
     );
-    expect(config.current?.upgradeSteps?.bad).toBeUndefined();
+    expect(database.rows.bad).toBeUndefined();
   });
 
   it("halts at a failed step, runs none after it, leaves the writers stopped and names the fix", async () => {
@@ -181,16 +191,19 @@ describe("the data upgrade runner", () => {
     // Nothing started the writers again after stopping them.
     expect(composeVerbs()).toEqual([
       `docker stop ${WRITER_SERVICES.at(-1)}`,
-      "docker run migrate",
+      "docker run scripts.migrate_schema",
     ]);
-    expect(config.current?.upgradeSteps?.ok).toBeTruthy();
-    expect(config.current?.upgradeSteps?.broken).toBeUndefined();
+    expect(database.rows.ok).toBeTruthy();
+    expect(database.rows.broken).toBeUndefined();
   });
 
   it("finishes the work on a rerun after a failure, without repeating the steps that applied", async () => {
-    const flaky = testStep("flaky", { failIn: "run" });
-    const steps = [testStep("ok"), flaky];
-    await expect(runUpgradeSteps(install, quiet, steps)).rejects.toThrow();
+    await expect(
+      runUpgradeSteps(install, quiet, [
+        testStep("ok"),
+        testStep("flaky", { failIn: "run" }),
+      ]),
+    ).rejects.toThrow();
     log = [];
 
     const outcome = await runUpgradeSteps(install, quiet, [
@@ -220,21 +233,5 @@ describe("the data upgrade runner", () => {
       /^Your data wasn't upgraded: PostgreSQL wasn't backed up: disk full\nGAIA's server stays stopped/,
     );
     expect(log).not.toContain("pending.run");
-  });
-
-  it("honours the move to PostgreSQL that `gaia db migrate` recorded before upgrade steps existed", async () => {
-    config.current = { legacyDataMigratedAt: "2026-12-01T10:00:00.000Z" };
-    const mongo = UPGRADE_STEPS.find((step) => step.id === MONGO_TO_POSTGRES);
-    if (!mongo) throw new Error("the registry has no MongoDB step");
-    const needed = vi.spyOn(mongo, "needed");
-
-    const outcome = await runUpgradeSteps(install, quiet, [mongo]);
-
-    expect(outcome.applied).toEqual([]);
-    expect(needed).not.toHaveBeenCalled();
-    expect(config.current?.upgradeSteps?.[MONGO_TO_POSTGRES]).toEqual({
-      appliedAt: "2026-12-01T10:00:00.000Z",
-    });
-    expect(config.current?.legacyDataMigratedAt).toBeUndefined();
   });
 });

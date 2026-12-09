@@ -166,7 +166,7 @@ trigger function in a table module `INSERT`s. **Counts as read:** a column a res
 `openapi.json` carries (the client reads it), and a prefix family spelled from a model's fields
 (`f"snapshot_{field}"` over `Model.model_fields`, or a module-level `"mcp_"` constant).
 
-**Declared exception:** a column written to record a fact for operators to query, with no code reader, takes `**recorded_fact(Reader.X)` (`app/db/tables/column_kinds.py`) naming who reads it.
+**Declared exception:** a column written to record a fact for operators to query, with no code reader, takes `**recorded_fact(Reader.X)` (`app/db/tables/column_kinds.py`) naming who reads it. A column the self-host CLI reads and writes over psql before any app container runs (the `upgrade_steps` record) takes `**cli_owned("<meaning>")`.
 
 **Fix:** delete the column: its entry in `0002_schema.py`, the model field and the repository code.
 

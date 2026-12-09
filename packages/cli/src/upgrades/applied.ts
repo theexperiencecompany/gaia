@@ -1,63 +1,48 @@
 /**
- * Which data upgrade steps an install has applied: one record in
- * ~/.gaia/config.json, read by the runner, `gaia update` and `gaia restore`.
+ * Refuse a move to a release older than the data: going back past an applied
+ * step is a restore of the backup taken right before it.
  * @module upgrades/applied
  */
 
+import { resolveBackupOutputDir } from "../commands/backup/flow.js";
 import {
-  type AppliedUpgrade,
-  readConfig,
-  updateConfig,
-} from "../lib/config.js";
+  backupFileSet,
+  backupStamps,
+  backupTakenAt,
+} from "../lib/backup-files.js";
 import { homeRelative } from "../lib/paths.js";
 import { isNewerRelease } from "../lib/update-check.js";
-import { MONGO_TO_POSTGRES } from "./steps/mongo-to-postgres.js";
+import { readAppliedUpgrades } from "./record.js";
+import type { UpgradeInstall } from "./upgrades.types.js";
 
-/** The applied steps by id; folds in the field `gaia db migrate` wrote before steps existed. */
-export function appliedUpgrades(): Record<string, AppliedUpgrade> {
-  const config = readConfig();
-  const legacy = config?.legacyDataMigratedAt;
-  if (legacy === undefined) return config?.upgradeSteps ?? {};
-  const upgradeSteps = {
-    [MONGO_TO_POSTGRES]: { appliedAt: legacy },
-    ...config?.upgradeSteps,
-  };
-  updateConfig({ upgradeSteps, legacyDataMigratedAt: undefined });
-  return upgradeSteps;
-}
-
-export function recordUpgrade(id: string, applied: AppliedUpgrade): void {
-  updateConfig({ upgradeSteps: { ...appliedUpgrades(), [id]: applied } });
-}
-
-/** Forget the steps applied after `at`: data restored from then predates them, so they run again. */
-export function forgetUpgradesAppliedAfter(at: Date): string[] {
-  const applied = appliedUpgrades();
-  const forgotten = Object.keys(applied).filter(
-    (id) => new Date(applied[id]?.appliedAt ?? 0) > at,
-  );
-  if (forgotten.length > 0) {
-    updateConfig({
-      upgradeSteps: Object.fromEntries(
-        Object.entries(applied).filter(([id]) => !forgotten.includes(id)),
-      ),
-    });
-  }
-  return forgotten;
+/** The restore that takes the data back to before a step applied, or null when no backup from then is left. */
+function restoreBefore(repoPath: string, appliedAt: string): string | null {
+  const dir = resolveBackupOutputDir(repoPath);
+  const stamp = backupStamps(dir)
+    .filter((s) => backupTakenAt(s) <= new Date(appliedAt))
+    .at(-1);
+  if (!stamp) return null;
+  const files = backupFileSet(dir, stamp);
+  return `gaia restore --postgres ${homeRelative(files.postgresFile)} --env ${homeRelative(files.apiEnvFile)}`;
 }
 
 /**
- * Refuse a move to a release older than one an applied step upgraded the data for.
- * @throws Error naming the step, and the backup taken before it.
+ * Throw unless `target` can read the install's data.
+ * @throws Error naming the step and the exact restore that goes back past it.
  */
-export function assertDataReadableBy(target: string): void {
-  for (const [id, applied] of Object.entries(appliedUpgrades())) {
-    if (!applied.release || !isNewerRelease(applied.release, target)) continue;
-    const backup = applied.backupDir
-      ? `\nYour data from before it is backed up in ${homeRelative(applied.backupDir)}.`
-      : "";
+export async function assertDataReadableBy(
+  install: UpgradeInstall,
+  target: string,
+): Promise<void> {
+  const applied = await readAppliedUpgrades(install);
+  for (const [id, step] of Object.entries(applied)) {
+    if (!isNewerRelease(step.release, target)) continue;
+    const restore = restoreBefore(install.repoPath, step.appliedAt);
+    const way = restore
+      ? `To go back, first restore the data from before it:\n  ${restore}\nthen run this again.`
+      : `The backup taken before it is no longer in ${homeRelative(resolveBackupOutputDir(install.repoPath))}, so stay on ${step.release} or newer.`;
     throw new Error(
-      `${target} can't read your data: it was upgraded for ${applied.release} (${id}, ${applied.appliedAt.slice(0, 10)}), and upgrades never run backwards.\nStay on ${applied.release} or a newer release.${backup}`,
+      `${target} can't read your data: it was upgraded for ${step.release} (${id}, ${step.appliedAt.slice(0, 10)}).\n${way}`,
     );
   }
 }

@@ -15,7 +15,7 @@ import {
   getEnvFileArgs,
   selfhostComposeFiles,
 } from "../lib/service-starter.js";
-import { appliedUpgrades, recordUpgrade } from "./applied.js";
+import { readAppliedUpgrades, recordAppliedUpgrade } from "./record.js";
 import { UPGRADE_STEPS } from "./registry.js";
 import type {
   UpgradeInstall,
@@ -26,8 +26,9 @@ import type {
 /** The services that write GAIA's data: stopped for every step, and left stopped when one fails. */
 export const WRITER_SERVICES = ["gaia-backend"];
 
-/** The compose service that brings the schema to the release's head; steps read and write those tables. */
+/** The release's image, brought to its schema alone: its data steps (post_deploy) wait for the next start, after the upgrade loaded the data they read. */
 const SCHEMA_SERVICE = "migrate";
+const SCHEMA_COMMAND = ["python", "-m", "scripts.migrate_schema"];
 
 const PREPARE_PARTS = [
   { id: "stop", label: "Stopping GAIA's server" },
@@ -60,6 +61,23 @@ export function upgradeInstall(
   };
 }
 
+/**
+ * The registered steps this install's data still needs, in order. Probes first,
+ * so an install no step concerns never has its database touched.
+ */
+export async function pendingUpgrades(
+  install: UpgradeInstall,
+  steps: readonly UpgradeStep[] = UPGRADE_STEPS,
+): Promise<UpgradeStep[]> {
+  const needed: UpgradeStep[] = [];
+  for (const step of steps) {
+    if (await step.needed(install)) needed.push(step);
+  }
+  if (needed.length === 0) return [];
+  const applied = await readAppliedUpgrades(install);
+  return needed.filter((step) => applied[step.id] === undefined);
+}
+
 function stoppedNote(backupDir: string | undefined): string {
   const backup = backupDir
     ? ` Your data from before is backed up in ${homeRelative(backupDir)}.`
@@ -67,24 +85,32 @@ function stoppedNote(backupDir: string | undefined): string {
   return `GAIA's server stays stopped so it never serves half-upgraded data.${backup}\nFix the cause above, then run '${RERUN_COMMAND}' to try again.`;
 }
 
+function compose(install: UpgradeInstall, args: string[]): Promise<void> {
+  return runCommand("docker", ["compose", ...install.composeArgs, ...args], {
+    cwd: install.dockerDir,
+  });
+}
+
+/** Stop the services that write GAIA's data, so none serves or changes it while it isn't upgraded. */
+export function stopWriters(install: UpgradeInstall): Promise<void> {
+  return compose(install, ["stop", ...WRITER_SERVICES]);
+}
+
 /** Stop the writers, bring the schema to head and back up; returns the backup's folder. */
 async function prepare(
   install: UpgradeInstall,
   report: UpgradeReporter,
 ): Promise<string> {
-  const docker = (args: string[]) =>
-    runCommand("docker", ["compose", ...install.composeArgs, ...args], {
-      cwd: install.dockerDir,
-    });
   try {
     report.onPart("stop");
-    await docker(["stop", ...WRITER_SERVICES]);
+    await stopWriters(install);
     report.onPart("schema");
-    await docker([
+    await compose(install, [
       "run",
       "--rm",
       ...(install.build ? ["--build"] : []),
       SCHEMA_SERVICE,
+      ...SCHEMA_COMMAND,
     ]);
     report.onPart("backup");
     const backup = await runBackup();
@@ -105,13 +131,7 @@ export async function runUpgradeSteps(
   report: UpgradeReporter,
   steps: readonly UpgradeStep[] = UPGRADE_STEPS,
 ): Promise<UpgradeOutcome> {
-  const applied = appliedUpgrades();
-  const pending: UpgradeStep[] = [];
-  for (const step of steps) {
-    if (applied[step.id] === undefined && (await step.needed(install))) {
-      pending.push(step);
-    }
-  }
+  const pending = await pendingUpgrades(install, steps);
   report.onPlan(
     pending.length === 0
       ? []
@@ -130,11 +150,7 @@ export async function runUpgradeSteps(
         `${step.label} didn't finish: ${(e as Error).message}\n${stoppedNote(backupDir)}`,
       );
     }
-    recordUpgrade(step.id, {
-      appliedAt: new Date().toISOString(),
-      release: install.version,
-      backupDir,
-    });
+    await recordAppliedUpgrade(install, step.id);
   }
   return { applied: pending.map((step) => step.id) };
 }

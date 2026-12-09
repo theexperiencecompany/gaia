@@ -256,7 +256,9 @@ Installs from an older `gaia up` are converted on their next update. See [Upgrad
 
 When a release stores data differently, `gaia update` upgrades the data before GAIA starts again. It stops GAIA's server, updates the database's tables, takes a backup with `gaia backup`, then runs each upgrade and checks its result. The first one moves an install's data from MongoDB, which releases before PostgreSQL used, into PostgreSQL. The old `mongo_data` volume is kept.
 
-If an upgrade fails, GAIA's server stays stopped and the error names the cause and the backup. Fix the cause, then run `gaia up`: it finishes the upgrades and starts GAIA. `gaia start` and `gaia restore` also run any upgrade still pending before they start GAIA.
+If an upgrade fails, GAIA's server stays stopped and the error names the cause and the backup. Fix the cause, then run `gaia up`: it finishes the upgrades and starts GAIA. `gaia start` also runs any upgrade still pending before it starts GAIA.
+
+The database records each upgrade it has had, so a restored backup brings its own record back. A backup from before an upgrade is restored as it was, with GAIA's server stopped: run `gaia up` to upgrade it, or `gaia update --version <release>` to use it with an older release. `gaia update --version` refuses a release older than your data and prints the `gaia restore` command for the backup taken just before the upgrade.
 
 ### Updating the CLI
 

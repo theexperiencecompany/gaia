@@ -12,10 +12,7 @@ import {
 } from "./compose-run.js";
 import { readConfig } from "./config.js";
 import { stopDeveloperProcesses } from "./dev-processes.js";
-import {
-  assertEngineSupportsCodeSandbox,
-  dockerVolumeExists,
-} from "./docker.js";
+import { assertEngineSupportsCodeSandbox } from "./docker.js";
 import { dockerAccessError, getDockerAccess } from "./docker-access.js";
 import type { SetupMode } from "./env-parser.js";
 import { portOverridesToDockerEnv } from "./env-writer.js";
@@ -117,36 +114,6 @@ export function composeFileArgs(files: string[]): string[] {
   return files.flatMap((file) => ["-f", file]);
 }
 
-/** The volume every code sandbox shared before per-user isolation. */
-const LEGACY_SANDBOX_VOLUME = "gaia-sandbox-workspace";
-const LEGACY_SANDBOX_MOUNT = "/legacy-sandbox-workspace";
-
-/**
- * One-shot copy of the pre-isolation shared sandbox volume into per-user
- * workspaces, mounted read-only; the script's report makes reruns no-ops.
- */
-function legacySandboxMigrationArgs(
-  files: string[],
-  envArgs: string[],
-): string[] {
-  return [
-    "compose",
-    ...composeFileArgs(files),
-    ...envArgs,
-    "run",
-    "--rm",
-    "--no-deps",
-    "-v",
-    `${LEGACY_SANDBOX_VOLUME}:${LEGACY_SANDBOX_MOUNT}:ro`,
-    "gaia-backend",
-    "python",
-    "-m",
-    "app.scripts.migrate_legacy_sandbox_workspace",
-    "--legacy-root",
-    LEGACY_SANDBOX_MOUNT,
-  ];
-}
-
 /** The `docker compose ... up` arguments (after `compose`) for self-host mode. */
 function buildSelfhostUpArgs(
   files: string[],
@@ -220,13 +187,6 @@ export async function startServices(
   ).catch(async (error: unknown) => {
     throw await withServiceLogTail(error, composeArgs, dockerComposePath);
   });
-  if (await dockerVolumeExists(LEGACY_SANDBOX_VOLUME)) {
-    onStatus?.("Moving code-sandbox files into per-user workspaces…");
-    await runCommand("docker", legacySandboxMigrationArgs(files, envArgs), {
-      cwd: dockerComposePath,
-      env: dockerEnv,
-    });
-  }
   onStatus?.("GAIA's services are running.");
   return result;
 }
