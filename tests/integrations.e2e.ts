@@ -38,6 +38,8 @@ test("an integration's tool chips keep the bordered pill look", async ({
   await app.open("/integrations");
   await screen.getByRole("button", "Notion", { exact: false }).first().tap();
   await screen.getByRole("heading", "Available tools").waitFor();
+  // The heading renders over skeletons; the chips arrive with the tools request.
+  await screen.getByText("Add Multiple Page Content").waitFor();
 
   const tool = await browser.evaluate(
     readChipStyle,

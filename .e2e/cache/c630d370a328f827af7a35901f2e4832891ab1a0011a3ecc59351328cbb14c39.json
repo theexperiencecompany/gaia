@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:02:19.833Z",
+  "createdAt": "2026-12-09T03:11:59.326Z",
   "payload": {
     "actions": [
       {
@@ -48,7 +48,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Opened the \"Add memory\" dialog, typed \"My favorite tea is genmaicha.\", and pressed \"Save memory\". Toast \"Memory added\" appeared; the All list now shows \"My favorite tea is genmaicha.\" with tag \"general\" and the Memories count went from 0 to 1.",
+    "summary": "Opened the Add memory dialog, typed \"My favorite tea is genmaicha.\", and pressed Save memory. Screen now shows a \"Memory added\" toast, the Memories count is 1, and the list shows \"My favorite tea is genmaicha.\" (folder \"general\", \"less than a minute ago\").",
     "startPath": "/settings/memory",
     "endPath": "/settings/memory",
     "endAnchors": [
@@ -89,7 +89,7 @@
         "text": "Start a conversation and GAIA will remember the important details"
       }
     ],
-    "endWaitMs": 15840,
+    "endWaitMs": 14668,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
