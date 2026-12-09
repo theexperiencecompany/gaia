@@ -449,7 +449,6 @@ class TestAdaptUrlForAsyncpg:
 
         assert args["ssl"] == "prefer"
 
-    @pytest.mark.regression
     def test_verify_full_with_the_system_store_verifies_the_server_and_its_name(self) -> None:
         """Regression: PlanetScale's URL (sslrootcert=system) failed to connect, and verify-full never verified."""
         url, args = _adapt_url_for_asyncpg(

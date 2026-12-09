@@ -2311,7 +2311,6 @@ def _opened_id(seams: _FirePatches) -> str | None:
 class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
     """A worker that dies mid-run cannot close its run; the next try of the same job can."""
 
-    @pytest.mark.regression
     async def test_a_retry_closes_the_run_its_first_try_left_running(self):
         """Dec 2: a deploy killed try 1, try 2 ran under a new id, and try 1 read "running" for good."""
         workflow = _make_workflow()
@@ -2322,7 +2321,6 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
         assert _opened_id(second) not in (None, _opened_id(first))
         assert closed.await_args.args[0] == [_opened_id(first)]
 
-    @pytest.mark.regression
     async def test_a_scheduled_retry_its_claim_refuses_still_closes_the_dead_try(self):
         """Try 1 claimed the occurrence before it died, so try 2 stops at the claim, before any run."""
         workflow = _make_workflow()
@@ -2334,7 +2332,6 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
         assert closed.await_args.args[0] == [_opened_id(first)]
         second.create_execution.assert_not_awaited()
 
-    @pytest.mark.regression
     async def test_a_retried_manual_run_closes_the_id_it_was_started_with(self):
         workflow = _make_workflow()
         first, _ = await _fire_try(workflow, {**FIRE_JOB, "job_try": 1}, MANUAL_FIRE)
@@ -2354,7 +2351,6 @@ class TestARetriedFireClosesTheRunItsDeadTryLeftOpen:
         closed_first.assert_not_awaited()
         closed_bare.assert_not_awaited()
 
-    @pytest.mark.regression
     async def test_the_same_job_enqueued_again_is_a_new_run(self):
         """The recovery scan re-enqueues an occurrence under its old job id; that is a new fire."""
         workflow = _make_workflow()

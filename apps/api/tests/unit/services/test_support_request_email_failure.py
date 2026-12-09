@@ -30,7 +30,6 @@ def stored_requests():
         yield repo
 
 
-@pytest.mark.regression
 async def test_a_failing_mail_provider_leaves_the_request_saved_and_the_submission_successful(
     stored_requests,
 ):

@@ -446,7 +446,6 @@ class TestFileServiceUpload:
             assert exc_info.value.status_code == 500
             assert "Failed to upload file" in exc_info.value.detail
 
-    @pytest.mark.regression
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_a_failed_row_write_discards_the_blob_nothing_references(
         self, mock_del_cache, mock_file_repo, mock_vector_index
@@ -690,7 +689,6 @@ class TestIndexFile:
 
 
 class TestFileServiceDelete:
-    @pytest.mark.regression
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_a_failed_blob_delete_leaves_the_row_so_the_retry_finds_the_file(
         self, mock_del_cache, mock_file_repo, mock_vector_index

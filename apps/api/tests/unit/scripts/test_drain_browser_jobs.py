@@ -142,7 +142,6 @@ class TestDrainBrowserJobs:
         assert await redis.exists(*FEEDS, "browser:jobs:live", "browser:jobs:suspect") == 0
         assert [await redis.exists(key) for key in SURVIVORS] == [1, 1, 1]
 
-    @pytest.mark.regression
     async def test_apply_releases_each_live_jobs_session_once(
         self, redis, queued, delete_session, cancel
     ) -> None:

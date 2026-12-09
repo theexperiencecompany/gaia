@@ -18,6 +18,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    column,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -486,12 +487,12 @@ class WaitRow(Base):
         # Each finder leads with the owner and one kind's key, and a parent's delete finds its waits by it.
         *(
             Index(
-                f"ix_waits_user_id_{column}",
+                f"ix_waits_user_id_{key}",
                 "user_id",
-                column,
-                postgresql_where=text(f"{column} IS NOT NULL"),
+                key,
+                postgresql_where=column(key).is_not(None),
             )
-            for column in (*_SUBJECT_KEYS, *WAITER_COLUMNS.values())
+            for key in (*_SUBJECT_KEYS, *WAITER_COLUMNS.values())
         ),
     )
 

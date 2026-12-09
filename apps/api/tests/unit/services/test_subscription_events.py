@@ -473,7 +473,6 @@ class TestTransitionsDriveTheSideEffects:
         mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
         mock_deactivate_workflows.assert_awaited_once()
 
-    @pytest.mark.regression
     async def test_a_failing_step_does_not_skip_the_lapse_pause_and_is_reported(
         self,
         mock_webhook_subscription_repository,
@@ -491,7 +490,6 @@ class TestTransitionsDriveTheSideEffects:
         assert isinstance(steps, ExceptionGroup)
         assert [str(step) for step in steps.exceptions] == ["redis down"]
 
-    @pytest.mark.regression
     async def test_a_failing_analytics_capture_does_not_skip_the_recovery_steps(
         self,
         mock_webhook_subscription_repository,

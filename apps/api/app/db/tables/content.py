@@ -14,10 +14,14 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    and_,
+    column,
+    not_,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import own_handle
@@ -52,7 +56,7 @@ from app.models.support_models import (
 )
 
 #: The live-link predicate the unique live-target indexes are partial on.
-_LIVE = "NOT revoked"
+_LIVE: ColumnElement[bool] = not_(column("revoked", Boolean))
 _WORKSPACE_FILE = f"target_type = '{ShortLinkTargetType.WORKSPACE_FILE.value}'"
 #: The column each record target's id is stored in: a key to its kind's table.
 RECORD_TARGET_COLUMNS: dict[ShortLinkTargetType, str] = {
@@ -233,21 +237,21 @@ class ShortLinkRow(Base):
         # One live link per target, and each target's links newest first.
         *(
             index
-            for column in RECORD_TARGET_COLUMNS.values()
+            for key in RECORD_TARGET_COLUMNS.values()
             for index in (
                 Index(
-                    f"ix_short_links_user_id_{column}",
+                    f"ix_short_links_user_id_{key}",
                     "user_id",
-                    column,
+                    key,
                     unique=True,
-                    postgresql_where=text(f"{column} IS NOT NULL AND {_LIVE}"),
+                    postgresql_where=and_(column(key).is_not(None), _LIVE),
                 ),
                 Index(
-                    f"ix_short_links_user_id_{column}_created_at",
+                    f"ix_short_links_user_id_{key}_created_at",
                     "user_id",
-                    column,
+                    key,
                     "created_at",
-                    postgresql_where=text(f"{column} IS NOT NULL"),
+                    postgresql_where=column(key).is_not(None),
                 ),
             )
         ),
@@ -257,7 +261,7 @@ class ShortLinkRow(Base):
             "target_conversation_id",
             "target_path",
             unique=True,
-            postgresql_where=text(_LIVE),
+            postgresql_where=_LIVE,
         ),
         Index(
             "ix_short_links_file_history",
@@ -272,7 +276,7 @@ class ShortLinkRow(Base):
             "user_id",
             "short_id",
             unique=True,
-            postgresql_where=text(f"{_LIVE} AND short_id IS NOT NULL"),
+            postgresql_where=and_(_LIVE, column("short_id").is_not(None)),
         ),
         Index(
             "ix_short_links_snapshot_content_id",

@@ -1462,7 +1462,6 @@ class TestRetain:
         ]
         boundaries.render_agenda_document.assert_not_awaited()
 
-    @pytest.mark.regression
     async def test_a_transcript_from_no_conversation_keeps_no_verbatim_chunks(
         self, boundaries: Boundaries
     ) -> None:

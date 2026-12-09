@@ -151,7 +151,6 @@ class TestRecordActivity:
 
 
 @pytest.mark.unit
-@pytest.mark.regression
 async def test_concurrent_requests_from_one_user_write_once(fake_redis) -> None:
     """Regression: the gate was set after the update, so a burst wrote one users-row update per request."""
 

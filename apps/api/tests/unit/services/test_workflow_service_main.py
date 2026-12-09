@@ -413,7 +413,6 @@ class TestCreateWorkflow:
         assert result.activated is False
         mock_create.assert_awaited_once()
 
-    @pytest.mark.regression
     @patch(
         "app.services.workflow.service.TriggerService.unregister_triggers",
         new_callable=AsyncMock,

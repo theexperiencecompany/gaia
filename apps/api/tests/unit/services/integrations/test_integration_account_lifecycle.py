@@ -288,7 +288,6 @@ class TestRemoveAccount:
             UserId(USER_ID), IntegrationAccountRemoved(integration_id="gmail", account_count=2)
         )
 
-    @pytest.mark.regression
     async def test_a_watch_limited_to_the_removed_account_is_ended_not_left_dead(
         self, seams: Seams
     ) -> None:

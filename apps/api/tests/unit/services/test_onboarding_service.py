@@ -891,7 +891,6 @@ class TestResetOnboarding:
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
 
-    @pytest.mark.regression
     async def test_a_failed_todo_delete_fails_the_reset_and_leaves_onboarding_done(
         self,
         mock_repo: MagicMock,

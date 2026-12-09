@@ -18,7 +18,6 @@ Covers:
 from unittest.mock import AsyncMock, patch
 
 from httpx import AsyncClient
-import pytest
 
 from app.constants.chat import ConversationSource
 from app.models.conversation_frame_models import StateFrame
@@ -133,7 +132,6 @@ class TestListConversations:
         resp = await client.get("/api/v1/conversations?page=0")
         assert resp.status_code == 422
 
-    @pytest.mark.regression
     async def test_list_rejects_page_that_would_overflow_the_offset(
         self, client: AsyncClient
     ) -> None:

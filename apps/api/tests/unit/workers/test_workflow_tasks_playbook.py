@@ -2043,7 +2043,6 @@ class TestEveryFireIsChargedAndLookedUpForItsOwnOwner:
             call(USER_ID, "trigger_workflow_executions")
         ]
 
-    @pytest.mark.regression
     async def test_a_fire_over_its_run_quota_records_no_failed_run_and_keeps_its_batch(
         self,
     ) -> None:

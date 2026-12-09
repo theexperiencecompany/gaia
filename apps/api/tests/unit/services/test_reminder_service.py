@@ -184,7 +184,6 @@ class TestCreateReminder:
         mock_repo.create.assert_awaited_once()
         m_schedule.assert_called_once()
 
-    @pytest.mark.regression
     async def test_a_reminder_whose_job_was_not_armed_fails_loud(
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
@@ -374,7 +373,6 @@ class TestCreateReminderIsIdempotent:
         m_schedule.assert_awaited_once()
         assert m_schedule.await_args.args[0] == twin.id
 
-    @pytest.mark.regression
     async def test_a_retry_that_finds_an_unarmed_twin_fails_loud_instead_of_reporting_it_set(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
     ):
