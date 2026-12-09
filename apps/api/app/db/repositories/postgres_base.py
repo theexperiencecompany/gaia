@@ -46,7 +46,8 @@ TUpdate = TypeVar("TUpdate", bound=BaseModel)
 
 #: Postgres's SQLSTATE for a unique or primary-key violation.
 UNIQUE_VIOLATION = "23505"
-#: Sort direction in a (field, direction) pair; 1 is ascending.
+#: Sort directions in a (field, direction) pair.
+ASCENDING = 1
 DESCENDING = -1
 _REQUIRED_CLASSVARS = ("table", "document_model", "update_model", "uses_object_id")
 _ID = "id"

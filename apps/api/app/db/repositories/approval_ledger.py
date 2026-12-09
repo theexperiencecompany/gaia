@@ -18,14 +18,14 @@ from sqlalchemy import ColumnElement, or_, update as sql_update
 
 from app.constants.hil import BackgroundOwner
 from app.db.repositories.errors import RepositoryError
-from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.conversations import APPROVAL_LIVE, ApprovalLedgerRow
 from app.models.hil_models import ApprovalLedgerDocument, ApprovalProposal
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
 #: The most rows one list read returns.
 _LIST_LIMIT = 200
-_OLDEST_FIRST = [("created_at", 1)]
+_OLDEST_FIRST = [("created_at", ASCENDING)]
 _NEWEST_FIRST = [("created_at", DESCENDING)]
 _BUMP_VERSION: dict[str, object] = {"v": ApprovalLedgerRow.v + 1}
 
@@ -110,7 +110,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         """List rows whose hand-off began before cutoff and never finished, oldest first."""
         return await self._find(
             ApprovalLedgerRow.delivering_since < cutoff,
-            sort=[("delivering_since", 1)],
+            sort=[("delivering_since", ASCENDING)],
             limit=_LIST_LIMIT,
         )
 
@@ -136,7 +136,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         if feedback is not None:
             values["feedback"] = feedback
         if decided_by is not None or feedback is not None:
-            values["decided_at"] = datetime.now(UTC)
+            values["decided_at"] = datetime.now(UTC)  # pragma: no mutate — naive reads as local
         settled = await self._transition(approval_id, values, ApprovalLedgerRow.outcome.is_(None))
         return settled is not None
 
@@ -155,11 +155,12 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         Exactly one claimant wins per id; the timestamp lets the lazy reconciler tell "provider
         call in flight" from "process died holding the claim".
         """
+        claimed_at = datetime.now(UTC)  # pragma: no mutate — naive reads as local
         claimed = await self._transition(
             approval_id,
             {
                 "action": ActionResult.EXECUTING.value,
-                "executing_started_at": datetime.now(UTC),
+                "executing_started_at": claimed_at,
                 **_BUMP_VERSION,
             },
             ApprovalLedgerRow.outcome == ApprovalOutcome.APPROVED.value,
@@ -184,7 +185,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             ApprovalLedgerRow.action == ActionResult.EXECUTING.value,
             ApprovalLedgerRow.executing_started_at < cutoff,
             *scope,
-            sort=[("executing_started_at", 1)],
+            sort=[("executing_started_at", ASCENDING)],
             limit=_LIST_LIMIT,
         )
 
@@ -203,7 +204,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
                 ApprovalLedgerRow.fingerprint == fingerprint,
                 APPROVAL_LIVE,
             )
-            .limit(1)
+            .limit(1)  # pragma: no mutate — the live unique index admits one row
         )
         return await self._one(statement)
 
