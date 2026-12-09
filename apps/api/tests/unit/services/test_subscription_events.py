@@ -488,6 +488,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
         (steps,) = raised.value.exceptions
         assert isinstance(steps, ExceptionGroup)
+        assert steps.message == "subscription side effects failed"
         assert [str(step) for step in steps.exceptions] == ["redis down"]
 
     async def test_a_failing_analytics_capture_does_not_skip_the_recovery_steps(
@@ -682,6 +683,22 @@ class TestTransitionsDriveTheSideEffects:
         mock_activation_workflow_reactivation.assert_not_awaited()
         # The gate reads the tier off a cache; any write drops it.
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
+
+    async def test_a_renewal_that_carries_a_discount_records_it(
+        self,
+        mock_webhook_subscription_repository,
+        mock_track_subscription,
+        mock_subscription_plan_cache_drop,
+        mock_activation_workflow_reactivation,
+    ) -> None:
+        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
+            return_value=_row(status="on_hold", last_event_at=None)
+        )
+
+        await _apply(SubscriptionEventKind.RENEWED, discount_id="disc_launch")
+
+        written = _written_fields(mock_webhook_subscription_repository)
+        assert written["discount_id"] == "disc_launch"
 
     async def test_a_renewal_that_omits_the_dates_leaves_the_stored_ones_alone(
         self,
