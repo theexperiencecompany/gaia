@@ -48,7 +48,7 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
     """
     result: dict[str, bool] = {}
 
-    user_integrations = await user_integration_repository.list_for_user(user_id, limit=100)
+    user_integrations = await user_integration_repository.list_for_user(user_id)
     db_status = {
         ui.integration_id: ui.status == IntegrationStatus.CONNECTED for ui in user_integrations
     }

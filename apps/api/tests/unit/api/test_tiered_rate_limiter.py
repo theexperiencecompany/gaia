@@ -540,7 +540,6 @@ class TestCollectFeatureUsage:
         mock_twk: MagicMock,
         mock_limits: MagicMock,
         mock_reset: MagicMock,
-        mock_info: MagicMock,
     ) -> None:
         from app.config.rate_limits import RateLimitConfig
 

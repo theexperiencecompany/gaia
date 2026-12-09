@@ -554,13 +554,23 @@ class TestCreateWorkflow:
         assert mock_create.await_args.args[0].trigger_config.composio_trigger_ids == ["trigger_1"]
 
     @patch(
+        "app.services.oauth.oauth_service.check_integration_status",
+        new_callable=AsyncMock,
+        return_value=True,
+    )
+    @patch(
+        "app.services.workflow.integration_requirements.get_all_integrations_status",
+        new_callable=AsyncMock,
+        return_value={"gmail": True},
+    )
+    @patch(
         "app.services.workflow.service.TriggerService.register_triggers",
         new_callable=AsyncMock,
     )
     @patch("app.services.workflow.service.workflow_scheduler")
     @patch(f"{_REPO}.create", new_callable=_stores)
     async def test_a_failed_trigger_registration_writes_no_workflow(
-        self, mock_create, mock_scheduler, mock_register
+        self, mock_create, mock_scheduler, mock_register, _mock_status, _mock_check_status
     ):
         mock_register.side_effect = TriggerRegistrationError(
             "Registration failed", trigger_name="gmail_new_message"
@@ -1610,6 +1620,16 @@ class TestActivateWorkflow:
         assert result is None
 
     @patch(
+        "app.services.oauth.oauth_service.check_integration_status",
+        new_callable=AsyncMock,
+        return_value=True,
+    )
+    @patch(
+        "app.services.workflow.integration_requirements.get_all_integrations_status",
+        new_callable=AsyncMock,
+        return_value={"gmail": True},
+    )
+    @patch(
         "app.services.workflow.service.TriggerService.register_triggers",
         new_callable=AsyncMock,
     )
@@ -1617,7 +1637,9 @@ class TestActivateWorkflow:
         "app.services.workflow.service.WorkflowService.get_workflow",
         new_callable=AsyncMock,
     )
-    async def test_activate_trigger_registration_failure_raises(self, mock_get, mock_register):
+    async def test_activate_trigger_registration_failure_raises(
+        self, mock_get, mock_register, _mock_status, _mock_check_status
+    ):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION,
             trigger_name="gmail_new_message",
@@ -1931,11 +1953,16 @@ class TestRegisterIntegrationTriggers:
             await WorkflowService._register_integration_triggers(WORKFLOW_ID, USER_ID, trigger)
 
     @patch(
+        "app.services.oauth.oauth_service.check_integration_status",
+        new_callable=AsyncMock,
+        return_value=True,
+    )
+    @patch(
         "app.services.workflow.service.TriggerService.register_triggers",
         new_callable=AsyncMock,
         return_value=["tid_1"],
     )
-    async def test_integration_trigger_success(self, mock_register):
+    async def test_integration_trigger_success(self, mock_register, _mock_check_status):
         trigger = _make_trigger_config(
             trigger_type=TriggerType.INTEGRATION, trigger_name="calendar_event_created"
         )

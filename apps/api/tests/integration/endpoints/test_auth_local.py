@@ -87,7 +87,7 @@ def _instance_secret(monkeypatch):
     by the TestSessionTokens tests below.
     """
     monkeypatch.setattr(
-        local_auth_utils, "get_instance_secret", AsyncMock(return_value=TEST_SECRET)
+        local_auth_utils, "existing_instance_secret", AsyncMock(return_value=TEST_SECRET)
     )
     monkeypatch.setattr(local_auth_utils, "_resolved_secret", TEST_SECRET)
 
