@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
+import time_machine
 
 from app.db.repositories.usage_snapshots import UsageSnapshotsRepository
 from app.models.payment_models import PlanType
@@ -87,8 +88,30 @@ class TestUpsertHourly:
         assert theirs != mine
         assert await _count(pg_engine) == 2
 
+    async def test_a_snapshot_of_the_next_hour_is_not_merged_into(self, repo, pg_engine):
+        next_hour = await repo.create(
+            UserUsageSnapshot(
+                user_id=USER,
+                plan_type=PlanType.FREE,
+                snapshot_date=datetime(2026, 3, 1, 11, tzinfo=UTC),
+            )
+        )
+
+        with time_machine.travel(datetime(2026, 3, 1, 10, 30, tzinfo=UTC), tick=False):
+            current = await repo.upsert_hourly(_snap(USER))
+
+        assert current != next_hour.id
+        assert await _count(pg_engine) == 2
+
 
 class TestHistoryForUser:
+    async def test_a_snapshot_created_exactly_at_since_is_included(self, repo):
+        created = await repo.create(
+            UserUsageSnapshot(user_id=USER, plan_type=PlanType.FREE, created_at=NOW)
+        )
+
+        assert [s.id for s in await repo.history_for_user(USER, since=NOW)] == [created.id]
+
     async def test_history_is_scoped_to_the_user_and_the_since_bound(self, repo):
         await repo.upsert_hourly(_snap(USER))
         await repo.upsert_hourly(_snap(OTHER))
