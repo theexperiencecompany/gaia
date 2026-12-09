@@ -524,6 +524,25 @@ class TestDevServiceLogic:
             response_style="casual",
         )
 
+    async def test_seed_delivers_each_requested_notification_to_the_seeded_user(self):
+        user = UserDocument.model_validate({"id": str(new_object_id()), "email": DEV_EMAIL})
+        with (
+            patch.object(
+                user_repository, "get_by_email", new_callable=AsyncMock, return_value=user
+            ),
+            patch.object(user_repository, "complete_onboarding", new_callable=AsyncMock),
+            patch.object(dev_service, "seed_dev_postmarks", new_callable=AsyncMock),
+            patch.object(dev_service, "seed_dev_editions", new_callable=AsyncMock),
+            patch.object(dev_service, "_notify_in_app", new_callable=AsyncMock) as notify,
+        ):
+            await dev_service.seed_dev_data(
+                SeedDevDataRequest(
+                    email=DEV_EMAIL, todos=0, conversations=0, notifications=["First", "Second"]
+                )
+            )
+
+        assert [c.args for c in notify.await_args_list] == [(user.id, "First"), (user.id, "Second")]
+
     @pytest.mark.parametrize(("already_active", "expect_created"), [(False, True), (True, False)])
     async def test_seed_pro_grants_one_active_subscription(
         self, already_active: bool, expect_created: bool
@@ -792,20 +811,26 @@ class TestDevServiceLogic:
             patch.object(todo_repository, "list_for_user", new_callable=AsyncMock, return_value=[]),
             patch.object(
                 todo_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=3
-            ),
+            ) as todos_delete,
             patch.object(
                 conversation_repository,
                 "delete_all_for_user",
                 new_callable=AsyncMock,
                 return_value=["c1", "c2"],
-            ),
+            ) as conversations_delete,
             patch.object(
                 project_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=1
-            ),
-            patch.object(user_repository, "delete", new_callable=AsyncMock, return_value=True),
+            ) as projects_delete,
+            patch.object(
+                user_repository, "delete", new_callable=AsyncMock, return_value=True
+            ) as user_delete,
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
+        todos_delete.assert_awaited_once_with(user_id)
+        conversations_delete.assert_awaited_once_with(user_id)
+        projects_delete.assert_awaited_once_with(user_id)
+        user_delete.assert_awaited_once_with(user_id)
         assert result == DeleteDevUserResponse(
             email=DEV_EMAIL,
             user_id=user_id,
