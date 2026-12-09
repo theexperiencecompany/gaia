@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
+from app.config.settings import settings
 from app.constants import memory as memory_constants
 from app.constants.memory import (
     HOSTED_EMBEDDING_MODEL,
@@ -169,7 +170,7 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
 async def test_the_embeddings_url_is_openais_unless_a_dev_base_is_set(
     monkeypatch: pytest.MonkeyPatch, configured_base: str | None, expected_url: str
 ) -> None:
-    monkeypatch.setattr(hosted.settings, "OPENAI_EMBEDDINGS_BASE_URL", configured_base)
+    monkeypatch.setattr(settings, "OPENAI_EMBEDDINGS_BASE_URL", configured_base)
     urls: list[str] = []
 
     def respond(request: httpx.Request) -> httpx.Response:

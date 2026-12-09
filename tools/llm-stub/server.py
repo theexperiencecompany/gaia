@@ -224,7 +224,7 @@ async def _decisions(request: Request) -> JSONResponse:
     return JSONResponse(status_code=answer.status, content=answer.body)
 
 
-# evlog-map-disable-next-line wide-event -- dev-only stub, never deployed; see _complete
+# evlog-map-disable-next-line wide-event, error-handling -- dev-only stub, never deployed; see _complete
 async def _embed(request: Request) -> JSONResponse:
     """OpenAI's embeddings route: deterministic vectors, so memories work with no key."""
     try:

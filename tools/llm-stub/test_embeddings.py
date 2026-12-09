@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 import sys
+from typing import cast
 
 import pytest
 
@@ -20,7 +21,8 @@ DIMS = 64
 
 def _vectors(inputs: object, dims: int = DIMS) -> list[list[float]]:
     body = build_embeddings_response({"model": "m", "input": inputs, "dimensions": dims})
-    return [item["embedding"] for item in body["data"]]  # type: ignore[index]
+    data = cast("list[dict[str, list[float]]]", body["data"])
+    return [item["embedding"] for item in data]
 
 
 def test_the_same_token_array_always_gets_the_same_unit_vector() -> None:
