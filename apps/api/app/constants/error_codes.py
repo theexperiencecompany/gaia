@@ -50,3 +50,6 @@ TURNSTILE_UNAVAILABLE = "turnstile_unavailable"
 CONTACT_EMAIL_REQUIRED = "contact_email_required"
 # 404 — the conversation does not exist or belongs to another user (never told apart).
 CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
+
+# 503 — MAINTENANCE_MODE is on; clients show the upgrade screen and retry later.
+MAINTENANCE = "MAINTENANCE"
