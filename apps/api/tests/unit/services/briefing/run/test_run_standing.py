@@ -111,7 +111,7 @@ class TestTheIdleLadder:
         [
             (TrackedWork(), [], False, True),
             (brief_work(), [], False, False),
-            (TrackedWork(), [held("h1", "Digest", "first")], False, False),
+            (TrackedWork(), [held("33112ee14ee469c3eb52fe90", "Digest", "first")], False, False),
             (TrackedWork(), [], True, False),
         ],
     )

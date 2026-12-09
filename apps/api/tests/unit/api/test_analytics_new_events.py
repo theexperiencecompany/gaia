@@ -578,8 +578,9 @@ def _notif_record() -> NotificationRecord:
         status=NotificationStatus.READ,
         created_at=_dt(2026, 1, 1, tzinfo=_UTC),
         original_request=NotificationRequest(
-            id="n-read",
+            id="n1",
             user_id=UID,
+            created_at=_dt(2026, 1, 1, tzinfo=_UTC),
             source=NotificationSourceEnum.AI_AGENT,
             type=NotificationType.INFO,
             content=NotificationContent(title="Hi", body="Body"),

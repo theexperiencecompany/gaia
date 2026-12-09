@@ -17,6 +17,7 @@ from app.models.files_models import FileDocument
 from app.models.integration_models import StoredIntegrationTool
 from app.models.todo_models import TodoDocument
 from tests._harness.pg_session import compiled, executed, new_session, patched_session
+from tests.factories import stable_object_id
 
 _SESSION = "app.db.vector.fill.get_db_session"
 REAL_PRESENT = fill._present
@@ -48,8 +49,8 @@ def _todo(
 ) -> TodoDocument:
     return TodoDocument.model_validate(
         {
-            "id": todo_id,
-            "user_id": "u1",
+            "id": stable_object_id(todo_id),
+            "user_id": stable_object_id("u1"),
             "title": title,
             "canvas_content": canvas,
             "vfs_path": f"/todos/{todo_id}" if vfs else None,
@@ -166,10 +167,13 @@ class TestTodosAndCanvases:
     async def test_missing_todo_vectors_are_embedded_from_their_content_and_written(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        have, need = _todo("t1", "have"), _todo("t2", "need")
+        have, need = (
+            _todo("628b49d96dcde97a430dd4f5", "have"),
+            _todo("c44474038d459e40e4714afe", "need"),
+        )
         page_after = AsyncMock(side_effect=[[have, need], []])
         monkeypatch.setattr(todo_repository, "page_after", page_after)
-        _present_mock = _stub_present(monkeypatch, {"t1"}, set())
+        _present_mock = _stub_present(monkeypatch, {"628b49d96dcde97a430dd4f5"}, set())
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_todo_embeddings", upsert)
 
@@ -179,19 +183,27 @@ class TestTodosAndCanvases:
 
         assert page_after.await_args_list[0].args == (None,)
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
-        assert _present_mock.await_args_list[0].args == (fill.TODO_TABLE, ["t1", "t2"])
-        assert page_after.await_args_list[1].args == ("t2",)
+        assert _present_mock.await_args_list[0].args == (
+            fill.TODO_TABLE,
+            ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"],
+        )
+        assert page_after.await_args_list[1].args == ("c44474038d459e40e4714afe",)
         embed.assert_awaited_once_with(["Title: need | Status: pending"])
         upsert.assert_awaited_once_with([need], [[29.0]])
         assert todos == Tally(seen=2, present=1, embed=1, embed_chars=29, written=1)
         assert canvases == Tally()
-        assert (todo_ids, canvas_ids) == ({"t1", "t2"}, set())
+        assert (todo_ids, canvas_ids) == (
+            {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"},
+            set(),
+        )
 
     async def test_a_dry_run_counts_what_would_be_embedded_and_writes_nothing(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            todo_repository, "page_after", AsyncMock(side_effect=[[_todo("t1", "x")], []])
+            todo_repository,
+            "page_after",
+            AsyncMock(side_effect=[[_todo("628b49d96dcde97a430dd4f5", "x")], []]),
         )
         _stub_present(monkeypatch, set(), set())
         upsert = AsyncMock()
@@ -206,8 +218,8 @@ class TestTodosAndCanvases:
     async def test_only_tracked_todos_with_canvas_text_become_canvas_rows(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        tracked = _todo("t1", "tracked", canvas="plan", vfs=True)
-        tracked_filled = _todo("t2", "filled", canvas="done", vfs=True)
+        tracked = _todo("628b49d96dcde97a430dd4f5", "tracked", canvas="plan", vfs=True)
+        tracked_filled = _todo("c44474038d459e40e4714afe", "filled", canvas="done", vfs=True)
         untracked = _todo("t3", "plain", canvas="ignored", vfs=False)
         empty = _todo("t4", "empty", canvas=None, vfs=True)
         monkeypatch.setattr(
@@ -215,19 +227,26 @@ class TestTodosAndCanvases:
             "page_after",
             AsyncMock(side_effect=[[tracked, tracked_filled, untracked, empty], []]),
         )
-        present = _stub_present(monkeypatch, {"t1", "t2", "t3", "t4"}, {"t2"})
+        present = _stub_present(
+            monkeypatch,
+            {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3", "t4"},
+            {"c44474038d459e40e4714afe"},
+        )
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", upsert)
 
         _, canvases, _, canvas_ids = await fill._fill_todos_and_canvases(None, dry_run=False)
 
-        assert present.await_args_list[1].args == (fill.CANVAS_TABLE, ["t1", "t2"])
+        assert present.await_args_list[1].args == (
+            fill.CANVAS_TABLE,
+            ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"],
+        )
         embed.assert_awaited_once_with(["plan"])
         (rows, vectors) = upsert.await_args.args
-        assert [(row.todo_id, row.text) for row in rows] == [("t1", "plan")]
+        assert [(row.todo_id, row.text) for row in rows] == [("628b49d96dcde97a430dd4f5", "plan")]
         assert vectors == [[4.0]]
         assert canvases == Tally(seen=2, present=1, embed=1, embed_chars=4, written=1)
-        assert canvas_ids == {"t1", "t2"}
+        assert canvas_ids == {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"}
 
     async def test_a_dry_run_leaves_the_canvases_unwritten(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
@@ -235,9 +254,11 @@ class TestTodosAndCanvases:
         monkeypatch.setattr(
             todo_repository,
             "page_after",
-            AsyncMock(side_effect=[[_todo("t1", "x", canvas="plan", vfs=True)], []]),
+            AsyncMock(
+                side_effect=[[_todo("628b49d96dcde97a430dd4f5", "x", canvas="plan", vfs=True)], []]
+            ),
         )
-        _stub_present(monkeypatch, {"t1"}, set())
+        _stub_present(monkeypatch, {"628b49d96dcde97a430dd4f5"}, set())
         upsert = AsyncMock()
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", upsert)
 
@@ -250,15 +271,17 @@ class TestTodosAndCanvases:
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         first_page = [
-            _todo("t1", "a", canvas="cc", vfs=True),
-            _todo("t2", "bb", canvas="d", vfs=True),
+            _todo("628b49d96dcde97a430dd4f5", "a", canvas="cc", vfs=True),
+            _todo("c44474038d459e40e4714afe", "bb", canvas="d", vfs=True),
             _todo("t3", "c"),
         ]
         second_page = [_todo("t4", "dddd", canvas="eeee", vfs=True)]
         monkeypatch.setattr(
             todo_repository, "page_after", AsyncMock(side_effect=[first_page, second_page, []])
         )
-        present = _stub_present(monkeypatch, {"t1"}, {"t1"}, set(), set())
+        present = _stub_present(
+            monkeypatch, {"628b49d96dcde97a430dd4f5"}, {"628b49d96dcde97a430dd4f5"}, set(), set()
+        )
         monkeypatch.setattr(fill, "upsert_todo_embeddings", AsyncMock())
         monkeypatch.setattr(fill, "upsert_canvas_embeddings", AsyncMock())
 
@@ -267,25 +290,28 @@ class TestTodosAndCanvases:
         )
 
         assert [call.args for call in present.await_args_list] == [
-            (fill.TODO_TABLE, ["t1", "t2", "t3"]),
-            (fill.CANVAS_TABLE, ["t1", "t2"]),
+            (fill.TODO_TABLE, ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3"]),
+            (fill.CANVAS_TABLE, ["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"]),
             (fill.TODO_TABLE, ["t4"]),
             (fill.CANVAS_TABLE, ["t4"]),
         ]
         assert todos == Tally(seen=4, present=1, embed=3, embed_chars=82, written=3)
         assert canvases == Tally(seen=3, present=1, embed=2, embed_chars=5, written=2)
-        assert todo_ids == {"t1", "t2", "t3", "t4"}
-        assert canvas_ids == {"t1", "t2", "t4"}
+        assert todo_ids == {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t3", "t4"}
+        assert canvas_ids == {"628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe", "t4"}
 
 
 class TestDocuments:
     async def test_a_file_missing_any_chunk_is_reindexed_whole(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        complete, partial = _file("f1", "alpha"), _file("f2", "bravo", owner="u2")
+        complete, partial = (
+            _file("3f524cdc07a11d7c6220bdb0", "alpha"),
+            _file("f2", "bravo", owner="u2"),
+        )
         page_after = AsyncMock(side_effect=[[complete, partial], []])
         monkeypatch.setattr(file_repository, "page_after", page_after)
-        present = _stub_present(monkeypatch, {"f1"})
+        present = _stub_present(monkeypatch, {"3f524cdc07a11d7c6220bdb0"})
         replace = AsyncMock()
         monkeypatch.setattr(fill, "replace_file_vectors", replace)
 
@@ -293,19 +319,21 @@ class TestDocuments:
 
         assert page_after.await_args_list[0].kwargs == {"limit": PAGE, "user_id": "u1"}
         assert page_after.await_args_list[1].args == (partial.file_id,)
-        assert present.await_args.args == (fill.DOCUMENT_TABLE, ["f1", "f2"])
+        assert present.await_args.args == (fill.DOCUMENT_TABLE, ["3f524cdc07a11d7c6220bdb0", "f2"])
         embed.assert_awaited_once_with(["bravo"])
         (owner, file_id, chunks, vectors) = replace.await_args.args
         assert (owner, file_id, vectors) == ("u2", "f2", [[5.0]])
         assert chunks == [DocumentChunk("f2", "f2", None, "bravo")]
         assert tally == Tally(seen=2, present=1, embed=1, embed_chars=5, written=1)
-        assert chunk_ids == {"f1", "f2"}
+        assert chunk_ids == {"3f524cdc07a11d7c6220bdb0", "f2"}
 
     async def test_a_dry_run_counts_the_chunks_and_writes_nothing(
         self, embed: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
-            file_repository, "page_after", AsyncMock(side_effect=[[_file("f1", "alpha")], []])
+            file_repository,
+            "page_after",
+            AsyncMock(side_effect=[[_file("3f524cdc07a11d7c6220bdb0", "alpha")], []]),
         )
         _stub_present(monkeypatch, set())
         replace = AsyncMock()
@@ -322,20 +350,25 @@ class TestDocuments:
     ) -> None:
         page_after = AsyncMock(
             side_effect=[
-                [_file("f1", "a"), _file("f1b", "a"), _file("f2", "bb"), _file("f3", "ccc")],
+                [
+                    _file("3f524cdc07a11d7c6220bdb0", "a"),
+                    _file("f1b", "a"),
+                    _file("f2", "bb"),
+                    _file("f3", "ccc"),
+                ],
                 [_file("f4", "dddd"), _file("f5", "eeeee")],
                 [],
             ]
         )
         monkeypatch.setattr(file_repository, "page_after", page_after)
-        _stub_present(monkeypatch, {"f1", "f1b"}, {"f4"})
+        _stub_present(monkeypatch, {"3f524cdc07a11d7c6220bdb0", "f1b"}, {"f4"})
         monkeypatch.setattr(fill, "replace_file_vectors", AsyncMock())
 
         tally, chunk_ids = await fill._fill_documents(None, dry_run=False)
 
         assert page_after.await_args_list[0].args == (None,)
         assert tally == Tally(seen=6, present=3, embed=3, embed_chars=10, written=3)
-        assert chunk_ids == {"f1", "f1b", "f2", "f3", "f4", "f5"}
+        assert chunk_ids == {"3f524cdc07a11d7c6220bdb0", "f1b", "f2", "f3", "f4", "f5"}
 
 
 def _integration(integration_id: str, name: str) -> SimpleNamespace:

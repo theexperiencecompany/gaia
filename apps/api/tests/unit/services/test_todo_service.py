@@ -1672,11 +1672,12 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
     ):
         docs = [
             _make_todo_doc(todo_id=i, vfs_path=_TRACKED_PATH)
-            for i in ("628b49d96dcde97a430dd4f5", "t2")
+            for i in ("628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe")
         ]
         mock_todo_repo.find_by_ids = AsyncMock(return_value=docs)
         req = BulkUpdateRequest(
-            todo_ids=["628b49d96dcde97a430dd4f5", "t2"], updates=TodoUpdateRequest(completed=True)
+            todo_ids=["628b49d96dcde97a430dd4f5", "c44474038d459e40e4714afe"],
+            updates=TodoUpdateRequest(completed=True),
         )
 
         with (
@@ -1690,8 +1691,14 @@ class TestBulkCompleteRunsTheTrackedLifecycle:
             async with captured_wide_event() as event:
                 result = await TodoService.bulk_update_todos(req, FAKE_USER_ID)
 
-        assert (result.success, result.failed) == (["t2"], ["628b49d96dcde97a430dd4f5"])
-        assert [c.args[0] for c in complete.await_args_list] == ["628b49d96dcde97a430dd4f5", "t2"]
+        assert (result.success, result.failed) == (
+            ["c44474038d459e40e4714afe"],
+            ["628b49d96dcde97a430dd4f5"],
+        )
+        assert [c.args[0] for c in complete.await_args_list] == [
+            "628b49d96dcde97a430dd4f5",
+            "c44474038d459e40e4714afe",
+        ]
         assert event["errors"] == [
             {
                 "msg": "todo.bulk_tracked_complete_failed",

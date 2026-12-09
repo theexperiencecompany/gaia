@@ -292,7 +292,7 @@ class TestReactivateUserTask:
         reactivate.assert_not_awaited()
         _user_exists.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
         log.set_ns.assert_called_once_with("reactivation", outcome="user_gone")
-        assert result == "user u1 is gone: nothing to resume"
+        assert result == "user bb82030dbc2bcaba32a90bf2 is gone: nothing to resume"
 
     async def test_a_vanished_record_fails_without_a_retry(self) -> None:
         with (
@@ -310,7 +310,7 @@ class TestReactivateUserTask:
 
         reactivate.assert_awaited_once_with("bb82030dbc2bcaba32a90bf2")
         log.set.assert_called_once_with(user=UserContext(id="bb82030dbc2bcaba32a90bf2"))
-        assert result == "reactivated u1: resumed 3"
+        assert result == "reactivated bb82030dbc2bcaba32a90bf2: resumed 3"
 
     @pytest.mark.parametrize(("ctx", "tries_before"), [({}, 0), ({"job_try": 3}, 2)])
     async def test_an_incomplete_resume_is_retried_with_growing_delay(self, ctx, tries_before):

@@ -311,7 +311,7 @@ class TestLabHappyPath:
             out = await bash.ainvoke(
                 {"command": "echo hi", "run_todo_id": "628b49d96dcde97a430dd4f5"}, config=CONFIG
             )
-        assert out.startswith("Error: subscribing todo t1")
+        assert out.startswith("Error: subscribing todo 628b49d96dcde97a430dd4f5")
         assert sbx.commands.run.await_count == 1
 
     async def test_lab_env_merges_with_code_mode_env(self) -> None:
@@ -531,7 +531,7 @@ class TestLabRunToolContract:
             "exit_code: 0\n\nstdout:\nhi\n"
             f"sandbox_run_id: {run_id} (GAIA_LAB_* and OPENCODE_CONFIG_DIR injected; a later "
             f"resume sources {lab_env_path(run_id)}). "
-            "Todo t1 is now subscribed to this run: every event the agent "
+            "Todo 628b49d96dcde97a430dd4f5 is now subscribed to this run: every event the agent "
             "reports (finished, needs input, error) runs the todo with that event.\n"
             "Record the pid and log path on the todo's canvas so later runs can find the log."
         )
@@ -683,7 +683,7 @@ class TestLabRuns:
         error = raised.value
         assert (error.message, error.why, error.fix, error.status_code, error.code) == (
             "the todo could not be subscribed to its sandbox run",
-            "todo t1 is gone",
+            "todo 628b49d96dcde97a430dd4f5 is gone",
             "check the tracked todo still exists, then launch the run again",
             404,
             "todo_subscription_not_stored",

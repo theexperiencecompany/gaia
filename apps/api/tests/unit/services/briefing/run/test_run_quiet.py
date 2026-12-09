@@ -122,14 +122,14 @@ class TestAQuietDay:
         self, world: World
     ) -> None:
         quiet_day(world)
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.composer.side_effect = None
         world.composer.return_value = BriefComposition(blocks=[])
 
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.SENT
 
         assert world.stored().form is BriefForm.QUIET_NOTE
-        assert world.pending.consumed == [["h1"]]
+        assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
 
     @pytest.mark.parametrize(
         ("blocked", "form"),

@@ -223,7 +223,7 @@ class TestClassifyTrackedTodos:
             ),
             _doc(id="458a4770df2b51b57769fc80", due_date=NOW - timedelta(days=1), activity_at=NOW),
             _doc(id="f3cf3f52140e146702cb77f0", activity_at=NOW - timedelta(days=10)),
-            _doc(id="fine", activity_at=NOW),
+            _doc(id="d14a58bae804a2b80b5b76a0", activity_at=NOW),
         ]
         expired, overdue, dormant = await self._classify(pool, todos)
 
@@ -645,7 +645,10 @@ class TestMigrateAllLegacyCanvases:
             assert await _normalize_all_canvases() == 4
 
         assert migrate.await_count == 2
-        assert [c.args[0][0].id for c in migrate.await_args_list] == ["a0", "last"]
+        assert [c.args[0][0].id for c in migrate.await_args_list] == [
+            "4e1195df020de59e0d65a33a",
+            "last",
+        ]
 
     async def test_short_first_page_stops_immediately(self):
         """A first page shorter than the size is the whole scan — the loop must stop without a second fetch."""

@@ -16,6 +16,7 @@ from app.db.vector.todo_vectors import (
 )
 from app.models.todo_models import Priority, TodoDocument, TodoResponse
 from shared.py.ids import new_object_id
+from tests.factories import closed_when_completed
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -45,7 +46,7 @@ def _make_todo_data(**overrides: Any) -> TodoDocument:
         "updated_at": NOW,
     }
     base.update(overrides)
-    return TodoDocument.model_validate(base)
+    return TodoDocument.model_validate(closed_when_completed(base))
 
 
 def _make_todo_response(**overrides: Any) -> TodoResponse:
@@ -409,7 +410,7 @@ class TestHybridSearchTodos:
 
     async def test_filters_applied_to_traditional_results(self) -> None:
         completed_todo = _make_todo_response(
-            id="t1", title="Done", completed=True, priority=Priority.HIGH
+            id="628b49d96dcde97a430dd4f5", title="Done", completed=True, priority=Priority.HIGH
         )
         pending_todo = _make_todo_response(
             id="t2", title="Pending", completed=False, priority=Priority.LOW
@@ -435,7 +436,7 @@ class TestHybridSearchTodos:
                 semantic_weight=0.7,
             )
             result_ids = [r.id for r in results]
-            assert "t1" in result_ids
+            assert "628b49d96dcde97a430dd4f5" in result_ids
             assert "t2" not in result_ids
 
     async def test_priority_filter_applied_to_traditional(self) -> None:
@@ -465,7 +466,7 @@ class TestHybridSearchTodos:
             assert [r.id for r in results] == ["33112ee14ee469c3eb52fe90"]
 
     async def test_project_id_filter_applied_to_traditional(self) -> None:
-        t1 = _make_todo_response(id="t1", project_id="proj_1")
+        t1 = _make_todo_response(id="628b49d96dcde97a430dd4f5", project_id="proj_1")
         t2 = _make_todo_response(id="t2", project_id="proj_2")
 
         with (
@@ -488,7 +489,7 @@ class TestHybridSearchTodos:
                 semantic_weight=0.7,
             )
             assert len(results) == 1
-            assert results[0].id == "t1"
+            assert results[0].id == "628b49d96dcde97a430dd4f5"
 
     async def test_top_k_limits_combined_results(self) -> None:
         todos = [_make_todo_response(id=f"t{i}") for i in range(5)]
@@ -556,7 +557,10 @@ class TestHybridSearchWiring:
 
     async def test_the_two_rankings_are_blended_by_position_and_weight(self) -> None:
         semantic = [_make_todo_response(id="s1"), _make_todo_response(id="s2")]
-        traditional = [_make_todo_response(id="t1"), _make_todo_response(id="t2")]
+        traditional = [
+            _make_todo_response(id="628b49d96dcde97a430dd4f5"),
+            _make_todo_response(id="t2"),
+        ]
         with (
             patch(
                 "app.db.vector.todo_vectors.semantic_search_todos",
@@ -571,12 +575,12 @@ class TestHybridSearchWiring:
         ):
             results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.6, top_k=10)
 
-        assert [todo.id for todo in results] == ["s1", "t1", "s2", "t2"]
+        assert [todo.id for todo in results] == ["s1", "628b49d96dcde97a430dd4f5", "s2", "t2"]
 
     async def test_a_todo_in_both_rankings_adds_both_scores(self) -> None:
         shared = _make_todo_response(id="shared")
         semantic_only = _make_todo_response(id="s1")
-        traditional_only = _make_todo_response(id="t1")
+        traditional_only = _make_todo_response(id="628b49d96dcde97a430dd4f5")
         with (
             patch(
                 "app.db.vector.todo_vectors.semantic_search_todos",
@@ -591,12 +595,12 @@ class TestHybridSearchWiring:
         ):
             results = await hybrid_search_todos("q", USER_ID, semantic_weight=0.5, top_k=10)
 
-        assert [todo.id for todo in results] == ["shared", "t1", "s1"]
+        assert [todo.id for todo in results] == ["shared", "628b49d96dcde97a430dd4f5", "s1"]
 
     async def test_only_the_first_top_k_of_each_ranking_is_scored(self) -> None:
         shared = _make_todo_response(id="shared")
         semantic = [_make_todo_response(id="s1"), _make_todo_response(id="s2"), shared]
-        traditional = [shared, _make_todo_response(id="t1")]
+        traditional = [shared, _make_todo_response(id="628b49d96dcde97a430dd4f5")]
         with (
             patch(
                 "app.db.vector.todo_vectors.semantic_search_todos",
@@ -616,7 +620,11 @@ class TestHybridSearchWiring:
     async def test_a_traditional_match_past_top_k_adds_nothing_to_a_semantic_one(self) -> None:
         shared = _make_todo_response(id="shared")
         semantic = [shared, _make_todo_response(id="s1")]
-        traditional = [_make_todo_response(id="t1"), _make_todo_response(id="t2"), shared]
+        traditional = [
+            _make_todo_response(id="628b49d96dcde97a430dd4f5"),
+            _make_todo_response(id="t2"),
+            shared,
+        ]
         with (
             patch(
                 "app.db.vector.todo_vectors.semantic_search_todos",
@@ -631,4 +639,4 @@ class TestHybridSearchWiring:
         ):
             results = await hybrid_search_todos("q", USER_ID, top_k=2, semantic_weight=0.3)
 
-        assert [todo.id for todo in results] == ["t1", "t2"]
+        assert [todo.id for todo in results] == ["628b49d96dcde97a430dd4f5", "t2"]

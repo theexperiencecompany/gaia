@@ -1604,12 +1604,12 @@ class TestGetActiveTrackedSummary:
     async def test_active_todo_pinned_with_star(self, mock_repo):
         docs = [
             _todo_doc(id="b75e015f04bde75854281e55", title="Second"),
-            _todo_doc(id="todo-3", title="Third"),
+            _todo_doc(id="cfdb75addf9837d76a2d094f", title="Third"),
         ]
         mock_repo.list_active_tracked.return_value = docs
 
         summary = await TrackedTodoService.get_active_tracked_summary(
-            USER_ID, active_todo_id="todo-3"
+            USER_ID, active_todo_id="cfdb75addf9837d76a2d094f"
         )
 
         lines = summary.split("\n")
@@ -1624,7 +1624,11 @@ class TestGetActiveTrackedSummary:
                 title="Due soon",
                 due_date=now + timedelta(days=3, hours=1),
             ),
-            _todo_doc(id="todo-late", title="Late", due_date=now - timedelta(days=3, hours=23)),
+            _todo_doc(
+                id="79b6851f9682294dd4e9a54e",
+                title="Late",
+                due_date=now - timedelta(days=3, hours=23),
+            ),
         ]
         mock_repo.list_active_tracked.return_value = docs
 

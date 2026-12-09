@@ -23,7 +23,7 @@ from app.models.workflow_execution_models import RunEndReason, WorkflowExecution
 from app.services.storage._vfs_common import TodoProjectionMeta
 from app.services.storage.user_todos_vfs import UserTodoProjection
 from shared.py.conversation_wire import ReplyItem, ReplyOutcome, ToolTimeline
-from shared.py.ids import new_object_id
+from shared.py.ids import is_object_id, new_object_id
 
 #: The conversation a unit test projects its screen for.
 CONVERSATION_ID = "c1"
@@ -36,6 +36,8 @@ def make_user_id() -> str:
 
 def stable_object_id(label: str) -> str:
     """Return the ObjectId-format id a label always maps to, so a test names its rows by a readable label."""
+    if is_object_id(label):
+        return label
     return hashlib.sha256(label.encode()).hexdigest()[: len(new_object_id())]
 
 
@@ -58,6 +60,8 @@ def closed_when_completed(fields: dict[str, Any]) -> dict[str, Any]:
     """Return todo fields that, when they mark it completed, also say when: the two always travel together."""
     if fields.get("completed") and fields.get("completed_at") is None:
         return {**fields, "completed_at": datetime.now(UTC)}
+    if fields.get("completed_at") is not None:
+        return {**fields, "completed": True}
     return fields
 
 

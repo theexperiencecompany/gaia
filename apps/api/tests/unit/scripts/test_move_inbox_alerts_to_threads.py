@@ -136,7 +136,9 @@ async def test_only_a_desks_silent_thread_todos_start_delivering(seams: _Seams) 
         "b1ad9ff6eb8dad4aa4195031", "0741a320e613baac937e2644", delivery=WorkflowDelivery.NOW
     )
     top_level = _thread("b6b5bcaab8dc5b28e9280bef", None, delivery=WorkflowDelivery.SILENT)
-    other_parent = _thread("t-4", "not-a-desk", delivery=WorkflowDelivery.SILENT)
+    other_parent = _thread(
+        "8b2ce772e530135665573d28", "not-a-desk", delivery=WorkflowDelivery.SILENT
+    )
 
     result = await _run(
         [_desk("0741a320e613baac937e2644", "u-1")],

@@ -180,7 +180,12 @@ class TestBriefsAreSpreadAcrossTheirHour:
                 UserDocument(email="user@example.com", id=u),
                 BriefingSchedule(),
             )
-            for u in ("fc95297aa4f56781f0decb7d", "eb1c58aa404f0ada5e83d6c2", "user-c", "user-d")
+            for u in (
+                "fc95297aa4f56781f0decb7d",
+                "eb1c58aa404f0ada5e83d6c2",
+                "737504aa40700b13a13fb064",
+                "7544d32245b8a800eaefb7aa",
+            )
         }
 
         assert len(crons) > 1

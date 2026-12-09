@@ -1088,7 +1088,7 @@ class TestCancelExecutor:
             config=await stopping("c75de8c1b7c3ae5252091267", "q2"), task_ids=[]
         )
 
-        assert response == "Cancelled: running-task, q1, q2."
+        assert response == "Cancelled: running-task, c75de8c1b7c3ae5252091267, q2."
         # Comms stopped it, not the user: its report must not say the user did.
         assert cancelled_streams == [("stream-1", StopBy.GAIA)]
         assert await fake_redis.get(LOCK_KEY) is None
@@ -1172,7 +1172,7 @@ class TestCancelExecutor:
             config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
         )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert await fake_redis.exists(INBOX_KEY) == 0
 
     async def test_pending_only_cancel_all_when_no_run_holds_the_lock(
@@ -1184,7 +1184,7 @@ class TestCancelExecutor:
             config=await stopping("c75de8c1b7c3ae5252091267"), task_ids=[]
         )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
 
     async def test_unmatched_task_ids_change_nothing(
         self, fake_redis: AsyncRedisCommands, broadcast: AsyncMock
@@ -1486,7 +1486,7 @@ class TestCancelAnnouncesTheInterruption:
             config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
         )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert await inbox().read() == []
 
 
@@ -1549,7 +1549,7 @@ class TestCancelStopsSubagents:
             config=config_for(), task_ids=["c75de8c1b7c3ae5252091267"]
         )
 
-        assert response == "Cancelled: q1."
+        assert response == "Cancelled: c75de8c1b7c3ae5252091267."
         assert not await stop_requested(stream_id)
 
 
@@ -1580,7 +1580,7 @@ class TestMalformedInboxEntries:
         )
 
         assert response == (
-            "Cancelled: q1. Currently running task was not in the cancel list, still running."
+            "Cancelled: c75de8c1b7c3ae5252091267. Currently running task was not in the cancel list, still running."
         )
         assert await fake_redis.get(LOCK_KEY) == "stream-1:running-task"
         # The unreadable entry is left exactly where it is, not silently rewritten

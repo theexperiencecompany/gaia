@@ -97,7 +97,7 @@ class TestReadWork:
                     make_todo(
                         "Book flights",
                         GAIA_TRACKED_LABEL,
-                        id="c3",
+                        id="7c1c97df17c066924822b0af",
                         completed_by=TodoCompleter.USER,
                         **at_cutoff,
                     ),
@@ -109,7 +109,13 @@ class TestReadWork:
             "list_active_tracked",
             AsyncMock(
                 return_value=[
-                    make_todo("Sync", GAIA_TRACKED_LABEL, FAILED_LABEL, BLOCKING_LABEL, id="f1"),
+                    make_todo(
+                        "Sync",
+                        GAIA_TRACKED_LABEL,
+                        FAILED_LABEL,
+                        BLOCKING_LABEL,
+                        id="3f524cdc07a11d7c6220bdb0",
+                    ),
                     make_todo("Reply", GAIA_TRACKED_LABEL, BLOCKING_LABEL, id="b1"),
                     make_todo("Plan", GAIA_TRACKED_LABEL, id="82f3e9c695dc6b8d1b11818d"),
                 ]
@@ -119,7 +125,7 @@ class TestReadWork:
         work = await _tracked(since)
 
         assert [d.id for d in work.completed] == ["d0f631ca1ddba8db3bcfcb9e"]
-        assert [d.id for d in work.failed] == ["f1"]
+        assert [d.id for d in work.failed] == ["3f524cdc07a11d7c6220bdb0"]
         assert [d.id for d in work.blocked] == ["b1"]
         assert [d.id for d in work.running] == ["82f3e9c695dc6b8d1b11818d"]
         assert not work.is_empty
@@ -146,7 +152,10 @@ class TestReadWork:
                         id="f55ff16f66f43360266b95db",
                     ),
                     make_todo(
-                        "Kotak · card declined", GAIA_TRACKED_LABEL, ACTION_NEEDED_LABEL, id="k1"
+                        "Kotak · card declined",
+                        GAIA_TRACKED_LABEL,
+                        ACTION_NEEDED_LABEL,
+                        id="6ab9f1eb8f7d3388f4f9d586",
                     ),
                     make_todo(
                         "Dhruv · offer",
@@ -163,7 +172,7 @@ class TestReadWork:
         assert [d.id for d in work.blocked] == [
             "676b8bb84ce7267dd520deca",
             "f55ff16f66f43360266b95db",
-            "k1",
+            "6ab9f1eb8f7d3388f4f9d586",
         ]
         assert [d.id for d in work.running] == ["60c5590f72eef292f9545afc"]
 

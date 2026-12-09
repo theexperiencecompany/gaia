@@ -50,6 +50,7 @@ from app.services.links.spec import PreviewFacts, SnapshotSource
 from app.services.storage import ArtifactInfo, JuiceFSUnavailable
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils.errors import AppError
+from tests.factories import run_outcome
 from tests.helpers import captured_wide_event
 
 PRIVATE_EMAIL = "ceo@acme-secret.com"
@@ -344,6 +345,7 @@ class TestWorkflowRun:
             user_id="owner",
             status="success",
             started_at=datetime(2026, 10, 14, 8, tzinfo=UTC),
+            **run_outcome("success", datetime(2026, 10, 14, 8, tzinfo=UTC)),
         )
         with (
             patch(

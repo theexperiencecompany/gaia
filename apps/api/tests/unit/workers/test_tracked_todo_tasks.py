@@ -3094,7 +3094,7 @@ class TestStandingRulesReachTheRun:
         canvas = (
             "## Key Details\n" + "k" * CANVAS_PROMPT_MAX_CHARS + "\n\n"
             "## Standing rules\n- 2026-09-28: brief me in bullets\n\n"
-            "## Context\n" + "c" * CANVAS_PROMPT_MAX_CHARS
+            "## Context\n" + "2e7d2c03a9507ae265ecf5b5" * CANVAS_PROMPT_MAX_CHARS
         )
 
         task, _ = await _run_task(_doc(canvas_content=canvas), _desk())
@@ -4830,17 +4830,25 @@ class TestSafetyNet:
         pool.enqueue_job.assert_not_awaited()
 
     async def test_locked_and_orphaned_todos_are_counted_separately(self):
-        candidates = [_doc(id="ca978112ca1bbdcafac231b3"), _doc(id="b"), _doc(id="c")]
+        candidates = [
+            _doc(id="ca978112ca1bbdcafac231b3"),
+            _doc(id="3e23e8160039594a33894f65"),
+            _doc(id="2e7d2c03a9507ae265ecf5b5"),
+        ]
         result, _repo, pool = await self._run(candidates, locked={"gaia_todo_exec:b"})
 
         assert result == "re_enqueued:2 skipped:1"
         enqueued = {c.args[1] for c in pool.enqueue_job.call_args_list}
-        assert enqueued == {"ca978112ca1bbdcafac231b3", "c"}
+        assert enqueued == {"ca978112ca1bbdcafac231b3", "2e7d2c03a9507ae265ecf5b5"}
 
     async def test_locked_and_already_queued_todos_both_count_as_skipped(self):
-        candidates = [_doc(id="ca978112ca1bbdcafac231b3"), _doc(id="b"), _doc(id="c")]
+        candidates = [
+            _doc(id="ca978112ca1bbdcafac231b3"),
+            _doc(id="3e23e8160039594a33894f65"),
+            _doc(id="2e7d2c03a9507ae265ecf5b5"),
+        ]
         result, _repo, _pool_ = await self._run(
-            candidates, locked={"gaia_todo_exec:a"}, queued={"b"}
+            candidates, locked={"gaia_todo_exec:a"}, queued={"3e23e8160039594a33894f65"}
         )
 
         assert result == "re_enqueued:1 skipped:2"

@@ -120,7 +120,7 @@ class TestRunCapStatus:
         )
 
     def test_other_watches_on_the_todo_are_not_runs(self) -> None:
-        """An old email watch with no run beside it never counts as a run."""
+        """An cba06b5736faf67e54b07b56 email watch with no run beside it never counts as a run."""
         status = lab_runs.run_cap_status(
             [_lab_todo(48, run_ids=(), other_watches=("gmail_new_message",))]
         )
@@ -128,7 +128,10 @@ class TestRunCapStatus:
 
     def test_one_fresh_run_keeps_the_user_live(self) -> None:
         status = lab_runs.run_cap_status(
-            [_lab_todo(13, todo_id="cba06b5736faf67e54b07b56"), _lab_todo(1, todo_id="fresh")]
+            [
+                _lab_todo(13, todo_id="cba06b5736faf67e54b07b56"),
+                _lab_todo(1, todo_id="d098ab5e44b9aabb755f76d8"),
+            ]
         )
         assert status.live
         assert status.capped_todo_ids == []
@@ -522,7 +525,7 @@ class TestReportSandboxEvent:
             1, run_ids=("run-1", "run-2", "run-3"), other_watches=("gmail_new_message",)
         )
         unwatched = _lab_todo(
-            1, todo_id="no-runs", run_ids=(), other_watches=("gmail_new_message",)
+            1, todo_id="3750f314f49552c0e6dd0f42", run_ids=(), other_watches=("gmail_new_message",)
         )
         with self._world([unwatched, todo]) as (activity, fire, find):
             seen = await report_sandbox_event("lab", SandboxEventKind.SAVE_FAILED, "tar failed")
@@ -541,7 +544,10 @@ class TestReportSandboxEvent:
         )
 
     async def test_a_renewal_is_logged_on_every_watching_todo_without_a_wake(self) -> None:
-        todos = [_lab_todo(1, todo_id="ca978112ca1bbdcafac231b3"), _lab_todo(1, todo_id="b")]
+        todos = [
+            _lab_todo(1, todo_id="ca978112ca1bbdcafac231b3"),
+            _lab_todo(1, todo_id="3e23e8160039594a33894f65"),
+        ]
         with self._world(todos) as (activity, fire, _find):
             seen = await report_sandbox_event("lab", SandboxEventKind.RENEWED, "12 min left")
         assert seen == 2
@@ -552,6 +558,11 @@ class TestReportSandboxEvent:
                 TodoActivityEvent.SANDBOX_EVENT,
                 "sandbox_renewed: 12 min left",
             ),
-            ("b", "lab", TodoActivityEvent.SANDBOX_EVENT, "sandbox_renewed: 12 min left"),
+            (
+                "3e23e8160039594a33894f65",
+                "lab",
+                TodoActivityEvent.SANDBOX_EVENT,
+                "sandbox_renewed: 12 min left",
+            ),
         ]
         fire.assert_not_awaited()

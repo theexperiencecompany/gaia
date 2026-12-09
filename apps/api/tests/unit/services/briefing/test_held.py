@@ -262,7 +262,7 @@ class TestReleaseHeldItems:
 
         stored = AsyncMock(
             return_value=[
-                doc("h2", "Digest", "Three new leads"),
+                doc("f998fe06afa0cfbe73e0449d", "Digest", "Three new leads"),
                 doc("33112ee14ee469c3eb52fe90", "Invoices", "All paid"),
             ]
         )
@@ -272,6 +272,10 @@ class TestReleaseHeldItems:
 
         stored.assert_awaited_once_with(seams.user.id, sort=[("created_at", 1)])
         request = seams.notify.await_args.args[0]
-        assert request.id == notification_id(seams.user.id, "held_release", "h1,h2")
+        assert request.id == notification_id(
+            seams.user.id, "held_release", "33112ee14ee469c3eb52fe90,f998fe06afa0cfbe73e0449d"
+        )
         assert request.content.body == "Digest: Three new leads\nInvoices: All paid"
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h2", "33112ee14ee469c3eb52fe90"])
+        seams.consume.assert_awaited_once_with(
+            seams.user.id, ["f998fe06afa0cfbe73e0449d", "33112ee14ee469c3eb52fe90"]
+        )

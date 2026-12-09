@@ -162,10 +162,10 @@ class TestCreateExecution:
         result = await create_execution(
             workflow_id=WORKFLOW_ID,
             user_id=USER_ID,
-            trigger_type="gmail",
+            trigger_type="integration",
         )
 
-        assert result.trigger_type == "gmail"
+        assert result.trigger_type == "integration"
 
     async def test_started_at_is_recent_utc_datetime(self, mock_executions_repo):
         mock_executions_repo.create = AsyncMock(side_effect=lambda doc: doc)

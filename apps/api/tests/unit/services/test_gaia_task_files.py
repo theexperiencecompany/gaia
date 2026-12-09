@@ -26,6 +26,7 @@ from app.services.gaia_task_files import (
 )
 from app.services.gaia_tasks_fs import project_gaia_task
 from shared.py.ids import is_object_id
+from tests.factories import closed_when_completed
 
 _MOD = "app.services.gaia_task_files"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -65,7 +66,7 @@ def _doc(**overrides: object) -> TodoDocument:
         "updated_at": datetime(2026, 9, 2, tzinfo=UTC),
     }
     data.update(overrides)
-    return TodoDocument.model_validate(data)
+    return TodoDocument.model_validate(closed_when_completed(data))
 
 
 @pytest.fixture

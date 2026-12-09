@@ -387,7 +387,7 @@ def brief_work() -> TrackedWork:
 
 def held(item_id: str, title: str, text: str) -> PendingBriefItemDocument:
     return PendingBriefItemDocument(
-        id=item_id,
+        id=stable_object_id(item_id),
         user_id=USER,
         source=BriefItemSource.WORKFLOW,
         workflow_id=f"wf-{item_id}",

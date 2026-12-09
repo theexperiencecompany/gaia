@@ -53,7 +53,10 @@ class TestHeldResults:
         self, world: World
     ) -> None:
         world.track(brief_work())
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT), held("h2", "Digest", "first")]
+        world.held = [
+            held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT),
+            held("f998fe06afa0cfbe73e0449d", "Digest", "first"),
+        ]
         world.composer.side_effect = composed(
             {
                 "Needs you": ["Approve the Priya reply"],
@@ -74,15 +77,18 @@ class TestHeldResults:
         ]
         # A report's body never reaches the voice to be claimed from.
         assert "two cite your draft" not in world.voice.await_args.args[1]
-        assert (world.pending.consumed, world.held) == ([["h1", "h2"]], [])
+        assert (world.pending.consumed, world.held) == (
+            [["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d"]],
+            [],
+        )
 
     async def test_an_item_already_in_the_brief_is_shown_once_and_still_cleared(
         self, world: World
     ) -> None:
         world.track(TrackedWork(completed=[tracked("c1", "Digest: 3 new papers")]))
         world.held = [
-            held("h1", "Digest", "3 new papers\nmore detail"),
-            held("h2", "Paper digest", DIGEST_REPORT),
+            held("33112ee14ee469c3eb52fe90", "Digest", "3 new papers\nmore detail"),
+            held("f998fe06afa0cfbe73e0449d", "Paper digest", DIGEST_REPORT),
             held("h3", "Paper  digest", DIGEST_REPORT),
         ]
 
@@ -90,13 +96,15 @@ class TestHeldResults:
 
         texts = [i.text for s in world.stored().sections for i in s.items]
         assert texts == ["Paper digest: 3 new papers on retrieval", "Digest: 3 new papers"]
-        assert [sorted(ids) for ids in world.pending.consumed] == [["h1", "h2", "h3"]]
+        assert [sorted(ids) for ids in world.pending.consumed] == [
+            ["33112ee14ee469c3eb52fe90", "f998fe06afa0cfbe73e0449d", "h3"]
+        ]
         assert world.held == []
 
     async def test_a_held_result_with_a_blank_report_shows_only_its_source(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Digest", "  \n ")]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Digest", "  \n ")]
 
         await run_brief(USER, BriefingKind.DAILY)
 
@@ -137,7 +145,9 @@ class TestSourcesReachTheBrief:
         world.scouts = [*scouted(LOGIN), skipped("Notion")]
         world.todos.add(tracked("desk-1", "Inbox desk", external_ref=INBOX_DESK_REF))
         world.held = [
-            held("h1", "Inbox desk", "Stripe payout of 2,400 dollars landed").model_copy(
+            held(
+                "33112ee14ee469c3eb52fe90", "Inbox desk", "Stripe payout of 2,400 dollars landed"
+            ).model_copy(
                 update={"source": BriefItemSource.TODO, "workflow_id": None, "todo_id": "desk-1"}
             )
         ]
@@ -186,7 +196,7 @@ class TestSourcesReachTheBrief:
             5,
             3,
         )
-        assert world.pending.consumed == [["h1"]]
+        assert world.pending.consumed == [["33112ee14ee469c3eb52fe90"]]
         # Everything placed is remembered as shown; the held finding is cleared instead.
         assert world.memories.calls_to("mark_shown") == [
             call(

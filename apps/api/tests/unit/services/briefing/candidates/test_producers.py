@@ -332,7 +332,7 @@ class TestTrackedTodos:
         done = [
             make_todo("Send the deck to Priya", completed=True, id="bb82030dbc2bcaba32a90bf2"),
             make_todo("send the deck to priya", completed=True, id="6ca202c88e549dff68c09bfa"),
-            make_todo("File the VAT return", completed=True, id="u3"),
+            make_todo("File the VAT return", completed=True, id="011e39efe22590f4a339ad19"),
         ]
 
         found = user_done_candidates(done)
@@ -342,7 +342,7 @@ class TestTrackedTodos:
 
         assert [(c.title, c.state, c.todo_id, c.count) for c in found] == [
             ("Send the deck to Priya", "lookback", "bb82030dbc2bcaba32a90bf2", 2),
-            ("File the VAT return", "lookback", "u3", 1),
+            ("File the VAT return", "lookback", "011e39efe22590f4a339ad19", 1),
         ]
         assert {c.outcome for c in found} == {BriefOutcome.FINISHED}
 
@@ -480,7 +480,7 @@ class TestHeldResults:
                 "Stripe payout of $2,400 landed",
             ),
             _held(
-                "h2",
+                "f998fe06afa0cfbe73e0449d",
                 BriefItemSource.WORKFLOW,
                 "wf-1",
                 "Research digest",
@@ -500,7 +500,7 @@ class TestHeldResults:
             (
                 "GAIA",
                 "Research digest: 3 new papers on retrieval",
-                HeldResult(id="h2"),
+                HeldResult(id="f998fe06afa0cfbe73e0449d"),
                 BriefOutcome.FINISHED,
             ),
         ]
@@ -543,7 +543,13 @@ class TestHeldResults:
                 "Weekly review",
                 "Wrote the summary",
             ),
-            _held("h2", BriefItemSource.WORKFLOW, DESK_ID, "Research digest", "Three new papers"),
+            _held(
+                "f998fe06afa0cfbe73e0449d",
+                BriefItemSource.WORKFLOW,
+                DESK_ID,
+                "Research digest",
+                "Three new papers",
+            ),
         ]
 
         found = await held_candidates(USER_ID, held)
@@ -569,8 +575,8 @@ class TestHeldResults:
                 "Research digest",
                 "\n  \n  Papers  \nmore",
             ),
-            _held("h2", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
-            _held("h3", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
+            _held("f998fe06afa0cfbe73e0449d", BriefItemSource.WORKFLOW, "wf-2", "Backup", "  \n "),
+            _held("97fb5f8538b89f6c1accfd19", BriefItemSource.TODO, DESK_ID, "Inbox desk", "   "),
         ]
 
         found = await held_candidates(USER_ID, held)

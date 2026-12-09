@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
-from tests.factories import make_user_id
+from tests.factories import make_user_id, stable_object_id
 from tests.helpers import captured_wide_event
 
 from app.constants import briefing as briefing_constants
@@ -93,7 +93,7 @@ def quiet_stores(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _thread_todo(thread_id: str, title: str) -> TodoDocument:
     return TodoDocument(
-        id=f"todo-{thread_id}",
+        id=stable_object_id(f"todo-{thread_id}"),
         user_id=USER_ID,
         title=title,
         description="Maya asked for sign-off on the revised preference",
@@ -148,7 +148,7 @@ def _found(
         app="Gmail",
         state=ItemState.YOU,
         title=title,
-        ref=OutsideRef(integration_id="gmail", external_id="t1"),
+        ref=OutsideRef(integration_id="gmail", external_id="628b49d96dcde97a430dd4f5"),
         detail=detail,
         due_at=due_at,
         todo_id=todo_id,
@@ -224,27 +224,36 @@ class TestOwnTodosJoinThePool:
         self,
     ) -> None:
         midnight = datetime(2026, 11, 11, 18, 30, tzinfo=UTC)
-        own = TodoDocument(id="own-1", user_id=USER_ID, title="File the VAT return", due_date=NOW)
-        tomorrow = TodoDocument(id="own-3", user_id=USER_ID, title="Pay rent", due_date=midnight)
+        own = TodoDocument(
+            id="05aad0d1fb78e0efe93f95d9",
+            user_id=USER_ID,
+            title="File the VAT return",
+            due_date=NOW,
+        )
+        tomorrow = TodoDocument(
+            id="759803c1e72c65671c43c898", user_id=USER_ID, title="Pay rent", due_date=midnight
+        )
 
         gathered = await _gathered(TrackedWork(), _scouts(), [own, tomorrow])
 
         [item] = gathered.pool.values()
         assert (item.title, item.todo_id, item.state, item.action) == (
             "File the VAT return",
-            "own-1",
+            "05aad0d1fb78e0efe93f95d9",
             "you",
             BriefAction.ATTEND,
         )
 
     async def test_an_undated_own_todo_is_offered_with_no_due_date(self) -> None:
-        undated = TodoDocument(id="own-2", user_id=USER_ID, title="Sort the garage")
+        undated = TodoDocument(
+            id="54e23c8fdaca700d2064d50c", user_id=USER_ID, title="Sort the garage"
+        )
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
         [item] = gathered.pool.values()
         assert (item.todo_id, item.due_at, item.state, item.action) == (
-            "own-2",
+            "54e23c8fdaca700d2064d50c",
             None,
             "you",
             BriefAction.ATTEND,
@@ -317,26 +326,31 @@ class TestWhatEarlierBriefsShowedIsNotNews:
     async def test_a_thing_shown_before_as_it_stands_is_a_repeat_and_no_news(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        approve = _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL)
-        memory["find_for"].return_value = [_shown("todo:t1", "you", times=2)]
+        approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
+        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "you", times=2)]
 
         gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
         (candidate,) = gathered.pool.values()
         assert candidate.is_repeat
         assert not gathered.has_news
-        memory["find_for"].assert_awaited_once_with(USER_ID, [Sighting(None, "todo:t1", "you")])
+        memory["find_for"].assert_awaited_once_with(
+            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")]
+        )
         memory["record_seen"].assert_awaited_once_with(
-            USER_ID, [Sighting(None, "todo:t1", "you")], NOW
+            USER_ID, [Sighting(None, "todo:628b49d96dcde97a430dd4f5", "you")], NOW
         )
 
     async def test_a_thing_that_moved_since_is_news_again(
         self, memory: dict[str, AsyncMock]
     ) -> None:
-        memory["find_for"].return_value = [_shown("todo:t1", "gaia", times=3)]
+        memory["find_for"].return_value = [_shown("todo:628b49d96dcde97a430dd4f5", "gaia", times=3)]
 
         gathered = await _gathered(
-            TrackedWork(blocked=[_tracked("t1", "Approve", NEEDS_REPLY_LABEL)]), _scouts()
+            TrackedWork(
+                blocked=[_tracked("628b49d96dcde97a430dd4f5", "Approve", NEEDS_REPLY_LABEL)]
+            ),
+            _scouts(),
         )
 
         (candidate,) = gathered.pool.values()
@@ -366,7 +380,7 @@ class TestWhatEarlierBriefsShowedIsNotNews:
         assert [c.title for c in gathered.pool.values()] == ["New thread"]
 
     async def test_an_undated_own_todo_alone_is_no_news(self) -> None:
-        undated = TodoDocument(id="u1", user_id=USER_ID, title="Plan Q1")
+        undated = TodoDocument(id="bb82030dbc2bcaba32a90bf2", user_id=USER_ID, title="Plan Q1")
 
         gathered = await _gathered(TrackedWork(), _scouts(), [undated])
 
@@ -403,7 +417,7 @@ class TestWhereGaiaCanAct:
         work = TrackedWork(
             blocked=[
                 _thread_todo("t-maya", "Reply to Maya on the term sheet"),
-                _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL),
+                _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL),
             ]
         )
         events = [BriefingEvent(date="2026-11-11", start="15:00", title="Board call")]
@@ -431,7 +445,7 @@ class TestWhereGaiaCanAct:
 class TestGaiasOpenWorkJoinsThePool:
     async def test_when_gaia_looks_again_is_said_on_the_users_own_day(self) -> None:
         later = TodoDocument(
-            id="r1",
+            id="82f3e9c695dc6b8d1b11818d",
             user_id=USER_ID,
             title="Chase the venue",
             labels=[GAIA_TRACKED_LABEL],
@@ -458,7 +472,7 @@ class TestOneItemPerThing:
         [item] = gathered.pool.values()
         assert (item.title, item.todo_id, item.action) == (
             "Reply to Maya on the term sheet",
-            "todo-t-maya",
+            "2c901b4db91378d494662428",
             BriefAction.REPLY,
         )
         assert item.signal is not None and item.signal.external_id == "t-maya"
@@ -666,9 +680,11 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
     async def test_a_held_result_titled_like_another_candidate_or_an_earlier_held_one_is_folded(
         self,
     ) -> None:
-        approve = _tracked("t1", "Approve  the MSA: signed", NEEDS_REPLY_LABEL)
+        approve = _tracked(
+            "628b49d96dcde97a430dd4f5", "Approve  the MSA: signed", NEEDS_REPLY_LABEL
+        )
         held = [
-            self._held("h-msa", "approve the msa", "Signed"),
+            self._held("8700b022eb25fef942c7391a", "approve the msa", "Signed"),
             self._held("h-digest", "Weekly digest", "Revenue up 4%"),
             self._held("h-digest-again", "WEEKLY digest", "revenue up 4%"),
             self._held("h-invoice", "Invoice", "Paid in full"),
@@ -692,7 +708,7 @@ class TestAHeldResultSayingWhatAnotherSaysIsFolded:
             "Invoice: Paid in full",
             "Standup",
         ]
-        assert gathered.duplicate_held_ids == ["h-msa", "h-digest-again"]
+        assert gathered.duplicate_held_ids == ["8700b022eb25fef942c7391a", "h-digest-again"]
 
 
 async def test_reminders_are_read_from_the_users_day_start_to_the_spans_end(
@@ -728,9 +744,11 @@ async def test_approvals_are_read_for_the_user_and_one_a_tracked_todo_parked_on_
             owner_id=owner_id,
         )
 
-    pending = AsyncMock(return_value=[ledger("ap_own", "t1"), ledger("ap_free", "t9")])
+    pending = AsyncMock(
+        return_value=[ledger("ap_own", "628b49d96dcde97a430dd4f5"), ledger("ap_free", "t9")]
+    )
     monkeypatch.setattr(approval_ledger_repository, "list_pending_for_user", pending)
-    approve = _tracked("t1", "Approve the MSA", NEEDS_REPLY_LABEL)
+    approve = _tracked("628b49d96dcde97a430dd4f5", "Approve the MSA", NEEDS_REPLY_LABEL)
 
     gathered = await _gathered(TrackedWork(blocked=[approve]), _scouts())
 
@@ -762,7 +780,7 @@ async def test_held_results_look_up_the_users_own_inbox_desk(
     desk = AsyncMock(return_value=None)
     monkeypatch.setattr(todo_repository, "find_latest_by_external_ref", desk)
     held = PendingBriefItemDocument(
-        id="h-1",
+        id="54f50aff0c05f509a804604b",
         user_id=USER_ID,
         source=BriefItemSource.WORKFLOW,
         workflow_id="wf-1",

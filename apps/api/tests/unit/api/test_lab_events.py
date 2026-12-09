@@ -359,13 +359,18 @@ class TestRecordLabEventGates:
 class TestRecordLabEventWakesTheTodo:
     async def test_event_queues_the_watching_todo_with_the_raw_body(self) -> None:
         body: dict[str, object] = {"session_id": "claude-uuid", "hook_event_name": "Stop"}
-        todos = [_todo("628b49d96dcde97a430dd4f5", "run-other"), _todo("t2", "run-1")]
+        todos = [
+            _todo("628b49d96dcde97a430dd4f5", "run-other"),
+            _todo("c44474038d459e40e4714afe", "run-1"),
+        ]
         with _service_seams(todos) as seams:
             receipt = await lab_events.record_lab_event("run-1", user_id=USER_ID, body=body)
 
-        assert receipt == lab_events.LabEventReceipt(todo_id="t2", kind="Stop")
+        assert receipt == lab_events.LabEventReceipt(
+            todo_id="c44474038d459e40e4714afe", kind="Stop"
+        )
         _, job, todo_id, origin = seams.enqueue.await_args.args
-        assert (job, todo_id) == ("execute_tracked_todo", "t2")
+        assert (job, todo_id) == ("execute_tracked_todo", "c44474038d459e40e4714afe")
         assert isinstance(origin, TriggerOrigin)
         assert origin.trigger_name == SANDBOX_RUN_TRIGGER
         assert origin.subscription_id == todos[1].trigger_subscriptions[0].id
