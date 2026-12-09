@@ -2044,6 +2044,42 @@ class TestProjectService:
         mock_project_repo.delete.assert_awaited_once_with(FAKE_PROJECT_ID, user_id=FAKE_USER_ID)
 
 
+class TestProjectServiceWrites:
+    async def test_create_stores_the_request_as_a_non_default_project(
+        self, mock_todo_repo, mock_project_repo
+    ):
+        mock_project_repo.create = AsyncMock(
+            return_value=_make_project_doc(project_id=FAKE_PROJECT_ID, name="Work")
+        )
+        mock_todo_repo.count_in_project = AsyncMock(return_value=0)
+
+        await ProjectService.create_project(
+            ProjectCreate(name="Work", description="Client work", color="#ff0000"),
+            FAKE_USER_ID,
+        )
+
+        mock_project_repo.get_or_create_inbox.assert_awaited_once_with(FAKE_USER_ID)
+        stored = mock_project_repo.create.await_args.args[0]
+        assert (
+            stored.user_id,
+            stored.name,
+            stored.description,
+            stored.color,
+            stored.is_default,
+        ) == (FAKE_USER_ID, "Work", "Client work", "#ff0000", False)
+
+    async def test_delete_looks_up_the_inbox_of_the_deleting_user(
+        self, mock_todo_repo, mock_project_repo
+    ):
+        mock_project_repo.get = AsyncMock(
+            return_value=_make_project_doc(project_id=FAKE_PROJECT_ID)
+        )
+
+        await ProjectService.delete_project(FAKE_PROJECT_ID, FAKE_USER_ID)
+
+        mock_project_repo.get_or_create_inbox.assert_awaited_once_with(FAKE_USER_ID)
+
+
 class TestUserTodoCounts:
     async def test_inbox_counts_come_from_the_users_inbox(
         self, mock_todo_repo: MagicMock, mock_project_repo: MagicMock
