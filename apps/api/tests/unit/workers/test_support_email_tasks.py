@@ -132,7 +132,7 @@ class TestUserEmailJob:
 
         await send_support_user_email({}, REQUEST_ID)
 
-        assert "User" in provider.await_args.args[0].html
+        assert "Thanks for reaching out, User" in provider.await_args.args[0].html
 
     async def test_a_missing_request_fails_loud_and_sends_nothing(self, stored_request, provider):
         stored_request.get.return_value = None
@@ -141,6 +141,18 @@ class TestUserEmailJob:
             await send_support_user_email({}, REQUEST_ID)
 
         provider.assert_not_awaited()
+
+    async def test_a_job_that_does_not_name_its_try_defers_the_first_delay(
+        self, stored_request, provider
+    ):
+        provider.side_effect = RuntimeError("mail provider down")
+
+        with pytest.raises(Retry) as retry:
+            await send_support_user_email({}, REQUEST_ID)
+
+        assert retry.value.defer_score == pytest.approx(
+            SUPPORT_EMAIL_RETRY_DELAY.total_seconds() * 1000
+        )
 
     async def test_a_provider_failure_defers_a_retry(self, stored_request, provider):
         provider.side_effect = RuntimeError("mail provider down")
