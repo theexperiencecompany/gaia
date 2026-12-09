@@ -165,6 +165,7 @@ async def test_a_query_is_sent_alone_and_never_retried() -> None:
     [
         (None, "https://api.openai.com/v1/embeddings"),
         ("http://localhost:9797/api/v1/", "http://localhost:9797/api/v1/embeddings"),
+        ("http://stub.local/api/vX/", "http://stub.local/api/vX/embeddings"),
     ],
 )
 async def test_the_embeddings_url_is_openais_unless_a_dev_base_is_set(

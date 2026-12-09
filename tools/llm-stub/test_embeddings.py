@@ -48,7 +48,16 @@ def test_a_width_larger_than_one_digest_is_filled() -> None:
     assert len(vector) == 1536
 
 
-@pytest.mark.parametrize("body", [{"input": "x"}, {"input": [[]], "dimensions": 8}])
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"input": "x"},
+        {"input": [[]], "dimensions": 8},
+        {"input": 42, "dimensions": 8},
+        {"input": ["ok", 7], "dimensions": 8},
+        {"input": [["not", "tokens"]], "dimensions": 8},
+    ],
+)
 def test_a_request_the_stub_cannot_answer_fails_loud(body: dict[str, object]) -> None:
     with pytest.raises(EmbeddingsRequestError):
         build_embeddings_response(body)

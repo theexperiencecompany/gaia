@@ -35,6 +35,12 @@ def embed(item: object, dimensions: int) -> list[float]:
     return [v / norm for v in values]
 
 
+def _is_embeddable(item: object) -> bool:
+    if isinstance(item, str):
+        return bool(item)
+    return isinstance(item, list) and bool(item) and all(isinstance(token, int) for token in item)
+
+
 def build_embeddings_response(body: dict[str, object]) -> dict[str, object]:
     """Answer an OpenAI embeddings request, one vector per input, in order."""
     dimensions = body.get("dimensions")
@@ -44,7 +50,7 @@ def build_embeddings_response(body: dict[str, object]) -> dict[str, object]:
         )
     raw = body.get("input")
     inputs = raw if isinstance(raw, list) and raw and isinstance(raw[0], (list, str)) else [raw]
-    if any(item in (None, "", []) for item in inputs):
+    if not all(_is_embeddable(item) for item in inputs):
         raise EmbeddingsRequestError(
             "input must be a non-empty string, token array, or list of them"
         )
