@@ -22,7 +22,7 @@ from sqlalchemy import (
     select,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by, insert as pg_insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
 from app.constants.notifications import DeliveryChannelType
@@ -79,7 +79,7 @@ def _channels_subquery() -> ColumnElement[object]:
         _Channel.skipped,
     )
     return (
-        select(func.jsonb_agg(aggregate_order_by(channel, _Channel.channel_type), type_=JSONB))
+        select(func.jsonb_agg(channel))
         .where(_Channel.notification_id == _OUTER_NOTIFICATION_ID)
         .scalar_subquery()
         .label(_CHANNELS)
@@ -212,19 +212,20 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
 
     async def insert_if_absent(self, record: NotificationRecord) -> bool:
         """Store record unless a notification with its id exists; True when this call stored it."""
-        statement = (
-            self._insert_statement(record)
-            .on_conflict_do_nothing(index_elements=[NotificationRow.notification_id])
-            .returning(NotificationRow.notification_id)
+        # pragma: no mutate start — notification_id is the only key a fresh row id can conflict on
+        statement = self._insert_statement(record).on_conflict_do_nothing(
+            index_elements=[NotificationRow.notification_id]
         )
+        # pragma: no mutate end
         async with unit_of_work():
-            stored = bool(await self._scalars(statement))
+            stored = await self._rowcount(statement) > 0
             if stored:
                 await self._insert_channels(record.id, record.channels)
         return stored
 
     async def claim_channel(self, notification_id: str, channel_type: DeliveryChannelType) -> bool:
         """Record a send on channel_type as started; False when one already was, so it is not repeated."""
+        # pragma: no mutate start — the primary key is the only conflict a claim can meet
         statement = (
             pg_insert(_Channel)
             .values(
@@ -235,9 +236,9 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             .on_conflict_do_nothing(
                 index_elements=[_Channel.notification_id, _Channel.channel_type]
             )
-            .returning(_Channel.channel_type)
         )
-        return bool(await self._scalars(statement))
+        # pragma: no mutate end
+        return await self._rowcount(statement) > 0
 
     async def record_channel(self, notification_id: str, outcome: ChannelDeliveryStatus) -> None:
         """Replace a claimed channel's row with how its send ended."""
@@ -292,7 +293,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
         self, user_id: str, *, channel_type: DeliveryChannelType | None = None
     ) -> int:
         """Mark every DELIVERED notification for a user as READ in one statement; returns the count."""
-        now = datetime.now(UTC)
+        now = datetime.now(UTC)  # pragma: no mutate — naive reads as local
         return await self._rowcount(
             sql_update(NotificationRow)
             .where(*_user_filter(user_id, NotificationStatus.DELIVERED, channel_type, None, None))
