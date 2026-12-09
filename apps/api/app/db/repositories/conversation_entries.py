@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, get_args
 
 from pydantic import BaseModel, ValidationError
@@ -48,12 +49,14 @@ OPENER_KINDS: frozenset[str] = frozenset(
 )
 
 ENTRIES = ConversationEntryRow.__table__.c
+_KIND = "kind"
+_TEXT = "text"
 #: Each entry kind's model, so a row reads back only the column fields its kind declares.
 _MODELS: Final[dict[str, type[BaseModel]]] = {
-    str(model.model_fields["kind"].default): model for model in get_args(get_args(Entry)[0])
+    str(model.model_fields[_KIND].default): model for model in get_args(get_args(Entry)[0])
 }
 #: Entry fields stored as their own columns; every other field is stored in body.
-_COLUMN_FIELDS: Final = ("text", "reply_id", "task_id", "approval_id", "pinned", "revision")
+_COLUMN_FIELDS: Final = (_TEXT, "reply_id", "task_id", "approval_id", "pinned", "revision")
 _TOOL_DATA = "tool_data"
 #: The columns a read selects, by name, for logged_from_row.
 ENTRY_COLUMNS: Final = tuple(
@@ -89,8 +92,8 @@ def content_values(logged: LoggedEntry) -> dict[str, object]:
     for name in _COLUMN_FIELDS:
         if name in fields:
             values[name] = fields.pop(name)
-    if values.get("text") == "":
-        values["text"] = null()
+    if values.get(_TEXT) == "":
+        values[_TEXT] = null()
     if _TOOL_DATA in fields:
         # An entry with no cards stores NULL, as the transfer writes an empty list.
         values[_TOOL_DATA] = fields.pop(_TOOL_DATA) or null()
@@ -98,23 +101,39 @@ def content_values(logged: LoggedEntry) -> dict[str, object]:
     return values
 
 
+class _StoredEntry(BaseModel):
+    """The ENTRY_COLUMNS of one conversation_entries row, as a read returns them."""
+
+    seq: int
+    at: datetime
+    entry_id: str
+    kind: str
+    text: object = None
+    reply_id: object = None
+    task_id: object = None
+    approval_id: object = None
+    pinned: object = None
+    revision: object = None
+    tool_data: object = None
+    body: object = None
+
+
 def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
     """Read a conversation_entries row (selected with ENTRY_COLUMNS) back as the log entry it holds."""
-    kind = str(row["kind"])
-    model = _MODELS.get(kind)
-    body = row["body"]
+    stored = _StoredEntry.model_validate(dict(row))
+    model = _MODELS.get(stored.kind)
     unreadable = ConversationStoreError(
         message="a stored conversation entry is not a log entry this build reads",
-        meta={"seq": str(row["seq"]), "kind": kind},
+        meta={"seq": str(stored.seq), "kind": stored.kind},
     )
-    if model is None or not isinstance(body, dict):
+    if model is None or not isinstance(stored.body, dict):
         raise unreadable
-    fields: dict[str, object] = {**body, "id": row["entry_id"], "kind": kind}
+    fields: dict[str, object] = {**stored.body, "id": stored.entry_id, "kind": stored.kind}
     for name in (*_COLUMN_FIELDS, _TOOL_DATA):
-        if name in model.model_fields and row[name] is not None:
-            fields[name] = row[name]
+        if name in model.model_fields and getattr(stored, name) is not None:
+            fields[name] = getattr(stored, name)
     try:
-        return LoggedEntry.model_validate({"seq": row["seq"], "at": row["at"], "entry": fields})
+        return LoggedEntry.model_validate({"seq": stored.seq, "at": stored.at, "entry": fields})
     except ValidationError as error:
         raise unreadable from error
 

@@ -42,7 +42,12 @@ from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.memory import cap_counter, pg_store, vector_index
 from app.memory.consolidation import infer_doc_types, render_agenda_document, schedule_consolidation
 from app.memory.context import invalidate_user_memory_caches
-from app.memory.extraction import categorize_fact, extract_memories, summarize_episode_entries
+from app.memory.extraction import (
+    ExtractionContext,
+    categorize_fact,
+    extract_memories,
+    summarize_episode_entries,
+)
 from app.memory.management import forget_memory
 from app.memory.mappers import row_to_entry
 from app.memory.pg_store import EpisodeEntry
@@ -369,12 +374,14 @@ async def retain(
     batch = await extract_memories(
         messages,
         user_id=user_id,
-        user_name=options.get("user_name") or _DEFAULT_USER_NAME,
-        folder_tree=_format_folder_tree(context.folder_tree),
-        recent_facts=context.recent_facts,
-        journaled_today=context.journaled_today,
-        extraction_hints=options.get("extraction_hints"),
-        current_date=local_now,
+        context=ExtractionContext(
+            user_name=options.get("user_name") or _DEFAULT_USER_NAME,
+            folder_tree=_format_folder_tree(context.folder_tree),
+            recent_facts=context.recent_facts,
+            journaled_today=context.journaled_today,
+            extraction_hints=options.get("extraction_hints"),
+            current_date=local_now,
+        ),
     )
     timings["extract_ms"] = _elapsed_ms(stage)
 

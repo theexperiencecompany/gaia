@@ -6,6 +6,7 @@ import pytest
 
 from app.agents.memory.profile_extractor import (
     PLATFORM_CONFIG,
+    ProfileEmail,
     UsernameExtraction,
     _deduplicate_emails,
     _filter_garbage_content,
@@ -139,16 +140,16 @@ class TestDeduplicateEmails:
 
     def test_no_duplicates(self) -> None:
         emails = [
-            {"messageText": "Hello from GitHub about your PR"},
-            {"messageText": "LinkedIn notification about a new connection"},
+            ProfileEmail(messageText="Hello from GitHub about your PR"),
+            ProfileEmail(messageText="LinkedIn notification about a new connection"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 2
 
     def test_removes_exact_duplicates(self) -> None:
         emails = [
-            {"messageText": "Hello from GitHub about your PR merge"},
-            {"messageText": "Hello from GitHub about your PR merge"},
+            ProfileEmail(messageText="Hello from GitHub about your PR merge"),
+            ProfileEmail(messageText="Hello from GitHub about your PR merge"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
@@ -156,30 +157,34 @@ class TestDeduplicateEmails:
     def test_removes_near_duplicates(self) -> None:
         # Very similar content (same template, different IDs)
         emails = [
-            {"messageText": "Your pull request was merged by user in repo"},
-            {"messageText": "Your pull request was merged by user in repo"},
+            ProfileEmail(messageText="Your pull request was merged by user in repo"),
+            ProfileEmail(messageText="Your pull request was merged by user in repo"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
 
     def test_keeps_different_emails(self) -> None:
         emails = [
-            {"messageText": "Welcome to GitHub! Your account is ready. Start coding today."},
-            {"messageText": "New security alert for your repository. Please review immediately."},
+            ProfileEmail(
+                messageText="Welcome to GitHub! Your account is ready. Start coding today."
+            ),
+            ProfileEmail(
+                messageText="New security alert for your repository. Please review immediately."
+            ),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 2
 
     def test_skips_empty_content(self) -> None:
         emails = [
-            {"messageText": ""},
-            {"messageText": "Valid content here from a platform notification"},
+            ProfileEmail(messageText=""),
+            ProfileEmail(messageText="Valid content here from a platform notification"),
         ]
         result = _deduplicate_emails(emails)
         assert len(result) == 1
 
     def test_returns_original_if_all_empty(self) -> None:
-        emails = [{"messageText": ""}, {"messageText": ""}]
+        emails = [ProfileEmail(messageText=""), ProfileEmail(messageText="")]
         result = _deduplicate_emails(emails)
         # Falls back to original emails
         assert result == emails

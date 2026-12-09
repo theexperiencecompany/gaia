@@ -16,6 +16,7 @@ from sqlalchemy import (
     delete,
     exists,
     func,
+    inspect,
     literal,
     literal_column,
     or_,
@@ -45,6 +46,7 @@ from shared.py.ids import new_object_id
 LEGACY_DM_SESSION_KEY_SUFFIX = ":dm"
 
 _DELIVERY = "delivery"
+_COLUMNS = inspect(BotSessionRow).columns
 _OWED_REACTIONS = "owed_reactions"
 _Reaction = BotSessionOwedReactionRow
 #: The enclosing statement's bot_sessions.id, named outright: a child subquery in an INSERT's or
@@ -98,19 +100,19 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
             for name in BotSessionDocument.model_fields
             if name not in self.composed_fields
         }
-        if row["delivered_seq"] is not None:
+        if row[_COLUMNS.delivered_seq] is not None:
             partial = (
                 None
-                if row["partial_reply_id"] is None
+                if row[_COLUMNS.partial_reply_id] is None
                 else PartialReply(
-                    reply_id=row["partial_reply_id"],
-                    bubbles=row["partial_reply_bubbles"],
-                    open_message_ids=row["partial_reply_open_message_ids"],
+                    reply_id=row[_COLUMNS.partial_reply_id],
+                    bubbles=row[_COLUMNS.partial_reply_bubbles],
+                    open_message_ids=row[_COLUMNS.partial_reply_open_message_ids],
                 )
             )
             fields[_DELIVERY] = BotDelivery(
-                delivered_seq=row["delivered_seq"],
-                owed_seq=row["owed_seq"],
+                delivered_seq=row[_COLUMNS.delivered_seq],
+                owed_seq=row[_COLUMNS.owed_seq],
                 partial_reply=partial,
                 owed_reactions=[
                     OwedReaction.model_validate(owed) for owed in row[_OWED_REACTIONS] or []

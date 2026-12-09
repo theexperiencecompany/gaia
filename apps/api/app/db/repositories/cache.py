@@ -181,11 +181,15 @@ async def publish_entity_if_unwritten(
         )
 
 
+#: The finder argument that names the scope a cached result lives under.
+_SCOPE_ARGUMENT = "user_id"
+
+
 class _CachedFinderOwner(Protocol):
     cache_policy: CachePolicy
 
 
-def cached_query(result_model: type[Any]) -> Callable[[_TFinder], _TFinder]:
+def cached_query(result_model: type[object]) -> Callable[[_TFinder], _TFinder]:
     """Cache a named finder's result under its scope's current generation.
 
     Key is {method}:{hash(args)} under the scope (user_id, or "global"); a write to that
@@ -204,7 +208,7 @@ def cached_query(result_model: type[Any]) -> Callable[[_TFinder], _TFinder]:
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
             call_args = dict(bound.arguments)
-            scope = str(call_args.get("user_id", REPO_GLOBAL_SCOPE))
+            scope = str(call_args.get(_SCOPE_ARGUMENT, REPO_GLOBAL_SCOPE))
             if written_in_open_unit(policy.scope_key(scope)):
                 return await fn(self, *args, **kwargs)
             generation = await read_generation(policy, scope)

@@ -7,7 +7,7 @@ data, not the short-lived Redis rate-limit counters.
 
 from datetime import UTC, date, datetime, timedelta
 import json
-from typing import NamedTuple, cast
+from typing import NamedTuple, TypedDict, cast
 
 from app.constants.log_tags import LogTag
 from app.db.redis import redis_cache
@@ -25,6 +25,12 @@ _PERCENTILE_WINDOW_DAYS = 30
 # Badge tiers, weakest → strongest. Order doubles as the promotion ranking:
 # a user is only ever "promoted" to a tier later in this tuple.
 TIER_KEYS: tuple[BadgeTier, ...] = ("bronze", "silver", "gold", "diamond")
+
+
+class ActivityTierStats(TypedDict):
+    scanned: int
+    promoted: int
+    emailed: int
 
 
 class _TierMeta(NamedTuple):
@@ -195,7 +201,7 @@ async def _record_tier(user_id: str, tier: BadgeTier) -> UserDocument | None:
     return await user_repository.record_activity_tier_promotion(user_id, tier, lower_tiers)
 
 
-async def sync_activity_tiers(send_emails: bool = True) -> dict[str, int]:
+async def sync_activity_tiers(send_emails: bool = True) -> ActivityTierStats:
     """Recompute every active user's badge tier and record first-time promotions.
 
     With send_emails, each first-time promotion is recorded BEFORE its
@@ -205,7 +211,7 @@ async def sync_activity_tiers(send_emails: bool = True) -> dict[str, int]:
     """
     window_start = _percentile_window_start()
     thresholds = await _percentile_thresholds(window_start)
-    stats = {"scanned": 0, "promoted": 0, "emailed": 0}
+    stats: ActivityTierStats = {"scanned": 0, "promoted": 0, "emailed": 0}
     if not thresholds:
         return stats
 

@@ -45,8 +45,9 @@ class EmailVerdictsRepository(
         self, user_id: str, *, since: datetime
     ) -> dict[DeskBucket, int]:
         """Return how many of the user's verdicts last asked at or after since (UTC) landed in each bucket."""
+        count = func.count().label("count")
         rows = await self._rows(
-            select(EmailVerdictRow.bucket, func.count().label("count"))
+            select(EmailVerdictRow.bucket, count)
             .where(
                 EmailVerdictRow.user_id == user_id,
                 EmailVerdictRow.created_at >= since,
@@ -54,7 +55,7 @@ class EmailVerdictsRepository(
             )
             .group_by(EmailVerdictRow.bucket)
         )
-        return {DeskBucket(row["bucket"]): row["count"] for row in rows}
+        return {DeskBucket(row[EmailVerdictRow.__table__.c.bucket]): row[count] for row in rows}
 
 
 email_verdict_repository = EmailVerdictsRepository()

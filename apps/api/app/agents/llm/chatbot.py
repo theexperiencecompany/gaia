@@ -1,3 +1,5 @@
+from typing import cast
+
 from langchain_core.messages import AnyMessage, BaseMessage
 
 from app.agents.llm.client import ainvoke_llm, metered_config, resolve_model
@@ -15,8 +17,11 @@ async def chatbot(messages: list[AnyMessage], *, user_id: str) -> dict[str, list
     callers own how they degrade, not this helper.
     """
     try:
-        response = await ainvoke_llm(
-            resolve_model(), messages, config=metered_config(user_id), label="chatbot"
+        response = cast(
+            BaseMessage,
+            await ainvoke_llm(
+                resolve_model(), messages, config=metered_config(user_id), label="chatbot"
+            ),
         )
     except CHATBOT_OPERATIONAL_EXCEPTIONS as e:
         log.error(f"{LogTag.AGENT} chatbot LLM call failed", **failed_call_fields(e))

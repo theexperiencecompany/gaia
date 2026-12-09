@@ -20,6 +20,7 @@ from sqlalchemy import (
     cast,
     column,
     func,
+    inspect,
     literal,
     null,
     or_,
@@ -55,6 +56,14 @@ class ExpiredBriefing(BaseModel):
 
 _DELIVERY = "delivery"
 _JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
+_COLUMNS = inspect(BriefingRow).columns
+#: The payload keys a card reads.
+_HEADLINE = "headline"
+_TEMPLATE_FAMILY = "template_family"
+_PAYLOAD_STAMP_CITY = "stamp_city"
+_SECTIONS = "sections"
+_ITEMS = "items"
+_KIND = "kind"
 #: The delivery plan's members and the column each is stored in.
 _DELIVERY_COLUMNS: dict[str, str] = {
     "push": "delivery_push",
@@ -101,17 +110,15 @@ def _delivery_values(delivery: BriefDelivery | None) -> dict[str, object]:
         column_name: dumped[member] for member, column_name in _DELIVERY_COLUMNS.items()
     }
     values["delivery_completed_at"] = delivery.completed_at
+    settlement = delivery.settlement.model_dump(mode="json")
     values.update(
-        {
-            column_name: dumped["settlement"][member]
-            for member, column_name in _SETTLEMENT_COLUMNS.items()
-        }
+        {column_name: settlement[member] for member, column_name in _SETTLEMENT_COLUMNS.items()}
     )
     return values
 
 
 def _delivery_of(row: RowMapping) -> BriefDelivery | None:
-    if row["delivery_push"] is None:
+    if row[_COLUMNS.delivery_push] is None:
         return None
     plan: dict[str, object] = {
         member: row[column_name] for member, column_name in _DELIVERY_COLUMNS.items()
@@ -125,12 +132,12 @@ def _delivery_of(row: RowMapping) -> BriefDelivery | None:
 def _card_payload() -> ColumnElement[object]:
     """Return the payload fields a card reads, built in SQL so a card never loads the whole payload."""
     section = (
-        func.jsonb_array_elements(BriefingRow.payload["sections"])
+        func.jsonb_array_elements(BriefingRow.payload[_SECTIONS])
         .table_valued(column("value", JSONB), with_ordinality="position")
         .render_derived("section")
     )
     item = (
-        func.jsonb_array_elements(section.c.value["items"])
+        func.jsonb_array_elements(section.c.value[_ITEMS])
         .table_valued(column("value", JSONB), with_ordinality="position")
         .render_derived("item")
     )
@@ -138,7 +145,7 @@ def _card_payload() -> ColumnElement[object]:
         func.coalesce(
             func.jsonb_agg(
                 aggregate_order_by(
-                    func.jsonb_strip_nulls(func.jsonb_build_object("kind", item.c.value["kind"])),
+                    func.jsonb_strip_nulls(func.jsonb_build_object(_KIND, item.c.value[_KIND])),
                     item.c.position,
                 )
             ),
@@ -148,19 +155,19 @@ def _card_payload() -> ColumnElement[object]:
     sections = select(
         func.coalesce(
             func.jsonb_agg(
-                aggregate_order_by(func.jsonb_build_object("items", item_kinds), section.c.position)
+                aggregate_order_by(func.jsonb_build_object(_ITEMS, item_kinds), section.c.position)
             ),
             _JSON_EMPTY_ARRAY,
         )
     ).scalar_subquery()
     return func.jsonb_build_object(
-        "headline",
-        BriefingRow.payload["headline"],
-        "template_family",
-        BriefingRow.payload["template_family"],
-        "stamp_city",
-        BriefingRow.payload["stamp_city"],
-        "sections",
+        _HEADLINE,
+        BriefingRow.payload[_HEADLINE],
+        _TEMPLATE_FAMILY,
+        BriefingRow.payload[_TEMPLATE_FAMILY],
+        _PAYLOAD_STAMP_CITY,
+        BriefingRow.payload[_PAYLOAD_STAMP_CITY],
+        _SECTIONS,
         sections,
         type_=JSONB,
     ).label("payload")

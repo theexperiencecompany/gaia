@@ -7,6 +7,8 @@ Handles Notion-specific trigger logic.
 import asyncio
 from typing import Any, ClassVar, Literal
 
+from composio.core.models.tools import ToolExecutionResponse
+
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflows import workflow_repository
 from app.models.composio_schemas import (
@@ -99,7 +101,9 @@ class NotionTriggerHandler(TriggerHandler):
                 input_fields=sorted(input_model.model_dump().keys()),
             )
 
-            result = await asyncio.to_thread(tool.invoke, input_model.model_dump(exclude_none=True))
+            result: ToolExecutionResponse = await asyncio.to_thread(
+                tool.invoke, input_model.model_dump(exclude_none=True)
+            )
 
             if not result["successful"]:
                 log.error(
@@ -220,7 +224,7 @@ class NotionTriggerHandler(TriggerHandler):
         )
 
     async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, Any]
+        self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:
         """Find workflows matching a Notion trigger event."""
         log.set_ns("trigger", integration_id="notion", trigger_type=event_type)

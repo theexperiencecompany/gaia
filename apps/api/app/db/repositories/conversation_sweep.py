@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, inspect, select
 
 from app.db.repositories.conversation_entries import current_state
 from app.db.repositories.conversation_log_reads import LogReadRepository
@@ -12,6 +12,7 @@ from app.db.tables.conversations import SWEEP_DUE, ConversationRow
 from app.models.conversation_log_models import ConversationState
 
 _Head = ConversationRow
+_HEAD_COLUMNS = inspect(_Head).columns
 
 
 @dataclass(frozen=True)
@@ -46,10 +47,11 @@ class ConversationSweepRepository(LogReadRepository):
         )
         return [
             SweepHead(
-                conversation_id=str(row["conversation_id"]),
-                user_id=str(row["user_id"]),
+                conversation_id=str(row[_HEAD_COLUMNS.conversation_id]),
+                user_id=str(row[_HEAD_COLUMNS.user_id]),
                 state=current_state(
-                    ConversationState.model_validate(row["state"]), int(row["log_head"] or 0)
+                    ConversationState.model_validate(row[_HEAD_COLUMNS.state]),
+                    int(row[_HEAD_COLUMNS.log_head] or 0),
                 ),
             )
             for row in rows

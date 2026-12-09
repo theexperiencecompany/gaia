@@ -7,8 +7,6 @@ Note: All Composio tool responses are wrapped in ToolExecutionResponse with
 `data`, `error`, `successful` keys. These models represent the INNER data structure.
 """
 
-from typing import Any
-
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.wire_models import WireModel
@@ -44,13 +42,21 @@ class SlackChannel(WireModel):
     num_members: int | None = None
 
 
+class SlackResponseMetadata(BaseModel):
+    """Pagination metadata Slack attaches to a list response."""
+
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
+
+    next_cursor: object = None
+
+
 class SlackListAllChannelsData(BaseModel):
     """Data inside ToolExecutionResponse.data for SLACK_LIST_ALL_CHANNELS."""
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 
     channels: list[dict] = Field(default_factory=list)
-    response_metadata: dict[str, Any] | None = None
+    response_metadata: SlackResponseMetadata | None = None
 
     def get_channels(self) -> list[SlackChannel]:
         """Get channels as typed models."""
@@ -60,6 +66,6 @@ class SlackListAllChannelsData(BaseModel):
     def next_cursor(self) -> str | None:
         """Get next cursor for pagination."""
         if self.response_metadata:
-            cursor = self.response_metadata.get("next_cursor")
+            cursor = self.response_metadata.next_cursor
             return cursor if isinstance(cursor, str) else None
         return None

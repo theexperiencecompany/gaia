@@ -243,6 +243,7 @@ async def _delete_postgres_data(d: _Footprint) -> None:
         d.pg.commit()
         sessions: dict[str, int] = {}
         async with unit_of_work():
+            entry: PlatformLinkEntry
             for platform, entry in d.platform_links.items():
                 sessions[platform] = await bot_session_repository.delete_for_platform_user(
                     platform=platform, platform_user_id=entry["platformUserId"]

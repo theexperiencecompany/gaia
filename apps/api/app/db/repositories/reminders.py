@@ -42,6 +42,9 @@ class _StatusWrite(BaseModel):
     pause_reason: DeactivationReason | None = None
 
 
+_STATUS = "status"
+
+
 class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
     table = ReminderRow
     document_model = ReminderDocument
@@ -51,8 +54,8 @@ class RemindersRepository(PostgresRepository[ReminderDocument, ReminderUpdate]):
     def _set_values(self, update: BaseModel) -> dict[str, object]:
         """Keep paused_at with the status: stamped on the way into paused, cleared on the way out."""
         values = super()._set_values(update)
-        if "status" in values:
-            paused = values["status"] == ReminderStatus.PAUSED.value
+        if _STATUS in values:
+            paused = values[_STATUS] == ReminderStatus.PAUSED.value
             values["paused_at"] = (
                 func.coalesce(ReminderRow.paused_at, func.now()) if paused else None
             )

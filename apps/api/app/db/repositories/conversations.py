@@ -25,6 +25,7 @@ from sqlalchemy import (
     and_,
     delete,
     func,
+    inspect,
     or_,
     select,
     true,
@@ -89,6 +90,7 @@ from app.utils.errors import ConversationAlreadyExistsError, ConversationIdTaken
 from shared.py.wide_events import spawn_logged_task
 
 _Head = ConversationRow
+_HEAD_COLUMNS = inspect(_Head).columns
 #: A quote, a settle's quote, an approval, its work: the longest chain a message reads beside it.
 _BESIDE_PASSES = 4
 _BOT_SOURCE_VALUES: Final = [s.value for s in BOT_CONVERSATION_SOURCES]
@@ -588,7 +590,9 @@ class ConversationRepository(
                 _Head.conversation_id.in_(list(conversation_ids))
             )
         )
-        return {str(row["conversation_id"]): str(row["user_id"]) for row in rows}
+        return {
+            str(row[_HEAD_COLUMNS.conversation_id]): str(row[_HEAD_COLUMNS.user_id]) for row in rows
+        }
 
     # ---- the document and the head ----
 
@@ -621,16 +625,16 @@ class ConversationRepository(
         )
 
     def _head_from_row(self, row: RowMapping) -> Head:
-        log_head = int(row["log_head"] or 0)
-        stored = row["state"]
+        log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
+        stored = row[_HEAD_COLUMNS.state]
         state = None if stored is None else ConversationState.model_validate(stored)
         return Head(
             document=self._to_model(row),
             log_head=log_head,
             state=current_state(state, log_head),
             stored_comms=None if state is None else state.comms,
-            holder=row["runner_held_epoch"],
-            runner_epoch=int(row["runner_epoch"]),
+            holder=row[_HEAD_COLUMNS.runner_held_epoch],
+            runner_epoch=int(row[_HEAD_COLUMNS.runner_epoch]),
         )
 
     async def _read_heads(
@@ -845,7 +849,9 @@ class ConversationRepository(
         if limit:
             statement = statement.limit(limit)
         return [
-            StoredRow(conversation_id=str(row["conversation_id"]), logged=logged_from_row(row))
+            StoredRow(
+                conversation_id=str(row[_HEAD_COLUMNS.conversation_id]), logged=logged_from_row(row)
+            )
             for row in await self._rows(statement)
         ]
 

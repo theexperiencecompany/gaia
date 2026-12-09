@@ -247,8 +247,10 @@ class WorkflowExecutionsRepository(
     ) -> RunsPerDay:
         """Return how many of the user's runs succeeded and failed on each day of the window."""
         day = day_of(_Run.started_at, day_starts)
+        day_label = day.label("day")
+        count = func.count().label("count")
         rows = await self._rows(
-            select(day.label("day"), _Run.status, func.count().label("count"))
+            select(day_label, _Run.status, count)
             .where(
                 _Run.user_id == user_id,
                 in_window(_Run.started_at, day_starts),
@@ -260,7 +262,11 @@ class WorkflowExecutionsRepository(
 
         def of_status(status: WorkflowExecutionStatus) -> list[int]:
             return per_day(
-                [(row["day"], row["count"]) for row in rows if row["status"] == status],
+                [
+                    (row[day_label], row[count])
+                    for row in rows
+                    if row[_Run.__table__.c.status] == status
+                ],
                 day_starts,
             )
 

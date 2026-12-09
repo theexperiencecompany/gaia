@@ -1394,11 +1394,12 @@ class TestRetain:
             user_name="Sam",
         )
         kwargs = boundaries.extract_memories.await_args.kwargs
-        assert kwargs["user_name"] == "Sam"
-        assert kwargs["folder_tree"] == "- work (4)"
-        assert kwargs["recent_facts"] == ["sam likes tea"]
-        assert kwargs["journaled_today"] == ["already journaled"]
-        assert kwargs["extraction_hints"] == "focus on preferences"
+        context = kwargs["context"]
+        assert context.user_name == "Sam"
+        assert context.folder_tree == "- work (4)"
+        assert context.recent_facts == ["sam likes tea"]
+        assert context.journaled_today == ["already journaled"]
+        assert context.extraction_hints == "focus on preferences"
         boundaries.get_folder_tree.assert_awaited_once_with(USER)
         boundaries.get_recent_facts.assert_awaited_once_with(USER, limit=RECENT_FACTS_LIMIT)
 
@@ -1409,7 +1410,7 @@ class TestRetain:
         await retain(
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
-        assert boundaries.extract_memories.await_args.kwargs["user_name"] == "the user"
+        assert boundaries.extract_memories.await_args.kwargs["context"].user_name == "the user"
 
     async def test_journaled_today_is_empty_when_no_episode_exists(
         self, boundaries: Boundaries
@@ -1419,7 +1420,7 @@ class TestRetain:
         await retain(
             USER, [{"role": "user", "content": "hi"}], source_type=MemorySourceType.CONVERSATION
         )
-        assert boundaries.extract_memories.await_args.kwargs["journaled_today"] == []
+        assert boundaries.extract_memories.await_args.kwargs["context"].journaled_today == []
 
     async def test_explicit_now_drives_every_timestamp(self, boundaries: Boundaries) -> None:
         replay = datetime(2019, 7, 4, 8, 15, tzinfo=UTC)
@@ -1435,7 +1436,7 @@ class TestRetain:
             conversation_id="sess-1",
             now=replay,
         )
-        assert boundaries.extract_memories.await_args.kwargs["current_date"] == replay
+        assert boundaries.extract_memories.await_args.kwargs["context"].current_date == replay
         assert boundaries.get_episode.await_args.args[1] == replay.date()
         assert boundaries.inserted_records[0].mentioned_at == replay
         _, day, entries = boundaries.append_episode_entries.await_args.args
@@ -1625,7 +1626,7 @@ class TestJournalDaysFollowTheUsersTimezone:
             source_type=MemorySourceType.CONVERSATION,
             now=now,
         )
-        current_date = boundaries.extract_memories.await_args.kwargs["current_date"]
+        current_date = boundaries.extract_memories.await_args.kwargs["context"].current_date
         assert current_date == now  # same instant
         assert current_date.date() == date_type(2026, 8, 27)  # local wall clock
 

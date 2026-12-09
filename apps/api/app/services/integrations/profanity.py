@@ -19,6 +19,7 @@ import asyncio
 from collections.abc import Iterable
 import json
 import re
+from typing import cast
 
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
@@ -147,14 +148,17 @@ async def contains_profanity(**fields: str | None) -> bool:
         prompt = _MODERATION_PROMPT.format(fields=f"```json\n{payload}\n```")
         # max_attempts=1: retry backoff would just eat the hard wait_for budget
         # and get cancelled mid-sleep — on any failure the wordlist answers.
-        result: _ModerationResult = await asyncio.wait_for(
-            ainvoke_llm(
-                structured_llm,
-                [HumanMessage(content=prompt)],
-                label="profanity",
-                options=LLMInvokeOptions(max_attempts=1),
+        result = cast(
+            _ModerationResult,
+            await asyncio.wait_for(
+                ainvoke_llm(
+                    structured_llm,
+                    [HumanMessage(content=prompt)],
+                    label="profanity",
+                    options=LLMInvokeOptions(max_attempts=1),
+                ),
+                timeout=_MODERATION_TIMEOUT_SECONDS,
             ),
-            timeout=_MODERATION_TIMEOUT_SECONDS,
         )
         return bool(result.is_offensive)
     except TimeoutError:

@@ -192,7 +192,7 @@ class GitHubTriggerHandler(TriggerHandler):
         )
 
     async def find_workflows(
-        self, event_type: str, trigger_id: str, data: dict[str, Any]
+        self, event_type: str, trigger_id: str, data: dict[str, object]
     ) -> list[Workflow]:
         """Find workflows matching a GitHub trigger event."""
         log.set_ns("trigger", integration_id="github", trigger_type=event_type)

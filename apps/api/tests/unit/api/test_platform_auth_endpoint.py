@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock, patch
 from httpx import AsyncClient
 import pytest
 
+from app.api.v1.endpoints.platform_auth import _SlackAuthedUser, _TokenResponse, _UserInfoResponse
+from app.constants.platform_links import Platform
 from app.models.platform_models import PlatformLinkCompletion, PlatformLinkResult
 from app.utils.errors import create_error
 
@@ -21,7 +23,7 @@ class _FakeTokenResponse:
 
     @staticmethod
     def json() -> dict:
-        return {"access_token": "tok_abc"}
+        return _TokenResponse(access_token="tok_abc")
 
 
 class _FakeUserInfoResponse:
@@ -184,7 +186,7 @@ class TestExchangeCode:
     async def test_posts_the_authorization_code_grant_to_the_token_url(self) -> None:
         from app.api.v1.endpoints.platform_auth import PLATFORM_CONFIGS, _exchange_code
 
-        config = PLATFORM_CONFIGS["discord"]
+        config = PLATFORM_CONFIGS[Platform.DISCORD]
         with (
             patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingClient),
             patch(f"{_MODULE}.settings") as settings,
@@ -194,7 +196,7 @@ class TestExchangeCode:
             settings.DISCORD_OAUTH_REDIRECT_URI = "https://api.test/cb"
             token_data = await _exchange_code(config, "c1")
 
-        assert token_data == {"access_token": "tok_abc"}
+        assert token_data == _TokenResponse(access_token="tok_abc")
         assert _RecordingClient.posts == [
             (
                 ("https://discord.com/api/oauth2/token",),
@@ -224,7 +226,7 @@ class TestExchangeCode:
             patch(f"{_MODULE}.log") as log,
             pytest.raises(_CallbackRefused) as refused,
         ):
-            await _exchange_code(PLATFORM_CONFIGS["discord"], "c1")
+            await _exchange_code(PLATFORM_CONFIGS[Platform.DISCORD], "c1")
 
         assert refused.value.oauth_error == "token_failed"
         assert str(refused.value) == "token_failed"
@@ -247,7 +249,7 @@ class TestExchangeCode:
             patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingClient),
             pytest.raises(_CallbackRefused) as refused,
         ):
-            await _exchange_code(PLATFORM_CONFIGS["slack"], "c1")
+            await _exchange_code(PLATFORM_CONFIGS[Platform.SLACK], "c1")
 
         assert refused.value.oauth_error == "token_failed"
 
@@ -256,7 +258,7 @@ class TestDiscordStyleProfile:
     def test_prefers_the_global_name_for_display(self) -> None:
         from app.api.v1.endpoints.platform_auth import _discord_style_profile
 
-        assert _discord_style_profile({"username": "u", "global_name": "G"}) == {
+        assert _discord_style_profile(_UserInfoResponse(username="u", global_name="G")) == {
             "username": "u",
             "display_name": "G",
         }
@@ -264,7 +266,7 @@ class TestDiscordStyleProfile:
     def test_falls_back_to_the_username_when_there_is_no_global_name(self) -> None:
         from app.api.v1.endpoints.platform_auth import _discord_style_profile
 
-        assert _discord_style_profile({"username": "u"}) == {
+        assert _discord_style_profile(_UserInfoResponse(username="u")) == {
             "username": "u",
             "display_name": "u",
         }
@@ -303,7 +305,7 @@ class _NoIdUserInfoResponse:
 
     @staticmethod
     def json() -> dict:
-        return {"name": "n"}
+        return {"username": "n"}
 
 
 class _RecordingGetClient(_FakeAsyncClient):
@@ -340,7 +342,7 @@ def _config_with(extractor: _RecordingExtractor, *, user_info_url: str | None):
         extract_user_id=extractor,
         user_info_url=user_info_url,
         get_user_access_token=lambda _data: "tokX",
-        extract_profile_from_user_info=lambda user_data: {"username": user_data.get("name")},
+        extract_profile_from_user_info=lambda user_data: {"username": user_data.username},
     )
 
 
@@ -356,11 +358,13 @@ class TestExchangeCodeSlackEnvelope:
 
         _RecordingClient.token_response = _SlackOkTokenResponse()
         with patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingClient):
-            token_data = await _exchange_code(PLATFORM_CONFIGS["slack"], "c1")
+            token_data = await _exchange_code(PLATFORM_CONFIGS[Platform.SLACK], "c1")
 
         # Reading any key other than "ok" would find nothing here and refuse a
         # perfectly good exchange.
-        assert token_data == {"ok": True, "authed_user": {"id": "SLACK1", "access_token": "xoxp-1"}}
+        assert token_data == _TokenResponse(
+            ok=True, authed_user=_SlackAuthedUser(id="SLACK1", access_token="xoxp-1")
+        )
 
     async def test_slack_ok_false_is_logged_with_the_providers_error_code(self) -> None:
         from app.api.v1.endpoints.platform_auth import (
@@ -375,7 +379,7 @@ class TestExchangeCodeSlackEnvelope:
             patch(f"{_MODULE}.log") as log,
             pytest.raises(_CallbackRefused),
         ):
-            await _exchange_code(PLATFORM_CONFIGS["slack"], "c1")
+            await _exchange_code(PLATFORM_CONFIGS[Platform.SLACK], "c1")
 
         log.error.assert_called_once_with("[API] Slack OAuth failed", error="invalid_code")
 
@@ -392,7 +396,7 @@ class TestResolvePlatformUser:
 
         extractor = _RecordingExtractor()
         config = _config_with(extractor, user_info_url=None)
-        token_data = {"access_token": "tokX"}
+        token_data = _TokenResponse(access_token="tokX")
         with patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingGetClient):
             resolved = await _resolve_platform_user(config, token_data)
 
@@ -408,7 +412,7 @@ class TestResolvePlatformUser:
 
         with patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingGetClient):
             resolved = await _resolve_platform_user(
-                PLATFORM_CONFIGS["discord"], {"access_token": "tok_abc"}
+                PLATFORM_CONFIGS[Platform.DISCORD], _TokenResponse(access_token="tok_abc")
             )
 
         assert _RecordingGetClient.gets == [
@@ -432,7 +436,9 @@ class TestResolvePlatformUser:
             patch(f"{_MODULE}.log") as log,
             pytest.raises(_CallbackRefused) as refused,
         ):
-            await _resolve_platform_user(PLATFORM_CONFIGS["discord"], {"access_token": "tok_abc"})
+            await _resolve_platform_user(
+                PLATFORM_CONFIGS[Platform.DISCORD], _TokenResponse(access_token="tok_abc")
+            )
 
         assert refused.value.oauth_error == "user_fetch_failed"
         log.error.assert_called_once_with(
@@ -447,7 +453,7 @@ class TestResolvePlatformUser:
 
         extractor = _RecordingExtractor()
         config = _config_with(extractor, user_info_url="https://fake.test/me")
-        token_data = {"access_token": "tokX"}
+        token_data = _TokenResponse(access_token="tokX")
         _RecordingGetClient.user_response = _NoIdUserInfoResponse()
         with patch(f"{_MODULE}.httpx.AsyncClient", new=_RecordingGetClient):
             resolved = await _resolve_platform_user(config, token_data)
@@ -481,7 +487,9 @@ class TestLinkPlatformAccount:
             ) as mock_complete,
             patch(f"{_MODULE}.log") as log,
         ):
-            await _link_platform_account("uid1", PLATFORM_CONFIGS["discord"], "DISC1", profile)
+            await _link_platform_account(
+                "uid1", PLATFORM_CONFIGS[Platform.DISCORD], "DISC1", profile
+            )
 
         assert mock_complete.await_args.args == ("uid1", "discord", "DISC1")
         # The profile is what puts a username on the linked account; dropping
@@ -513,7 +521,7 @@ class TestLinkPlatformAccount:
             patch(f"{_MODULE}.log") as log,
             pytest.raises(_CallbackRefused) as refused,
         ):
-            await _link_platform_account("uid1", PLATFORM_CONFIGS["discord"], "DISC1", {})
+            await _link_platform_account("uid1", PLATFORM_CONFIGS[Platform.DISCORD], "DISC1", {})
 
         assert refused.value.oauth_error == "already_linked"
         log.set.assert_called_once_with(outcome="already_linked")
@@ -532,7 +540,7 @@ class TestLinkPlatformAccount:
             patch(f"{_MODULE}.log") as log,
             pytest.raises(_CallbackRefused) as refused,
         ):
-            await _link_platform_account("uid1", PLATFORM_CONFIGS["discord"], "DISC1", {})
+            await _link_platform_account("uid1", PLATFORM_CONFIGS[Platform.DISCORD], "DISC1", {})
 
         assert refused.value.oauth_error == "failed"
         log.error.assert_called_once_with(
@@ -690,7 +698,7 @@ class TestCallbackHandsEachStepWhatItNeeds:
             patch(
                 f"{_MODULE}._exchange_code",
                 new_callable=AsyncMock,
-                return_value={"access_token": "tok_abc"},
+                return_value=_TokenResponse(access_token="tok_abc"),
             ) as exchange,
             patch(
                 f"{_MODULE}._resolve_platform_user",
@@ -707,10 +715,10 @@ class TestCallbackHandsEachStepWhatItNeeds:
 
         from app.api.v1.endpoints.platform_auth import PLATFORM_CONFIGS
 
-        exchange.assert_awaited_once_with(PLATFORM_CONFIGS["discord"], "c1")
+        exchange.assert_awaited_once_with(PLATFORM_CONFIGS[Platform.DISCORD], "c1")
         link.assert_awaited_once_with(
             "uid1",
-            PLATFORM_CONFIGS["discord"],
+            PLATFORM_CONFIGS[Platform.DISCORD],
             "DISC1",
             {"username": "user", "display_name": "User"},
         )

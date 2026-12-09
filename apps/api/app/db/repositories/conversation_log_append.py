@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import ColumnElement, func, insert, select, update as sql_update
+from sqlalchemy import ColumnElement, func, insert, inspect, select, update as sql_update
 
 from app.db.repositories.conversation_entries import ENTRIES, current_state, entry_values
 from app.db.repositories.conversations import ConversationRepository, entries_of, head_is
@@ -26,6 +26,7 @@ from app.models.conversation_log_models import (
 )
 
 _Head = ConversationRow
+_HEAD_COLUMNS = inspect(_Head).columns
 
 
 @dataclass(frozen=True)
@@ -67,16 +68,17 @@ class LogAppendRepository(ConversationRepository):
             )
             known = {entry_id: int(str(seqs[0]))} if seqs else {}
         row = rows[0]
-        log_head = int(row["log_head"] or 0)
-        stored = None if row["state"] is None else ConversationState.model_validate(row["state"])
+        log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
+        stored_state = row[_HEAD_COLUMNS.state]
+        stored = None if stored_state is None else ConversationState.model_validate(stored_state)
         return LogHead(
             conversation_id=conversation_id,
             user_id=user_id,
             log_head=log_head,
             state=current_state(stored, log_head),
             stored_comms=None if stored is None else stored.comms,
-            holder=row["runner_held_epoch"],
-            runner_epoch=int(row["runner_epoch"]),
+            holder=row[_HEAD_COLUMNS.runner_held_epoch],
+            runner_epoch=int(row[_HEAD_COLUMNS.runner_epoch]),
             known=known,
         )
 

@@ -1,6 +1,7 @@
 """Extract and save social profile URLs from email sender info and snippets."""
 
 from collections.abc import Mapping, Sequence
+from typing import cast
 import urllib.parse
 
 from langchain_core.messages import HumanMessage
@@ -147,16 +148,27 @@ def _extract_handle(remainder: str) -> str | None:
     return handle
 
 
-async def extract_social_profiles_from_emails(
-    emails: Sequence[Mapping[str, object]],
-    user_name: str | None,
-    user_email: str | None,
-) -> list[SocialProfile]:
-    """Extract social profiles from emails via broad URL harvest + LLM ownership filter.
+def _profile_link(url: str) -> tuple[str, str, str] | None:
+    """Resolve a URL to (platform, handle, canonical URL); None when it is not a profile link."""
+    if _is_tracking_url(url):
+        return None
+    canonical = _canonicalize_social_url(url)
+    matched = _match_platform(canonical)
+    if matched is None:
+        return None
+    platform, remainder = matched
+    if _is_generic_url(canonical):
+        return None
+    handle = _extract_handle(remainder)
+    if not handle:
+        return None
+    return platform, handle, canonical
 
-    The emails are the onboarding scan's message dumps (GmailMessagesResponse.raw_messages),
-    parsed back here into the model they were dumped from.
-    """
+
+def _harvest_candidates(
+    emails: Sequence[Mapping[str, object]],
+) -> dict[tuple[str, str], _ProfileCandidate]:
+    """Collect every social profile URL the emails mention, counted once per email."""
     candidates: dict[tuple[str, str], _ProfileCandidate] = {}
 
     for message in (GmailMessageSummary.model_validate(email) for email in emails):
@@ -172,20 +184,10 @@ async def extract_social_profiles_from_emails(
         seen_in_email: set[tuple[str, str]] = set()
         urls = _extract_urls_from_text(combined)
         for url in urls:
-            if _is_tracking_url(url):
+            link = _profile_link(url)
+            if link is None:
                 continue
-
-            canonical = _canonicalize_social_url(url)
-            matched = _match_platform(canonical)
-            if matched is None:
-                continue
-            platform, remainder = matched
-            if _is_generic_url(canonical):
-                continue
-
-            handle = _extract_handle(remainder)
-            if not handle:
-                continue
+            platform, handle, canonical = link
 
             key = (platform, handle)
             # One email counts once per profile, however often it repeats the link.
@@ -211,11 +213,13 @@ async def extract_social_profiles_from_emails(
                         snippet=message.snippet[:_MAX_CONTEXT_SNIPPET_LEN],
                     )
                 )
+    return candidates
 
-    if not candidates:
-        log.info(f"{LogTag.ONBOARDING} No social URL candidates found in emails")
-        return []
 
+def _cap_per_platform(
+    candidates: dict[tuple[str, str], _ProfileCandidate],
+) -> list[_ProfileCandidate]:
+    """Keep each platform's most-seen candidates, sent-from-the-user first."""
     by_platform: dict[str, list[_ProfileCandidate]] = {}
     for entry in candidates.values():
         platform_name = entry.platform
@@ -231,24 +235,11 @@ async def extract_social_profiles_from_emails(
             reverse=True,
         )
         capped.extend(sorted_entries[:_MAX_CANDIDATES_PER_PLATFORM])
+    return capped
 
-    log.info(
-        f"{LogTag.ONBOARDING} Harvested social URL candidates across platforms from emails",
-        capped_count=len(capped),
-        by_platform_count=len(by_platform),
-        emails_count=len(emails),
-    )
 
-    for entry in capped:
-        sent_label = "SENT" if entry.is_sent else "recv"
-        log.info(
-            f"{LogTag.ONBOARDING} social profile candidate: / freq",
-            entry_platform=entry.platform,
-            entry_handle=entry.handle,
-            entry_frequency=entry.frequency,
-            sent_label=sent_label,
-        )
-
+def _candidates_prompt_text(capped: list[_ProfileCandidate]) -> str:
+    """Render the candidates and their email contexts for the ownership-filter prompt."""
     candidates_lines: list[str] = []
     for entry in capped:
         sent_label = "yes" if entry.is_sent else "no"
@@ -266,6 +257,45 @@ async def extract_social_profiles_from_emails(
         candidates_lines.append("")
 
     candidates_text = "\n".join(candidates_lines).strip()
+    return candidates_text
+
+
+async def extract_social_profiles_from_emails(
+    emails: Sequence[Mapping[str, object]],
+    user_name: str | None,
+    user_email: str | None,
+) -> list[SocialProfile]:
+    """Extract social profiles from emails via broad URL harvest + LLM ownership filter.
+
+    The emails are the onboarding scan's message dumps (GmailMessagesResponse.raw_messages),
+    parsed back here into the model they were dumped from.
+    """
+    candidates = _harvest_candidates(emails)
+
+    if not candidates:
+        log.info(f"{LogTag.ONBOARDING} No social URL candidates found in emails")
+        return []
+
+    capped = _cap_per_platform(candidates)
+
+    log.info(
+        f"{LogTag.ONBOARDING} Harvested social URL candidates across platforms from emails",
+        capped_count=len(capped),
+        by_platform_count=len({entry.platform for entry in capped}),
+        emails_count=len(emails),
+    )
+
+    for entry in capped:
+        sent_label = "SENT" if entry.is_sent else "recv"
+        log.info(
+            f"{LogTag.ONBOARDING} social profile candidate: / freq",
+            entry_platform=entry.platform,
+            entry_handle=entry.handle,
+            entry_frequency=entry.frequency,
+            sent_label=sent_label,
+        )
+
+    candidates_text = _candidates_prompt_text(capped)
 
     sent_fallback = [
         SocialProfile(platform=e.platform, url=e.canonical_url) for e in capped if e.is_sent
@@ -286,8 +316,11 @@ async def extract_social_profiles_from_emails(
             user_email=user_email or "Unknown",
             candidates=candidates_text,
         )
-        result: SocialProfileFilterOutput = await ainvoke_llm(
-            structured_llm, [HumanMessage(content=prompt)], label="onboarding_social_profile"
+        result = cast(
+            SocialProfileFilterOutput,
+            await ainvoke_llm(
+                structured_llm, [HumanMessage(content=prompt)], label="onboarding_social_profile"
+            ),
         )
 
         url_lookup: dict[tuple[str, str], str] = {

@@ -9,12 +9,14 @@ back into the document in the statement that reads it.
 
 from datetime import UTC, datetime
 
+from pydantic_core import to_jsonable_python
 from sqlalchemy import (
     ColumnClause,
     ColumnElement,
     Text,
     exists,
     func,
+    inspect,
     literal_column,
     null,
     select,
@@ -86,14 +88,15 @@ def _channels_subquery() -> ColumnElement[object]:
 
 def _request_values(request: NotificationRequest) -> dict[str, object]:
     """Return the request_* column values a request is stored as; its id, user and time are the row's."""
-    as_json = request.model_dump(mode="json", include={"channels", "content", "details"})
     return {
         "request_source": request.source.value,
         "request_type": request.type.value,
         "request_priority": request.priority,
-        "request_channels": as_json["channels"],
-        "request_content": as_json["content"],
-        "request_details": null() if request.details is None else as_json["details"],
+        "request_channels": to_jsonable_python(request.channels),
+        "request_content": to_jsonable_python(request.content),
+        "request_details": null()
+        if request.details is None
+        else to_jsonable_python(request.details),
         "request_message_class": request.message_class.value,
         "request_conversation_id": request.conversation_id,
         "request_message": request.message,
@@ -124,6 +127,9 @@ def _user_filter(
     return where
 
 
+_COLUMNS = inspect(NotificationRow).columns
+
+
 class NotificationRepository(PostgresRepository[NotificationRecord, NotificationUpdate]):
     table = NotificationRow
     document_model = NotificationRecord
@@ -150,10 +156,12 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             field: row[column] for column, field in _REQUEST_COLUMNS.items()
         }
         request.update(
-            id=row["notification_id"], user_id=row["user_id"], created_at=row["created_at"]
+            id=row[_COLUMNS.notification_id],
+            user_id=row[_COLUMNS.user_id],
+            created_at=row[_COLUMNS.created_at],
         )
         fields.update(
-            id=row["notification_id"],
+            id=row[_COLUMNS.notification_id],
             channels=row[_CHANNELS] or [],
             original_request=request,
         )
