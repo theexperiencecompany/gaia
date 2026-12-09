@@ -10,7 +10,6 @@ from datetime import UTC, datetime
 from typing import Unpack
 
 from sqlalchemy import (
-    Boolean,
     ColumnElement,
     func,
     literal_column,
@@ -21,7 +20,7 @@ from sqlalchemy import (
 
 from app.constants.workflows import WorkflowDelivery
 from app.db.day_buckets import day_of, in_window, per_day
-from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING, PostgresRepository
 from app.db.tables.automation import TRACED_RUN, PlaybookRow, WorkflowExecutionRow
 from app.models.brief_pool_models import RunsPerDay
 from app.models.workflow_execution_models import (
@@ -56,6 +55,12 @@ def _since(
     )
 
 
+def _now() -> datetime:
+    # pragma: no mutate start — a naive stamp reads as local time and stores the same instant
+    return datetime.now(UTC)
+    # pragma: no mutate end
+
+
 class WorkflowExecutionsRepository(
     PostgresRepository[WorkflowExecutionDocument, WorkflowExecutionUpdate]
 ):
@@ -69,12 +74,13 @@ class WorkflowExecutionsRepository(
         self, execution_ids: Sequence[str], error_message: str
     ) -> list[WorkflowExecutionDocument]:
         """Fail those of execution_ids still running; a run that already closed keeps its outcome."""
+        closed_at = _now()
         statement = (
             sql_update(_Run)
             .where(_Run.execution_id.in_(list(execution_ids)), _Run.status == "running")
             .values(
                 status="failed",
-                completed_at=datetime.now(UTC),
+                completed_at=closed_at,
                 error_message=error_message,
                 end_reason=RunEndReason.INTERRUPTED.value,
             )
@@ -100,7 +106,7 @@ class WorkflowExecutionsRepository(
         }
         values: dict[str, object] = {
             "status": status,
-            "completed_at": datetime.now(UTC),
+            "completed_at": _now(),
             "end_reason": None if end_reason is None else end_reason.value,
             **{column: value for column, value in added.items() if value},
         }
@@ -116,11 +122,13 @@ class WorkflowExecutionsRepository(
         self, skipped: WorkflowExecutionDocument
     ) -> WorkflowExecutionDocument | None:
         """Insert a fire that never ran, already closed; None when its execution id is on record."""
+        # pragma: no mutate start — execution_id is the table's only unique key
         statement = (
             self._insert_statement(skipped)
             .on_conflict_do_nothing(index_elements=[_Run.execution_id])
             .returning(*self._document_columns())
         )
+        # pragma: no mutate end
         return await self._one(statement)
 
     async def record_run_path(
@@ -177,7 +185,7 @@ class WorkflowExecutionsRepository(
         return await self._find(
             *_of_workflow(workflow_id, user_id),
             _Run.status.in_(_FINISHED),
-            literal_column(TRACED_RUN, Boolean),
+            literal_column(TRACED_RUN),
             sort=_NEWEST_FIRST,
             limit=limit,
         )
@@ -239,7 +247,7 @@ class WorkflowExecutionsRepository(
         return await self._find(
             _Run.started_at >= since,
             _Run.trace.contains([{"tool_name": tool_name}]),
-            sort=[("started_at", 1)],
+            sort=[("started_at", ASCENDING)],
         )
 
     async def count_runs_by_day(
@@ -247,26 +255,20 @@ class WorkflowExecutionsRepository(
     ) -> RunsPerDay:
         """Return how many of the user's runs succeeded and failed on each day of the window."""
         day = day_of(_Run.started_at, day_starts)
-        day_label = day.label("day")
-        count = func.count().label("count")
+        count = func.count()
         rows = await self._rows(
-            select(day_label, _Run.status, count)
+            select(day, _Run.status, count)
             .where(
                 _Run.user_id == user_id,
                 in_window(_Run.started_at, day_starts),
                 _Run.workflow_id.not_in(list(exclude_workflow_ids)),
-                _Run.status.in_(_FINISHED),
             )
             .group_by(day, _Run.status)
         )
 
         def of_status(status: WorkflowExecutionStatus) -> list[int]:
             return per_day(
-                [
-                    (row[day_label], row[count])
-                    for row in rows
-                    if row[_Run.__table__.c.status] == status
-                ],
+                [(row[day], row[count]) for row in rows if row[_Run.__table__.c.status] == status],
                 day_starts,
             )
 

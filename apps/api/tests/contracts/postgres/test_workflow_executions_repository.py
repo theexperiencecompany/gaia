@@ -183,6 +183,27 @@ class TestCore:
     ) -> None:
         assert await repo.complete("exec_missing", status="success") is None
 
+    async def test_close_interrupted_leaves_running_runs_it_was_not_given(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        named = await repo.create(_execution(workflow_id))
+        unnamed = await repo.create(_execution(workflow_id))
+
+        await repo.close_interrupted([named.execution_id], "stopped partway")
+
+        assert await repo.get(unnamed.execution_id) == unnamed
+
+    async def test_a_trace_call_with_a_timestamp_argument_is_stored_as_json(
+        self, repo: WorkflowExecutionsRepository, workflow_id: str
+    ) -> None:
+        created = await repo.create(_execution(workflow_id))
+        call = RecordedCall(tool_name="CALENDAR_CREATE", args={"starts_at": SINCE})
+
+        done = await repo.complete(created.execution_id, status="success", trace=[call])
+
+        assert done is not None
+        assert done.trace[0].args == {"starts_at": SINCE.isoformat().replace("+00:00", "Z")}
+
     @pytest.mark.regression
     async def test_close_interrupted_fails_only_the_runs_still_running(
         self, repo: WorkflowExecutionsRepository, workflow_id: str
