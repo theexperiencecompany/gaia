@@ -16,6 +16,7 @@ from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.todo_sql import watch_values
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
+from app.models.field_types import first_of_each_id
 from app.models.todo_models import TodoDocument
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import (
@@ -127,6 +128,14 @@ def todo_completion_in_step(document: RawDocument) -> RawDocument:
     return {**document, "completed_at": None}
 
 
+def todo_references_once(document: RawDocument) -> RawDocument:
+    """Keep the first of each repeated reference, as the model does (a todo references another once)."""
+    references = document.get("references")
+    if not isinstance(references, list):
+        return document
+    return {**document, "references": first_of_each_id(references)}
+
+
 def todo_children(doc: TodoDocument, row: Row) -> TableRows:
     """Return a todo's subtasks (in their order), watches and Inbox desk progress as their rows."""
     todo_id = str(row["id"])
@@ -138,7 +147,7 @@ def todo_children(doc: TodoDocument, row: Row) -> TableRows:
         ],
         "todo_references": [
             {"todo_id": todo_id, "referenced_todo_id": referenced, "position": position}
-            for position, referenced in enumerate(dict.fromkeys(doc.references))
+            for position, referenced in enumerate(doc.references)
         ],
         "todo_trigger_subscriptions": [
             watch_values(todo_id, watch) for watch in doc.trigger_subscriptions
@@ -313,6 +322,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 todo_watches_in_read_order,
                 todo_activity_at,
                 todo_completion_in_step,
+                todo_references_once,
             ),
             references=(
                 OWNED,

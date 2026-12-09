@@ -229,7 +229,7 @@ class TestExtractUsernameWithLLM:
             username="octocat", confidence="high"
         )
 
-        emails = [
+        emails: list[dict[str, object]] = [
             {
                 "messageText": "Welcome back, @octocat! Your PR was merged.",
                 "subject": "PR merged",
@@ -249,7 +249,9 @@ class TestExtractUsernameWithLLM:
             username="@octocat", confidence="high"
         )
 
-        emails = [{"messageText": "Hello @octocat from GitHub", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Hello @octocat from GitHub", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "octocat"
@@ -262,7 +264,9 @@ class TestExtractUsernameWithLLM:
         mock_settings.DEBUG_EMAIL_PROCESSING = False
         mock_ainvoke_structured.side_effect = RuntimeError("LLM error")
 
-        emails = [{"messageText": "Hello from GitHub notifications", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Hello from GitHub notifications", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "NOT_FOUND"
@@ -277,7 +281,9 @@ class TestExtractUsernameWithLLM:
             username="jdoe", confidence="high"
         )
 
-        emails = [{"messageText": "Welcome @jdoe to GitHub", "subject": "Test"}]
+        emails: list[dict[str, object]] = [
+            {"messageText": "Welcome @jdoe to GitHub", "subject": "Test"}
+        ]
 
         result = await extract_username_with_llm(
             "github", emails, user_name="John Doe", user_id="u1"
@@ -296,7 +302,7 @@ class TestExtractUsernameWithLLM:
         )
 
         # Email with very short content after cleaning
-        emails = [{"messageText": "hi", "subject": "Test"}]
+        emails: list[dict[str, object]] = [{"messageText": "hi", "subject": "Test"}]
 
         result = await extract_username_with_llm("github", emails, user_id="u1")
         assert result == "NOT_FOUND"

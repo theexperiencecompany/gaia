@@ -987,6 +987,7 @@ class TestAinvokeLlm:
     async def test_primary_success(self) -> None:
         primary = self._runnable(result=AIMessage(content="ok"))
         result = await ainvoke_llm(primary, [HumanMessage(content="hi")])
+        assert isinstance(result, AIMessage)
         assert result.content == "ok"
 
     @staticmethod
@@ -1114,6 +1115,7 @@ class TestAinvokeLlm:
 
         result = await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
 
+        assert isinstance(result, AIMessage)
         assert result.content == "fallback-ok"
         # The fallback path is retried too.
         assert fallback.ainvoke.await_count == 2
@@ -1143,13 +1145,14 @@ class TestAinvokeLlm:
         factory = MagicMock(return_value=fallback)
 
         ok_primary = self._runnable(result=AIMessage(content="ok"))
-        assert (
-            await ainvoke_llm(ok_primary, [HumanMessage(content="hi")], fallback=factory)
-        ).content == "ok"
+        answered = await ainvoke_llm(ok_primary, [HumanMessage(content="hi")], fallback=factory)
+        assert isinstance(answered, AIMessage)
+        assert answered.content == "ok"
         factory.assert_not_called()
 
         failing_primary = self._runnable(side_effect=ConnectionError("provider down"))
         result = await ainvoke_llm(failing_primary, [HumanMessage(content="hi")], fallback=factory)
+        assert isinstance(result, AIMessage)
         assert result.content == "fallback-ok"
         factory.assert_called_once()
 
@@ -1311,6 +1314,7 @@ class TestOneInvocationPerCall:
         )
 
         assert primary.ainvoke.await_count == 1
+        assert isinstance(result, AIMessage)
         assert result.content == "cold"
 
 
@@ -1368,6 +1372,7 @@ class TestEveryProviderIsSentAToolValidTranscript:
             primary, self._drifted_thread(), fallback=self._strict_provider(sent)
         )
 
+        assert isinstance(reply, AIMessage)
         assert reply.content == "ok"
         assert [type(m).__name__ for m in sent[0]] == [
             "HumanMessage",
@@ -1384,6 +1389,7 @@ class TestEveryProviderIsSentAToolValidTranscript:
 
         reply = invoke_llm(self._strict_provider(sent), self._drifted_thread())
 
+        assert isinstance(reply, AIMessage)
         assert reply.content == "ok"
         assert isinstance(sent[0][2], ToolMessage)
 
@@ -1417,6 +1423,7 @@ class TestFallbackHandover:
 
         result = await ainvoke_llm(primary, messages, config=config, fallback=fallback)
 
+        assert isinstance(result, AIMessage)
         assert result.content == "fallback-ok"
         # Suffixed: this call is auxiliary (meter_auxiliary defaults True), and an
         # aux request must keep its own sticky session on the fallback too — the
@@ -3269,6 +3276,7 @@ class TestStampFallback:
             options=LLMInvokeOptions(max_attempts=1, fallback_model="gemini-x"),
         )
 
+        assert isinstance(result, AIMessage)
         assert result.response_metadata["gaia_fallback_model"] == "gemini-x"
 
     def test_existing_response_metadata_is_kept(self) -> None:
@@ -3368,6 +3376,7 @@ class TestFallbackRunsOnTheOtherProvider:
             options=LLMInvokeOptions(fallback_config=fallback_config),
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "from-fallback"
         assert seen["provider"] == "gemini"
         assert seen["model"] == "gemini-x"
@@ -3407,6 +3416,7 @@ class TestFallbackRunCarriesTheCallLabel:
             label="memory_extraction",
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "from-fallback"
         assert seen.get("metadata", {}).get("llm_label") == "memory_extraction"
         assert seen["configurable"] == {"provider": "gemini"}
@@ -3437,6 +3447,7 @@ class TestFallbackRunCarriesTheCallLabel:
             label="memory_extraction",
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "from-fallback"
         assert primary_seen.get("metadata", {}).get("llm_label") == "memory_extraction"
         assert primary_seen["configurable"] == {"user_id": USER_ID}
@@ -3518,6 +3529,7 @@ class TestTheSyncFallback:
         )
 
         assert fallback.bind.call_args.kwargs == {"session_id": "conv-1"}
+        assert isinstance(result, AIMessage)
         assert result.response_metadata["gaia_fallback_model"] == "fallback-model"
         assert mock_log.warning.call_args.kwargs["llm"] == {
             "label": "memory_extraction",
@@ -3666,6 +3678,7 @@ class TestAWorkersAiRateLimitSkipsTheRetries:
         )
 
         assert len(attempts) == 1
+        assert isinstance(reply, AIMessage)
         assert reply.content == "fallback-ok"
 
     @pytest.mark.regression
@@ -3675,6 +3688,7 @@ class TestAWorkersAiRateLimitSkipsTheRetries:
         reply = invoke_llm(primary, "hi", fallback=self._answering(), config=self._ON_WORKERS_AI)
 
         assert len(attempts) == 1
+        assert isinstance(reply, AIMessage)
         assert reply.content == "fallback-ok"
 
     async def test_a_server_error_is_still_retried_before_the_fallback(self) -> None:
@@ -3685,6 +3699,7 @@ class TestAWorkersAiRateLimitSkipsTheRetries:
         )
 
         assert len(attempts) == LLM_RETRY_MAX_ATTEMPTS
+        assert isinstance(reply, AIMessage)
         assert reply.content == "fallback-ok"
 
     async def test_a_rate_limit_with_no_fallback_is_still_retried(self) -> None:
@@ -3826,6 +3841,7 @@ class TestAReadTimeoutMidStreamIsRetriedThenFallsBack:
             llm, [HumanMessage(content="hi")], options=LLMInvokeOptions(meter_auxiliary=False)
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "Hello"
         assert requests_served[0] == 2
 
@@ -3840,6 +3856,7 @@ class TestAReadTimeoutMidStreamIsRetriedThenFallsBack:
             options=LLMInvokeOptions(max_attempts=1, meter_auxiliary=False),
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "fallback-ok"
         assert requests_served[0] == 1
 
@@ -4485,6 +4502,7 @@ class TestFailedCallsReachTheLedger:
         with patch(f"{_CLIENT}.record_failed_llm_call", new_callable=AsyncMock) as failed:
             result = await ainvoke_llm(primary, [HumanMessage(content="hi")], fallback=fallback)
 
+        assert isinstance(result, AIMessage)
         assert result.content == "rescued"
         failed.assert_not_awaited()
 

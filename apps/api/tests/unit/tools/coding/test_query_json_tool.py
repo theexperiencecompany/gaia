@@ -12,10 +12,12 @@ import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.coding import query_json_tool
 from app.agents.tools.coding.query_json_tool import (
+    JSONRecord,
     _apply_query,
     _Condition,
     _load_records,
@@ -24,9 +26,9 @@ from app.agents.tools.coding.query_json_tool import (
     query_json,
 )
 
-CONFIG = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
+CONFIG: RunnableConfig = {"configurable": {"user_id": "u1", "conversation_id": "c1"}}
 
-RECORDS = [
+RECORDS: list[JSONRecord] = [
     {
         "from": "github",
         "subject": "PR merged",
@@ -186,6 +188,7 @@ def test_unique_by() -> None:
             group_count_by=None,
         ),
     )
+    assert isinstance(out, list)
     assert [r["threadId"] for r in out] == ["t1", "t2"]  # t1 deduped
 
 
@@ -208,7 +211,7 @@ def test_group_count_by() -> None:
 
 
 def test_sort_with_missing_field_does_not_crash() -> None:
-    recs = [{"a": 1}, {"b": 2}]  # second lacks the sort key
+    recs: list[JSONRecord] = [{"a": 1}, {"b": 2}]  # second lacks the sort key
     out = _apply_query(
         recs,
         _Query(
@@ -373,7 +376,7 @@ async def test_tool_file_not_found() -> None:
 
 def test_group_count_by_list_field_does_not_crash() -> None:
     # Gmail `labels` is a list -> was TypeError: unhashable type: 'list'.
-    recs = [{"labels": ["A", "B"]}, {"labels": ["A", "B"]}, {"labels": ["C"]}]
+    recs: list[JSONRecord] = [{"labels": ["A", "B"]}, {"labels": ["A", "B"]}, {"labels": ["C"]}]
     out = _apply_query(
         recs,
         _Query(
@@ -393,7 +396,7 @@ def test_group_count_by_list_field_does_not_crash() -> None:
 
 
 def test_unique_by_list_field_does_not_crash() -> None:
-    recs = [{"t": ["x"]}, {"t": ["x"]}, {"t": ["y"]}]
+    recs: list[JSONRecord] = [{"t": ["x"]}, {"t": ["x"]}, {"t": ["y"]}]
     out = _apply_query(
         recs,
         _Query(
@@ -408,12 +411,13 @@ def test_unique_by_list_field_does_not_crash() -> None:
             group_count_by=None,
         ),
     )
+    assert isinstance(out, list)
     assert [r["t"] for r in out] == [["x"], ["y"]]
 
 
 def test_sort_mixed_types_does_not_crash() -> None:
     # A field that is int in some records and str in others -> was TypeError.
-    recs = [{"s": 5}, {"s": "high"}, {"s": None}, {"s": 2}]
+    recs: list[JSONRecord] = [{"s": 5}, {"s": "high"}, {"s": None}, {"s": 2}]
     out = _apply_query(
         recs,
         _Query(
@@ -428,6 +432,7 @@ def test_sort_mixed_types_does_not_crash() -> None:
             group_count_by=None,
         ),
     )
+    assert isinstance(out, list)
     assert [r["s"] for r in out] == [None, 2, 5, "high"]  # type-ranked, no crash
 
 

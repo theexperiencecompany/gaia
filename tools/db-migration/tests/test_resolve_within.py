@@ -31,6 +31,8 @@ def test_references_to_a_todo_that_did_not_move_are_pruned_from_the_rows() -> No
         if reference.paths == ("references",)
     ]
     documents = [_todo(KEPT, [OTHER, GONE, OTHER]), _todo(OTHER, [])]
+    for normalise in spec.normalisers:
+        documents = [normalise(document) for document in documents]
     held = [(document, spec.move(document).rows) for document in documents]
     run = Run()
 

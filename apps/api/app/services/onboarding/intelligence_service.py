@@ -64,7 +64,6 @@ from app.services.onboarding.intelligence_job import personalization_already_ran
 from app.services.onboarding.profile_card import (
     generate_holo_card_content,
     generate_profile_card_design,
-    get_user_metadata,
 )
 from app.services.onboarding.social_profile_service import (
     dedup_profiles_by_platform,

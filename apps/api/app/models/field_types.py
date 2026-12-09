@@ -4,8 +4,9 @@ The shapes live here and the table helpers in app/db/tables/columns.py read them
 its column cannot drift apart.
 """
 
+from collections.abc import Hashable
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 from pydantic import AfterValidator, BeforeValidator, Field, StringConstraints
 
@@ -70,7 +71,10 @@ IsoDay = Annotated[str, AfterValidator(is_iso_day)]
 IsoDateTime = Annotated[str, AfterValidator(is_iso_datetime)]
 
 
-def first_of_each_id(ids: list[str]) -> list[str]:
+_IdT = TypeVar("_IdT", bound=Hashable)
+
+
+def first_of_each_id(ids: list[_IdT]) -> list[_IdT]:
     """Return ids with each repeat after its first dropped, in order."""
     return list(dict.fromkeys(ids))
 

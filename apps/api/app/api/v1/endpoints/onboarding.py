@@ -55,13 +55,13 @@ from app.services.onboarding.onboarding_service import (
     save_onboarding_answers,
     update_onboarding_preferences,
 )
+from app.services.onboarding.profile_card import account_number, member_since
 from app.services.onboarding.social_profile_service import save_confirmed_profiles
 from app.services.onboarding.writing_style_service import (
     regenerate_example_for_style,
     save_generated_example,
     save_user_edited_summary,
 )
-from app.services.onboarding.profile_card import account_number, member_since
 from app.utils.user_preferences_utils import WritingStylePromptFields
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import (

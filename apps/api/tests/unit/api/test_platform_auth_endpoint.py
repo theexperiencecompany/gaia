@@ -22,8 +22,8 @@ class _FakeTokenResponse:
     status_code = 200
 
     @staticmethod
-    def json() -> dict:
-        return _TokenResponse(access_token="tok_abc")
+    def json() -> dict[str, object]:
+        return _TokenResponse(access_token="tok_abc").model_dump()
 
 
 class _FakeUserInfoResponse:
@@ -46,10 +46,10 @@ class _FakeAsyncClient:
     async def __aexit__(self, *args: object) -> None:
         pass
 
-    async def post(self, *args: object, **kwargs: object) -> _FakeTokenResponse:
+    async def post(self, *args: object, **kwargs: object) -> object:
         return _FakeTokenResponse()
 
-    async def get(self, *args: object, **kwargs: object) -> _FakeUserInfoResponse:
+    async def get(self, *args: object, **kwargs: object) -> object:
         return _FakeUserInfoResponse()
 
 

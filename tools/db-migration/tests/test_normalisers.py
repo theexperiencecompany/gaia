@@ -650,6 +650,33 @@ def test_file_content_type_moves_to_type() -> None:
     assert file_type_from_content_type({"content_type": "a", "type": "b"}) == {"type": "b"}
 
 
+def test_a_usage_snapshot_stored_with_feature_titles_still_moves() -> None:
+    """v0.9.0 self-host stored each feature's display title, which the model no longer keeps."""
+    spec = next(s for s in LEAF_SPECS if s.collection == "usage_snapshots")
+    feature = {
+        "feature_key": "chat_messages",
+        "feature_title": "Chat Messages",
+        "period": "day",
+        "used": 3,
+        "limit": 0,
+        "reset_time": T0,
+        "updated_at": T0,
+    }
+    stored = {
+        "_id": "6b18c54504c55127feaab735",
+        "user_id": "6b18c54504c55127feaab731",
+        "plan_type": "pro",
+        "features": [feature, {**feature, "period": "month", "limit": 60000}],
+        "snapshot_date": T0,
+        "created_at": T0,
+        "updated_at": T0,
+    }
+    for normalise in spec.normalisers:
+        stored = normalise(stored)
+
+    assert spec.move(stored) is not None
+
+
 # ---- notifications and links ----
 
 

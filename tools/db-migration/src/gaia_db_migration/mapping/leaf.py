@@ -78,6 +78,22 @@ def file_type_from_content_type(document: RawDocument) -> RawDocument:
     return moved
 
 
+def features_without_titles(document: RawDocument) -> RawDocument:
+    """Drop each feature's stored display title; the plan catalogue owns it, keyed by feature_key."""
+    features = document.get("features")
+    if not isinstance(features, list):
+        return document
+    return {
+        **document,
+        "features": [
+            {key: value for key, value in feature.items() if key != "feature_title"}
+            if isinstance(feature, dict)
+            else feature
+            for feature in features
+        ],
+    }
+
+
 def llm_call_without_usage_failed(document: RawDocument) -> RawDocument:
     """Record an ok call that reported no tokens and no cost as failed no_usage, as the writer now does.
 
@@ -173,7 +189,11 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
             ),
         ),
     ),
-    collection("usage_snapshots", usage_snapshot_repository, Rules(references=(OWNED,))),
+    collection(
+        "usage_snapshots",
+        usage_snapshot_repository,
+        Rules(normalisers=(features_without_titles,), references=(OWNED,)),
+    ),
     collection(
         "files",
         file_repository,
