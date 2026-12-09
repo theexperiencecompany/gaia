@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
@@ -224,7 +225,9 @@ class TestDeletePostgresData:
             users.delete = AsyncMock(return_value=True)
             users.count_rows_deleted_with = AsyncMock(return_value={"users": 1})
             sessions.delete_for_platform_user = AsyncMock(return_value=0)
-            yield users
+            yield SimpleNamespace(
+                users=users, sessions=sessions, reports=reports, requests=requests
+            )
 
     async def test_checkpoint_threads_are_swept_then_the_user_is_deleted(
         self, _repositories: Any
@@ -244,7 +247,7 @@ class TestDeletePostgresData:
         ]
         assert {c.args[1] for c in calls} == {("%conv-1%",)}
         d.pg.commit.assert_called_once()
-        _repositories.delete.assert_awaited_once_with(UID)
+        _repositories.users.delete.assert_awaited_once_with(UID)
 
     async def test_the_like_pattern_escapes_wildcards_in_conversation_ids(self) -> None:
         d = _footprint(conversation_ids=["a%b_c\\d"])
@@ -268,9 +271,56 @@ class TestDeletePostgresData:
 
         d.pg.rollback.assert_called_once()
         d.pg.commit.assert_not_called()
-        _repositories.delete.assert_not_awaited()
+        _repositories.users.delete.assert_not_awaited()
         assert len(_failures) == 1
         assert _failures[0].startswith("postgres:")
+
+    async def test_each_linked_bot_session_the_requests_and_the_reports_are_erased_by_owner(
+        self, _repositories: Any
+    ) -> None:
+        links = {"telegram": _link("telegram", "tg-1"), "discord": _link("discord", "dc-9")}
+        d = _footprint(platform_links=links)
+
+        await _delete_postgres_data(d)
+
+        erased = _repositories.sessions.delete_for_platform_user.await_args_list
+        assert [(c.kwargs["platform"], c.kwargs["platform_user_id"]) for c in erased] == [
+            ("telegram", "tg-1"),
+            ("discord", "dc-9"),
+        ]
+        _repositories.requests.delete_for_requester.assert_awaited_once_with(
+            user_id=UID, email="user@example.com"
+        )
+        _repositories.reports.delete_by_reporter.assert_awaited_once_with(UID)
+        _repositories.users.count_rows_deleted_with.assert_awaited_once_with(UID)
+
+    async def test_what_was_erased_is_reported_per_store_and_zero_counts_stay_quiet(
+        self, _repositories: Any, capsys: Any
+    ) -> None:
+        d = _footprint(platform_links={"telegram": _link("telegram", "tg-1")})
+        _repositories.sessions.delete_for_platform_user.return_value = 2
+        _repositories.requests.delete_for_requester.return_value = 3
+        _repositories.reports.delete_by_reporter.return_value = 4
+
+        await _delete_postgres_data(d)
+
+        assert capsys.readouterr().out.splitlines() == [
+            "[postgres] bot_sessions[telegram]: deleted 2",
+            "[postgres] support_requests[user or email]: deleted 3",
+            "[postgres] link_reports[reporter]: deleted 4",
+            "[postgres] users: deleted 1, cascading to {'users': 1}",
+        ]
+
+    async def test_nothing_to_erase_reports_only_the_user_row(
+        self, _repositories: Any, capsys: Any
+    ) -> None:
+        d = _footprint(platform_links={"telegram": _link("telegram", "tg-1")})
+
+        await _delete_postgres_data(d)
+
+        assert capsys.readouterr().out.splitlines() == [
+            "[postgres] users: deleted 1, cascading to {'users': 1}"
+        ]
 
 
 @pytest.mark.unit
