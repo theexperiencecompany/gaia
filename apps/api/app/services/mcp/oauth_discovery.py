@@ -6,6 +6,8 @@ Handles OAuth 2.1 discovery flow per MCP specification:
 - RFC 8414 Authorization Server Metadata discovery
 """
 
+from mcp.shared.auth import OAuthMetadata
+
 from app.config.settings import settings
 from app.constants.device_bridge import DEVICE_TRANSPORT
 from app.constants.log_tags import LogTag
@@ -29,7 +31,6 @@ from app.utils.mcp_oauth_utils import (
     validate_oauth_endpoints,
 )
 from app.utils.url_safety import assert_endpoint_url_allowed
-from mcp.shared.auth import OAuthMetadata
 from shared.py.wide_events import log
 
 

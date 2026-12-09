@@ -1,6 +1,6 @@
 # Web App (GAIA Frontend)
 
-Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, todos, calendar, workflows, integrations, etc.), and is also bundled into the Electron desktop app via standalone output.
+Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, todos, calendar, workflows, integrations, etc.), and is what the Electron desktop app loads from heygaia.io.
 
 ## Key Commands
 
@@ -225,7 +225,7 @@ Use `loadFeatureTranslations` to lazy-load per-feature message files rather than
 
 **Icons** — import from `@icons` (aliased to `@theexperiencecompany/gaia-icons/solid-rounded`). The alias is set in both `next.config.mjs` (webpack + turbopack) and `tsconfig.json`. To swap the icon variant globally, change the alias value in `next.config.mjs` — one place changes everything. Exception: use `ChevronRight` from `@/components/shared/icons` for chevron indicators — `@icons` does not have a chevron-right equivalent.
 
-**Standalone output** — `output: "standalone"` is required so the Electron desktop app can bundle the Next.js build. Do not remove it.
+**Standalone output** — `output: "standalone"` is required by the Docker image (`apps/web/Dockerfile`). Do not remove it.
 
 **Sentry** — auto-instrumentation is intentionally disabled (`autoInstrumentServerFunctions: false`, etc.) to prevent OpenTelemetry leaking into the bundle. Do not re-enable without checking bundle impact.
 

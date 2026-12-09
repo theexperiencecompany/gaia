@@ -1,0 +1,380 @@
+"""The final-step gate on the sandbox's CDP connection: decides each gated command from the page.
+
+cdp_policy.py says which commands are gated; this reads the page through
+page_inspector.py and decides with irreversible.py and user_only.py. A stopped command is kept in the
+session's GateRecord and answered with a CDP error naming the refusal's id, which the
+sandbox relays to the API; a permit the API armed for that exact action lets it through
+once. Anything the gate cannot read is refused: the gate fails closed.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+import json
+from typing import Any
+
+from pydantic import ValidationError
+
+from app.browser_host.cdp_mux import (
+    CdpCommandError,
+    CdpFrame,
+    CdpMux,
+    CDPTimeoutError,
+)
+from app.browser_host.cdp_policy import (
+    NAVIGATE_METHOD,
+    CdpRule,
+    rule_for,
+)
+from app.browser_host.cdp_shapes import (
+    AttachedEvent,
+    CommandParams,
+    DialogOpeningEvent,
+    EvaluationReply,
+    EventHead,
+    GatedCommand,
+    OpenDialog,
+)
+from app.browser_host.gate_records import (
+    GateRecord,
+    PermitAction,
+    PermitKey,
+    Refusal,
+    SecretDocument,
+    code_hash,
+    dialog_permit,
+)
+from app.browser_host.irreversible import (
+    Gesture,
+    accepted_terms,
+    final_kind,
+    label_kind,
+)
+from app.browser_host.page_inspector import GateUnreadable, Located, PageInspector
+from app.browser_host.sandbox_wire import (
+    CALL_FUNCTION_METHOD,
+    REFUSAL_KEY,
+    RefusalKind,
+    RefusalNote,
+)
+from app.browser_host.user_only import typed_by_gaia_only, user_only_step
+
+#: Held page JavaScript on a page with a password or one-time-code field: the user approves it.
+JS_ON_TYPED_ONLY_PAGE = "Run page JavaScript on a page with a password or one-time-code field"
+#: CDP's implementation-defined server-error code, used for a refused command.
+CDP_REFUSED_CODE = -32000
+#: What V8 says when a side-effect-free evaluation would have changed something.
+_SIDE_EFFECT_ERROR = "EvalError: Possible side-effect in debug-evaluate"
+_PRESS_EVENTS = frozenset({"mousePressed"})
+_TYPING_KEY_EVENTS = frozenset({"keyDown", "rawKeyDown", "char"})
+_ENTER_KEYS = frozenset({"Enter", "NumpadEnter"})
+_LINE_BREAKS = "\r\n"
+_SPACE_KEYS = frozenset({" ", "Space", "Spacebar"})
+#: Dialogs whose OK commits something; an alert's OK only closes it.
+_COMMITTING_DIALOGS = frozenset({"confirm", "prompt", "beforeunload"})
+_DIALOG_OPENING = "Page.javascriptDialogOpening"
+_DIALOG_CLOSED = "Page.javascriptDialogClosed"
+_ATTACHED = "Target.attachedToTarget"
+#: Why typing into a field only the user's own secret or words may fill was refused; names the tool.
+TYPED_ONLY_SUMMARY = (
+    'Type into "{label}": only the user\'s own secret or words go there (type_secret)'
+)
+#: Why the gate held page JavaScript on a document holding a secret GAIA typed (the judge reads it).
+SECRET_PAGE_READ = "Run page JavaScript on a page holding a password GAIA typed"  # nosec B105 -- a refusal summary, not a credential
+
+
+#: Sends a command the gate let through to the engine and returns the engine's reply.
+Send = Callable[[CdpFrame], Awaitable[CdpFrame]]
+#: What the gate cannot read the page through: it refuses the command (fails closed).
+_UNREADABLE = (CdpCommandError, GateUnreadable, ValidationError, CDPTimeoutError)
+CHANGING_PAGE_JS = "Run page JavaScript that changes the page"
+
+
+def refusal_reply(message_id: int | None, reason: str, refusal: Refusal | None = None) -> CdpFrame:
+    """Build the CDP error a refused command gets; data carries the refusal for the sandbox to relay."""
+    error: dict[str, Any] = {"code": CDP_REFUSED_CODE, "message": reason}
+    if refusal is not None:
+        note = RefusalNote(
+            refusal_id=refusal.refusal_id, kind=refusal.kind, summary=refusal.summary
+        )
+        error["data"] = json.dumps({REFUSAL_KEY: note})
+    return {"id": message_id, "error": error}
+
+
+def _code_of(command: GatedCommand) -> str:
+    """Return the JavaScript a command runs; a function call names the object and arguments it runs on."""
+    params = command.params
+    if command.method != CALL_FUNCTION_METHOD:
+        return params.expression
+    binding = json.dumps([params.object_id, params.arguments])
+    return f"({params.function_declaration}).apply(...{binding})"
+
+
+def _key_gestures(params: CommandParams) -> tuple[Gesture, ...]:
+    # Any line break in the text is an Enter to the engine, wherever it sits ("a\r", "\r\r").
+    if params.key in _ENTER_KEYS or any(c in params.text for c in _LINE_BREAKS):
+        return (Gesture.ENTER,)
+    if params.key in _SPACE_KEYS or params.text == " ":
+        return (Gesture.CLICK,)
+    return ()
+
+
+def _types_text(params: CommandParams) -> bool:
+    return bool(params.text) and params.text.isprintable()
+
+
+def is_side_effect_reply(reply: CdpFrame) -> bool:
+    """Whether an evaluation's reply is V8 refusing it for a side effect."""
+    try:
+        evaluation = EvaluationReply.model_validate(reply).result
+    except ValidationError:
+        # A reply of another shape is not V8's refusal: the client gets it as the engine sent it.
+        return False
+    description = evaluation.result.description if evaluation is not None else None
+    return description is not None and description.startswith(_SIDE_EFFECT_ERROR)
+
+
+class CdpGate:
+    """One client connection's gate: decides its gated commands and remembers its open dialogs."""
+
+    def __init__(
+        self,
+        mux: CdpMux,
+        record: GateRecord,
+        secret_documents: set[SecretDocument],
+        send: Send,
+    ) -> None:
+        self._inspect = PageInspector(mux)
+        self._send = send
+        self._record = record
+        self._secret_documents = secret_documents
+        # CDP session -> (dialog type, its message) while a JavaScript dialog is open there.
+        self._dialogs: dict[str, OpenDialog] = {}
+        # CDP session -> the page target it drives, from the engine's attach events.
+        self._pages: dict[str, str] = {}
+        self._dialog_waiters: list[asyncio.Future[OpenDialog]] = []
+
+    async def close(self) -> None:
+        """Release what the gate attached to read the page."""
+        await self._inspect.close()
+
+    def note_event(self, frame: CdpFrame) -> None:
+        """Track the dialogs the engine opens and closes, so answering one is decided by its type."""
+        head = EventHead.model_validate(frame)
+        if head.method == _ATTACHED:
+            attached = AttachedEvent.model_validate(frame).params
+            if attached.session_id is not None and attached.target_info is not None:
+                self._pages[attached.session_id] = attached.target_info.target_id
+        elif head.method == _DIALOG_OPENING:
+            opened = DialogOpeningEvent.model_validate(frame).params
+            self._dialogs[head.session_id] = opened
+            waiters, self._dialog_waiters = self._dialog_waiters, []
+            for waiter in waiters:
+                if not waiter.done():
+                    waiter.set_result(opened)
+        elif head.method == _DIALOG_CLOSED:
+            self._dialogs.pop(head.session_id, None)
+
+    def _page(self, session: str) -> str:
+        """Return the page a session drives; one attached before this connection keys by itself."""
+        return self._pages.get(session, session)
+
+    def next_dialog(self) -> asyncio.Future[OpenDialog]:
+        """Resolve with the next JavaScript dialog the engine opens."""
+        waiter: asyncio.Future[OpenDialog] = asyncio.get_running_loop().create_future()
+        self._dialog_waiters.append(waiter)
+        return waiter
+
+    def _refuse_unreadable(self, exc: Exception) -> Refusal:
+        # The gate's own reason is worth saying; an engine's error object is not the executor's.
+        reason = str(exc) if isinstance(exc, GateUnreadable) else type(exc).__name__
+        return self._record.refuse(
+            RefusalKind.FORBIDDEN,
+            f"The page could not be checked before this step ({reason}); try again",
+        )
+
+    async def run(self, message: CdpFrame) -> CdpFrame | Refusal:
+        """Run one gated command: the engine's reply, or the refusal that stopped it before the engine."""
+        try:
+            command = GatedCommand.model_validate(message)
+            match rule_for(command.method):
+                case CdpRule.RELOAD:
+                    return await self._reload(command, message)
+                case CdpRule.EVALUATE:
+                    return await self._evaluate(command, message)
+                case CdpRule.POINTER:
+                    refusal = await self._check_pointer(command)
+                case CdpRule.KEY:
+                    refusal = await self._check_key(command)
+                case CdpRule.TYPE:
+                    refusal = await self._check_typing(command)
+                case CdpRule.DIALOG:
+                    refusal = self._check_dialog(command)
+                case _:
+                    # A batch's focus, scroll and box reads come here too: nothing the gate decides.
+                    refusal = None
+        except _UNREADABLE as exc:
+            return self._refuse_unreadable(exc)
+        if refusal is not None:
+            return refusal
+        try:
+            return await self._send(message)
+        finally:
+            self._dispatched(command)
+
+    async def _reload(self, command: GatedCommand, message: CdpFrame) -> CdpFrame:
+        """Reload as a load of the page's address, which never re-posts a form."""
+        url = await self._inspect.url(command.session_id)
+        return await self._send({**message, "method": NAVIGATE_METHOD, "params": {"url": url}})
+
+    async def _evaluate(self, command: GatedCommand, message: CdpFrame) -> CdpFrame | Refusal:
+        """Run page JavaScript side-effect free unless its code is permitted; hold what V8 stops."""
+        session = command.session_id
+        code = _code_of(command)
+        held = await self._hold_secret_read(session, code)
+        if held is not None:
+            return held
+        key = PermitKey(self._page(session), PermitAction.CODE, code_hash(code))
+        if self._record.take(key):
+            return await self._send(message)
+        params = command.params.model_dump(by_alias=True, exclude_unset=True)
+        reply = await self._send({**message, "params": {**params, "throwOnSideEffect": True}})
+        if not is_side_effect_reply(reply):
+            return reply
+        if await self._inspect.typed_only_field(session) is not None:
+            # Page JavaScript could fill a field only a secret may: the user decides, never the judge.
+            return await self._hold_code(
+                session, JS_ON_TYPED_ONLY_PAGE, code, key, RefusalKind.NEEDS_APPROVAL
+            )
+        return await self._hold_code(session, CHANGING_PAGE_JS, code, key)
+
+    async def _hold_secret_read(self, session: str, code: str) -> Refusal | None:
+        """Hold page JavaScript, reads included, on a document GAIA typed a secret into until GAIA checks it."""
+        if not self._secret_documents:
+            return None
+        document = await self._inspect.document(session)
+        key = PermitKey(self._page(session), PermitAction.SECRET_READ, code_hash(code))
+        if document not in self._secret_documents or self._record.holds(key):
+            return None
+        return await self._hold_code(session, SECRET_PAGE_READ, code, key)
+
+    def _dispatched(self, command: GatedCommand) -> None:
+        """Close an approved step's confirm once its gesture ends.
+
+        A click's confirm opens on its release, and Chrome holds the release's reply until
+        the dialog closes: a press (or key down) leaves the permit for the release that follows.
+        """
+        if command.params.type in _PRESS_EVENTS | _TYPING_KEY_EVENTS:
+            return
+        self._record.end_dialog_follow(self._page(command.session_id))
+
+    async def _check_pointer(self, command: GatedCommand) -> Refusal | None:
+        params = command.params
+        if params.type not in _PRESS_EVENTS:
+            return None
+        session = command.session_id
+        located = await self._inspect.element_at(session, params.x, params.y)
+        if located is None:
+            return None
+        return self._decide(session, PermitAction.CLICK, located, (Gesture.CLICK,), verb="Click")
+
+    async def _check_key(self, command: GatedCommand) -> Refusal | None:
+        params = command.params
+        if params.type not in _TYPING_KEY_EVENTS:
+            return None
+        gestures = _key_gestures(params)
+        if not gestures and not _types_text(params):
+            return None
+        session = command.session_id
+        located = await self._inspect.focused(session)
+        if located is None:
+            return None
+        if gestures:
+            action = PermitAction.ENTER if Gesture.ENTER in gestures else PermitAction.SPACE
+            verb = "Press Enter in" if action is PermitAction.ENTER else "Press Space on"
+            return self._decide(session, action, located, gestures, verb=verb)
+        return self._typing_refusal(located)
+
+    async def _check_typing(self, command: GatedCommand) -> Refusal | None:
+        located = await self._inspect.focused(command.session_id)
+        return self._typing_refusal(located) if located is not None else None
+
+    def _typing_refusal(self, located: Located) -> Refusal | None:
+        step = typed_by_gaia_only(located.element)
+        if step is None:
+            return None
+        return self._record.refuse(
+            RefusalKind.USER_ONLY,
+            TYPED_ONLY_SUMMARY.format(label=located.element.label),
+            url=located.element.document_url,
+            step=step,
+        )
+
+    def _decide(
+        self,
+        session: str,
+        action: PermitAction,
+        located: Located,
+        gestures: tuple[Gesture, ...],
+        *,
+        verb: str,
+    ) -> Refusal | None:
+        element = located.element
+        summary = f'{verb} "{element.label}"' if element.label else f"{verb} the {element.tag}"
+        only_users = user_only_step(element)
+        if only_users is not None:
+            return self._record.refuse(
+                RefusalKind.USER_ONLY,
+                summary,
+                url=element.document_url,
+                step=only_users,
+            )
+        kind = final_kind(element, *gestures)
+        if kind is None:
+            return None
+        key = PermitKey(self._page(session), action, str(located.backend_node_id))
+        if self._record.take(key):
+            self._record.follow_with_dialog(self._page(session))
+            return None
+        if terms := accepted_terms(element):
+            summary = f"{summary}, accepting {'; '.join(terms)}"
+        return self._record.refuse(
+            RefusalKind.NEEDS_APPROVAL,
+            summary,
+            url=element.document_url,
+            step=kind,
+            permit=key,
+        )
+
+    def _check_dialog(self, command: GatedCommand) -> Refusal | None:
+        if not command.params.accept:
+            return None
+        session = command.session_id
+        opened = self._dialogs.get(session)
+        if opened is None or opened.type not in _COMMITTING_DIALOGS:
+            return None
+        key = dialog_permit(self._page(session))
+        if self._record.take(key):
+            return None
+        kind = label_kind(opened.message)
+        return self._record.refuse(
+            RefusalKind.NEEDS_APPROVAL,
+            f'Answer OK to the page\'s question "{opened.message}"',
+            url=opened.url,
+            # A question whose words name no final step is one the user reads every time.
+            step=kind,
+            permit=key,
+        )
+
+    async def _hold_code(
+        self,
+        session: str,
+        summary: str,
+        code: str,
+        key: PermitKey,
+        kind: RefusalKind = RefusalKind.NEEDS_CHECK,
+    ) -> Refusal:
+        """Hold page JavaScript on the page it would run on."""
+        url = await self._inspect.url(session)
+        return self._record.refuse(kind, summary, url=url, code=code, permit=key)

@@ -53,7 +53,7 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
     category = _CATEGORY[kind] if mode is HandoffMode.TAKE_OVER else SensitiveCategory.NONE
     session_id = browser.host.session_id
     handoff_id = uuid.uuid4().hex
-    url = await browser.driver.url()
+    url = await browser.url()
     if category is SensitiveCategory.CREDENTIALS:
         # Asked to sign in here, so no login is held for this site yet.
         browser.host.forget_login(url)

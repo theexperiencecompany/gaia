@@ -54,6 +54,7 @@ DEV_OVERRIDE_VARS = (
     "DEV_AUTH_BYPASS_EMAIL",
     "DEV_UNLIMITED_RATE_LIMITS",
     "OPENROUTER_BASE_URL",
+    "OPENAI_EMBEDDINGS_BASE_URL",
     "GAIA_SIM_MODE",
     "COMPOSIO_AUTH_CONFIG_OVERRIDES",
     "COMPOSIO_MCP_SERVER_OVERRIDES",
@@ -88,6 +89,7 @@ def _fake_chat_openrouter(captured: dict[str, object]) -> type:
         ("DEV_AUTH_BYPASS_EMAIL", "dev@gaia.local"),
         ("DEV_UNLIMITED_RATE_LIMITS", "1"),
         ("OPENROUTER_BASE_URL", "http://localhost:9797"),
+        ("OPENAI_EMBEDDINGS_BASE_URL", "http://localhost:9797/api/v1"),
         ("GAIA_SIM_MODE", "1"),
     ],
 )
@@ -427,6 +429,15 @@ def test_a_browser_deployment_without_the_takeover_secret_refuses_to_boot(blank)
         ),
     ):
         _prod_settings(BROWSER_TAKEOVER_TOKEN_SECRET=blank)
+
+
+@pytest.mark.regression
+def test_the_retired_fallback_host_name_refuses_to_boot(monkeypatch):
+    """Regression: prod kept setting the old name after the rename and silently lost its Fortress host."""
+    monkeypatch.setenv("BROWSER_FALLBACK_HOST_URL", "http://browser-host-fallback:8931")
+
+    with pytest.raises(RuntimeError, match="BROWSER_CHROME_HOST_URL"):
+        _prod_settings()
 
 
 def test_a_selfhost_without_a_browser_boots_without_the_takeover_secret(monkeypatch):

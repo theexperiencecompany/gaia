@@ -14,6 +14,7 @@ from app.models.mail_models import (
     GmailMessageSummary,
     GmailToolResult,
 )
+from app.services.composio.hooks.registry import master_schema_modifier
 from app.services.mail.mail_service import (
     EmailContent,
     MessageFetchOptions,
@@ -24,7 +25,6 @@ from app.services.mail.mail_service import (
     send_draft,
     send_email,
 )
-from app.utils.composio_hooks.registry import master_schema_modifier
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.mail import EmailReplied, EmailSent
 from shared.py.wide_events import MailContext

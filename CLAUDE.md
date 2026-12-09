@@ -108,7 +108,7 @@ nx run voice-agent:sync
 # Run apps
 nx dev web          # Next.js (Turbopack)
 nx dev api          # FastAPI (hot reload, port 8000)
-nx dev desktop      # Electron + Next.js
+nx dev desktop      # Electron against the local Next.js dev server
 nx dev mobile       # React Native (Expo)
 nx dev voice-agent  # LiveKit voice worker
 
@@ -166,7 +166,7 @@ Quick map:
 
 **Styling**: TailwindCSS with custom configuration. Uses Biome for linting/formatting instead of ESLint/Prettier.
 
-**Desktop App**: The Electron app uses the Next.js standalone build output to bundle the web app for desktop.
+**Desktop App**: The Electron app loads GAIA Cloud (heygaia.io) or a self-hosted server in its windows; it bundles no web build.
 
 ### Backend (API)
 
@@ -617,7 +617,7 @@ Audits of all 12 workflows + 4 composites (`audit-*.md` in `.agents/plans/`) fou
 
 - Python deps not resolving → `nx run api:sync` or `nx run voice-agent:sync`
 - Nx daemon issues → daemon is disabled (`useDaemonProcess: false` in `nx.json`)
-- Web app uses `output: "standalone"` — required for Electron bundling, do not remove
+- Web app uses `output: "standalone"` — required for the Docker image, do not remove
 - Console logs are stripped in production builds (except `console.error`)
 
 

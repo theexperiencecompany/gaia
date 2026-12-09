@@ -7,11 +7,10 @@ import { loadConfig, removeServer } from "./config.js";
 import { bridgeLogger } from "./env.js";
 import { rotateCredentials } from "./rotation-lock.js";
 
+// With no servers this still exchanges the token, so a revoked device is caught
+// in the foreground; commands and files need no server.
 export async function registerConfiguredServers(): Promise<void> {
   const servers = loadConfig().servers;
-  if (servers.length === 0) {
-    throw new Error("no servers configured — run: gaia bridge add");
-  }
   const { creds, accessToken } = await rotateCredentials();
   // Independent registrations that all share the one already-exchanged access
   // token — register them concurrently rather than one round trip at a time.

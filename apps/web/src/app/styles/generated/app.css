@@ -61,6 +61,8 @@
 @source "../../../hooks/useBackgroundSync.ts";
 @source "../../../hooks/useConfirmation.ts";
 @source "../../../hooks/useDeleteConversation.ts";
+@source "../../../hooks/useDesktopUpdate.ts";
+@source "../../../hooks/useDesktopUpdatedToast.ts";
 @source "../../../hooks/useElectron.ts";
 @source "../../../hooks/useHomePage.ts";
 @source "../../../hooks/useNotificationActions.ts";
@@ -389,6 +391,7 @@
 @source "../../../components/layout/sidebar/ChatTab.tsx";
 @source "../../../components/layout/sidebar/constants.ts";
 @source "../../../components/layout/sidebar/ContactSupport.tsx";
+@source "../../../components/layout/sidebar/DesktopUpdateButton.tsx";
 @source "../../../components/layout/sidebar/MainSidebar.tsx";
 @source "../../../components/layout/sidebar/RightSidebarPanel.tsx";
 @source "../../../components/layout/sidebar/RightSidebarSlot.tsx";

@@ -22,8 +22,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from app.constants.execute import EXECUTE_TOOL_NAME, GLOBAL_SHAPE_SCOPE
 from app.db.mongodb.collections import get_async_collection
 from app.models.integrations.composio_hooks import ComposioToolResponse
+from app.services.composio.hooks import hook_registry
 from app.services.workflow.playbook.placeholders import placeholder_tokens
-from app.utils.composio_hooks import hook_registry
 from scripts._cli import apply_requested
 
 STEPS_ROOT = "steps"

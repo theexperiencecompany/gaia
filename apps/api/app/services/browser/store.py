@@ -20,14 +20,17 @@ from redis.exceptions import WatchError
 
 from app.constants.browser import (
     BROWSER_AWAIT_USER_SECONDS,
+    BROWSER_CARRIED_APPROVAL_SECONDS,
     BROWSER_IDLE_SECONDS,
     BROWSER_RECORD_PREFIX,
     BROWSER_RELEASE_GRACE_SECONDS,
     BROWSER_USER_PREFIX,
     HANDOFF_DECISION_STATUS,
+    BrowserTool,
     HandoffDecision,
     HandoffMode,
     HandoffStatus,
+    IrreversibleKind,
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
@@ -61,12 +64,38 @@ class UserStep(BaseModel):
     waiting: bool = True
 
 
+class FinalStep(BaseModel):
+    """A final step as the host worded it: what it commits, its words, and its site, None in a frame the host could not name."""
+
+    final: IrreversibleKind | None
+    summary: str
+    site: str | None
+
+
+class StoppedStep(BaseModel):
+    """The step a run stopped on for the user's approval, and the host session that refused it."""
+
+    refusal_id: str
+    session_id: str
+    step: FinalStep
+
+
+class CarriedApproval(BaseModel):
+    """The user's approval of a step refused on a session a pause released: good once on the reopened page."""
+
+    step: FinalStep
+    #: Epoch seconds it lapses at.
+    until: float
+
+    def lets_through(self, step: FinalStep) -> bool:
+        """Whether it approves this step: the same one, before it lapses."""
+        return step == self.step and time.time() < self.until
+
+
 class BrowserToolCall(BaseModel):
     """One browser tool call of a run, as its wide event names it: never the page's text."""
 
-    tool: str
-    #: What ended the call (StepOutcome).
-    outcome: str
+    tool: BrowserTool
     #: How long the answer the executor read was.
     chars: int
 
@@ -78,14 +107,10 @@ class BrowserRun(BaseModel):
     stream_id: str | None = None
     #: Epoch seconds the run first drove the browser, which its time cap counts from.
     started_at: float = Field(default_factory=time.time)
-    #: How often each page state (URL and field values) was reached in the run.
-    visits: dict[str, int] = Field(default_factory=dict)
-    #: What the run answers once the user's own site could not be reached; it opens nothing else.
-    unreachable: str | None = None
-    #: Whether the run came back to one page state too often; it drives the browser no more.
-    went_in_circles: bool = False
     #: The run's newest browser tool calls, oldest first, for its wide event.
     tool_calls: list[BrowserToolCall] = Field(default_factory=list)
+    #: What the run answers once the user's own site could not be reached; it opens nothing else.
+    unreachable: str | None = None
 
 
 class BrowserRecord(BaseModel):
@@ -105,20 +130,14 @@ class BrowserRecord(BaseModel):
     deadline: float = 0.0
     #: Cards shown so far: the next step card's index.
     steps: int = 0
-    #: Browser actions run, the executor's and Jev's: the work the browser did.
-    actions: int = 0
     #: Every step photo published, in order, with its caption, for the recap and the history.
     frames: list[BrowserTaskFrame] = Field(default_factory=list)
-    #: Field label -> value the executor guessed, said in every result until it reports them.
-    guesses: dict[str, str] = Field(default_factory=dict)
-    #: Secrets typed into a password field whose sign-in has not answered yet.
-    typed_secrets: list[str] = Field(default_factory=list)
-    #: Secrets a site refused: a sign-in page came back after they were sent.
-    refused_secrets: list[str] = Field(default_factory=list)
     #: What the executor run driving it now did on it; the next run starts a new tally.
     run: BrowserRun = Field(default_factory=BrowserRun)
     #: The executor task whose run drove it last, read off the busy lock; a Stop covering it closes it.
     task_id: str | None = None
+    #: Page JavaScript the check found harmless, as harmless_key names it: let through unjudged again.
+    harmless: list[str] = Field(default_factory=list)
     #: The names of the secrets the executor gave; their values stay in the process given them.
     secret_names: list[str] = Field(default_factory=list)
     handoff: PendingHandoff | None = None
@@ -126,6 +145,10 @@ class BrowserRecord(BaseModel):
     awaiting_user: bool = False
     #: The last step only the user could take here; kept once taken, so its history row frees the site.
     user_step: UserStep | None = None
+    #: The step the newest run stopped on for the user's approval.
+    stopped: StoppedStep | None = None
+    #: An approval the user gave for a step on a session a pause released.
+    carried: CarriedApproval | None = None
 
     def settle_handoff(self, decision: HandoffDecision) -> HandoffStatus:
         """Clear the waiting hand-off as the user decided; a sign-in they carried on from is marked held for its site.
@@ -143,6 +166,19 @@ class BrowserRecord(BaseModel):
         self.handoff = None
         self.answered_by_user()
         return HANDOFF_DECISION_STATUS[decision]
+
+    def carry_approval(self, refusal_id: str) -> bool:
+        """Carry the user's approval of a step a pause released to the reopened page; False when it is this session's."""
+        stopped = self.stopped
+        if stopped is None or stopped.refusal_id != refusal_id:
+            return False
+        if stopped.session_id == self.host.session_id:
+            return False
+        self.stopped = None
+        self.carried = CarriedApproval(
+            step=stopped.step, until=time.time() + BROWSER_CARRIED_APPROVAL_SECONDS
+        )
+        return True
 
     def answered_by_user(self) -> None:
         """Mark the step only the user could take as taken: they answered, so its site waits on nothing."""

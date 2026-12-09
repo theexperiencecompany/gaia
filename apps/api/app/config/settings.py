@@ -78,6 +78,9 @@ class Settings(BrowserHostSettings):
     # Where the scripted stub lives when sim mode is on; consumed only by
     # _sim_llm (defaults to SIM_STUB_BASE_URL when unset).
     OPENROUTER_BASE_URL: str | None = None
+    # Dev-only: where hosted memory embeddings are asked instead of api.openai.com/v1;
+    # the sim stack points it at the stub's /embeddings route.
+    OPENAI_EMBEDDINGS_BASE_URL: str | None = None
     # Every request authenticates as this Mongo user with no WorkOS session.
     DEV_AUTH_BYPASS_EMAIL: str | None = None
     # Dev-only: lift every per-user rate limit. Eval harnesses drive thousands
@@ -260,7 +263,7 @@ class Settings(BrowserHostSettings):
             return CRAWL4AI_DEFAULT_MAX_BROWSERS
         return max(CRAWL4AI_MIN_MAX_BROWSERS, parsed)
 
-    # --- Browser-Use (autonomous browser automation) ---
+    # --- Browser automation ---
     # Always on in every environment; an unreachable host fails loudly at task time.
 
     # Cloudflare R2, the fast edge store for browser step screenshots; Cloudinary
@@ -270,21 +273,6 @@ class Settings(BrowserHostSettings):
     R2_ACCESS_KEY_ID: str | None = None
     R2_SECRET_ACCESS_KEY: str | None = None
     R2_PUBLIC_BASE_URL: str | None = None
-    # Jev "System One" decision policy (TypeSafe AI): each step's decision is a
-    # single Jev evaluation over the page's indexed element table, not a
-    # generative chat completion. Screenshots are never sent to Jev.
-    JEV_MODEL: str = "~typesafe/jev-latest"
-    # Which gateway serves Jev decisions: "openrouter" (default) or "vercel"
-    # (Vercel AI Gateway). Hot-swappable at boot: both speak the same
-    # {model, state, questions} decisions shape.
-    BROWSER_JEV_PROVIDER: Literal["openrouter", "vercel"] = "openrouter"
-    # Vercel AI Gateway key + model, read only when BROWSER_JEV_PROVIDER=vercel.
-    BROWSER_JEV_VERCEL_API_KEY: str | None = None
-    BROWSER_JEV_VERCEL_MODEL: str = "typesafe-ai/jev"
-    # Text helper for the loop, called only when a decision needs a typed value.
-    # deepseek-v4-flash answers a URL/value prompt in ~1.5-5s with minimal
-    # reasoning (measured 2026-09-22); forcing reasoning off made it return null.
-    JEV_TEXT_MODEL: str = "deepseek/deepseek-v4-flash-0731"
 
     # --- Browser host (gaia-browser-host, our own low-RAM Chromium host) ---
 
@@ -296,6 +284,8 @@ class Settings(BrowserHostSettings):
     # unset, browsers open on BROWSER_HOST_URL. It runs BROWSER_ENGINE=chromium with
     # its OWN address as BROWSER_HOST_URL, since a host builds its CDP/live URLs from it.
     BROWSER_CHROME_HOST_URL: str | None = None
+    # Retired name of BROWSER_CHROME_HOST_URL, read only to refuse a deployment still setting it.
+    BROWSER_FALLBACK_HOST_URL: str | None = None
     # How long one executor run may drive the browser (BROWSER_RUN_CAP_SECONDS); the
     # browser stack tier shortens it to reach the cap inside a test.
     BROWSER_RUN_CAP_SECONDS: int = BROWSER_RUN_CAP_SECONDS
@@ -709,6 +699,16 @@ class Settings(BrowserHostSettings):
         return self
 
     @model_validator(mode="after")
+    def _refuse_the_retired_chrome_host_name(self) -> Self:
+        """Refuse BROWSER_FALLBACK_HOST_URL: ignored, it silently moved every browser off the Chrome host."""
+        if self.BROWSER_FALLBACK_HOST_URL is not None:
+            raise RuntimeError(
+                "BROWSER_FALLBACK_HOST_URL was renamed to BROWSER_CHROME_HOST_URL; "
+                "set the new name and remove the old one."
+            )
+        return self
+
+    @model_validator(mode="after")
     def _browser_takeover_links_can_be_signed(self) -> Self:
         """Refuse a deployment with a browser host and no secret to sign its takeover links.
 
@@ -790,6 +790,7 @@ class Settings(BrowserHostSettings):
             "DEV_AUTH_BYPASS_EMAIL": bool(self.DEV_AUTH_BYPASS_EMAIL),
             "DEV_UNLIMITED_RATE_LIMITS": self.DEV_UNLIMITED_RATE_LIMITS,
             "OPENROUTER_BASE_URL": bool(self.OPENROUTER_BASE_URL),
+            "OPENAI_EMBEDDINGS_BASE_URL": bool(self.OPENAI_EMBEDDINGS_BASE_URL),
             "GAIA_SIM_MODE": self.GAIA_SIM_MODE,
         }
 

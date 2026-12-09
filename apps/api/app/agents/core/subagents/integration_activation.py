@@ -54,11 +54,11 @@ from app.db.repositories.integrations import integration_repository
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.subagent_models import Subagent
 from app.services.integrations.integration_accounts import get_account_record
+from app.services.integrations.integration_checker import request_integration_connection
 from app.services.integrations.user_integrations import check_user_has_integration
 from app.services.mcp.mcp_client import get_mcp_client
 from app.services.mcp.mcp_errors import MCP_SIGNED_OUT_ERRORS
 from app.services.user_instructions_service import get_instructions
-from app.utils.integration_checker import request_integration_connection
 from shared.py.wide_events import log
 
 #: Tool call id prefix of the activations a spawn is started with (see preload_integrations).

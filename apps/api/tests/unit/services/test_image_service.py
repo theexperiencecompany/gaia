@@ -11,14 +11,14 @@ from app.agents.llm.exceptions import LLMNotConfiguredError
 from app.config.settings import settings
 from app.constants.files import BlobKind
 from app.services.blob_store import LocalBlobMeta
+from app.services.conversation.chat_utils import PromptResponse
 from app.services.image_service import (
     api_generate_image,
     generate_image_stream,
     generate_public_id,
     image_to_text_endpoint,
 )
-from app.utils.chat_utils import PromptResponse
-from app.utils.image_utils import (
+from app.services.image_utils import (
     IMAGE_GENERATION_NOT_CONFIGURED_MESSAGE,
     ImageGenerationNotConfiguredError,
 )

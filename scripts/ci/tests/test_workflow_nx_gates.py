@@ -150,7 +150,6 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("libs/shared/ts/src/index.ts", "web:build"),
         ("scripts/ci/smoke-worker.sh", "ci:web-bundle"),
         ("apps/desktop/src/main/index.ts", "desktop:build"),
-        ("apps/web/src/app/page.tsx", "desktop:build"),
         (".github/workflows/desktop-pr-build.yml", "ci:desktop-package"),
         # The images build.yml publishes: the Python lockfile and the bots' shared Dockerfile.
         ("uv.lock", "api:docker:build"),
@@ -191,6 +190,7 @@ def test_detect_selects(path: str, task: str) -> None:
         ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
+        ("apps/web/src/app/page.tsx", "desktop:build"),
         ("scripts/ci/deploy.sh", "ci:desktop-package"),
         ("apps/api/CLAUDE.md", "api:docker:build"),
         ("pnpm-lock.yaml", "api:docker:build"),
@@ -323,9 +323,9 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
 @pytest.mark.parametrize(
     ("path", "event", "packages"),
     [
-        # ts-build-test builds desktop:build on the PR; packaging what web reaches is the queue's.
+        # The app loads heygaia.io, so a web change never reaches the desktop package.
         ("apps/web/src/app/page.tsx", "pull_request", False),
-        ("apps/web/src/app/page.tsx", "merge_group", True),
+        ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
         ("apps/desktop/src/main/index.ts", "pull_request", True),

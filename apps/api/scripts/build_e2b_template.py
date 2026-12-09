@@ -53,6 +53,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.agents.workspace.system_files import system_files
 from app.config.secrets import inject_infisical_secrets
+from app.constants.browser_sandbox import SANDBOX_BROWSER_INSTALL_COMMAND
 
 JUICEFS_VERSION = "1.3.0"
 JUICEFS_TARBALL = (
@@ -68,12 +69,8 @@ CPU_COUNT_DEFAULT = 2
 MOUNT_SCRIPT_PATH = Path(__file__).parent / "mount_juicefs.sh"
 JFS_LAUNCHER_PATH = Path(__file__).parent / "jfs_launcher.py"
 
-# Shared, read-only, release-pinned system files (INDEX.md, GUIDE.md docs,
-# builtin skill bodies) are baked into the image instead of served by a live
-# JuiceFS read-only mount. They're identical for every user and only change when
-# the skill library ships, so a per-sandbox metadata-engine session for them is
-# pure waste. mount_juicefs.sh bind-mounts this dir read-only at
-# /workspace/.system; the per-user symlinks target /workspace/.system/<rel>.
+# Release-pinned system files (docs, builtin skills), identical for every user: baked, not
+# JuiceFS-mounted. mount_juicefs.sh bind-mounts this dir read-only at /workspace/.system.
 SYSTEM_BAKE_DEST = "/etc/gaia/system"
 # Staged under file_context so `.copy()` can pick it up; removed after the build.
 SYSTEM_STAGING_TARBALL = MOUNT_SCRIPT_PATH.parent / "_gaia_system.tar.gz"
@@ -96,10 +93,7 @@ def _stage_system_tarball() -> None:
 
 
 def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_COUNT_DEFAULT) -> str:
-    # Load apps/api/.env, then pull secrets from Infisical (E2B_API_KEY lives
-    # there, not in .env). ENV selects the Infisical environment slug; local
-    # env / .env take precedence, and missing Infisical creds in a non-prod ENV
-    # just fall back to local env (see inject_infisical_secrets).
+    # .env first, then Infisical (E2B_API_KEY lives there); local env wins.
     load_dotenv(Path(__file__).resolve().parents[1] / ".env")
     inject_infisical_secrets()
     if not os.environ.get("E2B_API_KEY"):
@@ -128,14 +122,8 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
                 "postgresql-client",
                 "curl",
                 "tar",
-                # Pre-baked because the sandbox user has no `sudo` (see the
-                # group-strip below) and cannot install Debian packages
-                # at runtime. This list covers ~95% of what coding agents
-                # reach for; for anything else, language-level installers
-                # (pip --user, npm, cargo, gem --user-install) still work
-                # without root. Add packages here when telemetry shows
-                # genuine demand rather than letting the agent compile
-                # from source in a tight loop.
+                # The user has no sudo, so Debian packages are baked here; add one when
+                # telemetry shows demand (pip --user, npm, cargo still work without root).
                 "git",
                 "jq",
                 "ripgrep",
@@ -154,11 +142,8 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
                 "graphviz",
             ]
         )
-        # `user_allow_other` is NOT set in /etc/fuse.conf — leaving it disabled
-        # closes a sudo-independent re-mount path. The API always invokes
-        # `juicefs mount` as root (via commands.run(user="root")), so the
-        # FUSE-as-non-root capability is not needed.
-        # Install juicefs binary
+        # No user_allow_other in /etc/fuse.conf: the API mounts JuiceFS as root, and leaving it
+        # off closes a sudo-free re-mount path.
         .run_cmd(f"curl -fsSL {JUICEFS_TARBALL} -o /tmp/juicefs.tar.gz", user="root")
         .run_cmd("tar -xzf /tmp/juicefs.tar.gz -C /tmp", user="root")
         .run_cmd("install -m 0755 /tmp/juicefs /usr/local/bin/juicefs", user="root")
@@ -166,13 +151,8 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
             "rm -rf /tmp/juicefs.tar.gz /tmp/juicefs /tmp/LICENSE /tmp/README.md",
             user="root",
         )
-        # Strip the sandbox user from every privilege group, then purge the
-        # `sudo` package itself. Removing the setuid binary closes the last
-        # theoretical escalation surface — even if a future regression added
-        # a password or a NOPASSWD rule back, there's no `sudo` for it to
-        # apply to. The API uses commands.run(user="root") for the handful
-        # of operations that genuinely need root; nothing in our sandbox
-        # codepath ever shells out to `sudo`.
+        # Strip the user from every privilege group and purge sudo itself: no setuid binary is
+        # left; the API uses commands.run(user="root") where root is needed.
         .run_cmd(
             "set -e; "
             "if id -u user >/dev/null 2>&1; then "
@@ -202,22 +182,9 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
             "chmod 0755 /var/cache/juicefs",
             user="root",
         )
-        # Stage the mount script in /tmp (E2B's copy step has issues writing
-        # directly into /etc/...), then move it into place as root. /etc/gaia
-        # is root-owned 0755; mount.sh is root-owned 0750 so only root (via
-        # commands.run(user="root")) can execute it.
-        # Stage the mount script in /tmp (E2B's copy step has issues writing
-        # directly into /etc/...), then move it into place as root. /etc/gaia
-        # is root-owned 0755; mount.sh is root-owned 0750 so only root (via
-        # commands.run(user="root")) can execute it.
-        #
-        # `verify_sandbox_hardening.sh` is intentionally NOT baked in — it
-        # ships as a push-on-demand diagnostic (upload via sbx.files.write,
-        # run, delete) so the sandbox surface stays minimal. The source
-        # script lives at apps/api/scripts/verify_sandbox_hardening.sh.
-        # NOSONAR python:S5443 build-time staging only: fixed, code-controlled
-        # /tmp paths (no attacker input) immediately moved into root-owned
-        # /etc/gaia in the next root run_cmd; never read back from /tmp.
+        # Staged in /tmp (E2B's copy cannot write /etc), moved as root: mount.sh 0750, root-only.
+        # NOSONAR S5443: fixed /tmp paths, moved at once, never read back. verify_sandbox_hardening.sh
+        # is not baked: it is pushed, run and deleted on demand.
         .copy("mount_juicefs.sh", "/tmp/mount.sh", mode=0o755)  # NOSONAR python:S5443
         .copy("jfs_launcher.py", "/tmp/jfs_launcher.py", mode=0o755)  # NOSONAR python:S5443
         .run_cmd(
@@ -228,19 +195,15 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
             "   /etc/gaia/jfs_launcher.py && "
             "chmod 0755 /etc/gaia && "
             "chmod 0750 /etc/gaia/mount.sh && "
-            # jfs_launcher.py is 0755 so root-owned juicefs invocations from
-            # mount.sh can exec it. It's not a setuid binary; running it as
-            # the unprivileged user just runs juicefs as that user (and the
-            # daemon would fail to mount without root anyway).
+            # 0755, not setuid: run by the user, juicefs could not mount without root anyway.
             "chmod 0755 /etc/gaia/jfs_launcher.py",
             user="root",
         )
-        # Bake the shared, read-only system files into the image (see
-        # SYSTEM_BAKE_DEST). mount_juicefs.sh serves them via a plain read-only
-        # bind-mount — no JuiceFS client, no per-sandbox metadata-engine session.
-        # NOSONAR python:S5443 build-time staging only: fixed, code-controlled
-        # /tmp path (no attacker input), extracted into root-owned
-        # /etc/gaia/system in the next root run_cmd; never read back from /tmp.
+        # browser-use for the browser runner (scripts/sandbox_browser): the same install the API
+        # runs on first use in a sandbox made before it, so both land in one venv.
+        .run_cmd(SANDBOX_BROWSER_INSTALL_COMMAND, user="user")
+        # The system files SYSTEM_BAKE_DEST names. NOSONAR S5443: a fixed /tmp path extracted into
+        # root-owned /etc/gaia/system in the next step, never read back.
         .copy(SYSTEM_STAGING_TARBALL.name, "/tmp/gaia_system.tar.gz")  # NOSONAR python:S5443
         .run_cmd(
             f"mkdir -p {SYSTEM_BAKE_DEST} && "
@@ -251,12 +214,8 @@ def build(name: str, memory_mb: int = MEMORY_MB_DEFAULT, cpu_count: int = CPU_CO
             f"find {SYSTEM_BAKE_DEST} -type f -exec chmod 0644 {{}} +",
             user="root",
         )
-        # /proc with hidepid=invisible hides PIDs of processes the calling
-        # user doesn't own. Combined with the sudo strip above, the sandbox
-        # user cannot enumerate (`pgrep`, `ls /proc/`) or read the juicefs
-        # daemon's /proc entries. Persist via /etc/fstab so the option
-        # re-applies on every sandbox boot, and live-remount so the running
-        # build's /proc reflects it too.
+        # hidepid=invisible: the user cannot list or read other users' processes (the juicefs
+        # daemon's included). Kept in /etc/fstab for every boot, and remounted now.
         .run_cmd(
             "set -e; "
             "grep -qE '^proc[[:space:]]+/proc' /etc/fstab 2>/dev/null && "

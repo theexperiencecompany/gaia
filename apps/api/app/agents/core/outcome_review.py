@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from app.agents.core.delegation_window import current_delegation, running_turn_start
 from app.agents.core.run_progress import call_key
+from app.agents.llm.multimodal import extract_text_content
 from app.agents.tools.execute.unwrap import execute_call_note, unwrap_execute_call
 from app.agents.tools.todo_tools import Todo, open_todos
 from app.constants.agents import (
@@ -34,7 +35,6 @@ from app.constants.llm import (
     COMPLETION_PROMISE_MARKERS,
 )
 from app.override.langgraph_bigtool.utils import State
-from app.utils.multimodal import extract_text_content
 
 
 class WorkRecord(TypedDict):

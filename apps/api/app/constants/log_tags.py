@@ -37,7 +37,7 @@ class LogTag:
     MCP: Final[str] = "[MCP]"  # services/mcp
     INTEGRATION: Final[str] = "[INTEGRATION]"  # services/integrations
     OAUTH: Final[str] = "[OAUTH]"  # services/oauth
-    COMPOSIO: Final[str] = "[COMPOSIO]"  # services/composio, utils/composio_hooks
+    COMPOSIO: Final[str] = "[COMPOSIO]"  # services/composio, services/composio/hooks
     TRIGGER: Final[str] = "[TRIGGER]"  # services/triggers
     MAIL: Final[str] = "[MAIL]"  # services/mail
 
