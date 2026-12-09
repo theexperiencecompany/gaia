@@ -504,7 +504,7 @@ def _create_indexes() -> None:
             ],
             postgresql_using="hnsw",
             postgresql_ops={f"embedding_{dimensions}": "vector_cosine_ops"},
-            postgresql_where=sa.text(f"model = '{model}'"),
+            postgresql_where=sa.column("model") == model,
             if_not_exists=True,
         )
 

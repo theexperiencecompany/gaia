@@ -81,7 +81,8 @@ async def validate_not_valid_constraints(*, apply: bool) -> None:
                 validated = await connection.run_sync(validate_constraints)
             else:
                 validated = [
-                    " ".join(pair) for pair in await connection.run_sync(not_valid_constraints)
+                    f"{constraint.table} {constraint.name}"
+                    for constraint in await connection.run_sync(not_valid_constraints)
                 ]
     finally:
         await engine.dispose()

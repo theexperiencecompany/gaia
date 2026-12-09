@@ -14,6 +14,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    column,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -222,7 +223,7 @@ class UserOnboardingRow(Base):
         Index(
             "ix_user_onboarding_personalization_pending_updated_at",
             "updated_at",
-            postgresql_where=text(f"phase = '{OnboardingPhase.PERSONALIZATION_PENDING.value}'"),
+            postgresql_where=column("phase") == OnboardingPhase.PERSONALIZATION_PENDING.value,
         ),
     )
 

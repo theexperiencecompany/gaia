@@ -11,6 +11,7 @@ from sqlalchemy import (
     PrimaryKeyConstraint,
     Text,
     UniqueConstraint,
+    column,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -161,6 +162,6 @@ class ProcessedWebhookRow(Base):
         Index(
             "ix_processed_webhooks_processed_at_claimed",
             "processed_at",
-            postgresql_where=text(f"status = '{CLAIMED_STATUS}'"),
+            postgresql_where=column("status") == CLAIMED_STATUS,
         ),
     )
