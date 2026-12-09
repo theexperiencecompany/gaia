@@ -9,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.helpers import ensure_postgres_conversation
 
-from app.constants.payments import CLAIMED_STATUS, ClaimedStatus
+from app.constants.payments import CLAIMED_STATUS, PROCESSED_WEBHOOK_RETENTION, ClaimedStatus
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.retention import RETENTIONS, purge_expired
@@ -43,6 +43,15 @@ async def test_a_webhook_record_is_kept_thirty_days_and_a_stuck_claim_two() -> N
     assert await webhooks.get("stuck") is None
     assert await webhooks.get("recent") is not None
     assert await webhooks.get("claiming") is not None
+
+
+async def test_a_record_exactly_as_old_as_its_retention_is_kept() -> None:
+    await _webhook(
+        "edge", age=PROCESSED_WEBHOOK_RETENTION, status=WebhookProcessingStatus.PROCESSED
+    )
+
+    assert (await purge_expired(NOW))["processed_webhooks"] == 0
+    assert await webhooks.get("edge") is not None
 
 
 async def test_a_bot_session_quiet_past_its_retention_is_purged(pg_engine: AsyncEngine) -> None:
