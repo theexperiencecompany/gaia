@@ -8,8 +8,10 @@ cohorts, the gated onboarding writes, and the platform and background-job named 
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+import re
 
 import pytest
 from sqlalchemy import text
@@ -19,24 +21,30 @@ from tests.helpers import ensure_postgres_conversation
 
 from app.config.feature_flags import FeatureFlag
 from app.constants.email import SignupDelivery
-from app.constants.user_activity import ActivityStatus
+from app.constants.hil import PermissionScope
+from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
+from app.db.repositories import users as users_module
 from app.db.repositories.cache import read_generation
+from app.db.repositories.errors import RepositoryError
 from app.db.repositories.users import UserRepository
-from app.models.hil_models import HILPreferences
+from app.models.first_steps_models import FirstStepsState
+from app.models.hil_models import HILPreferences, StandingPermission
+from app.models.nurture_models import NurtureState
 from app.models.onboarding_models import SocialProfile
 from app.models.quiet_hours_models import QuietHours
-from app.models.user_activity_models import UserActivityRow
+from app.models.user_activity_models import UserActivityDates, UserActivityRow
 from app.models.user_models import (
     BioStatus,
     OnboardingPhase,
     OnboardingPreferences,
+    OnboardingSubdocument,
     PersonalizationBundle,
     StartingJobs,
     UserDocument,
     UserHours,
     UserUpdate,
 )
-from shared.py.ids import new_object_id
+from shared.py.ids import new_object_id, object_id_floor
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -933,3 +941,475 @@ class TestSignInStamps:
                 "UPDATE users SET signup_method = 'carrier-pigeon' WHERE id = :id",
                 id=created.id,
             )
+
+
+_GUARD = (
+    "a new user's onboarding, platform links, tool overrides, standing permissions"
+    " and nurture history are written by their own methods"
+)
+_EDGE_NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+
+
+def _permission(permission_id: str, tool: str, granted_at: datetime) -> StandingPermission:
+    return StandingPermission(
+        id=permission_id,
+        scope=PermissionScope.APP,
+        tool=tool,
+        grant=f"{tool} is fine",
+        granted_at=granted_at,
+    )
+
+
+async def _held_back_by_a_row_share(
+    engine: AsyncEngine, user_id: str, operation: Callable[[], Awaitable[object]]
+) -> bool:
+    """Run operation while another transaction holds a KEY SHARE on the user; True when it had to wait.
+
+    Only the FOR UPDATE a write takes to serialise on the user conflicts with a key share.
+    """
+    async with engine.begin() as holder:
+        await holder.execute(
+            text("SELECT id FROM users WHERE id = :id FOR KEY SHARE"), {"id": user_id}
+        )
+        task = asyncio.ensure_future(operation())
+        finished, _ = await asyncio.wait({task}, timeout=0.5)
+        waited = not finished
+    await task
+    return waited
+
+
+class TestActivityWindowEdges:
+    """A window is (after, until]: an instant on an edge is in exactly one status."""
+
+    @pytest.fixture(autouse=True)
+    def _clock(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(users_module, "_now", lambda: _EDGE_NOW)
+
+    async def test_the_instant_a_week_back_is_idle_and_not_active(self, repo, new_user):
+        edge = await repo.create(new_user(last_active_at=_EDGE_NOW - IDLE_AFTER))
+
+        assert await repo.find_by_activity_status(ActivityStatus.ACTIVE) == []
+        assert [u.id for u in await repo.find_by_activity_status(ActivityStatus.IDLE)] == [edge.id]
+
+    async def test_the_instant_a_month_back_is_dormant_and_not_idle(self, repo, new_user):
+        edge = await repo.create(new_user(last_active_at=_EDGE_NOW - DORMANT_AFTER))
+
+        assert await repo.find_by_activity_status(ActivityStatus.IDLE) == []
+        assert [u.id for u in await repo.find_by_activity_status(ActivityStatus.DORMANT)] == [
+            edge.id
+        ]
+
+    async def test_a_signup_on_an_edge_is_judged_the_same_way(self, repo, new_user):
+        edge = await repo.create(new_user(created_at=_EDGE_NOW - IDLE_AFTER))
+
+        assert await repo.find_by_activity_status(ActivityStatus.ACTIVE) == []
+        assert [u.id for u in await repo.find_by_activity_status(ActivityStatus.IDLE)] == [edge.id]
+
+
+class TestActivityDatesCarryBothInstants:
+    async def test_a_user_never_seen_active_has_its_signup_instant(self, repo, new_user):
+        created = await repo.create(new_user(created_at=_days_ago(3)))
+        stored = await repo.get(created.id)
+
+        assert await repo.get_activity_dates(created.id) == UserActivityDates(
+            last_active_at=None, created_at=stored.created_at
+        )
+
+
+class TestScanBoundariesAndPages:
+    async def test_the_holo_card_rank_counts_only_users_before_the_instant(self, repo, new_user):
+        at = datetime(2026, 3, 1, tzinfo=UTC)
+        await repo.create(new_user(created_at=at - timedelta(seconds=1)))
+        await repo.create(new_user(created_at=at))
+
+        assert await repo.count_created_before(at) == 1
+        assert await repo.count_created_before(at + timedelta(seconds=1)) == 2
+
+    async def test_stuck_personalization_is_pending_older_than_the_cutoff_in_id_order(
+        self, repo, new_user, pg_engine
+    ):
+        cutoff = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+
+        async def onboarded(phase: OnboardingPhase, updated_at: datetime) -> UserDocument:
+            created = await repo.create(new_user())
+            await repo.complete_onboarding(
+                created.id,
+                phase=phase,
+                bio_status=BioStatus.PENDING,
+                preferences=OnboardingPreferences(),
+            )
+            await _sql(
+                pg_engine,
+                "UPDATE user_onboarding SET updated_at = :at WHERE user_id = :id",
+                at=updated_at,
+                id=created.id,
+            )
+            return created
+
+        old = cutoff - timedelta(hours=1)
+        pending = OnboardingPhase.PERSONALIZATION_PENDING
+        stuck = [await onboarded(pending, old) for _ in range(3)]
+        await onboarded(OnboardingPhase.COMPLETED, old)
+        await onboarded(pending, cutoff)
+
+        found = await repo.find_stuck_personalization(cutoff, limit=2)
+
+        assert [u.id for u in found] == sorted(u.id for u in stuck)[:2]
+
+    async def test_nurture_candidates_include_the_lookback_instant_and_fill_one_page(
+        self, repo, new_user
+    ):
+        since = datetime(2026, 3, 1, tzinfo=UTC)
+        edge = await repo.create(new_user(created_at=since))
+        later = [
+            await repo.create(new_user(created_at=since + timedelta(hours=1))) for _ in range(2)
+        ]
+        await repo.create(new_user(created_at=since - timedelta(seconds=1)))
+
+        everyone = await repo.find_nurture_candidates(since, limit=10)
+        page = await repo.find_nurture_candidates(since, limit=2)
+
+        expected = sorted(u.id for u in [edge, *later])
+        assert [u.id for u in everyone] == expected
+        assert [u.id for u in page] == expected[:2]
+
+    async def test_backfill_cutoff_excludes_the_id_minted_on_it_and_batches_by_recency(
+        self, repo, new_user
+    ):
+        cutoff = datetime(2026, 3, 1, tzinfo=UTC)
+        now = datetime.now(UTC)
+        before = [
+            await repo.create(
+                new_user(
+                    id=object_id_floor(cutoff - timedelta(days=n)),
+                    last_active_at=now - timedelta(minutes=n),
+                )
+            )
+            for n in (1, 2, 3)
+        ]
+        await repo.create(new_user(id=object_id_floor(cutoff), last_active_at=now))
+
+        assert await repo.count_backfill_candidates(cutoff) == 3
+        batch = await repo.find_backfill_candidate_ids(cutoff, limit=2)
+        assert batch == [before[0].id, before[1].id]
+
+
+class TestPlatformLinkIdentity:
+    async def test_the_same_external_id_on_two_platforms_is_two_links(self, repo, new_user):
+        on_telegram = await repo.create(new_user())
+        on_discord = await repo.create(new_user())
+        linked = datetime(2026, 1, 1, tzinfo=UTC)
+        await repo.link_platform(on_telegram.id, "telegram", {"id": "42"}, linked)
+        await repo.link_platform(on_discord.id, "discord", {"id": "42"}, linked)
+
+        assert (await repo.get_by_platform_id("telegram", "42")).id == on_telegram.id
+        assert (await repo.get_by_platform_id("discord", "42")).id == on_discord.id
+        assert await repo.list_platform_user_ids("telegram", limit=10) == ["42"]
+
+    async def test_a_link_keeps_its_display_name(self, repo, new_user):
+        created = await repo.create(new_user())
+        record = {"id": "U1", "username": "ann", "display_name": "Ann L"}
+
+        linked = await repo.link_platform(
+            created.id, "slack", record, datetime(2026, 1, 1, tzinfo=UTC)
+        )
+
+        assert linked.platform_links == {"slack": record}
+        assert (await repo.get(created.id)).platform_links == {"slack": record}
+
+    async def test_linking_a_platform_again_replaces_the_earlier_link(self, repo, new_user):
+        created = await repo.create(new_user())
+        first = datetime(2026, 1, 1, tzinfo=UTC)
+        second = datetime(2026, 2, 1, tzinfo=UTC)
+        await repo.link_platform(
+            created.id, "slack", {"id": "U1", "username": "ann", "display_name": "Ann"}, first
+        )
+
+        relinked = await repo.link_platform(created.id, "slack", {"id": "U2"}, second)
+
+        assert relinked.platform_links == {"slack": {"id": "U2"}}
+        assert relinked.platform_links_connected_at == {"slack": second}
+        assert await repo.get_by_platform_id("slack", "U1") is None
+
+    async def test_unlinking_removes_only_that_users_link_on_that_platform(
+        self, repo, new_user, pg_engine
+    ):
+        ann = await repo.create(new_user())
+        bo = await repo.create(new_user())
+        linked = datetime(2026, 1, 1, tzinfo=UTC)
+        await repo.link_platform(ann.id, "telegram", {"id": "t-ann"}, linked)
+        await repo.link_platform(ann.id, "discord", {"id": "d-ann"}, linked)
+        await repo.link_platform(bo.id, "telegram", {"id": "t-bo"}, linked)
+
+        after = await repo.unlink_platform(ann.id, "telegram")
+
+        assert after.platform_links == {"discord": {"id": "d-ann"}}
+        assert await _sql(
+            pg_engine,
+            "SELECT platform_user_id FROM user_platform_links WHERE user_id = :id",
+            id=bo.id,
+        ) == [("t-bo",)]
+
+
+class TestSignupOfAnExistingAddress:
+    async def test_it_returns_the_user_already_holding_the_address_uncreated(self, repo, new_user):
+        first, created = await repo.get_or_create_by_email(new_user(email="dup@b.com", name="One"))
+        other, _ = await repo.get_or_create_by_email(new_user(email="other@b.com"))
+
+        again, created_again = await repo.get_or_create_by_email(
+            new_user(email="DUP@b.com", name="Two")
+        )
+
+        assert (created, created_again) == (True, False)
+        assert again.id == first.id != other.id
+        assert again.name == "One"
+
+    async def test_a_conflict_whose_user_cannot_be_read_is_an_error(
+        self, repo, new_user, monkeypatch
+    ):
+        await repo.create(new_user(email="dup@b.com"))
+
+        async def nobody(*_where: object) -> None:
+            return None
+
+        monkeypatch.setattr(repo, "_find_one", nobody)
+
+        with pytest.raises(
+            RepositoryError,
+            match=re.escape("user 'dup@b.com' conflicted on insert but cannot be read"),
+        ):
+            await repo.get_or_create_by_email(new_user(email="dup@b.com"))
+
+
+class TestANewUserCarriesNoChildRows:
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"onboarding": OnboardingSubdocument()},
+            {"platform_links": {"telegram": {"id": "t"}}},
+            {"nurture": NurtureState(completed_steps=["welcome"])},
+            {"hil_preferences": {"tool_overrides": {"send": True}}},
+            {
+                "hil_preferences": {
+                    "standing_permissions": [
+                        _permission("p1", "send", datetime(2026, 1, 1, tzinfo=UTC))
+                    ]
+                }
+            },
+        ],
+        ids=["onboarding", "links", "nurture", "overrides", "permissions"],
+    )
+    async def test_each_belongs_to_its_own_method(self, repo, new_user, fields):
+        with pytest.raises(ValueError, match=f"^{re.escape(_GUARD)}$"):
+            await repo.create(new_user(**fields))
+
+    async def test_first_steps_are_stored_with_the_user(self, repo, new_user):
+        at = datetime(2026, 4, 1, 8, 0, tzinfo=UTC)
+        steps = FirstStepsState(collapsed=True, collapsed_at=at)
+
+        created = await repo.create(new_user(first_steps=steps))
+
+        assert created.first_steps == steps
+        assert (await repo.get(created.id)).first_steps == steps
+
+    async def test_collapsing_the_checklist_is_read_back_as_the_state(self, repo, new_user):
+        created = await repo.create(new_user())
+
+        await repo.set_first_steps_collapsed(created.id, True)
+
+        state = (await repo.get(created.id)).first_steps
+        assert state.collapsed is True
+        assert state.collapsed_at is not None
+
+
+class TestOnboardingWriteDetails:
+    async def test_an_explicit_completion_instant_is_kept_and_none_is_now(self, repo, new_user):
+        at = datetime(2026, 2, 1, 9, 0, tzinfo=UTC)
+        explicit = await repo.create(new_user())
+        implicit = await repo.create(new_user())
+        done = {"phase": OnboardingPhase.COMPLETED, "bio_status": BioStatus.PENDING}
+
+        await repo.complete_onboarding(
+            explicit.id, **done, preferences=OnboardingPreferences(), completed_at=at
+        )
+        before = datetime.now(UTC)
+        await repo.complete_onboarding(implicit.id, **done, preferences=OnboardingPreferences())
+
+        assert (await repo.get(explicit.id)).onboarding.completed_at == at
+        stamped = (await repo.get(implicit.id)).onboarding.completed_at
+        assert before <= stamped <= datetime.now(UTC)
+
+    async def test_patching_nothing_returns_the_user_unchanged(self, repo, new_user):
+        created = await repo.create(new_user())
+        await repo.complete_onboarding(
+            created.id,
+            phase=OnboardingPhase.COMPLETED,
+            bio_status=BioStatus.PENDING,
+            preferences=OnboardingPreferences(profession="Chef"),
+        )
+
+        patched = await repo.update_onboarding_preferences(created.id, OnboardingPreferences())
+
+        assert patched == await repo.get(created.id)
+        assert patched.onboarding.preferences.profession == "Chef"
+
+    async def test_a_user_edited_summary_lands_beside_the_generated_one(self, repo, new_user):
+        created = await repo.create(new_user())
+        await repo.set_writing_style_and_triage(created.id, writing_style_summary="Short and dry")
+
+        await repo.set_writing_style_user_summary(created.id, "Warm")
+
+        style = (await repo.get(created.id)).onboarding.writing_style
+        assert style == {"summary": "Short and dry", "user_edited_summary": "Warm"}
+
+
+class TestHilWritesDetails:
+    async def test_a_new_mode_replaces_the_stored_one(self, repo, new_user):
+        user = await repo.create(new_user(hil_preferences={"mode": "always_ask"}))
+
+        await repo.set_hil_preference_fields(user.id, mode="always_allow")
+
+        assert (await repo.get(user.id)).hil_preferences.mode == "always_allow"
+
+    async def test_clearing_one_tool_leaves_other_tools_and_other_users_alone(
+        self, repo, new_user, pg_engine
+    ):
+        ann = await repo.create(new_user())
+        bo = await repo.create(new_user())
+        for user in (ann, bo):
+            await repo.set_hil_tool_override(user.id, "send", True)
+        await repo.set_hil_tool_override(ann.id, "other", False)
+
+        await repo.set_hil_tool_override(ann.id, "send", None)
+
+        assert (await repo.get(ann.id)).hil_preferences.tool_overrides == {"other": False}
+        assert await _sql(
+            pg_engine, "SELECT tool_name FROM user_hil_tool_overrides WHERE user_id = :id", id=bo.id
+        ) == [("send",)]
+
+    async def test_an_override_write_takes_turns_on_the_users_row(self, repo, new_user, pg_engine):
+        user = await repo.create(new_user())
+
+        waited = await _held_back_by_a_row_share(
+            pg_engine, user.id, lambda: repo.set_hil_preference_fields(user.id, mode="auto")
+        )
+
+        assert waited
+
+
+class TestStandingPermissions:
+    async def test_they_read_back_oldest_grant_first_and_ties_by_id(self, repo, new_user):
+        user = await repo.create(new_user())
+        early, late = datetime(2026, 1, 1, tzinfo=UTC), datetime(2026, 2, 1, tzinfo=UTC)
+        for permission in (
+            _permission("b", "tool-b", late),
+            _permission("a", "tool-a", late),
+            _permission("z", "tool-z", early),
+        ):
+            await repo.add_standing_permission(user.id, permission)
+
+        stored = (await repo.get(user.id)).hil_preferences.standing_permissions
+
+        assert [p.id for p in stored] == ["z", "a", "b"]
+
+    async def test_a_task_grant_and_a_tool_grant_keep_their_reach(self, repo, new_user, pg_engine):
+        user = await repo.create(new_user())
+        todo = new_object_id()
+        await _sql(
+            pg_engine,
+            "INSERT INTO todos (id, user_id, title) VALUES (:id, :user, 't')",
+            id=todo,
+            user=user.id,
+        )
+        at = datetime(2026, 1, 1, tzinfo=UTC)
+        task_grant = StandingPermission(
+            id="t",
+            scope=PermissionScope.TASK,
+            todo_id=todo,
+            integration="gmail",
+            grant="mail ok",
+            granted_at=at,
+        )
+        tool_grant = _permission("a", "send", at)
+
+        returned = [
+            await repo.add_standing_permission(user.id, task_grant),
+            await repo.add_standing_permission(user.id, tool_grant),
+        ]
+
+        assert returned == [task_grant, tool_grant]
+        stored = (await repo.get(user.id)).hil_preferences.standing_permissions
+        assert sorted(stored, key=lambda p: p.id) == [tool_grant, task_grant]
+
+    async def test_granting_to_a_missing_user_names_the_user(self, repo):
+        missing = "0" * 24
+
+        with pytest.raises(LookupError, match=f"^no user {missing} to hold a standing permission$"):
+            await repo.add_standing_permission(missing, _permission("p", "send", datetime.now(UTC)))
+
+    async def test_revoking_returns_the_grant_and_touches_only_that_users_grant(
+        self, repo, new_user, pg_engine
+    ):
+        ann = await repo.create(new_user())
+        bo = await repo.create(new_user())
+        at = datetime(2026, 1, 1, tzinfo=UTC)
+        mine = _permission("same-id", "send", at)
+        await repo.add_standing_permission(ann.id, mine)
+        await repo.add_standing_permission(ann.id, _permission("kept", "read", at))
+        await repo.add_standing_permission(bo.id, _permission("same-id", "send", at))
+        assert await repo.get(ann.id) is not None  # seed the entity cache
+
+        assert await repo.remove_standing_permission(ann.id, "no-such") is None
+        assert await repo.remove_standing_permission(ann.id, "same-id") == mine
+
+        left = (await repo.get(ann.id)).hil_preferences.standing_permissions
+        assert [p.id for p in left] == ["kept"]
+        assert await _sql(
+            pg_engine,
+            "SELECT user_id, id FROM user_standing_permissions WHERE user_id = :id",
+            id=bo.id,
+        ) == [(bo.id, "same-id")]
+
+    async def test_revoking_takes_turns_on_the_users_row(self, repo, new_user, pg_engine):
+        user = await repo.create(new_user())
+        await repo.add_standing_permission(user.id, _permission("p", "send", datetime.now(UTC)))
+
+        waited = await _held_back_by_a_row_share(
+            pg_engine, user.id, lambda: repo.remove_standing_permission(user.id, "p")
+        )
+
+        assert waited
+
+
+class TestNurtureHistoryOrder:
+    async def test_events_read_back_in_the_order_they_were_recorded(
+        self, repo, new_user, pg_engine
+    ):
+        user = await repo.create(new_user())
+        for event_id, step in ((2, "second"), (1, "first")):
+            await _sql(
+                pg_engine,
+                "INSERT INTO user_nurture_events (id, user_id, step, at, status)"
+                " OVERRIDING SYSTEM VALUE VALUES (:id, :user, :step, now(), 'sent')",
+                id=event_id,
+                user=user.id,
+                step=step,
+            )
+
+        [stored] = await repo.find_by_ids([user.id])
+
+        assert [event.step for event in stored.nurture.history] == ["first", "second"]
+
+
+class TestLimitEmailSlot:
+    async def test_only_an_unset_or_strictly_older_marker_can_be_claimed(self, repo, new_user):
+        stale_before = datetime(2026, 6, 1, tzinfo=UTC)
+        unset = await repo.create(new_user())
+        older = await repo.create(new_user())
+        on_edge = await repo.create(new_user())
+        await repo.release_limit_email_slot(older.id, stale_before - timedelta(days=1))
+        await repo.release_limit_email_slot(on_edge.id, stale_before)
+
+        assert await repo.claim_limit_email_slot(unset.id, stale_before=stale_before) is True
+        assert await repo.claim_limit_email_slot(older.id, stale_before=stale_before) is True
+        assert await repo.claim_limit_email_slot(on_edge.id, stale_before=stale_before) is False
