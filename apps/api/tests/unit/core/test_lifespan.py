@@ -61,6 +61,7 @@ def _set_posthog(
     settings.deployment = baseline_profile(kind)
     settings.POSTHOG_PROJECT_TOKEN = token
     settings.POSTHOG_HOST = host
+    settings.MAINTENANCE_MODE = False
 
 
 @pytest.mark.asyncio
@@ -348,3 +349,37 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
 
     workers_stop.assert_awaited_once()
     tap_stop.assert_awaited_once()
+
+
+async def test_maintenance_mode_starts_no_queue_worker_and_no_dead_letter_tap(
+    mocker: MockerFixture,
+) -> None:
+    """Regression: a cutover window must not run reminders, workflows or crons against the database being copied."""
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    mocker.patch("app.core.lifespan.settings.MAINTENANCE_MODE", True)
+    _boot_patches(mocker)
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    log_warning = mocker.patch("app.core.lifespan.log.warning")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+        await asyncio.sleep(0)
+
+    workers_start.assert_not_called()
+    tap_start.assert_not_called()
+    assert log_warning.call_args.kwargs["held"] == ["queue_workers", "dead_letter_tap"]
+
+
+async def test_maintenance_mode_still_shuts_down_cleanly_with_no_jobs(
+    mocker: MockerFixture,
+) -> None:
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    mocker.patch("app.core.lifespan.settings.MAINTENANCE_MODE", True)
+    _boot_patches(mocker)
+    unified_shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
+
+    async with lifespan(None):
+        pass
+
+    unified_shutdown.assert_awaited_once_with()

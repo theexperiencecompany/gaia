@@ -142,11 +142,18 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
             _create_alerted_series()
             # Last: jobs run on everything above. On a non-blocking boot they wait
             # for the background init to bring the required services up.
-            jobs_starter = spawn_background_task(
-                _start_background_jobs(services_ready, background_jobs),
-                name="background_jobs_start",
-                on_done=_stop_process_if_jobs_failed_to_start,
-            )
+            if settings.MAINTENANCE_MODE:
+                log.warning(
+                    f"{LogTag.WORKER} Maintenance mode: background jobs held, "
+                    "queued jobs stay in Redis until the next boot without it",
+                    held=["queue_workers", "dead_letter_tap"],
+                )
+            else:
+                jobs_starter = spawn_background_task(
+                    _start_background_jobs(services_ready, background_jobs),
+                    name="background_jobs_start",
+                    on_done=_stop_process_if_jobs_failed_to_start,
+                )
         yield
 
     except Exception as e:
