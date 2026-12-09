@@ -9,6 +9,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import time_machine
+
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
@@ -357,10 +359,10 @@ class TestRunNurtureSequence:
         mock_find.assert_awaited_once()
 
     async def test_the_cohort_is_read_page_by_page_until_a_short_page(self) -> None:
-        first = [self._user(f"u-{i}") for i in range(2)]
+        first = [self._user(f"u-{i}") for i in range(3)]
         second = [self._user("u-last")]
         with (
-            patch("app.services.nurture.service.NURTURE_PAGE_SIZE", 2),
+            patch("app.services.nurture.service.NURTURE_PAGE_SIZE", 3),
             patch("app.services.nurture.service.settings") as mock_settings,
             patch(
                 "app.services.nurture.service.resolve_resend_config",
@@ -381,8 +383,9 @@ class TestRunNurtureSequence:
             mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
             result = await run_nurture_sequence()
 
-        assert result == "nurture: sent 0 of 3 candidates"
+        assert result == "nurture: sent 0 of 4 candidates"
         assert [call.kwargs["after"] for call in mock_find.await_args_list] == [None, first[-1].id]
+        assert [call.kwargs["limit"] for call in mock_find.await_args_list] == [3, 3]
 
     async def test_candidate_cutoff_is_timezone_aware(self) -> None:
         with (
@@ -403,6 +406,59 @@ class TestRunNurtureSequence:
 
         [cutoff] = mock_find.await_args.args
         assert cutoff.utcoffset() == timedelta(0)
+
+    @time_machine.travel(NOW, tick=False)
+    async def test_every_candidate_is_processed_at_the_run_time_and_each_send_is_counted(
+        self,
+    ) -> None:
+        users = [self._user(f"u-{i}") for i in range(3)]
+        with (
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=users,
+            ),
+            patch(
+                "app.services.nurture.service._process_user",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as process,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            result = await run_nurture_sequence()
+
+        assert result == "nurture: sent 3 of 3 candidates"
+        assert [call.args for call in process.await_args_list] == [(user, NOW) for user in users]
+
+    @time_machine.travel(NOW, tick=False)
+    async def test_the_cohort_reaches_back_past_the_last_step_and_its_backfill_grace(self) -> None:
+        last_step = replace(_STEP, day_offset=3)
+        with (
+            patch("app.services.nurture.service.NURTURE_STEPS", (last_step,)),
+            patch("app.services.nurture.service.NURTURE_BACKFILL_GRACE_DAYS", 2),
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as mock_find,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            await run_nurture_sequence()
+
+        [cutoff] = mock_find.await_args.args
+        assert cutoff == NOW - timedelta(days=6)
 
     def _user(self, user_id: str) -> UserDocument:
         return UserDocument(id=stable_object_id(user_id), email=f"{user_id}@example.com")
