@@ -18,11 +18,14 @@ import httpx
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
+from tests.helpers import captured_wide_event
 
+from app.api.v1.endpoints import auth_local
 from app.api.v1.endpoints.auth_local import router as auth_router
 from app.api.v1.middleware.rate_limiter import limiter
-from app.constants.auth import InstanceRole
+from app.constants.auth import AUDIT_ACTOR_UNAUTHENTICATED, REGISTRATION_SETTINGS_KEY, InstanceRole
 from app.core.exception_handlers import register_exception_handlers
+from app.db.repositories.instance_settings import instance_settings_repository
 from app.db.repositories.local_credentials import LocalCredentialsRepository
 from app.db.repositories.local_invites import LocalInvitesRepository
 from app.db.repositories.users import UserRepository
@@ -65,6 +68,33 @@ async def _signup(
     if invite is not None:
         body["invite"] = invite
     return await client.post("/api/v1/auth/signup", json=body)
+
+
+async def _signup_with_audit(
+    client: httpx.AsyncClient, email: str, name: str | None = None
+) -> tuple[httpx.Response, list[dict[str, object]]]:
+    """Sign up inside a wide-event boundary and return the response with the audit trail it left."""
+    body = {"email": email, "password": PASSWORD}
+    if name is not None:
+        body["name"] = name
+    async with captured_wide_event() as live:
+        response = await client.post("/api/v1/auth/signup", json=body)
+        audit = list(live.get("audit", []))
+    return response, audit
+
+
+def _closed_audit(email: str) -> list[dict[str, object]]:
+    return [
+        {
+            "msg": "signup rejected — registration closed",
+            "actor": AUDIT_ACTOR_UNAUTHENTICATED,
+            "email": email,
+        }
+    ]
+
+
+async def _open_registration() -> None:
+    await instance_settings_repository.set_value(REGISTRATION_SETTINGS_KEY, {"policy": "open"})
 
 
 async def _accounts(engine: AsyncEngine) -> tuple[int, int]:
@@ -116,3 +146,52 @@ async def test_racing_signups_on_one_invite_leave_one_member_and_no_orphans(
     ]
     assert len(members) == 1
     assert await _accounts(pg_engine) == (2, 2)
+
+
+async def test_the_first_signup_stores_an_admin_under_the_name_it_gave(
+    client: httpx.AsyncClient,
+) -> None:
+    await _signup_with_audit(client, "ada@gaia.dev", name="Ada Lovelace")
+
+    stored = await UserRepository().get_by_email("ada@gaia.dev")
+    assert stored is not None
+    assert (stored.name, stored.role) == ("Ada Lovelace", InstanceRole.ADMIN)
+
+
+async def test_a_member_signup_stores_a_member_under_the_name_it_gave(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await _signup(client, "admin@gaia.dev")).status_code == 201
+    await _open_registration()
+
+    response, _ = await _signup_with_audit(client, "grace@gaia.dev", name="Grace Hopper")
+
+    assert response.status_code == 201
+    stored = await UserRepository().get_by_email("grace@gaia.dev")
+    assert stored is not None
+    assert (stored.name, stored.role) == ("Grace Hopper", InstanceRole.MEMBER)
+
+
+async def test_a_signup_on_a_closed_instance_audits_the_refused_email(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await _signup(client, "admin@gaia.dev")).status_code == 201
+
+    response, audit = await _signup_with_audit(client, "stranger@gaia.dev")
+
+    assert response.status_code == 403
+    assert audit == _closed_audit("stranger@gaia.dev")
+
+
+async def test_losing_the_admin_claim_audits_the_refused_email(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert (await _signup(client, "admin@gaia.dev")).status_code == 201
+    monkeypatch.setattr(
+        auth_local.local_credentials_repository, "admin_exists", AsyncMock(return_value=False)
+    )
+
+    response, audit = await _signup_with_audit(client, "loser@gaia.dev")
+
+    assert response.status_code == 403
+    assert audit == _closed_audit("loser@gaia.dev")
