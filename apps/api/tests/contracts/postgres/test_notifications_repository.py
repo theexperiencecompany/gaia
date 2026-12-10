@@ -24,7 +24,16 @@ from app.db.repositories.notifications import NotificationRepository
 from app.db.repositories.users import user_repository
 from app.models.brief_document_models import BriefingModel, EditionRender
 from app.models.brief_view_models import BriefEditionNotification, BriefNoteNotification
-from app.models.notification.details_models import NotificationDetails
+from app.models.notification.details_models import (
+    ApprovalNotification,
+    NotificationDetails,
+    QuestionNotification,
+    ReminderNotification,
+    TodoFailedNotification,
+    TodoNotification,
+    WorkflowCompletedNotification,
+    WorkflowFailedNotification,
+)
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionType,
@@ -411,3 +420,143 @@ async def test_a_redirect_that_keeps_the_notification_open_leaves_its_status(rep
     assert stored is not None and stored.status == NotificationStatus.DELIVERED
     [executed] = stored.original_request.content.actions or []
     assert executed.executed is True
+
+
+TODO_ID = "6812f0b3c9a14e2b7d5a9101"
+WORKFLOW_ID = "6812f0b3c9a14e2b7d5a9102"
+REMINDER_ID = "6812f0b3c9a14e2b7d5a9103"
+APPROVAL_ID = "approval-1"
+#: The bind values every PARENTS statement draws on.
+PARENT_KEYS = {
+    "user": USER,
+    "todo": TODO_ID,
+    "workflow": WORKFLOW_ID,
+    "reminder": REMINDER_ID,
+    "approval": APPROVAL_ID,
+    "conversation": CONVERSATION_ID,
+}
+#: (insert, delete) for each kind of row a notification's details name.
+PARENTS: dict[str, tuple[str, str]] = {
+    "todo": (
+        "INSERT INTO todos (id, user_id, title) VALUES (:todo, :user, 'Pay rent')",
+        "DELETE FROM todos WHERE id = :todo",
+    ),
+    "workflow": (
+        "INSERT INTO workflows (id, user_id, title, trigger_type, delivery, created_at) "
+        "VALUES (:workflow, :user, 'Digest', 'manual', 'now', now())",
+        "DELETE FROM workflows WHERE id = :workflow",
+    ),
+    "reminder": (
+        "INSERT INTO reminders (id, user_id, payload) "
+        'VALUES (:reminder, :user, \'{"title": "t", "body": "b"}\')',
+        "DELETE FROM reminders WHERE id = :reminder",
+    ),
+    "approval": (
+        "INSERT INTO approval_ledger (approval_id, conversation_id, user_id, fingerprint, tool_name)"
+        " VALUES (:approval, :conversation, :user, 'fp', 'send_email')",
+        "DELETE FROM approval_ledger WHERE approval_id = :approval",
+    ),
+    "conversation": (
+        "SELECT 1",
+        "DELETE FROM conversations WHERE conversation_id = :conversation",
+    ),
+}
+#: Every typed detail column, read back by name.
+DETAIL_COLUMNS_SQL = (
+    "SELECT request_todo_id, request_workflow_id, request_reminder_id, request_approval_id,"
+    " request_details_conversation_id, request_details FROM notifications"
+)
+#: (details naming a row, the kind of row, the column its id is stored in, the field holding it)
+DETAIL_REFERENCES = [
+    (
+        TodoNotification(kind=NotificationKind.TODO, todo_id=TODO_ID),
+        "todo",
+        "request_todo_id",
+        "todo_id",
+    ),
+    (
+        TodoFailedNotification(kind=NotificationKind.TODO_FAILED, todo_id=TODO_ID, retry_count=3),
+        "todo",
+        "request_todo_id",
+        "todo_id",
+    ),
+    (
+        ReminderNotification(kind=NotificationKind.REMINDER, reminder_id=REMINDER_ID),
+        "reminder",
+        "request_reminder_id",
+        "reminder_id",
+    ),
+    (
+        WorkflowFailedNotification(kind=NotificationKind.WORKFLOW_FAILED, workflow_id=WORKFLOW_ID),
+        "workflow",
+        "request_workflow_id",
+        "workflow_id",
+    ),
+    (
+        WorkflowCompletedNotification(
+            kind=NotificationKind.WORKFLOW_COMPLETED,
+            workflow_id=WORKFLOW_ID,
+            conversation_id=CONVERSATION_ID,
+        ),
+        "conversation",
+        "request_details_conversation_id",
+        "conversation_id",
+    ),
+    (
+        ApprovalNotification(
+            kind=NotificationKind.APPROVAL, conversation_id=CONVERSATION_ID, approval_id=APPROVAL_ID
+        ),
+        "approval",
+        "request_approval_id",
+        "approval_id",
+    ),
+    (
+        QuestionNotification(kind=NotificationKind.QUESTION, conversation_id=CONVERSATION_ID),
+        "conversation",
+        "request_details_conversation_id",
+        "conversation_id",
+    ),
+]
+
+
+class TestDetailReferences:
+    @pytest.fixture(autouse=True)
+    async def _parents(self, repo, pg_engine) -> None:
+        async with pg_engine.begin() as connection:
+            for insert, _ in PARENTS.values():
+                await connection.execute(text(insert), PARENT_KEYS)
+
+    @pytest.mark.parametrize(("details", "parent", "column", "field"), DETAIL_REFERENCES)
+    async def test_a_detail_id_is_stored_in_its_own_keyed_column(
+        self, repo, pg_engine, details, parent, column, field
+    ):
+        await repo.create(_record("n", original_request=_request("n", details=details)))
+
+        async with pg_engine.begin() as connection:
+            [row] = (await connection.execute(text(DETAIL_COLUMNS_SQL))).mappings().all()
+
+        assert row[column] == getattr(details, field)
+        assert row["request_details"][field] is None
+        fetched = await repo.get_for_user("n", USER)
+        assert fetched is not None and fetched.original_request.details == details
+
+    @pytest.mark.parametrize(("details", "parent", "column", "field"), DETAIL_REFERENCES)
+    async def test_deleting_what_a_detail_names_keeps_the_notification_and_clears_the_id(
+        self, repo, pg_engine, details, parent, column, field
+    ):
+        await repo.create(_record("n", original_request=_request("n", details=details)))
+
+        async with pg_engine.begin() as connection:
+            await connection.execute(text(PARENTS[parent][1]), PARENT_KEYS)
+
+        fetched = await repo.get_for_user("n", USER)
+        assert fetched is not None
+        assert fetched.original_request.details == details.model_copy(update={field: None})
+
+    async def test_a_detail_cannot_name_another_users_row(self, repo):
+        details = TodoNotification(kind=NotificationKind.TODO, todo_id=TODO_ID)
+
+        with pytest.raises(RepositoryError, match="notifications_request_todo_id_user_id_fkey"):
+            await repo.create(
+                _record("n", OTHER, original_request=_request("n", OTHER, details=details))
+            )

@@ -53,9 +53,12 @@ def set_path(document: RawDocument, path: str, value: object) -> None:
     node[last] = value
 
 
-def clear_path(document: RawDocument, path: str) -> None:
-    """Null a top-level path; remove a nested one, whose sub-document's model has no null for it."""
-    if "." not in path:
+def clear_path(document: RawDocument, path: str, *, keeps_key: bool = False) -> None:
+    """Null a top-level path, or a nested one that keeps_key; remove any other nested one.
+
+    A removed key is one whose sub-document's model has no null for it.
+    """
+    if "." not in path or keeps_key:
         set_path(document, path, None)
         return
     *parents, last = path.split(".")
@@ -113,7 +116,7 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
     owner_kept = OWNER if len(reference.paths) > 1 else None
     for path in reference.paths:
         if path != owner_kept:
-            clear_path(document, path)
+            clear_path(document, path, keeps_key=reference.keeps_key)
 
 
 def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyIndex) -> None:

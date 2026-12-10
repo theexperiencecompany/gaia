@@ -16,12 +16,15 @@ from app.models.notification.notification_models import (
 from app.models.short_link_models import ShortLinkTargetType
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.keys import (
+    APPROVAL_OWNERS,
     ARTIFACT_OWNERS,
     BRIEFING_OWNERS,
     CONVERSATION_OWNERS,
     CONVERSATIONS,
+    REMINDER_OWNERS,
     TODO_OWNERS,
     USERS,
+    WORKFLOW_OWNERS,
     WORKFLOW_RUN_OWNERS,
 )
 from gaia_db_migration.normalise import drop_fields
@@ -187,6 +190,15 @@ def snapshot_published_at(document: RawDocument) -> RawDocument:
     return {**document, "snapshot": {**snapshot, "published_at": document.get("created_at")}}
 
 
+#: The table key each id a notification's details hold names; a deleted row's id moves as null.
+DETAIL_KEYS: dict[str, KeySet] = {
+    "todo_id": TODO_OWNERS,
+    "workflow_id": WORKFLOW_OWNERS,
+    "reminder_id": REMINDER_OWNERS,
+    "approval_id": APPROVAL_OWNERS,
+    "conversation_id": CONVERSATION_OWNERS,
+}
+
 #: The table key each record target kind's id names.
 LINK_TARGET_KEYS: dict[ShortLinkTargetType, KeySet] = {
     ShortLinkTargetType.TODO_DELIVERABLE: TODO_OWNERS,
@@ -209,6 +221,15 @@ CONTENT_SPECS: tuple[CollectionSpec, ...] = (
             references=(
                 Reference(("user_id",), USERS, OnMissing.DROP),
                 Reference((f"{REQUEST}.conversation_id",), CONVERSATIONS, OnMissing.NULL),
+                *(
+                    Reference(
+                        (f"{REQUEST}.{DETAILS}.{field}", "user_id"),
+                        keys,
+                        OnMissing.NULL,
+                        keeps_key=True,
+                    )
+                    for field, keys in DETAIL_KEYS.items()
+                ),
             ),
         ),
         Shape(

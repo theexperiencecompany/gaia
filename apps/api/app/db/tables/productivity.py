@@ -457,6 +457,7 @@ class ReminderRow(Base):
             parent_key="conversation_id",
         ),
         object_id(),
+        owner_key(),
         one_of("status", members(ScheduledTaskStatus)),
         one_of("pause_reason", members(DeactivationReason)),
         CheckConstraint(

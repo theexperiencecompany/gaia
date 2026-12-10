@@ -69,6 +69,7 @@ CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
     ("user_onboarding", "getting_started_conversation_id", "SET NULL"),
     ("user_onboarding", "holo_conversation_id", "SET NULL"),
     ("notifications", "request_conversation_id", "SET NULL"),
+    ("notifications", "request_details_conversation_id", "SET NULL"),
     ("todos", "source_conversation_id", "SET NULL"),
     ("reminders", "source_conversation_id", "SET NULL"),
     ("workflows", "source_conversation_id", "SET NULL"),
@@ -76,6 +77,14 @@ CONVERSATION_KEYS: tuple[tuple[str, str, str], ...] = (
     ("browser_tasks", "conversation_id", "CASCADE"),
     ("memories", "source_conversation_id", "SET NULL"),
     ("memory_conversation_chunks", "conversation_id", "CASCADE"),
+)
+#: (column, referenced table, referenced key) for each row a notification's details name; deleting
+#: the row clears the id and keeps the notification.
+NOTIFICATION_DETAIL_KEYS: tuple[tuple[str, str, str], ...] = (
+    ("request_todo_id", "todos", "id"),
+    ("request_workflow_id", "workflows", "id"),
+    ("request_reminder_id", "reminders", "id"),
+    ("request_approval_id", "approval_ledger", "approval_id"),
 )
 #: (table, old name, new name) for each column of a table created before Alembic that now keys
 #: a conversation: memory ingestion always wrote a conversation id there, or an email's key the
@@ -190,6 +199,11 @@ FOREIGN_KEY_INDEXES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("memory_episode_entries", ("episode_id", "user_id")),
     ("memory_graph_edges", ("memory_id", "user_id")),
     ("notifications", ("request_conversation_id", "user_id")),
+    ("notifications", ("request_details_conversation_id", "user_id")),
+    ("notifications", ("request_todo_id", "user_id")),
+    ("notifications", ("request_workflow_id", "user_id")),
+    ("notifications", ("request_reminder_id", "user_id")),
+    ("notifications", ("request_approval_id", "user_id")),
     ("pending_brief_items", ("conversation_id", "user_id")),
     ("reminders", ("source_conversation_id", "user_id")),
     ("signal_memory", ("integration_id",)),
@@ -1167,7 +1181,8 @@ def upgrade() -> None:
     sa.CheckConstraint("outcome IN ('approved', 'cancelled', 'denied', 'expired', 'withdrawn')", name=op.f('approval_ledger_outcome_check')),
     sa.ForeignKeyConstraint(['conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('approval_ledger_conversation_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('approval_ledger_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('approval_id', name=op.f('approval_ledger_pkey'))
+    sa.PrimaryKeyConstraint('approval_id', name=op.f('approval_ledger_pkey')),
+    sa.UniqueConstraint('approval_id', 'user_id', name=op.f('approval_ledger_approval_id_user_id_key'))
     )
     op.create_index('ix_approval_ledger_action_executing_started_at', 'approval_ledger', ['action', 'executing_started_at'], unique=False)
     op.create_index('ix_approval_ledger_conversation_id_outcome', 'approval_ledger', ['conversation_id', 'outcome'], unique=False)
@@ -1302,6 +1317,11 @@ def upgrade() -> None:
     sa.Column('request_message_class', sa.Text(), server_default='routine', nullable=False),
     sa.Column('request_conversation_id', sa.Text(), nullable=True),
     sa.Column('request_message', sa.Text(), nullable=True),
+    sa.Column('request_todo_id', sa.Text(), nullable=True),
+    sa.Column('request_workflow_id', sa.Text(), nullable=True),
+    sa.Column('request_reminder_id', sa.Text(), nullable=True),
+    sa.Column('request_approval_id', sa.Text(), nullable=True),
+    sa.Column('request_details_conversation_id', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("request_message_class IN ('expiring', 'routine', 'urgent', 'user_timed', 'user_triggered')", name=op.f('notifications_request_message_class_check')),
     sa.CheckConstraint("request_source IN ('ai_agent', 'ai_calendar_event', 'ai_email_draft', 'ai_reminder', 'ai_todo_added', 'ai_todo_suggestion', 'approval', 'background_job', 'email_trigger', 'integration_expired', 'system_workflows_provisioned', 'todo_trigger', 'usage_limit', 'workflow_completed', 'workflow_failed')", name=op.f('notifications_request_source_check')),
@@ -1363,7 +1383,8 @@ def upgrade() -> None:
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('reminders_pause_reason_check')),
     sa.CheckConstraint("status IN ('cancelled', 'completed', 'executing', 'failed', 'paused', 'scheduled')", name=op.f('reminders_status_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('reminders_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('reminders_pkey'))
+    sa.PrimaryKeyConstraint('id', name=op.f('reminders_pkey')),
+    sa.UniqueConstraint('id', 'user_id', name=op.f('reminders_id_user_id_key'))
     )
     op.create_index('ix_reminders_scheduled_at', 'reminders', ['scheduled_at'], unique=False)
     op.create_index('ix_reminders_source_conversation_id', 'reminders', ['source_conversation_id'], unique=False, postgresql_where=sa.text('source_conversation_id IS NOT NULL'))
@@ -1959,6 +1980,12 @@ def upgrade() -> None:
     op.create_foreign_key(
         op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', 'todos', ['source_todo_id', 'user_id'], ['id', 'user_id'], ondelete='CASCADE'
     )
+    for column, referenced, referenced_column in NOTIFICATION_DETAIL_KEYS:
+        op.create_foreign_key(
+            op.f(f"notifications_{column}_user_id_fkey"), "notifications", referenced,
+            [column, "user_id"], [referenced_column, "user_id"],
+            ondelete=_on_delete(column, "SET NULL"),
+        )
     # ### end Alembic commands ###
     # A conversation has one owner, so its rows' user_id follows from conversation_id; without
     # this the planner multiplies the two filters' selectivities and picks a bitmap scan for a
@@ -2083,6 +2110,8 @@ def downgrade() -> None:
     op.drop_constraint(op.f('conversations_workflow_id_user_id_fkey'), 'conversations', type_='foreignkey')
     op.drop_constraint(op.f('workflows_source_todo_id_user_id_fkey'), 'workflows', type_='foreignkey')
     op.drop_constraint(op.f('user_integrations_user_id_integration_id_primary_account_id_fkey'), 'user_integrations', type_='foreignkey')
+    for column, _, _ in NOTIFICATION_DETAIL_KEYS:
+        op.drop_constraint(op.f(f"notifications_{column}_user_id_fkey"), "notifications", type_="foreignkey")
     # ### commands auto generated by Alembic - please adjust! ###
     op.drop_table('user_onboarding_steps')
     op.drop_index('ix_user_nurture_events_user_id', table_name='user_nurture_events')

@@ -588,12 +588,26 @@
         "description": "A gated action waiting on the user's approval, in the conversation its card waits in.",
         "properties": {
           "approval_id": {
-            "title": "Approval Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
           },
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "approval",
@@ -22268,8 +22282,15 @@
         "description": "A run waiting on the user's answer, in the conversation it asked in.",
         "properties": {
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "question",
@@ -23691,8 +23712,15 @@
             "type": "string"
           },
           "reminder_id": {
-            "title": "Reminder Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Id"
           }
         },
         "required": [
@@ -28663,8 +28691,15 @@
             "type": "integer"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -28922,8 +28957,15 @@
             "type": "string"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -29456,8 +29498,15 @@
             "type": "string"
           },
           "todo_id": {
-            "title": "Todo Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todo Id"
           }
         },
         "required": [
@@ -33818,8 +33867,15 @@
         "description": "A finished workflow run; its result is in the conversation.",
         "properties": {
           "conversation_id": {
-            "title": "Conversation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
           },
           "kind": {
             "const": "workflow_completed",
@@ -33827,8 +33883,15 @@
             "type": "string"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -34481,8 +34544,15 @@
             "type": "string"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [
@@ -34580,8 +34650,15 @@
             "type": "array"
           },
           "workflow_id": {
-            "title": "Workflow Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
           }
         },
         "required": [

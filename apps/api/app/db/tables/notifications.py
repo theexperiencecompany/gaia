@@ -70,11 +70,29 @@ class NotificationRow(Base):
     # The notification is history: a deleted chat leaves it, naming no conversation.
     request_conversation_id: Mapped[str | None] = mapped_column(Text)
     request_message: Mapped[str | None] = mapped_column(Text)
+    # The rows the details name, each cleared (not cascaded) when that row is deleted.
+    request_todo_id: Mapped[str | None] = mapped_column(Text)
+    request_workflow_id: Mapped[str | None] = mapped_column(Text)
+    request_reminder_id: Mapped[str | None] = mapped_column(Text)
+    request_approval_id: Mapped[str | None] = mapped_column(Text)
+    request_details_conversation_id: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
         owned_reference(
             "request_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
+        owned_reference("request_todo_id", "todos", OnDelete.SET_NULL),
+        owned_reference("request_workflow_id", "workflows", OnDelete.SET_NULL),
+        owned_reference("request_reminder_id", "reminders", OnDelete.SET_NULL),
+        owned_reference(
+            "request_approval_id", "approval_ledger", OnDelete.SET_NULL, parent_key="approval_id"
+        ),
+        owned_reference(
+            "request_details_conversation_id",
             "conversations",
             OnDelete.SET_NULL,
             parent_key="conversation_id",
