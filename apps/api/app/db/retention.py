@@ -96,6 +96,5 @@ async def _purge(rule: Retention, now: datetime) -> int:
     if rule.only is not None:
         where.append(rule.only)
     result = await current_unit().execute(delete(rule.table).where(*where))
-    return int(
-        getattr(result, "rowcount", 0)
-    )  # pragma: no mutate — a DELETE always carries a rowcount
+    # a DELETE always carries a rowcount, so the default is never read
+    return int(getattr(result, "rowcount", 0))  # pragma: no mutate

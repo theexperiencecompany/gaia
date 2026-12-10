@@ -583,6 +583,12 @@ class TestResetSession:
 
         assert result is not None
         mock_bot_repo.delete_by_session_key.assert_awaited_once_with("discord:user123:user123")
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert (claim["session_key"], claim["platform_user_id"]) == (
+            "discord:user123:user123",
+            "user123",
+        )
+        assert mock_create_conversation.await_args.args[1] is sample_user
 
     async def test_resetting_a_channel_session_deletes_that_channels_key(
         self,

@@ -178,7 +178,8 @@ class PaymentWebhookService:
         Dodo's redelivery is a clean run. Side effects run only once it committed.
         """
         event_type_raw = str(webhook_data.get("type", "unknown"))
-        result: DodoWebhookProcessingResult | None = None
+        # every attempt of process() resets it first, so this value is never read
+        result: DodoWebhookProcessingResult | None = None  # pragma: no mutate
 
         @unit_of_work
         async def process() -> DodoWebhookProcessingResult:

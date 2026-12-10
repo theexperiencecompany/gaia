@@ -105,7 +105,7 @@ class TestTransaction:
 
         @unit_of_work
         async def outer_fails() -> None:
-            await inner(current_unit())
+            await inner(outer=current_unit())
             raise RuntimeError("the outer unit fails after the inner one finished")
 
         with pytest.raises(RuntimeError):
@@ -423,15 +423,15 @@ class TestConflictRetry:
         effects: list[str] = []
 
         @unit_of_work
-        async def writes() -> str:
+        async def writes(*, webhook_id: str) -> str:
             async def effect() -> None:
                 effects.append("effect")
 
             current_unit().after_commit(effect)
-            await webhooks.create(_webhook("a"))
+            await webhooks.create(_webhook(webhook_id))
             return "done"
 
-        assert await writes() == "done"
+        assert await writes(webhook_id="a") == "done"
 
         assert effects == ["effect"]
         assert await _committed_ids(pg_engine) == {"a"}
