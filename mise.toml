@@ -484,6 +484,11 @@ description = "Copy the source MongoDB (read-only login, MIGRATION_SOURCE_MONGO_
 env = { LOG_LEVEL = "ERROR" }
 run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-transfer"
 
+[tasks."db:catchup-native"]
+description = "Cutover window, after the Mongo catch-up: bring the native tables at POSTGRES_MIGRATION_URL to prod's. Compares each row's key and md5 on prod (read-only, MIGRATION_SOURCE_POSTGRES_URL) and the pre-copy mirror (MIGRATION_MIRROR_POSTGRES_URL); LangGraph's rows are copied as they are, every other changed row is converted by our migrations in a scratch database recreated from MIGRATION_SCRATCH_TEMPLATE_URL (the dump's schema, no rows) and written over its key. Deleted keys are deleted, 0001's memory unfork runs again, NOT VALID keys are validated. Safe to re-run"
+env = { LOG_LEVEL = "ERROR", PYTHONPATH = "apps/api" }
+run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-catchup-native"
+
 [tasks."db:verify"]
 description = "Prove the Postgres at POSTGRES_URL holds exactly the source MongoDB: every document normalised again and compared with what the app's repository reads back (differences by collection, id and field path, never values), counts reconciled with the transfer report's quarantine, every foreign key checked row by row, no constraint left NOT VALID"
 env = { LOG_LEVEL = "ERROR" }

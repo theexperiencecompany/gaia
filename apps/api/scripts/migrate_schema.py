@@ -17,9 +17,12 @@ from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import upgrade_to_head
 
 
-async def migrate_schema() -> None:
-    """Bring Alembic's schema and LangGraph's tables to this release before any step or server reads them."""
-    migrator = settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
+async def migrate_schema(url: str | None = None) -> None:
+    """Bring Alembic's schema and LangGraph's tables to this release before any step or server reads them.
+
+    Without url, the app's migrator database; the cutover catch-up passes its scratch database.
+    """
+    migrator = url or settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
     engine = create_postgres_engine(migrator, poolclass=NullPool)
     try:
         async with engine.begin() as connection:
