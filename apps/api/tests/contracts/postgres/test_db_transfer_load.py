@@ -59,7 +59,9 @@ async def test_an_upserted_conversation_gets_its_generated_columns_from_its_stat
     rows = CONVERSATIONS.move(_stored_conversation(user_id, conversation_id)).rows["conversations"]
 
     async with pg_engine.begin() as connection:
-        await load.upsert(connection, "conversations", rows, key="conversation_id")
+        await load.upsert(
+            connection, "conversations", rows, key="conversation_id", absent=load.Absent.KEEP
+        )
 
     async with pg_engine.connect() as connection:
         stored = (
@@ -72,3 +74,24 @@ async def test_an_upserted_conversation_gets_its_generated_columns_from_its_stat
             )
         ).one()
     assert tuple(stored) == ("idle", False, False, False)
+
+
+async def test_a_transfer_load_leaves_the_rollback_change_log_empty(pg_engine: AsyncEngine) -> None:
+    """Rows the transfer loads predate cutover, so neither its COPY nor its upsert is a change to roll back."""
+    user_id, conversation_id = new_object_id(), "7c0f4a52-3a8e-4d55-9a37-6f1c2b9e0d41"
+    await ensure_postgres_user(pg_engine, user_id)
+    rows = CONVERSATIONS.move(_stored_conversation(user_id, conversation_id)).rows["conversations"]
+
+    async with pg_engine.begin() as connection:
+        await load.copy(connection, "conversations", rows)
+        await load.upsert(
+            connection, "conversations", rows, key="conversation_id", absent=load.Absent.KEEP
+        )
+
+    async with pg_engine.connect() as connection:
+        logged = (
+            await connection.execute(
+                text("SELECT count(*) FROM row_changes WHERE table_name = 'conversations'")
+            )
+        ).scalar_one()
+    assert logged == 0

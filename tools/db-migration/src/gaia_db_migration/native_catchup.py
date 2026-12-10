@@ -34,7 +34,6 @@ from sqlalchemy.schema import ForeignKeyConstraint
 from app.config.settings import settings
 from app.db.postgresql import Base
 from app.db.schema_migrations import alembic_config, validate_constraints
-from app.db.tables.touch import TOUCH_UPDATED_AT
 from gaia_db_migration import load
 from gaia_db_migration.native_tables import (
     Connection,
@@ -65,7 +64,6 @@ SCRATCH_TEMPLATE_URL_ENV = "MIGRATION_SCRATCH_TEMPLATE_URL"
 #: The revision whose cross-row repair runs again over the caught-up memories.
 BASELINE_REVISION = "0001_baseline"
 UNIQUE_PARENT_INDEX = "uq_memories_parent"
-HAS_TOUCH_TRIGGER = sql.SQL("SELECT 1 FROM pg_trigger WHERE tgrelid = %s::regclass AND tgname = %s")
 
 
 class ShapeMismatchError(RuntimeError):
@@ -232,11 +230,6 @@ async def stage(
     return staged
 
 
-async def _touched(raw: Connection, name: str) -> bool:
-    found = await (await raw.execute(HAS_TOUCH_TRIGGER, (name, TOUCH_UPDATED_AT))).fetchone()
-    return found is not None
-
-
 async def replace_converted(
     target: TargetConnection, scratch: Connection, shape: Shape, keys: Collection[Key]
 ) -> None:
@@ -257,22 +250,18 @@ async def replace_converted(
         else sql.SQL("NOTHING")
     )
     overriding = sql.SQL("OVERRIDING SYSTEM VALUE " if shape.identity else "")
-    touched = await _touched(raw, shape.table)
-    if touched:
-        await load.set_update_stamp(target, shape.table, enable=False)
-    await raw.execute(
-        sql.SQL("INSERT INTO {} ({}) {}SELECT {} FROM {} ON CONFLICT ({}) DO {}").format(
-            sql.Identifier(shape.table),
-            names(shape.columns),
-            overriding,
-            names(shape.columns),
-            sql.Identifier(staged.name),
-            names(shape.key),
-            action,
+    async with load.row_triggers_off(target, [shape.table]):
+        await raw.execute(
+            sql.SQL("INSERT INTO {} ({}) {}SELECT {} FROM {} ON CONFLICT ({}) DO {}").format(
+                sql.Identifier(shape.table),
+                names(shape.columns),
+                overriding,
+                names(shape.columns),
+                sql.Identifier(staged.name),
+                names(shape.key),
+                action,
+            )
         )
-    )
-    if touched:
-        await load.set_update_stamp(target, shape.table, enable=True)
 
 
 def _joined(key: ForeignKeyConstraint, child: str, parent: str) -> sql.Composed:

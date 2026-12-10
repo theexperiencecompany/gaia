@@ -346,9 +346,10 @@ async def forget_gone(
     }
     gone = sorted(held - present)
     if gone:
-        await connection.execute(
-            delete(target).where(key == any_(bindparam("gone", gone, type_=ARRAY(Text))))
-        )
+        async with load.row_triggers_off(connection, spec.tables):
+            await connection.execute(
+                delete(target).where(key == any_(bindparam("gone", gone, type_=ARRAY(Text))))
+            )
     return len(gone)
 
 
