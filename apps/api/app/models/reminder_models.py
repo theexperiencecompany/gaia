@@ -3,6 +3,7 @@ Reminder models for task scheduling system.
 """
 
 from datetime import UTC, datetime, timedelta
+import re
 from typing import NamedTuple
 
 from pydantic import (
@@ -24,7 +25,10 @@ from app.models.scheduler_models import (
     ScheduledTaskStatus,
 )
 from app.utils.schedule import RecurringSchedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
+
+#: The (+|-)HH:MM shape an offset field takes; ValidTimezone checks the range.
+_OFFSET_SHAPE = re.compile(r"^[+-]\d{2}:\d{2}$")
 
 # Use the base scheduler status directly
 ReminderStatus = ScheduledTaskStatus
@@ -71,7 +75,7 @@ class ReminderModel(BaseScheduledTask):
             "in its langgraph thread. None for reminders created outside a chat."
         ),
     )
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None,
         description=(
             "UTC offset (or IANA name) the recurrence is computed in, captured from "
@@ -133,7 +137,7 @@ class CreateReminderRequest(BaseModel):
         description="Stop executing after this date (optional); defaults to 180 days after creation",
     )
     payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None,
         description=(
             "IANA name or ±HH:MM offset the schedule runs in (the recurrence "
@@ -144,14 +148,6 @@ class CreateReminderRequest(BaseModel):
         default=None,
         description="The chat that created the reminder; delivery target when it fires.",
     )
-
-    @field_validator("timezone")
-    @classmethod
-    def canonicalize_timezone(cls, v: str | None) -> str | None:
-        """Persist the canonical zone so re-arm/recovery never reparses a raw value."""
-        if v is None:
-            return None
-        return Timezone.parse(v).value
 
     @field_validator("scheduled_at")
     @classmethod
@@ -220,7 +216,7 @@ class CreateReminderToolRequest(BaseModel):
         None,
         description="Date/time for when the reminder should run (YYYY-MM-DD HH:MM:SS format)",
     )
-    timezone_offset: str | None = Field(
+    timezone_offset: ValidTimezone | None = Field(
         None,
         description="Timezone offset in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
     )
@@ -229,7 +225,7 @@ class CreateReminderToolRequest(BaseModel):
         None,
         description="Date/time after which no more runs (YYYY-MM-DD HH:MM:SS format)",
     )
-    stop_after_timezone_offset: str | None = Field(
+    stop_after_timezone_offset: ValidTimezone | None = Field(
         None,
         description="Timezone offset for stop_after in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
     )
@@ -243,7 +239,7 @@ class CreateReminderToolRequest(BaseModel):
             "scheduled_at / timezone_offset are ignored."
         ),
     )
-    home_timezone: str | None = Field(
+    home_timezone: ValidTimezone | None = Field(
         None,
         description=(
             "User's home timezone (IANA or ±HH:MM), the zone absolute clock times "
@@ -270,15 +266,12 @@ class CreateReminderToolRequest(BaseModel):
             raise ValueError("delay_seconds must be greater than 0")
         return v
 
-    @field_validator("timezone_offset", "stop_after_timezone_offset")
+    @field_validator("timezone_offset", "stop_after_timezone_offset", mode="before")
     @classmethod
     def validate_timezone_offset(cls, v: str | None) -> str | None:
-        """Validate timezone offset format (+|-)HH:MM"""
-        if v is not None:
-            import re  # noqa: PLC0415 -- stdlib import kept local to this validator branch
-
-            if not re.match(r"^[+-]\d{2}:\d{2}$", v):
-                raise ValueError("Timezone offset must be in (+|-)HH:MM format")
+        """Refuse a zone name here: these fields hold a (+|-)HH:MM offset, its range checked after."""
+        if v is not None and not _OFFSET_SHAPE.match(v):
+            raise ValueError("Timezone offset must be in (+|-)HH:MM format")
         return v
 
     @staticmethod
@@ -296,7 +289,7 @@ class CreateReminderToolRequest(BaseModel):
             raise ValueError(
                 f"Invalid {field_name} format: {raw}. Use YYYY-MM-DD HH:MM:SS format. Error: {e}"
             ) from e
-        tzinfo = Timezone.parse(offset).tzinfo if offset else home_tz.tzinfo
+        tzinfo = Timezone.parse_strict(offset).tzinfo if offset else home_tz.tzinfo
         return dt.astimezone(tzinfo) if dt.tzinfo is not None else dt.replace(tzinfo=tzinfo)
 
     def to_create_reminder_request(self) -> "CreateReminderRequest":
@@ -306,7 +299,7 @@ class CreateReminderToolRequest(BaseModel):
         user's HOME zone (IANA, DST-aware); relative delays are measured from
         the server's current instant. The agent never does timezone math.
         """
-        home_tz = Timezone.parse(self.home_timezone)
+        home_tz = Timezone.parse_strict(self.home_timezone)
 
         processed_scheduled_at = None
         if self.delay_seconds is not None:
@@ -479,5 +472,5 @@ class ReminderUpdate(BaseModel):
     stop_after: datetime | None = None
     payload: StaticReminderPayload | None = None
     occurrence_count: Int32 | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     pause_reason: DeactivationReason | None = None

@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -28,6 +27,7 @@ from app.db.tables.column_kinds import (
 )
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     created_at_column,
     literal_members,
@@ -171,7 +171,7 @@ class UsageSnapshotRow(Base):
         server_default="[]",
         comment="FeatureUsage per feature and period; replaced whole on every hourly merge",
     )
-    snapshot_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    snapshot_date: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 import sys
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import dead_columns
@@ -144,13 +146,16 @@ def test_a_column_a_response_schema_carries_is_read_by_the_client(tmp_path: Path
     assert dead_columns.check([table]) == []
 
 
-def test_a_column_a_trigger_inserts_counts_as_written(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "insert",
+    [
+        "INSERT INTO notes (id, title, logged) VALUES (1, 2, 3)",
+        "INSERT INTO public.notes (id, title, logged) VALUES (1, 2, 3)",
+    ],
+)
+def test_a_column_a_trigger_inserts_counts_as_written(tmp_path: Path, insert: str) -> None:
     table = _table(tmp_path, "    logged: Mapped[str] = mapped_column(Text)\n")
-    _write(
-        tmp_path,
-        "api/app/db/tables/triggers.py",
-        "FN = 'INSERT INTO notes (id, title, logged) VALUES (1, 2, 3)'\n",
-    )
+    _write(tmp_path, "api/app/db/tables/triggers.py", f"FN = {insert!r}\n")
     _write(
         tmp_path, "api/app/services/notes.py", _USES_TITLE + "def g(row):\n    return row.logged\n"
     )

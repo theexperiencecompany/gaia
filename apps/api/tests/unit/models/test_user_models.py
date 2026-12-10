@@ -20,7 +20,7 @@ from app.models.user_models import (
 
 
 class TestOnboardingRequestTimezone:
-    """The timezone field validator delegates to the canonical is_valid_timezone."""
+    """The timezone field is a ValidTimezone: canonical when known, refused when not."""
 
     def _build(self, timezone: object) -> OnboardingRequest:
         return OnboardingRequest.model_validate(
@@ -29,7 +29,7 @@ class TestOnboardingRequestTimezone:
 
     @pytest.mark.parametrize(
         "tz",
-        ["Asia/Kolkata", "America/New_York", "+05:30", "-08:00", "UTC", "utc"],
+        ["Asia/Kolkata", "America/New_York", "+05:30", "-08:00", "UTC"],
     )
     def test_valid_timezone_preserved(self, tz):
         m = self._build(tz)
@@ -41,7 +41,7 @@ class TestOnboardingRequestTimezone:
 
     @pytest.mark.parametrize(
         "tz",
-        ["Not/AZone", "Mars/Phobos", "+5:30"],
+        ["Not/AZone", "Mars/Phobos", "+5:30", ""],
     )
     def test_invalid_timezone_raises(self, tz):
         with pytest.raises(ValidationError):
@@ -51,9 +51,8 @@ class TestOnboardingRequestTimezone:
         m = self._build(None)
         assert m.timezone is None
 
-    def test_empty_timezone_allowed(self):
-        m = self._build("")
-        assert m.timezone == ""
+    def test_a_lowercase_utc_is_stored_canonical(self):
+        assert self._build("utc").timezone == "UTC"
 
 
 @pytest.mark.unit

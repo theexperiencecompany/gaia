@@ -1173,15 +1173,6 @@ class TestGetUserTz:
         assert tz == "America/New_York"
         lookup.assert_awaited_once_with("u1")
 
-    async def test_invalid_timezone_name_falls_back_to_utc(self):
-        with patch(
-            "app.agents.tools.tracked_todo_fields.get_user_by_id",
-            new_callable=AsyncMock,
-            return_value=UserDocument(email="user@example.com", timezone="Not/A_Real_Zone"),
-        ):
-            tz = await get_user_tz("u1")
-        assert tz == "UTC"
-
     async def test_no_user_found_falls_back_to_utc(self):
         with patch(
             "app.agents.tools.tracked_todo_fields.get_user_by_id",

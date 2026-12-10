@@ -44,9 +44,9 @@ async def require_user(user_id: str) -> UserDocument:
 
 
 async def get_profile_timezone(user_id: str) -> Timezone:
-    """Return the timezone on the user's profile; UTC when they have none or it is not one."""
+    """Return the timezone on the user's profile; UTC when they have none."""
     user = await get_user_by_id(user_id)
-    return Timezone.parse(user.timezone if user else None)
+    return Timezone.parse_strict(user.timezone if user else None)
 
 
 async def update_user_profile(

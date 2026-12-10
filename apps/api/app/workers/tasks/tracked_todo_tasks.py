@@ -141,13 +141,12 @@ PAYWALL_FEATURE_TRACKED_TODO = "tracked_todo"
 async def _load_user_with_tz(user_id: str) -> tuple[AuthenticatedUser, Timezone]:
     """Fetch the owner once and resolve their home timezone; OwnerNotFoundError when there is no owner.
 
-    Timezone.parse keeps a stored ±HH:MM offset from crashing ZoneInfo and reads
-    an unset zone as UTC.
+    A stored ±HH:MM offset resolves like an IANA name; an unset zone is UTC.
     """
     # The full context: narrowing to the fields read here would drop
     # onboarding, which the run's context needs.
     user_data = await require_owner(user_id)
-    return user_data, Timezone.parse(user_data.timezone)
+    return user_data, Timezone.parse_strict(user_data.timezone)
 
 
 async def _retire_ownerless_todo(doc: TodoDocument) -> str:
@@ -1307,7 +1306,7 @@ def _compute_next_run(
     croniter for cron expressions. Returns None if unrecognised.
     """
     # Canonical, offset-safe zone resolution (a stored ±HH:MM won't crash here).
-    home_tz = Timezone.parse(recurrence_tz)
+    home_tz = Timezone.parse_strict(recurrence_tz)
     tz = home_tz.tzinfo
 
     now_utc = datetime.now(UTC)

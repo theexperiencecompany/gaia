@@ -1,8 +1,9 @@
 """Daily activity for the usage heatmap, aggregated from the llm_calls ledger.
 
-Each UTC day's count is the user's distinct charged requests that day, so the
-year contribution grid and the percentile badge are backed by durable Postgres
-data, not the short-lived Redis rate-limit counters.
+Each day's count is the user's distinct charged requests on that day of their
+own calendar, so the year contribution grid and the percentile badge are backed
+by durable Postgres data, not the short-lived Redis rate-limit counters. The
+cross-user percentile compares UTC days, the one calendar every user shares.
 """
 
 from datetime import UTC, date, datetime, timedelta
@@ -16,6 +17,7 @@ from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.schemas.usage import ActivityDay, BadgeTier, UsageActivityResponse
 from app.services.email import send_badge_earned_email
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 _THRESHOLDS_KEY = "usage:activity_pct_thresholds"
@@ -55,34 +57,30 @@ def _tier_for_total(total: int, thresholds: dict[str, float]) -> BadgeTier | Non
     return None
 
 
-def _day(dt: datetime) -> date:
-    return dt.astimezone(UTC).date()
-
-
-def _current_streak(counts: dict[date, int], end: datetime) -> int:
-    """Return consecutive active days ending now.
+def _current_streak(counts: dict[date, int], today: date) -> int:
+    """Return consecutive active days ending today.
 
     A long run that ended months ago must show 0, not its historical length.
     Today not being active yet doesn't break the run — count from yesterday.
     """
-    cursor = end
-    if counts.get(_day(cursor), 0) <= 0:
+    cursor = today
+    if counts.get(cursor, 0) <= 0:
         cursor -= timedelta(days=1)
     streak = 0
-    while counts.get(_day(cursor), 0) > 0:
+    while counts.get(cursor, 0) > 0:
         streak += 1
         cursor -= timedelta(days=1)
     return streak
 
 
-async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
-    """Trailing days of daily counts and tokens, plus streak, percentile, and tier."""
-    end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+async def get_activity(user_id: str, days: int, zone: Timezone) -> UsageActivityResponse:
+    """Trailing days, on the user's calendar in zone, of daily counts and tokens, plus streak, percentile, and tier."""
+    end = zone.now().date()
     start = end - timedelta(days=days - 1)
 
     # Raw USD never goes to the client (see get_budget_status); tokens do, since
     # they're a capability number, not COGS.
-    rows = await llm_calls_repository.daily_usage_since(user_id, _day(start))
+    rows = await llm_calls_repository.daily_usage_since(user_id, start, zone)
     by_day = {row.date: row for row in rows}
     counts = {date: row.count for date, row in by_day.items()}
 
@@ -91,7 +89,7 @@ async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
     total_tokens = 0
     cursor = start
     while cursor <= end:
-        key = _day(cursor)
+        key = cursor
         row = by_day.get(key)
         c = row.count if row else 0
         tokens = (row.input_tokens + row.output_tokens) if row else 0
@@ -111,12 +109,12 @@ async def get_activity(user_id: str, days: int) -> UsageActivityResponse:
         cursor += timedelta(days=1)
 
     # Reuse the already-loaded window for the percentile total instead of a second
-    # find, valid only when this window fully covers the trailing 30 days (start
-    # on or before window_start). Short windows don't, so _percentile_tier reads it itself.
+    # find, valid only when it is in UTC days, as the cross-user thresholds are, and
+    # covers the trailing 30 days. Otherwise _percentile_tier reads it itself.
     window_start = _percentile_window_start()
     mine = (
         sum(c for d, c in counts.items() if d >= window_start)
-        if _day(start) <= window_start
+        if zone.is_utc and start <= window_start
         else None
     )
     percentile, tier = await _percentile_tier(user_id, window_start, mine)
@@ -138,7 +136,7 @@ def _percentile_window_start() -> date:
     _PERCENTILE_WINDOW_DAYS - 1) — subtracting the full count would include
     one extra day.
     """
-    return _day(datetime.now(UTC) - timedelta(days=_PERCENTILE_WINDOW_DAYS - 1))
+    return (datetime.now(UTC) - timedelta(days=_PERCENTILE_WINDOW_DAYS - 1)).date()
 
 
 async def _percentile_tier(
@@ -152,7 +150,10 @@ async def _percentile_tier(
     """
     if mine is None:
         mine = sum(
-            row.count for row in await llm_calls_repository.daily_usage_since(user_id, window_start)
+            row.count
+            for row in await llm_calls_repository.daily_usage_since(
+                user_id, window_start, Timezone.utc()
+            )
         )
     if mine <= 0:
         return None, None

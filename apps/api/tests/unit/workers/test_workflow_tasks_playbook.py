@@ -2683,15 +2683,6 @@ class TestTheScheduleZoneIsTheFallbackForABlankProfile:
 
         assert resolved.timezone == Timezone.parse("Europe/Lisbon").value
 
-    async def test_a_blank_schedule_zone_is_not_treated_as_a_zone(self) -> None:
-        """A stored "   " must read as "never picked one", not as a name to parse."""
-        workflow = _workflow()
-        workflow.trigger_config.timezone = "   "
-        with patch(f"{MODULE}.log", MagicMock()):
-            resolved = _in_run_timezone(workflow, AuthenticatedUser(user_id=USER_ID))
-
-        assert resolved.timezone == Timezone.utc().value
-
 
 def _narration_failed_replay(reason: str) -> tuple[str, PlaybookRunResult]:
     """Build a replay whose steps all ran and whose end-of-run summary raised."""

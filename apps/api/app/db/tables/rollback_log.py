@@ -8,19 +8,20 @@ parent's id, the Mongo document the deleted row was part of.
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, PrimaryKeyConstraint, Text, func
+from sqlalchemy import Index, PrimaryKeyConstraint, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import own_handle
+from app.db.tables.columns import AwareDateTime
 
 LOG_DELETE = "rollback_log_delete"
 
 CREATE_FUNCTIONS: tuple[str, ...] = (
     """
-    CREATE FUNCTION rollback_log_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+    CREATE FUNCTION rollback_log_delete() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
     BEGIN
-        INSERT INTO row_tombstones (table_name, id, user_id, deleted_at)
+        INSERT INTO public.row_tombstones (table_name, id, user_id, deleted_at)
         VALUES (TG_TABLE_NAME, to_jsonb(OLD) ->> TG_ARGV[0], to_jsonb(OLD) ->> 'user_id', now())
         ON CONFLICT DO NOTHING;
         RETURN OLD;
@@ -43,7 +44,7 @@ class RowTombstoneRow(Base):
     #: The deleted row's owner, where it has one: with id, the key of a document keyed per user.
     user_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     deleted_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+        AwareDateTime(), nullable=False, server_default=func.now()
     )
 
     __table_args__ = (

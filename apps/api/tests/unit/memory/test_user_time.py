@@ -41,10 +41,12 @@ class TestResolveUserTimezone:
             tz = await user_time.resolve_user_timezone(USER)
         assert tz.is_utc
 
-    async def test_invalid_timezone_falls_back_to_utc_without_raising(self) -> None:
-        with _patch_user("Not/AZone"):
-            tz = await user_time.resolve_user_timezone(USER)
-        assert tz.is_utc
+    async def test_an_unknown_stored_timezone_is_refused_rather_than_read_as_utc(self) -> None:
+        with (
+            _patch_user("Not/AZone"),
+            pytest.raises(ValueError, match="unknown timezone 'Not/AZone'"),
+        ):
+            await user_time.resolve_user_timezone(USER)
 
 
 @pytest.mark.unit

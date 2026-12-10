@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     Index,
     Integer,
     PrimaryKeyConstraint,
@@ -20,6 +19,7 @@ from app.constants.chat import ConversationSource
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
+    AwareDateTime,
     OnDelete,
     created_at_column,
     members,
@@ -121,8 +121,8 @@ class E2bSandboxRow(Base):
     workspace_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     total_invocations: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()
-    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_used_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    paused_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     # An ISO string, as the model declares it.
     last_canary_ts: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = updated_at_column()

@@ -8,7 +8,6 @@ from sqlalchemy import (
     CheckConstraint,
     ColumnElement,
     Computed,
-    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -32,6 +31,7 @@ from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, Process, external_id, own_handle, process_id
 from app.db.tables.columns import (
     CONVERSATION_ID,
+    AwareDateTime,
     OnDelete,
     created_at_column,
     members,
@@ -91,7 +91,7 @@ class ConversationRow(Base):
     )
     created_at: Mapped[datetime] = created_at_column()
     activity_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        AwareDateTime(),
         comment="Last conversation activity (Mongo updatedAt); unlike updated_at, not every write",
     )
     log_head: Mapped[int | None] = mapped_column(Integer)
@@ -164,7 +164,7 @@ class ConversationEntryRow(Base):
     user_id: Mapped[str] = user_id_column()
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     entry_id: Mapped[str] = mapped_column(Text, nullable=False, **own_handle())
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     revision: Mapped[int | None] = mapped_column(Integer)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     text: Mapped[str | None] = mapped_column(Text)
@@ -274,7 +274,7 @@ class BotSessionOwedReactionRow(Base):
     )
     message_id: Mapped[str] = mapped_column(Text, nullable=False)
     emoji: Mapped[str] = mapped_column(Text, nullable=False)
-    owed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    owed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -309,15 +309,15 @@ class ApprovalLedgerRow(Base):
     proposing_run_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
     approved_draft_digest: Mapped[str | None] = mapped_column(Text)
     task_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORK_ITEM))
-    delivering_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivering_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
     outcome: Mapped[str | None] = mapped_column(Text)
     action: Mapped[str | None] = mapped_column(Text)
     feedback: Mapped[str | None] = mapped_column(Text)
     decided_by: Mapped[str | None] = mapped_column(Text)
-    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     v: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = created_at_column()
-    executing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    executing_started_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

@@ -10,6 +10,7 @@ from pydantic import AliasChoices, Field
 from app.models.user_models import OnboardingNeed
 from app.models.wire_models import WireModel
 from app.schemas.usage import BudgetWindow, FeatureUsageSummary
+from app.utils.timezone import ValidTimezone
 
 
 class SubscriptionProjection(WireModel):
@@ -46,7 +47,7 @@ class PreferencesProjection(WireModel):
     """``account/preferences.json`` — persona, response style + home timezone."""
 
     response_style: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     profession: str | None = None
     needs: list[OnboardingNeed] | None = None
 

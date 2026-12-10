@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
@@ -31,6 +30,7 @@ from app.db.tables.column_kinds import (
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     created_at_column,
     literal_members,
     members,
@@ -72,7 +72,7 @@ class IntegrationRow(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     # A deleted creator's integration stays: other users may have added it from the marketplace.
     created_by: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     slug: Mapped[str | None] = mapped_column(Text)
     mcp_server_url: Mapped[str | None] = mapped_column(Text)
     mcp_server_url_normalized: Mapped[str | None] = mapped_column(Text)
@@ -171,8 +171,8 @@ class UserIntegrationRow(Base):
     )
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="created")
     created_at: Mapped[datetime] = created_at_column()
-    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    connected_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    expired_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     expired_reason: Mapped[str | None] = mapped_column(
         Text, **provider_vocabulary(IdIssuer.COMPOSIO)
     )
@@ -225,8 +225,8 @@ class UserIntegrationAccountRow(Base):
     )
     label: Mapped[str] = mapped_column(Text, nullable=False)
     nickname: Mapped[str | None] = mapped_column(Text)
-    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    expired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    connected_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    expired_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     expired_reason: Mapped[str | None] = mapped_column(
         Text, **provider_vocabulary(IdIssuer.COMPOSIO)
     )

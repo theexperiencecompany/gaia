@@ -1,11 +1,13 @@
 """Build the scratch Postgres database the schema gates read, and check what tbls cannot.
 
-`fresh` drops and recreates the scratch database on POSTGRES_URL's server, migrates it to
-head with the app's Alembic migrations, and prints its DSN (tbls lints and draws it).
-`check` asserts, on that database, the rules no linter knows (RULES, one query each, plus the
-updated_at and rollback triggers) and each role's session timeouts, which `fresh` sets as the
-release step does. Each rule names a class of mistake, not a known instance,
-so it holds for every table added later.
+`fresh` drops and recreates the scratch database beside POSTGRES_URL's (its name plus
+_schema), migrates it to head with the app's Alembic migrations, and prints its DSN (tbls
+lints and draws it). `check` asserts, on that database, the rules no linter knows (RULES, one
+query each, plus the updated_at and rollback triggers) and each role's session timeouts, which
+`fresh` sets as the release step does. `splinter` runs the vendored Supabase lints on it and
+`plpgsql-check` statically checks every PL/pgSQL function, each trigger against every table it
+fires on. Each rule names a class of mistake, not a known instance, so it holds for every
+table added later.
 """
 
 from __future__ import annotations
@@ -14,18 +16,22 @@ import argparse
 from collections.abc import Mapping
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 
+API_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(API_DIR))
+
+import tests.offline_env  # noqa: F401 -- must run before any app import
+
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 from app.db.tables.release import UpgradeStepRow
 
-API_DIR = Path(__file__).resolve().parents[1]
-SCRATCH_DB = "gaia_schema_scratch"
-LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/postgres"  # pragma: allowlist secret
+LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
 #: Tables Alembic owns that never lived in Mongo, so they carry no rollback delete log.
 NATIVE_TABLES = frozenset(
     {
@@ -153,6 +159,40 @@ PG_INDEX_HEALTH_EXEMPT: dict[str, str] = {
         "id is the primary key, so the pair is unique whatever user_id holds; it only gives owned references a target"
     ),
 }
+SPLINTER = Path(__file__).resolve().parent / "splinter"
+#: Each vendored lint is a `create view lint."<id>" as <select>`; the gate runs the select.
+SPLINTER_VIEW = re.compile(r'^\s*create view lint\."[^"]+" as\s*', re.IGNORECASE)
+#: Splinter writes a backslash-escaped backtick around names in its details; the report drops it.
+SPLINTER_QUOTE = "\\`"
+#: Splinter findings that are deliberate, each as it prints, with the reason.
+SPLINTER_EXEMPT: dict[str, str] = {
+    "extension_in_public (WARN): Extension vector is installed in the public schema. "
+    "Move it to another schema.": (
+        "The lint guards Supabase's Data API, which serves public; nothing serves ours. Moving vector "
+        "makes every <=> and vector(n) resolve through each role's search_path instead"
+    ),
+}
+
+#: The schema plpgsql_check's own functions are installed in, so no gate reads them as ours.
+PLPGSQL_CHECK_SCHEMA = "plpgsql_check"
+#: Each PL/pgSQL function of ours, once per table it fires on when it is a trigger's (relation 0
+#: for the rest, and for a trigger function no table fires).
+PLPGSQL_TARGETS = """
+SELECT p.oid, p.proname, p.prorettype = 'trigger'::regtype,
+  coalesce(t.tgrelid, 0), coalesce(t.tgrelid::regclass::text, '')
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+JOIN pg_language l ON l.oid = p.prolang
+LEFT JOIN (SELECT DISTINCT tgfoid, tgrelid FROM pg_trigger WHERE NOT tgisinternal) t
+  ON t.tgfoid = p.oid
+WHERE n.nspname = 'public' AND l.lanname = 'plpgsql'
+ORDER BY 2, 5
+"""
+#: plpgsql_check's findings for one function, on one table when it is a trigger's.
+PLPGSQL_CHECK = """
+SELECT level, lineno, message, detail FROM plpgsql_check.plpgsql_check_function_tb(
+  %(function)s, %(relation)s, extra_warnings => false)
+"""
+
 # Each rule is one query whose rows are violations, and the message each row prints with.
 RULES: tuple[tuple[str, str], ...] = (
     (
@@ -254,14 +294,20 @@ def _with_database(url: str, database: str) -> str:
     return urlunsplit(parts._replace(scheme=scheme, path=f"/{database}"))
 
 
+def scratch_database(server_url: str) -> str:
+    """Name the scratch database after POSTGRES_URL's, which test-services drops with its lane."""
+    return f"{urlsplit(server_url).path.lstrip('/')}_schema"
+
+
 def fresh(server_url: str) -> str:
     """Recreate the scratch database, migrate it to head, and return its DSN."""
+    name = scratch_database(server_url)
     with psycopg.connect(_with_database(server_url, "postgres"), autocommit=True) as conn:
-        conn.execute(f"DROP DATABASE IF EXISTS {SCRATCH_DB} WITH (FORCE)")
-        conn.execute(f"CREATE DATABASE {SCRATCH_DB}")
-    scratch = _with_database(server_url, SCRATCH_DB)
+        conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        conn.execute(f'CREATE DATABASE "{name}"')
+    scratch = _with_database(server_url, name)
     with psycopg.connect(scratch, autocommit=True) as conn:
-        for statement in role_timeout_statements(SCRATCH_DB, _roles(server_url)):
+        for statement in role_timeout_statements(name, _roles(server_url)):
             conn.execute(statement)
     subprocess.run(
         # Under the suite's hermetic settings, so no deployment secret is needed to migrate.
@@ -305,8 +351,43 @@ def _roles(server_url: str) -> dict[str, RoleSettings]:
 
 def check(server_url: str) -> list[str]:
     """Return every violation of the rules and of the role timeouts on the scratch database."""
-    with psycopg.connect(_with_database(server_url, SCRATCH_DB)) as conn:
+    with psycopg.connect(_with_database(server_url, scratch_database(server_url))) as conn:
         return violations(conn) + role_timeout_violations(conn, _roles(server_url))
+
+
+def splinter(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+    """Return the findings of every vendored splinter lint, less the exempt ones."""
+    problems = []
+    for path in sorted(SPLINTER.glob("*.sql")):
+        query = SPLINTER_VIEW.sub("", path.read_text()).rstrip().removesuffix(";")
+        for name, level, detail in conn.execute(
+            f"SELECT name, level, detail FROM ({query}) AS lint ORDER BY detail"  # noqa: S608 -- a vendored file, not input
+        ).fetchall():
+            finding = f"{name} ({level}): {str(detail).replace(SPLINTER_QUOTE, '')}"
+            if finding not in SPLINTER_EXEMPT:
+                problems.append(finding)
+    return problems
+
+
+def plpgsql_check(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
+    """Return plpgsql_check's errors and warnings for every PL/pgSQL function, triggers per table."""
+    conn.execute(f"CREATE SCHEMA IF NOT EXISTS {PLPGSQL_CHECK_SCHEMA}")
+    conn.execute(f"CREATE EXTENSION IF NOT EXISTS plpgsql_check SCHEMA {PLPGSQL_CHECK_SCHEMA}")
+    problems = []
+    for function, name, is_trigger, relation, table in conn.execute(PLPGSQL_TARGETS).fetchall():
+        if is_trigger and not relation:
+            problems.append(
+                f"{name}: a trigger function no table fires, so nothing checks its body"
+            )
+            continue
+        target = f"{name} on {table}" if is_trigger else str(name)
+        problems += [
+            f"{target}: {level} at line {lineno}: {message}" + (f" ({detail})" if detail else "")
+            for level, lineno, message, detail in conn.execute(
+                PLPGSQL_CHECK, {"function": function, "relation": relation}
+            ).fetchall()
+        ]
+    return problems
 
 
 def role_timeout_violations(
@@ -350,13 +431,20 @@ def violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("fresh", "check"))
+    parser.add_argument("command", choices=("fresh", "check", "splinter", "plpgsql-check"))
     args = parser.parse_args()
     server_url = os.environ.get("POSTGRES_URL") or LOCAL_SERVER
     if args.command == "fresh":
         print(fresh(server_url))
         return 0
-    problems = check(server_url)
+    if args.command == "check":
+        problems = check(server_url)
+    else:
+        lint = splinter if args.command == "splinter" else plpgsql_check
+        with psycopg.connect(
+            _with_database(server_url, scratch_database(server_url)), autocommit=True
+        ) as conn:
+            problems = lint(conn)
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0

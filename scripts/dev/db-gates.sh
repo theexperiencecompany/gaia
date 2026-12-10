@@ -1,19 +1,27 @@
 #!/usr/bin/env bash
-# The Alembic gates, run under `test-services.sh exec` so a worktree with no apps/api/.env
-# has every setting the app's import chain needs (`mise db:check`, `mise db:lint`).
+# The Postgres schema gates, run under `test-services.sh exec` so a worktree with no
+# apps/api/.env has every setting the app's import chain needs, and each gate gets the lane's
+# own database (`mise db:check`, `db:lint`, `db:schema-lint`, `db:splinter`, `db:plpgsql-check`;
+# the nx targets api:db-* run the same commands, which is how CI runs them).
 #
-#   check  migrate the lane's Postgres to head, then `alembic check` (models and
-#          migrations agree), then schema_parity.py for what alembic check skips:
-#          CHECK expressions, index definitions, defaults and comments
-#   lint   squawk over `alembic upgrade 0001_baseline:head --sql`. The SQL is written to
-#          a file first: piped straight in, a failed generation reached squawk as empty
-#          input and reported "Found 0 issues" with exit 0.
+#   check          migrate the lane's Postgres to head, then `alembic check` (models and
+#                  migrations agree), then schema_parity.py for what alembic check skips:
+#                  CHECK expressions, index definitions, defaults and comments
+#   lint           squawk over `alembic upgrade 0001_baseline:head --sql`. The SQL is written to
+#                  a file first: piped straight in, a failed generation reached squawk as empty
+#                  input and reported "Found 0 issues" with exit 0.
+#   schema-lint    migrate a scratch database to head, lint it with tbls, then schema_db.py
+#                  check: the rules no linter knows, pg-index-health and the role timeouts
+#   splinter       the vendored Supabase splinter lints over a freshly migrated scratch database
+#   plpgsql-check  plpgsql_check over every PL/pgSQL function of a freshly migrated scratch
+#                  database, each trigger function against every table it fires on
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
 # The suite's fake secrets, so a newly required deployment secret cannot break a gate.
 alembic=("$uv_bin" run --frozen --group backend python scripts/alembic_offline.py)
+schema_db=("$uv_bin" run --frozen --group backend python scripts/schema_db.py)
 cd "$repo_root/apps/api"
 
 case "${1:-}" in
@@ -35,8 +43,17 @@ case "${1:-}" in
     fi
     squawk --config "$repo_root/config/squawk.toml" "$sql_file"
     ;;
+  schema-lint)
+    dsn="$("${schema_db[@]}" fresh)"
+    tbls lint --config "$repo_root/config/tbls.yml" --dsn "$dsn?sslmode=disable"
+    "${schema_db[@]}" check
+    ;;
+  splinter | plpgsql-check)
+    "${schema_db[@]}" fresh >/dev/null
+    "${schema_db[@]}" "$1"
+    ;;
   *)
-    echo "usage: db-gates.sh check|lint" >&2
+    echo "usage: db-gates.sh check|lint|schema-lint|splinter|plpgsql-check" >&2
     exit 2
     ;;
 esac

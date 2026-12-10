@@ -55,6 +55,7 @@ import route_contract
 import sql_boundary
 import sql_reserved_words
 import table_registry
+import timezone_parse_display_only
 import tool_dump_boundary
 import unit_required
 import wide_events_logging
@@ -70,6 +71,7 @@ RULES = (
     comms_graph_owner,
     no_silent_fallback,
     tool_dump_boundary,
+    timezone_parse_display_only,
     docstring_slop,
     comment_slop,
     mutation_pragmas,

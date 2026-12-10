@@ -75,7 +75,8 @@ prek = "0.2.23"
 # (docker-compose.selfhost.yml) and CI installs (scripts/ci/browser.sh locate).
 caddy = "2.10.2"
 # Postgres schema gates (mise db:lint, db:schema-lint, db:erd): squawk lints the migration
-# SQL, tbls lints the migrated schema and draws its ERD.
+# SQL, tbls lints the migrated schema and draws its ERD. CI installs these same versions
+# (scripts/ci/audit.sh db-tools reads them from here).
 "github:sbdchd/squawk" = "2.74.0"
 tbls = "1.97.0"
 
@@ -531,13 +532,19 @@ env = { LOG_LEVEL = "ERROR" }
 run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh lint"
 
 [tasks."db:schema-lint"]
-description = "Migrate a scratch database (gaia_schema_scratch on POSTGRES_URL's server, local by default) from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment and every Mongo-born table its rollback triggers"
+description = "Migrate a scratch database beside this machine's test-services lane database from empty to head, lint it with tbls, then check every table has a primary key, every JSONB column a comment, every Mongo-born table its rollback triggers, pg-index-health and each role's timeouts"
 env = { LOG_LEVEL = "ERROR" }
-run = """
-dsn=$(uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py fresh)
-tbls lint --config config/tbls.yml --dsn "$dsn?sslmode=disable"
-uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_db.py check
-"""
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh schema-lint"
+
+[tasks."db:splinter"]
+description = "Run the vendored Supabase splinter lints (apps/api/scripts/splinter) over a freshly migrated scratch database on this machine's test-services Postgres"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh splinter"
+
+[tasks."db:plpgsql-check"]
+description = "Statically check every PL/pgSQL function of a freshly migrated scratch database with plpgsql_check, each trigger function against every table it fires on (this machine's test-services Postgres, whose image carries the extension)"
+env = { LOG_LEVEL = "ERROR" }
+run = "bash scripts/ci/test-services.sh exec -- bash scripts/dev/db-gates.sh plpgsql-check"
 
 [tasks."db:map"]
 description = "Write the whole schema of a non-production Postgres as one readable map into .agents/db-migration/schema-map.txt: every table's columns, keys, CHECKs and indexes, each column tagged with what its rows show (ALWAYS-NULL, ONE-VALUE, DEFAULT-UNSEEN, null share, distinct count; values only where they cannot be personal). Read it whole after a transfer rehearsal: mise db:map -- --dsn <rehearsal dsn>"

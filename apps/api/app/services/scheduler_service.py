@@ -228,7 +228,7 @@ class BaseSchedulerService(ABC):
         # Advance from now, not from a (possibly stale) due time, so a dormant
         # task resumes at its next future occurrence instead of replaying missed runs.
         next_run = get_next_run_time(
-            task.recurrence, datetime.now(UTC), Timezone.parse(user_timezone)
+            task.recurrence, datetime.now(UTC), Timezone.parse_strict(user_timezone)
         )
 
         if self._should_continue_recurring(task, occurrence_count, next_run):
@@ -287,7 +287,7 @@ class BaseSchedulerService(ABC):
 
     async def _reap(self, task_id: str, task: BaseScheduledTask, now: datetime) -> None:
         """Return one wedged task to SCHEDULED and re-enqueue it."""
-        schedule_tz = Timezone.parse(self._recurrence_timezone(task))
+        schedule_tz = Timezone.parse_strict(self._recurrence_timezone(task))
         # A one-shot has no repeat: return it to SCHEDULED at its original
         # time so the due-scan picks it up on the next pass, rather than
         # dropping it for want of a next occurrence.

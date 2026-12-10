@@ -2,11 +2,12 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Text
+from sqlalchemy import Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import cli_owned
+from app.db.tables.columns import AwareDateTime
 
 
 class DeployStepRow(Base):
@@ -24,7 +25,7 @@ class UpgradeStepRow(Base):
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     applied_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, **cli_owned("When the step's verify passed")
+        AwareDateTime(), nullable=False, **cli_owned("When the step's verify passed")
     )
     release: Mapped[str] = mapped_column(
         Text,

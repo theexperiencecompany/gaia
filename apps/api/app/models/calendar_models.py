@@ -20,6 +20,7 @@ from pydantic_core import CoreSchema
 from app.models.document_models import OwnedDocument
 from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
+from app.utils.timezone import ValidTimezone
 
 
 class CalendarPreferencesUpdateRequest(BaseModel):
@@ -617,10 +618,10 @@ class EventUpdateRequest(WireModel):
     start: str | None = Field(default=None, title="Updated start time in ISO 8601 format")
     end: str | None = Field(default=None, title="Updated end time in ISO 8601 format")
     is_all_day: bool | None = Field(default=None, title="Updated all-day status")
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, title="Timezone for the event (e.g., 'America/Los_Angeles', 'UTC')"
     )
-    timezone_offset: str | None = Field(
+    timezone_offset: ValidTimezone | None = Field(
         default=None, title="Updated timezone offset in (+|-)HH:MM format"
     )
     original_summary: str | None = Field(
@@ -675,7 +676,7 @@ class EventCreateRequest(BaseCalendarEvent):
         default=None, title="Start time in ISO format or date for all-day events"
     )
     end: str | None = Field(default=None, title="End time in ISO format or date for all-day events")
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, title="Timezone for the event (e.g., 'America/Los_Angeles', 'UTC')"
     )
 
@@ -694,7 +695,7 @@ class EventCreateRequest(BaseCalendarEvent):
             # parsed value is a validity probe only, discarded after this check —
             # never treat it as UTC-aware.
             try:
-                datetime.strptime(v, "%Y-%m-%d")
+                datetime.strptime(v, "%Y-%m-%d")  # noqa: DTZ007 -- validity probe, value discarded
             except ValueError as e:
                 raise ValueError(
                     f"{field_name} must be in ISO format (YYYY-MM-DDTHH:MM:SS) or date format (YYYY-MM-DD)"

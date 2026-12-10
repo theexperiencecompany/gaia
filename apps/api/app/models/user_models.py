@@ -27,7 +27,7 @@ from app.models.nurture_models import NurtureState
 from app.models.quiet_hours_models import HoldsQuietHours, QuietHours
 from app.schemas.common import ResponseModel
 from app.schemas.usage import BadgeTier
-from app.utils.timezone import is_valid_timezone
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.onboarding import (
     HeardFrom,
     OnboardingStep,
@@ -129,7 +129,7 @@ class UserUpdateResponse(BaseModel):
 class UpdateTimezoneResponse(BaseModel):
     success: bool = Field(..., description="Whether the timezone update succeeded")
     message: str = Field(..., description=_RESPONSE_MESSAGE_DESC)
-    timezone: str = Field(..., description="The timezone that was set")
+    timezone: ValidTimezone = Field(..., description="The timezone that was set")
 
 
 class OnboardingNeed(StrEnum):
@@ -335,22 +335,9 @@ class OnboardingAnswers(BaseModel):
 class OnboardingRequest(OnboardingAnswers):
     """The onboarding submission: the answers again, plus the browser's timezone."""
 
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, description="User's detected timezone (e.g., 'America/New_York', 'UTC')"
     )
-
-    @field_validator("timezone")
-    @classmethod
-    def validate_timezone(cls, v: str | None) -> str | None:
-        if v is not None and v.strip():
-            v = v.strip()
-            # Canonical validation: accepts IANA names, ±HH:MM offsets, and UTC.
-            if not is_valid_timezone(v):
-                raise ValueError(
-                    f"Invalid timezone '{v}'. Use IANA timezone identifiers like 'Asia/Kolkata', 'America/New_York', 'UTC'"
-                )
-            return v
-        return v
 
 
 class LogoutResponse(ResponseModel):
@@ -436,7 +423,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
     email: StoredEmail
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
@@ -492,7 +479,7 @@ class UserDocument(StoredDocument, HoldsQuietHours):
 class UserHours(HoldsQuietHours):
     """Projection of a user's timezone and quiet hours: all placing a daily schedule reads."""
 
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
 
 
 class NamedEmailRow(BaseModel):
@@ -547,7 +534,7 @@ class AuthenticatedUser(BaseModel):
     email: str | None = None
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
@@ -657,7 +644,7 @@ class AuthenticatedUserResponse(BaseModel):
     email: str | None = None
     name: str | None = None
     picture: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     last_active_at: datetime | None = None
@@ -726,7 +713,7 @@ class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = None
-    timezone: str | None = None
+    timezone: ValidTimezone | None = None
     picture: str | None = None
     last_login_at: datetime | None = None
     last_login_method: AuthenticationMethod | None = None

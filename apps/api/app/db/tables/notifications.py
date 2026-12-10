@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -19,6 +18,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.constants.notifications import DELIVERY_CHANNEL_TYPES, ProactiveMessageClass
 from app.db.postgresql import Base
 from app.db.tables.columns import (
+    AwareDateTime,
     OnDelete,
     created_at_column,
     members,
@@ -44,8 +44,8 @@ class NotificationRow(Base):
     user_id: Mapped[str] = user_id_column()
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     created_at: Mapped[datetime] = created_at_column()
-    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    read_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     request_source: Mapped[str] = mapped_column(Text, nullable=False)
     request_type: Mapped[str] = mapped_column(Text, nullable=False, server_default="info")
     request_priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="3")
@@ -127,7 +127,7 @@ class NotificationChannelRow(Base):
     )
     channel_type: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
-    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     error_message: Mapped[str | None] = mapped_column(Text)
     skipped: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = updated_at_column()

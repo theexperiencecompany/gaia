@@ -2,10 +2,8 @@
 way to read it.
 
 A leaf on purpose: it imports nothing from langchain, langgraph or the rest of
-``app.models``, so ``app.utils.timezone`` — which every user model, and so every
-test worker at collection time, pulls in — can read a run's home timezone
-without dragging langchain's agent middleware (and the ~1.5 s ``transformers``
-import behind it) along. ``app.models.agent_models`` re-exports everything here
+``app.models``, so reading a run's home timezone never drags langchain's agent
+middleware (and the ~1.5 s ``transformers`` import behind it) along. ``app.models.agent_models`` re-exports everything here
 under the same names, so consumers keep importing from there.
 
 The one ``app.models`` import, ``presence_models``, is itself an import-free leaf.
@@ -18,12 +16,15 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from typing_extensions import TypedDict
 
 from app.constants.llm import LaneConfig, OpenRouterModelKwargs, OpenRouterReasoning
+from app.constants.log_tags import LogTag
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY, delivery_from_legacy_flag
 from app.models.presence_models import PresenceSnapshot
+from app.utils.timezone import Timezone, TimezoneSource, ValidTimezone
 from shared.py.analytics.catalog.attribution import Actor
 from shared.py.analytics.context import AnalyticsContext, current_analytics_context
+from shared.py.wide_events import log
 
 #: All home_timezone_from_config needs of a run config: a string-keyed mapping
 #: it reads configurable out of. Naming RunnableConfig here pulled langchain_core
@@ -255,7 +256,7 @@ class AgentConfigurableView(BaseModel):
     user_id: str | None = None
     email: str | None = None
     user_name: str | None = None
-    user_timezone: str | None = None
+    user_timezone: ValidTimezone | None = None
     user_messages: list[str] | None = None
     recent_conversation: list[ConversationLine] | None = None
     user_request: str | None = None
@@ -390,3 +391,21 @@ class ExecutorRunItem(TypedDict, total=False):
     resumes: bool
     # The paused run's stream, whose hold on the conversation the continuation takes over.
     paused_stream_id: str | None
+
+
+def home_timezone_from_config(config: AgentRunConfig) -> Timezone:
+    """Home timezone from a LangGraph configurable (agent runs).
+
+    The agent config carries a ±HH:MM user_timezone set at run assembly.
+    Falls back to UTC with a loud warning — the silent-UTC drift that fires
+    scheduled work at the wrong hour.
+    """
+    raw = read_agent_configurable(config).user_timezone
+    if raw:
+        log.set(timezone_source=TimezoneSource.AGENT_CONFIG.value, user_timezone=raw)
+        return Timezone.parse_strict(raw)
+    log.set(timezone_source=TimezoneSource.FALLBACK_UTC.value, user_timezone="+00:00")
+    log.warning(
+        f"{LogTag.STARTUP} home_timezone_from_config: no user_timezone in config; using UTC"
+    )
+    return Timezone.utc()

@@ -11,7 +11,7 @@ _TABLES_DIR = "db/tables/"
 #: Code outside app/ that reads and writes the same tables: operational scripts and the migration tooling.
 _OUTSIDE_APP_SOURCES = ("scripts", "../../tools/db-migration/src")
 _PREFIX = re.compile(r"[a-z]+(?:_[a-z]+)*_")
-_INSERT_COLUMNS = re.compile(r"INSERT\s+INTO\s+\w+\s*\(([^)]*)\)", re.IGNORECASE)
+_INSERT_COLUMNS = re.compile(r"INSERT\s+INTO\s+(?:\w+\.)?\w+\s*\(([^)]*)\)", re.IGNORECASE)
 
 
 class Usage:

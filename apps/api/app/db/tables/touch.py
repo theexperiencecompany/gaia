@@ -8,7 +8,7 @@ TOUCH_UPDATED_AT = "touch_updated_at"
 
 CREATE_TOUCH_FUNCTIONS: tuple[str, ...] = (
     f"""
-CREATE OR REPLACE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
     IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN
         NEW.updated_at := now();

@@ -179,7 +179,7 @@ async def _desk_schedule(user_id: str) -> TodoUpdate:
 
 
 def _schedule_on(recurrence: str, timezone: str | None) -> TodoUpdate:
-    next_run = get_next_run_time(recurrence, tz=Timezone.parse(timezone))
+    next_run = get_next_run_time(recurrence, tz=Timezone.parse_strict(timezone))
     return TodoUpdate(recurrence=recurrence, scheduled_at=next_run)
 
 

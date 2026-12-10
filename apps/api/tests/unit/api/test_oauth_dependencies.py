@@ -7,7 +7,6 @@ the root-cause fix for workflows/reminders running in UTC.
 """
 
 import asyncio
-from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException, status
@@ -18,7 +17,6 @@ from app.api.v1.dependencies import oauth_dependencies
 from app.api.v1.dependencies.oauth_dependencies import (
     get_current_user,
     get_current_user_ws,
-    get_user_timezone,
     get_user_timezone_from_preferences,
 )
 from app.config.settings import settings
@@ -130,25 +128,6 @@ class TestGetUserTimezoneFromPreferences:
             )
             await asyncio.sleep(0)
         mock_log.warning.assert_not_called()
-
-
-class TestGetUserTimezoneHeaderDependency:
-    def test_returns_canonical_zone_and_now_in_zone(self) -> None:
-        tz_str, now = get_user_timezone(x_timezone="Asia/Kolkata")
-        assert tz_str == "Asia/Kolkata"
-        assert now.utcoffset() == timedelta(hours=5, minutes=30)
-
-    def test_bad_header_falls_back_to_utc_without_raising(self) -> None:
-        # The old ZoneInfo(header) raised on garbage; Timezone.parse must not.
-        tz_str, now = get_user_timezone(x_timezone="Not/A_Zone")
-        assert tz_str == "UTC"
-        assert now.utcoffset() == timedelta(0)
-
-    def test_offset_header_is_accepted(self) -> None:
-        # ZoneInfo("+05:30") would have raised; the value object handles offsets.
-        tz_str, now = get_user_timezone(x_timezone="+05:30")
-        assert tz_str == "+05:30"
-        assert now.utcoffset() == timedelta(hours=5, minutes=30)
 
 
 class TestGetCurrentUser:

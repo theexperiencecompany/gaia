@@ -1553,20 +1553,6 @@ class TestCreateEvent:
         assert warning["error_type"] == "ConnectionError"
 
     @pytest.mark.regression
-    async def test_an_unrecognized_stored_zone_is_rejected_not_booked_at_utc(
-        self, tools, writer
-    ) -> None:
-        """Timezone.parse falls back to UTC, so an unrecognized stored zone booked naive times at UTC."""
-        user = UserDocument.model_validate(
-            {"email": "user@example.com", "timezone": "Mars/Olympus"}
-        )
-        (warning,) = [
-            w
-            for w in await self._rejected_warnings(tools, AsyncMock(return_value=user))
-            if w["msg"].endswith("Could not parse stored home timezone")
-        ]
-        assert warning["error_type"] == "unrecognized_timezone"
-
     def test_a_naive_end_is_stamped_even_when_the_start_is_aware(self, tools, writer) -> None:
         with patch(
             f"{MODULE}.get_config", return_value={"configurable": {"user_timezone": "+09:00"}}

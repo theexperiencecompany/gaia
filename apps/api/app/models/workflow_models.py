@@ -165,10 +165,7 @@ class TriggerConfig(BaseModel):
         if self.type != TriggerType.SCHEDULE or not self.cron_expression:
             return None
 
-        zone = user_timezone or self.timezone
-        schedule_tz = Timezone.utc() if zone is None else Timezone.try_parse(zone)
-        if schedule_tz is None:
-            raise ValueError(f"schedule timezone {zone!r} names no zone")
+        schedule_tz = Timezone.parse_strict(user_timezone or self.timezone)
         try:
             return get_next_run_time(self.cron_expression, base_time, schedule_tz)
         except Exception as e:

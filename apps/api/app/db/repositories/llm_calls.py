@@ -9,7 +9,7 @@ text is stored. Rows never expire: they are the durable spend and usage history.
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from datetime import UTC, date as calendar_date, datetime, time
+from datetime import date as calendar_date, datetime, time, timedelta
 import re
 from typing import NamedTuple
 
@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import (
     ColumnClause,
     ColumnElement,
+    Date,
     Select,
     Subquery,
     func,
@@ -37,6 +38,7 @@ from app.db.tables.conversations import ConversationRow
 from app.db.tables.usage import LLMCallRow
 from app.db.unit_of_work import unit_of_work
 from app.models.llm_call_models import LLMCallDocument, LLMCallUpdate
+from app.utils.timezone import Timezone
 
 # EXECUTOR_THREAD_PREFIX puts the conversation uuid at the TAIL, SPAWN_THREAD_PREFIX
 # in the MIDDLE (it appends a tool-call id) — hence separate regexes; the executor
@@ -99,12 +101,18 @@ _UTC_ZONE: ColumnClause[str] = literal_column("'UTC'")
 _DailyUsageSelect = Select[tuple[str, calendar_date, int, int, int, int, int]]
 
 
-def _utc_midnight(day: calendar_date) -> datetime:
-    return datetime.combine(day, time.min, tzinfo=UTC)
-
-
 def _utc_day() -> ColumnElement[calendar_date]:
     return func.date(func.timezone(_UTC_ZONE, LLMCallRow.created_at))
+
+
+def _local_midnight(day: calendar_date, zone: Timezone) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=zone.tzinfo)
+
+
+def _zone_argument(zone: Timezone) -> str | timedelta:
+    """Pass a fixed offset to Postgres's timezone() as an interval, since it reads '+05:30' text as west of UTC."""
+    offset = zone.tzinfo.utcoffset(None)
+    return zone.value if offset is None else offset
 
 
 def _started_by_a_person() -> ColumnElement[bool]:
@@ -176,15 +184,17 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         )
         return float(str(total))
 
-    async def daily_usage_since(self, user_id: str, since_day: calendar_date) -> list[DailyUsage]:
-        """Return the user's charged usage per UTC day from since_day (inclusive) on, oldest first.
+    async def daily_usage_since(
+        self, user_id: str, since_day: calendar_date, zone: Timezone
+    ) -> list[DailyUsage]:
+        """Return the user's charged usage per day in zone from since_day (inclusive) on, oldest first.
 
         A day's count is its distinct user requests (root_request_id, else the call itself), not
         its model calls, since one agent turn makes many calls, and only those a person started:
         workflow, todo and system runs are charged but never make the user active. Tokens count
         every charged call. Background work, not charged to the allowance, is left out.
         """
-        daily = self._charged_daily(since_day).where(LLMCallRow.user_id == user_id).subquery()
+        daily = self._charged_daily(since_day, zone).where(LLMCallRow.user_id == user_id).subquery()
         # pragma: no mutate start — the distinct count groups on sorted input, so days already arrive in order
         rows = await self._rows(select(daily).order_by(daily.c.day))
         # pragma: no mutate end
@@ -247,13 +257,17 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         return {str(row[LLMCallRow.__table__.c.user_id]): str(row[day]) for row in rows}
 
     @staticmethod
-    def _charged_daily(since_day: calendar_date) -> _DailyUsageSelect:
-        """Per-user, per-UTC-day charged usage from since_day: the base of every figure above."""
+    def _charged_daily(since_day: calendar_date, zone: Timezone) -> _DailyUsageSelect:
+        """Per-user charged usage per day in zone from since_day: the base of every figure above."""
         request = func.coalesce(LLMCallRow.root_request_id, LLMCallRow.id)
+        day = func.date(
+            func.timezone(literal(_zone_argument(zone)), LLMCallRow.created_at),
+            type_=Date,
+        ).label("day")
         return (
             select(
                 LLMCallRow.user_id.label("user_id"),
-                _utc_day().label("day"),
+                day,
                 func.count(request.distinct()).filter(_started_by_a_person()).label("count"),
                 func.sum(LLMCallRow.input_tokens).label("input_tokens"),
                 func.sum(LLMCallRow.output_tokens).label("output_tokens"),
@@ -263,13 +277,13 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
             .where(
                 LLMCallRow.charge_to_budget,
                 LLMCallRow.user_id.is_not(None),
-                LLMCallRow.created_at >= _utc_midnight(since_day),
+                LLMCallRow.created_at >= _local_midnight(since_day, zone),
             )
-            .group_by(LLMCallRow.user_id, _utc_day())
+            .group_by(LLMCallRow.user_id, day)
         )
 
     def _window_totals(self, window_start: calendar_date) -> Subquery:
-        daily = self._charged_daily(window_start).subquery()
+        daily = self._charged_daily(window_start, Timezone.utc()).subquery()
         return (
             select(daily.c.user_id, func.sum(daily.c.count).label("total"))
             .group_by(daily.c.user_id)

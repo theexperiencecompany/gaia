@@ -77,7 +77,7 @@ class TestTriggerConfigCalculateNextRun:
 
 class TestTriggerConfigUnknownTimezone:
     def test_an_unknown_zone_names_itself_in_the_error(self) -> None:
-        with pytest.raises(ValueError, match="schedule timezone 'Mars/Olympus' names no zone"):
+        with pytest.raises(ValueError, match="unknown timezone 'Mars/Olympus'"):
             _schedule().calculate_next_run(base_time=BASE, user_timezone="Mars/Olympus")
 
 

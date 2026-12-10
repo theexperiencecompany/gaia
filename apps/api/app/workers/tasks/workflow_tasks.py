@@ -2122,14 +2122,10 @@ def _in_run_timezone(workflow: Workflow, owner: AuthenticatedUser) -> Authentica
     profile doesn't silently run hours off. Both run paths read the zone off
     user_data.timezone.
     """
-    profile_tz = (owner.timezone or "").strip()
-    # trigger_config always declares timezone, so read it directly. Unset
-    # or blank becomes None (not a literal UTC) since Timezone.parse
-    # already answers UTC for None, and a literal here is unreachable.
-    stored_schedule_tz = workflow.trigger_config.timezone
-    schedule_tz = stored_schedule_tz.strip() if stored_schedule_tz else None
-    resolved_tz = Timezone.parse(
-        profile_tz if profile_tz and profile_tz.upper() != "UTC" else (schedule_tz or None)
+    # Both are ValidTimezone, already canonical, so "UTC" is the one spelling of UTC.
+    profile_tz = owner.timezone
+    resolved_tz = Timezone.parse_strict(
+        profile_tz if profile_tz and profile_tz != "UTC" else workflow.trigger_config.timezone
     )
     if resolved_tz.is_utc:
         log.warning(

@@ -1,6 +1,6 @@
 """Today's calendar events as candidates: the composition may lead with one, never group one."""
 
-from datetime import date, datetime
+from datetime import date, time
 
 from app.agents.prompts.brief_fact_prompts import (
     ALL_DAY,
@@ -14,7 +14,7 @@ from app.constants.briefing import BriefAction
 from app.constants.integrations import GOOGLE_CALENDAR_INTEGRATION_ID
 from app.models.brief_candidate_models import BriefCandidate, CandidateOrigin
 from app.models.brief_item_models import ItemState
-from app.models.brief_payload_models import EVENT_TIME_FORMAT, BriefingEvent
+from app.models.brief_payload_models import BriefingEvent
 from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.formats import clock_time, short_weekday
 
@@ -25,7 +25,7 @@ def start_time(event: BriefingEvent) -> str | None:
 
 
 def _clock(hhmm: str) -> str:
-    return clock_time(datetime.strptime(hhmm, EVENT_TIME_FORMAT))
+    return clock_time(time.fromisoformat(hhmm))
 
 
 def event_detail(event: BriefingEvent) -> str | None:

@@ -17,10 +17,12 @@ from app.db.repositories.llm_calls import DailyUsage, llm_calls_repository
 from app.db.repositories.users import user_repository
 from app.schemas.usage import BadgeTier
 from app.services.usage_activity import _record_tier, get_activity
+from app.utils.timezone import Timezone
 
 USER = "user-activity-1"
 TODAY = date(2026, 3, 4)
 FROZEN = "2026-03-04T09:30:00+00:00"
+UTC_ZONE = Timezone.utc()
 
 
 def _row(day: date, **fields: int) -> DailyUsage:
@@ -55,7 +57,7 @@ def rollups() -> Iterator[AsyncMock]:
 @pytest.mark.unit
 class TestGetActivity:
     async def test_reports_one_entry_per_day_ending_today(self, rollups: AsyncMock) -> None:
-        result = await get_activity(USER, 3)
+        result = await get_activity(USER, 3, UTC_ZONE)
 
         assert [day.date for day in result.days] == [
             date(2026, 3, 2),
@@ -78,7 +80,7 @@ class TestGetActivity:
             )
         ]
 
-        today = (await get_activity(USER, 2)).days[-1]
+        today = (await get_activity(USER, 2, UTC_ZONE)).days[-1]
 
         assert today.tokens == 420
         assert today.input_tokens == 300
@@ -91,7 +93,7 @@ class TestGetActivity:
     ) -> None:
         rollups.return_value = [_row(TODAY, count=2, input_tokens=300, output_tokens=120)]
 
-        quiet = (await get_activity(USER, 2)).days[0]
+        quiet = (await get_activity(USER, 2, UTC_ZONE)).days[0]
 
         assert quiet.date == date(2026, 3, 3)
         assert (quiet.count, quiet.tokens, quiet.input_tokens, quiet.output_tokens) == (0, 0, 0, 0)
@@ -103,7 +105,7 @@ class TestGetActivity:
             _row(TODAY, count=5, input_tokens=200, output_tokens=80),
         ]
 
-        result = await get_activity(USER, 3)
+        result = await get_activity(USER, 3, UTC_ZONE)
 
         assert result.total == 7
         assert result.total_tokens == 700
@@ -114,9 +116,9 @@ class TestGetActivity:
         # Both arguments are load-bearing: the wrong user_id serves someone
         # else's activity, and the wrong start day silently truncates or
         # over-reads the grid the percentile is then computed from.
-        await get_activity(USER, 2)
+        await get_activity(USER, 2, UTC_ZONE)
 
-        rollups.assert_any_await(USER, date(2026, 3, 3))
+        rollups.assert_any_await(USER, date(2026, 3, 3), UTC_ZONE)
         # The window is too short to reuse for the percentile total, so it is read again, for the same user.
         assert [read.args[0] for read in rollups.await_args_list] == [USER, USER]
 
@@ -131,7 +133,7 @@ class TestGetActivity:
         with patch.object(
             llm_calls_repository, "rank_thresholds", AsyncMock(return_value=thresholds)
         ) as ranks:
-            result = await get_activity(USER, 365)
+            result = await get_activity(USER, 365, UTC_ZONE)
 
         assert result.tier == "gold"
         assert result.percentile == 99.0
@@ -139,25 +141,35 @@ class TestGetActivity:
             date(2026, 2, 3), {"p999": 0.001, "p99": 0.01, "p90": 0.10, "p75": 0.25}
         )
 
-    async def test_days_are_utc_days_whatever_zone_the_server_runs_in(
+    async def test_days_are_the_users_days_whatever_zone_the_server_runs_in(
         self, rollups: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("TZ", "America/Los_Angeles")
+        """09:30 UTC on Mar 4 is still 23:30 on Mar 3 in Honolulu, so the grid ends on Mar 3."""
+        honolulu = Timezone.parse_strict("Pacific/Honolulu")
+        monkeypatch.setenv("TZ", "Asia/Kolkata")
         time.tzset()
         try:
-            result = await get_activity(USER, 2)
+            result = await get_activity(USER, 2, honolulu)
         finally:
             monkeypatch.undo()
             time.tzset()
 
-        assert [day.date for day in result.days] == [date(2026, 3, 3), TODAY]
+        assert [day.date for day in result.days] == [date(2026, 3, 2), date(2026, 3, 3)]
+        rollups.assert_any_await(USER, date(2026, 3, 2), honolulu)
+
+    async def test_a_streak_counts_the_users_days(self, rollups: AsyncMock) -> None:
+        rollups.return_value = [_row(date(2026, 3, 2), count=1), _row(date(2026, 3, 3), count=1)]
+
+        result = await get_activity(USER, 5, Timezone.parse_strict("Pacific/Honolulu"))
+
+        assert result.streak == 2
 
     async def test_a_row_predating_the_token_fields_contributes_its_count_and_zero_tokens(
         self, rollups: AsyncMock
     ) -> None:
         rollups.return_value = [_row(TODAY, count=4)]
 
-        result = await get_activity(USER, 2)
+        result = await get_activity(USER, 2, UTC_ZONE)
 
         assert result.total == 4
         assert result.total_tokens == 0
@@ -171,10 +183,10 @@ class TestGetActivity:
             _row(TODAY, count=1),
         ]
 
-        assert (await get_activity(USER, 5)).streak == 2
+        assert (await get_activity(USER, 5, UTC_ZONE)).streak == 2
 
     async def test_an_empty_window_is_a_zero_filled_grid(self, rollups: AsyncMock) -> None:
-        result = await get_activity(USER, 4)
+        result = await get_activity(USER, 4, UTC_ZONE)
 
         assert len(result.days) == 4
         assert all(day.count == 0 and day.tokens == 0 for day in result.days)

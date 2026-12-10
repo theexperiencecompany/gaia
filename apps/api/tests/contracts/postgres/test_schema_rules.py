@@ -1,6 +1,7 @@
 """The schema rules hold on the migrated schema, and each one fails on a planted violation.
 
-The pg-index-health checks are tested upstream; the cases here prove they are wired in.
+The pg-index-health, splinter and plpgsql_check checks are tested upstream; the cases here
+prove they are wired in.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 import psycopg
 import pytest
-from scripts.schema_db import violations
+from scripts.schema_db import plpgsql_check, splinter, violations
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool
@@ -68,6 +69,69 @@ async def test_the_migrated_schema_breaks_no_rule() -> None:
     await engine.dispose()
     with psycopg.connect(_sync_url(url)) as conn:
         assert violations(conn) == []
+        assert splinter(conn) == []
+
+
+async def test_every_migrated_plpgsql_function_passes_plpgsql_check() -> None:
+    url = worker_database_url("pgrepo")
+    await ensure_migrated_database(url)
+    with psycopg.connect(_sync_url(url), autocommit=True) as conn:
+        assert plpgsql_check(conn) == []
+
+
+def test_splinter_reports_a_function_whose_search_path_a_caller_can_change(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute("CREATE FUNCTION loose_path() RETURNS int LANGUAGE sql AS 'SELECT 1'")
+    assert (
+        "function_search_path_mutable (WARN): Function public.loose_path has a role mutable search_path"
+        in splinter(planted)
+    )
+
+
+def test_plpgsql_check_reports_a_trigger_reading_a_column_its_table_lacks(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute(
+        "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql SET search_path = public "
+        "AS $$ BEGIN NEW.stamped_at := now(); RETURN NEW; END $$"
+    )
+    planted.execute(
+        "CREATE TRIGGER stamp BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION stamp()"
+    )
+
+    [finding] = plpgsql_check(planted)
+
+    assert finding.startswith("stamp on users: error at line 1:"), finding
+    assert "stamped_at" in finding
+
+
+def test_plpgsql_check_reports_a_trigger_function_no_table_fires(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute(
+        "CREATE FUNCTION orphan() RETURNS trigger LANGUAGE plpgsql SET search_path = public "
+        "AS $$ BEGIN RETURN NEW; END $$"
+    )
+
+    assert plpgsql_check(planted) == [
+        "orphan: a trigger function no table fires, so nothing checks its body"
+    ]
+
+
+def test_plpgsql_check_passes_a_trigger_that_fits_its_table(
+    planted: psycopg.Connection[tuple[object, ...]],
+) -> None:
+    planted.execute("ALTER TABLE users ADD COLUMN stamped_at timestamptz")
+    planted.execute(
+        "CREATE FUNCTION stamp() RETURNS trigger LANGUAGE plpgsql SET search_path = public "
+        "AS $$ BEGIN NEW.stamped_at := now(); RETURN NEW; END $$"
+    )
+    planted.execute(
+        "CREATE TRIGGER stamp BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION stamp()"
+    )
+
+    assert plpgsql_check(planted) == []
 
 
 def test_a_table_breaking_no_rule_reports_nothing(

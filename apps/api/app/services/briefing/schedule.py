@@ -147,7 +147,7 @@ async def _apply_enabled(workflow: Workflow, user: UserDocument, enabled: bool) 
 
 async def resync_briefing_schedules(user: UserDocument) -> None:
     """Fit the user's briefing workflows to their stored schedule, quiet hours and timezone."""
-    timezone = Timezone.parse(user.timezone).value
+    timezone = Timezone.parse_strict(user.timezone).value
     schedule = (await briefing_state_repository.state_for(user.id)).schedule
     enabled_keys = user_brief_slots(user, schedule)
     workflows = await workflow_repository.find_system_workflows(

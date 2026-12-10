@@ -4,15 +4,22 @@ Covers the MAX_PAGE_NUMBER page bound on the memory list endpoint and the
 happy path with the memory engine faked.
 """
 
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from httpx import AsyncClient
 import pytest
+import time_machine
 
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.api.v1.endpoints.memory import _require_user_id
 from app.constants.general import MAX_PAGE_NUMBER
-from app.models.memory_models import MemoryListResponse, MemorySearchResult
+from app.models.memory_models import (
+    MemoryEpisodesResponse,
+    MemoryListResponse,
+    MemorySearchResult,
+)
 from app.models.user_models import AuthenticatedUser
 from app.utils.log_identifiers import user_text_shape
 from shared.py.analytics import UserId
@@ -73,6 +80,30 @@ class TestListMemories:
         assert body["page"] == 1
         list_memories.assert_awaited_once_with(
             "507f1f77bcf86cd799439011", page=1, page_size=20, category=None
+        )
+
+
+class TestMemoryEpisodes:
+    """GET /api/v1/memory/episodes."""
+
+    async def test_default_range_ends_on_the_users_today_not_utcs(
+        self, client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        kolkata = FAKE_USER.model_copy(update={"timezone": "Asia/Kolkata"})
+        monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: kolkata)
+        with (
+            time_machine.travel(datetime(2026, 6, 14, 20, 0, tzinfo=UTC), tick=False),
+            patch(
+                f"{MEMORY_ENDPOINT}.memory_engine.get_episodes",
+                new_callable=AsyncMock,
+                return_value=MemoryEpisodesResponse(),
+            ) as get_episodes,
+        ):
+            resp = await client.get("/api/v1/memory/episodes")
+
+        assert resp.status_code == 200
+        get_episodes.assert_awaited_once_with(
+            FAKE_USER.user_id, date(2026, 6, 2), date(2026, 6, 15)
         )
 
 

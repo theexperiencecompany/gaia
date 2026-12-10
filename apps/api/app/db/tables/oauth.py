@@ -3,7 +3,6 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime,
     ForeignKey,
     Identity,
     Integer,
@@ -16,6 +15,7 @@ from app.db.postgresql import Base
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     EnumText,
     created_at_column,
     members,
@@ -43,12 +43,10 @@ class MCPCredential(Base):
     )
     access_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     refresh_token: Mapped[str | None] = mapped_column(Text, nullable=True)
-    token_expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    token_expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     client_registration: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    connected_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

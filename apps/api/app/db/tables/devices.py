@@ -3,7 +3,6 @@
 from datetime import datetime
 
 from sqlalchemy import (
-    DateTime,
     ForeignKey,
     Identity,
     Integer,
@@ -17,6 +16,7 @@ from app.db.tables.column_kinds import IdIssuer, provider_vocabulary
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     EnumText,
     OnDelete,
     created_at_column,
@@ -57,7 +57,7 @@ class Device(Base):
     )
     refresh_token_hash: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     previous_refresh_token_hash: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -100,7 +100,7 @@ class DeviceMCPServer(Base):
         EnumText(DeviceServerStatus), nullable=False, default=DeviceServerStatus.CONNECTED
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    tools_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    tools_synced_at: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

@@ -5,7 +5,7 @@ chart's points, labels, range and legend, a goal's counts. The templates only dr
 The day's calendar is the edition's own block, placed after the first group of items.
 """
 
-from datetime import date, datetime
+from datetime import date, time
 from typing import Literal, TypedDict
 
 from app.constants.briefing import EDITION_ROWS_SHOWN
@@ -19,7 +19,6 @@ from app.models.brief_composition_models import (
     SectionBlock,
 )
 from app.models.brief_payload_models import (
-    EVENT_TIME_FORMAT,
     BriefingEvent,
     BriefingItem,
     BriefingSection,
@@ -155,7 +154,7 @@ def _item(item: BriefingItem) -> ExplorerItem:
 
 
 def _event(event: BriefingEvent, today: date) -> ExplorerEvent:
-    start = datetime.strptime(event.start, EVENT_TIME_FORMAT) if event.start else None
+    start = time.fromisoformat(event.start) if event.start else None
     return {
         "t12": clock_time(start) if start else None,
         "t24": event.start or None,

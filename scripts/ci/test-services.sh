@@ -66,7 +66,8 @@ source "$(dirname "$0")/lib/runner-host.sh"
 source "$(dirname "$0")/lib/service-images.sh"
 
 # GAIA's Postgres (postgres:18-bookworm + pgvector) is built here, not pulled: the
-# published image does not exist for a PR that changes its Dockerfile.
+# published image does not exist for a PR that changes its Dockerfile. Its ci stage
+# adds plpgsql_check, which the schema gates load.
 POSTGRES_IMAGE="gaia-postgres:ci"
 POSTGRES_BUILD_DIR="$(dirname "$0")/../../infra/docker/postgres"
 
@@ -320,7 +321,7 @@ pull_with_retry() {
 # The base image's pull inside the build flakes like any other, so it retries too.
 build_postgres_image() {
   local attempt=1
-  until docker build --quiet -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
+  until docker build --quiet --target ci -t "$POSTGRES_IMAGE" "$POSTGRES_BUILD_DIR" >/dev/null; do
     if ((attempt >= PULL_ATTEMPTS)); then
       echo "::error::Failed to build ${POSTGRES_IMAGE} after ${PULL_ATTEMPTS} attempts"
       return 1
