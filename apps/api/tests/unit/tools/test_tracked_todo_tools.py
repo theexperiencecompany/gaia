@@ -2353,6 +2353,12 @@ class TestCreateThreadTrackedTodo:
             "reads_only_from_apps": True,
         }
 
+    async def test_a_create_that_does_not_ask_for_it_stays_writable(self):
+        """Read-only is opt-in: a plain create must not silently become a restricted one."""
+        with patch(self._CREATE, new_callable=AsyncMock, return_value=self._response()) as create:
+            await create_tracked_todo.coroutine(config=_config(), title="t")
+        assert create.await_args.kwargs["reads_only_from_apps"] is False
+
     async def test_no_thread_id_means_no_ref(self):
         with patch(self._CREATE, new_callable=AsyncMock, return_value=self._response()) as create:
             await create_tracked_todo.coroutine(config=_config(), title="t")

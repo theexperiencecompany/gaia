@@ -1567,6 +1567,24 @@ class TestClaimSubscriptionRepeat:
         assert stored is not None
         assert stored.trigger_subscriptions[0].repeat_claims == {"acct-b": later}
 
+    async def test_pruning_one_watch_leaves_another_watchs_claims_alone(self, repo, make_doc):
+        """A claim past its hold on a different watch is that watch's to expire, not this one's."""
+        watch, other = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch, other]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+        await self._claim(repo, created.id, other, first)
+
+        later = first + self.HOLD
+        await self._claim(repo, created.id, watch, later, subject="acct-b")
+
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+        assert [w.repeat_claims for w in stored.trigger_subscriptions] == [
+            {"acct-b": later},
+            {"acct-a": first},
+        ]
+
     async def test_a_prune_that_fails_leaves_no_claim_behind(
         self, repo, make_doc, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1819,6 +1837,7 @@ class TestAddTriggerSubscription:
             {"action": SubscriptionAction.NOTIFY},
             {"match": ConditionMatch.ANY},
             {"conditions": [_condition("thread_id", "t-2")]},
+            {"repeat_cooldown": RepeatCooldown(key_fields=["thread_id"], seconds=3600)},
             {"trigger_name": "gmail_email_sent"},
         ],
     )

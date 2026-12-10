@@ -938,10 +938,8 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
                 "trigger_subscriptions": {
                     "$elemMatch": {
                         "id": subscription_id,
-                        "$or": [
-                            {claim: {"$exists": False}},
-                            {claim: {"$lte": cutoff}},
-                        ],
+                        # Pruned above at this same cutoff, so any claim still here is inside the hold.
+                        claim: {"$exists": False},
                     }
                 }
             },
@@ -960,9 +958,12 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
     ) -> bool:
         """Give back the repeat claim one event took, if it is still that event's; False once another owns it."""
         claim = f"repeat_claims.{subject}"
+        # pragma: no mutate start — $unset ignores its value
+        unset = {f"trigger_subscriptions.$[watch].{claim}": ""}
+        # pragma: no mutate end
         released = await self._apply_raw_update_unfetched(
             self._scoped_filter(todo_id, user_id),
-            {"$unset": {f"trigger_subscriptions.$[watch].{claim}": ""}},
+            {"$unset": unset},
             extra_filter={
                 "trigger_subscriptions": {"$elemMatch": {"id": subscription_id, claim: claimed_at}}
             },

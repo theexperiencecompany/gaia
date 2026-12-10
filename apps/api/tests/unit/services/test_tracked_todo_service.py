@@ -322,6 +322,20 @@ class TestACreateForACompletedRefReopensIt:
             reopen.return_value = _todo_response(title="Sam wrote back")
             yield reopen
 
+    async def test_a_create_that_may_not_reopen_reports_the_completed_todo(
+        self, mock_repo, mock_deps
+    ) -> None:
+        """The caller needs the todo it collided with — that is what it shows the model."""
+        done = _closed_thread_todo()
+        mock_repo.find_latest_by_external_ref = AsyncMock(return_value=done)
+
+        with pytest.raises(ExternalRefTakenError) as taken:
+            await TrackedTodoService.create_tracked_todo(
+                USER_ID, "Learn the user", external_ref=_THREAD, reopen_completed=False
+            )
+
+        assert taken.value.existing is done
+
     async def test_it_reopens_the_refs_completed_todo_as_the_create(
         self, mock_repo, mock_deps, reopen
     ):

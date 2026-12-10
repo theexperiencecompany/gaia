@@ -10,6 +10,7 @@ import time_machine
 
 from app.agents.prompts.todo_prompts import APP_LEARNER_DESCRIPTION, APP_LEARNER_RUN_GUIDANCE
 from app.constants.todos import (
+    APP_LEARNER_EVENT_WINDOW,
     APP_LEARNER_RETRY_MARKER,
     APP_LEARNER_TITLE,
     MAX_NEXT_CHECK_AHEAD,
@@ -117,6 +118,7 @@ class TestProvisionAppLearner:
         seams.paid.return_value = False
 
         assert (await _provision())["outcome"] == "skipped_unpaid"
+        seams.paid.assert_awaited_once_with(USER_ID)
         seams.create.assert_not_awaited()
         seams.register.assert_not_awaited()
         seams.dispatch.assert_not_awaited()
@@ -163,6 +165,7 @@ class TestProvisionAppLearner:
         await _provision()
 
         assert seams.register.await_args.kwargs["todo_id"] == WINNER_ID
+        assert seams.repo.get.await_args.kwargs["user_id"] == USER_ID
         seams.capture.assert_not_called()
 
     async def test_a_lost_race_to_a_completed_learner_leaves_it_stopped(
@@ -199,6 +202,7 @@ class TestProvisionAppLearner:
             key_fields=["integration_id", "gaia_account_id"],
             seconds=int(timedelta(days=5).total_seconds()),
         )
+        assert kwargs["cooldown_seconds"] == int(APP_LEARNER_EVENT_WINDOW.total_seconds())
 
     async def test_the_connect_that_provisioned_it_is_offered_to_the_learners_watch(
         self, seams: SimpleNamespace
@@ -237,8 +241,9 @@ class TestProvisionAppLearner:
         seams.repo.get.side_effect = None
         seams.repo.get.return_value = None
 
-        with pytest.raises(LookupError):
+        with pytest.raises(LookupError, match=LEARNER_ID):
             await _provision()
+        assert seams.repo.get.await_args.kwargs["user_id"] == USER_ID
         seams.dispatch.assert_not_awaited()
 
 

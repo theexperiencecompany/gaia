@@ -250,6 +250,24 @@ class TestSubscribe:
             key_fields=["thread_id"], seconds=172_800
         )
 
+    async def test_one_hour_is_the_shortest_cooldown_and_is_accepted(self) -> None:
+        # The floor is inclusive: an hour is a real hold, and refusing it would make the
+        # documented minimum a lie.
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=1,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=3_600
+        )
+
     @pytest.mark.parametrize(
         ("fields", "hours"), [(["thread_id"], None), (None, 48), (["thread_id"], 0)]
     )

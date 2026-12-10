@@ -201,7 +201,9 @@ class TestConnectTransition:
     async def test_a_status_other_than_connected_never_claims_a_connect(self) -> None:
         with (
             patch(f"{MODULE}.user_integration_repository.mark_connected", AsyncMock()) as connected,
-            patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
+            patch(
+                f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)
+            ) as set_status,
             patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
             # The open-page announcement is another test's subject, and it reaches for a
             # Redis client this test has no business binding to its own loop.
@@ -210,13 +212,43 @@ class TestConnectTransition:
             await update_user_integration_status("user-1", "linear", IntegrationStatus.EXPIRED)
 
         connected.assert_not_awaited()
+        set_status.assert_awaited_once_with(
+            "user-1", "linear", status=IntegrationStatus.EXPIRED, expired_reason=None
+        )
         publish.assert_not_awaited()
 
 
 class TestUpdateUserIntegrationStatus:
+    async def test_a_write_that_lands_nothing_returns_false_and_tells_no_one(self) -> None:
+        with (
+            patch(
+                f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=False)
+            ) as set_status,
+            patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
+            patch(f"{MODULE}.publish_connected", AsyncMock()) as publish,
+        ):
+            updated = await update_user_integration_status(
+                "user-1",
+                "gmail",
+                IntegrationStatus.EXPIRED,
+                expired_reason="refresh_token_revoked",
+            )
+
+        assert updated is False
+        set_status.assert_awaited_once_with(
+            "user-1",
+            "gmail",
+            status=IntegrationStatus.EXPIRED,
+            expired_reason="refresh_token_revoked",
+        )
+        announce.assert_not_awaited()
+        publish.assert_not_awaited()
+
     async def test_a_status_other_than_connected_only_tells_open_clients(self) -> None:
         with (
-            patch(f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)),
+            patch(
+                f"{MODULE}.user_integration_repository.set_status", AsyncMock(return_value=True)
+            ) as set_status,
             patch(f"{MODULE}.websocket_manager.announce", AsyncMock()) as announce,
             patch(f"{MODULE}.report_wait_met", AsyncMock()) as report,
         ):
@@ -225,6 +257,9 @@ class TestUpdateUserIntegrationStatus:
             )
 
         assert updated is True
+        set_status.assert_awaited_once_with(
+            "user-1", "gmail", status=IntegrationStatus.EXPIRED, expired_reason=None
+        )
         announce.assert_awaited_once_with(
             "user-1",
             {"type": INTEGRATION_STATUS_UPDATE_EVENT, "data": {"integration_id": "gmail"}},
