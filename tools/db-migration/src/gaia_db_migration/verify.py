@@ -193,9 +193,13 @@ async def foreign_keys(connection: AsyncConnection, verdict: Verdict) -> None:
                 verdict.foreign_keys.append(
                     f"{table.name} -> {parent.name}: {orphans} rows name no row"
                 )
+
+
+async def constraints_left_not_valid(connection: AsyncConnection, verdict: Verdict) -> None:
+    """Name every constraint still NOT VALID: the transfer validates each one it adds."""
     verdict.not_valid = [
-        f"{table}.{name}: NOT VALID"
-        for table, name in await connection.run_sync(not_valid_constraints)
+        f"{constraint.table}.{constraint.name}: NOT VALID"
+        for constraint in await connection.run_sync(not_valid_constraints)
     ]
 
 
@@ -224,6 +228,7 @@ async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdic
             {INTEGRATIONS.table: len(platform_integrations(source))},
         )
         await foreign_keys(connection, verdict)
+        await constraints_left_not_valid(connection, verdict)
     return verdict
 
 
