@@ -495,7 +495,7 @@ env = { LOG_LEVEL = "ERROR" }
 run = "uv run --project apps/api --frozen --group backend --with-editable tools/db-migration db-verify"
 
 [tasks."db:differential"]
-description = "Drive one scripted request sequence (todos, reminders, notes, workflows, notifications, files, payments, integrations, users, conversations) against origin/master on Mongo and this checkout on Postgres, both as sim stacks on local containers, and diff every response: exits 1 on a difference ACCEPTED_CHANGES does not explain. `-- --keep-up` leaves the stacks running, `-- --baseline-url/--candidate-url` reuses running ones"
+description = "Drive one scripted request sequence (todos, reminders, notes, workflows, notifications, files, payments, integrations, users, instructions, skills, memory, briefings, conversations) against origin/master on Mongo and this checkout on Postgres, both as sim stacks on local containers, and diff every response: exits 1 on a difference ACCEPTED_CHANGES does not explain. `-- --keep-up` leaves the stacks running, `-- --baseline-url/--candidate-url` reuses running ones"
 run = "uv run --directory apps/api --frozen --group backend python -m scripts.db_differential"
 
 [tasks."db:export-back"]

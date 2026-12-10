@@ -71,6 +71,9 @@ _ID_VALUE = re.compile(
     r"(?<![0-9a-f])([0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     r"|wf_[0-9a-f]{12})(?![0-9a-f])"
 )
+#: Clock times whose minute is a hash of the user id (the brief slot), which each stack mints afresh.
+_ID_DERIVED_MINUTE_KEYS = frozenset({"daily_brief_lands_at"})
+_CLOCK_MINUTE = re.compile(r"^(\d{2}):\d{2}(:\d{2})?$")
 _TIMESTAMP = re.compile(
     r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
 )
@@ -434,6 +437,56 @@ def scenario() -> list[Step]:
         Step("integrations.me", "GET", "/integrations/me"),
         Step("integrations.marketplace", "GET", "/integrations/marketplace"),
         Step("usage.summary", "GET", "/usage/summary"),
+        Step("platform_links.list", "GET", "/platform-links"),
+        # instructions, skills
+        Step("instructions.get", "GET", "/instructions/global"),
+        Step(
+            "instructions.update",
+            "PUT",
+            "/instructions/global",
+            body={"content": "Answer in short sentences.", "base_revision": 0},
+        ),
+        Step("instructions.get.after", "GET", "/instructions/global"),
+        Step(
+            "instructions.update.stale",
+            "PUT",
+            "/instructions/global",
+            body={"content": "Lost edit.", "base_revision": 0},
+        ),
+        Step("skills.list", "GET", "/skills"),
+        # memory
+        Step("memory.documents", "GET", "/memory/documents"),
+        Step(
+            "memory.documents.update",
+            "PUT",
+            "/memory/documents/user_md",
+            body={"content": "# User\n\nPrefers mornings."},
+        ),
+        Step("memory.documents.after", "GET", "/memory/documents"),
+        Step(
+            "memory.create",
+            "POST",
+            "/memory",
+            body={"content": "Diff User drinks oat milk", "category_path": "preferences"},
+        ),
+        Step("memory.list", "GET", "/memory"),
+        Step("memory.overview", "GET", "/memory/overview"),
+        # briefings
+        Step("briefings.list", "GET", "/briefings"),
+        Step("briefings.schedule", "GET", "/briefings/schedule"),
+        Step(
+            "briefings.schedule.update",
+            "PUT",
+            "/briefings/schedule",
+            body={
+                "daily": {"enabled": True, "days": "weekdays", "hour": 7, "channels": ["email"]},
+                "weekly": {"enabled": False, "channels": []},
+            },
+        ),
+        Step("briefings.schedule.after", "GET", "/briefings/schedule"),
+        Step("briefings.editions", "GET", "/briefings/editions"),
+        Step("briefings.postmarks", "GET", "/briefings/postmarks"),
+        Step("briefings.get.missing", "GET", "/briefings/000000000000000000000000"),
         # conversations
         Step(
             "conversations.create",
@@ -522,7 +575,15 @@ _NULL_KEY_SERIALISED = (
 _UTC_SUFFIX = (
     "Postgres timestamps serialise their UTC offset as Z where master's Mongo ones wrote +00:00"
 )
+_MEMORY_SOURCE_TYPED = (
+    "memories run on Postgres (513dbf6b54): the untyped source_id became source_conversation_id, a"
+    " real reference nulled when its conversation is deleted; no client reads either key"
+)
 ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
+    **{
+        ("memory.list", f"$.memories[0].{field}"): _MEMORY_SOURCE_TYPED
+        for field in ("source_id", "source_conversation_id")
+    },
     ("user.me", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
     ("user.me.after", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
     ("files.update", "$.id"): _FILE_ROW_ID_DROPPED,
@@ -687,6 +748,8 @@ class Normaliser:
     def __call__(self, value: JsonValue, key: str = "") -> JsonValue:
         """Return value with ids and run-time timestamps replaced, recursively."""
         if isinstance(value, str):
+            if key in _ID_DERIVED_MINUTE_KEYS:
+                return _CLOCK_MINUTE.sub(r"\1:<slot>", value)
             return self._id(value) if _ID_KEY.search(key) and value else self._string(value)
         if isinstance(value, list):
             return [self(item, key) for item in value]
