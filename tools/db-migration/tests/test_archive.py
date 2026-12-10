@@ -22,18 +22,15 @@ from pymongo import MongoClient
 from pymongo.database import Database
 import pytest
 
-LOCAL_MONGO_URI = "mongodb://localhost:27017"
 PROTECTED_DATABASES = frozenset({"gaia_snapshot", "GAIA"})
 
 
 @pytest.fixture
-def source_db() -> Iterator[Database[RawDocument]]:
-    client: MongoClient[RawDocument] = MongoClient(LOCAL_MONGO_URI)
+def source_db(local_mongo: MongoClient[RawDocument]) -> Iterator[Database[RawDocument]]:
     name = f"gaia_archive_test_{uuid.uuid4().hex}"
     assert name not in PROTECTED_DATABASES
-    yield client[name]
-    client.drop_database(name)
-    client.close()
+    yield local_mongo[name]
+    local_mongo.drop_database(name)
 
 
 def _lines(path: Path) -> list[str]:
