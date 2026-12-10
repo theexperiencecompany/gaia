@@ -25,7 +25,7 @@ import type { UpgradeInstall, UpgradeStep } from "../upgrades.types.js";
 
 const PROJECT = COMPOSE_PROJECT_BY_MODE.selfhost;
 
-export const MONGO_TO_POSTGRES = "mongo-to-postgres";
+const MONGO_TO_POSTGRES = "mongo-to-postgres";
 
 /** The volume the `mongo` service of a release before PostgreSQL stored everything in. */
 export const LEGACY_MONGO_VOLUME = `${PROJECT}_mongo_data`;

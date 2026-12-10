@@ -22,7 +22,6 @@ apps/mobile/src/features/chat/api/chat-api.ts:FileUploadResponse=FileDeletedResp
 apps/mobile/src/features/chat/components/composer/composer.tsx:ReplyToData=ReplyToMessageData
 apps/mobile/src/features/chat/tool-data/cards/calendar-delete-card.tsx:CalendarDeleteOption=EventDeleteRequest
 apps/mobile/src/features/chat/tool-data/cards/calendar-edit-card.tsx:CalendarEditOption=EventDeleteRequest
-apps/mobile/src/features/chat/tool-data/cards/chart-card.tsx:ChartDisplayData=SupportRequestCreate
 apps/mobile/src/features/chat/tool-data/cards/connection-status-card.tsx:ConnectionStatusData=IntegrationSuccessResponse
 apps/mobile/src/features/chat/tool-data/cards/integration-list-card.tsx:SuggestedIntegration=IntegrationConfigItem
 apps/mobile/src/features/chat/tool-data/cards/support-ticket-card.tsx:SupportResponse=SupportRequestSubmissionResponse
@@ -61,8 +60,6 @@ apps/web/src/features/landing/components/demo/founders-demo/types.ts:ChatMessage
 apps/web/src/features/landing/components/demo/integrations-demo/integrationsDemoConstants.ts:DemoIntegration=MyIntegrationItem
 apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoProject=ProjectResponse
 apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoSubTask=SubTaskInput
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoTodo=SubTaskInput
-apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoWorkflowStep=PublicWorkflowStep
 # growth approved by aryanranderiya on 2026-11-27: static landing-page demo data whose field names coincide with a tool card; not API data
 apps/web/src/features/landing/components/features/demos/MCPSupportDemo.tsx:Tool=CalendarListCard
 apps/web/src/features/landing/components/features/demos/SkillsDemo.tsx:DemoSkill=MyIntegrationItem
@@ -84,7 +81,6 @@ apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
 libs/shared/ts/src/chat/types.ts:CalendarDeleteOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
-libs/shared/ts/src/chat/types.ts:CodeChartData=SupportRequestCreate
 libs/shared/ts/src/chat/types.ts:SearchResults=WebSearchResult
 libs/shared/ts/src/hooks/useWorkflowsBase.ts:WorkflowFilterState=WorkflowWithIntegrations
 libs/shared/ts/src/types/integrations.ts:CommunityIntegration=CommunityIntegrationItem

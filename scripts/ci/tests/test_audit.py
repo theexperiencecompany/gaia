@@ -387,15 +387,25 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
         timeout=120,
     )
 
-    sync = re.search(r"^\s*uv sync (--.+)$", (repo_root / dockerfile).read_text(), re.M)
-    assert sync, f"{dockerfile} has no uv sync step"
-    installed = subprocess.run(
-        ["uv", "export", *sync.group(1).split(), "--no-emit-workspace"],
-        cwd=repo_root,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout
+    instructions = re.sub(r"^\s*#.*\n", "", (repo_root / dockerfile).read_text(), flags=re.M)
+    run_steps = re.sub(r"\\\n\s*", " ", instructions)
+    syncs = re.findall(r"\buv sync ([^&\n]+)", run_steps)
+    assert syncs, f"{dockerfile} has no uv sync step"
+    installed = "".join(
+        subprocess.run(
+            [
+                "uv",
+                "export",
+                *[arg for arg in sync.split() if arg != "--inexact"],
+                "--no-emit-workspace",
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for sync in syncs
+    )
     missing = _requirement_names(installed) - _requirement_names(audited.read_text())
     assert sorted(missing) == []
 

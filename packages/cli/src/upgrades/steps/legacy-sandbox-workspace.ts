@@ -8,7 +8,7 @@ import { runCommand } from "../../lib/child-process.js";
 import { dockerVolumeExists } from "../../lib/docker.js";
 import type { UpgradeInstall, UpgradeStep } from "../upgrades.types.js";
 
-export const LEGACY_SANDBOX_WORKSPACE = "legacy-sandbox-workspace";
+const LEGACY_SANDBOX_WORKSPACE = "legacy-sandbox-workspace";
 
 /** The volume every code sandbox shared before per-user isolation. */
 export const LEGACY_SANDBOX_VOLUME = "gaia-sandbox-workspace";

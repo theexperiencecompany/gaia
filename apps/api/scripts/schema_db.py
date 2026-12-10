@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
+from app.db.tables.release import UpgradeStepRow
 
 API_DIR = Path(__file__).resolve().parents[1]
 SCRATCH_DB = "gaia_schema_scratch"
@@ -31,7 +32,7 @@ NATIVE_TABLES = frozenset(
         "alembic_version",
         "row_tombstones",
         "deploy_steps",
-        "upgrade_steps",
+        UpgradeStepRow.__tablename__,
         "mcp_credentials",
         "bridge_devices",
         "bridge_device_mcp_servers",
@@ -61,7 +62,7 @@ GLOBAL_TABLES = frozenset(
     {
         "alembic_version",
         "deploy_steps",
-        "upgrade_steps",
+        UpgradeStepRow.__tablename__,
         "row_tombstones",
         # Catalogs and caches shared by every user.
         "catalog_embeddings",

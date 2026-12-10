@@ -286,7 +286,7 @@ async def test_a_converted_row_arrives_in_the_target_shape(databases: Databases)
         "SELECT episode_id, array_agg(ARRAY[time, text, source] ORDER BY id)"
         " FROM memory_episode_entries GROUP BY episode_id",
     )
-    assert dict(entries) == {
+    assert {row[0]: row[1] for row in entries} == {
         episode: [["09:00", "first", "chat"], ["10:00", "second", ""]],
         new_episode: [["08:00", "new", "voice"]],
     }
