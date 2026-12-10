@@ -21,6 +21,11 @@ from app.models.integration_models import (
     UserIntegrationUpdate,
 )
 
+_SET_ON_INSERT = "$setOnInsert"
+_COND = "$cond"
+_IF_NULL = "$ifNull"
+_ACCOUNTS_REF = "$accounts"
+
 
 class ConnectTransition(NamedTuple):
     """What a CONNECTED write did to the record it wrote."""
@@ -106,7 +111,7 @@ class UserIntegrationsRepository(
                         "expired_at": None,
                         "expired_reason": None,
                     },
-                    "$setOnInsert": {"created_at": now},
+                    _SET_ON_INSERT: {"created_at": now},
                 },
                 extra_filter={"status": {"$ne": IntegrationStatus.CONNECTED}},
                 return_document=False,
@@ -152,7 +157,7 @@ class UserIntegrationsRepository(
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": datetime.now(UTC)}},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": datetime.now(UTC)}},
             upsert=True,
         )
         return doc is not None
@@ -203,7 +208,7 @@ class UserIntegrationsRepository(
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": now}},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
             upsert=True,
         )
         if doc is None:
@@ -274,14 +279,14 @@ class UserIntegrationsRepository(
         # The filter supplies the identity fields on insert; the pipeline below stamps the rest.
         await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
-            {"$setOnInsert": {"created_at": now}},
+            {_SET_ON_INSERT: {"created_at": now}},
             upsert=True,
         )
         present = {
             "$anyElementTrue": [
                 {
                     "$map": {
-                        "input": {"$ifNull": ["$accounts", []]},
+                        "input": {_IF_NULL: [_ACCOUNTS_REF, []]},
                         "as": "acct",
                         "in": {
                             "$eq": ["$$acct.connected_account_id", account.connected_account_id]
@@ -296,29 +301,29 @@ class UserIntegrationsRepository(
                 {
                     "$set": {
                         "accounts": {
-                            "$cond": [
+                            _COND: [
                                 present,
-                                {"$ifNull": ["$accounts", []]},
+                                {_IF_NULL: [_ACCOUNTS_REF, []]},
                                 {
                                     "$concatArrays": [
-                                        {"$ifNull": ["$accounts", []]},
+                                        {_IF_NULL: [_ACCOUNTS_REF, []]},
                                         [account.model_dump()],
                                     ]
                                 },
                             ]
                         },
                         "primary_account_id": {
-                            "$cond": [
+                            _COND: [
                                 present,
                                 "$primary_account_id",
-                                {"$ifNull": ["$primary_account_id", account.id]},
+                                {_IF_NULL: ["$primary_account_id", account.id]},
                             ]
                         },
-                        "status": {"$cond": [present, "$status", account.status.value]},
-                        "connected_at": {"$cond": [present, "$connected_at", now]},
-                        "expired_at": {"$cond": [present, "$expired_at", None]},
-                        "expired_reason": {"$cond": [present, "$expired_reason", None]},
-                        "updated_at": {"$cond": [present, "$updated_at", now]},
+                        "status": {_COND: [present, "$status", account.status.value]},
+                        "connected_at": {_COND: [present, "$connected_at", now]},
+                        "expired_at": {_COND: [present, "$expired_at", None]},
+                        "expired_reason": {_COND: [present, "$expired_reason", None]},
+                        "updated_at": {_COND: [present, "$updated_at", now]},
                     }
                 }
             ],

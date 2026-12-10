@@ -189,10 +189,6 @@ def _event_matches(
     )
 
 
-class _EventAlreadyBuffered(asyncio.CancelledError):
-    """Cancellation arrived after the event was stored in the buffer: it was accepted, so its claim stays."""
-
-
 @dataclass(frozen=True)
 class RepeatClaim:
     """The repeat slot one event took: its subject, and when, to give it back if nothing runs."""
@@ -239,8 +235,6 @@ async def _fire_if_matching(
             # No run was accepted, so the account is not learned yet: leave its slot free.
             await _release_repeat(todo, subscription, repeat)
             return False
-    except _EventAlreadyBuffered:
-        raise
     except asyncio.CancelledError:
         # CancelledError is not an Exception, so no other handler gives this slot back.
         await asyncio.shield(_release_repeat(todo, subscription, repeat))
@@ -297,9 +291,9 @@ async def _fire_keeping_repeat(
         fired = await fire_subscription(
             todo, subscription, payload, coalesced=coalesced, verdict=verdict
         )
-    except _EventAlreadyBuffered:
-        raise
-    except asyncio.CancelledError:
+    except asyncio.CancelledError as cancelled:
+        if getattr(cancelled, "_event_buffered", False):
+            raise
         await asyncio.shield(_release_repeat(todo, subscription, repeat))
         raise
     except Exception:
@@ -511,13 +505,14 @@ async def _buffered_or_accepted(
     """
     try:
         return await buffered
-    except asyncio.CancelledError:
+    except asyncio.CancelledError as cancelled:
         held = await asyncio.shield(held_todo_trigger_events(todo_id))
         if any(
             event.subscription_id == origin.subscription_id and event.payload == origin.payload
             for event in held
         ):
-            raise _EventAlreadyBuffered from None
+            # Accepted: the buffer already holds this event, so its repeat claim stays.
+            object.__setattr__(cancelled, "_event_buffered", True)
         raise
 
 

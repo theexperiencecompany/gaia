@@ -206,6 +206,26 @@ async def record_connected_account(
     return await _append_new_account(user_id, integration, account, previous_primary)
 
 
+def _capture_account_added(
+    user_id: str,
+    integration_id: str,
+    *,
+    account_count: int,
+    replaced: bool,
+    has_identity: bool,
+) -> None:
+    """Emit the one account-added event every successful add or swap reports."""
+    capture(
+        UserId(user_id),
+        IntegrationAccountAdded(
+            integration_id=integration_id,
+            account_count=account_count,
+            replaced=replaced,
+            has_identity=has_identity,
+        ),
+    )
+
+
 async def _swap_superseded_account(
     user_id: str,
     integration: OAuthIntegration,
@@ -285,14 +305,12 @@ async def _swap_superseded_account(
         count=len(swapped.accounts),
         is_primary=swapped.primary_account_id == superseded.id,
     )
-    capture(
-        UserId(user_id),
-        IntegrationAccountAdded(
-            integration_id=integration.id,
-            account_count=len(swapped.accounts),
-            replaced=True,
-            has_identity=bool(account.identity),
-        ),
+    _capture_account_added(
+        user_id,
+        integration.id,
+        account_count=len(swapped.accounts),
+        replaced=True,
+        has_identity=bool(account.identity),
     )
     restored = swapped.find_account(superseded.id)
     if restored is None:
@@ -332,14 +350,12 @@ async def _append_new_account(
         count=len(saved.accounts),
         is_primary=saved.primary_account_id == account.id,
     )
-    capture(
-        UserId(user_id),
-        IntegrationAccountAdded(
-            integration_id=integration.id,
-            account_count=len(saved.accounts),
-            replaced=False,
-            has_identity=bool(account.identity),
-        ),
+    _capture_account_added(
+        user_id,
+        integration.id,
+        account_count=len(saved.accounts),
+        replaced=False,
+        has_identity=bool(account.identity),
     )
     return AccountConnected(
         account=winner,
