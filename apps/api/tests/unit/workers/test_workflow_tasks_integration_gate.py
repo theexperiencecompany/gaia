@@ -198,7 +198,6 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
         return notify.await_args.args[0]
 
-    @pytest.mark.regression
     async def test_the_model_writes_it_from_the_workflow_and_every_integration_it_waits_on(
         self, write_notice: AsyncMock
     ) -> None:
