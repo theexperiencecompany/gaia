@@ -100,6 +100,10 @@ POOLS = ("unit", "services")
 # The one test tier that needs live Mongo and Redis: `plan` groups by it and
 # `shard` re-derives its own pool from it, through `needs_services`.
 SERVICES_TIER = "tests/contracts/"
+#: The lane makes one RabbitMQ vhost per test worker (scripts/ci/test-services.sh).
+WORKER_VHOSTS_ENV = "GAIA_RABBITMQ_WORKER_VHOSTS"
+#: Where each mutmut child locks the test-services slot it runs in.
+WORKER_SLOT_DIR = "worker-slots"
 
 # A module's cost in shard seconds: a clean+stats run, then one pytest session
 # per mutant. Fitted to #1799's 212 graded modules (runs 43665639573, 43677307541);
@@ -1130,7 +1134,7 @@ def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
         "debug = true\n"
         f"pytest_add_cli_args_test_selection = [{selection}]\n"
         'pytest_add_cli_args = ["-p", "no:xdist", "-p", "mutmut_in_test_marker", '
-        '"-o", "timeout_func_only=true", "-o", '
+        '"-p", "mutmut_worker_slot", "-o", "timeout_func_only=true", "-o", '
         f"'addopts={PLUGIN_FENCE} --timeout={MUTANT_TEST_TIMEOUT}']\n"
     )
     pyproject = workdir / "pyproject.toml"
@@ -1157,20 +1161,20 @@ def run_mutmut(
 ) -> tuple[int, str]:
     """Run mutmut in its own session until `deadline` (monotonic), teed into mutmut.log."""
     children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(mutant_workers())
-    # Contract tests flush a Redis DB keyed on PYTEST_XDIST_WORKER, which mutmut
-    # never sets: parallel mutants would flush each other's keys (a false kill).
-    if any(f.startswith(SERVICES_TIER) for f in request.testfiles):
-        children = "1"
-        _say(
-            f"mutation: {request.module} maps a contract test — one mutant worker so "
-            "real-Redis teardown cannot race"
-        )
+    # Each child claims a test-services slot (mutmut_worker_slot), and the lane made
+    # one RabbitMQ vhost per slot: no more children than vhosts.
+    vhosts = os.environ.get(WORKER_VHOSTS_ENV)
+    if vhosts and int(children) > int(vhosts):
+        children = vhosts
+    slot_dir = workdir / WORKER_SLOT_DIR
+    slot_dir.mkdir(exist_ok=True)
     env = {
         **os.environ,
         "MUTMUT_MAX_CHILDREN": children,
         "MUTMUT_CHANGED_RANGES": request.ranges,
         "MUTMUT_SCOPED_MODULE": request.module,
         IN_TEST_DIR_ENV: str(workdir / IN_TEST_DIR),
+        "MUTMUT_WORKER_SLOT_DIR": str(slot_dir),
         "PYTHONPATH": str(REPO_ROOT / "scripts" / "test")
         + os.pathsep
         + os.environ.get("PYTHONPATH", ""),
