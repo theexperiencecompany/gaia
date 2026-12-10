@@ -413,7 +413,7 @@ class DraftedWorkflow(BaseModel):
     integration_ids: list[str] | None = Field(
         default=None,
         description=(
-            "Integration ids this workflow uses — picked by the user or identified "
+            "Integration ids this workflow uses, picked by the user or identified "
             "from intent. Scopes the tool palette when generating steps."
         ),
     )

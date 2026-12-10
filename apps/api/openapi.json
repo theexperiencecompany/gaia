@@ -8656,7 +8656,7 @@
                 "type": "null"
               }
             ],
-            "description": "Integration ids this workflow uses \u2014 picked by the user or identified from intent. Scopes the tool palette when generating steps.",
+            "description": "Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.",
             "title": "Integration Ids"
           },
           "is_system_workflow": {
@@ -10263,7 +10263,7 @@
                 "type": "null"
               }
             ],
-            "description": "Integration ids this workflow uses \u2014 picked by the user or identified from intent. Scopes the tool palette when generating steps.",
+            "description": "Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.",
             "title": "Integration Ids"
           },
           "prompt": {
