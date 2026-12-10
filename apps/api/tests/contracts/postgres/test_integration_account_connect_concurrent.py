@@ -11,9 +11,9 @@ import pytest
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.config.oauth_config import get_integration_by_id
+from app.constants.outbox import OutboxEffect
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.outbox_models import OutboxEffect
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     record_connected_account,

@@ -20,6 +20,7 @@ from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OutboxEffect, OutboxOutcome
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
+from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import Owed, SubscriptionAutomationSync, SupportEmails
 from app.models.webhook_models import WebhookProcessingStatus
@@ -28,6 +29,7 @@ from app.services.outbox.drain import drain_outbox
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
 from app.services.payments import subscription_events
 from app.services.payments.payment_webhook_service import payment_webhook_service
+from app.services.workflow.subscription_pause import SYNC_ACTIONS
 from shared.py.analytics import UserId
 from shared.py.ids import new_object_id
 
@@ -262,7 +264,7 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
         patch.object(effects, "send_pro_subscription_email", AsyncMock()) as mailed,
         patch.object(effects, "queue_inbox_desk_provision", AsyncMock()) as desk,
         patch.object(subscription_events, "identify_user", MagicMock()) as identified,
-        patch.dict(effects.SYNC_ACTIONS, actions),
+        patch.dict(SYNC_ACTIONS, actions),
     ):
         drained = [await drain_outbox() for _ in range(4)]
 
@@ -294,7 +296,7 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
     user_id = await make_user(new_object_id())
 
     with patch.object(
-        subscription_events.subscription_repository,
+        subscription_repository,
         "create",
         AsyncMock(side_effect=RuntimeError("database went away")),
     ):
@@ -351,7 +353,7 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
         return AsyncMock(side_effect=run)
 
     with patch.dict(
-        effects.SYNC_ACTIONS,
+        SYNC_ACTIONS,
         {pause: action(pause, failures=1), resume: action(resume, failures=0)},
     ):
         assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}

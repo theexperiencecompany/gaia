@@ -14,6 +14,7 @@ import pytest
 
 from app.constants.cache import ONE_DAY_TTL
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
+from app.db.tables.devices import DeviceMCPServer
 from app.models.device_models import DeviceStatus
 from app.schemas.device.manifest import DeviceManifestEntry
 from app.services.device import device_service
@@ -370,7 +371,7 @@ class TestWritersInvalidateTheManifest:
     async def test_forget_deleted_device_server(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
-        server = SimpleNamespace(device_id="d1", server_key="fs", user_id="u1")
+        server = DeviceMCPServer(device_id="d1", server_key="fs", user_id="u1", integration_id="i1")
         monkeypatch.setattr(device_service, "_send_server_remove", AsyncMock())
 
         await device_service.forget_deleted_device_server(server)

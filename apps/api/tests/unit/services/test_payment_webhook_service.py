@@ -3,7 +3,7 @@
 The subscription state changes themselves are the reducer's (test_subscription_events.py); these tests pin how a delivery reaches it and what comes back.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from datetime import UTC, datetime
 import functools
 from typing import get_args
@@ -1449,7 +1449,7 @@ class TestWebhookAccountSync:
 
 
 def _unit_whose_effects_fail(
-    function: Callable[[], Awaitable[object]],
+    function: Callable[[], Coroutine[object, object, object]],
 ) -> Callable[[], Awaitable[object]]:
     """Stand in for a unit that commits, then reports that an after-commit effect failed."""
 

@@ -163,7 +163,7 @@ class TestRegisterDeviceServer:
         create_mock = AsyncMock()
         with (
             patch(_DB, _session_cm(session)),
-            patch.object(device_service.integration_repository, "create", create_mock),
+            patch.object(integration_repository, "create", create_mock),
         ):
             result = await device_service.register_device_server(
                 "u1", "dev1", "fs", "New Name", kind="filesystem"
@@ -331,7 +331,7 @@ class TestDeviceServerForIntegration:
 class TestForgetDeletedDeviceServer:
     async def test_notifies_the_device_by_the_rows_own_keys(self) -> None:
         send_mock = AsyncMock()
-        server = SimpleNamespace(device_id="dev1", server_key="fs", user_id="u1")
+        server = _server("dev1", "fs", "int-1")
         with (
             patch.object(device_service, "_send_server_remove", send_mock),
             patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
