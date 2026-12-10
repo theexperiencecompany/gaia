@@ -5,7 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.agents.prompts.workflow_prompts import DRAFT_TRIGGER_SETTINGS_INSTRUCTION
+from app.agents.prompts.workflow_prompts import (
+    DRAFT_READY_INSTRUCTION,
+    DRAFT_TRIGGER_SETTINGS_INSTRUCTION,
+)
 from app.constants.error_codes import BRIEFS_OFF
 from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.integrations import IntegrationStatus
@@ -25,6 +28,7 @@ from app.schemas.integrations.responses import (
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from app.services.workflow.subagent_output import FinalizedOutput
+from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
@@ -151,8 +155,10 @@ class TestCreateWorkflow:
         assert result["data"]["status"] == "drafted"
         drafted = DraftedWorkflow.model_validate(result["data"]["draft"])
         assert (drafted.title, drafted.delivery) == ("PR digest", WorkflowDelivery.NOW)
-        assert CREATE_DRAFTED_WORKFLOW_TOOL in result["message"]
-        assert (DRAFT_TRIGGER_SETTINGS_INSTRUCTION in result["message"]) is asks_settings
+        assert drafted.trigger_config.timezone == home_timezone_from_config(_make_config()).value
+        assert result["message"] == DRAFT_READY_INSTRUCTION.format(
+            tool=CREATE_DRAFTED_WORKFLOW_TOOL
+        ) + (DRAFT_TRIGGER_SETTINGS_INSTRUCTION if asks_settings else "")
         writer.assert_not_called()  # no card: the approval the next call asks is the card
 
     @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY], ids=["off", "weekly"])
@@ -350,9 +356,10 @@ class TestCreateDraftedWorkflow:
         from app.agents.tools.workflow_tool import create_drafted_workflow
 
         created = {"success": True, "data": {"status": "created", "workflow_id": "wf-1"}}
+        writer = _writer_mock()
         with (
             patch(f"{MODULE}.capture") as capture,
-            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(f"{MODULE}.current_stream_writer", return_value=writer),
             patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
         ):
             result = await create_drafted_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
@@ -364,8 +371,10 @@ class TestCreateDraftedWorkflow:
             )
 
         assert result == created
-        drafted = make.await_args.args[0]
+        drafted, user_id, wrote_to, user_timezone = make.await_args.args
         assert isinstance(drafted, DraftedWorkflow)
+        assert (user_id, wrote_to) == (FAKE_USER_ID, writer)
+        assert user_timezone == home_timezone_from_config(_make_config()).value
         assert (drafted.title, drafted.trigger_config.cron_expression) == (
             "Morning digest",
             "0 9 * * *",

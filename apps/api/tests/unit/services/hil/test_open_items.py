@@ -9,14 +9,16 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
+import time_machine
 
 from app.constants.chat import ConversationSource
 from app.constants.hil import (
     CONSENT_LAPSED_FEEDBACK,
     CONSENT_REPLY_WINDOW,
     GRANT_STANDING_PERMISSION_TOOL,
+    HIL_APPROVAL_TIMEOUT_SECONDS,
 )
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
@@ -78,10 +80,7 @@ class Seams:
 def seams() -> Iterator[Seams]:
     """Serve a Telegram chat with no question sent to it yet, both resolvers recording."""
     with (
-        patch(
-            f"{MODULE}.conversation_repository.get_source",
-            AsyncMock(return_value=ConversationSource.TELEGRAM),
-        ),
+        patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
         patch(f"{MODULE}.questions_sent_to", AsyncMock(return_value=[])) as sent,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
         patch(f"{MODULE}.resume_with_answer", AsyncMock(return_value=True)) as resume,
@@ -93,9 +92,17 @@ async def _committed(approval_id: str, **_: object) -> LedgerDecision:
     return LedgerDecision(committed=True, approval_id=approval_id, outcome=None, action=None)
 
 
+async def _telegram_chat(conversation_id: str, *, user_id: str) -> ConversationSource | None:
+    return ConversationSource.TELEGRAM if (conversation_id, user_id) == (CHAT, USER) else None
+
+
 def _waiting(*rows: ApprovalLedgerDocument) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
-    return patch(f"{MODULE}.pending_approvals", AsyncMock(return_value=numbered))
+
+    async def pending(conversation_id: str, user_id: str) -> list[PendingApproval]:
+        return numbered if (conversation_id, user_id) == (CHAT, USER) else []
+
+    return patch(f"{MODULE}.pending_approvals", AsyncMock(side_effect=pending))
 
 
 class TestTheList:
@@ -118,6 +125,30 @@ class TestTheList:
         ]
         seams.sent.assert_awaited_once_with(USER, f"telegram:{USER}")
 
+    @time_machine.travel(datetime(2026, 12, 10, 12, 0, tzinfo=UTC), tick=False)
+    async def test_each_item_says_who_waits_on_it_and_when_it_lapses(self, seams: Seams) -> None:
+        asked = datetime(2026, 12, 10, 11, 0, tzinfo=UTC)
+        seams.sent.return_value = [_question()]
+        background = _row("ap2").model_copy(
+            update={"owner_run_type": "workflow", "owner_id": "wf-7", "created_at": asked}
+        )
+        undated = _row("ap3").model_copy(update={"created_at": None})
+        with _waiting(_row("ap1"), background, undated):
+            items = await open_items(USER, CHAT)
+
+        assert [(item.owner, item.summary) for item in items] == [
+            ("this chat", "Email bob@x.com about Q3"),
+            ("workflow:wf-7", "Email bob@x.com about Q3"),
+            ("this chat", "Email bob@x.com about Q3"),
+            ("todo:todo-1", "Which calendar?"),
+        ]
+        assert items[1].created_at == asked
+        assert items[1].expires_at == asked + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+        assert items[2].expires_at is None
+        question_asked = datetime(2026, 12, 10, 11, 57, tzinfo=UTC)
+        assert items[3].created_at == question_asked
+        assert items[3].expires_at == question_asked + QUESTION_TTL
+
     async def test_a_web_chat_lists_no_question_sent_elsewhere(self, seams: Seams) -> None:
         with (
             _waiting(_row("ap1")),
@@ -126,7 +157,7 @@ class TestTheList:
                 AsyncMock(return_value=ConversationSource.WEB),
             ),
         ):
-            items = await open_items(USER, "web-conv")
+            items = await open_items(USER, CHAT)
 
         assert [item.id for item in items] == ["ap1"]
         seams.sent.assert_not_awaited()
@@ -187,6 +218,21 @@ class TestASeparateTurnConsent:
 
         seams.decide.assert_awaited_once_with("ap9", user_id=USER, kind="approve", via="chat")
 
+    @time_machine.travel(datetime(2026, 12, 10, 12, 0, tzinfo=UTC), tick=False)
+    async def test_a_yes_on_the_last_moment_of_its_window_still_approves_it(
+        self, seams: Seams
+    ) -> None:
+        with _waiting(self._consent(CONSENT_REPLY_WINDOW)):
+            assert await answer_plain_reply(CHAT, USER, "yes") is not None
+
+        seams.decide.assert_awaited_once_with("ap9", user_id=USER, kind="approve", via="chat")
+
+    async def test_a_plain_no_declines_it_even_past_its_window(self, seams: Seams) -> None:
+        with _waiting(self._consent(CONSENT_REPLY_WINDOW + timedelta(minutes=1))):
+            assert await answer_plain_reply(CHAT, USER, "no") is not None
+
+        seams.decide.assert_awaited_once_with("ap9", user_id=USER, kind="deny", via="chat")
+
     async def test_a_yes_past_its_window_lapses_it(self, seams: Seams) -> None:
         with _waiting(self._consent(CONSENT_REPLY_WINDOW + timedelta(minutes=1))):
             assert await answer_plain_reply(CHAT, USER, "yes") is None
@@ -216,9 +262,13 @@ class TestASeparateTurnConsent:
         )
 
     async def test_the_ai_may_decline_it_but_never_approve_it(self, seams: Seams) -> None:
-        with _waiting(self._consent()), pytest.raises(OpenItemRefusedError):
+        with _waiting(self._consent()), pytest.raises(OpenItemRefusedError) as refused:
             await answer_open_item(USER, CHAT, "ap9", ItemAnswer(decision="approve"))
         seams.decide.assert_not_awaited()
+        assert str(refused.value) == (
+            "This one changes what GAIA may do without asking, so only the user's own plain yes "
+            "(sent while it is the only thing waiting) or the card approves it."
+        )
 
         with _waiting(self._consent()):
             assert await answer_open_item(USER, CHAT, "ap9", ItemAnswer(decision="deny"))
@@ -258,20 +308,30 @@ class TestTheAiAnswer:
             assert await answer_open_item(USER, CHAT, "ap1", ItemAnswer("approve")) is False
 
     @pytest.mark.parametrize(
-        ("item_id", "answer"),
+        ("item_id", "answer", "refusal"),
         [
-            ("ap-elsewhere", ItemAnswer("approve")),
-            ("ap1", ItemAnswer(text="sure")),
-            ("q1", ItemAnswer("approve")),
+            (
+                "ap-elsewhere",
+                ItemAnswer("approve"),
+                "Nothing with id 'ap-elsewhere' is waiting in this chat.",
+            ),
+            (
+                "ap1",
+                ItemAnswer(text="sure"),
+                "An approval is answered with a decision: approve or deny.",
+            ),
+            ("q1", ItemAnswer("approve"), "A question is answered with the user's words, in text."),
         ],
         ids=["not-open-here", "approval-without-decision", "question-without-words"],
     )
     async def test_an_answer_the_item_cannot_take_is_refused_for_the_ai_to_fix(
-        self, seams: Seams, item_id: str, answer: ItemAnswer
+        self, seams: Seams, item_id: str, answer: ItemAnswer, refusal: str
     ) -> None:
         seams.sent.return_value = [_question()]
-        with _waiting(_row("ap1")), pytest.raises(OpenItemRefusedError):
+        with _waiting(_row("ap1")), pytest.raises(OpenItemRefusedError) as refused:
             await answer_open_item(USER, CHAT, item_id, answer)
+
+        assert str(refused.value) == refusal
 
         seams.decide.assert_not_awaited()
         seams.resume.assert_not_awaited()

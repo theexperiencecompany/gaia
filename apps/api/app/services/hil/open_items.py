@@ -136,7 +136,8 @@ async def answer_plain_reply(conversation_id: str, user_id: str, message: str) -
             await decide_ledger(
                 item.id, user_id=user_id, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
             )
-            only = None if item is only else only
+            # A lapsed consent was the only item, if there was one: nothing is left to decide.
+            only = None
     if only is None or decision is None:
         return None
     decided = await decide_ledger(only.id, user_id=user_id, kind=decision, via="chat")

@@ -36,5 +36,6 @@ def test_fields_the_edit_left_unset_are_not_written_as_nulls() -> None:
 
 @pytest.mark.parametrize("tool_name", ["GMAIL_SEND_EMAIL", "create_workflow"])
 def test_a_tool_that_takes_no_edits_refuses_them_by_name(tool_name: str) -> None:
-    with pytest.raises(ApprovalArgsNotEditableError, match=f"^{tool_name} "):
+    with pytest.raises(ApprovalArgsNotEditableError, match=f"^{tool_name} ") as refused:
         edited_args(tool_name, _DRAFT)
+    assert refused.value.status_code == 422
