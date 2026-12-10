@@ -153,11 +153,17 @@ async def _renew_and_retry_rejected_result(
     codes: Collection[str],
     recovery: _Recovery,
 ) -> object:
-    """Renew the grant a result rejected and retry once; the user signs in again when that cannot heal it."""
+    """Renew the grant a result rejected and retry once; a dead grant asks for sign-in, a failed renewal keeps the grant and the result."""
     if recovery.evict:
         recovery.evict()
-    if not (recovery.reconnect and recovery.renew_grant and await recovery.renew_grant()):
+    if not (recovery.reconnect and recovery.renew_grant):
         raise _sign_in_required(tool, rejection) from rejection
+    try:
+        renewed = await recovery.renew_grant()
+    except MCPAuthorizationRequiredError as dead_grant:
+        raise _sign_in_required(tool, rejection) from dead_grant
+    if not renewed:
+        return rejection.content
     return await _retry_after_reconnect(tool, recovery.reconnect, filtered_kwargs, codes)
 
 
@@ -258,7 +264,9 @@ def wrap_tool_with_null_filter(
                         error=str(e),
                         error_type=type(e).__name__,
                     )
-                    return await _retry_after_reconnect(tool, reconnect_and_retry, filtered_kwargs)
+                    return await _retry_after_reconnect(
+                        tool, reconnect_and_retry, filtered_kwargs, result_auth_error_codes
+                    )
 
                 if is_auth_error:
                     raise _sign_in_required(tool, e) from e

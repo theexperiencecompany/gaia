@@ -665,8 +665,13 @@ class MCPClient:
         self, iid: str, mcp_config: MCPConfig
     ) -> Callable[[], Awaitable[bool]]:
         async def _renew_rejected_grant() -> bool:
+            """Renew the grant; False when it was kept for a retry, MCPAuthorizationRequiredError when it is dead."""
             rejected = await self.token_store.get_oauth_token(iid)
-            return await self.refresh_oauth_grant(iid, mcp_config, rejected)
+            if await self.refresh_oauth_grant(iid, mcp_config, rejected):
+                return True
+            if await self.token_store.get_refresh_token(iid) is None:
+                raise MCPAuthorizationRequiredError(iid)
+            return False
 
         return _renew_rejected_grant
 

@@ -445,8 +445,57 @@ class TestAnAuthFailureInsideAResult:
             raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
         )
 
+    @pytest.mark.parametrize(
+        ("reconnect", "renew"), [(None, AsyncMock(return_value=True)), (AsyncMock(), None)]
+    )
+    async def test_a_tool_that_cannot_renew_and_reconnect_asks_the_user_to_sign_in(
+        self, reconnect: AsyncMock | None, renew: AsyncMock | None
+    ) -> None:
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=renew,
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        assert raised.value.integration_id == "posthog"
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+        assert str(raised.value.__cause__) == self.REJECTION
+
     @pytest.mark.regression
-    async def test_a_grant_that_cannot_be_renewed_asks_the_user_to_sign_in_without_a_retry(
+    async def test_a_dead_grant_asks_the_user_to_sign_in_without_a_retry(self) -> None:
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+        dead = MCPAuthorizationRequiredError("posthog")
+        reconnect = AsyncMock()
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(side_effect=dead),
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        reconnect.assert_not_awaited()
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+        assert raised.value.__cause__ is dead
+
+    @pytest.mark.regression
+    async def test_a_renewal_that_failed_but_kept_the_grant_returns_the_result_not_a_sign_in(
         self,
     ) -> None:
         tool = self._posthog_tool(
@@ -461,13 +510,25 @@ class TestAnAuthFailureInsideAResult:
             result_auth_error_codes=("INVALID_API_KEY",),
             renew_rejected_grant=AsyncMock(return_value=False),
         )
+
+        assert await wrapped._arun() == self.REJECTION
+        reconnect.assert_not_awaited()
+
+    @pytest.mark.regression
+    async def test_a_reconnect_after_a_connection_error_still_reads_declared_codes(self) -> None:
+        tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
+        reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+        )
         with pytest.raises(errors.IntegrationNotConnectedError) as raised:
             await wrapped._arun()
 
-        reconnect.assert_not_awaited()
-        assert (
-            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
-        )
+        assert raised.value.integration_id == "posthog"
 
     async def test_the_same_text_from_an_integration_that_declares_no_code_is_just_a_result(
         self,

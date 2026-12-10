@@ -1,14 +1,14 @@
-"""Unit tests for the hourly MCP OAuth grant renewal ARQ task."""
+"""Unit tests for the hourly MCP OAuth grant renewal ARQ tasks."""
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.services.mcp.mcp_token_store import DueGrant
 from app.workers.tasks import mcp_grant_tasks
 from shared.py.wide_events import log
-from tests.helpers import captured_wide_event
 
 _MOD = "app.workers.tasks.mcp_grant_tasks"
 _CONFIG = MagicMock(name="mcp_config")
@@ -18,80 +18,86 @@ def _due(*pairs: tuple[str, str]) -> AsyncMock:
     return AsyncMock(return_value=[DueGrant(user_id=u, integration_id=i) for u, i in pairs])
 
 
-def _resolver(known: set[str]) -> AsyncMock:
-    async def resolve(integration_id: str) -> MagicMock | None:
-        return MagicMock(mcp_config=_CONFIG) if integration_id in known else None
-
-    return AsyncMock(side_effect=resolve)
-
-
 @pytest.mark.unit
 class TestRenewMcpGrants:
-    @pytest.mark.regression
-    async def test_each_due_grant_is_refreshed_through_its_owners_client(self):
-        """Regression: PostHog's token sat unrenewed for 12 days because only a call refreshed it."""
-        client_class = MagicMock()
-        client_class.return_value.refresh_oauth_grant = AsyncMock(return_value=True)
+    async def test_each_due_grant_is_queued_as_its_own_deduped_job(self):
+        pool = MagicMock()
+        enqueue = AsyncMock(return_value=MagicMock())
         with (
             patch(f"{_MOD}.grants_due_for_renewal", _due(("u1", "posthog"), ("u2", "context7"))),
-            patch(f"{_MOD}.IntegrationResolver.resolve", _resolver({"posthog", "context7"})),
-            patch(f"{_MOD}.MCPClient", client_class),
+            patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
+            patch(f"{_MOD}.enqueue_worker_job", enqueue),
         ):
             summary = await mcp_grant_tasks.renew_mcp_grants({})
 
-        assert [c.args for c in client_class.call_args_list] == [("u1",), ("u2",)]
-        assert [c.args for c in client_class.return_value.refresh_oauth_grant.call_args_list] == [
-            ("posthog", _CONFIG),
-            ("context7", _CONFIG),
+        assert [(c.args, c.kwargs) for c in enqueue.call_args_list] == [
+            (
+                (pool, RENEW_MCP_GRANT_TASK, "u1", "posthog"),
+                {"_job_id": "renew_mcp_grant:u1:posthog"},
+            ),
+            (
+                (pool, RENEW_MCP_GRANT_TASK, "u2", "context7"),
+                {"_job_id": "renew_mcp_grant:u2:context7"},
+            ),
         ]
-        assert "renewed 2" in summary
+        assert summary == "renew_mcp_grants queued 2 of 2 due grant(s)"
 
-    async def test_one_grant_failing_does_not_stop_the_rest(self):
-        outcomes = iter([RuntimeError("discovery unreachable"), False, True])
-
-        async def refresh(*_: object) -> bool:
-            outcome = next(outcomes)
-            if isinstance(outcome, Exception):
-                raise outcome
-            return outcome
-
-        client_class = MagicMock()
-        client_class.return_value.refresh_oauth_grant = AsyncMock(side_effect=refresh)
+    async def test_a_grant_whose_job_is_still_queued_is_not_queued_again(self):
         log.reset()
         with (
-            patch(f"{_MOD}.grants_due_for_renewal", _due(("u1", "a"), ("u1", "b"), ("u1", "c"))),
-            patch(f"{_MOD}.IntegrationResolver.resolve", _resolver({"a", "b", "c"})),
-            patch(f"{_MOD}.MCPClient", client_class),
+            patch(f"{_MOD}.grants_due_for_renewal", _due(("u1", "posthog"))),
+            patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock(return_value=MagicMock())),
+            patch(f"{_MOD}.enqueue_worker_job", AsyncMock(return_value=None)),
         ):
             summary = await mcp_grant_tasks.renew_mcp_grants({})
 
-        assert "renewed 1" in summary
-        assert "failed 2" in summary
-        assert log.get()["mcp_grants_failed"] == 2
+        assert summary == "renew_mcp_grants queued 0 of 1 due grant(s)"
+        assert (log.get()["mcp_grants_due"], log.get()["mcp_grants_queued"]) == (1, 0)
 
     async def test_grants_due_are_read_against_the_current_utc_time(self):
         due = _due()
-        with patch(f"{_MOD}.grants_due_for_renewal", due):
+        with (
+            patch(f"{_MOD}.grants_due_for_renewal", due),
+            patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock(return_value=MagicMock())),
+        ):
             await mcp_grant_tasks.renew_mcp_grants({})
 
         (now,) = due.await_args.args
         assert now.tzinfo is UTC
         assert abs(datetime.now(UTC) - now) < timedelta(seconds=30)
 
-    @pytest.mark.parametrize("resolved", [None, MagicMock(mcp_config=None)])
-    async def test_a_grant_whose_integration_no_longer_resolves_counts_as_failed(self, resolved):
+
+@pytest.mark.unit
+class TestRenewMcpGrant:
+    @staticmethod
+    def _client_class(renewed: bool) -> MagicMock:
         client_class = MagicMock()
-        async with captured_wide_event() as event:
-            with (
-                patch(f"{_MOD}.grants_due_for_renewal", _due(("u1", "deleted"))),
-                patch(f"{_MOD}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
-                patch(f"{_MOD}.MCPClient", client_class),
-            ):
-                summary = await mcp_grant_tasks.renew_mcp_grants({})
+        client_class.return_value.refresh_oauth_grant = AsyncMock(return_value=renewed)
+        return client_class
+
+    @pytest.mark.parametrize(("renewed", "outcome"), [(True, "renewed"), (False, "not renewed")])
+    async def test_the_grant_is_refreshed_through_its_owners_client(self, renewed, outcome):
+        client_class = self._client_class(renewed)
+        resolve = AsyncMock(return_value=MagicMock(mcp_config=_CONFIG))
+        with (
+            patch(f"{_MOD}.IntegrationResolver.resolve", resolve),
+            patch(f"{_MOD}.MCPClient", client_class),
+        ):
+            summary = await mcp_grant_tasks.renew_mcp_grant({}, "u1", "posthog")
+
+        resolve.assert_awaited_once_with("posthog")
+        client_class.assert_called_once_with("u1")
+        client_class.return_value.refresh_oauth_grant.assert_awaited_once_with("posthog", _CONFIG)
+        assert summary == f"renew_mcp_grant posthog: {outcome}"
+
+    @pytest.mark.parametrize("resolved", [None, MagicMock(mcp_config=None)])
+    async def test_a_grant_whose_integration_no_longer_resolves_fails_the_job(self, resolved):
+        client_class = MagicMock()
+        with (
+            patch(f"{_MOD}.IntegrationResolver.resolve", AsyncMock(return_value=resolved)),
+            patch(f"{_MOD}.MCPClient", client_class),
+            pytest.raises(LookupError, match="deleted no longer resolves to an MCP server"),
+        ):
+            await mcp_grant_tasks.renew_mcp_grant({}, "u1", "deleted")
 
         client_class.assert_not_called()
-        assert "failed 1" in summary
-        (warning,) = event["warnings"]
-        assert warning["error_type"] == "LookupError"
-        assert warning["error"] == "integration no longer resolves to an MCP server"
-        assert (warning["user_id"], warning["integration_id"]) == ("u1", "deleted")

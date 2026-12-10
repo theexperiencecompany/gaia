@@ -6640,7 +6640,8 @@ class TestDoConnectWiringExact:
             client, "_convert_tools_safe", AsyncMock(return_value=[_mock_tool("t1")])
         )
         monkeypatch.setattr(client, "_record_connection", AsyncMock())
-        client.token_store.get_oauth_token = AsyncMock(return_value="stale_tok")
+        get_oauth_token = AsyncMock(return_value="stale_tok")
+        monkeypatch.setattr(client.token_store, "get_oauth_token", get_oauth_token)
         refresh = AsyncMock(return_value=True)
         monkeypatch.setattr(client, "refresh_oauth_grant", refresh)
 
@@ -6657,8 +6658,35 @@ class TestDoConnectWiringExact:
 
         assert wrap.call_args.kwargs["result_auth_error_codes"] == declared
         assert await wrap.call_args.kwargs["renew_rejected_grant"]() is True
-        client.token_store.get_oauth_token.assert_awaited_once_with(INTEGRATION_ID)
+        get_oauth_token.assert_awaited_once_with(INTEGRATION_ID)
         refresh.assert_awaited_once_with(INTEGRATION_ID, resolved.mcp_config, "stale_tok")
+
+    @pytest.mark.parametrize(
+        ("refreshed", "refresh_token", "outcome"),
+        [(False, None, "dead"), (False, "kept_refresh", False), (True, "new_refresh", True)],
+    )
+    async def test_a_failed_renewal_is_a_dead_grant_only_when_the_refresh_token_is_gone(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        refreshed: bool,
+        refresh_token: str | None,
+        outcome: bool | str,
+    ) -> None:
+        """An outage or a timeout keeps the credentials, so it must not read as a sign-out."""
+        client = MCPClient(user_id=USER_ID)
+        monkeypatch.setattr(client.token_store, "get_oauth_token", AsyncMock(return_value="tok"))
+        get_refresh_token = AsyncMock(return_value=refresh_token)
+        monkeypatch.setattr(client.token_store, "get_refresh_token", get_refresh_token)
+        monkeypatch.setattr(client, "refresh_oauth_grant", AsyncMock(return_value=refreshed))
+        renew = client._make_renew_callback(INTEGRATION_ID, _make_mcp_config())
+
+        if outcome == "dead":
+            with pytest.raises(MCPAuthorizationRequiredError, match=INTEGRATION_ID):
+                await renew()
+        else:
+            assert await renew() is outcome
+        if not refreshed:
+            get_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_tool_persistence_and_indexing_run_off_the_connect_path(
         self, monkeypatch: pytest.MonkeyPatch, _no_persisted_mcp_state: MagicMock
