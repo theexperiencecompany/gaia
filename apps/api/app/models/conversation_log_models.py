@@ -472,13 +472,8 @@ class FinishedWork(BaseModel):
     decided_approvals: tuple[str, ...] = ()
 
 
-class AmendedApproval(BaseModel):
-    """An approval the user approved with a change, by the seq that decided it: its work owes them a re-ask."""
-
-    model_config = WIRE_CONFIG
-
-    seq: int = Field(ge=1)
-    approval_id: str
+# Fields a stored state may still carry from before their removal (extra keys are forbidden).
+_RETIRED_STATE_FIELDS = frozenset({"amended_approvals"})
 
 
 class ConversationState(BaseModel):
@@ -503,8 +498,14 @@ class ConversationState(BaseModel):
     unsettled_fires: tuple[int, ...] = ()
     # How many approvals were asked since none was open: the next request takes the number after it.
     approvals_asked: int = Field(default=0, ge=0)
-    # Approvals live work decided as approved with a change since the last settle or stop.
-    amended_approvals: tuple[AmendedApproval, ...] = ()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_retired_fields(cls, value: object) -> object:
+        """Read a state stored before a field was retired: its key is dropped, the next write omits it."""
+        if isinstance(value, dict):
+            return {key: item for key, item in value.items() if key not in _RETIRED_STATE_FIELDS}
+        return value
 
     @property
     def owed_answers(self) -> frozenset[str]:
