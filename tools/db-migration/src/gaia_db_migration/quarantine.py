@@ -36,6 +36,11 @@ class Quarantine:
     def unaccepted(self, accepted: dict[str, set[str]]) -> list[Entry]:
         return [e for e in self.entries if e.id not in accepted.get(e.collection, set())]
 
+    @classmethod
+    def read(cls, path: Path) -> "Quarantine":
+        """Read the entries a report holds."""
+        return cls([Entry(**entry) for entry in json.loads(path.read_text())["entries"]])
+
     def write(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(

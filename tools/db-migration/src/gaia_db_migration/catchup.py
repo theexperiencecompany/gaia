@@ -16,8 +16,14 @@ from pymongo.database import Database
 from app.models.conversation_log_models import EntryKind
 from gaia_db_migration.source import RawDocument
 
-#: The collections a catch-up moves by document; every other one is copied whole again.
-INCREMENTAL = ("conversation_entries", "llm_calls", "workflow_executions")
+#: The collections a catch-up moves by document, each with the field its row's key is: every
+#: other collection is copied whole again. An entry also has an id field that is not its key.
+ROW_KEY_SOURCE: Mapping[str, str] = {
+    "conversation_entries": "_id",
+    "llm_calls": "_id",
+    "workflow_executions": "execution_id",
+}
+INCREMENTAL = tuple(ROW_KEY_SOURCE)
 #: Events after which the change stream no longer names every document that changed.
 ENDING_EVENTS = frozenset({"drop", "rename", "dropDatabase", "invalidate"})
 AWAIT_MS = 2000

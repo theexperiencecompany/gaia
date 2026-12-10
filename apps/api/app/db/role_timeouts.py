@@ -51,14 +51,14 @@ def role_timeouts(app_role: str, migrator_role: str) -> dict[str, RoleSettings]:
     return {app_role: APP_ROLE_TIMEOUTS, migrator_role: MIGRATOR_ROLE_TIMEOUTS}
 
 
-def _identifier(name: str) -> str:
+def quoted_identifier(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
 def role_timeout_statements(database: str, roles: Mapping[str, RoleSettings]) -> list[str]:
     """Return the ALTER ROLE statements that give each role its timeouts in database."""
     return [
-        f"ALTER ROLE {_identifier(role)} IN DATABASE {_identifier(database)} SET {name} = '{value}'"
+        f"ALTER ROLE {quoted_identifier(role)} IN DATABASE {quoted_identifier(database)} SET {name} = '{value}'"
         for role, settings in roles.items()
         for name, value in settings.items()
     ]

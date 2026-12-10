@@ -23,8 +23,8 @@ import time
 from alembic.script import ScriptDirectory
 from asyncpg.exceptions import IntegrityConstraintViolationError
 from pymongo.database import Database
-from sqlalchemy import Text, any_, delete, select
-from sqlalchemy.dialects.postgresql import array
+from sqlalchemy import Text, any_, bindparam, delete, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.config.settings import settings
@@ -34,6 +34,7 @@ from app.db.schema_migrations import alembic_config, validate_constraints
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
 from gaia_db_migration.catchup import (
+    ROW_KEY_SOURCE,
     Delta,
     changed_since,
     read_since,
@@ -337,15 +338,28 @@ async def forget_gone(
     """Delete the rows of an incremental spec whose documents the source no longer holds."""
     target = load.table(spec.tables[0])
     key = load.row_key(target)
+    field_name = ROW_KEY_SOURCE[spec.collection]
     held = {str(value) for value in await connection.scalars(select(key))}
     present = {
-        _row_key_of(target.name, document)
-        for document in source[spec.collection].find(dict(spec.selects), {key.name: 1})
+        str(document[field_name])
+        for document in source[spec.collection].find(dict(spec.selects), {field_name: 1})
     }
     gone = sorted(held - present)
     if gone:
-        await connection.execute(delete(target).where(key == any_(array(gone, type_=Text))))
+        await connection.execute(
+            delete(target).where(key == any_(bindparam("gone", gone, type_=ARRAY(Text))))
+        )
     return len(gone)
+
+
+def still_left_behind(
+    earlier: Quarantine, incremental: list[CollectionSpec], delta: Delta
+) -> Quarantine:
+    """Keep the earlier run's entries a catch-up does not move again: unchanged incremental documents."""
+    kept = {spec.name: {str(i) for i in delta.changed[spec.name]} for spec in incremental}
+    return Quarantine(
+        [e for e in earlier.entries if e.collection in kept and e.id not in kept[e.collection]]
+    )
 
 
 async def transfer(
@@ -364,6 +378,8 @@ async def transfer(
     owned = writers if delta is None else writers_of(replaced)
     cleared = sorted({table for spec in replaced for table in spec.tables})
     run = Run(wanted=referenced_keys(SPECS))
+    if delta is not None:
+        run.quarantine = still_left_behind(Quarantine.read(report), incremental, delta)
     started = time.perf_counter()
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())

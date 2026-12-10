@@ -678,7 +678,7 @@ class ToolRegistry:
 
             catalog_batch.append(
                 (
-                    toolkit.lower(),
+                    integration.id,
                     [{"name": m.name, "description": m.description} for m in metas],
                 )
             )
