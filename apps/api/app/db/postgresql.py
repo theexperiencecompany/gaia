@@ -9,16 +9,19 @@ from contextlib import asynccontextmanager
 import json
 import re
 import ssl
+import time
 from typing import TypeVar, cast
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import MetaData, event
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import AsyncAdaptedQueuePool, ConnectionPoolEntry
 
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import MissingKeyStrategy, lazy_provider, providers
+from app.db.metrics import POOL_WAIT_SECONDS
 from app.db.schema_migrations import require_schema_at_head, upgrade_to_head
 from app.db.store_timing import instrument_postgres
 from shared.py.wide_events import log
@@ -144,6 +147,17 @@ def create_postgres_engine(url: str, **options: object) -> AsyncEngine:
     return engine
 
 
+class TimedQueuePool(AsyncAdaptedQueuePool):
+    """The app engine's pool, reporting how long each checkout waited for a connection."""
+
+    def _do_get(self) -> ConnectionPoolEntry:
+        started = time.perf_counter()
+        try:
+            return super()._do_get()
+        finally:
+            POOL_WAIT_SECONDS.observe(time.perf_counter() - started)
+
+
 @lazy_provider(
     name="postgresql_engine",
     required_keys=[settings.POSTGRES_URL],
@@ -160,7 +174,13 @@ async def init_postgresql_engine() -> AsyncEngine:
     log.debug(f"{LogTag.STARTUP} Initializing PostgreSQL async engine")
 
     engine = create_postgres_engine(
-        settings.POSTGRES_URL, pool_pre_ping=True, pool_size=5, max_overflow=10
+        settings.POSTGRES_URL,
+        poolclass=TimedQueuePool,
+        # A PgBouncer restart or failover closes pooled sockets; the ping catches one first.
+        pool_pre_ping=True,
+        pool_size=settings.POSTGRES_POOL_SIZE,
+        max_overflow=settings.POSTGRES_MAX_OVERFLOW,
+        pool_recycle=settings.POSTGRES_POOL_RECYCLE_SECONDS,
     )
     instrument_postgres(engine)
 

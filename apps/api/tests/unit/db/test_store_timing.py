@@ -7,10 +7,12 @@ from unittest.mock import patch
 
 import fakeredis
 from fakeredis.aioredis import FakeConnection
+from prometheus_client import REGISTRY
 import pytest
 from redis.asyncio import ConnectionPool
 from redis.exceptions import ResponseError
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.db import store_timing
@@ -71,6 +73,43 @@ async def test_each_postgres_statement_is_one_round_trip() -> None:
     tally = _calls(timings, Store.POSTGRES)
     assert tally.calls == 2
     assert tally.seconds == tally.calls * _TICK
+
+
+def _sample(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels or {}) or 0.0
+
+
+async def test_each_postgres_statement_is_observed_in_the_latency_histogram() -> None:
+    engine = create_async_engine("sqlite+aiosqlite://")
+    instrument_postgres(engine)
+    before = _sample("gaia_db_statement_seconds_count")
+    slow_before = _sample("gaia_db_statement_seconds_bucket", {"le": "0.1"})
+
+    async with engine.connect() as conn:
+        await conn.execute(text("select 1"))
+        await conn.execute(text("select 2"))
+    await engine.dispose()
+
+    assert _sample("gaia_db_statement_seconds_count") == before + 2
+    # Each statement lasts one 0.25s tick: past the 0.1s edge, inside the 0.25s one.
+    assert _sample("gaia_db_statement_seconds_bucket", {"le": "0.1"}) == slow_before
+
+
+async def test_a_failed_statement_is_counted_by_its_error_class_and_does_not_skew_the_next() -> (
+    None
+):
+    engine = create_async_engine("sqlite+aiosqlite://")
+    instrument_postgres(engine)
+    errors_before = _sample("gaia_db_errors_total", {"sqlstate_class": "none"})
+
+    async with engine.connect() as conn:
+        with pytest.raises(OperationalError):
+            await conn.execute(text("select * from no_such_table"))
+        await conn.execute(text("select 1"))
+        assert not conn.sync_connection.info[store_timing._PG_STARTED]
+    await engine.dispose()
+
+    assert _sample("gaia_db_errors_total", {"sqlstate_class": "none"}) == errors_before + 1
 
 
 async def test_each_redis_command_is_one_round_trip() -> None:

@@ -1,0 +1,32 @@
+# gaia-postgres-conflicts: fires when more than 10 transactions lose a deadlock or
+# serialization conflict (SQLSTATE class 40) in an hour. The series exists at 0 from startup.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-postgres-conflicts fires on a steady stream of deadlocks
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="40"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-postgres-conflicts
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: postgres
+            exp_annotations:
+              description: >-
+                Postgres aborted transactions as deadlock or serialization losers (SQLSTATE class 40). run_in_unit_of_work re-runs them, so users mostly see slower writes, but one that loses four times in a row fails. Find them in Loki: the wide events carry db.retry, and each loss logs "transaction lost a conflict, re-running it from the start" with its sqlstate. Two code paths take the same rows in opposite orders.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-conflicts
+
+  - name: gaia-postgres-conflicts stays quiet on a few conflicts an hour
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="40"}'
+        values: '0x20 3x40'
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: gaia-postgres-conflicts
+        exp_alerts: []
