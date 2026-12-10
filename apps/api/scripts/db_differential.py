@@ -20,17 +20,30 @@ import argparse
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 from typing import cast
 import uuid
 
 import httpx
+from standardwebhooks.webhooks import Webhook
+
+from app.constants.auth import BOT_API_KEY_HEADER
+from app.constants.briefing import EditionFamily
+from app.models.webhook_models import DodoPaymentData, DodoWebhookEventType
+from scripts.analytics_ops.dodo_webhook import (
+    DODO_WEBHOOK_PATH,
+    DodoEventData,
+    dodo_payment_events,
+    signed_dodo_webhook,
+)
 
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
 Captures = dict[str, str]
@@ -43,11 +56,14 @@ API_PREFIX = "/api/v1"
 REQUEST_TIMEOUT_S = 60.0
 WAIT_DEADLINE_S = 90.0
 WAIT_POLL_S = 1.0
+#: Moving the brief schedule re-arms today's missed brief about two minutes out.
+BRIEF_WAIT_S = 240.0
 #: A timestamp this close to the run is run-time volatile; one further out is an input or derived
 #: from the run's clock (a default expiry), so it compares to the minute.
 VOLATILE_WINDOW = timedelta(days=2)
 MISSING = "<missing>"
 
+EMAIL_SINK_PORT = 18925
 #: Placeholder config both stacks need to boot under the dev bypass; none is a real credential.
 BOOT_ENV = {
     "WORKOS_API_KEY": "sk_test_db_differential",  # pragma: allowlist secret
@@ -57,7 +73,41 @@ BOOT_ENV = {
     "MONGO_DB": "mongodb://localhost:27017",
     "BLOB_STORE": "local",
     "LOCAL_FILE_STORAGE_PATH": "/Volumes/gaia-db-differential-files",
+    # The key the bots send in X-Bot-API-Key, and the secret Dodo signs payment webhooks with.
+    "GAIA_BOT_API_KEY": "db-differential-bot-key",  # pragma: allowlist secret
+    "BOT_SESSION_TOKEN_SECRET": "db-differential-bot-session-secret-0123456789",  # pragma: allowlist secret
+    # Email goes to the harness's local sink, never Resend: master sends a support request's email
+    # before it stores the request, and refuses the request when that send fails.
+    "RESEND_API_KEY": "re_db_differential",  # pragma: allowlist secret
+    "RESEND_API_URL": f"http://localhost:{EMAIL_SINK_PORT}",
+    "DODO_WEBHOOK_PAYMENTS_SECRET": "whsec_ZGItZGlmZmVyZW50aWFsLWRvZG8td2ViaG9vay1rZXk=",  # pragma: allowlist secret
 }
+#: Every daily edition family off but one: a brief's edition is otherwise a random draw.
+SINGLE_EDITION_CHOICES: dict[str, JsonValue] = {
+    family.value: "favourite" if family is EditionFamily.RECEIPT else "off"
+    for family in EditionFamily
+    if family is not EditionFamily.WEEKLY
+}
+BOT_PLATFORM = "telegram"
+#: The headers a linked bot user's request carries; {tg_user} is the seeded platform id.
+BOT_HEADERS = {
+    BOT_API_KEY_HEADER: BOOT_ENV["GAIA_BOT_API_KEY"],
+    "X-Bot-Platform": BOT_PLATFORM,
+    "X-Bot-Platform-User-Id": "{tg_user}",
+}
+BOT_SESSION: dict[str, JsonValue] = {
+    "platform": BOT_PLATFORM,
+    "platform_user_id": "{tg_user}",
+    "is_dm": True,
+}
+LINK_TARGET: dict[str, JsonValue] = {"target": {"type": "todo_deliverable", "id": "{todo_shared}"}}
+#: The scripted chat that drives real tool calls: a todo, and a reminder that fires a notification.
+#: Braces are doubled: a step's strings are capture templates.
+TOOL_CHAT = (
+    'add these [[tool:create_todo {{"title": "renew passport"}}]]'
+    ' [[tool:create_reminder_tool {{"payload": {{"title": "drink water", "body": "a full glass"}},'
+    ' "delay_seconds": 5}}]] [[say:Both are set.]]'
+)
 #: The local blob store refuses a directory that is not a mounted volume, so both stacks share a RAM
 #: disk: one mounted here on macOS, the always-mounted tmpfs at /dev/shm on Linux.
 LINUX_SCRATCH_VOLUME = "/dev/shm"
@@ -68,15 +118,18 @@ SCRATCH_VOLUME_SECTORS = 131072  # 64 MB of 512-byte sectors
 _LOCAL_ORIGIN = re.compile(r"http://localhost:\d+")
 _ID_KEY = re.compile(r"(^id$|_id$|_ids$|^ids$)")
 _ID_VALUE = re.compile(
-    r"(?<![0-9a-f])([0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    r"(?<![0-9a-f])([0-9a-f]{32}|[0-9a-f]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     r"|wf_[0-9a-f]{12})(?![0-9a-f])"
 )
 #: Clock times whose minute is a hash of the user id (the brief slot), which each stack mints afresh.
 _ID_DERIVED_MINUTE_KEYS = frozenset({"daily_brief_lands_at"})
+#: A signed token (a bot session JWT): minted per request, so only its presence compares.
+_JWT = re.compile(r"^eyJ[\w-]+\.[\w-]+\.[\w-]+$")
 _CLOCK_MINUTE = re.compile(r"^(\d{2}):\d{2}(:\d{2})?$")
-_TIMESTAMP = re.compile(
-    r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$"
-)
+_TIMESTAMP_BODY = r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(\.\d+)?(Z|[+-]\d{2}:?\d{2})?"
+_TIMESTAMP = re.compile(f"^{_TIMESTAMP_BODY}$")
+#: A timestamp inside a longer string: a tool's JSON output, a card key.
+_EMBEDDED_TIMESTAMP = re.compile(_TIMESTAMP_BODY)
 
 
 @dataclass(frozen=True)
@@ -93,6 +146,11 @@ class Step:
     capture: Mapping[str, PathKey] = field(default_factory=dict)
     unordered: bool = False
     until: str | None = None
+    #: How long to poll for until before comparing what came back.
+    wait_s: float = WAIT_DEADLINE_S
+    headers: Mapping[str, str] = field(default_factory=dict)
+    #: Send this run's Dodo event of that type, signed, as the body.
+    dodo_event: DodoWebhookEventType | None = None
 
 
 @dataclass
@@ -121,6 +179,8 @@ def _future(days: int, hour: int) -> str:
     return f"{(datetime.now(UTC) + timedelta(days=days)).date().isoformat()}T{hour:02d}:00:00Z"
 
 
+# Not driven, each needing a live third party: calendar, mail and connected integrations (a real
+# Google or Composio account), and checkout, cancel and payment-history (Dodo's API).
 def scenario() -> list[Step]:
     """Return the request sequence, in order; every surface that moved off Mongo is reached."""
     due = _future(30, 9)
@@ -128,7 +188,14 @@ def scenario() -> list[Step]:
     remind_later = _future(41, 10)
     return [
         # users, onboarding, preferences
-        Step("user.me", "GET", "/user/me"),
+        Step("user.me", "GET", "/user/me", capture={"user": ("user_id",)}),
+        # Before onboarding provisions the brief: one edition family left, so both stacks draw it.
+        Step(
+            "briefings.editions.single",
+            "PUT",
+            "/briefings/editions",
+            body={"choices": SINGLE_EDITION_CHOICES},
+        ),
         Step("user.name", "PATCH", "/user/name", form={"name": "Diff User"}),
         Step("user.timezone", "PATCH", "/user/timezone", form={"timezone": "Asia/Kolkata"}),
         Step(
@@ -506,8 +573,15 @@ def scenario() -> list[Step]:
             "/conversations/{conv}/entries",
             params={"before_seq": "1000000"},
             until="bubbles",
+            capture={"reply": ("items", 1, "id")},
         ),
         Step("conversations.get", "GET", "/conversations/{conv}"),
+        Step(
+            "feedback.reply",
+            "POST",
+            "/messages/{reply}/feedback",
+            body={"is_positive": True},
+        ),
         Step("conversations.star", "PUT", "/conversations/{conv}/star", body={"starred": True}),
         Step(
             "conversations.describe",
@@ -521,6 +595,234 @@ def scenario() -> list[Step]:
         Step("conversations.get.missing", "GET", "/conversations/{missing_conv}"),
         Step("conversations.delete", "DELETE", "/conversations/{conv}"),
         Step("conversations.list.after_delete", "GET", "/conversations"),
+        *_chat_tool_steps(),
+        *_bot_steps(),
+        *_brief_steps(),
+        *_payment_steps(),
+        *_link_steps(),
+        *_support_steps(),
+        # Calendar and mail need a connected Google account; both refuse a user without one alike.
+        Step("calendar.preferences.unconnected", "GET", "/calendar/preferences"),
+        Step("mail.search.unconnected", "GET", "/gmail/search", params={"query": "invoice"}),
+    ]
+
+
+def _chat_tool_steps() -> list[Step]:
+    """A chat turn whose scripted model calls real tools; the reminder it sets fires a notification."""
+    return [
+        Step(
+            "chat_tools.create",
+            "POST",
+            "/conversations",
+            body={"conversation_id": "{conv_tools}", "source": "web", "description": "tool chat"},
+        ),
+        Step(
+            "chat_tools.send",
+            "POST",
+            "/conversations/{conv_tools}/messages",
+            body={"message_id": "{msg_tools}", "text": TOOL_CHAT},
+        ),
+        Step(
+            "chat_tools.entries",
+            "GET",
+            "/conversations/{conv_tools}/entries",
+            params={"before_seq": "1000000"},
+            until="bubbles",
+        ),
+        Step("chat_tools.todos", "GET", "/todos", params={"q": "passport", "mode": "text"}),
+        Step(
+            "notifications.list.content",
+            "GET",
+            "/notifications",
+            # Postgres lists a notification while its channels are still sending; wait for the end.
+            params={"status": "delivered"},
+            until="drink water",
+            capture={"notification": ("notifications", 0, "id")},
+        ),
+        Step("notifications.get", "GET", "/notifications/{notification}"),
+        Step("notifications.read", "POST", "/notifications/{notification}/read"),
+        Step(
+            "notifications.bulk.archive",
+            "POST",
+            "/notifications/bulk-actions",
+            body={"notification_ids": ["{notification}"], "action": "archive"},
+        ),
+        Step("notifications.list.after_archive", "GET", "/notifications"),
+        Step("chat_tools.reminders", "GET", "/reminders", unordered=True),
+    ]
+
+
+def _bot_steps() -> list[Step]:
+    """Link a telegram account, then drive the bot routes with the bot key as the bots do."""
+    return [
+        Step(
+            "bot.link",
+            "POST",
+            "/dev/seed",
+            body={"email": "{email}", "platform_links": [BOT_PLATFORM]},
+            capture={"tg_user": ("platform_user_ids", BOT_PLATFORM)},
+        ),
+        Step("bot.auth_status", "GET", "/bot/auth-status/telegram/{tg_user}", headers=BOT_HEADERS),
+        Step(
+            "bot.auth_status.unlinked",
+            "GET",
+            "/bot/auth-status/telegram/nobody",
+            headers=BOT_HEADERS,
+        ),
+        Step(
+            "bot.auth_status.bad_key",
+            "GET",
+            "/bot/auth-status/telegram/{tg_user}",
+            headers={**BOT_HEADERS, BOT_API_KEY_HEADER: "not-the-key"},
+        ),
+        Step("bot.settings", "GET", "/bot/settings/telegram/{tg_user}", headers=BOT_HEADERS),
+        Step("bot.linked_users", "GET", "/bot/linked-users/telegram", headers=BOT_HEADERS),
+        Step(
+            "bot.messages",
+            "POST",
+            "/bot/messages",
+            headers=BOT_HEADERS,
+            body={**BOT_SESSION, "message": "hi [[say:hello from the bot harness]]"},
+            capture={"bot_conv": ("conversation_id",)},
+        ),
+        Step(
+            "bot.entries",
+            "GET",
+            "/conversations/{bot_conv}/entries",
+            params={"before_seq": "1000000"},
+            until="bubbles",
+        ),
+        Step(
+            "bot.conversations.active",
+            "GET",
+            "/bot/conversations/active",
+            params={"platform": BOT_PLATFORM},
+            headers=BOT_HEADERS,
+        ),
+        Step(
+            "bot.delivered",
+            "PUT",
+            "/bot/conversations/{bot_conv}/delivered",
+            headers=BOT_HEADERS,
+            body={"platform": BOT_PLATFORM, "delivered_seq": 2},
+        ),
+        Step("bot.stop", "POST", "/bot/stop", headers=BOT_HEADERS, body=BOT_SESSION),
+        Step(
+            "bot.reset_session", "POST", "/bot/reset-session", headers=BOT_HEADERS, body=BOT_SESSION
+        ),
+        Step("bot.unlink", "POST", "/bot/unlink", headers=BOT_HEADERS),
+        Step(
+            "bot.auth_status.after_unlink",
+            "GET",
+            "/bot/auth-status/telegram/{tg_user}",
+            headers=BOT_HEADERS,
+        ),
+        Step("platform_links.after_unlink", "GET", "/platform-links"),
+    ]
+
+
+def _brief_steps() -> list[Step]:
+    """Read the brief the schedule move generated on the scripted model, then re-run it."""
+    return [
+        Step(
+            "briefings.list.generated",
+            "GET",
+            "/briefings",
+            until="briefing_id",
+            wait_s=BRIEF_WAIT_S,
+            capture={"briefing": ("briefings", 0, "briefing_id")},
+        ),
+        Step("briefings.get", "GET", "/briefings/{briefing}"),
+        Step("briefings.get.reopened", "GET", "/briefings/{briefing}"),
+        Step("briefings.generate.again", "POST", "/dev/briefing/daily/{email}"),
+        Step(
+            "briefings.editions.update",
+            "PUT",
+            "/briefings/editions",
+            body={"choices": {**SINGLE_EDITION_CHOICES, "swiss": "on"}},
+        ),
+        Step("briefings.editions.after", "GET", "/briefings/editions"),
+        Step("briefings.list.after", "GET", "/briefings"),
+    ]
+
+
+def _payment_steps() -> list[Step]:
+    """Deliver Dodo's signed webhooks for a Pro purchase, then read what the user now holds."""
+    return [
+        Step(
+            "payments.webhook.subscription_active",
+            "POST",
+            DODO_WEBHOOK_PATH,
+            dodo_event=DodoWebhookEventType.SUBSCRIPTION_ACTIVE,
+        ),
+        Step(
+            "payments.webhook.payment_succeeded",
+            "POST",
+            DODO_WEBHOOK_PATH,
+            dodo_event=DodoWebhookEventType.PAYMENT_SUCCEEDED,
+        ),
+        Step(
+            "payments.webhook.bad_signature",
+            "POST",
+            DODO_WEBHOOK_PATH,
+            body={"type": "subscription.active"},
+            headers={
+                "webhook-id": "forged",
+                "webhook-timestamp": "0",
+                "webhook-signature": "v1,Zm9yZ2Vk",
+            },
+        ),
+        Step("payments.verify", "POST", "/payments/verify-payment", body={}),
+        Step("payments.subscription_status.after_webhook", "GET", "/payments/subscription-status"),
+    ]
+
+
+def _link_steps() -> list[Step]:
+    """Share a todo through a short link, open, narrow, rotate and revoke it."""
+    return [
+        Step(
+            "links.todo",
+            "POST",
+            "/todos",
+            body={"title": "shared chore"},
+            capture={"todo_shared": ("id",)},
+        ),
+        Step("links.state.before", "POST", "/l/state", body=LINK_TARGET),
+        Step("links.create", "POST", "/l", body=LINK_TARGET, capture={"slug": ("slug",)}),
+        Step("links.state", "POST", "/l/state", body=LINK_TARGET),
+        Step("links.get", "GET", "/l/{slug}"),
+        Step("links.meta", "GET", "/l/{slug}/meta"),
+        Step("links.opened", "POST", "/l/{slug}/opened"),
+        Step("links.update", "PATCH", "/l/{slug}", body={"access": "owner"}),
+        Step("links.rotate", "POST", "/l/{slug}/rotate", capture={"slug2": ("slug",)}),
+        Step("links.get.rotated_away", "GET", "/l/{slug}"),
+        Step("links.unshare", "POST", "/l/unshare", body=LINK_TARGET),
+        Step("links.get.unshared", "GET", "/l/{slug2}"),
+        Step("links.get.missing", "GET", "/l/nosuchslug"),
+    ]
+
+
+def _support_steps() -> list[Step]:
+    """File a support request and rate a reply."""
+    return [
+        Step(
+            "support.create",
+            "POST",
+            "/support/requests",
+            body={
+                "type": "support",
+                "title": "Cannot find export",
+                "description": "Where is the export button for my todos?",
+            },
+        ),
+        Step("support.list", "GET", "/support/requests/my"),
+        Step("support.rate_limit", "GET", "/support/rate-limit-status"),
+        Step(
+            "feedback.missing_message",
+            "POST",
+            "/messages/{missing_conv}/feedback",
+            body={"is_positive": True},
+        ),
     ]
 
 
@@ -578,6 +880,29 @@ _UTC_SUFFIX = (
 _MEMORY_SOURCE_TYPED = (
     "memories run on Postgres (513dbf6b54): the untyped source_id became source_conversation_id, a"
     " real reference nulled when its conversation is deleted; no client reads either key"
+)
+_NOTIFICATION_CHANNELS_BY_TYPE = (
+    "notifications run on Postgres (83a4972f8f): each channel's outcome is a row keyed by"
+    " (notification, channel) that keeps no delivery order, so channels list sorted by type where"
+    " master's document kept the order they were sent in; the web only tests membership"
+)
+_NOTIFICATION_DEAD_FIELDS = (
+    "notifications run on Postgres (df47375c92): archived_at (written on archive, read by nothing; the"
+    " archived status carries the fact), a channel's retry_count and the request's scheduled_for"
+    " (never written) are gone from the stored record"
+)
+_SUPPORT_DEAD_FIELDS = (
+    "support requests run on Postgres (df984802f5, 4c72356b61): priority (always medium), tags and"
+    " resolved_at (never written) and metadata (a constant source) were dead columns, dropped;"
+    " no client reads them"
+)
+_DEV_SEED_NOTIFICATIONS = (
+    "the dev seed (a dev-only route) gained in-app notification seeding on this branch, so its summary"
+    " counts the notifications it created"
+)
+_SUBSCRIPTION_STATUS_STEPS = (
+    "payments.subscription_status",
+    "payments.subscription_status.after_webhook",
 )
 ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
     **{
@@ -658,13 +983,20 @@ ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
             "trigger_config.enabled",
         )
     },
-    (
-        "payments.subscription_status",
-        "$.subscription.cancel_at_next_billing_date",
-    ): _NULL_BOOLEAN_DEFAULTS,
-    ("payments.subscription_status", "$.subscription.discount_id"): _NULL_KEY_SERIALISED,
-    ("payments.subscription_status", "$.subscription.next_billing_date"): _UTC_SUFFIX,
-    ("payments.subscription_status", "$.subscription.previous_billing_date"): _UTC_SUFFIX,
+    # After the webhook too: the status still reads the dev grant, the user's first active row.
+    **{
+        (step, f"$.subscription.{field}"): reason
+        for step in _SUBSCRIPTION_STATUS_STEPS
+        for field, reason in (
+            ("cancel_at_next_billing_date", _NULL_BOOLEAN_DEFAULTS),
+            ("discount_id", _NULL_KEY_SERIALISED),
+            ("next_billing_date", _UTC_SUFFIX),
+            ("previous_billing_date", _UTC_SUFFIX),
+            ("payment_frequency_count", _DODO_FIELDS_KEPT),
+            ("subscription_period_count", _DODO_FIELDS_KEPT),
+            ("subscription_period_interval", _DODO_FIELDS_KEPT),
+        )
+    },
     **{
         (step, f"{prefix}.{field}"): _NOTE_FIELDS_DROPPED
         for step, prefix in (
@@ -676,13 +1008,38 @@ ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
         for field in ("title", "description")
     },
     **{
-        ("payments.subscription_status", f"$.subscription.{field}"): _DODO_FIELDS_KEPT
-        for field in (
-            "payment_frequency_count",
-            "subscription_period_count",
-            "subscription_period_interval",
+        (step, f"{prefix}.channels[{index}].channel_type"): _NOTIFICATION_CHANNELS_BY_TYPE
+        for step, prefix in (
+            ("notifications.list.content", "$.notifications[0]"),
+            ("notifications.get", "$.data"),
+            ("notifications.read", "$.data"),
+            ("notifications.list.after_archive", "$.notifications[0]"),
+        )
+        for index in (0, 1)
+    },
+    **{
+        ("notifications.read", path): _NOTIFICATION_DEAD_FIELDS
+        for path in (
+            "$.data.archived_at",
+            "$.data.channels[0].retry_count",
+            "$.data.channels[1].retry_count",
+            "$.data.original_request.scheduled_for",
         )
     },
+    **{
+        ("chat_tools.reminders", f"$[{index}].agent"): _REMINDER_AGENT_DROPPED
+        for index in (0, 1, 2)
+    },
+    **{
+        (step, f"{prefix}.{field}"): _SUPPORT_DEAD_FIELDS
+        for step, prefix in (
+            ("support.create", "$.support_request"),
+            ("support.list", "$.requests[0]"),
+        )
+        for field in ("metadata", "priority", "resolved_at", "tags")
+    },
+    ("bot.link", "$.notifications_created"): _DEV_SEED_NOTIFICATIONS,
+    ("bot.settings", "$.profile_image_url"): _PICTURE_BLANK_IS_NULL,
 }
 
 
@@ -716,11 +1073,15 @@ class Normaliser:
 
     def __init__(self, captures: Captures, started: datetime) -> None:
         self._names = {value: name for name, value in captures.items()}
+        #: Captured values no id pattern finds inside a longer string (a link slug in its URL).
+        self._embedded: dict[str, str] = {}
         self._started = started
 
     def remember(self, name: str, value: str) -> None:
         """Name a captured id, so it reads <name> wherever it appears afterwards."""
         self._names[value] = name
+        if not _ID_VALUE.fullmatch(value):
+            self._embedded[value] = name
 
     def _id(self, value: str) -> str:
         return f"<{self._names[value]}>" if value in self._names else "<id>"
@@ -731,7 +1092,12 @@ class Normaliser:
             return self._timestamp(stamp)
         if value in self._names:
             return self._id(value)
+        if _JWT.match(value):
+            return "<jwt>"
         local = _LOCAL_ORIGIN.sub("<local-origin>", value)
+        for embedded, name in self._embedded.items():
+            local = local.replace(embedded, f"<{name}>")
+        local = _EMBEDDED_TIMESTAMP.sub(self._timestamp, local)
         return _ID_VALUE.sub(lambda found: self._id(found.group(0)), local)
 
     def _timestamp(self, stamp: re.Match[str]) -> str:
@@ -754,8 +1120,12 @@ class Normaliser:
         if isinstance(value, list):
             return [self(item, key) for item in value]
         if isinstance(value, dict):
-            return {name: self(item, name) for name, item in value.items()}
+            return {self._key(name): self(item, name) for name, item in value.items()}
         return value
+
+    def _key(self, name: str) -> str:
+        """Return a key that is itself an id (a bulk result keyed by notification) as its token."""
+        return self._id(name) if _ID_VALUE.fullmatch(name) else name
 
 
 def _sorted_lists(value: JsonValue) -> JsonValue:
@@ -788,11 +1158,12 @@ class StackDriver:
         )
         self._email = email
         self.captures: Captures = {
-            "conv": str(uuid.uuid4()),
-            "msg": str(uuid.uuid4()),
-            "missing_conv": str(uuid.uuid4()),
+            name: str(uuid.uuid4())
+            for name in ("conv", "msg", "missing_conv", "conv_tools", "msg_tools")
         }
         self._normalise = Normaliser(self.captures, started)
+        self.captures["email"] = email
+        self._dodo_events: dict[DodoWebhookEventType, DodoEventData] = {}
 
     def mint_user(self) -> None:
         """Create the run's user with Pro through the real signup path."""
@@ -808,7 +1179,7 @@ class StackDriver:
 
     def run(self, step: Step) -> Outcome:
         """Send one step, wait for its condition if it has one, record its captures, return the normalised answer."""
-        deadline = time.monotonic() + WAIT_DEADLINE_S
+        deadline = time.monotonic() + step.wait_s
         while True:
             response = self._send(step)
             if step.until is None or step.until in response.text or time.monotonic() > deadline:
@@ -817,7 +1188,11 @@ class StackDriver:
         body = _decode(response)
         if response.is_success:
             for name, path in step.capture.items():
-                self.captures[name] = _dig(body, path)
+                try:
+                    self.captures[name] = _dig(body, path)
+                except (KeyError, IndexError, TypeError) as missing:
+                    # Reported like a step that errored, so the run still writes its report.
+                    return Outcome(599, {"harness": f"capture {name!r} failed: {missing}"})
                 self._normalise.remember(name, self.captures[name])
         normalised = self._normalise(body)
         return Outcome(
@@ -830,7 +1205,19 @@ class StackDriver:
         except KeyError as missing:
             return httpx.Response(599, json={"harness": f"capture {missing} was never taken"})
         params = {key: value.format_map(self.captures) for key, value in step.params.items()}
+        headers = {key: value.format_map(self.captures) for key, value in step.headers.items()}
         body = _substitute(step.body, self.captures)
+        if step.dodo_event is not None:
+            payload, signed = signed_dodo_webhook(
+                Webhook(BOOT_ENV["DODO_WEBHOOK_PAYMENTS_SECRET"]),
+                step.dodo_event,
+                self._dodo_event(step.dodo_event),
+            )
+            return self._client.post(DODO_WEBHOOK_PATH, content=payload, headers=signed)
+        if headers:
+            return self._client.request(
+                step.method, path, params=params, json=body, headers=headers
+            )
         if step.files is not None:
             return self._client.request(step.method, path, params=params, files=dict(step.files))
         if step.form is not None:
@@ -838,6 +1225,16 @@ class StackDriver:
         if body is None:
             return self._client.request(step.method, path, params=params)
         return self._client.request(step.method, path, params=params, json=body)
+
+    def _dodo_event(self, kind: DodoWebhookEventType) -> DodoEventData:
+        """Return this run's Dodo event of one type, built once, its Dodo ids named for the diff."""
+        if not self._dodo_events:
+            self._dodo_events = dict(dodo_payment_events(self.captures["user"], self._email))
+            for data in self._dodo_events.values():
+                self._normalise.remember("dodo_subscription", data.subscription_id)
+                if isinstance(data, DodoPaymentData):
+                    self._normalise.remember("dodo_payment", data.payment_id)
+        return self._dodo_events[kind]
 
 
 def _walk(
@@ -876,6 +1273,20 @@ def differences(step: Step, baseline: Outcome, candidate: Outcome) -> list[Diffe
 def _run(command: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> None:
     print(f"  [{cwd.name}] $ {' '.join(command)}", flush=True)
     subprocess.run(command, cwd=cwd, env={**os.environ, **(env or {})}, check=True)
+
+
+class _EmailSink(BaseHTTPRequestHandler):
+    """Accept every email the stacks send through Resend's API, so none leaves this machine."""
+
+    def do_POST(self) -> None:
+        """Read the send and answer with a fresh message id, as Resend does."""
+        self.rfile.read(int(self.headers.get("content-length", 0)))
+        body = json.dumps({"id": str(uuid.uuid4()), "data": []}).encode()
+        self.send_response(httpx.codes.OK)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
 
 def _api_url(checkout: Path) -> str:
@@ -1018,6 +1429,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     booted: list[Path] = []
     device = None
+    email_sink = ThreadingHTTPServer(("localhost", EMAIL_SINK_PORT), _EmailSink)
+    threading.Thread(target=email_sink.serve_forever, daemon=True).start()
     try:
         baseline_url = args.baseline_url
         if baseline_url is None or args.candidate_url is None:
@@ -1033,6 +1446,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"comparing baseline {baseline_url} with candidate {candidate_url}")
         record, found = compare(baseline_url, candidate_url)
     finally:
+        email_sink.shutdown()
         if not args.keep_up:
             for checkout in booted:
                 _tear_down(checkout)
