@@ -34,7 +34,7 @@ from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
 from app.db.tables.outbox import OutboxRow
 from app.db.tables.usage import UsageSnapshotRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 
 
 @dataclass(frozen=True)
@@ -83,14 +83,19 @@ async def purge_expired(now: datetime) -> dict[str, int]:
     """
     purged: dict[str, int] = {}
     for rule in RETENTIONS:
-        table = rule.table.__table__
-        where = [table.c[rule.column] < now - rule.keep_for]
-        if rule.only is not None:
-            where.append(rule.only)
-        async with unit_of_work() as uow:
-            result = await uow.execute(delete(rule.table).where(*where))
         name = rule.table.__tablename__
-        purged[name] = purged.get(name, 0) + int(
-            getattr(result, "rowcount", 0)
-        )  # pragma: no mutate — a DELETE always carries a rowcount
+        purged[name] = purged.get(name, 0) + await _purge(rule, now)
     return purged
+
+
+@unit_of_work
+async def _purge(rule: Retention, now: datetime) -> int:
+    """Delete the rows rule holds past their retention at now; return how many went."""
+    table = rule.table.__table__
+    where = [table.c[rule.column] < now - rule.keep_for]
+    if rule.only is not None:
+        where.append(rule.only)
+    result = await current_unit().execute(delete(rule.table).where(*where))
+    return int(
+        getattr(result, "rowcount", 0)
+    )  # pragma: no mutate — a DELETE always carries a rowcount

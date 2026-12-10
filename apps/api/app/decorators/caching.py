@@ -15,7 +15,7 @@ from typing import ParamSpec, Protocol, TypeVar, cast, overload, runtime_checkab
 from app.constants.cache import ONE_YEAR_TTL
 from app.constants.log_tags import LogTag
 from app.db.redis import delete_cache, get_cache, set_cache
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.utils.cache_utils import create_cache_key_hash
 from shared.py.wide_events import log
 
@@ -223,8 +223,7 @@ class CacheInvalidator:
             if not self.clear_first:
                 # Inside an open unit the write is not committed yet: a read between a clear
                 # here and the commit would re-cache the old value.
-                async with unit_of_work() as uow:
-                    uow.after_commit(clear)
+                await _clear_after_commit(clear)
             return result
 
         return wrapper
@@ -242,3 +241,9 @@ def _pattern_to_key(pattern: str, arguments: Mapping[str, object]) -> str:
         raise ValueError(f"Missing key in pattern: {e}") from e
     except Exception as e:
         raise ValueError(f"Error generating key from pattern: {e}") from e
+
+
+@unit_of_work
+async def _clear_after_commit(clear: AfterCommit) -> None:
+    """Clear once the open unit commits; with none open, the unit opened here commits at once."""
+    current_unit().after_commit(clear)

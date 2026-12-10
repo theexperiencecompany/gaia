@@ -209,21 +209,22 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ------------------------------------------------- write primitives
 
+    @unit_of_work
     async def register_platform(self, integrations: Sequence[OAuthIntegration]) -> None:
         """Upsert the identity row of each integration defined outside this table; a custom row is never touched."""
         if not integrations:
             return
         upsert = platform_upsert(integrations).returning(*self._document_columns())
-        async with unit_of_work():
-            await self._after_write(await self._all(upsert), [])
+        await self._after_write(await self._all(upsert), [])
 
+    @unit_of_work
     async def create(self, doc: Integration) -> Integration:
         """Insert the integration with its tools in one unit; the tools land first so RETURNING reads them."""
-        async with unit_of_work():
-            if doc.tools:
-                await self._replace_tools(doc.integration_id, doc.tools)
-            return await super().create(doc)
+        if doc.tools:
+            await self._replace_tools(doc.integration_id, doc.tools)
+        return await super().create(doc)
 
+    @unit_of_work
     async def _set(
         self, values: dict[str, object], *where: ColumnElement[bool]
     ) -> Integration | None:
@@ -234,20 +235,19 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             .values(dict(values))
             .returning(*self._document_columns())
         )
-        async with unit_of_work():
-            stored = await self._one(statement)
-            if stored is not None:
-                await self._after_write([stored], [])
+        stored = await self._one(statement)
+        if stored is not None:
+            await self._after_write([stored], [])
         return stored
 
+    @unit_of_work
     async def _delete_returning(self, *where: ColumnElement[bool]) -> list[Integration]:
         """Delete the integrations, removing their user records first so that cache sees it; the rest cascade."""
-        async with unit_of_work():
-            doomed = await self._distinct(self.identity_field, *where)
-            if not doomed:
-                return []
-            await user_integration_repository.delete_for_integrations(doomed)
-            return await super()._delete_returning(self._column(self.identity_field).in_(doomed))
+        doomed = await self._distinct(self.identity_field, *where)
+        if not doomed:
+            return []
+        await user_integration_repository.delete_for_integrations(doomed)
+        return await super()._delete_returning(self._column(self.identity_field).in_(doomed))
 
     async def _replace_tools(
         self, integration_id: str, tools: Sequence[StoredIntegrationTool]
@@ -510,6 +510,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 return candidate
         return f"{base_slug}-{integration_id[:6]}"
 
+    @unit_of_work
     async def publish(
         self,
         integration_id: str,
@@ -526,28 +527,25 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         of one name queue on a lock, so two creators never read the same slug as free.
         """
         base_slug = generate_integration_slug(name, category)
-        async with unit_of_work():
-            await self._scalars(
-                select(
-                    func.pg_advisory_xact_lock(
-                        INTEGRATION_SLUG_LOCK_CLASS, func.hashtext(base_slug)
-                    )
-                )
+        await self._scalars(
+            select(
+                func.pg_advisory_xact_lock(INTEGRATION_SLUG_LOCK_CLASS, func.hashtext(base_slug))
             )
-            slug = await self._free_slug(name, category, integration_id)
-            stored = await self._set(
-                {
-                    "is_public": True,
-                    "published_at": datetime.now(UTC),
-                    "category": category,
-                    "slug": slug,
-                    "content": null() if content is None else content.model_dump(mode="json"),
-                },
-                self._identity_is(integration_id),
-                IntegrationRow.created_by == created_by,
-                _is_custom(),
-                IntegrationRow.is_public.is_(False),
-            )
+        )
+        slug = await self._free_slug(name, category, integration_id)
+        stored = await self._set(
+            {
+                "is_public": True,
+                "published_at": datetime.now(UTC),
+                "category": category,
+                "slug": slug,
+                "content": null() if content is None else content.model_dump(mode="json"),
+            },
+            self._identity_is(integration_id),
+            IntegrationRow.created_by == created_by,
+            _is_custom(),
+            IntegrationRow.is_public.is_(False),
+        )
         return None if stored is None else slug
 
     async def unpublish(self, integration_id: str) -> bool:
@@ -559,22 +557,22 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     # ---- stored MCP tool metadata (frontend display), for custom and platform integrations alike ----
 
+    @unit_of_work
     async def store_tools(self, integration_id: str, tools: list[StoredIntegrationTool]) -> None:
         """Replace the stored tools for an integration id and refresh its cached integration."""
-        async with unit_of_work():
-            await self._replace_tools(integration_id, tools)
-            stored = await self._fetch(integration_id)
-            if stored is not None:
-                await self._after_write([stored], [])
+        await self._replace_tools(integration_id, tools)
+        stored = await self._fetch(integration_id)
+        if stored is not None:
+            await self._after_write([stored], [])
 
+    @unit_of_work
     async def store_tools_batch(self, items: list[tuple[str, list[StoredIntegrationTool]]]) -> None:
         """Replace the stored tools of several integrations (catalogue metadata population).
 
         Ids are locked in sorted order, so two batches over shared ids queue instead of deadlocking.
         """
-        async with unit_of_work():
-            for integration_id, tools in sorted(items, key=lambda item: item[0]):
-                await self.store_tools(integration_id, tools)
+        for integration_id, tools in sorted(items, key=lambda item: item[0]):
+            await self.store_tools(integration_id, tools)
 
     async def get_tools(self, integration_id: str) -> list[StoredIntegrationTool]:
         """Return the stored tools for an integration id, in stored order (empty when none)."""

@@ -240,29 +240,29 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     # ------------------------------------------------------------- write primitives
 
+    @unit_of_work
     async def create(self, doc: TodoDocument) -> TodoDocument:
         """Insert the todo, then its subtasks, watches and desk progress, in one unit."""
         desk = doc.inbox_desk
-        async with unit_of_work():
-            stored = await super().create(doc)
-            if not (
-                doc.subtasks
-                or doc.references
-                or doc.trigger_subscriptions
-                or (desk and (desk.processed_at or desk.asked))
-            ):
-                return stored
-            await self._insert_subtasks(stored.id, doc.subtasks)
-            await self._append_references(stored.id, doc.references)
-            for subscription in doc.trigger_subscriptions:
-                await self._insert_watch(stored.id, subscription)
-            if desk is not None:
-                await self._record_desk_progress(
-                    stored.id,
-                    desk.processed_at,
-                    {InboxDeskAsk(question): day for question, day in desk.asked.items()},
-                )
-            return await self._refresh(stored.id)
+        stored = await super().create(doc)
+        if not (
+            doc.subtasks
+            or doc.references
+            or doc.trigger_subscriptions
+            or (desk and (desk.processed_at or desk.asked))
+        ):
+            return stored
+        await self._insert_subtasks(stored.id, doc.subtasks)
+        await self._append_references(stored.id, doc.references)
+        for subscription in doc.trigger_subscriptions:
+            await self._insert_watch(stored.id, subscription)
+        if desk is not None:
+            await self._record_desk_progress(
+                stored.id,
+                desk.processed_at,
+                {InboxDeskAsk(question): day for question, day in desk.asked.items()},
+            )
+        return await self._refresh(stored.id)
 
     async def _insert_watch(self, todo_id: str, subscription: TriggerSubscription) -> None:
         await self._rowcount(insert(Watch).values(watch_values(todo_id, subscription)))
@@ -331,6 +331,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .values(activity_at=func.now(), **values)
         )
 
+    @unit_of_work
     async def _set(
         self, values: Mapping[str, object], *where: ColumnElement[bool], touch: bool = True
     ) -> TodoDocument | None:
@@ -339,43 +340,42 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         statement = (
             sql_update(Todo).where(*where).values(stamped).returning(*self._document_columns())
         )
-        async with unit_of_work():
-            stored = await self._one(statement)
-            if stored is not None:
-                await self._after_write([stored], [])
+        stored = await self._one(statement)
+        if stored is not None:
+            await self._after_write([stored], [])
         return stored
 
+    @unit_of_work
     async def _update_all(
         self, update: TodoUpdate, *where: ColumnElement[bool]
     ) -> list[TodoDocument]:
         """Apply update to every todo matching where, replacing their subtasks and references when it sets them."""
         subtasks = _subtasks_set_by(update)
         references = _references_set_by(update)
-        async with unit_of_work():
-            if subtasks is None and references is None:
-                stored = await self._all(self._update_statement(update, *where))
-                await self._after_write(stored, [])
-                return stored
-            values = {
-                **_facts_in_step(self._dump(update, exclude_unset=True)),
-                "activity_at": func.now(),
-            }
-            ids = [
-                str(todo_id)
-                for todo_id in await self._scalars(
-                    sql_update(Todo).where(*where).values(values).returning(Todo.id)
-                )
-            ]
-            for todo_id in ids:
-                if subtasks is not None:
-                    await self._rowcount(delete(Subtask).where(Subtask.todo_id == todo_id))
-                    await self._insert_subtasks(todo_id, subtasks)
-                if references is not None:
-                    await self._rowcount(delete(Reference).where(Reference.todo_id == todo_id))
-                    await self._append_references(todo_id, references)
-            refreshed = await self._find(Todo.id.in_(ids)) if ids else []
-            await self._after_write(refreshed, [])
-            return refreshed
+        if subtasks is None and references is None:
+            stored = await self._all(self._update_statement(update, *where))
+            await self._after_write(stored, [])
+            return stored
+        values = {
+            **_facts_in_step(self._dump(update, exclude_unset=True)),
+            "activity_at": func.now(),
+        }
+        ids = [
+            str(todo_id)
+            for todo_id in await self._scalars(
+                sql_update(Todo).where(*where).values(values).returning(Todo.id)
+            )
+        ]
+        for todo_id in ids:
+            if subtasks is not None:
+                await self._rowcount(delete(Subtask).where(Subtask.todo_id == todo_id))
+                await self._insert_subtasks(todo_id, subtasks)
+            if references is not None:
+                await self._rowcount(delete(Reference).where(Reference.todo_id == todo_id))
+                await self._append_references(todo_id, references)
+        refreshed = await self._find(Todo.id.in_(ids)) if ids else []
+        await self._after_write(refreshed, [])
+        return refreshed
 
     async def _update_one(
         self, update: BaseModel, *where: ColumnElement[bool]
@@ -823,17 +823,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             {"labels": appended_unique(Todo.labels, labels)}, *owned(todo_id, user_id)
         )
 
+    @unit_of_work
     async def add_references(
         self, todo_id: str, *, user_id: str, references: list[str]
     ) -> TodoDocument | None:
         """Link related past tracked todos after the existing references, skipping any already linked."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            await self._append_references(todo_id, references)
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        await self._append_references(todo_id, references)
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def record_inbox_desk_progress(
         self,
         todo_id: str,
@@ -849,14 +850,13 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """
         if not processed_at and not asked:
             raise ValueError("record_inbox_desk_progress needs a cursor or an ask to record")
-        async with unit_of_work():
-            if not await self._lock(
-                todo_id, user_id, Todo.external_ref_source == ExternalRefSource.INBOX_DESK.value
-            ):
-                return None
-            await self._record_desk_progress(todo_id, processed_at, asked)
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(
+            todo_id, user_id, Todo.external_ref_source == ExternalRefSource.INBOX_DESK.value
+        ):
+            return None
+        await self._record_desk_progress(todo_id, processed_at, asked)
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
     async def _record_desk_progress(
         self, todo_id: str, processed_at: Mapping[str, int], asked: Mapping[InboxDeskAsk, str]
@@ -895,37 +895,38 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
                 )
             )
 
+    @unit_of_work
     async def add_subtask(
         self, todo_id: str, *, user_id: str, subtask: SubTask
     ) -> TodoDocument | None:
         """Append a subtask after the todo's last one."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            after_last = (
-                select(func.coalesce(func.max(Subtask.position) + 1, 0))
-                .where(Subtask.todo_id == todo_id)
-                .scalar_subquery()
-            )
-            await self._rowcount(
-                insert(Subtask).values(todo_id=todo_id, position=after_last, **subtask.model_dump())
-            )
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        after_last = (
+            select(func.coalesce(func.max(Subtask.position) + 1, 0))
+            .where(Subtask.todo_id == todo_id)
+            .scalar_subquery()
+        )
+        await self._rowcount(
+            insert(Subtask).values(todo_id=todo_id, position=after_last, **subtask.model_dump())
+        )
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def remove_subtask(
         self, todo_id: str, *, user_id: str, subtask_id: str
     ) -> TodoDocument | None:
         """Remove a subtask by id; the todo comes back either way, None only when it is missing."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            await self._rowcount(
-                delete(Subtask).where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
-            )
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        await self._rowcount(
+            delete(Subtask).where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
+        )
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def set_subtask_fields(
         self,
         todo_id: str,
@@ -941,17 +942,16 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             for name, value in (("title", title), ("completed", completed))
             if value is not None
         }
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            if fields:
-                await self._rowcount(
-                    sql_update(Subtask)
-                    .where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
-                    .values(fields)
-                )
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        if fields:
+            await self._rowcount(
+                sql_update(Subtask)
+                .where(Subtask.todo_id == todo_id, Subtask.id == subtask_id)
+                .values(fields)
+            )
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
     async def link_workflow(
         self, todo_id: str, *, user_id: str, workflow_id: str
@@ -971,6 +971,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Detach a todo's linked workflow."""
         return await self._set({"workflow_id": None}, *owned(todo_id, user_id))
 
+    @unit_of_work
     async def replace_note_fields(
         self,
         todo_id: str,
@@ -986,13 +987,12 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         not activity on the todo; updated_at, the row's revision, still moves.
         """
         revision = () if expected_updated_at is None else (Todo.updated_at == expected_updated_at,)
-        async with unit_of_work():
-            stored = await self._set(
-                self._set_values(update), *owned(todo_id, user_id), *revision, touch=touch
-            )
-            if stored is None:
-                await self._republish(todo_id, user_id)
-            return stored
+        stored = await self._set(
+            self._set_values(update), *owned(todo_id, user_id), *revision, touch=touch
+        )
+        if stored is None:
+            await self._republish(todo_id, user_id)
+        return stored
 
     async def _republish(self, todo_id: str, user_id: str) -> None:
         """Refresh the cached copy after a refused compare-and-set: it may be what was stale."""
@@ -1000,6 +1000,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         if current is not None:
             await self._after_write([current], [])
 
+    @unit_of_work
     async def add_trigger_subscription(
         self, todo_id: str, *, user_id: str, subscription: TriggerSubscription
     ) -> TodoDocument | None:
@@ -1008,34 +1009,33 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         The todo comes back holding either this watch or that identical one, which is left as
         it was (the todo untouched); None when the todo is missing.
         """
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            if subscription.status is TriggerSubscriptionStatus.ACTIVE and await self._exists(
-                same_active_watch(todo_id, subscription)
-            ):
-                return await self._find_one(Todo.id == todo_id)
-            await self._insert_watch(todo_id, subscription)
-            await self._touch(todo_id, user_id)
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        if subscription.status is TriggerSubscriptionStatus.ACTIVE and await self._exists(
+            same_active_watch(todo_id, subscription)
+        ):
+            return await self._find_one(Todo.id == todo_id)
+        await self._insert_watch(todo_id, subscription)
+        await self._touch(todo_id, user_id)
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def _drop_watches(
         self, todo_id: str, user_id: str, *which: ColumnElement[bool]
     ) -> TodoDocument | None:
         """Delete the todo's watches matching which; return the todo as it was, None when none matched."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            before = await self._find_one(Todo.id == todo_id)
-            dropped = await self._scalars(
-                delete(Watch).where(Watch.todo_id == todo_id, *which).returning(Watch.id)
-            )
-            if not dropped:
-                return None
-            await self._touch(todo_id, user_id)
-            await self._unblock_once_no_watch_is_paused(todo_id, user_id)
-            await self._refresh(todo_id)
-            return before
+        if not await self._lock(todo_id, user_id):
+            return None
+        before = await self._find_one(Todo.id == todo_id)
+        dropped = await self._scalars(
+            delete(Watch).where(Watch.todo_id == todo_id, *which).returning(Watch.id)
+        )
+        if not dropped:
+            return None
+        await self._touch(todo_id, user_id)
+        await self._unblock_once_no_watch_is_paused(todo_id, user_id)
+        await self._refresh(todo_id)
+        return before
 
     async def remove_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, subscription_ids: Collection[str]
@@ -1057,23 +1057,23 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """
         return await self._drop_watches(todo_id, user_id)
 
+    @unit_of_work
     async def _write_watch(
         self, todo_id: str, user_id: str, values: Mapping[str, object], *where: ColumnElement[bool]
     ) -> tuple[int, TodoDocument] | None:
         """Update the todo's watch matching where; return its fire count and the todo, None when none matched."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            written = await self._scalars(
-                sql_update(Watch)
-                .where(Watch.todo_id == todo_id, *where)
-                .values(values)
-                .returning(Watch.fire_count)
-            )
-            if not written:
-                return None
-            await self._touch(todo_id, user_id)
-            return int(str(written[0])), await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        written = await self._scalars(
+            sql_update(Watch)
+            .where(Watch.todo_id == todo_id, *where)
+            .values(values)
+            .returning(Watch.fire_count)
+        )
+        if not written:
+            return None
+        await self._touch(todo_id, user_id)
+        return int(str(written[0])), await self._refresh(todo_id)
 
     async def claim_subscription_fire(
         self,
@@ -1129,23 +1129,22 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         )
         return released is not None
 
+    @unit_of_work
     async def pause_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, subscription_ids: Collection[str]
     ) -> TodoDocument | None:
         """Mark these watches paused and label the todo blocked, in one unit."""
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            await self._rowcount(
-                sql_update(Watch)
-                .where(Watch.todo_id == todo_id, Watch.id.in_(list(subscription_ids)))
-                .values(status=TriggerSubscriptionStatus.PAUSED.value)
-            )
-            await self._touch(
-                todo_id, user_id, labels=appended_unique(Todo.labels, [BLOCKING_LABEL])
-            )
-            return await self._refresh(todo_id)
+        if not await self._lock(todo_id, user_id):
+            return None
+        await self._rowcount(
+            sql_update(Watch)
+            .where(Watch.todo_id == todo_id, Watch.id.in_(list(subscription_ids)))
+            .values(status=TriggerSubscriptionStatus.PAUSED.value)
+        )
+        await self._touch(todo_id, user_id, labels=appended_unique(Todo.labels, [BLOCKING_LABEL]))
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def set_subscription_gate(
         self, todo_id: str, *, user_id: str, subscription_id: str, gate: TriggerGate
     ) -> TodoDocument | None:
@@ -1157,19 +1156,19 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         values: dict[str, object] = {"gate": stored_gate(gate)}
         if starts_fresh(gate):
             values["gate_skipped_count"] = 0
-        async with unit_of_work():
-            written = await self._write_watch(
-                todo_id,
-                user_id,
-                values,
-                Watch.id == subscription_id,
-                Watch.action == SubscriptionAction.EXECUTE.value,
-            )
-            if written is None or not starts_fresh(gate):
-                return None if written is None else written[1]
-            await self._rowcount(WATCH_SKIPS.clear([todo_id, subscription_id]))
-            return await self._refresh(todo_id)
+        written = await self._write_watch(
+            todo_id,
+            user_id,
+            values,
+            Watch.id == subscription_id,
+            Watch.action == SubscriptionAction.EXECUTE.value,
+        )
+        if written is None or not starts_fresh(gate):
+            return None if written is None else written[1]
+        await self._rowcount(WATCH_SKIPS.clear([todo_id, subscription_id]))
+        return await self._refresh(todo_id)
 
+    @unit_of_work
     async def remember_subscription_gate_skip(
         self, *, user_id: str, subscription_id: str, skip: GateSkipRecord
     ) -> None:
@@ -1179,24 +1178,24 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .join(Todo, Todo.id == Watch.todo_id)
             .where(Watch.id == subscription_id, Todo.user_id == user_id)
         )
-        async with unit_of_work():
-            for todo_id in await self._scalars(holder):
-                counted = await self._rowcount(
-                    sql_update(Watch)
-                    .where(
-                        Watch.todo_id == str(todo_id),
-                        Watch.id == subscription_id,
-                        Watch.gate.is_not(None),
-                    )
-                    .values(gate_skipped_count=Watch.gate_skipped_count + 1)
+        for todo_id in await self._scalars(holder):
+            counted = await self._rowcount(
+                sql_update(Watch)
+                .where(
+                    Watch.todo_id == str(todo_id),
+                    Watch.id == subscription_id,
+                    Watch.gate.is_not(None),
                 )
-                if counted:
-                    owner = [str(todo_id), subscription_id]
-                    await self._rowcount(WATCH_SKIPS.insert_one(owner, skip))
-                    await self._rowcount(WATCH_SKIPS.trim(owner))
-                    await self._touch(str(todo_id), user_id)
-                    await self._refresh(str(todo_id))
+                .values(gate_skipped_count=Watch.gate_skipped_count + 1)
+            )
+            if counted:
+                owner = [str(todo_id), subscription_id]
+                await self._rowcount(WATCH_SKIPS.insert_one(owner, skip))
+                await self._rowcount(WATCH_SKIPS.trim(owner))
+                await self._touch(str(todo_id), user_id)
+                await self._refresh(str(todo_id))
 
+    @unit_of_work
     async def resume_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, trigger_ids: Mapping[str, list[str]]
     ) -> TodoDocument | None:
@@ -1205,21 +1204,20 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         trigger_ids maps each watch id to the instance ids it now fires on. Returns the todo
         after the resume, or None when it is missing.
         """
-        async with unit_of_work():
-            if not await self._lock(todo_id, user_id):
-                return None
-            for subscription_id, composio_ids in trigger_ids.items():
-                await self._rowcount(
-                    sql_update(Watch)
-                    .where(Watch.todo_id == todo_id, Watch.id == subscription_id)
-                    .values(
-                        status=TriggerSubscriptionStatus.ACTIVE.value,
-                        composio_trigger_ids=composio_ids,
-                    )
+        if not await self._lock(todo_id, user_id):
+            return None
+        for subscription_id, composio_ids in trigger_ids.items():
+            await self._rowcount(
+                sql_update(Watch)
+                .where(Watch.todo_id == todo_id, Watch.id == subscription_id)
+                .values(
+                    status=TriggerSubscriptionStatus.ACTIVE.value,
+                    composio_trigger_ids=composio_ids,
                 )
-            await self._touch(todo_id, user_id)
-            await self._unblock_once_no_watch_is_paused(todo_id, user_id)
-            return await self._refresh(todo_id)
+            )
+        await self._touch(todo_id, user_id)
+        await self._unblock_once_no_watch_is_paused(todo_id, user_id)
+        return await self._refresh(todo_id)
 
     async def _unblock_once_no_watch_is_paused(self, todo_id: str, user_id: str) -> None:
         """Drop the blocked label a paused watch set, once no paused watch is left."""
@@ -1246,14 +1244,14 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         still = Todo.scheduled_at.is_(None) if expected is None else Todo.scheduled_at == expected
         return await self._compare_and_set(todo_id, user_id, update, still)
 
+    @unit_of_work
     async def _compare_and_set(
         self, todo_id: str, user_id: str, update: TodoUpdate, guard: ColumnElement[bool]
     ) -> TodoDocument | None:
-        async with unit_of_work():
-            stored = await self._update_one(update, *owned(todo_id, user_id), guard)
-            if stored is None:
-                await self._republish(todo_id, user_id)
-            return stored
+        stored = await self._update_one(update, *owned(todo_id, user_id), guard)
+        if stored is None:
+            await self._republish(todo_id, user_id)
+        return stored
 
     async def append_text_field(
         self,

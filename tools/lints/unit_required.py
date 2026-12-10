@@ -2,7 +2,7 @@
 
 Outside a unit every repository call commits on its own, so an operation that writes twice can
 die between the two and leave half of it in the database: a todo retried but not rescheduled,
-an account unlinked but its sessions kept. "async with unit_of_work()" makes the writes land
+an account unlinked but its sessions kept. A @unit_of_work function makes its writes land
 together or not at all (app/db/unit_of_work.py).
 
 The rule follows calls through apps/api/app, so writes made by two helpers count as two. A slow
@@ -216,16 +216,12 @@ def _class_methods(index: CallIndex, cls: str, depth: int = 0) -> dict[str, tupl
     return out
 
 
-def _opens_unit(node: ast.AST) -> bool:
-    if not isinstance(node, ast.AsyncWith):
-        return False
-    for item in node.items:
-        call = item.context_expr
-        if isinstance(call, ast.Call):
-            func = call.func
-            name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
-            if name == UNIT:
-                return True
+def _is_unit(function: Function) -> bool:
+    """Whether function is decorated @unit_of_work: its whole body is one transaction."""
+    for decorator in function.node.decorator_list:
+        name = decorator.id if isinstance(decorator, ast.Name) else getattr(decorator, "attr", None)
+        if name == UNIT:
+            return True
     return False
 
 
@@ -423,8 +419,6 @@ class _Compiler:
     def _with(self, node: ast.With | ast.AsyncWith) -> Node:
         entered = isinstance(node, ast.AsyncWith)
         head = Seq(tuple(self.expression(item.context_expr, entered) for item in node.items))
-        if _opens_unit(node):
-            return Unit(f"unit_of_work:{node.lineno}", head, self.block(node.body))
         return Seq((head, self.block(node.body)))
 
 
@@ -542,7 +536,10 @@ def analyse(index: CallIndex) -> Analysis:
             set(),
             _local_classes(index, module, function),
         )
-        bodies[function.key] = compiler.block(function.node.body)
+        body = compiler.block(function.node.body)
+        if _is_unit(function):
+            body = Seq((Unit(f"unit_of_work:{function.node.lineno}", Seq(()), body),))
+        bodies[function.key] = body
         functions[function.key] = function
         for callee in compiler.callees:
             callers.setdefault(callee, set()).add(function.key)
@@ -601,7 +598,7 @@ def check(files: list[Path]) -> list[Violation]:
                 path=path,
                 line=line,
                 detail=f"{function.qualname}() reaches repository writes with no slow call between them outside a unit ({named})",
-                fix='wrap the writes in "async with unit_of_work():" so they commit together',
+                fix="make the writes one @unit_of_work function (app/db/unit_of_work.py) so they commit together",
             )
         )
     return violations

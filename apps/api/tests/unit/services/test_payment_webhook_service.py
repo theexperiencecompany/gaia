@@ -3,9 +3,9 @@
 The subscription state changes themselves are the reducer's (test_subscription_events.py); these tests pin how a delivery reaches it and what comes back.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+import functools
 from typing import get_args
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 
@@ -15,7 +15,7 @@ import pytest
 
 from app.constants.log_tags import LogTag
 from app.constants.payments import WEBHOOK_ROW_WAIT_MAX, SubscriptionWorkflowSync
-from app.db.unit_of_work import AfterCommitError
+from app.db.unit_of_work import AfterCommitError, unit_of_work
 from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
 from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
 from app.models.webhook_models import (
@@ -1448,11 +1448,17 @@ class TestWebhookAccountSync:
         mock_schedule_sync.assert_not_called()
 
 
-@asynccontextmanager
-async def _unit_whose_effects_fail() -> AsyncIterator[MagicMock]:
+def _unit_whose_effects_fail(
+    function: Callable[[], Awaitable[object]],
+) -> Callable[[], Awaitable[object]]:
     """Stand in for a unit that commits, then reports that an after-commit effect failed."""
-    yield MagicMock()
-    raise AfterCommitError("side effects failed after commit", [RuntimeError("effect failed")])
+
+    @functools.wraps(function)
+    async def committed_then_an_effect_failed() -> object:
+        await unit_of_work(function)()
+        raise AfterCommitError("side effects failed after commit", [RuntimeError("effect failed")])
+
+    return committed_then_an_effect_failed
 
 
 class TestAnEffectThatFailsAfterTheCommit:

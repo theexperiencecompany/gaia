@@ -20,7 +20,7 @@ import app.db.repositories.approval_ledger as ledger_module
 from app.db.repositories.approval_ledger import ApprovalLedgerRepository, new_approval_id
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.tables.conversations import ApprovalLedgerRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.hil_models import ApprovalProposal
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.ids import new_object_id
@@ -214,11 +214,11 @@ class TestRegister:
     ) -> None:
         holding = asyncio.Event()
 
+        @unit_of_work
         async def first_call() -> str:
-            async with unit_of_work():
-                approval_id = await _register(conversation_id, user_id)
-                holding.set()
-                await asyncio.sleep(0.2)
+            approval_id = await _register(conversation_id, user_id)
+            holding.set()
+            await asyncio.sleep(0.2)
             return approval_id
 
         first = asyncio.create_task(first_call())
@@ -233,12 +233,12 @@ class TestRegister:
     ) -> None:
         holding = asyncio.Event()
 
+        @unit_of_work
         async def rolled_back_call() -> str:
-            async with unit_of_work() as uow:
-                approval_id = await _register(conversation_id, user_id)
-                holding.set()
-                await asyncio.sleep(0.2)
-                uow.discard()
+            approval_id = await _register(conversation_id, user_id)
+            holding.set()
+            await asyncio.sleep(0.2)
+            current_unit().discard()
             return approval_id
 
         first = asyncio.create_task(rolled_back_call())

@@ -12,7 +12,7 @@ from app.constants.error_codes import CONVERSATION_NOT_FOUND
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import (
     BatchSyncRequest,
     ConversationModel,
@@ -108,6 +108,7 @@ async def _cleanup_checkpoint_threads(conversation_id: str) -> None:
         )
 
 
+@unit_of_work
 async def create_conversation_service(
     conversation: ConversationModel,
     user: AuthenticatedUser,
@@ -141,9 +142,9 @@ async def create_conversation_service(
         )
 
     # Counted once the create commits: a bot's racing first message discards its own.
-    async with unit_of_work() as uow:
-        await conversation_repository.create(document)
-        uow.after_commit(captured)
+    uow = current_unit()
+    await conversation_repository.create(document)
+    uow.after_commit(captured)
 
     return CreateConversationResponse(
         conversation_id=conversation.conversation_id,

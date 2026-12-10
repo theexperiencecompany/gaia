@@ -54,10 +54,10 @@ async def save(note_id):
     await note_repository.create(note_id)
 
 
+@unit_of_work
 async def save_both(note_id):
-    async with unit_of_work():
-        await note_repository.create(note_id)
-        await note_repository.archive(note_id)
+    await note_repository.create(note_id)
+    await note_repository.archive(note_id)
 
 
 async def fetch(url):
@@ -151,8 +151,8 @@ def test_writes_with_nothing_slow_between_them_outside_a_unit_are_flagged(
     "body",
     [
         pytest.param(
-            "    async with unit_of_work():\n        await note_repository.create(note_id)\n"
-            "        await save(note_id)\n",
+            "    @unit_of_work\n    async def both():\n        await note_repository.create(note_id)\n"
+            "        await save(note_id)\n\n    await both()\n",
             id="inside-a-unit",
         ),
         pytest.param("    await save_both(note_id)\n", id="a-helper-that-holds-its-own-unit"),

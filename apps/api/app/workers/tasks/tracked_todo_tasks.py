@@ -940,6 +940,13 @@ def _trigger_type(origin: TriggerOrigin | None) -> TriggerType:
     return TriggerType.SCHEDULED_TODO if origin is None else TriggerType.TODO_TRIGGER
 
 
+@unit_of_work
+async def _open_todo_chat(doc: TodoDocument) -> tuple[str, TodoDocument]:
+    """Return the todo's own chat, created on first use, and the todo as its run reads it."""
+    conversation_id = await get_or_create_todo_conversation(doc.user_id, doc.id, doc.title)
+    return conversation_id, await with_desk_notes(doc)
+
+
 async def _execute_on_executor(
     doc: TodoDocument,
     *,
@@ -964,9 +971,7 @@ async def _execute_on_executor(
     else:
         # The todo's own chat, reused by every run so the user can follow them in one
         # place; run_todo_on_executor starts each new run on an empty executor thread.
-        async with unit_of_work():
-            conversation_id = await get_or_create_todo_conversation(user_id, todo_id, doc.title)
-            noted = await with_desk_notes(doc)
+        conversation_id, noted = await _open_todo_chat(doc)
         task = await _run_brief(noted, user_tz, origin, coalesced)
 
     try:

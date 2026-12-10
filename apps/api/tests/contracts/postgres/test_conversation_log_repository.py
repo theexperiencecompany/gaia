@@ -385,11 +385,14 @@ async def test_holding_the_step_locks_the_head_against_a_takeover_but_not_agains
     await repository.take_runner(conversation, user_id=UID, runner_epoch=0)
     head = "SELECT 1 FROM conversations WHERE conversation_id = :c FOR {mode} NOWAIT"
 
-    async with unit_of_work():
+    @unit_of_work
+    async def hold() -> None:
         assert await repository.hold_step(conversation, user_id=UID, epoch=1)
 
         assert not await _is_locked(pg_engine, head.format(mode="SHARE"), c=conversation)
         assert await _is_locked(pg_engine, head.format(mode="UPDATE"), c=conversation)
+
+    await hold()
 
 
 async def test_a_pin_lands_on_the_message_it_names_and_on_none_when_it_names_nothing(
@@ -442,12 +445,15 @@ async def test_a_pin_by_an_id_two_entries_answer_to_takes_the_earlier_and_locks_
     await log.append(conversation, UID, opened("open-1", reply_id="m1"))
     later = "SELECT 1 FROM conversation_entries WHERE conversation_id = :c AND seq = 2 FOR UPDATE NOWAIT"
 
+    @unit_of_work
+    async def pin(pinned: bool) -> None:
+        assert await repository.set_pinned(
+            conversation, user_id=UID, message_id="m1", pinned=pinned
+        )
+        assert not await _is_locked(pg_engine, later, c=conversation)
+
     for pinned in (True, False):
-        async with unit_of_work():
-            assert await repository.set_pinned(
-                conversation, user_id=UID, message_id="m1", pinned=pinned
-            )
-            assert not await _is_locked(pg_engine, later, c=conversation)
+        await pin(pinned)
 
     (message, reply) = await repository.read_log(conversation, user_id=UID) or []
     assert isinstance(message.entry, UserMessage) and isinstance(reply.entry, Reply)

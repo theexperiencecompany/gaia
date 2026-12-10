@@ -274,8 +274,10 @@ async def write_playbook(
         body = built.body
 
         now = datetime.now(UTC)
-        async with unit_of_work():
-            stored = await playbook_repository.upsert_for_workflow(
+
+        @unit_of_work
+        async def save() -> PlaybookDocument:
+            written = await playbook_repository.upsert_for_workflow(
                 PlaybookDocument(
                     workflow_id=workflow_id,
                     user_id=user_id,
@@ -293,6 +295,9 @@ async def write_playbook(
             await workflow_repository.update_for_user(
                 workflow_id, user_id, WorkflowUpdate(last_playbook_discard=None)
             )
+            return written
+
+        stored = await save()
         log.set_ns("playbook", id=stored.playbook_id, steps=len(stored.steps))
         record_write(PlaybookDecisionOutcome.ACCEPTED)
         return success_response(

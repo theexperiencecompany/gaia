@@ -8,7 +8,7 @@ raising step, lost the rest. They are outbox rows now, written in the change's o
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -22,6 +22,7 @@ from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
 from app.models.outbox_models import Owed, SubscriptionAutomationSync, SupportEmails
+from app.models.webhook_models import WebhookProcessingStatus
 from app.services.outbox import effects
 from app.services.outbox.drain import drain_outbox
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
@@ -56,6 +57,32 @@ async def _make_due(engine: AsyncEngine) -> None:
 
 
 @pytest.fixture
+async def outbox_loses_a_deadlock_once(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Make Postgres abort the first transaction that writes an outbox row with deadlock_detected."""
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("CREATE SEQUENCE outbox_conflict_once"))
+        await connection.execute(
+            text(
+                "CREATE FUNCTION outbox_conflict_once() RETURNS trigger LANGUAGE plpgsql AS $$"
+                " BEGIN IF nextval('outbox_conflict_once') = 1 THEN"
+                " RAISE EXCEPTION 'lost a lock cycle' USING ERRCODE = 'deadlock_detected';"
+                " END IF; RETURN NULL; END $$"
+            )
+        )
+        await connection.execute(
+            text(
+                "CREATE TRIGGER outbox_conflict_once AFTER INSERT ON outbox"
+                " FOR EACH STATEMENT EXECUTE FUNCTION outbox_conflict_once()"
+            )
+        )
+    yield
+    async with pg_engine.begin() as connection:
+        await connection.execute(text("DROP TRIGGER outbox_conflict_once ON outbox"))
+        await connection.execute(text("DROP FUNCTION outbox_conflict_once()"))
+        await connection.execute(text("DROP SEQUENCE outbox_conflict_once"))
+
+
+@pytest.fixture
 def ran() -> Iterator[AsyncMock]:
     """Stand in for the support-emails effect, recording each payload it is run with."""
     recorder = AsyncMock()
@@ -66,10 +93,10 @@ def ran() -> Iterator[AsyncMock]:
 async def test_a_row_written_in_a_rolled_back_unit_never_runs(
     pg_engine: AsyncEngine, ran: AsyncMock
 ) -> None:
+    @unit_of_work
     async def owe_then_abort() -> None:
-        async with unit_of_work():
-            await outbox_repository.add(_support_emails("T-1"), user_id=None)
-            raise _Abort
+        await outbox_repository.add(_support_emails("T-1"), user_id=None)
+        raise _Abort
 
     with pytest.raises(_Abort):
         await owe_then_abort()
@@ -81,13 +108,33 @@ async def test_a_row_written_in_a_rolled_back_unit_never_runs(
     ran.assert_not_awaited()
 
 
+async def test_rows_an_attempt_that_lost_a_conflict_wrote_do_not_exist(
+    pg_engine: AsyncEngine, outbox_loses_a_deadlock_once: None
+) -> None:
+    attempts: list[int] = []
+
+    @unit_of_work
+    async def owe() -> None:
+        attempts.append(len(attempts) + 1)
+        await outbox_repository.add(_support_emails(f"attempt-{len(attempts)}"), user_id=None)
+
+    await owe()
+
+    assert attempts == [1, 2]
+    assert await _rows(pg_engine, "SELECT key FROM outbox") == [("attempt-2",)]
+
+
 async def test_a_committed_row_runs_once_across_concurrent_drainers(
     pg_engine: AsyncEngine, ran: AsyncMock
 ) -> None:
     keys = [f"T-{n}" for n in range(12)]
-    async with unit_of_work():
+
+    @unit_of_work
+    async def owe() -> None:
         for key in keys:
             await outbox_repository.add(_support_emails(key), user_id=None)
+
+    await owe()
 
     async def slow(payload: object) -> None:
         await asyncio.sleep(0.05)
@@ -254,6 +301,30 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
         await payment_webhook_service.process_webhook(_delivery(user_id), "wh_outbox_crash")
 
     assert await _rows(pg_engine, "SELECT id FROM outbox") == []
+
+
+async def test_a_billing_change_that_loses_a_deadlock_is_re_run_whole_and_owes_each_effect_once(
+    pg_engine: AsyncEngine,
+    make_user: MakeUser,
+    after_commit_effects: None,
+    outbox_loses_a_deadlock_once: None,
+) -> None:
+    user_id = await make_user(new_object_id())
+
+    result = await payment_webhook_service.process_webhook(_delivery(user_id), "wh_deadlock")
+
+    assert result.status == WebhookProcessingStatus.PROCESSED
+    assert await _rows(pg_engine, "SELECT webhook_id FROM processed_webhooks") == [("wh_deadlock",)]
+    owed = await _rows(
+        pg_engine,
+        "SELECT effect, payload ->> 'sync' FROM outbox ORDER BY effect, payload ->> 'sync'",
+    )
+    assert owed == [
+        ("inbox_desk_provision", None),
+        ("subscription_welcome_email", None),
+        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME.value),
+        ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value),
+    ]
 
 
 async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_its_retries(

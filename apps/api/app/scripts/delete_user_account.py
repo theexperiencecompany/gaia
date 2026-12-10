@@ -219,6 +219,24 @@ async def _delete_link_content(d: _Footprint) -> None:
             _fail(f"link_content:edition:{key}", e)
 
 
+@unit_of_work
+async def _delete_user_rows(
+    d: _Footprint,
+) -> tuple[dict[str, int], int, int, dict[str, int], bool]:
+    """Delete the user's rows in one transaction: bot sessions, support requests, link reports, the user and its cascade."""
+    sessions: dict[str, int] = {}
+    entry: PlatformLinkEntry
+    for platform, entry in d.platform_links.items():
+        sessions[platform] = await bot_session_repository.delete_for_platform_user(
+            platform=platform, platform_user_id=entry["platformUserId"]
+        )
+    requests = await support_request_repository.delete_for_requester(user_id=d.uid, email=d.email)
+    reports = await link_report_repository.delete_by_reporter(d.uid)
+    cascaded = await _pg_inventory(d.uid)
+    deleted = await user_repository.delete(d.uid)
+    return sessions, requests, reports, cascaded, deleted
+
+
 async def _delete_postgres_data(d: _Footprint) -> None:
     """Delete the checkpoint threads, then in one unit the linked bot sessions, the reports and the users row.
 
@@ -241,19 +259,7 @@ async def _delete_postgres_data(d: _Footprint) -> None:
                     if cur.rowcount:
                         _step("postgres", f"{table}[{conversation_id}]: deleted {cur.rowcount}")
         d.pg.commit()
-        sessions: dict[str, int] = {}
-        async with unit_of_work():
-            entry: PlatformLinkEntry
-            for platform, entry in d.platform_links.items():
-                sessions[platform] = await bot_session_repository.delete_for_platform_user(
-                    platform=platform, platform_user_id=entry["platformUserId"]
-                )
-            requests = await support_request_repository.delete_for_requester(
-                user_id=d.uid, email=d.email
-            )
-            reports = await link_report_repository.delete_by_reporter(d.uid)
-            cascaded = await _pg_inventory(d.uid)
-            deleted = await user_repository.delete(d.uid)
+        sessions, requests, reports, cascaded, deleted = await _delete_user_rows(d)
     except Exception as e:
         d.pg.rollback()
         _fail("postgres", e)

@@ -16,7 +16,7 @@ from app.constants.integrations import (
 from app.constants.log_tags import LogTag
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
@@ -157,6 +157,7 @@ async def _restore_account(
     )
 
 
+@unit_of_work
 async def record_connected_account(
     user_id: str, integration: OAuthIntegration, connected_account_id: str
 ) -> AccountConnected | AccountLimitReached:
@@ -166,12 +167,28 @@ async def record_connected_account(
     two accounts connecting at once both land. The replaced provider account is owed a revoke
     in the outbox, written with the swap.
     """
-    async with unit_of_work() as uow:
-        record = await user_integration_repository.lock_record(user_id, integration.id)
-        uow.after_commit(partial(invalidate_user_integration_caches, user_id))
-        return await _record_connected_account_locked(
-            user_id, integration, connected_account_id, record
-        )
+    uow = current_unit()
+    record = await user_integration_repository.lock_record(user_id, integration.id)
+    uow.after_commit(partial(invalidate_user_integration_caches, user_id))
+    return await _record_connected_account_locked(
+        user_id, integration, connected_account_id, record
+    )
+
+
+@unit_of_work
+async def _save_and_revoke_superseded(
+    user_id: str,
+    integration_id: str,
+    accounts: list[IntegrationAccount],
+    primary: str | None,
+    superseded: IntegrationAccount | None,
+) -> None:
+    """Save the accounts and owe the revoke of the provider account a reconnect replaced, together."""
+    await save_accounts(user_id, integration_id, accounts, primary)
+    if superseded is not None:
+        replaced = superseded.connected_account_id
+        revoke = ProviderAccountRevoke(connected_account_id=replaced)
+        await outbox_repository.add([Owed(payload=revoke, key=replaced)], user_id=user_id)
 
 
 async def _record_connected_account_locked(
@@ -210,12 +227,7 @@ async def _record_connected_account_locked(
         accounts.append(account)
     primary = pick_primary(accounts, previous_primary)
 
-    async with unit_of_work():
-        await save_accounts(user_id, integration.id, accounts, primary)
-        if superseded is not None:
-            replaced = superseded.connected_account_id
-            revoke = ProviderAccountRevoke(connected_account_id=replaced)
-            await outbox_repository.add([Owed(payload=revoke, key=replaced)], user_id=user_id)
+    await _save_and_revoke_superseded(user_id, integration.id, accounts, primary, superseded)
 
     log.set_ns(
         "integration_account",

@@ -11,7 +11,7 @@ from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE, WEBHOOK_ROW_WAIT_MAX
 from app.db.repositories.processed_webhooks import processed_webhook_repository
-from app.db.unit_of_work import AfterCommitError, UnitOfWork, unit_of_work
+from app.db.unit_of_work import AfterCommitError, UnitOfWork, current_unit, unit_of_work
 from app.models.payment_models import ProcessedWebhookUpdate
 from app.models.webhook_models import (
     PAYMENT_EVENT_PREFIX,
@@ -179,31 +179,35 @@ class PaymentWebhookService:
         """
         event_type_raw = str(webhook_data.get("type", "unknown"))
         result: DodoWebhookProcessingResult | None = None
-        try:
-            async with unit_of_work() as uow:
-                if not await processed_webhook_repository.claim(
-                    webhook_id, event_type=event_type_raw
-                ):
-                    log.info(
-                        f"{LogTag.PAYMENT} Webhook already processed, skipping",
-                        webhook_id=webhook_id,
-                    )
-                    return DodoWebhookProcessingResult(
-                        event_type=event_type_raw,
-                        status=WebhookProcessingStatus.IGNORED,
-                        message="Webhook already processed",
-                    )
-                result, event = await self._handle_claimed(webhook_data, webhook_id, event_type_raw)
-                if result.status in RETRYABLE_STATUSES:
-                    # Nothing of this delivery may stay, the claim included, or the retry is refused.
-                    uow.discard()
-                    return result
-                await processed_webhook_repository.record_outcome(
-                    webhook_id, _outcome_of(result, event)
+
+        @unit_of_work
+        async def process() -> DodoWebhookProcessingResult:
+            nonlocal result
+            result = None
+            if not await processed_webhook_repository.claim(webhook_id, event_type=event_type_raw):
+                log.info(
+                    f"{LogTag.PAYMENT} Webhook already processed, skipping",
+                    webhook_id=webhook_id,
                 )
-                if result.status == WebhookProcessingStatus.PROCESSED:
-                    self._sync_account_after_commit(uow, webhook_data)
+                return DodoWebhookProcessingResult(
+                    event_type=event_type_raw,
+                    status=WebhookProcessingStatus.IGNORED,
+                    message="Webhook already processed",
+                )
+            result, event = await self._handle_claimed(webhook_data, webhook_id, event_type_raw)
+            if result.status in RETRYABLE_STATUSES:
+                # Nothing of this delivery may stay, the claim included, or the retry is refused.
+                current_unit().discard()
+                return result
+            await processed_webhook_repository.record_outcome(
+                webhook_id, _outcome_of(result, event)
+            )
+            if result.status == WebhookProcessingStatus.PROCESSED:
+                self._sync_account_after_commit(current_unit(), webhook_data)
             return result
+
+        try:
+            return await process()
 
         except AfterCommitError:
             # Committed: the outcome stands and each failed effect was logged by the unit.
@@ -357,6 +361,7 @@ class PaymentWebhookService:
         )
 
     # Payment event handlers
+    @unit_of_work
     async def _handle_payment_succeeded(
         self, event: DodoWebhookEvent
     ) -> DodoWebhookProcessingResult:
@@ -367,8 +372,7 @@ class PaymentWebhookService:
 
         log.info(f"{LogTag.PAYMENT} Payment succeeded", payment_id=payment_data.payment_id)
 
-        async with unit_of_work() as uow:
-            uow.after_commit(partial(self._capture_payment, PaymentSucceeded, payment_data))
+        current_unit().after_commit(partial(self._capture_payment, PaymentSucceeded, payment_data))
 
         return DodoWebhookProcessingResult(
             event_type=event.type,
@@ -378,6 +382,7 @@ class PaymentWebhookService:
             subscription_id=payment_data.subscription_id,
         )
 
+    @unit_of_work
     async def _handle_payment_failed(self, event: DodoWebhookEvent) -> DodoWebhookProcessingResult:
         payment_data = event.get_payment_data()
         if not payment_data:
@@ -385,8 +390,7 @@ class PaymentWebhookService:
 
         log.warning(f"{LogTag.PAYMENT} Payment failed", payment_id=payment_data.payment_id)
 
-        async with unit_of_work() as uow:
-            uow.after_commit(partial(self._capture_payment, PaymentFailed, payment_data))
+        current_unit().after_commit(partial(self._capture_payment, PaymentFailed, payment_data))
 
         return DodoWebhookProcessingResult(
             event_type=event.type,

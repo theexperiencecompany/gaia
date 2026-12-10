@@ -17,7 +17,7 @@ from sqlalchemy import ColumnElement, func, insert, inspect, select, update as s
 from app.db.repositories.conversation_entries import ENTRIES, current_state, entry_values
 from app.db.repositories.conversations import ConversationRepository, entries_of, head_is
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.conversation_log_models import (
     SYNCED_KINDS,
     CommsPhase,
@@ -82,6 +82,7 @@ class LogAppendRepository(ConversationRepository):
             known=known,
         )
 
+    @unit_of_work
     async def commit_log_entry(
         self,
         head: LogHead,
@@ -112,17 +113,17 @@ class LogAppendRepository(ConversationRepository):
             values["is_unread"] = True
         if advances_sync:
             values["activity_at"] = func.now()
-        async with unit_of_work() as uow:
-            moved = await self._rowcount(sql_update(_Head).where(*guard).values(values))
-            if not moved:
-                return False
-            await self._rowcount(
-                insert(ConversationEntryRow).values(
-                    entry_values(head.conversation_id, head.user_id, logged)
-                )
+        uow = current_unit()
+        moved = await self._rowcount(sql_update(_Head).where(*guard).values(values))
+        if not moved:
+            return False
+        await self._rowcount(
+            insert(ConversationEntryRow).values(
+                entry_values(head.conversation_id, head.user_id, logged)
             )
-            if advances_sync:
-                uow.after_commit(self._row_changed(head.conversation_id, head.user_id))
+        )
+        if advances_sync:
+            uow.after_commit(self._row_changed(head.conversation_id, head.user_id))
         return True
 
 

@@ -31,7 +31,7 @@ from app.db.repositories.cache import CachePolicy, cached_query
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_cached_base import CachedUserScopedPostgresRepository
 from app.db.tables.integrations import UserIntegrationAccountRow, UserIntegrationRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
@@ -123,15 +123,16 @@ class UserIntegrationsRepository(
 
     # ------------------------------------------------- write primitives
 
+    @unit_of_work
     async def create(self, doc: UserIntegrationDocument) -> UserIntegrationDocument:
         """Insert the record, then its accounts, in one unit."""
-        async with unit_of_work():
-            stored = await super().create(doc)
-            if not doc.accounts:
-                return stored
-            await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
-            return await self._refresh(doc.user_id, doc.integration_id)
+        stored = await super().create(doc)
+        if not doc.accounts:
+            return stored
+        await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
+        return await self._refresh(doc.user_id, doc.integration_id)
 
+    @unit_of_work
     async def create_if_absent(
         self, doc: UserIntegrationDocument
     ) -> UserIntegrationDocument | None:
@@ -145,16 +146,16 @@ class UserIntegrationsRepository(
             .returning(*self._document_columns())
         )
         # pragma: no mutate end
-        async with unit_of_work():
-            stored = await self._one(claim)
-            if stored is None:
-                return None
-            if not doc.accounts:
-                await self._after_write([stored], [])
-                return stored
-            await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
-            return await self._refresh(doc.user_id, doc.integration_id)
+        stored = await self._one(claim)
+        if stored is None:
+            return None
+        if not doc.accounts:
+            await self._after_write([stored], [])
+            return stored
+        await self._insert_accounts(doc.user_id, doc.integration_id, doc.accounts)
+        return await self._refresh(doc.user_id, doc.integration_id)
 
+    @unit_of_work
     async def lock_record(
         self, user_id: str, integration_id: str
     ) -> UserIntegrationDocument | None:
@@ -163,17 +164,17 @@ class UserIntegrationsRepository(
         Changes to one account list queue behind each other, so a read-modify-write of it
         cannot lose a racing change. Needs an open unit; the read bypasses the cache.
         """
-        async with unit_of_work() as uow:
-            await self._scalars(
-                select(
-                    func.pg_advisory_xact_lock(
-                        USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
-                        func.hashtext(f"{user_id}:{integration_id}"),
-                    )
+        uow = current_unit()
+        await self._scalars(
+            select(
+                func.pg_advisory_xact_lock(
+                    USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
+                    func.hashtext(f"{user_id}:{integration_id}"),
                 )
             )
-            uow.mark_written(self.cache_policy.scope_key(user_id))
-            return await self._find_one(*_record_of(user_id, integration_id))
+        )
+        uow.mark_written(self.cache_policy.scope_key(user_id))
+        return await self._find_one(*_record_of(user_id, integration_id))
 
     @staticmethod
     def _account_rows(
@@ -234,6 +235,7 @@ class UserIntegrationsRepository(
         await self._after_write([stored], [])
         return stored
 
+    @unit_of_work
     async def _upsert(
         self, user_id: str, integration_id: str, values: dict[str, object]
     ) -> UserIntegrationDocument:
@@ -252,15 +254,13 @@ class UserIntegrationsRepository(
             )
             .returning(*self._document_columns())
         )
-        async with unit_of_work():
-            stored = await self._one(statement)
-            if stored is None:
-                raise RepositoryError(
-                    f"user_integrations upsert returned no row for {integration_id}"
-                )
-            await self._after_write([stored], [])
+        stored = await self._one(statement)
+        if stored is None:
+            raise RepositoryError(f"user_integrations upsert returned no row for {integration_id}")
+        await self._after_write([stored], [])
         return stored
 
+    @unit_of_work
     async def _set(
         self, values: dict[str, object], *where: ColumnElement[bool]
     ) -> UserIntegrationDocument | None:
@@ -270,10 +270,9 @@ class UserIntegrationsRepository(
             .values(dict(values))
             .returning(*self._document_columns())
         )
-        async with unit_of_work():
-            stored = await self._one(statement)
-            if stored is not None:
-                await self._after_write([stored], [])
+        stored = await self._one(statement)
+        if stored is not None:
+            await self._after_write([stored], [])
         return stored
 
     # ------------------------------------------------- reads
@@ -370,6 +369,7 @@ class UserIntegrationsRepository(
         )
         return stored is not None
 
+    @unit_of_work
     async def save_accounts(
         self,
         user_id: str,
@@ -384,14 +384,14 @@ class UserIntegrationsRepository(
 
         Status stamps follow set_status: connected clears the expiry, expired records it.
         """
-        async with unit_of_work():
-            await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
-            await self._replace_accounts(user_id, integration_id, accounts)
-            # After the accounts: the primary's foreign key needs its account row to exist.
-            return await self._upsert(
-                user_id, integration_id, {"primary_account_id": primary_account_id}
-            )
+        await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
+        await self._replace_accounts(user_id, integration_id, accounts)
+        # After the accounts: the primary's foreign key needs its account row to exist.
+        return await self._upsert(
+            user_id, integration_id, {"primary_account_id": primary_account_id}
+        )
 
+    @unit_of_work
     async def set_account_nickname(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None
     ) -> UserIntegrationDocument | None:
@@ -408,10 +408,9 @@ class UserIntegrationsRepository(
             .returning(_Account.id)
         )
         # pragma: no mutate end
-        async with unit_of_work():
-            if not await self._scalars(renamed):
-                return None
-            return await self._refresh(user_id, integration_id)
+        if not await self._scalars(renamed):
+            return None
+        return await self._refresh(user_id, integration_id)
 
 
 user_integration_repository = UserIntegrationsRepository()

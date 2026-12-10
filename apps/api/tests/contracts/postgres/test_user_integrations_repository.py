@@ -519,7 +519,8 @@ class TestLockRecord:
     async def test_it_takes_the_advisory_lock_of_that_record_and_reads_it_fresh(self, repo):
         await repo.create(_ui(U, "gmail"))
 
-        async with unit_of_work():
+        @unit_of_work
+        async def lock_and_look():
             record = await repo.lock_record(U, "gmail")
             [held] = await repo._rows(
                 text(
@@ -530,31 +531,33 @@ class TestLockRecord:
             [expected] = await repo._rows(
                 text("SELECT hashtext(:key) AS objid").bindparams(key=f"{U}:gmail")
             )
+            return record, held, expected
 
+        record, held, expected = await lock_and_look()
         assert record is not None and record.integration_id == "gmail"
         assert (held["classid"], held["objid"]) == (
             USER_INTEGRATION_ACCOUNTS_LOCK_CLASS,
             expected["objid"],
         )
 
+    @unit_of_work
     async def test_a_record_that_is_absent_reads_as_none(self, repo):
-        async with unit_of_work():
-            assert await repo.lock_record(U, "gmail") is None
+        assert await repo.lock_record(U, "gmail") is None
 
+    @unit_of_work
     async def test_a_read_after_the_lock_in_the_same_unit_sees_the_units_own_writes(
         self, repo, pg_engine
     ):
         await repo.create(_ui(U, "gmail", status="connected"))
         assert (await repo.get_for_user(U, "gmail")).status == "connected"
 
-        async with unit_of_work():
-            await repo.lock_record(U, "gmail")
-            await repo._rowcount(
-                sql_update(UserIntegrationRow)
-                .where(UserIntegrationRow.user_id == U)
-                .values(status="expired")
-            )
-            assert (await repo.get_for_user(U, "gmail")).status == "expired"
+        await repo.lock_record(U, "gmail")
+        await repo._rowcount(
+            sql_update(UserIntegrationRow)
+            .where(UserIntegrationRow.user_id == U)
+            .values(status="expired")
+        )
+        assert (await repo.get_for_user(U, "gmail")).status == "expired"
 
 
 class TestWriteFailures:

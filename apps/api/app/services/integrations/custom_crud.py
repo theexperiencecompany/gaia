@@ -103,12 +103,15 @@ async def create_custom_integration(
         published_at=None,
     )
 
+    @unit_of_work
+    async def create() -> None:
+        await integration_repository.create(integration)
+        await add_user_integration(
+            user_id, integration_id, initial_status=IntegrationStatus.CREATED
+        )
+
     try:
-        async with unit_of_work():
-            await integration_repository.create(integration)
-            await add_user_integration(
-                user_id, integration_id, initial_status=IntegrationStatus.CREATED
-            )
+        await create()
     except AlreadyExistsError:
         winner = await integration_repository.find_custom_by_server_url(request.server_url, user_id)
         if winner is None:

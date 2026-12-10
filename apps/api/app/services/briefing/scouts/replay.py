@@ -17,6 +17,14 @@ from app.services.workflow.playbook.evaluator import PlaceholderError
 from shared.py.wide_events import log
 
 
+@unit_of_work
+async def _count_failure(scout: ScoutDocument) -> bool:
+    """Store the scout's counted failure; True when that exhausts its recipe, which is then failed for relearning."""
+    await scouts_repository.replace(scout)
+    exhausted = scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
+    return exhausted and await recipe_failed(scout)
+
+
 async def _source_failed(
     user: UserDocument,
     integration: ScoutIntegration,
@@ -27,10 +35,7 @@ async def _source_failed(
 ) -> ScoutResult:
     """Keep the scout through an app that did not answer; relearn once it has failed for briefs."""
     scout = scout.model_copy(update={"failed_replays": scout.failed_replays + 1})
-    async with unit_of_work():
-        await scouts_repository.replace(scout)
-        exhausted = scout.failed_replays >= SCOUT_REPLAY_FAILURES_BEFORE_RELEARN
-        relearning = exhausted and await recipe_failed(scout)
+    relearning = await _count_failure(scout)
     log.warning(
         "briefing.scout_source_failed",
         integration_id=integration.integration_id,

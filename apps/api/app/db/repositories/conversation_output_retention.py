@@ -51,25 +51,25 @@ class ToolOutputRetentionRepository(ConversationRepository):
         )
         return [EntryCards.model_validate(dict(row)) for row in rows]
 
+    @unit_of_work
     async def store_cut(self, cut: Sequence[EntryCards]) -> frozenset[str]:
         """Write each entry's cut cards and mark it swept, unless it changed since it was read; return the ids written.
 
         Neither revision nor the head's activity time moves: no client is told to refetch.
         """
         written: set[str] = set()
-        async with unit_of_work():
-            for entry in cut:
-                stored = await self._scalars(
-                    sql_update(ConversationEntryRow)
-                    .where(
-                        ENTRIES.id == entry.id,
-                        ENTRIES.revision.is_not_distinct_from(entry.revision),
-                        ENTRIES.outputs_dropped.is_(False),
-                    )
-                    .values(tool_data=entry.tool_data or null(), outputs_dropped=True)
-                    .returning(ENTRIES.id)
+        for entry in cut:
+            stored = await self._scalars(
+                sql_update(ConversationEntryRow)
+                .where(
+                    ENTRIES.id == entry.id,
+                    ENTRIES.revision.is_not_distinct_from(entry.revision),
+                    ENTRIES.outputs_dropped.is_(False),
                 )
-                written.update(str(entry_id) for entry_id in stored)
+                .values(tool_data=entry.tool_data or null(), outputs_dropped=True)
+                .returning(ENTRIES.id)
+            )
+            written.update(str(entry_id) for entry_id in stored)
         return frozenset(written)
 
 

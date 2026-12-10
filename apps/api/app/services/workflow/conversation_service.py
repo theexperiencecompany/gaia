@@ -25,6 +25,7 @@ from app.services.conversation_service import (
 from shared.py.conversation_wire import ToolDataEntry
 
 
+@unit_of_work
 async def get_or_create_workflow_conversation(
     workflow_id: str, user_id: str, workflow_title: str
 ) -> str:
@@ -35,19 +36,18 @@ async def get_or_create_workflow_conversation(
     ):
         return existing
 
-    async with unit_of_work():
-        conversation = await create_system_conversation(
-            user_id=user_id,
-            description=workflow_title,
-            system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
-        )
+    conversation = await create_system_conversation(
+        user_id=user_id,
+        description=workflow_title,
+        system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
+    )
 
-        # Bind the new conversation to its workflow: its source and its workflow_id.
-        await conversation_repository.set_workflow_binding(
-            conversation.conversation_id,
-            user_id=user_id,
-            workflow_id=workflow_id,
-        )
+    # Bind the new conversation to its workflow: its source and its workflow_id.
+    await conversation_repository.set_workflow_binding(
+        conversation.conversation_id,
+        user_id=user_id,
+        workflow_id=workflow_id,
+    )
 
     return conversation.conversation_id
 

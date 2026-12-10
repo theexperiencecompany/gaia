@@ -11,13 +11,13 @@ from app.services.briefing.clock import UserClock
 from shared.py.wide_events import log
 
 
+@unit_of_work
 async def settle_brief(user_id: str, settlement: BriefSettlement) -> None:
     """Settle the reader's state for a brief that went out: its goal question and goodbye."""
-    async with unit_of_work():
-        if settlement.asked_goal:
-            await briefing_state_repository.record_goal_question(user_id)
-        if settlement.winds_down:
-            await briefing_state_repository.enter_wind_down(user_id)
+    if settlement.asked_goal:
+        await briefing_state_repository.record_goal_question(user_id)
+    if settlement.winds_down:
+        await briefing_state_repository.enter_wind_down(user_id)
     if settlement.winds_down:
         log.info("briefing.wind_down_entered", user_id=user_id)
 

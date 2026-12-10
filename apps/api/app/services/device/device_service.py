@@ -507,11 +507,15 @@ async def _create_server_integration(
         created_at=datetime.now(UTC),
         published_at=None,
     )
-    async with unit_of_work():
+
+    @unit_of_work
+    async def create() -> None:
         await integration_repository.create(integration)
         await add_user_integration(
             user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
         )
+
+    await create()
     await invalidate_user_integration_caches(user_id)
 
 

@@ -16,7 +16,7 @@ from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
 from app.db.repositories.subscriptions import SubscriptionsRepository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.payment_models import (
     CheckoutSessionDocument,
     PlanDocument,
@@ -250,12 +250,13 @@ class TestProcessedWebhooks:
         holding = asyncio.Event()
         rolled_back = asyncio.Event()
 
+        @unit_of_work
         async def first_delivery() -> None:
-            async with unit_of_work() as uow:
-                assert await webhooks.claim("contended", event_type="e") is True
-                holding.set()
-                await asyncio.sleep(0.2)
-                uow.discard()
+            uow = current_unit()
+            assert await webhooks.claim("contended", event_type="e") is True
+            holding.set()
+            await asyncio.sleep(0.2)
+            uow.discard()
             rolled_back.set()
 
         first = asyncio.create_task(first_delivery())

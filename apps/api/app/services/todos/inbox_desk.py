@@ -86,6 +86,7 @@ async def provision_inbox_desk(user_id: str) -> None:
     log.set_ns("inbox_desk", outcome="armed", todo_id=desk.id, next_run=next_run.isoformat())
 
 
+@unit_of_work
 async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     """Return the todo as its run reads it: an Inbox desk gets its observations.md first.
 
@@ -95,28 +96,23 @@ async def with_desk_notes(doc: TodoDocument) -> TodoDocument:
     """
     if doc.external_ref is None or doc.external_ref.source is not ExternalRefSource.INBOX_DESK:
         return doc
-    async with unit_of_work():
-        doc = await _with_asked_once_carried(doc)
-        canvas, carried = remove_section(doc.canvas_content, CANVAS_OBSERVATIONS_SECTION)
-        if carried is None and doc.observations_content:
-            return doc
-        observations = doc.observations_content or INBOX_DESK_OBSERVATIONS_FILE
-        if carried is None:
-            notes = TodoUpdate(observations_content=observations)
-        else:
-            today = datetime.now(UTC).date()
-            notes = TodoUpdate(
-                canvas_content=canvas,
-                observations_content=with_carried_lines(observations, carried, today),
-            )
-        repaired = await repair_notes(
-            doc.id, doc.user_id, notes, expected_updated_at=doc.updated_at
+    doc = await _with_asked_once_carried(doc)
+    canvas, carried = remove_section(doc.canvas_content, CANVAS_OBSERVATIONS_SECTION)
+    if carried is None and doc.observations_content:
+        return doc
+    observations = doc.observations_content or INBOX_DESK_OBSERVATIONS_FILE
+    if carried is None:
+        notes = TodoUpdate(observations_content=observations)
+    else:
+        today = datetime.now(UTC).date()
+        notes = TodoUpdate(
+            canvas_content=canvas,
+            observations_content=with_carried_lines(observations, carried, today),
         )
-        if repaired is None:
-            raise LookupError(
-                f"Inbox desk {doc.id} changed or vanished while its notes were repaired"
-            )
-        return repaired
+    repaired = await repair_notes(doc.id, doc.user_id, notes, expected_updated_at=doc.updated_at)
+    if repaired is None:
+        raise LookupError(f"Inbox desk {doc.id} changed or vanished while its notes were repaired")
+    return repaired
 
 
 async def _with_asked_once_carried(desk: TodoDocument) -> TodoDocument:

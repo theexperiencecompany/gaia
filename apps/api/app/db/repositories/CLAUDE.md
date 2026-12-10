@@ -82,17 +82,21 @@ when a second repository needs it.
 
 ## Units of work
 
-`async with unit_of_work() as uow:` (`app/db/unit_of_work.py`) is one transaction per
-service operation. Every repository call inside the block joins it through a context
-variable, however deep the call chain; nested units join the outer one; a call outside
-any unit runs in a short transaction of its own. A context variable rather than a
-session parameter, because a forgotten session argument would silently run outside
-the transaction. Statements in one unit take turns on its one connection, so an
-`asyncio.gather` inside a unit is safe. The connection is taken on the first statement.
+A function decorated `@unit_of_work` (`app/db/unit_of_work.py`) is one transaction per
+service operation. Every repository call it makes joins it through a context variable,
+however deep the call chain; a `@unit_of_work` function called inside an open unit joins
+the outer one; a repository call outside any unit runs in a short transaction of its own.
+A context variable rather than a session parameter, because a forgotten session argument
+would silently run outside the transaction. `current_unit()` returns the open unit, for
+its `after_commit` and `discard`. Statements in one unit take turns on its one connection,
+so an `asyncio.gather` inside a unit is safe. The connection is taken on the first statement.
+There is no context-manager form: a block cannot be re-run (below). When only part of a
+function is the transaction, that part is a nested or private `@unit_of_work` function, and
+slow work (a model, an outside API) stays outside it.
 
 - Side effects that are safe to lose (PostHog, Redis caches derived from the rows, live
-  hints) go through `uow.after_commit(coroutine_factory)`: they run once the outermost
-  unit commits and are dropped if it raises or `uow.discard()` is called. A failing effect
+  hints) go through `current_unit().after_commit(coroutine_factory)`: they run once the outermost
+  unit commits and are dropped if it raises or `current_unit().discard()` is called. A failing effect
   does not undo the commit; every effect still runs, then `AfterCommitError` is raised.
 - An effect the commit owes (an ARQ job, an email, a billing call, a workflow write) is an
   outbox row instead: `outbox_repository.add(payload, key=..., user_id=...)` inside the
@@ -104,14 +108,13 @@ the transaction. Statements in one unit take turns on its one connection, so an
 - A failed statement aborts the whole transaction. Never catch a driver error to carry
   on inside a unit; state the expected conflict in SQL instead (below).
 - A transaction Postgres aborts as a conflict loser (deadlock_detected 40P01,
-  serialization_failure 40001) succeeds when re-run from its start, which an `async with`
-  block cannot do. `run_in_unit_of_work(body)` takes the whole transaction as a callable and
-  re-runs it in a fresh unit, with jittered backoff and a few attempts, logging each retry;
-  only the committing attempt's after-commit effects run, and every other error propagates
-  at once. A body called inside an open unit joins it and is never retried there. Every
-  repository call outside a unit, and the cached bases' writes, already run this way. A
-  service unit whose writes can deadlock with another's (rows locked in different orders)
-  opens with `run_in_unit_of_work`, and its body must be safe to run again.
+  serialization_failure 40001) succeeds when re-run from its start. The outermost
+  `@unit_of_work` function is re-run whole in a fresh unit, up to
+  `TRANSACTION_CONFLICT_ATTEMPTS` with jittered backoff, each retry a warning on the wide
+  event; only the committing attempt's after-commit effects and outbox rows survive, and
+  every other error propagates at once. So a unit's body must be safe to run again: it
+  writes through the unit and registers effects on it, and never mutates its arguments or
+  outer state before the commit (set them from the returned value instead).
 - Work that must outlive the unit starts from an after-commit effect, not a task
   spawned inside it.
 
@@ -138,7 +141,7 @@ no two writers wait on each other in a cycle. Proved with concurrent writers in
 | an entry at or below `log_head` is committed | the entry's `INSERT` runs in the same transaction as the head UPDATE; there is no outbox, flush or read-time union |
 | step claim and epoch fence | `take_runner` locks the head (`SELECT ... FOR UPDATE`), checks the last epoch handed out, then hands out the next; fenced writes are `UPDATE ... WHERE runner_held_epoch = :epoch`, and a fenced amend holds the head `FOR SHARE` while it writes, so a takeover waits for it |
 | amend | read the entry `FOR UPDATE` in the transaction that rewrites it (head locked first), so a fill, a reaction and a pin build on each other |
-| post-write side effects (list push) | `uow.after_commit`, so a rolled-back write announces nothing |
+| post-write side effects (list push) | `current_unit().after_commit`, so a rolled-back write announces nothing |
 | approval ledger dedup | a partial unique index on the live rows plus `INSERT ... ON CONFLICT DO NOTHING RETURNING`; no row back means read the live winner |
 
 ## Caching

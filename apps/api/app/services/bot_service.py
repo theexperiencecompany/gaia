@@ -8,8 +8,9 @@ from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.decorators import enforce_cost_budget, enforce_tiered_limit
+from app.models.bot_models import BotSessionDocument
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
@@ -128,7 +129,8 @@ class BotService:
 
         # The conversation and the session naming it commit together. A racing first message
         # waits on this one's session key, then reads its session and discards its own chat.
-        async with unit_of_work() as uow:
+        @unit_of_work
+        async def claim() -> tuple[BotSessionDocument | None, BotSessionDocument]:
             existing = await bot_session_repository.get_by_session_key(session_key)
             conversation_id = str(uuid4()) if existing is None else existing.conversation_id
             if existing is not None and not await conversation_repository.exists(
@@ -156,7 +158,10 @@ class BotService:
                 candidate_conversation_id=conversation_id,
             )
             if session.conversation_id != conversation_id:
-                uow.discard()
+                current_unit().discard()
+            return existing, session
+
+        existing, session = await claim()
 
         log.set(
             bot={
@@ -178,17 +183,22 @@ class BotService:
         is_dm: bool = False,
     ) -> str:
         """Delete the session and return a freshly created conversation id."""
-        async with unit_of_work():
+
+        @unit_of_work
+        async def forget() -> str | None:
             if is_dm:
                 # The channel-keyed legacy row IS this DM: left in place, the next
                 # inbound merge would resurrect the conversation the user just reset.
                 legacy_key = BotService.build_session_key(platform, platform_user_id, channel_id)
                 await bot_session_repository.delete_by_session_key(legacy_key)
-                channel_id = None
-            session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
+            kept_channel = None if is_dm else channel_id
+            session_key = BotService.build_session_key(platform, platform_user_id, kept_channel)
             await bot_session_repository.delete_by_session_key(session_key)
+            return kept_channel
 
-        return await BotService.get_or_create_session(platform, platform_user_id, channel_id, user)
+        return await BotService.get_or_create_session(
+            platform, platform_user_id, await forget(), user
+        )
 
 
 async def charge_bot_turn(user_id: str) -> None:

@@ -123,17 +123,15 @@ async def open_host_session(
     return session
 
 
+@unit_of_work
 async def _save_logins(session: BrowserHostSession, user_id: str, state: StorageState) -> None:
     """Save each of the session's login and seeded domains its own slice of state."""
     # Saving every run turned the login store into an invisible preference
     # cache: one task's Deutsch cookie answered the next task in German.
-    async with unit_of_work():
-        for login_domain in session.login_domains:
-            await save_storage_state(
-                user_id, login_domain, storage_state_for_host(state, login_domain)
-            )
-        for seeded in session.seeded_domains - session.login_domains:
-            await refresh_storage_state(user_id, seeded, storage_state_for_host(state, seeded))
+    for login_domain in session.login_domains:
+        await save_storage_state(user_id, login_domain, storage_state_for_host(state, login_domain))
+    for seeded in session.seeded_domains - session.login_domains:
+        await refresh_storage_state(user_id, seeded, storage_state_for_host(state, seeded))
 
 
 async def save_open_logins(session: BrowserHostSession, user_id: str) -> None:

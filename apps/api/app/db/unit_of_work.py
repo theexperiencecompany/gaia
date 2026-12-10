@@ -1,23 +1,26 @@
 """One Postgres transaction per service operation, and the side effects that wait for its commit.
 
-"async with unit_of_work() as uow" opens the transaction; every repository call made inside
-the block, however deep, joins it through a context variable, so a service writes several rows
-atomically without threading a session through its call chain, and a repository call made
-outside any unit runs in a short transaction of its own. A nested unit_of_work() joins the outer one. Work that must not happen unless the
-writes land and is safe to lose (analytics, a cache refresh, a live hint) is registered with
-uow.after_commit and runs once the outermost unit commits; a unit that raises or is discarded
-rolls back and drops it. An effect the commit owes (a job, an email, billing) is an outbox row
-instead (app/services/outbox/), which survives a crash and is retried. The connection is taken on the first statement, so a unit that reads nothing costs no
-round trip. A block cannot be re-run, so the unit that should survive a lost deadlock or
-serialization conflict is opened with run_in_unit_of_work(body) instead, which re-runs body whole.
-See app/db/repositories/CLAUDE.md.
+A function decorated @unit_of_work is one transaction: every repository call it makes, however
+deep, joins it through a context variable, so a service writes several rows atomically without
+threading a session through its call chain, and a repository call made outside any unit runs as
+a transaction of its own. A unit_of_work function called inside an open unit joins it. When
+Postgres aborts the transaction as the loser of a deadlock or serialization conflict, the
+outermost function is re-run whole in a fresh unit, so it must be safe to run again: it writes
+through the unit and registers its effects on it (current_unit()), never elsewhere. Work that
+must not happen unless the writes land and is safe to lose (analytics, a cache refresh, a live
+hint) is registered with after_commit and runs once the committing attempt commits; an attempt
+that raises or is discarded rolls back and drops it. An effect the commit owes (a job, an email,
+billing) is an outbox row instead (app/services/outbox/), which survives a crash and is retried.
+The connection is taken on the first statement, so a unit that reads nothing costs no round
+trip. See app/db/repositories/CLAUDE.md.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-from typing import TypeVar
+import functools
+from typing import ParamSpec, TypeVar
 
 from sqlalchemy import Executable, Result
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncTransaction
@@ -40,6 +43,7 @@ from app.db import postgresql
 from shared.py.wide_events import log
 
 _T = TypeVar("_T")
+_P = ParamSpec("_P")
 
 #: A side effect run after commit: a coroutine factory, so it starts only once the writes landed.
 AfterCommit = Callable[[], Awaitable[None]]
@@ -116,23 +120,12 @@ class UnitOfWork:
             raise AfterCommitError("side effects failed after commit", failures)
 
 
-#: A transaction's whole body, given its unit; run_in_unit_of_work may call it more than once.
-TransactionBody = Callable[[UnitOfWork], Awaitable[_T]]
-
 _current: ContextVar[UnitOfWork | None] = ContextVar("unit_of_work", default=None)
 
 
 @asynccontextmanager
-async def unit_of_work() -> AsyncIterator[UnitOfWork]:
-    """Open a transaction, or join the one already open in this context.
-
-    A unit that already closed does not count as open: a task spawned inside one that
-    outlives it starts its own.
-    """
-    outer = _current.get()
-    if outer is not None and not outer.closed:
-        yield outer
-        return
+async def _open_unit() -> AsyncIterator[UnitOfWork]:
+    """Open a fresh unit as this context's, committing it when the block ends and rolling it back when it raises."""
     uow = UnitOfWork()
     token = _current.set(uow)
     try:
@@ -169,6 +162,7 @@ def _log_conflict_retry(state: RetryCallState) -> None:
         "[unit_of_work] transaction lost a conflict, re-running it from the start",
         sqlstate=_conflict_sqlstate(error),
         attempt=state.attempt_number,
+        retry_in_s=state.upcoming_sleep,
         error_type=type(error).__name__,
     )
 
@@ -186,21 +180,38 @@ _CONFLICT_RETRY = AsyncRetrying(
 )
 
 
-async def run_in_unit_of_work(body: TransactionBody[_T]) -> _T:
-    """Run body as one transaction, re-run whole in a fresh unit when Postgres aborts it as a conflict loser.
+def unit_of_work(
+    function: Callable[_P, Coroutine[object, object, _T]],
+) -> Callable[_P, Coroutine[object, object, _T]]:
+    """Make function one transaction, re-run whole in a fresh unit when Postgres aborts it as a conflict loser.
 
-    Only the attempt that commits runs its after-commit effects. Inside an open unit, body joins
-    it and is not retried: only the outermost unit can restart the transaction.
+    Only the attempt that commits runs its after-commit effects. Called inside an open unit, it
+    joins that unit and is not retried: only the outermost unit can restart the transaction. A
+    unit that already closed does not count as open: a task spawned inside one that outlives it
+    starts its own.
     """
-    outer = _current.get()
-    if outer is not None and not outer.closed:
-        return await body(outer)
 
-    async def attempt() -> _T:
-        async with unit_of_work() as uow:
-            return await body(uow)
+    @functools.wraps(function)
+    async def transaction(*args: _P.args, **kwargs: _P.kwargs) -> _T:
+        outer = _current.get()
+        if outer is not None and not outer.closed:
+            return await function(*args, **kwargs)
 
-    return await _CONFLICT_RETRY.copy()(attempt)
+        async def attempt() -> _T:
+            async with _open_unit():
+                return await function(*args, **kwargs)
+
+        return await _CONFLICT_RETRY.copy()(attempt)
+
+    return transaction
+
+
+def current_unit() -> UnitOfWork:
+    """Return the unit open in this context, to register an effect on it or discard it."""
+    uow = _current.get()
+    if uow is None or uow.closed:
+        raise RuntimeError("current_unit() called outside a @unit_of_work function")
+    return uow
 
 
 def written_in_open_unit(cache_scope: str) -> bool:

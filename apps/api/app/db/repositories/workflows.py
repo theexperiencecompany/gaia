@@ -329,14 +329,14 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         """Insert the workflow, then its steps, in one unit."""
         return await self._create(self._insert_statement(doc), doc)
 
+    @unit_of_work
     async def _create(self, statement: Insert, doc: WorkflowDocument) -> WorkflowDocument:
-        async with unit_of_work():
-            await self._rowcount(statement)
-            if doc.steps:
-                await self._insert_steps(doc.id, doc.steps)
-            if (skips := WORKFLOW_SKIPS.insert_all([doc.id], doc.gate)) is not None:
-                await self._rowcount(skips)
-            return await self._reread(doc.id)
+        await self._rowcount(statement)
+        if doc.steps:
+            await self._insert_steps(doc.id, doc.steps)
+        if (skips := WORKFLOW_SKIPS.insert_all([doc.id], doc.gate)) is not None:
+            await self._rowcount(skips)
+        return await self._reread(doc.id)
 
     async def _insert_steps(self, workflow_id: str, steps: Sequence[WorkflowStep]) -> None:
         await self._rowcount(insert(_Step).values(_step_rows(workflow_id, steps)))
@@ -364,6 +364,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         )
         return await self._one(statement)
 
+    @unit_of_work
     async def _write_with_steps(
         self,
         values: Mapping[str, object],
@@ -371,12 +372,11 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         *where: ColumnElement[bool],
     ) -> WorkflowDocument | None:
         """Write values and, when steps is given, replace every step row, in one unit."""
-        async with unit_of_work():
-            stored = await self._write(values, *where)
-            if stored is None or steps is None:
-                return stored
-            await self._replace_steps(stored.id, steps)
-            return await self._reread(stored.id)
+        stored = await self._write(values, *where)
+        if stored is None or steps is None:
+            return stored
+        await self._replace_steps(stored.id, steps)
+        return await self._reread(stored.id)
 
     def _update_values(self, update: WorkflowUpdate) -> dict[str, object]:
         values = self._dump(update, exclude_unset=True)
@@ -396,19 +396,17 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
             )
         return values
 
+    @unit_of_work
     async def _apply_update(
         self, doc_id: str, update: WorkflowUpdate, *where: ColumnElement[bool]
     ) -> WorkflowDocument | None:
-        async with unit_of_work():
-            stored = await self._write_with_steps(
-                self._update_values(update), update.steps, self._identity_is(doc_id), *where
-            )
-            if stored is None or not (
-                "gate" in update.model_fields_set and starts_fresh(update.gate)
-            ):
-                return stored
-            await self._rowcount(WORKFLOW_SKIPS.clear([stored.id]))
-            return await self._reread(stored.id)
+        stored = await self._write_with_steps(
+            self._update_values(update), update.steps, self._identity_is(doc_id), *where
+        )
+        if stored is None or not ("gate" in update.model_fields_set and starts_fresh(update.gate)):
+            return stored
+        await self._rowcount(WORKFLOW_SKIPS.clear([stored.id]))
+        return await self._reread(stored.id)
 
     def _of_user(self, workflow_id: str, user_id: str) -> tuple[ColumnElement[bool], ...]:
         return (self._identity_is(workflow_id), _owned_by(user_id))
@@ -719,19 +717,19 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         values = _liveness(False) if deactivate else {}
         return await self._write(values, *self._of_user(workflow_id, user_id))
 
+    @unit_of_work
     async def remember_gate_skip(
         self, workflow_id: str, user_id: str, skip: GateSkipRecord
     ) -> None:
         """Count skip on the user's workflow gate and keep it among the newest few."""
-        async with unit_of_work():
-            counted = await self._rowcount(
-                sql_update(WorkflowRow)
-                .where(*self._of_user(workflow_id, user_id), WorkflowRow.gate.is_not(None))
-                .values(gate_skipped_count=WorkflowRow.gate_skipped_count + 1)
-            )
-            if counted:
-                await self._rowcount(WORKFLOW_SKIPS.insert_one([workflow_id], skip))
-                await self._rowcount(WORKFLOW_SKIPS.trim([workflow_id]))
+        counted = await self._rowcount(
+            sql_update(WorkflowRow)
+            .where(*self._of_user(workflow_id, user_id), WorkflowRow.gate.is_not(None))
+            .values(gate_skipped_count=WorkflowRow.gate_skipped_count + 1)
+        )
+        if counted:
+            await self._rowcount(WORKFLOW_SKIPS.insert_one([workflow_id], skip))
+            await self._rowcount(WORKFLOW_SKIPS.trim([workflow_id]))
 
     async def set_error_message(
         self, workflow_id: str, user_id: str, message: str
@@ -911,6 +909,7 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         """Delete the user's workflow; its steps, runs and playbook go with it (ON DELETE CASCADE)."""
         return await self._remove(workflow_id, _owned_by(user_id))
 
+    @unit_of_work
     async def replace_explore_templates(
         self, templates: Sequence[ExploreTemplate], *, prune: bool
     ) -> int:
@@ -919,18 +918,17 @@ class WorkflowsRepository(PostgresRepository[WorkflowDocument, WorkflowUpdate]):
         prune also deletes every explore template whose slug is not among templates.
         """
         slugs = [template.workflow.slug for template in templates]
-        async with unit_of_work():
-            await self._delete_where(WorkflowRow.is_explore.is_(True), WorkflowRow.slug.in_(slugs))
-            for template in templates:
-                statement = self._insert_statement(template.workflow).values(
-                    use_case_categories=template.categories
-                )
-                await self._create(statement, template.workflow)
-            if not prune:
-                return 0
-            return await self._delete_where(
-                WorkflowRow.is_explore.is_(True), WorkflowRow.slug.not_in(slugs)
+        await self._delete_where(WorkflowRow.is_explore.is_(True), WorkflowRow.slug.in_(slugs))
+        for template in templates:
+            statement = self._insert_statement(template.workflow).values(
+                use_case_categories=template.categories
             )
+            await self._create(statement, template.workflow)
+        if not prune:
+            return 0
+        return await self._delete_where(
+            WorkflowRow.is_explore.is_(True), WorkflowRow.slug.not_in(slugs)
+        )
 
     async def distinct_users_with_activated_workflows(self) -> list[str]:
         """Every user owning at least one activated workflow; GAIA's own templates are never activated."""

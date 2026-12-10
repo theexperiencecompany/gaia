@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import TextClause, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.db import DEADLOCK_DETECTED, SERIALIZATION_FAILURE
@@ -14,13 +16,7 @@ from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
-from app.db.unit_of_work import (
-    AfterCommitError,
-    TransactionBody,
-    UnitOfWork,
-    run_in_unit_of_work,
-    unit_of_work,
-)
+from app.db.unit_of_work import AfterCommitError, UnitOfWork, current_unit, unit_of_work
 from app.models.payment_models import ProcessedWebhookDocument, ProcessedWebhookUpdate
 from shared.py.wide_events import log, log_context
 
@@ -49,19 +45,22 @@ class TestTransaction:
     async def test_writes_in_a_unit_commit_together_and_are_invisible_until_then(
         self, pg_engine: AsyncEngine
     ) -> None:
-        async with unit_of_work():
+        @unit_of_work
+        async def both() -> None:
             await webhooks.create(_webhook("a"))
             await webhooks.create(_webhook("b"))
             assert await _committed_ids(pg_engine) == set()
             assert await webhooks.get("a") is not None  # the unit reads its own write
 
+        await both()
+
         assert await _committed_ids(pg_engine) == {"a", "b"}
 
     async def test_a_raise_rolls_back_every_write_in_the_unit(self, pg_engine: AsyncEngine) -> None:
+        @unit_of_work
         async def crashes() -> None:
-            async with unit_of_work():
-                await webhooks.create(_webhook("a"))
-                raise RuntimeError("crash between the claim and the write")
+            await webhooks.create(_webhook("a"))
+            raise RuntimeError("crash between the claim and the write")
 
         with pytest.raises(RuntimeError):
             await crashes()
@@ -69,10 +68,10 @@ class TestTransaction:
         assert await _committed_ids(pg_engine) == set()
 
     async def test_a_cancellation_rolls_back_too(self, pg_engine: AsyncEngine) -> None:
+        @unit_of_work
         async def cancelled() -> None:
-            async with unit_of_work():
-                await webhooks.create(_webhook("a"))
-                raise asyncio.CancelledError
+            await webhooks.create(_webhook("a"))
+            raise asyncio.CancelledError
 
         with pytest.raises(asyncio.CancelledError):
             await cancelled()
@@ -85,10 +84,13 @@ class TestTransaction:
         async def effect() -> None:
             ran.append("effect")
 
-        async with unit_of_work() as uow:
+        @unit_of_work
+        async def discarded() -> None:
             await webhooks.create(_webhook("a"))
-            uow.after_commit(effect)
-            uow.discard()
+            current_unit().after_commit(effect)
+            current_unit().discard()
+
+        await discarded()
 
         assert await _committed_ids(pg_engine) == set()
         assert ran == []
@@ -96,12 +98,15 @@ class TestTransaction:
     async def test_a_nested_unit_joins_the_outer_one(self, pg_engine: AsyncEngine) -> None:
         joined: list[bool] = []
 
+        @unit_of_work
+        async def inner(outer: UnitOfWork) -> None:
+            joined.append(current_unit() is outer)
+            await webhooks.create(_webhook("inner"))
+
+        @unit_of_work
         async def outer_fails() -> None:
-            async with unit_of_work() as outer:
-                async with unit_of_work() as inner:
-                    joined.append(inner is outer)
-                    await webhooks.create(_webhook("inner"))
-                raise RuntimeError("the outer unit fails after the inner one finished")
+            await inner(current_unit())
+            raise RuntimeError("the outer unit fails after the inner one finished")
 
         with pytest.raises(RuntimeError):
             await outer_fails()
@@ -118,8 +123,11 @@ class TestTransaction:
     async def test_concurrent_calls_in_one_unit_share_its_connection_in_turn(
         self, pg_engine: AsyncEngine
     ) -> None:
-        async with unit_of_work():
+        @unit_of_work
+        async def five() -> None:
             await asyncio.gather(*(webhooks.create(_webhook(f"w{n}")) for n in range(5)))
+
+        await five()
 
         assert await _committed_ids(pg_engine) == {f"w{n}" for n in range(5)}
 
@@ -133,10 +141,13 @@ class TestAfterCommit:
         async def effect() -> None:
             seen.append(await _committed_ids(pg_engine))
 
-        async with unit_of_work() as uow:
+        @unit_of_work
+        async def writes() -> None:
             await webhooks.create(_webhook("a"))
-            uow.after_commit(effect)
+            current_unit().after_commit(effect)
             assert seen == []
+
+        await writes()
 
         assert seen == [{"a"}]
 
@@ -146,10 +157,16 @@ class TestAfterCommit:
         async def effect() -> None:
             ran.append("effect")
 
-        async with unit_of_work():
-            async with unit_of_work() as inner:
-                inner.after_commit(effect)
+        @unit_of_work
+        async def inner() -> None:
+            current_unit().after_commit(effect)
+
+        @unit_of_work
+        async def outer() -> None:
+            await inner()
             assert ran == []
+
+        await outer()
 
         assert ran == ["effect"]
 
@@ -159,10 +176,10 @@ class TestAfterCommit:
         async def effect() -> None:
             ran.append("effect")
 
+        @unit_of_work
         async def fails() -> None:
-            async with unit_of_work() as uow:
-                uow.after_commit(effect)
-                raise RuntimeError("boom")
+            current_unit().after_commit(effect)
+            raise RuntimeError("boom")
 
         with pytest.raises(RuntimeError):
             await fails()
@@ -180,11 +197,11 @@ class TestAfterCommit:
         async def succeeds() -> None:
             ran.append("second")
 
+        @unit_of_work
         async def commits() -> None:
-            async with unit_of_work() as uow:
-                await webhooks.create(_webhook("a"))
-                uow.after_commit(fails)
-                uow.after_commit(succeeds)
+            await webhooks.create(_webhook("a"))
+            current_unit().after_commit(fails)
+            current_unit().after_commit(succeeds)
 
         with pytest.raises(AfterCommitError) as caught:
             await commits()
@@ -207,8 +224,11 @@ class TestLazyConnection:
         async def effect() -> None:
             ran.append("effect")
 
-        async with unit_of_work() as uow:
-            uow.after_commit(effect)
+        @unit_of_work
+        async def only_an_effect() -> None:
+            current_unit().after_commit(effect)
+
+        await only_an_effect()
 
         assert ran == ["effect"]
 
@@ -221,8 +241,11 @@ class TestLazyConnection:
             await release.wait()
             await webhooks.create(_webhook("late"))
 
-        async with unit_of_work():
-            task = asyncio.create_task(late_write())
+        @unit_of_work
+        async def spawns() -> asyncio.Task[None]:
+            return asyncio.create_task(late_write())
+
+        task = await spawns()
         release.set()
         await task
 
@@ -244,6 +267,13 @@ async def _tags(engine: AsyncEngine) -> dict[str, list[str]]:
         return {str(row[0]): sorted(str(row[1] or "").split(";")[:-1]) for row in rows}
 
 
+def _lose(sqlstate: str) -> TextClause:
+    """Return a statement Postgres aborts with sqlstate, as it aborts the loser of a conflict."""
+    return text(
+        f"DO $$ BEGIN RAISE EXCEPTION 'lost a conflict' USING ERRCODE = '{sqlstate}'; END $$"
+    )
+
+
 def _conflict_retries() -> list[str | None]:
     """Return the SQLSTATE of each conflict retry the open wide event recorded."""
     return [
@@ -263,13 +293,15 @@ class TestConflictRetry:
         attempts = {"ab": 0, "ba": 0}
         effects: list[str] = []
 
-        def crossing(name: str, first: str, second: str) -> TransactionBody[None]:
-            async def body(uow: UnitOfWork) -> None:
+        def crossing(name: str, first: str, second: str) -> Callable[[], Awaitable[None]]:
+            @unit_of_work
+            async def body() -> None:
                 attempts[name] += 1
 
                 async def effect() -> None:
                     effects.append(name)
 
+                uow = current_unit()
                 uow.after_commit(effect)
                 await uow.execute(_append(first, name))
                 if attempts[name] == 1:
@@ -279,10 +311,7 @@ class TestConflictRetry:
             return body
 
         async with log_context("deadlock"):
-            await asyncio.gather(
-                run_in_unit_of_work(crossing("ab", "a", "b")),
-                run_in_unit_of_work(crossing("ba", "b", "a")),
-            )
+            await asyncio.gather(crossing("ab", "a", "b")(), crossing("ba", "b", "a")())
             assert _conflict_retries() == [DEADLOCK_DETECTED]
 
         assert sorted(attempts.values()) == [1, 2]
@@ -297,9 +326,10 @@ class TestConflictRetry:
         rival_committed = asyncio.Event()
         attempts: list[int] = []
 
-        async def stale_snapshot(uow: UnitOfWork) -> None:
+        @unit_of_work
+        async def stale_snapshot() -> None:
             attempts.append(len(attempts) + 1)
-            await uow.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
+            await current_unit().execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"))
             await webhooks.get("a")
             if len(attempts) == 1:
                 snapshot_taken.set()
@@ -312,13 +342,57 @@ class TestConflictRetry:
             rival_committed.set()
 
         async with log_context("serialization"):
-            await asyncio.gather(run_in_unit_of_work(stale_snapshot), rival())
+            await asyncio.gather(stale_snapshot(), rival())
             assert _conflict_retries() == [SERIALIZATION_FAILURE]
 
         assert attempts == [1, 2]
         stored = await webhooks.get("a")
         assert stored is not None
         assert stored.message == "from the snapshot"
+
+    async def test_a_body_that_loses_every_attempt_raises_its_last_conflict_after_three(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        attempts: list[int] = []
+
+        @unit_of_work
+        async def always_loses() -> None:
+            attempts.append(len(attempts) + 1)
+            await webhooks.create(_webhook(f"attempt-{len(attempts)}"))
+            await current_unit().execute(_lose(DEADLOCK_DETECTED))
+
+        async with log_context("exhausted"):
+            with pytest.raises(DBAPIError) as caught:
+                await always_loses()
+            assert _conflict_retries() == [DEADLOCK_DETECTED, DEADLOCK_DETECTED]
+
+        assert attempts == [1, 2, 3]
+        assert getattr(caught.value.orig, "sqlstate", None) == DEADLOCK_DETECTED
+        assert await _committed_ids(pg_engine) == set()
+
+    async def test_only_the_attempt_that_commits_runs_its_after_commit_effects(
+        self, pg_engine: AsyncEngine
+    ) -> None:
+        attempts: list[int] = []
+        effects: list[int] = []
+
+        @unit_of_work
+        async def loses_once() -> None:
+            attempt = len(attempts) + 1
+            attempts.append(attempt)
+
+            async def effect() -> None:
+                effects.append(attempt)
+
+            current_unit().after_commit(effect)
+            await webhooks.create(_webhook(f"attempt-{attempt}"))
+            if attempt == 1:
+                await current_unit().execute(_lose(SERIALIZATION_FAILURE))
+
+        await loses_once()
+
+        assert effects == [2]
+        assert await _committed_ids(pg_engine) == {"attempt-2"}
 
     async def test_an_error_that_is_not_a_conflict_runs_once_and_propagates(
         self, pg_engine: AsyncEngine
@@ -327,18 +401,19 @@ class TestConflictRetry:
         attempts: list[int] = []
         effects: list[str] = []
 
-        async def duplicate(uow: UnitOfWork) -> None:
+        @unit_of_work
+        async def duplicate() -> None:
             attempts.append(1)
 
             async def effect() -> None:
                 effects.append("effect")
 
-            uow.after_commit(effect)
+            current_unit().after_commit(effect)
             await webhooks.create(_webhook("taken"))
 
         async with log_context("duplicate"):
             with pytest.raises(AlreadyExistsError):
-                await run_in_unit_of_work(duplicate)
+                await duplicate()
             assert _conflict_retries() == []
 
         assert attempts == [1]
@@ -347,43 +422,47 @@ class TestConflictRetry:
     async def test_a_committed_body_runs_its_effect_once(self, pg_engine: AsyncEngine) -> None:
         effects: list[str] = []
 
-        async def writes(uow: UnitOfWork) -> str:
+        @unit_of_work
+        async def writes() -> str:
             async def effect() -> None:
                 effects.append("effect")
 
-            uow.after_commit(effect)
+            current_unit().after_commit(effect)
             await webhooks.create(_webhook("a"))
             return "done"
 
-        assert await run_in_unit_of_work(writes) == "done"
+        assert await writes() == "done"
 
         assert effects == ["effect"]
         assert await _committed_ids(pg_engine) == {"a"}
 
-    async def test_a_body_inside_an_open_unit_joins_it_and_is_not_retried_there(
+    async def test_a_unit_called_inside_an_open_unit_joins_it_and_only_the_outermost_retries(
         self, pg_engine: AsyncEngine
     ) -> None:
         await webhooks.create(_webhook("a"))
         await webhooks.create(_webhook("b"))
         both_hold_their_first_row = asyncio.Barrier(2)
         joined: list[bool] = []
+        attempts = {"ab": 0, "ba": 0}
 
-        async def outer_unit(first: str, second: str) -> None:
-            async with unit_of_work() as outer:
+        @unit_of_work
+        async def inner(outer: UnitOfWork, name: str, first: str, second: str) -> None:
+            uow = current_unit()
+            joined.append(uow is outer)
+            await uow.execute(_append(first, name))
+            if attempts[name] == 1:
+                await both_hold_their_first_row.wait()
+            await uow.execute(_append(second, name))
 
-                async def body(uow: UnitOfWork) -> None:
-                    joined.append(uow is outer)
-                    await uow.execute(_append(first, "x"))
-                    await both_hold_their_first_row.wait()
-                    await uow.execute(_append(second, "x"))
-
-                await run_in_unit_of_work(body)
+        @unit_of_work
+        async def outer_unit(name: str, first: str, second: str) -> None:
+            attempts[name] += 1
+            await inner(current_unit(), name, first, second)
 
         async with log_context("joined"):
-            outcomes = await asyncio.gather(
-                outer_unit("a", "b"), outer_unit("b", "a"), return_exceptions=True
-            )
-            assert _conflict_retries() == []
+            await asyncio.gather(outer_unit("ab", "a", "b"), outer_unit("ba", "b", "a"))
+            assert _conflict_retries() == [DEADLOCK_DETECTED]
 
-        assert joined == [True, True]
-        assert sum(isinstance(outcome, Exception) for outcome in outcomes) == 1
+        assert joined == [True, True, True]
+        assert sorted(attempts.values()) == [1, 2]
+        assert await _tags(pg_engine) == {"a": ["ab", "ba"], "b": ["ab", "ba"]}

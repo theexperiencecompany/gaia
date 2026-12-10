@@ -903,6 +903,7 @@ class ProjectService:
     """Service for project operations."""
 
     @staticmethod
+    @unit_of_work
     async def create_project(project: ProjectCreate, user_id: str) -> ProjectResponse:
         log.set(
             component="todo_service",
@@ -910,16 +911,15 @@ class ProjectService:
             user_id=user_id,
             project_name=project.name,
         )
-        async with unit_of_work():
-            await project_repository.get_or_create_inbox(user_id)
-            created = await project_repository.create(
-                ProjectDocument(
-                    user_id=user_id,
-                    name=project.name,
-                    description=project.description,
-                    color=project.color,
-                )
+        await project_repository.get_or_create_inbox(user_id)
+        created = await project_repository.create(
+            ProjectDocument(
+                user_id=user_id,
+                name=project.name,
+                description=project.description,
+                color=project.color,
             )
+        )
         todo_count = await todo_repository.count_in_project(user_id, created.id)
         return ProjectResponse.from_document(created, todo_count=todo_count)
 
@@ -955,6 +955,7 @@ class ProjectService:
         return ProjectResponse.from_document(updated, todo_count=todo_count)
 
     @staticmethod
+    @unit_of_work
     async def delete_project(project_id: str, user_id: str) -> None:
         """Delete a project and move its todos to inbox."""
         log.set(
@@ -967,10 +968,9 @@ class ProjectService:
         if project.is_default:
             raise ValueError("Cannot delete default Inbox project")
 
-        async with unit_of_work():
-            inbox = await project_repository.get_or_create_inbox(user_id)
-            await todo_repository.move_todos_to_project(user_id, project_id, inbox.id)
-            await project_repository.delete(project_id, user_id=user_id)
+        inbox = await project_repository.get_or_create_inbox(user_id)
+        await todo_repository.move_todos_to_project(user_id, project_id, inbox.id)
+        await project_repository.delete(project_id, user_id=user_id)
 
 
 # Compatibility functions for old API
