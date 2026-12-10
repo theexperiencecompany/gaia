@@ -20,7 +20,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
 
-from app.db.role_timeouts import RoleSettings, role_timeout_statements, role_timeouts
+from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
 
 API_DIR = Path(__file__).resolve().parents[1]
 SCRATCH_DB = "gaia_schema_scratch"
@@ -291,8 +291,15 @@ def pg_index_health(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
     return problems
 
 
+def _login_role(url: str) -> str:
+    with psycopg.connect(_with_database(url, "postgres")) as conn:
+        (role,) = conn.execute(LOGIN_ROLE).fetchall()
+        return str(role[0])
+
+
 def _roles(server_url: str) -> dict[str, RoleSettings]:
-    return role_timeouts(server_url, os.environ.get("POSTGRES_MIGRATION_URL"))
+    migration_url = os.environ.get("POSTGRES_MIGRATION_URL") or server_url
+    return role_timeouts(_login_role(server_url), _login_role(migration_url))
 
 
 def check(server_url: str) -> list[str]:

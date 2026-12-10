@@ -4,13 +4,21 @@ from datetime import UTC, datetime
 from asyncpg.exceptions import NotNullViolationError
 from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
-from gaia_db_migration.load import kept_tables, record_groups, row_problems, table
+from gaia_db_migration.load import (
+    kept_tables,
+    predating_keys,
+    record_groups,
+    row_problems,
+    settling,
+    table,
+)
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.plan import check_decided, decisions, load_order, writers_of
 from gaia_db_migration.spec import CollectionSpec, KeySet, Moved, OnMissing, Reference
 from gaia_db_migration.transfer import DERIVED_TABLES, refusal_reason
 import pytest
 from sqlalchemy import null
+from sqlalchemy.dialects import postgresql
 
 from app.db.postgresql import Base
 
@@ -168,3 +176,38 @@ def test_a_not_null_refusal_names_the_column_it_left_empty() -> None:
     refused = NotNullViolationError("null value in column")
     refused.table_name, refused.column_name = "conversations", "title"
     assert refusal_reason(refused).endswith("NotNullViolationError conversations.title")
+
+
+def test_every_key_from_a_table_the_copy_keeps_into_one_it_moves_is_settled() -> None:
+    """Regression: prod's mcp_credentials named retired integrations and failed validation."""
+    owned = set(writers_of(SPECS))
+    settled = {
+        (key.table.name, key.referred_table.name) for key in predating_keys(owned, DERIVED_TABLES)
+    }
+    assert {
+        ("mcp_credentials", "integrations"),
+        ("bridge_device_mcp_servers", "integrations"),
+        ("memories", "users"),
+        ("memories", "conversations"),
+        ("memory_conversation_chunks", "conversations"),
+    } <= settled
+    assert not {name for name, _ in settled} & (owned | set(DERIVED_TABLES))
+
+
+def _sql(table_name: str, referred: str) -> str:
+    (key,) = [
+        key
+        for key in table(table_name).foreign_key_constraints
+        if key.referred_table.name == referred
+    ]
+    return str(settling(key).compile(dialect=postgresql.dialect()))
+
+
+def test_settling_a_cascade_key_deletes_and_a_set_null_key_clears_only_its_named_column() -> None:
+    cascade = _sql("mcp_credentials", "integrations")
+    set_null = _sql("memories", "conversations")
+
+    assert cascade.startswith("DELETE FROM mcp_credentials")
+    assert set_null.startswith("UPDATE memories SET source_conversation_id=")
+    assert "user_id=" not in set_null.split("WHERE")[0]
+    assert "memories.user_id IS NOT NULL" in set_null

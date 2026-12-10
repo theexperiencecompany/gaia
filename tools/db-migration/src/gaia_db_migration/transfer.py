@@ -67,12 +67,6 @@ class SpecCounts:
 
 
 #: Vectors of the rows the transfer replaces: cleared with them, rebuilt by the vector catch-up.
-#: (table, column) for each key of a table older than the copy whose rows may name a conversation
-#: that did not move (an email's key, a deleted chat), settled as its ON DELETE would have.
-PREDATING_REFERENCES = (
-    ("memories", "source_conversation_id"),
-    ("memory_conversation_chunks", "conversation_id"),
-)
 DERIVED_TABLES = (
     TodoEmbedding.__tablename__,
     CanvasEmbedding.__tablename__,
@@ -376,7 +370,7 @@ async def transfer(
             f"{len(unaccepted)} quarantined documents are not in the accept file; see {report}"
         )
     async with engine.begin() as connection:
-        run.settled = await load.settle(connection, PREDATING_REFERENCES)
+        run.settled = await load.settle(connection, load.predating_keys(writers, DERIVED_TABLES))
         await connection.run_sync(validate_constraints)
         await load.reset_sequences(connection, list(writers))
     run.seconds = time.perf_counter() - started

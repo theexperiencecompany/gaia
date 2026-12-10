@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import psycopg
 import pytest
@@ -223,6 +223,9 @@ async def test_an_install_holding_a_conversation_refuses_to_release_without_the_
         await post_deploy.require_chunk_migration(apply=True)
 
 
+APP_PASSWORD = "app-role"
+
+
 def _quoted(role: str) -> str:
     return '"' + role.replace('"', '""') + '"'
 
@@ -236,9 +239,18 @@ async def app_role(pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch) -> A
     role = f'gaia-app"{database}'
     async with pg_engine.begin() as connection:
         await connection.exec_driver_sql(f"DROP ROLE IF EXISTS {_quoted(role)}")
-        await connection.exec_driver_sql(f"CREATE ROLE {_quoted(role)} NOLOGIN")
+        await connection.exec_driver_sql(
+            f"CREATE ROLE {_quoted(role)} LOGIN PASSWORD '{APP_PASSWORD}'"
+        )
     parts = urlsplit(migrator_url)
-    app_url = urlunsplit(parts._replace(netloc=f"{quote(role)}@{parts.hostname}:{parts.port}"))
+    # The user rides in the query, so the URL's own user names no role: the release step must ask
+    # the server, as it must of PlanetScale, whose URL user carries a routing suffix.
+    app_url = urlunsplit(
+        parts._replace(
+            netloc=f"{parts.hostname}:{parts.port}",
+            query=urlencode({"user": role, "password": APP_PASSWORD}),
+        )
+    )
     monkeypatch.setattr(settings, "POSTGRES_URL", app_url)
     monkeypatch.setattr(settings, "POSTGRES_MIGRATION_URL", migrator_url)
     yield role
@@ -288,12 +300,3 @@ async def test_the_schema_check_names_a_role_timeout_that_drifted(
     assert problems == [
         f"{app_role}: sessions do not start with lock_timeout = {APP_ROLE_TIMEOUTS['lock_timeout']}"
     ]
-
-
-async def test_the_release_refuses_a_postgres_url_that_names_no_role(
-    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(settings, "POSTGRES_URL", "postgresql://localhost:5432/gaia")
-
-    with pytest.raises(ValueError, match="^a Postgres URL without a user names no role to bound$"):
-        await post_deploy.set_role_timeouts()

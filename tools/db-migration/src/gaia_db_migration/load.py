@@ -13,6 +13,7 @@ from enum import Enum
 import asyncpg
 from sqlalchemy import (
     Column,
+    ForeignKeyConstraint,
     MetaData,
     Table,
     and_,
@@ -316,32 +317,49 @@ async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) ->
     return reset
 
 
-def _settling(target: Table, column: str) -> Delete | Update:
-    """Return the statement doing what column's ON DELETE does to rows naming a parent not there."""
-    (key,) = [fk for fk in target.foreign_key_constraints if column in fk.column_keys]
+def predating_keys(owned: Collection[str], derived: Collection[str]) -> list[ForeignKeyConstraint]:
+    """Return each key from a table the copy keeps as it found it into one the copy moves.
+
+    The kept table's rows predate the copy, so they may name a parent it did not move.
+    """
+    return [
+        key
+        for name, kept in sorted(Base.metadata.tables.items())
+        if name not in owned and name not in derived
+        for key in sorted(kept.foreign_key_constraints, key=lambda key: str(key.name))
+        if key.referred_table.name in owned
+    ]
+
+
+def settling(key: ForeignKeyConstraint) -> Delete | Update:
+    """Return the statement doing what key's ON DELETE does to rows naming a parent not there."""
+    referencing = key.table
     parent = key.referred_table.alias("referred")
     gone = and_(
-        target.c[column].is_not(None),
+        *(column.is_not(None) for column in key.columns),
         ~exists().where(
             and_(*(element.parent == parent.c[element.column.name] for element in key.elements))
         ),
     )
-    if key.ondelete == "CASCADE":
-        return delete(target).where(gone)
-    if key.ondelete is not None and key.ondelete.startswith("SET NULL"):
-        return update(target).where(gone).values({column: None})
-    raise ValueError(f"{target.name}.{column}: a NO ACTION key cannot be settled")
+    action = key.ondelete or ""
+    if action == "CASCADE":
+        return delete(referencing).where(gone)
+    if action.startswith("SET NULL"):
+        named = action.removeprefix("SET NULL").strip(" ()")
+        cleared = [part.strip() for part in named.split(",")] if named else list(key.column_keys)
+        return update(referencing).where(gone).values(dict.fromkeys(cleared))
+    raise ValueError(f"{referencing.name}.{key.name}: a NO ACTION key cannot be settled")
 
 
 async def settle(
-    connection: AsyncConnection, references: Sequence[tuple[str, str]]
+    connection: AsyncConnection, keys: Sequence[ForeignKeyConstraint]
 ) -> dict[str, int]:
-    """Apply each (table, column) key's ON DELETE to its rows naming a parent the copy did not move.
+    """Apply each key's ON DELETE to its rows naming a parent the copy did not move.
 
     Return how many rows each key deleted or cleared.
     """
     settled: dict[str, int] = {}
-    for name, column in references:
-        result = await connection.execute(_settling(table(name), column))
-        settled[f"{name}.{column}"] = result.rowcount
+    for key in keys:
+        result = await connection.execute(settling(key))
+        settled[f"{key.table.name}.{key.name}"] = result.rowcount
     return settled

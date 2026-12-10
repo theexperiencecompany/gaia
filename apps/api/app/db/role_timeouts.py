@@ -2,12 +2,12 @@
 
 Role defaults (ALTER ROLE ... IN DATABASE ... SET), never session SETs: behind PgBouncer's
 transaction pooling a SET leaks to whichever client takes the server connection next, while a
-role default applies to every connection the role opens. The roles are the users of
-POSTGRES_URL (the app) and POSTGRES_MIGRATION_URL (the migrator).
+role default applies to every connection the role opens. The roles are the login roles of
+POSTGRES_URL (the app) and POSTGRES_MIGRATION_URL (the migrator), asked of the server: a URL's
+user is not always the role (PlanetScale's carries a routing suffix).
 """
 
 from collections.abc import Mapping
-from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
@@ -36,21 +36,16 @@ MIGRATOR_ROLE_TIMEOUTS: RoleSettings = {
 }
 
 
-def _role(url: str) -> str:
-    user = urlsplit(url).username
-    if not user:
-        raise ValueError("a Postgres URL without a user names no role to bound")
-    return unquote(user)
+#: The role whose defaults a connection started with.
+LOGIN_ROLE = "SELECT session_user"
 
 
-def role_timeouts(postgres_url: str, migration_url: str | None) -> dict[str, RoleSettings]:
+def role_timeouts(app_role: str, migrator_role: str) -> dict[str, RoleSettings]:
     """Return each role's timeouts, by role name.
 
-    Where one role does both (no migration URL, or the same user), it takes the migrator's,
-    so the release step it also runs is not cut off at the app's bounds.
+    Where one role does both, it takes the migrator's, so the release step it also runs is not
+    cut off at the app's bounds.
     """
-    app_role = _role(postgres_url)
-    migrator_role = _role(migration_url) if migration_url else app_role
     if migrator_role == app_role:
         return {app_role: MIGRATOR_ROLE_TIMEOUTS}
     return {app_role: APP_ROLE_TIMEOUTS, migrator_role: MIGRATOR_ROLE_TIMEOUTS}

@@ -18,7 +18,7 @@ the next run retries it.
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, select, text
 from sqlalchemy.pool import NullPool
 
 from app.config.settings import settings
@@ -27,7 +27,7 @@ from app.db.deploy_steps import release_lock
 from app.db.postgresql import create_postgres_engine, run_with_postgres
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
-from app.db.role_timeouts import apply_role_timeouts, role_timeouts
+from app.db.role_timeouts import LOGIN_ROLE, apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
@@ -91,12 +91,22 @@ async def validate_not_valid_constraints(*, apply: bool) -> None:
     print(f"  {len(validated)} constraints {'validated' if apply else 'to validate'}")
 
 
+async def _login_role(url: str) -> str:
+    engine = create_postgres_engine(url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            return str(await connection.scalar(text(LOGIN_ROLE)))
+    finally:
+        await engine.dispose()
+
+
 async def set_role_timeouts() -> None:
     """Give the app and migrator roles their session timeouts, as the migrator, which may alter them."""
-    roles = role_timeouts(settings.POSTGRES_URL, settings.POSTGRES_MIGRATION_URL)
-    engine = create_postgres_engine(
-        settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL, poolclass=NullPool
+    migration_url = settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
+    roles = role_timeouts(
+        await _login_role(settings.POSTGRES_URL), await _login_role(migration_url)
     )
+    engine = create_postgres_engine(migration_url, poolclass=NullPool)
     try:
         async with engine.begin() as connection:
             await apply_role_timeouts(connection, roles)
