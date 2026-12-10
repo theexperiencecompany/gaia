@@ -28,6 +28,7 @@ from app.constants.cache import (
 )
 from app.constants.log_tags import LogTag
 from app.constants.payments import CHECKOUT_SESSION_SCAN_LIMIT, PAYMENT_HISTORY_LIMIT
+from app.models.outbox_models import SubscriptionWelcomeEmail
 from app.models.payment_models import (
     CheckoutSource,
     CreateSubscriptionResponse,
@@ -67,7 +68,7 @@ ACTIVATION_MODULE = "app.services.payments.subscription_events"
 SERVICE_MODULE = "app.services.payments.payment_service"
 
 # Activation queues the Inbox desk; keep that off the real Redis.
-pytestmark = pytest.mark.usefixtures("mock_queue_inbox_desk")
+pytestmark = pytest.mark.usefixtures("owed")
 OTHER_USER_ID = "507f1f77bcf86cd799439012"
 
 # ---------------------------------------------------------------------------
@@ -1169,13 +1170,11 @@ class TestVerifyPaymentCompletion:
             patch(f"{ACTIVATION_MODULE}.subscription_repository", mock_subscription_repository),
             patch(f"{ACTIVATION_MODULE}.user_repository", mock_user_repository),
             patch(f"{ACTIVATION_MODULE}.invalidate_plan_cache", new_callable=AsyncMock),
-            patch(f"{ACTIVATION_MODULE}.reactivate_workflows_safely", new_callable=AsyncMock),
-            patch(
-                f"{ACTIVATION_MODULE}.send_pro_subscription_email", new_callable=AsyncMock
-            ) as send_email,
+            patch(f"{ACTIVATION_MODULE}.outbox_repository") as outbox,
             patch(f"{ACTIVATION_MODULE}.track_subscription_event") as track_activation,
         ):
-            yield SimpleNamespace(send_email=send_email, track_activation=track_activation)
+            outbox.add = AsyncMock(return_value=1)
+            yield SimpleNamespace(owed=outbox.add, track_activation=track_activation)
 
     @pytest.fixture
     def materialize_mocks(
@@ -1193,7 +1192,7 @@ class TestVerifyPaymentCompletion:
             checkouts=mock_checkout_session_repository,
             dodo=mock_dodo_client,
             users=mock_user_repository,
-            send_email=activation_seams.send_email,
+            owed=activation_seams.owed,
             track_activation=activation_seams.track_activation,
             drop_plan_cache=mock_plan_cache_invalidation,
         )
@@ -1390,7 +1389,11 @@ class TestVerifyPaymentCompletion:
                 currency_charged="USD",
             ),
         )
-        materialize_mocks.send_email.assert_awaited_once()
+        owed = [o.payload for c in materialize_mocks.owed.await_args_list for o in c.args[0]]
+        assert (
+            SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_from_checkout")
+            in owed
+        )
 
     async def test_materialization_is_idempotent_with_webhook_row(
         self,

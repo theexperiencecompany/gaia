@@ -42,6 +42,7 @@ from app.services.device.up_listener import start_up_listener, stop_up_listener
 from app.services.latency_metrics import create_chat_turn_series
 from app.services.links.metrics import create_link_mint_series
 from app.services.oauth.metrics import create_oauth_callback_series
+from app.services.outbox.metrics import create_outbox_series
 from app.services.payments.webhook_metrics import create_payment_webhook_series
 from app.services.render.chromium import close_chromium
 from app.services.scheduler_metrics import create_scheduled_task_series
@@ -82,6 +83,7 @@ async def _stop_background_jobs(
 def _create_alerted_series() -> None:
     """Create every series an alert reads at zero, so an alert on a rate has a baseline from boot."""
     create_link_mint_series()
+    create_outbox_series()
     create_internal_caller_series()
     create_chat_turn_series()
     create_events_stream_series()

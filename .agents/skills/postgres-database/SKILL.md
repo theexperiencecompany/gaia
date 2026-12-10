@@ -31,13 +31,19 @@ below fail when they drift; run them, never hand-check.
 
 ## Write a migration
 
-1. Migrate the test-services database to head, then autogenerate:
+1. Before changing the schema, run `mise db:profile` and read
+   `.agents/db-migration/schema-profile.md`. It profiles the local anonymised snapshot
+   (`gaia_transfer`; `-- --dsn <local dsn>` for another, never production) and lists what the
+   rows show the schema is missing: NOT NULLs, `one_of` CHECKs, not-blank CHECKs, FKs, and
+   columns that restate another column (Desbordante). Fold the real findings for the tables
+   you touch into the same migration; the change that ignores them ships a weaker schema.
+2. Migrate the test-services database to head, then autogenerate:
    `mise db:revision -- -m "<what changed>"`. Read and edit the result; autogenerate misses
    CHECK expressions, server defaults and comments.
-2. Name it `NNNN_<what>.py`, next number after the newest file, `down_revision` the previous.
-3. Never edit a migration that has shipped; add a new one. Until the migration branch ships,
+3. Name it `NNNN_<what>.py`, next number after the newest file, `down_revision` the previous.
+4. Never edit a migration that has shipped; add a new one. Until the migration branch ships,
    a table's indexes live in the revision that creates the table.
-4. The app migrates at startup inside one transaction (`bootstrap_schema` in
+5. The app migrates at startup inside one transaction (`bootstrap_schema` in
    `app/db/postgresql.py`), so `autocommit_block()` and `CREATE INDEX CONCURRENTLY` fail
    there. Add a column nullable or with a constant default; never rewrite a table in one lock.
 
@@ -81,6 +87,7 @@ Run once, one at a time, before pushing a schema or repository change:
 
 | Command | Fails when |
 |---|---|
+| `mise db:profile` | (report, not a gate) writes what the data shows the schema is missing; fails only when its planted control is not found |
 | `mise db:check` | models and migrations disagree (`alembic check`, then `scripts/schema_parity.py` for CHECKs, index definitions, defaults, comments) |
 | `mise db:lint` | squawk finds a locking or safety hazard in the migration SQL |
 | `mise db:schema-lint` | tbls lint fails, a table has no primary key, a JSONB column no comment, a Mongo-born table no rollback trigger |

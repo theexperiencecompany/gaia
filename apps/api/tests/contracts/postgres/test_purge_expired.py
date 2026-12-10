@@ -19,6 +19,7 @@ from app.models.webhook_models import WebhookProcessingStatus
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+EVENT_TYPE = "subscription.active"
 webhooks = ProcessedWebhooksRepository()
 
 
@@ -26,7 +27,9 @@ async def _webhook(
     webhook_id: str, *, age: timedelta, status: WebhookProcessingStatus | ClaimedStatus
 ) -> None:
     await webhooks.create(
-        ProcessedWebhookDocument(webhook_id=webhook_id, status=status, processed_at=NOW - age)
+        ProcessedWebhookDocument(
+            webhook_id=webhook_id, event_type=EVENT_TYPE, status=status, processed_at=NOW - age
+        )
     )
 
 

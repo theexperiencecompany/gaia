@@ -29,8 +29,8 @@ class SubscriptionWorkflowSync(StrEnum):
     RESUME_PAUSED resumes the reminders and tracked todos the paywall paused; the
     other two move workflows.
 
-        Here rather than beside the two service functions it selects between: the
-        webhook reducer names a direction when it queues the retry, and importing it
+        Here rather than beside the service functions it selects between: the
+        webhook reducer names a direction in the outbox row it writes, and importing it
         from the workflow stack would recreate the cycle that stack is already
         deferred around.
     """
@@ -39,23 +39,6 @@ class SubscriptionWorkflowSync(StrEnum):
     RESUME = "resume"
     RESUME_PAUSED = "resume_paused"
 
-
-#: The ARQ task that reapplies a billing change's workflow pause/resume when the
-#: webhook's own attempt could not finish it. Named here because the enqueue site
-#: and the worker registration have to agree and nothing else enforces that.
-SUBSCRIPTION_WORKFLOW_SYNC_TASK = "sync_workflows_for_subscription_state"
-
-#: Delay before the first retry of that task; each further try doubles it. Long
-#: enough for a Composio or Postgres blip to clear, short enough that a lapsed
-#: user's automation stops within minutes rather than hours.
-SUBSCRIPTION_WORKFLOW_SYNC_RETRY_DELAY = timedelta(minutes=2)
-
-#: The ARQ task that re-sets a user's paid-state person properties from their
-#: subscription row when the webhook's own post-write read failed.
-PAID_PERSON_SYNC_TASK = "sync_paid_person_properties"
-
-#: Delay before that task's first retry; each further try doubles it.
-PAID_PERSON_SYNC_RETRY_DELAY = timedelta(minutes=2)
 
 NO_USER_MESSAGE = "Could not identify the user, so their billing state is unavailable."
 

@@ -16,6 +16,7 @@ from app.constants.email import (
     SUPPORT_TEAM_EMAIL_TASK,
     SUPPORT_USER_EMAIL_TASK,
 )
+from app.models.outbox_models import SupportEmails
 from app.models.support_models import SupportAttachment, SupportRequestDocument, SupportRequestType
 from app.services.email.models import EmailMessage
 from app.services.email.support_delivery import enqueue_support_emails
@@ -171,7 +172,9 @@ class TestEnqueue:
         team = ["support@heygaia.io", "aryan@heygaia.io"]
 
         with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
-            await enqueue_support_emails(REQUEST_ID, TICKET_ID, team)
+            await enqueue_support_emails(
+                SupportEmails(request_id=REQUEST_ID, ticket_id=TICKET_ID, support_emails=team)
+            )
 
         jobs = [
             (c.args[0], c.args[1:], c.kwargs["_job_id"]) for c in pool.enqueue_job.await_args_list
@@ -196,7 +199,11 @@ class TestEnqueue:
 
         with patch.object(RedisPoolManager, "get_pool", AsyncMock(return_value=pool)):
             with pytest.raises(ConnectionError):
-                await enqueue_support_emails(REQUEST_ID, TICKET_ID, [SUPPORT_EMAIL])
+                await enqueue_support_emails(
+                    SupportEmails(
+                        request_id=REQUEST_ID, ticket_id=TICKET_ID, support_emails=[SUPPORT_EMAIL]
+                    )
+                )
 
     def test_both_jobs_are_registered_with_the_worker_under_the_names_they_are_enqueued_by(self):
         registered = {getattr(f, "name", None): f for f in TASK_FUNCTIONS}

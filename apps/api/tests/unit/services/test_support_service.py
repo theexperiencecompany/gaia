@@ -9,7 +9,8 @@ from fastapi import HTTPException, UploadFile
 import pytest
 
 from app.constants.files import BlobKind
-from app.db.unit_of_work import AfterCommitError
+from app.db.repositories.errors import RepositoryError
+from app.models.outbox_models import Owed, SupportEmails
 from app.models.support_models import (
     SupportAttachment,
     SupportRequestCreate,
@@ -368,11 +369,17 @@ def _assert_utc_ticket_id(ticket_id: str) -> None:
 
 @pytest.fixture
 def mock_enqueue():
-    """Fake the email-job enqueue the unit runs after commit."""
-    with patch(
-        "app.services.support_service.enqueue_support_emails", new_callable=AsyncMock
-    ) as enqueue:
-        yield enqueue
+    """Fake the outbox row the request's unit writes for its emails."""
+    with patch("app.services.support_service.outbox_repository") as outbox:
+        outbox.add = AsyncMock(return_value=1)
+        yield outbox.add
+
+
+def _owed_emails(stored: SupportRequestDocument) -> object:
+    emails = SupportEmails(
+        request_id=stored.id, ticket_id=stored.ticket_id, support_emails=SUPPORT_EMAILS
+    )
+    return call([Owed(payload=emails, key=stored.ticket_id)], user_id=stored.user_id)
 
 
 class TestCreateSupportRequest:
@@ -399,7 +406,7 @@ class TestCreateSupportRequest:
         )
         assert result.ticket_id == stored.ticket_id
         assert result.support_request is not None and result.support_request.id == stored.id
-        mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
+        assert mock_enqueue.await_args_list == [_owed_emails(stored)]
 
     async def test_a_failed_save_queues_no_emails_and_captures_nothing(
         self, mock_support_repo, mock_enqueue, sample_request_data
@@ -413,17 +420,16 @@ class TestCreateSupportRequest:
         mock_enqueue.assert_not_awaited()
         capture.assert_not_called()
 
-    async def test_a_request_whose_emails_could_not_be_queued_stays_stored_and_is_not_captured(
+    async def test_a_request_whose_emails_could_not_be_owed_is_refused_and_not_captured(
         self, mock_support_repo, mock_enqueue, sample_request_data
     ):
-        mock_enqueue.side_effect = ConnectionError("redis down")
+        """The emails' outbox row shares the request's transaction: neither lands without the other."""
+        mock_enqueue.side_effect = RepositoryError("outbox write failed")
 
         with patch("app.services.support_service.capture") as capture:
-            with pytest.raises(AfterCommitError):
+            with pytest.raises(RepositoryError):
                 await create_support_request(sample_request_data, USER_ID, USER_EMAIL)
 
-        mock_support_repo.create.assert_awaited_once()
-        mock_support_repo.delete.assert_not_awaited()
         capture.assert_not_called()
 
     async def test_a_filed_request_is_captured_once(
@@ -476,7 +482,7 @@ class TestCreateSupportRequestWithAttachments:
         assert [a.filename for a in stored.attachments] == ["a.png", "b.png"]
         assert mock_blob_store.put.await_count == 2
         mock_blob_store.delete.assert_not_awaited()
-        mock_enqueue.assert_awaited_once_with(stored.id, stored.ticket_id, SUPPORT_EMAILS)
+        assert mock_enqueue.await_args_list == [_owed_emails(stored)]
         assert result.ticket_id == stored.ticket_id
         assert result.success is True
         assert result.message == (
@@ -544,18 +550,19 @@ class TestCreateSupportRequestWithAttachments:
         assert uploaded_owner == USER_ID
         mock_enqueue.assert_not_awaited()
 
-    async def test_a_stored_request_keeps_its_images_when_its_emails_could_not_be_queued(
+    async def test_a_request_whose_emails_could_not_be_owed_deletes_its_images(
         self, mock_support_repo, mock_blob_store, mock_enqueue, sample_request_data
     ):
-        mock_enqueue.side_effect = ConnectionError("redis down")
+        """The request rolled back with its outbox row, so nothing owns the uploaded images."""
+        mock_enqueue.side_effect = RepositoryError("outbox write failed")
 
-        with pytest.raises(AfterCommitError):
+        with pytest.raises(RepositoryError):
             await create_support_request_with_attachments(
                 sample_request_data, [_make_upload_file("a.png")], USER_ID, USER_EMAIL
             )
 
-        mock_support_repo.create.assert_awaited_once()
-        mock_blob_store.delete.assert_not_awaited()
+        [(uploaded_owner, uploaded_id, *_)] = [c.args for c in mock_blob_store.put.await_args_list]
+        assert mock_blob_store.delete.await_args_list == [call(uploaded_owner, uploaded_id)]
 
 
 # ===========================================================================

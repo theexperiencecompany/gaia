@@ -2,14 +2,15 @@
 
 import asyncio
 from datetime import UTC, datetime
-from functools import partial
 import uuid
 
 from fastapi import HTTPException, UploadFile
 
 from app.constants.files import BlobKind
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.support_requests import support_request_repository
-from app.db.unit_of_work import AfterCommitError, unit_of_work
+from app.db.unit_of_work import unit_of_work
+from app.models.outbox_models import Owed, SupportEmails
 from app.models.support_models import (
     SupportAttachment,
     SupportRequestCreate,
@@ -22,7 +23,6 @@ from app.models.support_models import (
 )
 from app.services.analytics_service import capture
 from app.services.blob_store import blob_store
-from app.services.email.support_delivery import enqueue_support_emails
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.support import SupportFormSubmitted
 from shared.py.wide_events import log
@@ -191,14 +191,17 @@ def _new_ticket_id() -> str:
 
 
 async def _save_request(support_request: SupportRequestDocument) -> SupportRequestDocument:
-    """Store a request and queue its emails once the row has committed.
+    """Store a request and owe its emails in the same transaction; the outbox queues them once it commits.
 
-    A failed email never touches the stored row: the jobs retry on their own.
+    A failed email never touches the stored row: the outbox and the email jobs retry on their own.
     """
-    async with unit_of_work() as uow:
+    async with unit_of_work():
         created = await support_request_repository.create(support_request)
-        uow.after_commit(
-            partial(enqueue_support_emails, created.id, created.ticket_id, SUPPORT_EMAILS)
+        emails = SupportEmails(
+            request_id=created.id, ticket_id=created.ticket_id, support_emails=SUPPORT_EMAILS
+        )
+        await outbox_repository.add(
+            [Owed(payload=emails, key=created.ticket_id)], user_id=created.user_id
         )
     return created
 
@@ -275,9 +278,6 @@ async def create_support_request_with_attachments(
                 attachments=processed_attachments,
             )
         )
-    except AfterCommitError:
-        # The row committed and owns the images; only its email jobs failed to queue.
-        raise
     except Exception:
         await _delete_uploaded_files(user_id, attachment_ids)
         raise

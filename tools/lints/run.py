@@ -41,6 +41,7 @@ if sys.version_info < REQUIRED_PYTHON:
     )
 
 from _common import display, iter_python_files, report_rule
+import after_commit_effects
 import comment_slop
 import comms_graph_owner
 import dead_columns
@@ -74,6 +75,7 @@ RULES = (
     comment_slop,
     mutation_pragmas,
     unit_required,
+    after_commit_effects,
     dead_columns,
     repository_mapping,
     dead_model_fields,

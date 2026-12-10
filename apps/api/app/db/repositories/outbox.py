@@ -1,0 +1,96 @@
+"""Repository for the outbox table: effects a change owes, and the drain that runs them.
+
+A row is added inside the unit of work that makes the change, so it commits with the change or
+not at all. A drainer claims due rows in one statement (FOR UPDATE SKIP LOCKED, then a lease that
+pushes run_after out), runs them with no transaction open, and settles each. A concurrent drainer
+skips the locked rows and, once the claim commits, finds them leased, so each row runs once per
+claim. Every settle is fenced on the attempt it claimed: a drainer whose lease lapsed cannot
+overwrite the attempt that took the row over.
+"""
+
+from collections.abc import Sequence
+from datetime import timedelta
+
+from sqlalchemy import func, select, update as sql_update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from app.constants.outbox import OutboxStatus
+from app.db.repositories.postgres_base import PostgresRepository
+from app.db.tables.outbox import OutboxRow
+from app.models.outbox_models import OutboxDocument, OutboxUpdate, Owed
+
+
+class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
+    table = OutboxRow
+    document_model = OutboxDocument
+    update_model = OutboxUpdate
+    uses_object_id = True
+
+    async def add(self, owed: Sequence[Owed], *, user_id: str | None) -> int:
+        """Owe each effect in one statement; return how many were new, skipping any already owed for its key."""
+        if not owed:
+            return 0
+        rows = [
+            self._insert_values(
+                OutboxDocument(
+                    effect=item.payload.effect,
+                    key=item.key,
+                    payload=item.payload.model_dump(mode="json"),
+                    user_id=user_id,
+                )
+            )
+            for item in owed
+        ]
+        statement = (
+            pg_insert(OutboxRow)
+            .values(rows)
+            .on_conflict_do_nothing(index_elements=[OutboxRow.effect, OutboxRow.key])
+            .returning(OutboxRow.id)
+        )
+        return len(await self._scalars(statement))
+
+    async def claim_due(self, limit: int, lease: timedelta) -> list[OutboxDocument]:
+        """Claim up to limit due rows, oldest first: count the attempt and lease them for lease."""
+        due = (
+            select(OutboxRow.id)
+            .where(OutboxRow.status == OutboxStatus.PENDING, OutboxRow.run_after <= func.now())
+            .order_by(OutboxRow.run_after)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        return await self._all(
+            sql_update(OutboxRow)
+            .where(OutboxRow.id.in_(due.scalar_subquery()))
+            .values(attempts=OutboxRow.attempts + 1, run_after=func.now() + lease)
+            .returning(*self._document_columns())
+        )
+
+    async def complete(self, row_id: str, attempt: int) -> bool:
+        """Mark the claimed attempt done; False when another claim has taken the row since."""
+        return bool(
+            await self._rowcount(
+                sql_update(OutboxRow)
+                .where(OutboxRow.id == row_id, OutboxRow.attempts == attempt)
+                .values(status=OutboxStatus.DONE, last_error=None)
+            )
+        )
+
+    async def settle_failure(
+        self, row_id: str, attempt: int, error: str, retry_in: timedelta | None
+    ) -> bool:
+        """Record the claimed attempt's error: run again after retry_in, or FAILED for good when it is None."""
+        values: dict[str, object] = {"last_error": error}
+        if retry_in is None:
+            values["status"] = OutboxStatus.FAILED
+        else:
+            values["run_after"] = func.now() + retry_in
+        return bool(
+            await self._rowcount(
+                sql_update(OutboxRow)
+                .where(OutboxRow.id == row_id, OutboxRow.attempts == attempt)
+                .values(values)
+            )
+        )
+
+
+outbox_repository = OutboxRepository()

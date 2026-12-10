@@ -1,0 +1,101 @@
+"""An outbox row as stored, and the payload each kind of effect carries.
+
+Each payload model names its effect, so the row's effect is derived from the payload it is
+written with and a row can never carry one effect's arguments under another's name.
+"""
+
+from typing import ClassVar
+
+from pydantic import BaseModel, ConfigDict
+
+from app.constants.outbox import OutboxEffect, OutboxStatus
+from app.constants.payments import SubscriptionWorkflowSync
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
+
+
+class OutboxDocument(StoredDocument):
+    """An effect a committed change owes, and how far running it has got."""
+
+    effect: OutboxEffect
+    key: NonBlankStr
+    payload: dict[str, object]
+    user_id: str | None = None
+    status: OutboxStatus = OutboxStatus.PENDING
+    attempts: int = 0
+
+
+class OutboxUpdate(BaseModel):
+    """No field is settable by update: a row moves only through the repository's named claim and settle writes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class OutboxPayload(BaseModel):
+    """The arguments of one effect; a subclass names the effect it is for."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    effect: ClassVar[OutboxEffect]
+
+
+class Owed(BaseModel):
+    """One effect a change owes, and the key naming the fact it is owed for, so a replay owes nothing new."""
+
+    model_config = ConfigDict(frozen=True)
+
+    payload: OutboxPayload
+    key: NonBlankStr
+
+
+class SubscriptionWelcomeEmail(OutboxPayload):
+    """Welcome a user whose subscription was just created."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL
+
+    user_id: str
+    dodo_subscription_id: str
+
+
+class SubscriptionAutomationSync(OutboxPayload):
+    """Move the user's automation the way a billing change said to."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SUBSCRIPTION_WORKFLOW_SYNC
+
+    user_id: str
+    sync: SubscriptionWorkflowSync
+
+
+class InboxDeskProvision(OutboxPayload):
+    """Hand a newly paying user's Inbox desk to the worker that arms it."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.INBOX_DESK_PROVISION
+
+    user_id: str
+
+
+class PaidPersonSync(OutboxPayload):
+    """Set the person's paid state from their subscription row as it stands when this runs."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.PAID_PERSON_SYNC
+
+    user_id: str
+    dodo_subscription_id: str
+
+
+class SupportEmails(OutboxPayload):
+    """Queue a stored support request's emails: one per support address, then the user's confirmation."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SUPPORT_EMAILS
+
+    request_id: str
+    ticket_id: str
+    support_emails: list[str]
+
+
+class ProviderAccountRevoke(OutboxPayload):
+    """Revoke the provider account a reconnect replaced; until it runs, the old grant stays live."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.PROVIDER_ACCOUNT_REVOKE
+
+    connected_account_id: str

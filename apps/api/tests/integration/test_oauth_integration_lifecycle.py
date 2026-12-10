@@ -10,7 +10,7 @@ integration_resolver, oauth_config, oauth_service, integration_pause).
 Mocked: Redis, the repositories, the Composio service, and the MCP client.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -36,6 +36,7 @@ from app.models.integration_models import (
 )
 from app.models.mcp_config import MCPConfig
 from app.models.oauth_models import OAuthIntegration
+from app.models.outbox_models import Owed
 from app.models.scheduler_models import DeactivationReason
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
@@ -64,6 +65,7 @@ from app.services.oauth.oauth_state_service import (
     is_safe_redirect_path,
     validate_and_consume_oauth_state,
 )
+from app.services.outbox.effects import EFFECTS
 from app.services.workflow.integration_pause import (
     resume_workflows_for_reconnected_integration,
 )
@@ -1377,12 +1379,20 @@ class TestMultipleAccounts:
                 **{f"ca_{n}": f"user{n}@acme.com" for n in range(10)},
             }
         )
+
+        async def run_owed(owed: Sequence[Owed], *, user_id: str | None) -> int:
+            for item in owed:
+                await EFFECTS[item.payload.effect](item.payload.model_dump(mode="json"))
+            return len(owed)
+
         with (
             patch(f"{LIFECYCLE}.get_composio_service", return_value=fake.service),
             patch(
                 "app.services.integrations.account_identity.get_composio_service",
                 return_value=fake.service,
             ),
+            patch("app.services.outbox.effects.get_composio_service", return_value=fake.service),
+            patch(f"{LIFECYCLE}.outbox_repository.add", AsyncMock(side_effect=run_owed)),
             patch(f"{LIFECYCLE}.capture"),
         ):
             yield fake

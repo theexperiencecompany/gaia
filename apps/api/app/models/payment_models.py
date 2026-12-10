@@ -326,12 +326,12 @@ class ProcessedWebhookDocument(Document):
     model_config = ConfigDict(extra="ignore")
 
     webhook_id: NonBlankStr
-    event_type: str | None = None
-    status: WebhookProcessingStatus | ClaimedStatus | None = None
+    event_type: str
+    status: WebhookProcessingStatus | ClaimedStatus
     message: str | None = None
     payment_id: str | None = None
     subscription_id: str | None = None
-    processed_at: datetime | None = None
+    processed_at: datetime
     user_id: str | None = None
     amount_minor: int | None = None
     currency: CurrencyCode | None = None

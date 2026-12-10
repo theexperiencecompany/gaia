@@ -16,6 +16,7 @@ from app.constants.browser import BROWSER_PROFILE_TTL_SECONDS
 from app.constants.desk_buckets import EMAIL_VERDICT_TTL_SECONDS
 from app.constants.hil import TOOL_READ_ONLY_VERDICT_TTL
 from app.constants.notifications import NOTIFICATION_RETENTION
+from app.constants.outbox import OUTBOX_DONE_RETENTION, OutboxStatus
 from app.constants.payments import (
     CLAIMED_STATUS,
     CLAIMED_WEBHOOK_RETENTION,
@@ -31,6 +32,7 @@ from app.db.tables.briefings import EmailVerdictRow, PendingBriefItemRow, Signal
 from app.db.tables.browser_sandbox import BrowserProfileRow
 from app.db.tables.conversations import BotSessionRow
 from app.db.tables.notifications import NotificationRow
+from app.db.tables.outbox import OutboxRow
 from app.db.tables.usage import UsageSnapshotRow
 from app.db.unit_of_work import unit_of_work
 
@@ -50,6 +52,12 @@ RETENTIONS: tuple[Retention, ...] = (
     Retention(BrowserProfileRow, "updated_at", timedelta(seconds=BROWSER_PROFILE_TTL_SECONDS)),
     Retention(EmailVerdictRow, "created_at", timedelta(seconds=EMAIL_VERDICT_TTL_SECONDS)),
     Retention(NotificationRow, "created_at", NOTIFICATION_RETENTION),
+    Retention(
+        OutboxRow,
+        "updated_at",
+        OUTBOX_DONE_RETENTION,
+        only=OutboxRow.status == OutboxStatus.DONE,
+    ),
     Retention(
         PendingBriefItemRow, "created_at", timedelta(seconds=PENDING_BRIEF_ITEM_RETENTION_SECONDS)
     ),

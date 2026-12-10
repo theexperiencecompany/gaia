@@ -19,7 +19,6 @@ from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
 )
 from app.constants.onboarding import INTELLIGENCE_TASK
-from app.constants.payments import PAID_PERSON_SYNC_TASK, SUBSCRIPTION_WORKFLOW_SYNC_TASK
 from app.constants.platform_links import DAY_ZERO_HELLO_TASK
 from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
@@ -75,14 +74,13 @@ from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
-from app.workers.tasks.paid_person_tasks import sync_paid_person_properties_task
+from app.workers.tasks.outbox_tasks import outbox_drain_cron
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
 )
 from app.workers.tasks.purge_tasks import purge_expired_rows
 from app.workers.tasks.scheduler_recovery_tasks import rescan_pending_scheduled_tasks
 from app.workers.tasks.scout_tasks import forget_scout_task, learn_scout_task
-from app.workers.tasks.subscription_workflow_tasks import sync_workflows_for_subscription_state
 from app.workers.tasks.support_email_tasks import send_support_team_email, send_support_user_email
 from app.workers.tasks.tracked_todo_tasks import (
     continue_tracked_todo,
@@ -194,15 +192,6 @@ _finish_tracked_todo_run = func(
 _deliver_deferred_chat_message = func(
     arq_task(deliver_deferred_chat_message), name=DEFERRED_CHAT_MESSAGE_TASK
 )
-# Named from the constant the webhook enqueues by, so the two cannot drift.
-_sync_workflows_for_subscription_state = func(
-    arq_task(sync_workflows_for_subscription_state),
-    name=SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-)
-_sync_paid_person_properties = func(
-    arq_task(sync_paid_person_properties_task),
-    name=PAID_PERSON_SYNC_TASK,
-)
 # Named from the constants their producers enqueue by.
 _record_delivery_failure = func(
     arq_task(record_delivery_failure), name=RECORD_DELIVERY_FAILURE_TASK
@@ -257,8 +246,6 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _send_support_team_email,
     _send_support_user_email,
     _warm_device_servers,
-    _sync_workflows_for_subscription_state,
-    _sync_paid_person_properties,
     _provision_inbox_desk,
     _learn_scout,
     _forget_scout,
@@ -272,6 +259,8 @@ WorkerSettings.cron_jobs = [
     # Every minute: a reply whose turn died mid-stream reads as failed, not in progress forever.
     # Every 15s: a step-run conversation a dead process left is answered, and its lost work reported.
     conversation_sweep_cron(),
+    # Every 10s: what a committed change owes (billing follow-ups, emails) runs within seconds.
+    outbox_drain_cron(),
     cron(
         _cleanup_expired_reminders,
         hour=0,  # At midnight

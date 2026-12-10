@@ -15,9 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import assert_num_db_calls
 
+from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.checkout_sessions import CheckoutSessionsRepository
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
+from app.db.repositories.instance_settings import InstanceSettingsRepository
 from app.db.repositories.notifications import notification_repository
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.postgres_base import PostgresRepository
@@ -33,11 +35,21 @@ from app.models.payment_models import (
     ProcessedWebhookDocument,
     ProcessedWebhookUpdate,
 )
+from app.models.runtime_models import InstanceSettingsUpdate
 from app.models.webhook_models import WebhookProcessingStatus
 from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
 from shared.py.ids import is_object_id, new_object_id
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
+
+
+def _webhook(webhook_id: str) -> ProcessedWebhookDocument:
+    return ProcessedWebhookDocument(
+        webhook_id=webhook_id,
+        event_type="subscription.active",
+        status=CLAIMED_STATUS,
+        processed_at=datetime.now(UTC),
+    )
 
 
 def _plan(**overrides: object) -> PlanDocument:
@@ -127,7 +139,7 @@ class TestGlobalRepository:
 
     async def test_a_business_key_identity_addresses_the_row(self) -> None:
         repo = ProcessedWebhooksRepository()
-        await repo.create(ProcessedWebhookDocument(webhook_id="wh_identity", event_type="e"))
+        await repo.create(_webhook("wh_identity"))
 
         updated = await repo.update(
             "wh_identity", ProcessedWebhookUpdate(status=WebhookProcessingStatus.PROCESSED)
@@ -137,16 +149,14 @@ class TestGlobalRepository:
         assert await repo.delete("wh_identity") is True
 
     async def test_upsert_inserts_then_updates_by_identity(self) -> None:
-        repo = ProcessedWebhooksRepository()
+        repo = InstanceSettingsRepository()
 
-        await repo.upsert(
-            "wh_upsert", ProcessedWebhookUpdate(status=WebhookProcessingStatus.PROCESSED)
-        )
-        await repo.upsert("wh_upsert", ProcessedWebhookUpdate(message="second"))
+        await repo.upsert("upsert_key", InstanceSettingsUpdate(value={"n": 1}))
+        await repo.upsert("upsert_key", InstanceSettingsUpdate(value={"n": 2}))
 
-        stored = await repo.get("wh_upsert")
+        stored = await repo.get("upsert_key")
         assert stored is not None
-        assert (stored.status, stored.message) == ("processed", "second")
+        assert stored.value == {"n": 2}
         assert await repo.count() == 1
 
     async def test_upsert_refuses_a_malformed_identity(self) -> None:
@@ -157,10 +167,10 @@ class TestGlobalRepository:
 class TestErrors:
     async def test_a_unique_violation_is_already_exists(self) -> None:
         repo = ProcessedWebhooksRepository()
-        await repo.create(ProcessedWebhookDocument(webhook_id="wh_dup"))
+        await repo.create(_webhook("wh_dup"))
 
         with pytest.raises(AlreadyExistsError):
-            await repo.create(ProcessedWebhookDocument(webhook_id="wh_dup"))
+            await repo.create(_webhook("wh_dup"))
 
     async def test_a_missing_owner_is_a_repository_error_not_already_exists(self) -> None:
         with pytest.raises(RepositoryError) as caught:

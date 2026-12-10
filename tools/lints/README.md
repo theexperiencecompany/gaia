@@ -264,6 +264,25 @@ There is no exemption list and no baseline: a flow whose writes must commit sepa
 has a boundary the rule can see between them, and a false positive is fixed in the
 analysis (`_app_tree.py`, `_call_index.py`, `_write_paths.py`, `unit_required.py`), never by a list.
 
+## after-commit-effects
+
+**Rule:** a callback handed to `uow.after_commit(...)` may not reach a job enqueue, an email,
+a billing call or a workflow write. An after-commit step lives only in memory and runs once
+after the commit, so a crash in between or a step that raises loses it. A step the commit
+owes is an outbox row written inside the unit (`app/services/outbox/`); a worker claims it,
+retries it with backoff and marks it failed, with an alert, only after every attempt.
+`after_commit` stays for what is safe to drop: cache refreshes, live hints, analytics.
+
+- **Reached** means through any app function the callback names: a `partial`, a lambda, a
+  nested `def`, module functions, singleton methods and `self` methods, followed to any depth.
+- **Forbidden:** `enqueue_job` / `enqueue_worker_job`; the email senders
+  (`app.services.email.service.send_email`, `app.services.mail.mail_service.send_email`); the
+  billing SDK (`dodopayments`, or `self.client` in a module that imports it); and a writing
+  method of a repository in `app/db/repositories/workflow*`.
+
+Fix: write the effect as an outbox payload (`app/models/outbox_models.py`), give it a handler
+in `app/services/outbox/effects.py`, and add it with `outbox_repository.add(...)` inside the unit.
+
 ## repository-boundaries
 
 **Rule:** the repository layer is the only path to the database. Two checks
