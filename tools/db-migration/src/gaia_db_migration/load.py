@@ -18,6 +18,8 @@ from sqlalchemy import (
     MetaData,
     Table,
     and_,
+    any_,
+    bindparam,
     cast,
     delete,
     exists,
@@ -28,7 +30,7 @@ from sqlalchemy import (
     update,
     values,
 )
-from sqlalchemy.dialects.postgresql import JSONB, REGCLASS, insert
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, REGCLASS, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.dml import Delete, Update
 from sqlalchemy.sql.elements import Null
@@ -61,7 +63,7 @@ class UnownedRowsError(RuntimeError):
 
 
 class Absent(Enum):
-    """What an upsert does with target rows its rows do not name."""
+    """What settle_absent does with target rows whose key the source does not hold."""
 
     #: A first copy: the target holds rows the source lacks, so the copy refuses.
     REFUSE = "refuse"
@@ -237,40 +239,31 @@ async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> N
 async def row_triggers_off(connection: AsyncConnection) -> AsyncIterator[None]:
     """Suspend every row trigger (the updated_at stamp, the rollback change log) for a load's write.
 
-    A loaded row keeps its own updated_at, and a row loaded before cutover is no change to roll
-    back. A transaction-local setting, not ALTER TABLE, so deferred foreign-key checks still
-    pending from the write cannot block it.
+    A transaction-local setting, not ALTER TABLE, so pending deferred foreign-key checks cannot
+    block it. A failed write rolls it back with its savepoint; resetting it in the aborted
+    transaction would replace the database's refusal with InFailedSQLTransactionError.
     """
     await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "on", True)))
-    try:
-        yield
-    finally:
-        await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "off", True)))
+    yield
+    await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "off", True)))
 
 
-async def upsert(
-    connection: AsyncConnection,
-    name: str,
-    rows: Sequence[Row],
-    key: str,
-    absent: Absent,
-    seeded: Collection[str] = (),
-) -> None:
-    """Load rows into a table the copy does not truncate, replacing in place.
+async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> None:
+    """Load rows into a table the copy does not truncate, replacing each in place by its key.
 
-    Truncating it would cascade into rows the copy does not own (memories under users). Inside
-    the caller's transaction, the row triggers are suspended so each row keeps its own updated_at.
-    Rows the copy wrote from outside the source (seeded) are never absent.
+    Truncating it would cascade into rows the copy does not own (memories under users). The
+    insert goes through asyncpg like the COPY, so a refused row raises asyncpg's own error.
     """
-    if not rows and absent is Absent.KEEP:
+    if not rows:
         return
     target = table(name)
-    groups = record_groups(name, rows) if rows else []
+    key = row_key(target).name
+    groups = record_groups(name, rows)
     staging_name = f"staging_{name}"
     await connection.execute(
         text(
             f"CREATE TEMP TABLE {staging_name}"
-            f" (LIKE {target.name} INCLUDING DEFAULTS INCLUDING GENERATED) ON COMMIT DROP"
+            f" (LIKE {target.name} INCLUDING DEFAULTS INCLUDING GENERATED)"
         )
     )
     driver = await _driver(connection)
@@ -279,9 +272,33 @@ async def upsert(
     # Every staged row carries every named column: a default the row left out is filled in.
     columns = sorted({c for group_columns, _ in groups for c in group_columns})
     staging = Table(staging_name, MetaData(), *(Column(c.name, c.type) for c in target.columns))
-    missing = and_(
-        ~exists().where(staging.c[key] == target.c[key]), target.c[key].not_in(list(seeded))
+    statement = insert(target).from_select(columns, select(*(staging.c[c] for c in columns)))
+    statement = statement.on_conflict_do_update(
+        index_elements=[target.c[key]],
+        set_={c: statement.excluded[c] for c in columns if c != key},
     )
+    async with row_triggers_off(connection):
+        await driver.execute(str(statement.compile(dialect=connection.dialect)))
+    await connection.execute(text(f"DROP TABLE {staging_name}"))
+
+
+async def settle_absent(
+    connection: AsyncConnection,
+    name: str,
+    present: Collection[str],
+    absent: Absent,
+    seeded: Collection[str] = (),
+) -> None:
+    """Refuse or delete the rows of an upserted table whose key the source does not hold.
+
+    Run once per collection, after every batch, against every key its source holds. Rows the
+    copy wrote from outside the source (seeded) are never absent.
+    """
+    if absent is Absent.KEEP:
+        return
+    target = table(name)
+    held = [*present, *seeded]
+    missing = ~(row_key(target) == any_(bindparam("held", held, type_=ARRAY(Text))))
     if absent is Absent.REFUSE:
         stale = (
             await connection.execute(select(func.count()).select_from(target).where(missing))
@@ -291,18 +308,9 @@ async def upsert(
                 f"{name} holds {stale} rows the source does not; deleting them would cascade "
                 "into tables the transfer does not own, so the transfer refuses"
             )
-    elif absent is Absent.DELETE:
-        async with row_triggers_off(connection):
-            await connection.execute(delete(target).where(missing))
-    if not rows:
         return
-    statement = insert(target).from_select(columns, select(*(staging.c[c] for c in columns)))
-    statement = statement.on_conflict_do_update(
-        index_elements=[target.c[key]],
-        set_={c: statement.excluded[c] for c in columns if c != key},
-    )
     async with row_triggers_off(connection):
-        await connection.execute(statement)
+        await connection.execute(delete(target).where(missing))
 
 
 async def link(

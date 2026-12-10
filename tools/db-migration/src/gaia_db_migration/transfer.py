@@ -93,8 +93,8 @@ class Run:
     index: KeyIndex = field(default_factory=KeyIndex)
     quarantine: Quarantine = field(default_factory=Quarantine)
     wanted: set[KeySet] = field(default_factory=set)
-    #: Tables upserted rather than truncated, and what each upsert does with rows it does not name:
-    #: one an unowned table references (users), and in a catch-up each incremental table.
+    #: Tables upserted rather than truncated, and what their collection does with the rows its source
+    #: lacks: one an unowned table references (users), and in a catch-up each incremental table.
     upserted: dict[str, load.Absent] = field(default_factory=dict)
     #: Row keys the run wrote from outside the source (the platform integrations), by table.
     seeded: dict[str, set[str]] = field(default_factory=dict)
@@ -166,11 +166,13 @@ def refusal_reason(refused: IntegrityConstraintViolationError) -> str:
 async def move_collection(
     connection: AsyncConnection, source: Database[RawDocument], prepared: Prepared, run: Run
 ) -> None:
-    """Load one spec's documents."""
+    """Load one spec's documents in batches; then, for an upserted table, settle the rows it lacks."""
     spec = prepared.spec
     counts = run.counts[spec.name]
     within = _self_references(spec)
-    whole = bool(within) or spec.tables[0] in run.upserted
+    absent = run.upserted.get(spec.tables[0])
+    #: Row keys of the documents the source holds, moved or quarantined; not those dropped by decision.
+    present: set[str] = set()
     held: list[tuple[RawDocument, dict[str, list[Row]]]] = []
     for raw in prepared.documents(source):
         counts.source += 1
@@ -195,13 +197,21 @@ async def move_collection(
         except Quarantined as refused:
             run.quarantine.add(spec.name, str(raw["_id"]), refused.reason)
             counts.quarantined += 1
+            if absent is not None:
+                present.add(_row_key_of(spec.tables[0], raw))
             continue
+        if absent is not None:
+            present.add(_row_key_of(spec.tables[0], document))
         held.append((document, moved.rows))
-        if not whole and len(held) >= FLUSH_ROWS:
+        if not within and len(held) >= FLUSH_ROWS:
             await _flush(connection, spec, held, run)
             held = []
     for kept in _resolve_within(spec, held, within, run) if within else [held]:
         await _flush(connection, spec, kept, run)
+    if absent is not None:
+        await load.settle_absent(
+            connection, spec.tables[0], present, absent, run.seeded.get(spec.tables[0], ())
+        )
 
 
 def _resolve_within(
@@ -297,14 +307,7 @@ async def _copy_rows(
             continue
         started = time.perf_counter()
         if table in run.upserted:
-            await load.upsert(
-                connection,
-                table,
-                rows,
-                key=load.row_key(load.table(table)).name,
-                absent=run.upserted[table],
-                seeded=run.seeded.get(table, set()),
-            )
+            await load.upsert(connection, table, rows)
         else:
             await load.copy(connection, table, rows)
         run.timings[table].seconds += time.perf_counter() - started
@@ -385,6 +388,11 @@ async def transfer(
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())
         kept = await load.kept_in_target(connection, owned, DERIVED_TABLES)
+        unsettled = kept & {table for spec in SPECS for table in spec.tables[1:]}
+        if unsettled:
+            raise RuntimeError(
+                f"kept tables {sorted(unsettled)} are child tables, whose absent rows no collection settles"
+            )
         absent = load.Absent.REFUSE if delta is None else load.Absent.DELETE
         run.upserted = dict.fromkeys(kept, absent)
         for spec in incremental:
