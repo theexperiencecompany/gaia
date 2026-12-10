@@ -307,56 +307,6 @@ groups:
           severity: warning
           service: api
 
-      # 5. Postgres connections >80% of max
-      - uid: gaia-postgres-connections
-        title: Postgres is running out of connections
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: sum(pg_stat_activity_count{datname="langgraph"}) / on() pg_settings_max_connections
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: gt, params: [0.8] }
-        noDataState: OK
-        execErrState: Error
-        for: 5m
-        annotations:
-          summary: >-
-            {{ if $values.B }}Postgres is using
-            {{ $values.B.Value | humanizePercentage }} of its connection limit
-            (threshold 80%){{ else }}Unable to read Postgres connection usage — this
-            rule could not be evaluated, which almost always means Prometheus is down or
-            unreachable.{{ end }}
-          description: >-
-            The langgraph database is the LangGraph checkpointer — it holds
-            conversation thread state. Once connections are exhausted new chat
-            turns cannot check one out and fall back to in-memory state, which
-            loses thread continuity. Check "Connections by State" for idle or
-            idle-in-transaction connections that are not being released.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-connections
-          __dashboardUid__: gaia-databases
-          __panelId__: "1"
-        labels:
-          severity: warning
-          service: postgres
-
       # 7. Host disk root >85%
       - uid: gaia-host-disk
         title: Host disk is nearly full
@@ -1025,69 +975,11 @@ groups:
           severity: critical
           service: api
 
-      # 20. Postgres itself is refusing connections. `up{job="postgres"}` (rule
-      # 10) scrapes postgres_exporter:9187 — the sidecar, which keeps answering
-      # scrapes while the database behind it is dead, so rule 10 stays green.
-      # pg_up is the exporter's own connect result and is the only signal for the
-      # database itself. noDataState is OK deliberately: pg_up vanishing means the
-      # *exporter* died, and rule 10 already owns that — alerting here would print
-      # a false cause. No dashboard link: no panel charts pg_up.
-      - uid: gaia-postgres-down
-        title: Postgres is not accepting connections
-        condition: C
-        data:
-          - refId: A
-            relativeTimeRange: { from: 300, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              expr: pg_up
-              instant: true
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              refId: B
-              type: reduce
-              expression: A
-              reducer: last
-          - refId: C
-            datasourceUid: __expr__
-            model:
-              refId: C
-              type: threshold
-              expression: B
-              conditions:
-                - evaluator: { type: lt, params: [1] }
-        noDataState: OK
-        execErrState: Error
-        for: 2m
-        annotations:
-          summary: >-
-            {{ if $values.B }}Postgres has not accepted a connection from its exporter
-            for 2 minutes (pg_up is {{ printf "%.0f" $values.B.Value }}, healthy is
-            1){{ else }}Unable to read Postgres connectivity — this rule could not be
-            evaluated, which almost always means Prometheus is down or
-            unreachable.{{ end }}
-          description: >-
-            The langgraph database is the LangGraph checkpointer holding
-            conversation thread state. While it is unreachable every chat turn
-            fails to check out a connection and silently falls back to in-memory
-            state, so users lose thread continuity with no error shown. The
-            connection-saturation rule cannot see this — its metric disappears
-            along with the database. This is the database, not its exporter:
-            the exporter is still up and answering scrapes. Check the postgres
-            container and its logs first.
-          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-down
-        labels:
-          severity: critical
-          service: postgres
-          incident: availability
-
-      # 21. Redis itself is refusing connections. Same structural blind spot as
-      # rule 20: `up{job="redis"}` scrapes redis_exporter:9121, not Redis.
-      # redis_up is emitted on every scrape and goes 0 when the exporter cannot
-      # reach Redis. noDataState OK for the same reason as rule 20 — an absent
-      # redis_up means the exporter died, which rule 10 owns.
+      # 21. Redis itself is refusing connections. `up{job="redis"}` (rule 10)
+      # scrapes redis_exporter:9121, the sidecar, which keeps answering while Redis
+      # is dead. redis_up is emitted on every scrape and goes 0 when the exporter
+      # cannot reach Redis. noDataState OK: an absent redis_up means the exporter
+      # died, which rule 10 owns.
       - uid: gaia-redis-down
         title: Redis is not accepting connections
         condition: C
