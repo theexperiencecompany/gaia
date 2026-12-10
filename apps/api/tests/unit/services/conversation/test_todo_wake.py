@@ -112,3 +112,8 @@ def test_a_run_logged_with_the_retired_report_form_still_reads(report_form: str)
     logged_run = {**todo_run().model_dump(mode="json"), "report_form": report_form}
 
     assert TodoRun.model_validate(logged_run).todo_id == "todo_1"
+
+
+def test_a_new_run_still_logs_the_form_a_reader_from_before_the_change_requires() -> None:
+    """A rollout runs old readers beside new writers; they reject a run with no report_form."""
+    assert todo_run().model_dump(mode="json")["report_form"] == "write_up"

@@ -6,7 +6,9 @@ reply under the same message rules (BACKGROUND_MESSAGE_RULES). A message that dr
 the facts carry is an error, never a message sent without it.
 """
 
-from pydantic import BaseModel, Field
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
 
 from app.agents.llm.client import StructuredCallOptions, ainvoke_structured, metered_config
 from app.agents.prompts.notice_prompts import (
@@ -17,6 +19,7 @@ from app.agents.prompts.notice_prompts import (
 from app.constants.llm import NOTICE_WRITER_LABEL
 from app.models.notification.notice_facts import NoticeFacts
 from app.services.onboarding.first_question import comms_voice_rules
+from app.utils.written_urls import written_urls
 from shared.py.wide_events import log
 
 #: The provider holds the reply to the schema, so the message cannot come back missing.
@@ -26,11 +29,11 @@ _SCHEMA_HELD = StructuredCallOptions(schema_held=True)
 class WrittenNotice(BaseModel):
     """The model's answer: the message the user reads."""
 
-    text: str = Field(min_length=1)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class NoticeWriteError(Exception):
-    """The written message dropped a link the facts carry."""
+    """The written message dropped or altered a link the facts carry."""
 
     def __init__(self, missing: list[str]) -> None:
         super().__init__(f"the written notice dropped {len(missing)} link(s) its facts carry")
@@ -56,8 +59,9 @@ async def write_notice(user_id: str, facts: NoticeFacts) -> str:
         config=metered_config(user_id),
         options=_SCHEMA_HELD,
     )
-    text = written.text.strip()
-    missing = [link.url for link in facts.links if link.url not in text]
+    text = written.text
+    carried = set(written_urls(text))
+    missing = [url for url in facts.urls if url not in carried]
     if missing:
         raise NoticeWriteError(missing)
     log.set_ns("notice", kind=facts.kind.value, chars=len(text))

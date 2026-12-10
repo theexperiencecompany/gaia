@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.utils.written_urls import written_urls
+
 
 class NoticeKind(StrEnum):
     """What happened that the user is told about."""
@@ -26,8 +28,8 @@ class _NoticeFacts(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     @property
-    def links(self) -> tuple[NoticeLink, ...]:
-        """Return the links the written message has to carry unchanged."""
+    def urls(self) -> tuple[str, ...]:
+        """Return the URLs the written message has to carry unchanged."""
         return ()
 
 
@@ -37,6 +39,11 @@ class ReminderFired(_NoticeFacts):
     kind: Literal[NoticeKind.REMINDER_FIRED] = NoticeKind.REMINDER_FIRED
     title: str
     body: str
+
+    @property
+    def urls(self) -> tuple[str, ...]:
+        """Return every URL the user put in the reminder: a meeting or a page it sends them to."""
+        return tuple(dict.fromkeys(written_urls(f"{self.title}\n{self.body}")))
 
 
 class WorkflowPaused(_NoticeFacts):
@@ -48,9 +55,9 @@ class WorkflowPaused(_NoticeFacts):
     reconnect: NoticeLink
 
     @property
-    def links(self) -> tuple[NoticeLink, ...]:
-        """Return the reconnect link."""
-        return (self.reconnect,)
+    def urls(self) -> tuple[str, ...]:
+        """Return the reconnect link's URL."""
+        return (self.reconnect.url,)
 
 
 NoticeFacts = Annotated[ReminderFired | WorkflowPaused, Field(discriminator="kind")]

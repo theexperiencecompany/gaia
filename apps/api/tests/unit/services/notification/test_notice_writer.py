@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock, patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.agents.prompts.notice_prompts import BACKGROUND_MESSAGE_RULES, NOTICE_SITUATIONS
@@ -73,6 +74,34 @@ class TestTheWrittenMessage:
 
         assert raised.value.missing == [RECONNECT]
         assert str(raised.value) == "the written notice dropped 1 link(s) its facts carry"
+
+    async def test_that_alters_a_link_its_facts_carry_is_an_error(self) -> None:
+        near_miss = f"It's paused: [reconnect]({RECONNECT}2)."
+        with (
+            patch.object(notice_writer, "ainvoke_structured", _model_writes(near_miss)),
+            pytest.raises(NoticeWriteError) as raised,
+        ):
+            await write_notice(USER_ID, PAUSED)
+
+        assert raised.value.missing == [RECONNECT]
+
+    async def test_keeps_a_link_the_user_put_in_their_reminder(self) -> None:
+        call = "https://meet.google.com/abc-defg-hij"
+        facts = ReminderFired(title="Standup", body=f"Join at {call}.")
+        dropped = _model_writes("Standup time.")
+        with (
+            patch.object(notice_writer, "ainvoke_structured", dropped),
+            pytest.raises(NoticeWriteError),
+        ):
+            await write_notice(USER_ID, facts)
+
+        kept = f"Standup time: [join]({call})"
+        with patch.object(notice_writer, "ainvoke_structured", _model_writes(kept)):
+            assert await write_notice(USER_ID, facts) == kept
+
+    def test_a_blank_answer_is_no_message(self) -> None:
+        with pytest.raises(ValidationError):
+            WrittenNotice.model_validate({"text": " \n\t"})
 
     async def test_needs_no_link_when_its_facts_carry_none(self) -> None:
         facts = ReminderFired(title="Nightly skincare", body="Wash, then moisturize.")

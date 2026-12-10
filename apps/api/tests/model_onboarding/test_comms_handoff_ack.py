@@ -33,7 +33,8 @@ ACK_MAX_CHARS = 80
 REMINDER_REQUEST = "remind me to stretch my back in 2 minutes"
 #: An acknowledgement that says any of these confirms what only the result can (Dec 8: two "done"s).
 OUTCOME_CLAIM = re.compile(
-    r"\b(done|set|scheduled|i[’']?ll (remind|ping|nudge|text|message)|you[’']?ll get)\b",
+    r"\b(done|set|scheduled|i(?:[’']?ll| will) (remind|ping|nudge|text|message)"
+    r"|you(?:[’']?ll| will) get)\b",
     re.IGNORECASE,
 )
 

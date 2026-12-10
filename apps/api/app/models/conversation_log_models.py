@@ -188,9 +188,9 @@ class TodoRun(BaseModel):
     # Read when the run starts: a run that completes its todo tears its watches down.
     runs_once: bool
     wake: TodoRunWake
-    # Logged before every report became a write-up. Kept so logged entries stay readable
-    # (extra fields are forbidden); nothing sets or reads it now.
-    report_form: TodoReportForm | None = None
+    # Retired: every report is a write-up. Still written, as write_up, so a process from
+    # before that change (which requires it) reads new entries during a rollout.
+    report_form: TodoReportForm = TodoReportForm.WRITE_UP
     attribution: Attribution
     # URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
