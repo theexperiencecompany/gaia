@@ -641,8 +641,11 @@ class TestRepeatClaimReleasedWhenNothingRan:
         watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY, cooldown_seconds=60)
         deps.redis.redis.set.return_value = None
 
-        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+        async with captured_wide_event() as event:
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
 
+        # A suppressed repeat is a normal outcome, not a failure: releasing it must not error.
+        assert event.get("errors", []) == []
         self._assert_gave_back_the_slot(deps, watch)
         deps.notify.assert_not_awaited()
 
@@ -670,6 +673,26 @@ class TestRepeatClaimReleasedWhenNothingRan:
         watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
 
         with patch(f"{_MOD}._coalesced_run", AsyncMock(side_effect=asyncio.CancelledError())):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_deciding_the_run_raises(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}._coalesced_run", AsyncMock(side_effect=RuntimeError("redis down"))):
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_cancelled_inside_the_action(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}.fire_subscription", AsyncMock(side_effect=asyncio.CancelledError())):
             with pytest.raises(asyncio.CancelledError):
                 await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
         await asyncio.sleep(0)
