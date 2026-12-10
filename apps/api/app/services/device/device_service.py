@@ -38,7 +38,6 @@ from app.constants.device_bridge import (
     USER_CODE_LENGTH,
     DeviceServerKind,
 )
-from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.db.postgresql import get_db_session
 from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
@@ -447,9 +446,7 @@ async def register_device_server(
     @unit_of_work
     async def create() -> DeviceMCPServer:
         await integration_repository.create(integration)
-        await add_user_integration(
-            user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
-        )
+        await add_user_integration(user_id, integration_id)
         inserted = await current_unit().execute(
             insert(DeviceMCPServer)
             .values(
@@ -459,7 +456,6 @@ async def register_device_server(
                 server_key=server_key,
                 display_name=display_name,
                 kind=kind,
-                status=DeviceServerStatus.CONNECTED,
             )
             .returning(*DeviceMCPServer.__table__.columns)
         )
