@@ -189,7 +189,6 @@ def drafted_workflow(
         prompt=draft.prompt or draft.description or draft.title,
         trigger_config=TriggerConfig(
             type=draft.backend_trigger_type,
-            enabled=True,
             cron_expression=draft.cron_expression,
             trigger_name=draft.trigger_slug,
             timezone=user_timezone,

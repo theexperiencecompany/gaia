@@ -2395,7 +2395,7 @@ class TestApproveWithEditedArgs:
 
     @pytest.mark.parametrize(("decision", "scope"), [("deny", "once"), ("approve", "always_tool")])
     def test_args_ride_only_a_one_time_approve(self, decision: str, scope: str) -> None:
-        with pytest.raises(ValueError, match="one-time approve"):
+        with pytest.raises(ValueError, match=r"Value error, args ride only a one-time approve \["):
             ApprovalDecisionRequest.model_validate(
                 {"decision": decision, "scope": scope, "args": _DRAFT}
             )

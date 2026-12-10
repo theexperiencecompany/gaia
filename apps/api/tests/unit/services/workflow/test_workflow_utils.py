@@ -23,7 +23,9 @@ from app.services.workflow.workflow_utils import (
     _regenerated_after_prompt_edit,
     apply_workflow_edit,
     build_edit_workflow_task,
+    create_drafted,
     create_workflow_directly,
+    drafted_workflow,
     get_workflow_id,
 )
 
@@ -571,3 +573,48 @@ class TestCreateWorkflowDirectly:
             )
 
         assert mock_create.await_args.kwargs["request"].delivery is WorkflowDelivery.BRIEF
+
+    async def test_it_is_created_for_the_user_on_their_clock(self) -> None:
+        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+            mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
+            await create_workflow_directly(
+                draft=_draft(cron_expression="0 9 * * *"),
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.NOW,
+                user_timezone="Asia/Kolkata",
+            )
+
+        kwargs = mock_create.await_args.kwargs
+        assert kwargs["user_id"] == USER_ID
+        assert kwargs["user_timezone"] == "Asia/Kolkata"
+        assert kwargs["request"].trigger_config.timezone == "Asia/Kolkata"
+
+
+@pytest.mark.unit
+class TestCreateDrafted:
+    """The one creator behind both a direct create and an approved draft."""
+
+    async def test_the_workflow_is_created_for_the_user_with_its_steps_planned_now(self) -> None:
+        drafted = drafted_workflow(
+            _draft(cron_expression="0 9 * * *"), WorkflowDelivery.NOW, "Asia/Kolkata"
+        )
+
+        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+            mock_create.return_value = _workflow(
+                TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *"), id="wf_1"
+            )
+            result = await create_drafted(drafted, USER_ID, MagicMock(), "Asia/Kolkata")
+
+        kwargs = mock_create.await_args.kwargs
+        assert kwargs["user_id"] == USER_ID
+        assert kwargs["user_timezone"] == "Asia/Kolkata"
+        assert kwargs["request"].generate_immediately is True
+        assert kwargs["request"].trigger_config.enabled is True
+        assert result["data"] == {"status": "created", "workflow_id": "wf_1"}
+        assert "Morning digest" in result["message"]
+
+    async def test_a_drafted_trigger_starts_enabled(self) -> None:
+        drafted = drafted_workflow(_draft(), WorkflowDelivery.NOW, "UTC")
+
+        assert drafted.trigger_config.enabled is True
