@@ -241,6 +241,7 @@ export function createTodoStore(
               gaia_retry_count: 0,
               pending_approval: null,
               parent_todo_id: null,
+              reads_only_from_apps: todoData.reads_only_from_apps ?? false,
               sub_todo_count: 0,
               created_at: now,
               updated_at: now,
