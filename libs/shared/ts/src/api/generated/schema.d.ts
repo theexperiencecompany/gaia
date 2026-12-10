@@ -17340,6 +17340,22 @@ export interface components {
          */
         RenderMode: "frame_active" | "image" | "image_svg" | "pdf" | "text" | "media" | "download";
         /**
+         * RepeatCooldown
+         * @description Hold off a repeat of one subject: an event whose key fields match one that fired within seconds.
+         */
+        RepeatCooldown: {
+            /**
+             * Key Fields
+             * @description Payload fields from the trigger's matchable catalog that name what an event is about
+             */
+            key_fields: string[];
+            /**
+             * Seconds
+             * @description How long one subject's fire holds off its repeats
+             */
+            seconds: number;
+        };
+        /**
          * ReplyDeltaFrame
          * @description Streamed content of one comms attempt; reply_id is None until its reply entry exists.
          */
@@ -19592,6 +19608,12 @@ export interface components {
              */
             project_id?: string | null;
             /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps?: boolean;
+            /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
              */
@@ -19784,6 +19806,12 @@ export interface components {
              * @description Project ID the todo belongs to
              */
             project_id: string | null;
+            /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps: boolean;
             /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
@@ -20463,6 +20491,15 @@ export interface components {
              * @description The subscription ends after this many fires; None for no limit
              */
             max_fires: number | null;
+            /**
+             * Repeat Claims
+             * @description When each subject last fired, by subject digest; written only by the atomic repeat claim
+             */
+            repeat_claims: {
+                [key: string]: string;
+            };
+            /** @description Drops an event about a subject that already fired this watch recently */
+            repeat_cooldown: components["schemas"]["RepeatCooldown"] | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
             status: components["schemas"]["TriggerSubscriptionStatus"];
@@ -22949,6 +22986,7 @@ export type RegistrationPolicyResponse = components['schemas']['RegistrationPoli
 export type ReminderNotification = components['schemas']['ReminderNotification'];
 export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
+export type RepeatCooldown = components['schemas']['RepeatCooldown'];
 export type ReplyDeltaFrame = components['schemas']['ReplyDeltaFrame'];
 export type ReplyFile = components['schemas']['ReplyFile'];
 export type ReplyItem = components['schemas']['ReplyItem'];

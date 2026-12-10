@@ -322,6 +322,20 @@ class TestACreateForACompletedRefReopensIt:
             reopen.return_value = _todo_response(title="Sam wrote back")
             yield reopen
 
+    async def test_a_create_that_may_not_reopen_reports_the_completed_todo(
+        self, mock_repo, mock_deps
+    ) -> None:
+        """The caller needs the todo it collided with — that is what it shows the model."""
+        done = _closed_thread_todo()
+        mock_repo.find_latest_by_external_ref = AsyncMock(return_value=done)
+
+        with pytest.raises(ExternalRefTakenError) as taken:
+            await TrackedTodoService.create_tracked_todo(
+                USER_ID, "Learn the user", external_ref=_THREAD, reopen_completed=False
+            )
+
+        assert taken.value.existing is done
+
     async def test_it_reopens_the_refs_completed_todo_as_the_create(
         self, mock_repo, mock_deps, reopen
     ):
@@ -355,6 +369,7 @@ class TestACreateForACompletedRefReopensIt:
             "title",
             "labels",
             "delivery",
+            "reads_only_from_apps",
             "parent_todo_id",
         }
         assert update.title == "Sam wrote back"
@@ -364,8 +379,20 @@ class TestACreateForACompletedRefReopensIt:
         assert update.scheduled_at == _NEXT_CHECK and update.waiting_on is WaitingOn.EVENT
         assert update.recurrence is None and update.due_date is None
         assert update.expires_at is None
+        # A create that does not ask for it leaves the ref's todo writable, as a new one would.
+        assert update.reads_only_from_apps is False
         # A reopen is a fresh start: no retries carried from before.
         assert update.gaia_retry_count == 0
+
+    async def test_a_read_only_create_reopens_the_refs_todo_under_the_same_restriction(
+        self, mock_repo, mock_deps, reopen
+    ) -> None:
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID, "Learn the user", external_ref=_THREAD, reads_only_from_apps=True
+        )
+
+        update = reopen.await_args.args[1]
+        assert update.reads_only_from_apps is True
 
     async def test_project_description_references_and_priority_apply_only_when_given(
         self, mock_repo, mock_deps, reopen
@@ -760,6 +787,21 @@ class TestCreateTrackedTodo:
         assert mock_repo.update.await_args.kwargs["update"].model_fields_set.isdisjoint(
             {"scheduled_at", "recurrence", "due_date", "expires_at"}
         )
+
+    async def test_the_apps_read_only_flag_is_saved_with_the_insert(
+        self, mock_repo, mock_deps
+    ) -> None:
+        """A flag written after the insert would leave the todo writable to apps when that write failed."""
+        mock_deps.create.return_value = _todo_response()
+
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID, "Prepare Q3 report", reads_only_from_apps=True
+        )
+
+        inserted: TodoModel = mock_deps.create.call_args.args[0]
+        assert inserted.reads_only_from_apps is True
+        update = mock_repo.update.await_args.kwargs["update"]
+        assert "reads_only_from_apps" not in update.model_fields_set
 
     @pytest.mark.parametrize(
         ("conversation_id", "actor"),

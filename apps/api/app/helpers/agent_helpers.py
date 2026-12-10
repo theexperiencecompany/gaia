@@ -311,6 +311,9 @@ class AgentTurn:
     """The workflow this fire belongs to, on a top-level run only. Child runs
     inherit it from the parent's configurable."""
 
+    apps_read_only: bool = False
+    """The run may only read from the user's apps; child runs inherit it, and none clears it."""
+
     user_messages: list[str] | None = None
     """The user's own recent turns, verbatim, oldest first (see
     :func:`recent_user_messages`). Set once by comms and inherited (parent-overrides)
@@ -579,6 +582,9 @@ async def build_agent_config(
     # by children the way root_request_id is.
     if plan := (inherited.plan_type or (resolved_plan.value if resolved_plan else None)):
         configurable["plan_type"] = plan
+
+    if turn.apps_read_only or inherited.apps_read_only:
+        configurable["apps_read_only"] = True
 
     # A workflow fire stamps its workflow on the comms configurable; the executor
     # and its spawned subagents inherit it whole, the way root_request_id is.
