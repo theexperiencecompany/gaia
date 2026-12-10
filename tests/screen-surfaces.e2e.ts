@@ -276,7 +276,7 @@ test.describe("screen surfaces", {
     browser,
   }) => {
     const view = { account, app, screen, browser };
-    seedInAppNotification(account.email, marker("notify"));
+    await seedInAppNotification(account, marker("notify"));
     await app.open("/c");
     const firstTab = browser.tabs()[0];
     const secondTab = await browser.newTab();
