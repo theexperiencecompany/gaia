@@ -31,7 +31,7 @@ function setup() {
   const dispatch = vi.fn();
   const onCreated = vi.fn(() => Promise.resolve());
   const initialApproval: DraftApproval = {
-    id: "appr-1",
+    approval_id: "appr-1",
     status: "waiting",
     action: null,
   };
@@ -56,7 +56,11 @@ describe("saving a drafted workflow through its approval", () => {
       args: DRAFT,
     });
     hook.rerender({
-      approval: { id: "appr-1", status: "approved", action: "executing" },
+      approval: {
+        approval_id: "appr-1",
+        status: "approved",
+        action: "executing",
+      },
     });
     expect(dispatch).not.toHaveBeenCalledWith({
       type: "phase",
@@ -65,7 +69,11 @@ describe("saving a drafted workflow through its approval", () => {
     expect(onCreated).not.toHaveBeenCalled();
 
     hook.rerender({
-      approval: { id: "appr-1", status: "approved", action: "executed" },
+      approval: {
+        approval_id: "appr-1",
+        status: "approved",
+        action: "executed",
+      },
     });
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "success" });
     expect(onCreated).toHaveBeenCalledTimes(1);
@@ -77,7 +85,7 @@ describe("saving a drafted workflow through its approval", () => {
 
     await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
     hook.rerender({
-      approval: { id: "appr-1", status: "approved", action: "failed" },
+      approval: { approval_id: "appr-1", status: "approved", action: "failed" },
     });
 
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });
@@ -94,7 +102,11 @@ describe("saving a drafted workflow through its approval", () => {
 
     await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
     hook.rerender({
-      approval: { id: "appr-1", status: "approved", action: "executed" },
+      approval: {
+        approval_id: "appr-1",
+        status: "approved",
+        action: "executed",
+      },
     });
 
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });
@@ -107,7 +119,7 @@ describe("saving a drafted workflow through its approval", () => {
 
     await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
     hook.rerender({
-      approval: { id: "appr-1", status: "cancelled", action: null },
+      approval: { approval_id: "appr-1", status: "cancelled", action: null },
     });
 
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });

@@ -56,11 +56,14 @@ export function useDraftApproval(
 
   return async (args) => {
     try {
-      const response = await chatApi.postApprovalDecision(approval.id, {
-        decision: "approve",
-        scope: "once",
-        args,
-      });
+      const response = await chatApi.postApprovalDecision(
+        approval.approval_id,
+        {
+          decision: "approve",
+          scope: "once",
+          args,
+        },
+      );
       if (!response.success) {
         toast.error(APPROVAL_COPY.alreadyDecided);
         dispatch({ type: "phase", phase: "error" });

@@ -28,14 +28,5 @@ export default function DraftedWorkflowApproval({
       <ApprovalRequestSection data={data} disabled={disabled} />
     ) : null;
   }
-  return (
-    <WorkflowDraftCard
-      draft={parsed.data}
-      approval={{
-        id: data.approval_id,
-        status: data.status,
-        action: data.action ?? null,
-      }}
-    />
-  );
+  return <WorkflowDraftCard draft={parsed.data} approval={data} />;
 }
