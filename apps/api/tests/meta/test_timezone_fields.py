@@ -28,7 +28,7 @@ _STORED_FROM: dict[str, tuple[type[BaseModel], str]] = {
 
 def _carries_validator(annotation: object) -> bool:
     if get_origin(annotation) is Annotated:
-        return _VALIDATOR in annotation.__metadata__ or _carries_validator(get_args(annotation)[0])
+        return _VALIDATOR in get_args(annotation)[1:] or _carries_validator(get_args(annotation)[0])
     return any(_carries_validator(arg) for arg in get_args(annotation))
 
 

@@ -32,9 +32,10 @@ from sqlalchemy.dialects.postgresql import JSONB, REGCLASS, insert
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.sql.dml import Delete, Update
 from sqlalchemy.sql.elements import Null
-from sqlalchemy.types import DateTime, Text
+from sqlalchemy.types import Text
 
 from app.db.postgresql import Base, postgres_json
+from app.db.tables.columns import AwareDateTime
 from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 from gaia_db_migration.spec import Row
 
@@ -137,7 +138,11 @@ def row_problems(name: str, row: Row) -> list[str]:
                 problems.append(f"{name}.{column.name}: NOT NULL, not set")
         elif is_null and not column.nullable:
             problems.append(f"{name}.{column.name}: NOT NULL, null")
-        elif not is_null and isinstance(column.type, DateTime) and not isinstance(value, datetime):
+        elif (
+            not is_null
+            and isinstance(column.type, AwareDateTime)
+            and not isinstance(value, datetime)
+        ):
             problems.append(f"{name}.{column.name}: a timestamp held as {type(value).__name__}")
     return problems
 

@@ -1,12 +1,13 @@
 """Derive, from each collection's document model, which stored strings may keep their value.
 
 A string keeps its value only where the model says it is structural: a member of an enum or
-Literal, a pattern-constrained string, or a non-string type (a timestamp or number stored as a string).
+Literal, a pattern-constrained string, a ValidTimezone, or a non-string type (a timestamp or
+number stored as a string).
 Identifier fields keep only values in an opaque-token format. Every other string, and every
 string in a collection with no model, is overwritten.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 import importlib
@@ -18,6 +19,7 @@ from pydantic import BaseModel, EmailStr
 
 from app.db import repositories
 from app.db.repositories.postgres_base import _PostgresBase
+from app.utils.timezone import ValidTimezone
 from gaia_db_migration.paths import ARRAY_MARKER, MAP_KEY
 from gaia_db_migration.stored_models import (
     ENTRY_VARIANTS,
@@ -33,6 +35,8 @@ ALWAYS_KEPT_PATHS = frozenset({"_id"})
 #: Collections whose _id is a name the code defines (a release step), not a generated id: kept
 #: as it is, after the PII guard checks it, so the snapshot names the steps the release reads.
 CODE_NAMED_IDS = frozenset({"deploy_steps"})
+#: The validator a ValidTimezone carries, holding its string to an IANA name or an offset.
+ZONE_VALIDATOR = get_args(ValidTimezone)[1]
 
 
 class StringRule(Enum):
@@ -183,6 +187,14 @@ def policy_for(
     return ModelPolicy(walk.rules, frozenset(walk.declared))
 
 
+def _holds_a_shape(metadata: Sequence[object]) -> bool:
+    """Whether a field's constraints hold its string to a fixed shape: a pattern, or a zone."""
+    return any(
+        getattr(constraint, "pattern", None) or constraint is ZONE_VALIDATOR
+        for constraint in metadata
+    )
+
+
 def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
     if model in walk.visiting:
         return
@@ -191,7 +203,7 @@ def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
         stored = info.alias or name
         path = f"{prefix}{stored}"
         walk.declared.add(path)
-        if any(getattr(constraint, "pattern", None) for constraint in info.metadata):
+        if _holds_a_shape(info.metadata):
             walk.rules[path] = StringRule.KEEP
         else:
             _collect(info.annotation, path, stored, walk)
@@ -208,7 +220,9 @@ def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
 def _collect(annotation: object, path: str, name: str, walk: _Walk) -> None:
     origin = get_origin(annotation)
     args = get_args(annotation)
-    if origin is Annotated:
+    if origin is Annotated and _holds_a_shape(args[1:]):
+        walk.rules[path] = StringRule.KEEP
+    elif origin is Annotated:
         _collect(args[0], path, name, walk)
     elif origin in (Union, types.UnionType):
         for arg in args:

@@ -48370,20 +48370,6 @@
       "post": {
         "description": "Complete user onboarding by storing the user's preferences.\n\nNothing is generated here: the personalization pipeline fires when the user\nconnects Gmail, not at signup.",
         "operationId": "onboarding_complete_user_onboarding",
-        "parameters": [
-          {
-            "description": "User's timezone identifier",
-            "in": "header",
-            "name": "x-timezone",
-            "required": false,
-            "schema": {
-              "default": "UTC",
-              "description": "User's timezone identifier",
-              "title": "X-Timezone",
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "content": {
             "application/json": {

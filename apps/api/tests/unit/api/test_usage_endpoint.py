@@ -5,6 +5,7 @@ Tests cover:
 - GET /api/v1/usage/history
 """
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -257,7 +258,8 @@ class TestGetUsageActivity:
         self, client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
     ):
         kolkata = FAKE_USER.model_copy(update={"timezone": "Asia/Kolkata"})
-        monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: kolkata)
+        dependency: Callable[..., object] = get_current_user
+        monkeypatch.setitem(test_app.dependency_overrides, dependency, lambda: kolkata)
         mock_result = UsageActivityResponse(
             days=[
                 ActivityDay(

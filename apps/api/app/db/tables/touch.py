@@ -29,6 +29,8 @@ BEGIN
 END
 $$
 """,
+    f"COMMENT ON FUNCTION {ROW_TRIGGERS_SUSPENDED}() IS "
+    "'Whether this transaction set gaia.suspend_row_triggers, so every row trigger skips its rows'",
     "COMMENT ON FUNCTION touch_updated_at() IS "
     "'Stamps updated_at with now() on every UPDATE that did not set it itself'",
 )

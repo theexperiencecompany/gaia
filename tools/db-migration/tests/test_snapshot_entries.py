@@ -12,6 +12,7 @@ from tests.unit.services.conversation import log_helpers
 
 from app.constants.integrations import IntegrationStatus
 from app.models.conversation_log_models import ConversationSource, WaitCondition, WaitMet
+from app.utils.timezone import ValidTimezone
 
 ENVELOPE = {"_id", *StoredEntryEnvelope.model_fields}
 SAMPLES: tuple[BaseModel, ...] = (
@@ -170,6 +171,16 @@ def test_a_timestamp_held_as_text_stays_a_timestamp(anonymiser: Anonymiser) -> N
     stored = {"createdAt": "2026-03-07T09:41:12.334392+00:00"}
 
     assert anonymiser.document(stored, policy_for((_Head,))) == stored
+
+
+def test_a_validated_timezone_keeps_its_zone(anonymiser: Anonymiser) -> None:
+    class _Run(BaseModel):
+        timezone: ValidTimezone
+        home_timezone: ValidTimezone | None = None
+
+    stored = {"timezone": "Asia/Kolkata", "home_timezone": "+05:30"}
+
+    assert anonymiser.document(stored, policy_for((_Run,))) == stored
 
 
 def test_a_stored_copy_of_a_derived_enum_keeps_its_member(anonymiser: Anonymiser) -> None:

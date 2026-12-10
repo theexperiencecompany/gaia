@@ -4,6 +4,7 @@ Covers the MAX_PAGE_NUMBER page bound on the memory list endpoint and the
 happy path with the memory engine faked.
 """
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -90,7 +91,8 @@ class TestMemoryEpisodes:
         self, client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         kolkata = FAKE_USER.model_copy(update={"timezone": "Asia/Kolkata"})
-        monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: kolkata)
+        dependency: Callable[..., object] = get_current_user
+        monkeypatch.setitem(test_app.dependency_overrides, dependency, lambda: kolkata)
         with (
             time_machine.travel(datetime(2026, 6, 14, 20, 0, tzinfo=UTC), tick=False),
             patch(

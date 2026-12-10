@@ -54,14 +54,14 @@ def test_a_reminder_timezone_naming_no_zone_is_refused_not_stored_as_utc() -> No
 @pytest.mark.parametrize("field", ["timezone_offset", "stop_after_timezone_offset"])
 def test_a_reminder_offset_out_of_range_is_refused_not_run_in_utc(field: str) -> None:
     with pytest.raises(ValidationError, match="timezone"):
-        CreateReminderToolRequest(
-            payload=PAYLOAD, home_timezone="Asia/Kolkata", **{field: "+24:00"}
+        CreateReminderToolRequest.model_validate(
+            {"payload": PAYLOAD, "home_timezone": "Asia/Kolkata", field: "+24:00"}
         )
 
 
 def test_a_reminder_home_timezone_naming_no_zone_is_refused() -> None:
     with pytest.raises(ValidationError, match="timezone"):
-        CreateReminderToolRequest(payload=PAYLOAD, home_timezone=BAD)
+        CreateReminderToolRequest.model_validate({"payload": PAYLOAD, "home_timezone": BAD})
 
 
 def test_a_user_profile_timezone_naming_no_zone_is_refused() -> None:

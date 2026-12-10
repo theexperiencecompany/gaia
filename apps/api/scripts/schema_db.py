@@ -22,6 +22,8 @@ import sys
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
+from sqlalchemy import create_engine, make_url
+from sqlalchemy.pool import NullPool
 
 API_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API_DIR))
@@ -29,6 +31,7 @@ sys.path.insert(0, str(API_DIR))
 import tests.offline_env  # noqa: F401 -- must run before any app import
 
 from app.db.role_timeouts import LOGIN_ROLE, RoleSettings, role_timeout_statements, role_timeouts
+from app.db.schema_migrations import validate_constraints
 from app.db.tables.release import UpgradeStepRow
 
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/gaia"  # pragma: allowlist secret
@@ -300,7 +303,7 @@ def scratch_database(server_url: str) -> str:
 
 
 def fresh(server_url: str) -> str:
-    """Recreate the scratch database, migrate it to head, and return its DSN."""
+    """Recreate the scratch database, migrate and validate it as a release does, and return its DSN."""
     name = scratch_database(server_url)
     with psycopg.connect(_with_database(server_url, "postgres"), autocommit=True) as conn:
         conn.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
@@ -317,6 +320,12 @@ def fresh(server_url: str) -> str:
         check=True,
         stdout=sys.stderr,
     )
+    engine = create_engine(
+        make_url(scratch).set(drivername="postgresql+psycopg"), poolclass=NullPool
+    )
+    with engine.begin() as connection:
+        validate_constraints(connection)
+    engine.dispose()
     return scratch
 
 
