@@ -33,7 +33,7 @@ export default function DraftedWorkflowApproval({
       draft={parsed.data}
       approval={{
         id: data.approval_id,
-        pending,
+        status: data.status,
         action: data.action ?? null,
       }}
     />

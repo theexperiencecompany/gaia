@@ -24,6 +24,7 @@ from app.constants.waits import QUESTION_TTL
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.conversations import conversation_repository
 from app.models.wait_models import WaitDocument
+from app.services import question_service
 from app.services.conversation.ports import PlainReplyAnswer
 from app.services.delivery.chat_channel import bot_chat_address
 from app.services.hil.errors import OpenItemRefusedError
@@ -31,7 +32,6 @@ from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import PendingApproval, pending_approvals
 from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
-from app.services.question_service import questions_sent_to, resume_with_answer
 
 
 class OpenItemKind(StrEnum):
@@ -99,12 +99,18 @@ async def answer_open_item(
     if item.kind is OpenItemKind.QUESTION:
         if not answer.answer:
             raise OpenItemRefusedError("A question is answered with the user's words, in answer.")
-        [question] = [
-            sent
-            for sent in await _questions_sent_here(user_id, conversation_id)
-            if sent.id == item_id
-        ]
-        return await resume_with_answer(question, answer.answer, "reply")
+        question = next(
+            (
+                sent
+                for sent in await _questions_sent_here(user_id, conversation_id)
+                if sent.id == item_id
+            ),
+            None,
+        )
+        if question is None:
+            # Answered elsewhere since the list was read: nothing is left to resume.
+            return False
+        return await question_service.resume_with_answer(question, answer.answer, "reply")
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")
     if item.consent and answer.decision == "approve":
@@ -214,4 +220,4 @@ async def _questions_sent_here(user_id: str, conversation_id: str) -> list[WaitD
     source = await conversation_repository.get_source(conversation_id, user_id=user_id)
     if source not in BOT_CONVERSATION_SOURCES:
         return []
-    return await questions_sent_to(user_id, bot_chat_address(source, user_id))
+    return await question_service.questions_sent_to(user_id, bot_chat_address(source, user_id))

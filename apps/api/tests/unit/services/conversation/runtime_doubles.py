@@ -34,6 +34,7 @@ from app.models.conversation_log_models import (
     WithdrawApprovals,
 )
 from app.models.work_cancel_models import WorkCancelled
+from app.services.conversation import ports as conversation_ports
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     NOTHING_KEPT,
@@ -48,7 +49,6 @@ from app.services.conversation.ports import (
     FoldPlan,
     Kept,
     KeptReader,
-    PlainReplyAnswer,
     Reacted,
     RunEvent,
     RuntimePorts,
@@ -779,7 +779,7 @@ class ScriptedApprovals:
 
     async def __call__(
         self, conversation_id: str, user_id: str, message_text: str
-    ) -> PlainReplyAnswer | None:
+    ) -> conversation_ports.PlainReplyAnswer | None:
         self.asked.append(message_text)
         if self.decision is None or self.ports is None:
             return None
@@ -795,8 +795,10 @@ class ScriptedApprovals:
         )
         await accept(self.ports, conversation_id, user_id, entry)
         if self.decision == "approve":
-            return PlainReplyAnswer(turn_fact=None)
-        return PlainReplyAnswer(turn_fact=f"decided {approval_id}: {self.decision}")
+            return conversation_ports.PlainReplyAnswer(turn_fact=None)
+        return conversation_ports.PlainReplyAnswer(
+            turn_fact=f"decided {approval_id}: {self.decision}"
+        )
 
 
 CONVERSATION = "c1"

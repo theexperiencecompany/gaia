@@ -72,7 +72,7 @@ export default function WorkflowDraftCard({
 
   const display = getTriggerDisplay();
   // A decided approval's card is its tool row's chip; the modal outlives it while it saves.
-  const showCard = approval === undefined || approval.pending;
+  const showCard = approval === undefined || approval.status === "waiting";
 
   return (
     <>

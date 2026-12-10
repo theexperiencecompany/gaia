@@ -37,9 +37,8 @@ from app.schemas.hil_schemas import (
 )
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import DecisionTaken
-from app.services.hil import ledger_decide
+from app.services.hil import errors as hil_errors, ledger_decide
 from app.services.hil.errors import (
-    ApprovalArgsNotEditableError,
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
     LedgerDriftError,
@@ -2388,7 +2387,7 @@ class TestApproveWithEditedArgs:
     async def test_a_tool_that_takes_no_edits_refuses_changed_args(self) -> None:
         repo = _repo(_row())
         repo.amend_args = AsyncMock(return_value=True)
-        with pytest.raises(ApprovalArgsNotEditableError):
+        with pytest.raises(hil_errors.ApprovalArgsNotEditableError):
             await self._decide(repo, decision="approve", args=_DRAFT)
         repo.amend_args.assert_not_awaited()
         repo.settle.assert_not_awaited()

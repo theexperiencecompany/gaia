@@ -1154,15 +1154,15 @@ def test_a_card_approved_with_a_change_owes_a_re_ask_until_the_next_settle() -> 
         feedback="use my other email",
     )
     owed = _accept(_before_park(), 6, amended).state
-    assert owed.owes_re_ask and not owed.asking
+    assert owed.amended_approvals and not owed.asking
 
     plain = amended.model_copy(update={"feedback": None})
-    assert not _accept(_before_park(), 6, plain).state.owes_re_ask
+    assert not _accept(_before_park(), 6, plain).state.amended_approvals
 
     asked_again = _accept(owed, 7, user("u2")).state
     opened_reply = _accept(asked_again, 8, opened("r2-open", "r2")).state
     answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
-    assert not answered.owes_re_ask
+    assert not answered.amended_approvals
 
 
 def test_a_settle_through_the_amending_decision_owes_no_re_ask() -> None:
@@ -1178,4 +1178,4 @@ def test_a_settle_through_the_amending_decision_owes_no_re_ask() -> None:
     opened_reply = _accept(owed, 8, opened("r2-open", "r2")).state
     answered = _accept(opened_reply, 9, settled("r2", ["u2"], 7, reply_id="r2")).state
     assert answered.settled_through == 7
-    assert not answered.owes_re_ask
+    assert not answered.amended_approvals

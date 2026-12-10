@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.constants.hil import ApprovalDecision
 from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
 
 
@@ -19,7 +20,9 @@ from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
         ("yes do it", "approve"),
     ],
 )
-def test_a_reply_of_one_plain_word_decides_every_item(message: str, every: str) -> None:
+def test_a_reply_of_one_plain_word_decides_every_item(
+    message: str, every: ApprovalDecision
+) -> None:
     assert read_plain_decisions(message) == PlainDecisions(every=every)
 
 
@@ -35,7 +38,7 @@ def test_a_reply_of_one_plain_word_decides_every_item(message: str, every: str) 
     ],
 )
 def test_a_numbered_reply_decides_each_number_it_names(
-    message: str, numbered: tuple[tuple[int, str], ...]
+    message: str, numbered: tuple[tuple[int, ApprovalDecision], ...]
 ) -> None:
     assert read_plain_decisions(message) == PlainDecisions(numbered=numbered)
 

@@ -36,6 +36,7 @@ from app.services.hil.pending import PendingApproval
 from app.services.hil.prompts import INSTANT_DENY_FACT
 
 MODULE = "app.services.hil.open_items"
+QUESTIONS = "app.services.question_service"
 USER = "6812f0b3c9a14e2b7d5a91cc"
 CHAT = "tg-conv"
 
@@ -83,9 +84,9 @@ def seams() -> Iterator[Seams]:
     """Serve a Telegram chat with no question sent to it yet, both resolvers recording."""
     with (
         patch(f"{MODULE}.conversation_repository.get_source", _telegram_chat),
-        patch(f"{MODULE}.questions_sent_to", AsyncMock(return_value=[])) as sent,
+        patch(f"{QUESTIONS}.questions_sent_to", AsyncMock(return_value=[])) as sent,
         patch(f"{MODULE}.decide_ledger", AsyncMock(side_effect=_committed)) as decide,
-        patch(f"{MODULE}.resume_with_answer", AsyncMock(return_value=True)) as resume,
+        patch(f"{QUESTIONS}.resume_with_answer", AsyncMock(return_value=True)) as resume,
     ):
         yield Seams(decide=decide, resume=resume, sent=sent)
 
@@ -358,6 +359,17 @@ class TestTheAiAnswer:
             assert await answer_open_item(USER, CHAT, "q1", ItemAnswer(answer="the work one"))
 
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
+
+    async def test_a_question_answered_elsewhere_meanwhile_reports_nothing_changed(
+        self, seams: Seams
+    ) -> None:
+        seams.sent.side_effect = [[_question()], []]
+        with _waiting():
+            assert (
+                await answer_open_item(USER, CHAT, "q1", ItemAnswer(answer="the work one")) is False
+            )
+
+        seams.resume.assert_not_awaited()
 
     async def test_an_answer_that_came_second_reports_nothing_changed(self, seams: Seams) -> None:
         seams.decide.side_effect = None

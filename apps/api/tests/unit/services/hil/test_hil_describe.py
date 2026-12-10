@@ -9,7 +9,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import describe_action, describe_call
+from app.services.hil.describe import describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -223,13 +223,6 @@ class TestFallback:
 
     def test_the_fallback_confirm_verb_is_generic(self) -> None:
         assert describe("GMAIL_DELETE_LABEL", {}, "Gmail").confirm == "go ahead"
-
-    def test_the_action_keeps_the_integrations_own_case(self) -> None:
-        assert describe_action("GMAIL_DELETE_LABEL", "Gmail") == "Delete label in Gmail"
-        assert describe_action("create_todo", None) == "Add a todo"
-
-    def test_an_unmapped_tool_with_no_integration_names_only_its_action(self) -> None:
-        assert describe_action("archive_old_notes", None) == "Archive old notes"
 
 
 class TestWhen:

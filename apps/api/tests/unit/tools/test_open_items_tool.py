@@ -2,6 +2,8 @@
 
 from unittest.mock import AsyncMock, patch
 
+from langchain_core.runnables import RunnableConfig
+from pydantic import BaseModel
 import pytest
 
 from app.agents.tools.open_items_tool import answer_open_item
@@ -11,7 +13,7 @@ USER = "507f1f77bcf86cd799439011"
 ANSWER = "app.agents.tools.open_items_tool.answer_item"
 
 
-def _config(**configurable: str) -> dict[str, dict[str, str]]:
+def _config(**configurable: str) -> RunnableConfig:
     return {"configurable": {"user_id": USER, **configurable}}
 
 
@@ -39,7 +41,9 @@ class TestAnswerOpenItem:
         answer.assert_awaited_once_with(USER, "conv-1", "ap1", ItemAnswer("approve"))
 
     def test_the_decision_its_change_and_a_question_answer_are_separate_inputs(self) -> None:
-        assert set(answer_open_item.tool_call_schema.model_json_schema()["properties"]) == {
+        schema = answer_open_item.tool_call_schema
+        assert isinstance(schema, type) and issubclass(schema, BaseModel)
+        assert set(schema.model_json_schema()["properties"]) == {
             "item_id",
             "decision",
             "change",

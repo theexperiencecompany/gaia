@@ -32,7 +32,7 @@ function setup() {
   const onCreated = vi.fn(() => Promise.resolve());
   const initialApproval: DraftApproval = {
     id: "appr-1",
-    pending: true,
+    status: "waiting",
     action: null,
   };
   const hook = renderHook(
@@ -56,7 +56,7 @@ describe("saving a drafted workflow through its approval", () => {
       args: DRAFT,
     });
     hook.rerender({
-      approval: { id: "appr-1", pending: false, action: "executing" },
+      approval: { id: "appr-1", status: "approved", action: "executing" },
     });
     expect(dispatch).not.toHaveBeenCalledWith({
       type: "phase",
@@ -65,7 +65,7 @@ describe("saving a drafted workflow through its approval", () => {
     expect(onCreated).not.toHaveBeenCalled();
 
     hook.rerender({
-      approval: { id: "appr-1", pending: false, action: "executed" },
+      approval: { id: "appr-1", status: "approved", action: "executed" },
     });
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "success" });
     expect(onCreated).toHaveBeenCalledTimes(1);
@@ -77,7 +77,7 @@ describe("saving a drafted workflow through its approval", () => {
 
     await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
     hook.rerender({
-      approval: { id: "appr-1", pending: false, action: "failed" },
+      approval: { id: "appr-1", status: "approved", action: "failed" },
     });
 
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });
@@ -94,7 +94,20 @@ describe("saving a drafted workflow through its approval", () => {
 
     await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
     hook.rerender({
-      approval: { id: "appr-1", pending: false, action: "executed" },
+      approval: { id: "appr-1", status: "approved", action: "executed" },
+    });
+
+    expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it("ends the wait when the work was stopped before the workflow was created", async () => {
+    postApprovalDecision.mockResolvedValue({ success: true });
+    const { hook, dispatch, onCreated } = setup();
+
+    await act(() => hook.result.current?.(DRAFT) ?? Promise.resolve());
+    hook.rerender({
+      approval: { id: "appr-1", status: "cancelled", action: null },
     });
 
     expect(dispatch).toHaveBeenCalledWith({ type: "phase", phase: "error" });

@@ -28,9 +28,12 @@ from app.services.workflow.workflow_utils import (
     drafted_workflow,
     get_workflow_id,
 )
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowCreated
 
 USER_ID = "507f1f77bcf86cd799439011"
 SERVICE = "app.services.workflow.service.WorkflowService"
+UTILS = "app.services.workflow.workflow_utils"
 
 
 def _draft(**overrides: object) -> FinalizedOutput:
@@ -600,7 +603,10 @@ class TestCreateDrafted:
             _draft(cron_expression="0 9 * * *"), WorkflowDelivery.NOW, "Asia/Kolkata"
         )
 
-        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+        with (
+            patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create,
+            patch(f"{UTILS}.capture") as capture,
+        ):
             mock_create.return_value = _workflow(
                 TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *"), id="wf_1"
             )
@@ -613,6 +619,22 @@ class TestCreateDrafted:
         assert kwargs["request"].trigger_config.enabled is True
         assert result["data"] == {"status": "created", "workflow_id": "wf_1"}
         assert "Morning digest" in result["message"]
+        capture.assert_called_once_with(
+            UserId(USER_ID),
+            WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="now"),
+        )
+
+    async def test_a_workflow_that_fails_to_save_is_not_counted(self) -> None:
+        drafted = drafted_workflow(_draft(), WorkflowDelivery.NOW, "UTC")
+
+        with (
+            patch(f"{SERVICE}.create_workflow", AsyncMock(side_effect=RuntimeError("db down"))),
+            patch(f"{UTILS}.capture") as capture,
+            pytest.raises(RuntimeError, match="db down"),
+        ):
+            await create_drafted(drafted, USER_ID, MagicMock(), "UTC")
+
+        capture.assert_not_called()
 
     async def test_a_drafted_trigger_starts_enabled(self) -> None:
         drafted = drafted_workflow(_draft(), WorkflowDelivery.NOW, "UTC")

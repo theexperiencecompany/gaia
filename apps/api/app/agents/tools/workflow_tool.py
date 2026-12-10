@@ -49,7 +49,6 @@ from app.models.workflow_tool_models import (
     WorkflowToolError,
     WorkflowToolSuccess,
 )
-from app.services.analytics_service import capture
 from app.services.briefing.errors import BriefsOffError, refuse_a_missing_brief
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.subagent_output import parse_subagent_response
@@ -67,8 +66,6 @@ from app.services.workflow.workflow_utils import (
     success_response,
 )
 from app.utils.timezone import home_timezone_from_config
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log
 
 SUBAGENT_WORKFLOW_TOOLS = _SUBAGENT_WORKFLOW_TOOLS
@@ -187,14 +184,6 @@ async def create_workflow(
                 )
 
                 if direct_result is not None:
-                    capture(
-                        UserId(user_id),
-                        WorkflowCreated(
-                            origin="chat_agent",
-                            trigger_type=draft.backend_trigger_type.value,
-                            delivery=delivery.value,
-                        ),
-                    )
                     return direct_result
 
                 # Fall through to draft card if direct creation failed
@@ -264,16 +253,7 @@ async def create_drafted_workflow(
     user_id = get_user_id(config)
     drafted = DraftedWorkflow.model_validate(fields)
     user_timezone = home_timezone_from_config(config).value
-    created = await create_drafted(drafted, user_id, current_stream_writer(), user_timezone)
-    capture(
-        UserId(user_id),
-        WorkflowCreated(
-            origin="chat_agent",
-            trigger_type=drafted.trigger_config.type.value,
-            delivery=drafted.delivery.value,
-        ),
-    )
-    return created
+    return await create_drafted(drafted, user_id, current_stream_writer(), user_timezone)
 
 
 @tool

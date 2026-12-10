@@ -27,8 +27,11 @@ from app.models.workflow_tool_models import (
     WorkflowToolError,
     WorkflowToolSuccess,
 )
+from app.services.analytics_service import capture
 from app.services.wait_service import wait_for_user
 from app.services.workflow.subagent_output import FinalizedOutput
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log
 
 
@@ -202,7 +205,7 @@ def drafted_workflow(
 async def create_drafted(
     drafted: DraftedWorkflow, user_id: str, writer: StreamWriter, user_timezone: str
 ) -> WorkflowToolSuccess[WorkflowStatusData]:
-    """Create a drafted workflow and show its workflow_created card."""
+    """Create a drafted workflow the chat agent made and show its workflow_created card."""
     from app.services.workflow.service import WorkflowService
 
     request = CreateWorkflowRequest(**drafted.model_dump(), generate_immediately=True)
@@ -225,6 +228,14 @@ async def create_drafted(
     )
     writer(tool_card("workflow_created", created))
     log.info(f"{LogTag.WORKFLOW} Created workflow", id=workflow.id)
+    capture(
+        UserId(user_id),
+        WorkflowCreated(
+            origin="chat_agent",
+            trigger_type=drafted.trigger_config.type.value,
+            delivery=drafted.delivery.value,
+        ),
+    )
     return success_response(
         {"status": "created", "workflow_id": workflow.id},
         f"Workflow '{workflow.title}' created and activated.",

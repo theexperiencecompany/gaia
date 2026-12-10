@@ -12,6 +12,10 @@ import ApprovalRequestSection from "./ApprovalRequestSection";
 import ApprovalReviewSheet from "./ApprovalReviewSheet";
 import DraftedWorkflowApproval from "./DraftedWorkflowApproval";
 
+function isDraft(item: ApprovalRequestData): boolean {
+  return item.gated_tool_name === CREATE_DRAFTED_WORKFLOW_TOOL;
+}
+
 interface ApprovalRequestGroupProps {
   items: ApprovalRequestData[];
 }
@@ -30,8 +34,6 @@ export default function ApprovalRequestGroup({
     useState<ApprovalDecision | null>(null);
 
   const pending = items.filter((item) => item.status === "waiting");
-  const isDraft = (item: ApprovalRequestData) =>
-    item.gated_tool_name === CREATE_DRAFTED_WORKFLOW_TOOL;
   const drafts = items.filter(isDraft);
   const pendingCards = pending.filter((item) => !isDraft(item));
   const [sheetOpen, setSheetOpen] = useState(false);

@@ -294,7 +294,7 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
-            "app.services.hil.open_items.questions_sent_to",
+            "app.services.question_service.questions_sent_to",
             AsyncMock(return_value=[]),
             create=True,
         ),

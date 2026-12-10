@@ -29,8 +29,6 @@ from app.schemas.integrations.responses import (
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.utils.timezone import home_timezone_from_config
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.workflows import WorkflowCreated
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
 
@@ -282,7 +280,6 @@ class TestCreateWorkflow:
         direct_result = {"success": True, "data": {"id": "wf-new"}}
 
         with (
-            patch(f"{MODULE}.capture") as capture,
             patch(f"{MODULE}.current_stream_writer") as mock_writer_factory,
             patch(f"{MODULE}.parse_subagent_response", return_value=parsed),
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
@@ -304,10 +301,6 @@ class TestCreateWorkflow:
 
         assert result == direct_result
         assert mock_direct.await_args.kwargs["delivery"] is WorkflowDelivery.NOW
-        capture.assert_called_once_with(
-            UserId(FAKE_USER_ID),
-            WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="now"),
-        )
 
     async def test_direct_creation_fallback_to_draft(self) -> None:
         """When direct creation fails, falls back to streaming draft."""
@@ -317,7 +310,6 @@ class TestCreateWorkflow:
         parsed = _make_parsed_result(mode="finalized", draft=draft)
 
         with (
-            patch(f"{MODULE}.capture") as capture,
             patch(f"{MODULE}.current_stream_writer") as mock_writer_factory,
             patch(f"{MODULE}.parse_subagent_response", return_value=parsed),
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
@@ -326,7 +318,7 @@ class TestCreateWorkflow:
                 f"{MODULE}.create_workflow_directly",
                 new_callable=AsyncMock,
                 return_value=None,
-            ),
+            ) as mock_direct,
         ):
             writer = _writer_mock()
             mock_writer_factory.return_value = writer
@@ -340,7 +332,7 @@ class TestCreateWorkflow:
 
         assert result["success"] is True
         assert result["data"]["status"] == "drafted"
-        capture.assert_not_called()  # counted once its approval creates it
+        mock_direct.assert_awaited_once()
 
 
 class TestCreateDraftedWorkflow:
@@ -352,13 +344,12 @@ class TestCreateDraftedWorkflow:
         assert create_drafted_workflow.args_schema is DraftedWorkflow
         assert CREATE_DRAFTED_WORKFLOW_TOOL in ALWAYS_ASK_TOOLS
 
-    async def test_running_it_creates_the_drafted_workflow_and_counts_it(self) -> None:
+    async def test_running_it_creates_the_drafted_workflow(self) -> None:
         from app.agents.tools.workflow_tool import create_drafted_workflow
 
         created = {"success": True, "data": {"status": "created", "workflow_id": "wf-1"}}
         writer = _writer_mock()
         with (
-            patch(f"{MODULE}.capture") as capture,
             patch(f"{MODULE}.current_stream_writer", return_value=writer),
             patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
         ):
@@ -378,10 +369,6 @@ class TestCreateDraftedWorkflow:
         assert (drafted.title, drafted.trigger_config.cron_expression) == (
             "Morning digest",
             "0 9 * * *",
-        )
-        capture.assert_called_once_with(
-            UserId(FAKE_USER_ID),
-            WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="brief"),
         )
 
 

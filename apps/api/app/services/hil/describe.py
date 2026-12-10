@@ -88,11 +88,6 @@ def describe_call(
     )
 
 
-def describe_action(tool_name: str, integration_name: str | None) -> str:
-    """Name the kind of action a tool takes, e.g. Send an email, without reading its arguments."""
-    return _spec(tool_name, {}, integration_name).action
-
-
 def _spec(
     tool_name: str, args: Mapping[str, object], integration_name: str | None
 ) -> ToolDescription:

@@ -530,11 +530,6 @@ class ConversationState(BaseModel):
         """Return the pending approvals in the one order every surface numbers them: the screen's."""
         return tuple(approval for item in self.work for approval in item.pending_approvals)
 
-    @property
-    def owes_re_ask(self) -> bool:
-        """Whether live work owes the user a re-ask: a card it asked was approved with a change since the last settle."""
-        return bool(self.amended_approvals)
-
 
 class KickStep(BaseModel):
     """Run advance for this conversation."""
