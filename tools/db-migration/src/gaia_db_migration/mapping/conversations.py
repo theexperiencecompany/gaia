@@ -28,6 +28,7 @@ from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY
 from app.services.conversation.log_store_claim import alive_key
 from gaia_db_migration.build import Rules, Shape, collection, mongo_id, plain
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.legacy_zones import legacy_zones
 from gaia_db_migration.load import DocumentKey
 from gaia_db_migration.mapping.keys import (
     CONVERSATION_OWNERS,
@@ -36,6 +37,7 @@ from gaia_db_migration.mapping.keys import (
     USERS,
     WORKFLOWS,
 )
+from gaia_db_migration.model_policy import zone_paths
 from gaia_db_migration.normalise import (
     default_fields,
     document_time,
@@ -57,6 +59,7 @@ from gaia_db_migration.spec import (
 )
 from gaia_db_migration.stored_models import (
     ENTRY_ADAPTER,
+    ENTRY_VARIANTS,
     StoredConversationHead,
     StoredEntryEnvelope,
 )
@@ -358,7 +361,7 @@ async def _export_entries(keys: Sequence[DocumentKey]) -> Mapping[DocumentKey, R
 ENTRY_SPEC = CollectionSpec(
     collection="conversation_entries",
     tables=("conversation_entries",),
-    normalisers=(tool_data_empty_as_null,),
+    normalisers=(tool_data_empty_as_null, legacy_zones(zone_paths(*ENTRY_VARIANTS))),
     references=(
         OWNED,
         Reference(("conversation_id", "user_id"), CONVERSATION_OWNERS, OnMissing.DROP),

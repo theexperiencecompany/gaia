@@ -123,3 +123,37 @@ mixed_types:
     observed: {string: 369, object: 2}
     proposal: none needed if goals is archived
     approved: true
+
+# Timezone values ValidTimezone refuses, written by an old client (397 users created 2025-08..2025-11,
+# a few workflows' trigger_config). Founder decision 2026-12-10: convert, never quarantine.
+# legacy_zones.py applies it to every field a stored model types ValidTimezone:
+#   - an offset without a colon becomes the same offset as ±HH:MM, exactly (+04 -> +04:00, +0330 -> +03:30);
+#   - an abbreviation becomes the zone below;
+#   - a value in neither quarantines, its value in the reason.
+# Export-back writes the converted value back, not the original spelling.
+legacy_timezones:
+  IST: Asia/Kolkata
+  CST: America/Chicago
+  CDT: America/Chicago
+  EDT: America/New_York
+  PST: America/Los_Angeles
+  PDT: America/Los_Angeles
+  CEST: Europe/Berlin
+  EEST: Europe/Athens
+  BST: Europe/London
+  WEST: Europe/Lisbon
+  MSK: Europe/Moscow
+  SAST: Africa/Johannesburg
+  WAT: Africa/Lagos
+  EAT: Africa/Nairobi
+  CAT: Africa/Maputo
+  AEST: Australia/Sydney
+  NZST: Pacific/Auckland
+  NZDT: Pacific/Auckland
+  JST: Asia/Tokyo
+  KST: Asia/Seoul
+  WIB: Asia/Jakarta
+  WITA: Asia/Makassar
+  WIT: Asia/Jayapura
+  IDT: Asia/Jerusalem
+  AST: America/Halifax

@@ -112,6 +112,8 @@ class _Walk:
     rules: dict[str, Rule]
     declared: set[str] = field(default_factory=set)
     visiting: set[type] = field(default_factory=set)
+    #: The paths a ValidTimezone holds.
+    zones: set[str] = field(default_factory=set)
 
 
 def _matches(pattern: list[str], segments: list[str]) -> bool:
@@ -187,12 +189,23 @@ def policy_for(
     return ModelPolicy(walk.rules, frozenset(walk.declared))
 
 
-def _holds_a_shape(metadata: Sequence[object]) -> bool:
-    """Whether a field's constraints hold its string to a fixed shape: a pattern, or a zone."""
-    return any(
-        getattr(constraint, "pattern", None) or constraint is ZONE_VALIDATOR
-        for constraint in metadata
-    )
+def _kept_by_shape(metadata: Sequence[object], path: str, walk: _Walk) -> bool:
+    """Keep path when its constraints hold its string to a fixed shape: a pattern, or a zone."""
+    zone = ZONE_VALIDATOR in metadata
+    if not zone and not any(getattr(constraint, "pattern", None) for constraint in metadata):
+        return False
+    walk.rules[path] = StringRule.KEEP
+    if zone:
+        walk.zones.add(path)
+    return True
+
+
+def zone_paths(*models: type[BaseModel]) -> frozenset[str]:
+    """Return every stored path at which one of models holds a ValidTimezone."""
+    walk = _Walk(rules={})
+    for model in models:
+        _collect_model(model, "", walk)
+    return frozenset(walk.zones)
 
 
 def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
@@ -203,9 +216,7 @@ def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
         stored = info.alias or name
         path = f"{prefix}{stored}"
         walk.declared.add(path)
-        if _holds_a_shape(info.metadata):
-            walk.rules[path] = StringRule.KEEP
-        else:
+        if not _kept_by_shape(info.metadata, path, walk):
             _collect(info.annotation, path, stored, walk)
     # A document stores what a computed field derives (an account's status); its value is the
     # model's to check, so it keeps the same rules a declared field of its type would.
@@ -220,10 +231,9 @@ def _collect_model(model: type[BaseModel], prefix: str, walk: _Walk) -> None:
 def _collect(annotation: object, path: str, name: str, walk: _Walk) -> None:
     origin = get_origin(annotation)
     args = get_args(annotation)
-    if origin is Annotated and _holds_a_shape(args[1:]):
-        walk.rules[path] = StringRule.KEEP
-    elif origin is Annotated:
-        _collect(args[0], path, name, walk)
+    if origin is Annotated:
+        if not _kept_by_shape(args[1:], path, walk):
+            _collect(args[0], path, name, walk)
     elif origin in (Union, types.UnionType):
         for arg in args:
             _collect(arg, path, name, walk)

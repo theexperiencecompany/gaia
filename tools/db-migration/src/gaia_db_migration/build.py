@@ -23,7 +23,9 @@ from app.db.postgresql import Base
 from app.db.repositories.postgres_base import _PostgresBase
 from app.models.document_models import Document
 from gaia_db_migration.fidelity import UnfaithfulParseError, as_stored, canonical, parse
+from gaia_db_migration.legacy_zones import legacy_zones
 from gaia_db_migration.load import DocumentKey, document_key
+from gaia_db_migration.model_policy import zone_paths
 from gaia_db_migration.normalise import backfill_created_at, backfill_updated_at, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
@@ -202,7 +204,8 @@ def collection(
     """Return the spec moving name's documents through repository."""
     rules = rules or Rules()
     moving: _RepositoryMove[TDoc, TUpdate] = _RepositoryMove(repository, rules, shape or Shape())
-    normalisers = tuple(rules.normalisers)
+    zones = zone_paths(moving.model)
+    normalisers = (*rules.normalisers, *((legacy_zones(zones),) if zones else ()))
     return CollectionSpec(
         collection=name,
         tables=(moving.table, *moving.shape.child_tables),
