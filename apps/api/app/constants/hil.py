@@ -27,6 +27,7 @@ from app.constants.integrations import (
     PUBLISH_INTEGRATION_TOOL,
     UNPUBLISH_INTEGRATION_TOOL,
 )
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 
@@ -398,6 +399,7 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         SET_APPROVAL_RULE_TOOL,
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
+        CREATE_DRAFTED_WORKFLOW_TOOL,
     }
 )
 

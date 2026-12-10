@@ -1,6 +1,7 @@
 """Attacks on the plain-language description of a gated call (app/services/hil/describe.py)."""
 
 from datetime import UTC, datetime
+from typing import Final
 
 import pytest
 
@@ -354,3 +355,24 @@ def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
     )
 
     assert asked.question == "OK to stop asking before gmail?"
+
+
+_DRAFTED_ARGS: Final[dict[str, object]] = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestDraftedWorkflow:
+    def test_the_question_names_the_workflow_it_creates(self) -> None:
+        described = describe("create_drafted_workflow", _DRAFTED_ARGS)
+
+        assert described.question == f"Want me to create the workflow {quoted('Morning digest')}?"
+
+    def test_its_trigger_is_read_from_inside_the_trigger_config(self) -> None:
+        details = describe("create_drafted_workflow", _DRAFTED_ARGS).details
+
+        assert ApprovalDetail(label="Schedule", value="0 9 * * *") in details
+        assert ApprovalDetail(label="Trigger", value="schedule") in details

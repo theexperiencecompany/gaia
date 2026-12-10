@@ -1,21 +1,20 @@
 """Unit tests for app.agents.tools.workflow_tool."""
 
-from typing import Any, cast
-from unittest.mock import ANY, AsyncMock, MagicMock, patch
-from uuid import UUID
+from typing import Any, Literal, cast
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.agents.prompts.workflow_prompts import DRAFT_TRIGGER_SETTINGS_INSTRUCTION
 from app.constants.error_codes import BRIEFS_OFF
+from app.constants.hil import ALWAYS_ASK_TOOLS
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.constants.waits import WaitCondition
-from app.constants.workflows import WorkflowDelivery
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL, WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
-from app.models.workflow_card_models import WorkflowDraftData
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import DraftedWorkflow
 from app.schemas.integrations.responses import (
     IntegrationTool,
     MyIntegrationItem,
@@ -25,6 +24,7 @@ from app.schemas.integrations.responses import (
 # Pre-import to break circular dependency chain:
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
+from app.services.workflow.subagent_output import FinalizedOutput
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
@@ -83,28 +83,20 @@ def _make_parsed_result(
 
 def _make_draft(
     title: str = "Test Workflow",
-    trigger_type: str = "manual",
+    trigger_type: Literal["manual", "scheduled", "integration"] = "manual",
     direct_create: bool = False,
-) -> MagicMock:
-    """Create a mock FinalizedOutput draft."""
-    draft = MagicMock()
-    draft.title = title
-    draft.trigger_type = trigger_type
-    draft.direct_create = direct_create
-    draft.to_card.return_value = WorkflowDraftData(
-        suggested_title=title,
-        suggested_description="",
-        prompt="",
-        trigger_type=TriggerType.MANUAL,
-        trigger_slug=None,
-        integration_ids=[],
-        cron_expression=None,
-        runs_only_when=None,
+) -> FinalizedOutput:
+    """Return a finalized draft as the workflow assistant hands one back."""
+    return FinalizedOutput(
+        type="finalized",
+        title=title,
+        description="What it does",
+        prompt="Do the thing",
+        trigger_type=trigger_type,
+        cron_expression="0 9 * * *" if trigger_type == "scheduled" else None,
+        trigger_slug="github_pr_opened" if trigger_type == "integration" else None,
         direct_create=direct_create,
-        delivery=WorkflowDelivery.NOW,
-        draft_id="draft-1",
     )
-    return draft
 
 
 def _make_workflow_mock(**overrides: Any) -> MagicMock:
@@ -134,65 +126,34 @@ def _make_workflow_mock(**overrides: Any) -> MagicMock:
 class TestCreateWorkflow:
     """Tests for the create_workflow tool."""
 
-    async def test_new_mode_draft_sent(self) -> None:
-        """New mode successfully returns draft_sent status."""
-        from app.agents.tools.workflow_tool import create_workflow
-
-        draft = _make_draft()
-        parsed = _make_parsed_result(mode="finalized", draft=draft)
-
-        with (
-            patch(f"{MODULE}.current_stream_writer") as mock_writer_factory,
-            patch(f"{MODULE}.parse_subagent_response", return_value=parsed),
-            patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
-        ):
-            mock_writer_factory.return_value = _writer_mock()
-            mock_runner.execute = AsyncMock(return_value="subagent output")
-
-            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(),
-                user_request="send me a summary every morning",
-                delivery=WorkflowDelivery.NOW,
-            )
-
-        assert result["success"] is True
-        assert result["data"]["status"] == "draft_sent"
-        draft.to_card.assert_called_once_with(WorkflowDelivery.NOW, ANY)
-
-    @pytest.mark.parametrize(("trigger_type", "waits"), [("integration", True), ("manual", False)])
-    async def test_an_integration_draft_keeps_the_chat_waiting_on_its_trigger_setup(
-        self, trigger_type: str, waits: bool
+    @pytest.mark.parametrize(
+        ("trigger_type", "asks_settings"), [("integration", True), ("manual", False)]
+    )
+    async def test_a_draft_comes_back_to_be_created_through_its_approval(
+        self, trigger_type: Literal["manual", "integration"], asks_settings: bool
     ) -> None:
         from app.agents.tools.workflow_tool import create_workflow
 
         draft = _make_draft(title="PR digest", trigger_type=trigger_type)
         parsed = _make_parsed_result(mode="finalized", draft=draft)
+        writer = _writer_mock()
 
         with (
-            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(f"{MODULE}.current_stream_writer", return_value=writer),
             patch(f"{MODULE}.parse_subagent_response", return_value=parsed),
             patch(f"{MODULE}.WorkflowSubagentRunner") as mock_runner,
-            patch(f"{MODULE}.wait_for_user", new_callable=AsyncMock) as wait,
         ):
             mock_runner.execute = AsyncMock(return_value="subagent output")
-            await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+            result = await create_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
                 config=_make_config(), user_request="digest my PRs", delivery=WorkflowDelivery.NOW
             )
 
-        delivery, draft_id = draft.to_card.call_args.args
-        assert delivery == WorkflowDelivery.NOW
-        assert UUID(draft_id).version == 4
-        if waits:
-            run, user_id, condition, subject_id, name = wait.await_args.args
-            assert run.thread_id == "thread-123"
-            assert (user_id, condition, subject_id, name) == (
-                FAKE_USER_ID,
-                WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
-                draft_id,
-                "PR digest",
-            )
-        else:
-            wait.assert_not_awaited()
+        assert result["data"]["status"] == "drafted"
+        drafted = DraftedWorkflow.model_validate(result["data"]["draft"])
+        assert (drafted.title, drafted.delivery) == ("PR digest", WorkflowDelivery.NOW)
+        assert CREATE_DRAFTED_WORKFLOW_TOOL in result["message"]
+        assert (DRAFT_TRIGGER_SETTINGS_INSTRUCTION in result["message"]) is asks_settings
+        writer.assert_not_called()  # no card: the approval the next call asks is the card
 
     @pytest.mark.parametrize("briefs", [NO_BRIEFS, WEEKLY_ONLY], ids=["off", "weekly"])
     async def test_a_brief_workflow_with_no_daily_brief_is_refused_with_what_to_ask(
@@ -310,8 +271,7 @@ class TestCreateWorkflow:
         """Direct creation of simple workflows bypasses confirmation."""
         from app.agents.tools.workflow_tool import create_workflow
 
-        draft = _make_draft(direct_create=True)
-        draft.backend_trigger_type = TriggerType.SCHEDULE
+        draft = _make_draft(trigger_type="scheduled", direct_create=True)
         parsed = _make_parsed_result(mode="finalized", draft=draft)
         direct_result = {"success": True, "data": {"id": "wf-new"}}
 
@@ -373,9 +333,47 @@ class TestCreateWorkflow:
             )
 
         assert result["success"] is True
-        assert result["data"]["status"] == "draft_sent"
-        draft.to_card.assert_called_once_with(WorkflowDelivery.NOW, ANY)
-        capture.assert_not_called()  # the confirmed draft is counted by POST /workflows
+        assert result["data"]["status"] == "drafted"
+        capture.assert_not_called()  # counted once its approval creates it
+
+
+class TestCreateDraftedWorkflow:
+    """The gated call a draft is created through, with the draft's fields as its args."""
+
+    def test_its_args_are_the_drafted_workflow(self) -> None:
+        from app.agents.tools.workflow_tool import create_drafted_workflow
+
+        assert create_drafted_workflow.args_schema is DraftedWorkflow
+        assert CREATE_DRAFTED_WORKFLOW_TOOL in ALWAYS_ASK_TOOLS
+
+    async def test_running_it_creates_the_drafted_workflow_and_counts_it(self) -> None:
+        from app.agents.tools.workflow_tool import create_drafted_workflow
+
+        created = {"success": True, "data": {"status": "created", "workflow_id": "wf-1"}}
+        with (
+            patch(f"{MODULE}.capture") as capture,
+            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
+        ):
+            result = await create_drafted_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_make_config(),
+                title="Morning digest",
+                prompt="Summarize my unread email",
+                trigger_config={"type": "schedule", "cron_expression": "0 9 * * *"},
+                delivery="brief",
+            )
+
+        assert result == created
+        drafted = make.await_args.args[0]
+        assert isinstance(drafted, DraftedWorkflow)
+        assert (drafted.title, drafted.trigger_config.cron_expression) == (
+            "Morning digest",
+            "0 9 * * *",
+        )
+        capture.assert_called_once_with(
+            UserId(FAKE_USER_ID),
+            WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="brief"),
+        )
 
 
 # ---------------------------------------------------------------------------

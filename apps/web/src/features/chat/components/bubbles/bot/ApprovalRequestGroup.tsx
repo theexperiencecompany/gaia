@@ -6,22 +6,22 @@ import { useState } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { chatApi } from "@/features/chat/api/chatApi";
 import { isSettledOutcome } from "@/features/chat/utils/batchOutcome";
+import { CREATE_DRAFTED_WORKFLOW_TOOL } from "@/features/workflows/constants/drafts";
 import { toast } from "@/lib/toast";
 import ApprovalRequestSection from "./ApprovalRequestSection";
 import ApprovalReviewSheet from "./ApprovalReviewSheet";
+import DraftedWorkflowApproval from "./DraftedWorkflowApproval";
 
 interface ApprovalRequestGroupProps {
   items: ApprovalRequestData[];
 }
 
 /**
- * Pending approvals render as cards; any other one, a withdrawn one included,
- * is the server's status as a chip on its tool's row (see ApprovalOutcomeChip). With
- * several pending, a review bar decides the whole set while per-card
- * buttons still allow partial answers.
- *
- * A decision writes back to this message's tool_data via TextBubble's
- * resolver — the resolved frame publishes on a different (RESUMED) stream, so persisting here clears the pill and survives reload.
+ * Pending approvals render as cards; a decided one is a chip on its tool's row
+ * (ApprovalOutcomeChip). Several pending get a review bar for the whole set.
+ * A drafted workflow's approval is its draft card in every state, so the modal
+ * saving it outlives the decision. A decision writes back to this message's
+ * tool_data via TextBubble's resolver, so it survives reload.
  */
 export default function ApprovalRequestGroup({
   items,
@@ -30,6 +30,10 @@ export default function ApprovalRequestGroup({
     useState<ApprovalDecision | null>(null);
 
   const pending = items.filter((item) => item.status === "waiting");
+  const isDraft = (item: ApprovalRequestData) =>
+    item.gated_tool_name === CREATE_DRAFTED_WORKFLOW_TOOL;
+  const drafts = items.filter(isDraft);
+  const pendingCards = pending.filter((item) => !isDraft(item));
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const decideAll = async (decision: ApprovalDecision) => {
@@ -88,13 +92,22 @@ export default function ApprovalRequestGroup({
           )}
         </div>
       )}
-      {pending.length > 0 && (
+      {drafts.map((item) => (
+        <DraftedWorkflowApproval
+          key={item.approval_id}
+          data={item}
+          disabled={batchSubmitting !== null}
+        />
+      ))}
+      {pendingCards.length > 0 && (
         <div
           className={
-            pending.length === 1 ? "" : "grid grid-cols-1 gap-3 sm:grid-cols-2"
+            pendingCards.length === 1
+              ? ""
+              : "grid grid-cols-1 gap-3 sm:grid-cols-2"
           }
         >
-          {pending.map((item) => (
+          {pendingCards.map((item) => (
             <ApprovalRequestSection
               key={item.approval_id}
               data={item}

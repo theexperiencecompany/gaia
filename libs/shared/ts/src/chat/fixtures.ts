@@ -848,7 +848,6 @@ const workflowDraftFixture: WorkflowDraftData = {
   integration_ids: [],
   delivery: "brief",
   runs_only_when: null,
-  draft_id: "draft-wf-001",
   direct_create: false,
 };
 

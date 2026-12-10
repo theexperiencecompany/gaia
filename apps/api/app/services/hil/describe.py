@@ -170,7 +170,7 @@ def _change_note(changes: list[ApprovalDetail]) -> str | None:
 def _values(args: Mapping[str, object], key: str) -> list[str]:
     """Read a key's display strings; events[].summary reads summary from each list item, a.b nested."""
     if _EACH not in key:
-        return _items(args.get(key))
+        return _items(_nested(args, key.split(".")))
     # The one key with []. (events[].summary) splits alike under rsplit or any maxsplit.
     list_key, sub_key = key.split(_EACH, 1)  # pragma: no mutate
     rows = args.get(list_key)
