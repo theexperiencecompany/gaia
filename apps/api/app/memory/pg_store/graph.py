@@ -47,10 +47,7 @@ def _collapse_batch_aliases(
         match = _alias_match(
             name_lower,
             entity_type,
-            [
-                MemoryEntity(name=sname, name_lower=snl, entity_type=setype)
-                for sname, snl, setype in survivors
-            ],
+            [MemoryEntity(name_lower=snl, entity_type=setype) for _, snl, setype in survivors],
         )
         if match is not None:
             alias_to_survivor[name_lower] = match.name_lower

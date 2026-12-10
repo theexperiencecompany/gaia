@@ -8,6 +8,8 @@ repository's own statements are proven a tier down, in
 tests/contracts/postgres/test_bot_sessions_repository.py.
 """
 
+import argparse
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -16,7 +18,7 @@ import pytest
 from app.constants.platform_links import Platform
 from app.db.repositories.errors import AlreadyExistsError
 from app.models.bot_models import BotSessionDocument
-from app.scripts.merge_legacy_dm_bot_sessions import _apply_merges, canonical_key_for
+from app.scripts.merge_legacy_dm_bot_sessions import _apply_merges, canonical_key_for, main
 from app.services.bot_session_merge import (
     MergeAction,
     apply_merge,
@@ -364,3 +366,30 @@ class TestApplyMerges:
             c for c in repository.calls if c[0] in ("rename_session_key", "delete_by_session_key")
         ]
         assert len(retired) == 3
+
+
+@pytest.mark.parametrize(
+    ("argv", "apply", "platform"),
+    [([], False, None), (["--apply", "--platform", "telegram"], True, "telegram")],
+)
+def test_main_runs_the_merge_inside_postgres_and_exits_with_its_status(
+    monkeypatch: pytest.MonkeyPatch, argv: list[str], apply: bool, platform: str | None
+) -> None:
+    ran: list[argparse.Namespace] = []
+
+    async def fake_run(args: argparse.Namespace) -> int:
+        ran.append(args)
+        return 3
+
+    async def passthrough(work: Awaitable[int]) -> int:
+        return await work
+
+    monkeypatch.setattr("sys.argv", ["merge_legacy_dm_bot_sessions", *argv])
+    monkeypatch.setattr("app.scripts.merge_legacy_dm_bot_sessions._run", fake_run)
+    monkeypatch.setattr("app.scripts.merge_legacy_dm_bot_sessions.run_with_postgres", passthrough)
+
+    with pytest.raises(SystemExit) as raised:
+        main()
+
+    assert raised.value.code == 3
+    assert [(args.apply, args.platform) for args in ran] == [(apply, platform)]

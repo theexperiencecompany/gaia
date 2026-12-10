@@ -105,6 +105,15 @@ def _wide_event_reads(tree: ast.Module) -> set[str]:
     def is_event(node: ast.AST) -> bool:
         return is_log_get(node) or (isinstance(node, ast.Name) and node.id in holders)
 
+    declared = {
+        node.name: {
+            stmt.target.id
+            for stmt in node.body
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+        }
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+    }
     keys: set[str] = set()
     for node in ast.walk(tree):
         key = None
@@ -118,16 +127,16 @@ def _wide_event_reads(tree: ast.Module) -> set[str]:
             and node.args
         ):
             key = node.args[0]
-        # Model.model_validate(log.get()).field reads that field back.
+        # Model.model_validate(log.get()) reads back every field the module's Model declares.
         elif (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr == "model_validate"
-            and node.value.args
-            and is_event(node.value.args[0])
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "model_validate"
+            and isinstance(node.func.value, ast.Name)
+            and node.args
+            and is_event(node.args[0])
         ):
-            keys.add(node.attr)
+            keys.update(declared.get(node.func.value.id, ()))
         if isinstance(key, ast.Constant) and isinstance(key.value, str):
             keys.add(key.value)
     return keys

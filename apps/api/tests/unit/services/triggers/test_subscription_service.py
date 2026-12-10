@@ -35,6 +35,7 @@ from app.services.triggers.subscription_service import (
     build_trigger_config,
     pause_subscriptions_for_trigger_names,
     register_subscription,
+    remove_subscriptions_for_account,
     reregister_active_subscriptions,
     resync_subscriptions_for_trigger_names,
     teardown_subscriptions,
@@ -1142,6 +1143,72 @@ class TestOneAccountsWatches:
         pause.assert_awaited_once_with(
             "58afedd7697690e5ee20c00c", user_id=USER_ID, subscription_ids={"s-work"}
         )
+
+    async def test_an_account_removed_for_good_ends_its_watches_on_active_and_paused_todos(
+        self,
+    ) -> None:
+        active = self._todo_watching(
+            _subscription(id="s-work", account_id="acct_work"),
+            _subscription(id="s-home", account_id="acct_home"),
+            _subscription(
+                id="s-other-trigger", account_id="acct_work", trigger_name=ACCOUNT_TRIGGER
+            ),
+        )
+        paused = _todo(
+            id="3dc5a52edb221d081629862d",
+            trigger_subscriptions=[_subscription(id="s-paused", account_id="acct_work")],
+        )
+        untouched = _todo(
+            id="9f1c7a2b4d6e8a0c1b3d5f70",
+            trigger_subscriptions=[_subscription(id="s-any")],
+        )
+        unregister = AsyncMock()
+        with (
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_active_by_user_and_trigger",
+                AsyncMock(return_value=[active, untouched]),
+            ) as find_active,
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_paused_by_user_and_trigger",
+                AsyncMock(return_value=[paused]),
+            ) as find_paused,
+            patch("app.services.triggers.subscription_service.unregister_subscription", unregister),
+        ):
+            ended = await remove_subscriptions_for_account(USER_ID, {INSTANCE_TRIGGER}, "acct_work")
+
+        assert ended == 2
+        find_active.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER)
+        find_paused.assert_awaited_once_with(USER_ID, INSTANCE_TRIGGER)
+        assert sorted((call.args, call.kwargs) for call in unregister.await_args_list) == sorted(
+            [
+                (
+                    ("58afedd7697690e5ee20c00c", USER_ID, "s-work"),
+                    {"reason": "the account it watched was removed"},
+                ),
+                (
+                    ("3dc5a52edb221d081629862d", USER_ID, "s-paused"),
+                    {"reason": "the account it watched was removed"},
+                ),
+            ]
+        )
+
+    async def test_an_account_nothing_watches_ends_no_todos(self) -> None:
+        unregister = AsyncMock()
+        with (
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_active_by_user_and_trigger",
+                AsyncMock(return_value=[]),
+            ),
+            patch(
+                "app.services.triggers.subscription_service.todo_repository.find_paused_by_user_and_trigger",
+                AsyncMock(return_value=[]),
+            ),
+            patch("app.services.triggers.subscription_service.unregister_subscription", unregister),
+        ):
+            ended = await remove_subscriptions_for_account(USER_ID, {INSTANCE_TRIGGER}, "acct_x")
+
+        assert ended == 0
+        unregister.assert_not_awaited()
 
     async def test_the_whole_integration_dying_pauses_the_watches_on_every_account(self) -> None:
         pause = AsyncMock(return_value=None)

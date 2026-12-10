@@ -7,6 +7,7 @@ import pytest
 from tests.factories import make_user_id
 
 from app.db.repositories.scout_recipes import scout_recipes_repository
+from app.db.repositories.scouts import scouts_repository
 from app.models.playbook_models import PlaybookBody, ToolStep
 from app.models.scout_models import (
     ScoutCriteria,
@@ -15,7 +16,7 @@ from app.models.scout_models import (
     ScoutStatus,
     ScoutWatch,
 )
-from app.services.briefing.scouts.recipes import watch_of
+from app.services.briefing.scouts.recipes import store_learned, watch_of
 
 USER_ID = make_user_id()
 _LEARNED_AT = datetime(2026, 10, 1, tzinfo=UTC)
@@ -79,3 +80,22 @@ async def test_a_watching_scout_that_names_no_recipe_fails_loud() -> None:
         await watch_of(unnamed)
 
     assert str(raised.value) == "a watching linear scout names no recipe to replay"
+
+
+async def test_a_learn_stores_its_recipe_and_gives_the_learner_a_scout_naming_the_stored_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    learned = _recipe(_WATCH).model_copy(update={"id": None})
+    store = AsyncMock(return_value=_recipe(_WATCH))
+    replace = AsyncMock()
+    monkeypatch.setattr(scout_recipes_repository, "store", store)
+    monkeypatch.setattr(scouts_repository, "replace", replace)
+
+    scout = await store_learned(USER_ID, learned)
+
+    store.assert_awaited_once_with(learned)
+    replace.assert_awaited_once_with(scout)
+    assert scout.recipe_id == "41c790c31c71bddfc94d27c8"
+    assert scout.status == ScoutStatus.WATCHING
+    assert scout.user_id == USER_ID
+    assert scout.learned_at == _LEARNED_AT

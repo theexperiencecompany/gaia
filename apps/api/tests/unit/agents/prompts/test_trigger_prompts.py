@@ -3,7 +3,10 @@
 from datetime import UTC, datetime
 import json
 
-from app.agents.prompts.trigger_prompts import generate_trigger_context
+from app.agents.prompts.trigger_prompts import (
+    generate_trigger_context,
+    generate_trigger_specific_guidance,
+)
 from app.models.workflow_models import TriggerConfig, TriggerType
 
 
@@ -27,3 +30,16 @@ def test_no_trigger_is_described_as_a_manual_workflow() -> None:
         generate_trigger_context(None)
         == "No trigger configuration provided - this is a manual workflow."
     )
+
+
+def test_a_schedule_trigger_gets_the_scheduled_guidance() -> None:
+    guidance = generate_trigger_specific_guidance(TriggerConfig(type=TriggerType.SCHEDULE))
+
+    assert "**SCHEDULED TRIGGER:**" in guidance
+
+
+def test_any_other_trigger_type_is_named_in_the_generic_guidance() -> None:
+    guidance = generate_trigger_specific_guidance(TriggerConfig(type=TriggerType.INTEGRATION))
+
+    assert "INTEGRATION TRIGGER:**" in guidance
+    assert "SCHEDULED TRIGGER" not in guidance
