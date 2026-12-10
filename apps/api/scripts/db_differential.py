@@ -58,7 +58,9 @@ BOOT_ENV = {
     "BLOB_STORE": "local",
     "LOCAL_FILE_STORAGE_PATH": "/Volumes/gaia-db-differential-files",
 }
-#: The local blob store refuses a directory that is not a mounted volume, so both stacks share a RAM disk.
+#: The local blob store refuses a directory that is not a mounted volume, so both stacks share a RAM
+#: disk: one mounted here on macOS, the always-mounted tmpfs at /dev/shm on Linux.
+LINUX_SCRATCH_VOLUME = "/dev/shm"
 SCRATCH_VOLUME_NAME = Path(BOOT_ENV["LOCAL_FILE_STORAGE_PATH"]).name
 SCRATCH_VOLUME_SECTORS = 131072  # 64 MB of 512-byte sectors
 
@@ -301,6 +303,7 @@ def scenario() -> list[Step]:
             "POST",
             "/reminders",
             body={
+                "agent": "static",
                 "payload": {"title": "stand up", "body": "stretch"},
                 "scheduled_at": remind_at,
             },
@@ -311,6 +314,7 @@ def scenario() -> list[Step]:
             "POST",
             "/reminders",
             body={
+                "agent": "static",
                 "payload": {"title": "water", "body": "drink"},
                 "repeat": "0 9 * * *",
                 "max_occurrences": 5,
@@ -448,7 +452,7 @@ def scenario() -> list[Step]:
             "GET",
             "/conversations/{conv}/entries",
             params={"before_seq": "1000000"},
-            until="hello from the differential harness",
+            until="bubbles",
         ),
         Step("conversations.get", "GET", "/conversations/{conv}"),
         Step("conversations.star", "PUT", "/conversations/{conv}/star", body={"starred": True}),
@@ -484,10 +488,122 @@ _FILE_ROW_ID_DROPPED = (
     "files run on Postgres: a file row is keyed by its file_id and has no row id, so the update"
     " response no longer carries master's Mongo _id; no client calls the update endpoint"
 )
+_USER_DEFAULTS_STORED = (
+    "users run on Postgres: these columns are NOT NULL with a default, so an unset value reads as its"
+    " default where master's Mongo document omitted the key"
+)
+_USER_LOGIN_RECORDED = (
+    "users run on Postgres: sign-in stamps last_login_at (master never wrote it), so it reads as"
+    " the login time where master omitted it"
+)
+_PICTURE_BLANK_IS_NULL = (
+    "users run on Postgres: an unset picture is NULL, not master's empty string, and the response"
+    " leaves a null key out"
+)
+_WORKFLOW_COPIES_DROPPED = (
+    "workflows run on Postgres (9f683b0c2d, 866c5ac743): the schedule lives in trigger_config alone, and"
+    " the step index, execution logs and enabled copy nothing wrote or read are gone"
+)
+_NOTE_AUTO_CREATED_DROPPED = (
+    "notes run on Postgres (df47375c92): auto_created is a dead field nothing wrote, so master's"
+    " always-false key is gone"
+)
+_REMINDER_AGENT_DROPPED = (
+    "reminders run on Postgres (1bd2c379ce): the single agent type 'static' left the model, so the"
+    " request no longer needs it and the response no longer carries it"
+)
+_NULL_BOOLEAN_DEFAULTS = (
+    "Postgres columns are NOT NULL booleans defaulting to false, where master's Mongo document"
+    " answered null for a flag never set"
+)
+_NULL_KEY_SERIALISED = (
+    "Postgres answers an unset optional column as an explicit null where Mongo omitted the key"
+)
+_UTC_SUFFIX = (
+    "Postgres timestamps serialise their UTC offset as Z where master's Mongo ones wrote +00:00"
+)
 ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
     ("user.me", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
     ("user.me.after", "$.email_memory_processed"): _EMAIL_MEMORY_FLAG_DERIVED,
     ("files.update", "$.id"): _FILE_ROW_ID_DROPPED,
+    ("reminders.list.paused", "$[0].agent"): _REMINDER_AGENT_DROPPED,
+    **{("reminders.list", f"$[{index}].agent"): _REMINDER_AGENT_DROPPED for index in (0, 1)},
+    **{
+        (step, "$.agent"): _REMINDER_AGENT_DROPPED
+        for step in (
+            "reminders.create",
+            "reminders.create.repeat",
+            "reminders.get",
+            "reminders.update",
+            "reminders.pause",
+            "reminders.resume",
+            "reminders.get.deleted",
+        )
+    },
+    ("conversations.get", "$.starred"): _NULL_BOOLEAN_DEFAULTS,
+    ("user.name", "$.picture"): _PICTURE_BLANK_IS_NULL,
+    **{
+        (step, f"$.{field}"): reason
+        for step in ("user.me", "user.me.after")
+        for field, reason in (
+            ("inactive_email_count", _USER_DEFAULTS_STORED),
+            ("last_login_at", _USER_LOGIN_RECORDED),
+            ("picture", _PICTURE_BLANK_IS_NULL),
+        )
+    },
+    **{
+        ("user.me.after", f"$.hil_preferences.{field}"): _USER_DEFAULTS_STORED
+        for field in ("never_auto_tools", "standing_permissions", "tool_overrides")
+    },
+    **{
+        (step, f"{prefix}.auto_created"): _NOTE_AUTO_CREATED_DROPPED
+        for step, prefix in (
+            ("notes.create", "$"),
+            ("notes.get", "$"),
+            ("notes.update", "$"),
+            ("notes.list", "$[0]"),
+        )
+    },
+    **{
+        (step, f"$.workflow.{field}"): _WORKFLOW_COPIES_DROPPED
+        for step in (
+            "workflows.create",
+            "workflows.create.scheduled",
+            "workflows.get",
+            "workflows.update",
+            "workflows.deactivate",
+            "workflows.activate",
+        )
+        for field in (
+            "current_step_index",
+            "execution_logs",
+            "repeat",
+            "scheduled_at",
+            "trigger_config.enabled",
+        )
+    },
+    **{
+        ("workflows.status", f"$.{field}"): _WORKFLOW_COPIES_DROPPED
+        for field in ("current_step_index", "logs")
+    },
+    **{
+        ("workflows.list", f"$.workflows[{index}].{field}"): _WORKFLOW_COPIES_DROPPED
+        for index in (0, 1)
+        for field in (
+            "current_step_index",
+            "execution_logs",
+            "repeat",
+            "scheduled_at",
+            "trigger_config.enabled",
+        )
+    },
+    (
+        "payments.subscription_status",
+        "$.subscription.cancel_at_next_billing_date",
+    ): _NULL_BOOLEAN_DEFAULTS,
+    ("payments.subscription_status", "$.subscription.discount_id"): _NULL_KEY_SERIALISED,
+    ("payments.subscription_status", "$.subscription.next_billing_date"): _UTC_SUFFIX,
+    ("payments.subscription_status", "$.subscription.previous_billing_date"): _UTC_SUFFIX,
     **{
         (step, f"{prefix}.{field}"): _NOTE_FIELDS_DROPPED
         for step, prefix in (
@@ -501,7 +617,6 @@ ACCEPTED_CHANGES: dict[tuple[str, str], str] = {
     **{
         ("payments.subscription_status", f"$.subscription.{field}"): _DODO_FIELDS_KEPT
         for field in (
-            "metadata",
             "payment_frequency_count",
             "subscription_period_count",
             "subscription_period_interval",
@@ -718,13 +833,11 @@ def _ensure_baseline_checkout(directory: Path, ref: str) -> None:
         _run(["git", "checkout", "--detach", sha], directory)
 
 
-def _mount_scratch_volume() -> str:
-    """Mount a RAM disk at LOCAL_FILE_STORAGE_PATH for the stacks' files; return its device."""
+def _mount_scratch_volume() -> str | None:
+    """Mount a RAM disk for the stacks' files and return its device; on Linux /dev/shm already is one."""
     if sys.platform != "darwin":
-        raise SystemExit(
-            "db:differential mounts its file volume with macOS's hdiutil; on Linux pass "
-            "--baseline-url and --candidate-url to stacks booted with a mounted LOCAL_FILE_STORAGE_PATH."
-        )
+        BOOT_ENV["LOCAL_FILE_STORAGE_PATH"] = LINUX_SCRATCH_VOLUME
+        return None
     device = subprocess.run(
         ["hdiutil", "attach", "-nomount", f"ram://{SCRATCH_VOLUME_SECTORS}"],
         check=True,
@@ -748,6 +861,8 @@ def _boot(checkout: Path) -> str:
     ):
         _run(command, checkout)
     # Purge first: a run killed before its tear-down leaves data that a Mongo-era release refuses.
+    # The purge execs into the infra containers, so a machine that has none yet starts them first.
+    _run(["mise", "exec", "--", "bash", "scripts/dev/docker-up.sh"], checkout)
     _tear_down(checkout)
     _run(
         ["mise", "exec", "--", "bash", "scripts/dev/sim-stack.sh", "up", "--no-web", "--no-seed"],
