@@ -6,7 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import StoredDocument
+from app.models.document_models import OwnedDocument
 from app.models.field_types import Int32, NonBlankStr
 
 
@@ -22,7 +22,7 @@ class E2bSandboxState(str, Enum):
     DEAD = "dead"
 
 
-class E2bSandboxDocument(StoredDocument):
+class E2bSandboxDocument(OwnedDocument):
     """A user's E2B sandbox record — one per user, keyed by ``user_id``.
 
     ``last_canary_ts`` is an ISO-format string; the other timestamps are datetimes.
@@ -30,7 +30,6 @@ class E2bSandboxDocument(StoredDocument):
     own values with no base auto-stamp.
     """
 
-    user_id: str
     shard_id: Int32
     state: E2bSandboxState
     sandbox_id: NonBlankStr | None = None

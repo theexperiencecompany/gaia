@@ -343,7 +343,6 @@ class LocalCredentialRow(Base):
 
     __tablename__ = "auth_credentials"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     slot: Mapped[str | None] = mapped_column(Text)
@@ -353,8 +352,7 @@ class LocalCredentialRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
-        object_id(),
-        UniqueConstraint("user_id"),
+        PrimaryKeyConstraint("user_id"),
         Index(
             "ix_auth_credentials_slot",
             "slot",

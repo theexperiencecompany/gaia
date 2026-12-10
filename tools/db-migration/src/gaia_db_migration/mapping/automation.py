@@ -18,7 +18,7 @@ from app.models.conversation_log_models import EntryKind
 from app.models.scheduler_models import DeactivationReason
 from app.models.trigger_configs import CalendarEventCreatedConfig, GmailNewMessageConfig
 from app.models.workflow_execution_models import RunEndReason, RunMode
-from app.models.workflow_models import TriggerType, WorkflowDocument
+from app.models.workflow_models import TriggerType, WorkflowDocument, WorkflowOrigin
 from app.services.system_workflows.runs import SYSTEM_RUNS
 from app.services.workflow.execution_service import WorkflowFireInterrupted
 from gaia_db_migration.build import Rules, Shape, collection
@@ -94,6 +94,19 @@ def disabled_integration_trigger_stays_off(document: RawDocument) -> RawDocument
     ):
         return document
     return {**document, "activated": False}
+
+
+def workflow_origin(document: RawDocument) -> RawDocument:
+    """Name what created a workflow where its fields say: a system key, or the todo it was requested on."""
+    if document.get("created_via") is not None:
+        return document
+    if document.get("system_workflow_key"):
+        origin = WorkflowOrigin.SYSTEM
+    elif document.get("source_todo_id"):
+        origin = WorkflowOrigin.TODO_REQUESTED
+    else:
+        return document
+    return {**document, "created_via": origin.value}
 
 
 def workflow_schedule_in_trigger(document: RawDocument) -> RawDocument:
@@ -353,6 +366,7 @@ AUTOMATION_SPECS: tuple[CollectionSpec, ...] = (
                 system_owned_by_no_user,
                 explore_templates_inactive,
                 disabled_integration_trigger_stays_off,
+                workflow_origin,
                 workflow_schedule_in_trigger,
                 retired_trigger_to_successor,
                 workflow_trigger_today,

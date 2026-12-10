@@ -641,7 +641,7 @@ async def test_cross_conversation_reads_span_every_chat_and_skip_generated_messa
     repo: ConversationRepository, owner: str
 ) -> None:
     first, second = _doc(owner), _doc(owner)
-    workflow = _doc(owner, is_system_generated=True)
+    workflow = _doc(owner, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
     for doc in (first, second, workflow):
         await repo.create(doc)
     await _say(first, _replied("weekly plan", reply_id="b1"))
@@ -1002,7 +1002,7 @@ async def test_a_conversation_bound_to_a_workflow_is_found_by_it(
     repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
 ) -> None:
     workflow_id = await _workflow(pg_engine, owner)
-    doc = _doc(owner, is_system_generated=True, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
+    doc = _doc(owner, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
     await repo.create(doc)
 
     assert await repo.set_workflow_binding(
@@ -1020,9 +1020,9 @@ async def test_a_conversation_bound_to_a_workflow_is_found_by_it(
 async def test_a_users_system_conversation_is_found_by_its_purpose(
     repo: ConversationRepository, owner: str, other: str
 ) -> None:
-    briefings = _doc(owner, is_system_generated=True, system_purpose=SystemPurpose.BRIEFING)
-    email = _doc(owner, is_system_generated=True, system_purpose=SystemPurpose.EMAIL_PROCESSING)
-    theirs = _doc(other, is_system_generated=True, system_purpose=SystemPurpose.BRIEFING)
+    briefings = _doc(owner, system_purpose=SystemPurpose.BRIEFING)
+    email = _doc(owner, system_purpose=SystemPurpose.EMAIL_PROCESSING)
+    theirs = _doc(other, system_purpose=SystemPurpose.BRIEFING)
     for doc in (briefings, email, theirs, _doc(owner)):
         await repo.create(doc)
 
@@ -1032,14 +1032,30 @@ async def test_a_users_system_conversation_is_found_by_its_purpose(
     assert await repo.find_system_conversation(new_object_id(), SystemPurpose.BRIEFING) is None
 
 
+async def test_whether_gaia_made_a_conversation_is_read_off_its_purpose(
+    repo: ConversationRepository, owner: str
+) -> None:
+    holo = _doc(owner, system_purpose=SystemPurpose.HOLO_CARD)
+    chat = _doc(owner)
+    for doc in (holo, chat):
+        await repo.create(doc)
+
+    listed = {
+        summary.conversation_id: summary.model_dump()["is_system_generated"]
+        for summary in await repo.list_active_summaries(owner, skip=0, limit=10)
+    }
+
+    assert await repo.is_system_generated(holo.conversation_id) is True
+    assert await repo.is_system_generated(chat.conversation_id) is False
+    assert listed == {holo.conversation_id: True, chat.conversation_id: False}
+
+
 async def test_is_workflow_execution_only_for_a_workflows_own_conversation(
     repo: ConversationRepository, owner: str
 ) -> None:
     # The workflow thread reset keys on this: an email run is system-generated too.
-    workflow = _doc(
-        owner, is_system_generated=True, system_purpose=SystemPurpose.WORKFLOW_EXECUTION
-    )
-    email = _doc(owner, is_system_generated=True, system_purpose=SystemPurpose.EMAIL_PROCESSING)
+    workflow = _doc(owner, system_purpose=SystemPurpose.WORKFLOW_EXECUTION)
+    email = _doc(owner, system_purpose=SystemPurpose.EMAIL_PROCESSING)
     chat = _doc(owner)
     for doc in (workflow, email, chat):
         await repo.create(doc)

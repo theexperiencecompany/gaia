@@ -192,6 +192,6 @@ async def remove_member(user_id: str) -> None:
         )
     if credential.disabled_at is None:
         await local_credentials_repository.update(
-            credential.id, LocalCredentialUpdate(disabled_at=datetime.now(UTC))
+            credential.user_id, LocalCredentialUpdate(disabled_at=datetime.now(UTC))
         )
     await stop_acting_for_removed_member(user_id)

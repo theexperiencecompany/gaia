@@ -71,9 +71,6 @@ class ConversationRow(Base):
     user_id: Mapped[str] = user_id_column()
     description: Mapped[str] = mapped_column(Text, nullable=False, server_default="New Chat")
     source: Mapped[str] = mapped_column(Text, nullable=False)
-    is_system_generated: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
     system_purpose: Mapped[str | None] = mapped_column(Text)
     is_unread: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_onboarding_demo: Mapped[bool] = mapped_column(
@@ -290,8 +287,7 @@ class ApprovalLedgerRow(Base):
 
     __tablename__ = "approval_ledger"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
-    approval_id: Mapped[str] = mapped_column(Text, nullable=False, **own_handle())
+    approval_id: Mapped[str] = mapped_column(Text, nullable=False)
     conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
@@ -327,12 +323,11 @@ class ApprovalLedgerRow(Base):
         owned_reference(
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
-        object_id(),
+        PrimaryKeyConstraint("approval_id"),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
         one_of("owner_run_type", get_args(BackgroundOwner)),
         CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name="owner_whole"),
-        UniqueConstraint("approval_id"),
         # Dedup atomicity: the loser of a concurrent propose reads the winner's live row.
         Index(
             "ix_approval_ledger_live_conversation_id_fingerprint",

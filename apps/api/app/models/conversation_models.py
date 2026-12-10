@@ -26,7 +26,12 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.constants.chat import BOT_CONVERSATION_SOURCES
 from app.models.artifact_models import ArtifactRegistryEntry
-from app.models.chat_models import ConversationModel, ConversationSource, SystemPurpose
+from app.models.chat_models import (
+    ConversationModel,
+    ConversationSource,
+    SystemPurpose,
+    SystemPurposed,
+)
 from app.models.conversation_frame_models import EntryFrame, StateFrame
 from app.models.conversation_screen_models import ScreenItem, TextItem
 from app.models.document_models import OwnedDocument
@@ -74,7 +79,7 @@ class ConversationUpdate(BaseModel):
     is_unread: bool | None = None
 
 
-class ConversationSummary(ResponseModel):
+class ConversationSummary(ResponseModel, SystemPurposed):
     """The projected conversation-list row — every field the web list consumes,
     without the heavy ``messages`` array."""
 
@@ -84,8 +89,6 @@ class ConversationSummary(ResponseModel):
     user_id: str
     description: str | None = None
     starred: bool = False
-    is_system_generated: bool = False
-    system_purpose: SystemPurpose | None = None
     is_unread: bool = False
     source: ConversationSource | None = None
     # Live work in the conversation awaits the user's approval: the sidebar's dot.
@@ -144,7 +147,7 @@ class CreateConversationResponse(BaseModel):
     detail: str
 
 
-class SystemConversationCreated(BaseModel):
+class SystemConversationCreated(SystemPurposed):
     """A system-generated conversation (workflow / email / reminder processing).
 
     Carries more than :class:`CreateConversationResponse` because the caller that
@@ -155,7 +158,6 @@ class SystemConversationCreated(BaseModel):
     conversation_id: str
     user_id: str
     description: str
-    is_system_generated: bool
     system_purpose: SystemPurpose
     createdAt: str
     detail: str
@@ -207,14 +209,12 @@ class LoadedConversation(ConversationDocument, ConversationEntriesPage):
     """A conversation as a load returns it: its head's fields and the newest page of its screen."""
 
 
-class ConversationSyncRow(ConversationEntriesPage):
+class ConversationSyncRow(ConversationEntriesPage, SystemPurposed):
     """One batch-sync row: the conversation's client-visible fields, its newest page of items and its artifacts."""
 
     conversation_id: str
     description: str
     starred: bool = False
-    is_system_generated: bool = False
-    system_purpose: SystemPurpose | None = None
     is_unread: bool = False
     createdAt: str | None = None
     updatedAt: datetime | None = None

@@ -17,7 +17,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from app.models.document_models import StoredDocument
+from app.models.document_models import OwnedDocument
 from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
 
@@ -631,10 +631,9 @@ class EventUpdateRequest(WireModel):
     )
 
 
-class CalendarPreferencesDocument(StoredDocument):
+class CalendarPreferencesDocument(OwnedDocument):
     """A user's calendar preferences: the ids of the calendars they have selected. One per user."""
 
-    user_id: str
     selected_calendars: list[str] = Field(default_factory=list)
 
 

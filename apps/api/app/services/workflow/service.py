@@ -22,6 +22,7 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowExecutionRequest,
     WorkflowExecutionResponse,
+    WorkflowOrigin,
     WorkflowStatusResponse,
     WorkflowUpdate,
     WorkflowWithIntegrations,
@@ -184,6 +185,7 @@ class WorkflowService:
         user_timezone: str | None = None,
         source_todo_id: str | None = None,
         *,
+        created_via: WorkflowOrigin,
         source_conversation_id: str | None = None,
     ) -> Workflow:
         """Create a workflow in one write: live with its registered triggers, or inactive.
@@ -263,6 +265,7 @@ class WorkflowService:
             source_integration=request.source_integration,
             system_workflow_key=request.system_workflow_key,
             integration_ids=await filter_existing_integration_ids(request.integration_ids),
+            created_via=created_via,
             source_conversation_id=source_conversation_id,
         )
         try:

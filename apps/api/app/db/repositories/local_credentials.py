@@ -25,6 +25,7 @@ class LocalCredentialsRepository(
     document_model = LocalCredentialDocument
     update_model = LocalCredentialUpdate
     uses_object_id = True
+    identity_field = "user_id"
 
     async def get_by_user_id(self, user_id: str) -> LocalCredentialDocument | None:
         """Return the credential for one user, or None when they authenticate some other way."""

@@ -1,4 +1,4 @@
-"""Repository for the e2b_sandboxes table: one sandbox row per user (UNIQUE user_id).
+"""Repository for the e2b_sandboxes table: one sandbox row per user, keyed by user_id.
 
 Global, keyed by user_id. record_acquisition is one upsert that stamps the live sandbox and
 increments the invocation counter; the state transitions (pause, dead, touch) are single UPDATEs.
@@ -17,7 +17,6 @@ from app.models.sandbox_models import (
     E2bSandboxUpdate,
     SandboxAcquisition,
 )
-from shared.py.ids import new_object_id
 
 _NOT_DEAD = E2bSandboxRow.state != E2bSandboxState.DEAD.value
 
@@ -27,6 +26,7 @@ class E2bSandboxesRepository(PostgresRepository[E2bSandboxDocument, E2bSandboxUp
     document_model = E2bSandboxDocument
     update_model = E2bSandboxUpdate
     uses_object_id = True
+    identity_field = "user_id"
 
     async def get_for_user(self, user_id: str) -> E2bSandboxDocument | None:
         """Return the user's sandbox row, or None before their first acquire."""
@@ -50,7 +50,6 @@ class E2bSandboxesRepository(PostgresRepository[E2bSandboxDocument, E2bSandboxUp
             "last_canary_ts": acquisition.last_canary_ts,
         }
         statement = pg_insert(E2bSandboxRow).values(
-            id=new_object_id(),
             user_id=acquisition.user_id,
             created_at=acquisition.timestamp,
             total_invocations=1,

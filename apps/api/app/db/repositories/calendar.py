@@ -1,6 +1,6 @@
 """Repository for the calendar table: per-user calendar preferences.
 
-Global, one row per user (UNIQUE user_id). Stores the ids of the calendars a user has
+Global, one row per user, keyed by user_id. Stores the ids of the calendars a user has
 selected to surface in the app.
 """
 
@@ -13,7 +13,6 @@ from app.models.calendar_models import (
     CalendarPreferencesDocument,
     CalendarPreferencesUpdate,
 )
-from shared.py.ids import new_object_id
 
 
 class CalendarRepository(
@@ -23,6 +22,7 @@ class CalendarRepository(
     document_model = CalendarPreferencesDocument
     update_model = CalendarPreferencesUpdate
     uses_object_id = True
+    identity_field = "user_id"
 
     async def get_for_user(self, user_id: str) -> CalendarPreferencesDocument | None:
         return await self._find_one(CalendarPreferencesRow.user_id == user_id)
@@ -34,7 +34,6 @@ class CalendarRepository(
         so no row comes back when nothing changed.
         """
         insert = pg_insert(CalendarPreferencesRow).values(
-            id=new_object_id(),
             user_id=user_id,
             selected_calendars=selected_calendars,
         )
@@ -57,10 +56,10 @@ class CalendarRepository(
         loaded None means the read found no preferences row, so only an absent row is written.
         """
         if loaded is None:
-            # pragma: no mutate start — user_id is the only key a fresh id can conflict on
+            # pragma: no mutate start — user_id is the table's only key, so every conflict is on it
             await self._rowcount(
                 pg_insert(CalendarPreferencesRow)
-                .values(id=new_object_id(), user_id=user_id, selected_calendars=repaired)
+                .values(user_id=user_id, selected_calendars=repaired)
                 .on_conflict_do_nothing(index_elements=[CalendarPreferencesRow.user_id])
             )
             # pragma: no mutate end

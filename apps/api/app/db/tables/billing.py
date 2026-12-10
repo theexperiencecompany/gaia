@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -19,7 +20,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.constants.payments import CLAIMED_STATUS
 from app.db.postgresql import Base
-from app.db.tables.column_kinds import IdIssuer, external_id, provider_vocabulary
+from app.db.tables.column_kinds import (
+    IdIssuer,
+    Reader,
+    external_id,
+    provider_vocabulary,
+    recorded_fact,
+)
 from app.db.tables.columns import (
     USERS_ID,
     created_at_column,
@@ -148,6 +155,9 @@ class ProcessedWebhookRow(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
+    amount_minor: Mapped[int | None] = mapped_column(
+        BigInteger, **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
     currency: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

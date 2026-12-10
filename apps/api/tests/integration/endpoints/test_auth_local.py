@@ -176,9 +176,8 @@ def credential_store():
 
     async def create(doc: LocalCredentialDocument) -> LocalCredentialDocument:
         await asyncio.sleep(0)
-        stored = doc.model_copy(update={"id": new_object_id()})
-        store[doc.user_id] = stored
-        return stored
+        store[doc.user_id] = doc
+        return doc
 
     async def try_create(doc: LocalCredentialDocument) -> LocalCredentialDocument | None:
         """Atomic insert: wins only when the admin slot is free."""
@@ -191,9 +190,9 @@ def credential_store():
     async def update(
         doc_id: str, update_model: LocalCredentialUpdate
     ) -> LocalCredentialDocument | None:
-        """Typed set by id, mirroring PostgresRepository.update semantics."""
+        """Typed set by the user's id, mirroring PostgresRepository.update semantics."""
         await asyncio.sleep(0)
-        doc = next((c for c in store.values() if c.id == doc_id), None)
+        doc = store.get(doc_id)
         if doc is None:
             return None
         updated = doc.model_copy(update=update_model.model_dump(exclude_unset=True))
@@ -206,7 +205,7 @@ def credential_store():
 
     async def delete(doc_id: str) -> bool:
         await asyncio.sleep(0)
-        doc = next((c for c in store.values() if c.id == doc_id), None)
+        doc = store.get(doc_id)
         if doc is None:
             return False
         del store[doc.user_id]
@@ -340,7 +339,6 @@ def seed_account(
     )
     directory.by_email[email] = user
     credential_store.store[user.id] = LocalCredentialDocument(
-        id=new_object_id(),
         user_id=user.id,
         password_hash=bcrypt_lib.hashpw(TEST_PASSWORD.encode(), bcrypt_lib.gensalt()).decode(),
         slot=ADMIN_CREDENTIAL_SLOT if role is InstanceRole.ADMIN else None,

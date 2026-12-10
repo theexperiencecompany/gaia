@@ -31,7 +31,7 @@ async def reset_admin_credential() -> str | None:
         return None
     password = secrets.token_urlsafe(RESET_PASSWORD_TOKEN_BYTES)
     await local_credentials_repository.update(
-        admin.id,
+        admin.user_id,
         LocalCredentialUpdate(
             password_hash=hash_password(password), token_version=admin.token_version + 1
         ),

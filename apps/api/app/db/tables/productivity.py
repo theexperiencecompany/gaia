@@ -478,11 +478,10 @@ class CalendarPreferencesRow(Base):
 
     __tablename__ = "calendar"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     selected_calendars: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
     )
     updated_at: Mapped[datetime] = updated_at_column()
 
-    __table_args__ = (object_id(), UniqueConstraint("user_id"))
+    __table_args__ = (PrimaryKeyConstraint("user_id"),)

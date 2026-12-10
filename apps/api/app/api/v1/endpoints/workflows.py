@@ -38,6 +38,7 @@ from app.models.workflow_models import (
     WorkflowExecutionResponse,
     WorkflowListResponse,
     WorkflowMessageResponse,
+    WorkflowOrigin,
     WorkflowResponse,
     WorkflowStatusResponse,
     as_read_view,
@@ -114,6 +115,7 @@ async def create_workflow(
             request,
             user.user_id,
             user_timezone=user_timezone,
+            created_via=WorkflowOrigin.USER_CREATED,
         )
         # trigger_type lives on the REQUEST — the created Workflow model has no
         # trigger_type attribute, so reading it off the workflow would always
@@ -536,6 +538,7 @@ async def create_workflow_from_todo(
             workflow_request,
             user.user_id,
             user_timezone=user_timezone,
+            created_via=WorkflowOrigin.TODO_CONVERTED,
         )
 
         log.set(

@@ -188,7 +188,7 @@ class ConversationRepository(
         sent = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
-            counted=_Head.is_system_generated.is_not(True),
+            counted=_Head.system_purpose.is_(None),
             limit=1,
         )
         return bool(sent)
@@ -352,14 +352,13 @@ class ConversationRepository(
         turn is a generated instruction, not a disclosure by the person.
         """
         return await self._exists(
-            _Head.conversation_id == conversation_id, _Head.is_system_generated.is_(True)
+            _Head.conversation_id == conversation_id, _Head.system_purpose.is_not(None)
         )
 
     async def is_workflow_execution(self, conversation_id: str) -> bool:
         """Whether this is the conversation a workflow's runs execute in (narrower than is_system_generated)."""
         return await self._exists(
             _Head.conversation_id == conversation_id,
-            _Head.is_system_generated.is_(True),
             _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
         )
 
@@ -393,7 +392,6 @@ class ConversationRepository(
             select(_Head.conversation_id)
             .where(
                 _Head.user_id == user_id,
-                _Head.is_system_generated.is_(True),
                 _Head.system_purpose == SystemPurpose.WORKFLOW_EXECUTION.value,
                 _Head.workflow_id == workflow_id,
             )
@@ -407,7 +405,6 @@ class ConversationRepository(
         """Return the user's one system-generated conversation for a purpose, if it exists."""
         return await self._find_one(
             _Head.user_id == user_id,
-            _Head.is_system_generated.is_(True),
             _Head.system_purpose == purpose.value,
         )
 
@@ -685,7 +682,6 @@ class ConversationRepository(
                 _Head.user_id,
                 _Head.description,
                 _Head.starred,
-                _Head.is_system_generated,
                 _Head.system_purpose,
                 _Head.is_unread,
                 _Head.source,

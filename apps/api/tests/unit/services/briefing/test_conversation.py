@@ -49,7 +49,6 @@ def find() -> Iterator[AsyncMock]:
         user_id=USER,
         conversation_id=EXISTING,
         description="Briefings",
-        is_system_generated=True,
         system_purpose=SystemPurpose.BRIEFING,
         source=ConversationSource.WORKFLOW_SYSTEM,
     )
@@ -67,7 +66,6 @@ def create() -> Iterator[AsyncMock]:
         conversation_id=CREATED,
         user_id=USER,
         description="Briefings",
-        is_system_generated=True,
         system_purpose=SystemPurpose.BRIEFING,
         createdAt=NOW.isoformat(),
         detail="System conversation created successfully",

@@ -41,7 +41,7 @@ class _Message(TypedDict, total=False):
 
 class _Conversation(TypedDict, total=False):
     source: str
-    is_system_generated: bool
+    system_purpose: str
     messages: list[_Message]
 
 
@@ -67,7 +67,7 @@ async def _seed(
                     conversation_id=conversation_id,
                     user_id=USER,
                     source=conversation.get("source", "web"),
-                    is_system_generated=conversation.get("is_system_generated", False),
+                    system_purpose=conversation.get("system_purpose"),
                     log_head=len(messages),
                 )
             )
@@ -133,8 +133,11 @@ async def test_a_system_generated_conversations_user_turns_are_not_human(
         pg_engine,
         make_user,
         [
-            {"is_system_generated": True, "messages": [_message(EntryKind.USER_MESSAGE, INSIDE)]},
-            {"is_system_generated": False, "messages": [_message(EntryKind.USER_MESSAGE, INSIDE)]},
+            {
+                "system_purpose": "workflow_execution",
+                "messages": [_message(EntryKind.USER_MESSAGE, INSIDE)],
+            },
+            {"messages": [_message(EntryKind.USER_MESSAGE, INSIDE)]},
         ],
     )
 

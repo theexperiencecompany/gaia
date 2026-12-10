@@ -299,7 +299,7 @@ async def change_password(
 
     new_version = credential.token_version + 1
     updated = await local_credentials_repository.update(
-        credential.id,
+        credential.user_id,
         LocalCredentialUpdate(password_hash=password_hash, token_version=new_version),
     )
     if updated is None:

@@ -9544,11 +9544,6 @@ export interface components {
              */
             is_onboarding_demo?: boolean;
             /**
-             * Is System Generated
-             * @default false
-             */
-            is_system_generated?: boolean;
-            /**
              * Is Unread
              * @default false
              */
@@ -9593,9 +9588,9 @@ export interface components {
             description: string | null;
             /**
              * Is System Generated
-             * @default false
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
              */
-            is_system_generated: boolean;
+            readonly is_system_generated: boolean;
             /**
              * Is Unread
              * @default false
@@ -9657,9 +9652,9 @@ export interface components {
             has_older: boolean;
             /**
              * Is System Generated
-             * @default false
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
              */
-            is_system_generated: boolean;
+            readonly is_system_generated: boolean;
             /**
              * Is Unread
              * @default false
@@ -13133,9 +13128,9 @@ export interface components {
             is_onboarding_demo: boolean;
             /**
              * Is System Generated
-             * @default false
+             * @description Whether GAIA created this conversation itself: exactly when it has a system purpose.
              */
-            is_system_generated: boolean;
+            readonly is_system_generated: boolean;
             /**
              * Is Unread
              * @default false
@@ -19085,7 +19080,7 @@ export interface components {
          * @description Why a system-generated conversation was created.
          * @enum {string}
          */
-        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "other";
+        SystemPurpose: "email_processing" | "reminder_processing" | "workflow_execution" | "getting_started" | "briefing" | "holo_card" | "other";
         /**
          * SystemWorkflowsProvisionedNotification
          * @description Connecting an integration set up its system workflows.

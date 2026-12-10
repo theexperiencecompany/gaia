@@ -43,12 +43,12 @@ class TestConversationModel:
         m = ConversationModel(
             conversation_id="conv_2",
             description="Work Chat",
-            is_system_generated=True,
             system_purpose=SystemPurpose.EMAIL_PROCESSING,
             is_unread=True,
             source=ConversationSource.WEB,
         )
         assert m.system_purpose == SystemPurpose.EMAIL_PROCESSING
+        assert m.is_system_generated is True
         assert m.source == ConversationSource.WEB
 
     def test_missing_required_field(self):

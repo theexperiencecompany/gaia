@@ -184,7 +184,7 @@ class AnalyticsGroundTruth:
                 _within(entry.at, start, end),
                 entry.body[_FIRST_CONTACT].as_boolean().is_not(True),
                 func.jsonb_typeof(entry.body[_TODO_RUN_WAKE]).is_distinct_from("object"),
-                head.is_system_generated.is_not(True),
+                head.system_purpose.is_(None),
             )
             .group_by(head.source)
         )

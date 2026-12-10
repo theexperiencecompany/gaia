@@ -35,6 +35,7 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     WorkflowDocument,
+    WorkflowOrigin,
     WorkflowStep,
 )
 from app.services.system_workflows.definitions.calendar import CALENDAR_SYSTEM_WORKFLOWS
@@ -1082,6 +1083,7 @@ def create_explore_template(config: dict[str, Any]) -> ExploreTemplate:
         delivery=WorkflowDelivery.NOW,
         is_public=True,
         is_explore=True,
+        created_via=WorkflowOrigin.SYSTEM,
         total_executions=config.get("total_executions", 0),
         successful_executions=config.get("successful_executions", 0),
     )

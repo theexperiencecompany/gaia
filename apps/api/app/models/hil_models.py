@@ -11,7 +11,7 @@ from app.constants.hil import (
     BackgroundOwner,
     PermissionScope,
 )
-from app.models.document_models import StoredDocument
+from app.models.document_models import Document, StoredDocument
 from app.models.field_types import ClassifierFingerprint, Int32, NonBlankStr
 from shared.py.approvals import ActionResult, ApprovalOutcome
 
@@ -181,7 +181,7 @@ class ApprovalProposal(BaseModel):
     task_id: str | None = None
 
 
-class ApprovalLedgerDocument(StoredDocument, ApprovalProposal):
+class ApprovalLedgerDocument(Document, ApprovalProposal):
     """One entry in the executor-free approval ledger (``approval_ledger``).
 
     Uncached: rows are decision state read at low volume. A pending row leaves by a

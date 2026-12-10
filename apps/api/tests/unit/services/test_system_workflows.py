@@ -29,6 +29,7 @@ from app.models.workflow_models import (
     TriggerConfig,
     TriggerType,
     WorkflowDocument,
+    WorkflowOrigin,
 )
 from app.services.system_workflows.provisioner import (
     _notify_workflows_provisioned,
@@ -166,7 +167,9 @@ class TestProvisionSystemWorkflows:
 
             await provision_system_workflows("user-1", "gmail", "Gmail")
 
-        mock_workflow_svc.create_workflow.assert_awaited_once_with(req, "user-1")
+        mock_workflow_svc.create_workflow.assert_awaited_once_with(
+            req, "user-1", created_via=WorkflowOrigin.SYSTEM
+        )
         mock_notify.assert_awaited_once_with("user-1", "Gmail", [req])
 
     @pytest.mark.asyncio
@@ -302,7 +305,9 @@ async def test_provisioning_stamps_the_profile_timezone_on_schedule_workflows(
     mock_get_user.assert_awaited_once_with("user-1")
     assert request.trigger_config is trigger_config
     assert trigger_config.timezone == expected_timezone
-    mock_service.create_workflow.assert_awaited_once_with(request, "user-1")
+    mock_service.create_workflow.assert_awaited_once_with(
+        request, "user-1", created_via=WorkflowOrigin.SYSTEM
+    )
 
 
 class TestNotifyWorkflowsProvisioned:
