@@ -20,10 +20,14 @@ class Prepared:
     spec: CollectionSpec
     normalisers: tuple[Normaliser, ...]
     keep: set[object] | None
+    #: The only documents to read, when a catch-up moves just the ones written since a pre-copy.
+    only: frozenset[object] | None = None
     changed: Counter[str] = field(default_factory=Counter)
 
     def documents(self, source: Database[RawDocument]) -> Iterator[RawDocument]:
         query = dict(self.spec.selects)
+        if self.only is not None:
+            query["_id"] = {"$in": list(self.only)}
         yield from source[self.spec.collection].find(query, batch_size=BATCH).sort("_id", 1)
 
     def deduped(self, document: RawDocument) -> bool:
@@ -51,7 +55,9 @@ class Prepared:
         return document
 
 
-def prepare(spec: CollectionSpec, source: Database[RawDocument]) -> Prepared:
+def prepare(
+    spec: CollectionSpec, source: Database[RawDocument], only: frozenset[object] | None = None
+) -> Prepared:
     """Bind spec to source: build its context normaliser and find the documents its dedupe keeps."""
     normalisers = spec.normalisers
     if spec.context is not None:
@@ -67,4 +73,4 @@ def prepare(spec: CollectionSpec, source: Database[RawDocument]) -> Prepared:
         keep = {
             row["keep"] for row in source[spec.collection].aggregate(pipeline, allowDiskUse=True)
         }
-    return Prepared(spec=spec, normalisers=normalisers, keep=keep)
+    return Prepared(spec=spec, normalisers=normalisers, keep=keep, only=only)

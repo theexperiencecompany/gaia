@@ -59,6 +59,17 @@ class UnownedRowsError(RuntimeError):
     """Rows the source no longer has, in a table whose rows other, unowned tables hang under."""
 
 
+class Absent(Enum):
+    """What an upsert does with target rows its rows do not name."""
+
+    #: A first copy: the target holds rows the source lacks, so the copy refuses.
+    REFUSE = "refuse"
+    #: A catch-up: the source deleted them since the pre-copy, so they go, with their ON DELETE.
+    DELETE = "delete"
+    #: A catch-up of only the changed documents: every other row stays as it is.
+    KEEP = "keep"
+
+
 def table(name: str) -> Table:
     found = Base.metadata.tables[name]
     if not isinstance(found, Table):
@@ -232,18 +243,19 @@ async def upsert(
     name: str,
     rows: Sequence[Row],
     key: str,
+    absent: Absent,
     seeded: Collection[str] = (),
 ) -> None:
-    """Load rows into a table unowned tables hang rows under, replacing in place, never deleting.
+    """Load rows into a table the copy does not truncate, replacing in place.
 
-    Truncating or deleting it would cascade into rows the transfer does not own (memories under
-    users). Inside the caller's transaction, the update stamp is suspended so each row keeps its
-    own updated_at.
+    Truncating it would cascade into rows the copy does not own (memories under users). Inside
+    the caller's transaction, the update stamp is suspended so each row keeps its own updated_at.
+    Rows the copy wrote from outside the source (seeded) are never absent.
     """
-    if not rows:
+    if not rows and absent is Absent.KEEP:
         return
     target = table(name)
-    groups = record_groups(name, rows)
+    groups = record_groups(name, rows) if rows else []
     staging_name = f"staging_{name}"
     await connection.execute(
         text(
@@ -257,21 +269,22 @@ async def upsert(
     # Every staged row carries every named column: a default the row left out is filled in.
     columns = sorted({c for group_columns, _ in groups for c in group_columns})
     staging = Table(staging_name, MetaData(), *(Column(c.name, c.type) for c in target.columns))
-    stale = (
-        await connection.execute(
-            select(func.count())
-            .select_from(target)
-            .where(
-                ~exists().where(staging.c[key] == target.c[key]),
-                target.c[key].not_in(list(seeded)),
+    missing = and_(
+        ~exists().where(staging.c[key] == target.c[key]), target.c[key].not_in(list(seeded))
+    )
+    if absent is Absent.REFUSE:
+        stale = (
+            await connection.execute(select(func.count()).select_from(target).where(missing))
+        ).scalar_one()
+        if stale:
+            raise UnownedRowsError(
+                f"{name} holds {stale} rows the source does not; deleting them would cascade "
+                "into tables the transfer does not own, so the transfer refuses"
             )
-        )
-    ).scalar_one()
-    if stale:
-        raise UnownedRowsError(
-            f"{name} holds {stale} rows the source does not; deleting them would cascade into "
-            "tables the transfer does not own, so the transfer refuses"
-        )
+    elif absent is Absent.DELETE:
+        await connection.execute(delete(target).where(missing))
+    if not rows:
+        return
     statement = insert(target).from_select(columns, select(*(staging.c[c] for c in columns)))
     statement = statement.on_conflict_do_update(
         index_elements=[target.c[key]],

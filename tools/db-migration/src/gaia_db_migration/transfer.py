@@ -6,13 +6,15 @@ or changed (fidelity.py). Its rows come from the app's own repository mapping. C
 in reference order with COPY, one transaction per collection. Documents that cannot move go to
 quarantine, and the run fails unless the accept file lists every one. Then the deferred
 references are linked, the NOT VALID foreign keys validated and sequences reset. Re-running
-clears the transferred tables and loads them again.
+clears the transferred tables and loads them again. A catch-up (--since, after a pre-copy run
+with --record-since) upserts instead the tables the big collections name, and moves only the big
+collections' documents written since (catchup.py).
 """
 
 import argparse
 import asyncio
 from collections import Counter, defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -21,7 +23,8 @@ import time
 from alembic.script import ScriptDirectory
 from asyncpg.exceptions import IntegrityConstraintViolationError
 from pymongo.database import Database
-from sqlalchemy import select
+from sqlalchemy import Text, any_, delete, select
+from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.config.settings import settings
@@ -30,6 +33,14 @@ from app.db.repositories.integrations import platform_upsert
 from app.db.schema_migrations import alembic_config, validate_constraints
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
+from gaia_db_migration.catchup import (
+    Delta,
+    changed_since,
+    read_since,
+    source_instant,
+    with_replayed_runs,
+    write_since,
+)
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.integrations import platform_integrations
 from gaia_db_migration.mapping.keys import INTEGRATIONS
@@ -81,8 +92,9 @@ class Run:
     index: KeyIndex = field(default_factory=KeyIndex)
     quarantine: Quarantine = field(default_factory=Quarantine)
     wanted: set[KeySet] = field(default_factory=set)
-    #: Tables an unowned table references (users): upserted whole, never truncated.
-    external: set[str] = field(default_factory=set)
+    #: Tables upserted rather than truncated, and what each upsert does with rows it does not name:
+    #: one an unowned table references (users), and in a catch-up each incremental table.
+    upserted: dict[str, load.Absent] = field(default_factory=dict)
     #: Row keys the run wrote from outside the source (the platform integrations), by table.
     seeded: dict[str, set[str]] = field(default_factory=dict)
     #: (table, column, target) -> row key -> referenced key, for the deferred references.
@@ -157,7 +169,7 @@ async def move_collection(
     spec = prepared.spec
     counts = run.counts[spec.name]
     within = _self_references(spec)
-    whole = bool(within) or spec.tables[0] in run.external
+    whole = bool(within) or spec.tables[0] in run.upserted
     held: list[tuple[RawDocument, dict[str, list[Row]]]] = []
     for raw in prepared.documents(source):
         counts.source += 1
@@ -283,12 +295,13 @@ async def _copy_rows(
         if not rows:
             continue
         started = time.perf_counter()
-        if table in run.external:
+        if table in run.upserted:
             await load.upsert(
                 connection,
                 table,
                 rows,
                 key=load.row_key(load.table(table)).name,
+                absent=run.upserted[table],
                 seeded=run.seeded.get(table, set()),
             )
         else:
@@ -318,25 +331,51 @@ async def seed_platform_integrations(
     print(f"integrations.platform: {len(seeded)} registered", flush=True)
 
 
+async def forget_gone(
+    connection: AsyncConnection, source: Database[RawDocument], spec: CollectionSpec
+) -> int:
+    """Delete the rows of an incremental spec whose documents the source no longer holds."""
+    target = load.table(spec.tables[0])
+    key = load.row_key(target)
+    held = {str(value) for value in await connection.scalars(select(key))}
+    present = {
+        _row_key_of(target.name, document)
+        for document in source[spec.collection].find(dict(spec.selects), {key.name: 1})
+    }
+    gone = sorted(held - present)
+    if gone:
+        await connection.execute(delete(target).where(key == any_(array(gone, type_=Text))))
+    return len(gone)
+
+
 async def transfer(
     source: Database[RawDocument],
     engine: AsyncEngine,
     accepted: dict[str, set[str]],
     report: Path,
-    only: Sequence[str] = (),
     draft_accept: Path | None = None,
+    delta: Delta | None = None,
 ) -> Run:
+    """Copy the source, or with a delta, catch a pre-copied target up to it."""
     check_decided(source.list_collection_names(), SPECS)
-    specs = [spec for spec in SPECS if not only or spec.collection in only]
+    incremental = [spec for spec in SPECS if delta is not None and spec.name in delta.changed]
+    replaced = [spec for spec in SPECS if spec not in incremental]
     writers = writers_of(SPECS)
-    cleared = sorted({table for spec in specs for table in spec.tables})
+    owned = writers if delta is None else writers_of(replaced)
+    cleared = sorted({table for spec in replaced for table in spec.tables})
     run = Run(wanted=referenced_keys(SPECS))
     started = time.perf_counter()
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())
-        run.external = await load.kept_in_target(connection, writers, DERIVED_TABLES)
+        kept = await load.kept_in_target(connection, owned, DERIVED_TABLES)
+        absent = load.Absent.REFUSE if delta is None else load.Absent.DELETE
+        run.upserted = dict.fromkeys(kept, absent)
+        for spec in incremental:
+            run.upserted[spec.tables[0]] = load.Absent.KEEP
+            gone = await forget_gone(connection, source, spec)
+            print(f"{spec.name}: {gone} rows of deleted documents removed", flush=True)
         await load.truncate(
-            connection, [*DERIVED_TABLES, *(t for t in cleared if t not in run.external)]
+            connection, [*DERIVED_TABLES, *(t for t in cleared if t not in run.upserted)]
         )
         run.index = await target_keys(connection, {k for k in run.wanted if k.table not in cleared})
     for keyset in run.wanted:
@@ -344,9 +383,9 @@ async def transfer(
             run.index.add(keyset, ())
     if INTEGRATIONS.table in cleared:
         await seed_platform_integrations(engine, source, run)
-    for spec in load_order(specs):
+    for spec in load_order(SPECS):
         spec_started = time.perf_counter()
-        prepared = prepare(spec, source)
+        prepared = prepare(spec, source, delta.changed[spec.name] if spec in incremental else None)
         async with engine.begin() as connection:
             await move_collection(connection, source, prepared, run)
         run.changed.update(prepared.changed)
@@ -370,7 +409,7 @@ async def transfer(
             f"{len(unaccepted)} quarantined documents are not in the accept file; see {report}"
         )
     async with engine.begin() as connection:
-        run.settled = await load.settle(connection, load.predating_keys(writers, DERIVED_TABLES))
+        run.settled = await load.settle(connection, load.predating_keys(owned, DERIVED_TABLES))
         await connection.run_sync(validate_constraints)
         await load.reset_sequences(connection, list(writers))
     run.seconds = time.perf_counter() - started
@@ -402,12 +441,32 @@ def main() -> None:
         type=Path,
         help="also write every quarantined id as an accept file to review",
     )
-    parser.add_argument("--collections", nargs="+", default=(), help="move only these")
+    instant = parser.add_mutually_exclusive_group()
+    instant.add_argument(
+        "--record-since",
+        type=Path,
+        help="a pre-copy: record the source's instant here before reading, for a later --since",
+    )
+    instant.add_argument(
+        "--since",
+        type=Path,
+        help="a catch-up of a pre-copied target: the file its --record-since wrote",
+    )
     args = parser.parse_args()
     if not args.target_url:
         parser.error("no target: pass --target-url or set POSTGRES_URL")
     source = connect_read_only()
     engine = create_postgres_engine(args.target_url)
+    delta: Delta | None = None
+    if args.record_since:
+        write_since(args.record_since, source_instant(source))
+    if args.since:
+        delta = with_replayed_runs(source, changed_since(source, read_since(args.since)))
+        print(
+            "changed since the pre-copy: "
+            + ", ".join(f"{name} {len(ids)}" for name, ids in delta.changed.items()),
+            flush=True,
+        )
 
     async def run() -> Run:
         try:
@@ -416,8 +475,8 @@ def main() -> None:
                 engine,
                 read_accepted(args.accept),
                 args.report,
-                args.collections,
                 args.draft_accept,
+                delta,
             )
         finally:
             await engine.dispose()

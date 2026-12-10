@@ -1,0 +1,167 @@
+from collections.abc import Iterator, Mapping, Sequence
+from types import TracebackType
+from typing import cast
+
+from bson import ObjectId, Timestamp
+from gaia_db_migration.catchup import (
+    INCREMENTAL,
+    Delta,
+    SourceRewrittenError,
+    changed_since,
+    with_replayed_runs,
+)
+from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.pipeline import prepare
+from gaia_db_migration.source import RawDocument
+from pymongo.database import Database
+import pytest
+
+from app.models.conversation_log_models import EntryKind
+
+SINCE = Timestamp(1_700_000_000, 1)
+
+
+class _Stream:
+    def __init__(self, events: Sequence[Mapping[str, object]]) -> None:
+        self.events = list(events)
+
+    def __enter__(self) -> "_Stream":
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        return None
+
+    def try_next(self) -> Mapping[str, object] | None:
+        return self.events.pop(0) if self.events else None
+
+
+class _Collection:
+    def __init__(self, documents: Sequence[dict[str, object]]) -> None:
+        self.documents = documents
+        self.queries: list[dict[str, object]] = []
+
+    def find(self, query: dict[str, object], *_: object, **__: object) -> "_Found":
+        self.queries.append(query)
+        return _Found([d for d in self.documents if _matches(d, query)])
+
+
+class _Found:
+    def __init__(self, documents: list[dict[str, object]]) -> None:
+        self.found = documents
+
+    def sort(self, *_: object) -> "_Found":
+        return self
+
+    def __iter__(self) -> Iterator[dict[str, object]]:
+        return iter(self.found)
+
+
+def _matches(document: Mapping[str, object], query: Mapping[str, object]) -> bool:
+    for field, wanted in query.items():
+        value = document.get(field)
+        if isinstance(wanted, Mapping):
+            if value not in wanted["$in"]:
+                return False
+        elif value != wanted:
+            return False
+    return True
+
+
+class _Source:
+    def __init__(
+        self,
+        events: Sequence[Mapping[str, object]] = (),
+        collections: Mapping[str, _Collection] | None = None,
+    ) -> None:
+        self.events = events
+        self.collections = dict(collections or {})
+        self.watched_from: object = None
+
+    def watch(self, _pipeline: object, start_at_operation_time: object, **_: object) -> _Stream:
+        self.watched_from = start_at_operation_time
+        return _Stream(self.events)
+
+    def __getitem__(self, name: str) -> _Collection:
+        return self.collections[name]
+
+
+def _db(source: _Source) -> Database[RawDocument]:
+    return cast(Database[RawDocument], source)
+
+
+def _event(operation: str, collection: str, document_id: object) -> dict[str, object]:
+    return {
+        "operationType": operation,
+        "ns": {"coll": collection},
+        "documentKey": {"_id": document_id},
+    }
+
+
+def test_the_change_stream_names_every_document_written_since_the_pre_copy_once() -> None:
+    entry, call = ObjectId(), ObjectId()
+    source = _Source(
+        [
+            _event("insert", "conversation_entries", entry),
+            _event("update", "conversation_entries", entry),
+            _event("delete", "llm_calls", call),
+        ]
+    )
+    delta = changed_since(_db(source), SINCE)
+    assert source.watched_from == SINCE
+    assert delta.changed == {
+        "conversation_entries": frozenset({entry}),
+        "llm_calls": frozenset({call}),
+        "workflow_executions": frozenset(),
+    }
+
+
+@pytest.mark.parametrize("operation", ["drop", "rename", "invalidate"])
+def test_a_watched_collection_rewritten_since_the_pre_copy_refuses_the_catch_up(
+    operation: str,
+) -> None:
+    source = _Source([{"operationType": operation, "ns": {"coll": "llm_calls"}}])
+    with pytest.raises(SourceRewrittenError):
+        changed_since(_db(source), SINCE)
+
+
+def test_a_replayed_fire_written_since_brings_the_run_it_names_into_the_catch_up() -> None:
+    fire, other_fire, run, untouched_run = ObjectId(), ObjectId(), ObjectId(), ObjectId()
+    entries = _Collection(
+        [
+            {
+                "_id": fire,
+                "kind": EntryKind.WORKFLOW_FIRED.value,
+                "replayed": True,
+                "run": {"execution_id": "e1"},
+            },
+            {
+                "_id": other_fire,
+                "kind": EntryKind.WORKFLOW_FIRED.value,
+                "replayed": True,
+                "run": {"execution_id": "e2"},
+            },
+        ]
+    )
+    runs = _Collection(
+        [{"_id": run, "execution_id": "e1"}, {"_id": untouched_run, "execution_id": "e2"}]
+    )
+    source = _Source(collections={"conversation_entries": entries, "workflow_executions": runs})
+    delta = Delta(
+        {name: frozenset() for name in INCREMENTAL} | {"conversation_entries": frozenset({fire})}
+    )
+    widened = with_replayed_runs(_db(source), delta)
+    assert widened.changed["workflow_executions"] == frozenset({run})
+
+
+def test_a_catch_up_reads_only_the_documents_written_since() -> None:
+    (spec,) = [spec for spec in SPECS if spec.name == "llm_calls"]
+    kept, written = ObjectId(), ObjectId()
+    calls = _Collection([{"_id": kept}, {"_id": written}])
+    source = _Source(collections={"llm_calls": calls})
+    prepared = prepare(spec, _db(source), only=frozenset({written}))
+    assert [document["_id"] for document in prepared.documents(_db(source))] == [written]

@@ -136,22 +136,34 @@ async def test_the_lock_tells_the_caller_it_is_waiting_only_while_another_runner
     await asyncio.wait_for(inner, timeout=timedelta(seconds=5).total_seconds())
 
 
-async def test_the_lock_is_free_for_another_session_once_the_block_ends_on_a_pooled_engine(
-    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.regression
+async def test_the_lock_is_held_by_the_migrator_on_its_direct_url_not_by_the_app_pool(
+    app_role: str, pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    pooled = postgresql_module.create_postgres_engine(worker_database_url("pgrepo"))
+    """The app URL goes through PgBouncer in transaction mode, which cannot keep a session lock."""
+    app_engine = postgresql_module.create_postgres_engine(settings.POSTGRES_URL)
 
-    async def pooled_accessor() -> AsyncEngine:
-        return pooled
+    async def app_accessor() -> AsyncEngine:
+        return app_engine
 
-    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", pooled_accessor)
-    async with release_lock(on_wait=lambda: None):
-        pass
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", app_accessor)
+    async with release_lock(on_wait=lambda: None), pg_engine.connect() as observer:
+        holders = (
+            await observer.scalars(
+                text(
+                    "SELECT a.usename FROM pg_locks l JOIN pg_stat_activity a USING (pid) "
+                    "WHERE l.locktype = 'advisory' AND l.objid = :lock_id"
+                ),
+                {"lock_id": RELEASE_STEPS_LOCK_ID},
+            )
+        ).all()
+    await app_engine.dispose()
+    assert holders
+    assert app_role not in holders
 
-    async with pooled.connect() as idle_holder, pooled.connect() as other_session:
+    async with pg_engine.connect() as other_session:
         taken = await other_session.scalar(select(func.pg_try_advisory_lock(RELEASE_STEPS_LOCK_ID)))
-        assert idle_holder is not other_session
-    await pooled.dispose()
+        await other_session.scalar(select(func.pg_advisory_unlock(RELEASE_STEPS_LOCK_ID)))
     assert taken is True
 
 

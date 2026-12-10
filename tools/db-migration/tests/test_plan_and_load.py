@@ -2,6 +2,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from asyncpg.exceptions import NotNullViolationError
+from gaia_db_migration.catchup import INCREMENTAL
 from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.load import (
@@ -211,3 +212,22 @@ def test_settling_a_cascade_key_deletes_and_a_set_null_key_clears_only_its_named
     assert set_null.startswith("UPDATE memories SET source_conversation_id=")
     assert "user_id=" not in set_null.split("WHERE")[0]
     assert "memories.user_id IS NOT NULL" in set_null
+
+
+def test_a_catch_up_truncates_only_tables_no_kept_or_incremental_table_names() -> None:
+    references = [
+        (table.name, key.column.table.name)
+        for table in Base.metadata.sorted_tables
+        for key in table.foreign_keys
+    ]
+    owned = set(writers_of([spec for spec in SPECS if spec.name not in INCREMENTAL]))
+    truncated = (owned - kept_tables(references, owned, DERIVED_TABLES)) | set(DERIVED_TABLES)
+    blocking = sorted(
+        (referencing, referenced)
+        for referencing, referenced in references
+        if referenced in truncated and referencing not in truncated
+    )
+    assert {spec.tables for spec in SPECS if spec.name in INCREMENTAL} == {
+        (name,) for name in INCREMENTAL
+    }
+    assert blocking == []
