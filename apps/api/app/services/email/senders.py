@@ -80,7 +80,6 @@ async def send_support_to_user_email(
         title=notification_data.title,
         description=notification_data.description,
         expected_response_time="24 hours",
-        attachments=notification_data.attachments,
     )
     await send_email(
         EmailMessage(

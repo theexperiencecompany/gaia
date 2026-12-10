@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TypedDict
 import uuid
 
@@ -13,6 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.constants.payments import SUBSCRIPTION_UNCHANGED_MESSAGE
+from app.db.repositories.analytics_ground_truth import (
+    UserCreated,
+    _aware,
+    analytics_ground_truth,
+)
 from app.db.repositories.llm_calls import llm_calls_repository
 from app.db.repositories.processed_webhooks import processed_webhook_repository
 from app.db.repositories.subscriptions import subscription_repository
@@ -23,6 +28,7 @@ from app.models.conversation_log_models import EntryKind
 from app.models.llm_call_models import LLMCallDocument
 from app.models.payment_models import ProcessedWebhookDocument, SubscriptionDocument
 from app.models.support_models import SupportRequestDocument, SupportRequestType
+from app.models.webhook_models import DodoWebhookEventType
 from shared.py.ids import new_object_id
 
 WINDOW = Window(datetime(2026, 9, 8, tzinfo=UTC), datetime(2026, 10, 8, tzinfo=UTC))
@@ -154,12 +160,13 @@ async def test_the_linking_message_written_as_first_contact_is_not_a_submitted_t
                     _message(EntryKind.USER_MESSAGE, INSIDE, first_contact=True),
                     _message(EntryKind.REPLY, INSIDE),
                     _message(EntryKind.USER_MESSAGE, INSIDE, first_contact=False),
+                    _message(EntryKind.USER_MESSAGE, INSIDE, first_contact=False),
                 ],
             }
         ],
     )
 
-    assert (await _signals()).messages_by_source == {"whatsapp": 1}
+    assert (await _signals()).messages_by_source == {"whatsapp": 2}
 
 
 async def test_a_tracked_todo_run_woken_by_a_schedule_or_trigger_is_not_a_human_turn(
@@ -256,11 +263,18 @@ async def test_cancellations_count_in_app_and_webhook_cancels_once_per_subscript
 ) -> None:
     await make_user(USER)
     await _delivery("c1", "subscription.cancelled", subscription_id="sub_hook")
+    await _delivery("c1b", "subscription.cancelled", subscription_id="sub_hook_too")
     await _delivery("c2", "subscription.cancelled", subscription_id="sub_both")
+    await _delivery(
+        "c3", "subscription.cancelled", subscription_id="sub_early", processed_at=BEFORE
+    )
+    await _delivery("a1", "subscription.active", subscription_id="sub_activated")
+    await _delivery("c4", "subscription.cancelled")
     # An in-app cancel gets no Dodo webhook: only the row's flag and event time record it.
     for dodo_id, scheduled, at in (
         ("sub_both", True, INSIDE),
         ("sub_app", True, INSIDE),
+        ("sub_app_too", True, INSIDE),
         ("sub_old", True, BEFORE),
         ("sub_renewing", False, INSIDE),
     ):
@@ -272,7 +286,7 @@ async def test_cancellations_count_in_app_and_webhook_cancels_once_per_subscript
             created_at=BEFORE,
         )
 
-    assert (await _signals()).billing["subscription:cancelled"] == 3
+    assert (await _signals()).billing["subscription:cancelled"] == 5
 
 
 def _call(**fields: object) -> LLMCallDocument:
@@ -330,3 +344,128 @@ async def test_signups_support_subscriptions_and_cost_count_by_created_at(
     assert signals.llm_cost_usd == pytest.approx(0.75)
     # Active now, whenever it started.
     assert signals.subscribers_now == 2
+
+
+async def test_the_backfill_reads_users_by_signup_time_with_the_earliest_of_each_kind(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    early, late = new_object_id(), new_object_id()
+    for user_id in (early, late):
+        await make_user(user_id)
+    async with pg_engine.begin() as connection:
+        for user_id, created_at, email in (
+            (early, BEFORE, "early@example.com"),
+            (late, INSIDE, "late@example.com"),
+        ):
+            await connection.execute(
+                update(UserRow)
+                .where(UserRow.id == user_id)
+                .values(created_at=created_at, email=email)
+            )
+    await _subscription(late, "sub_late", created_at=INSIDE)
+    await _subscription(early, "sub_early", created_at=BEFORE)
+
+    assert await analytics_ground_truth.users_created_before(INSIDE) == [UserCreated(early, BEFORE)]
+    assert await analytics_ground_truth.earliest_user_created_at() == BEFORE
+    assert await analytics_ground_truth.earliest_subscription_created_at() == BEFORE
+    assert sorted(
+        (user.user_id, user.email) for user in await analytics_ground_truth.user_emails()
+    ) == sorted([(early, "early@example.com"), (late, "late@example.com")])
+
+
+async def test_the_backfill_reads_nothing_earliest_from_an_empty_database() -> None:
+    assert await analytics_ground_truth.earliest_user_created_at() is None
+    assert await analytics_ground_truth.earliest_subscription_created_at() is None
+    assert await analytics_ground_truth.users_created_before(INSIDE) == []
+    assert await analytics_ground_truth.user_emails() == []
+
+
+async def test_a_users_calls_count_from_the_since_instant_inclusive(make_user: MakeUser) -> None:
+    await make_user(USER)
+    for at in (BEFORE, INSIDE, INSIDE):
+        await llm_calls_repository.create(_call(user_id=USER, created_at=at, cost_usd=0.1))
+    other = await make_user(new_object_id())
+    await llm_calls_repository.create(_call(user_id=other, created_at=INSIDE, cost_usd=0.1))
+
+    assert await analytics_ground_truth.llm_calls_for_user_since(USER, INSIDE) == 2
+    assert await analytics_ground_truth.llm_calls_for_user_since(USER, BEFORE) == 3
+
+
+async def test_a_window_includes_its_start_and_excludes_its_end(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    moments = {
+        "before": WINDOW.start - timedelta(seconds=1),
+        "at_start": WINDOW.start,
+        "inside": INSIDE,
+        "at_end": WINDOW.end,
+        "after": WINDOW.end + timedelta(seconds=1),
+    }
+    for moment in moments.values():
+        user_id = await make_user(new_object_id())
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                update(UserRow).where(UserRow.id == user_id).values(created_at=moment)
+            )
+
+    assert (await _signals()).signups == 2
+
+
+def test_a_value_that_is_not_a_timestamp_is_refused_by_name() -> None:
+    with pytest.raises(TypeError, match="expected a timestamp, got 'yesterday'"):
+        _aware("yesterday")
+
+
+async def test_an_event_type_with_no_named_column_counts_each_delivery() -> None:
+    await _delivery("w1", "payment.succeeded", payment_id="pay_1")
+    await _delivery("w2", "payment.succeeded", payment_id="pay_1")
+
+    counted = await analytics_ground_truth.webhook_state_changes_between(
+        WINDOW.start,
+        WINDOW.end,
+        change_columns={DodoWebhookEventType.PAYMENT_FAILED: "payment_id"},
+        unchanged=(DodoWebhookEventType.SUBSCRIPTION_RENEWED, SUBSCRIPTION_UNCHANGED_MESSAGE),
+    )
+
+    assert counted == {"payment.succeeded": 2}
+
+
+async def test_the_unchanged_message_excludes_only_its_own_event_type() -> None:
+    await _delivery(
+        "u1",
+        "subscription.renewed",
+        subscription_id="sub_1",
+        message=SUBSCRIPTION_UNCHANGED_MESSAGE,
+    )
+    await _delivery(
+        "u2", "payment.succeeded", payment_id="pay_1", message=SUBSCRIPTION_UNCHANGED_MESSAGE
+    )
+
+    billing = (await _signals()).billing
+
+    assert (billing["subscription:renewed"], billing["payment:succeeded"]) == (0, 1)
+
+
+async def test_only_support_requests_inside_the_window_are_counted(make_user: MakeUser) -> None:
+    await make_user(USER)
+    for at in (BEFORE, INSIDE, WINDOW.end):
+        await support_request_repository.create(
+            SupportRequestDocument.model_validate(
+                {
+                    "id": str(uuid.uuid4()),
+                    "user_id": USER,
+                    "ticket_id": f"GAIA-{uuid.uuid4().hex[:8]}",
+                    "user_email": "u@example.com",
+                    "type": SupportRequestType.SUPPORT,
+                    "title": "Help",
+                    "description": "Something is broken",
+                    "created_at": at,
+                }
+            )
+        )
+
+    assert (await _signals()).support_requests == 1
+
+
+async def test_a_window_with_no_calls_costs_nothing() -> None:
+    assert await analytics_ground_truth.llm_cost_between(WINDOW.start, WINDOW.end) == 0.0

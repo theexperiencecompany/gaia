@@ -121,7 +121,7 @@ class AnalyticsGroundTruth:
                 not_(
                     and_(
                         ProcessedWebhookRow.event_type == unchanged_kind.value,
-                        func.coalesce(ProcessedWebhookRow.message, "") == unchanged_message,
+                        ProcessedWebhookRow.message.is_not_distinct_from(unchanged_message),
                     )
                 ),
             )
@@ -135,12 +135,12 @@ class AnalyticsGroundTruth:
         An in-app cancel gets no webhook: the row's flag and the time the reducer applied it record
         it. A later applied event overwrites last_event_at; that surfaces as drift, never a false match.
         """
-        by_webhook = select(ProcessedWebhookRow.subscription_id.label("id")).where(
+        by_webhook = select(ProcessedWebhookRow.subscription_id).where(
             _processed_between(start, end),
             ProcessedWebhookRow.event_type == DodoWebhookEventType.SUBSCRIPTION_CANCELLED.value,
             ProcessedWebhookRow.subscription_id.is_not(None),
         )
-        in_app = select(SubscriptionRow.dodo_subscription_id.label("id")).where(
+        in_app = select(SubscriptionRow.dodo_subscription_id).where(
             SubscriptionRow.cancel_at_next_billing_date.is_(True),
             _within(SubscriptionRow.last_event_at, start, end),
         )
@@ -175,10 +175,7 @@ class AnalyticsGroundTruth:
         statement = (
             select(head.source, func.count())
             .select_from(entry)
-            .join(
-                head,
-                and_(head.conversation_id == entry.conversation_id, head.user_id == entry.user_id),
-            )
+            .join(head)
             .where(
                 entry.kind == EntryKind.USER_MESSAGE.value,
                 _within(entry.at, start, end),

@@ -14,7 +14,7 @@ Create Date: 2026-12-06
 
 from collections.abc import Sequence
 
-from alembic import op
+from alembic import context, op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
@@ -2041,7 +2041,12 @@ def upgrade() -> None:
         op.create_index(f"ix_{table}_{'_'.join(columns)}", table, list(columns))
     for table, column, comment in OLDER_COLUMN_COMMENTS:
         op.alter_column(table, column, comment=comment)
-    existing = set(sa.inspect(op.get_bind()).get_table_names())
+    # --sql has no connection to inspect: every described table is taken to exist.
+    existing = (
+        set(metadata.tables)
+        if context.is_offline_mode()
+        else set(sa.inspect(op.get_bind()).get_table_names())
+    )
     for described in metadata.sorted_tables:
         if described.name in existing:
             op.create_table_comment(described.name, described.comment)

@@ -10,7 +10,6 @@ from pymongo.database import Database
 import pytest
 
 OBJECT_ID = "6a857e12040c9ae55b0b805d"
-LOCAL_MONGO_URI = "mongodb://localhost:27017"
 
 
 def test_a_row_that_kept_its_mongo_id_is_matched_by_it() -> None:
@@ -34,8 +33,8 @@ def test_a_key_shared_across_users_is_matched_with_its_owner() -> None:
 
 
 @pytest.fixture
-def target() -> Iterator[Database[RawDocument]]:
-    client: MongoClient[RawDocument] = MongoClient(LOCAL_MONGO_URI)
+def target(local_mongo_uri: str) -> Iterator[Database[RawDocument]]:
+    client: MongoClient[RawDocument] = MongoClient(local_mongo_uri)
     name = f"export_back_index_{uuid4().hex[:8]}"
     yield client[name]
     client.drop_database(name)
