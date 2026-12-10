@@ -27,7 +27,7 @@ from app.db.tables.rollback_log import (
     attach_trigger,
     detach_trigger,
 )
-from app.db.tables.touch import touch_trigger, drop_touch_trigger
+from app.db.tables.touch import CREATE_TOUCH_FUNCTIONS, drop_touch_trigger, touch_trigger
 
 revision: str = '0002_schema'
 down_revision: str | Sequence[str] | None = '0001_baseline'
@@ -1922,7 +1922,7 @@ def upgrade() -> None:
         f"CREATE STATISTICS {ENTRY_OWNER_STATISTICS} (mcv, dependencies) "
         "ON conversation_id, user_id FROM conversation_entries"
     )
-    for statement in CREATE_FUNCTIONS:
+    for statement in (*CREATE_TOUCH_FUNCTIONS, *CREATE_FUNCTIONS):
         op.execute(statement)
     for table, document_id_column in MONGO_DOCUMENT_ID.items():
         op.execute(attach_trigger(table, document_id_column))

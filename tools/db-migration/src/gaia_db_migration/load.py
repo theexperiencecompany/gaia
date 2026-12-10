@@ -35,6 +35,7 @@ from sqlalchemy.sql.elements import Null
 from sqlalchemy.types import DateTime, Text
 
 from app.db.postgresql import Base, postgres_json
+from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 from gaia_db_migration.spec import Row
 
 #: Every foreign key in the target, as (referencing table, referenced table).
@@ -227,26 +228,24 @@ async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> N
     if not rows:
         return
     driver = await _driver(connection)
-    async with row_triggers_off(connection, [name]):
+    async with row_triggers_off(connection):
         for columns, out in record_groups(name, rows):
             await driver.copy_records_to_table(name, records=out, columns=columns)
 
 
 @asynccontextmanager
-async def row_triggers_off(
-    connection: AsyncConnection, names: Iterable[str]
-) -> AsyncIterator[None]:
-    """Suspend the tables' row triggers (the updated_at stamp, the rollback change log) for a load's write.
+async def row_triggers_off(connection: AsyncConnection) -> AsyncIterator[None]:
+    """Suspend every row trigger (the updated_at stamp, the rollback change log) for a load's write.
 
     A loaded row keeps its own updated_at, and a row loaded before cutover is no change to roll
-    back. A failed write rolls the suspension back with it, inside the caller's transaction.
+    back. A transaction-local setting, not ALTER TABLE, so deferred foreign-key checks still
+    pending from the write cannot block it.
     """
-    tables = [table(name).name for name in names]
-    for name in tables:
-        await connection.execute(text(f"ALTER TABLE {name} DISABLE TRIGGER USER"))
-    yield
-    for name in tables:
-        await connection.execute(text(f"ALTER TABLE {name} ENABLE TRIGGER USER"))
+    await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "on", True)))
+    try:
+        yield
+    finally:
+        await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "off", True)))
 
 
 async def upsert(
@@ -293,7 +292,7 @@ async def upsert(
                 "into tables the transfer does not own, so the transfer refuses"
             )
     elif absent is Absent.DELETE:
-        async with row_triggers_off(connection, [name]):
+        async with row_triggers_off(connection):
             await connection.execute(delete(target).where(missing))
     if not rows:
         return
@@ -302,7 +301,7 @@ async def upsert(
         index_elements=[target.c[key]],
         set_={c: statement.excluded[c] for c in columns if c != key},
     )
-    async with row_triggers_off(connection, [name]):
+    async with row_triggers_off(connection):
         await connection.execute(statement)
 
 
@@ -316,7 +315,7 @@ async def link(
     pairs = values(
         Column("row_id", Text), Column("value", Text), name="deferred", literal_binds=False
     ).data(list(by_id.items()))
-    async with row_triggers_off(connection, [name]):
+    async with row_triggers_off(connection):
         await connection.execute(
             update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
         )
@@ -397,7 +396,7 @@ async def settle(
     """
     settled: dict[str, int] = {}
     for key in keys:
-        async with row_triggers_off(connection, [key.table.name]):
+        async with row_triggers_off(connection):
             result = await connection.execute(settling(key))
         settled[f"{key.table.name}.{key.name}"] = result.rowcount
     return settled

@@ -250,7 +250,7 @@ async def replace_converted(
         else sql.SQL("NOTHING")
     )
     overriding = sql.SQL("OVERRIDING SYSTEM VALUE " if shape.identity else "")
-    async with load.row_triggers_off(target, [shape.table]):
+    async with load.row_triggers_off(target):
         await raw.execute(
             sql.SQL("INSERT INTO {} ({}) {}SELECT {} FROM {} ON CONFLICT ({}) DO {}").format(
                 sql.Identifier(shape.table),

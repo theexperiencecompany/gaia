@@ -95,3 +95,29 @@ async def test_a_transfer_load_leaves_the_rollback_change_log_empty(pg_engine: A
             )
         ).scalar_one()
     assert logged == 0
+
+
+async def test_a_load_with_a_deferred_reference_pending_commits(pg_engine: AsyncEngine) -> None:
+    """Regression: tools loaded before their integration left a deferred check that blocked re-enabling triggers."""
+    integration_id = f"it-{new_object_id()}"
+    tools = [{"integration_id": integration_id, "position": 0, "name": "search"}]
+    integration = {
+        "integration_id": integration_id,
+        "name": "Search",
+        "description": "Finds things",
+        "category": "productivity",
+        "managed_by": "mcp",
+    }
+
+    async with pg_engine.begin() as connection:
+        await load.copy(connection, "integration_tools", tools)
+        await load.copy(connection, "integrations", [integration])
+
+    async with pg_engine.connect() as connection:
+        stored = (
+            await connection.execute(
+                text("SELECT count(*) FROM integration_tools WHERE integration_id = :i"),
+                {"i": integration_id},
+            )
+        ).scalar_one()
+    assert stored == 1

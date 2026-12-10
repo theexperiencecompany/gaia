@@ -98,6 +98,9 @@ CREATE_FUNCTIONS: tuple[str, ...] = (
     """
     CREATE FUNCTION rollback_log_change() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
+        IF row_triggers_suspended() THEN
+            RETURN NULL;
+        END IF;
         INSERT INTO row_changes (table_name, id, user_id, changed_at)
         SELECT TG_TABLE_NAME, written ->> TG_ARGV[0], written ->> 'user_id', now()
         FROM unnest(ARRAY[to_jsonb(OLD), to_jsonb(NEW)]) AS written
