@@ -620,7 +620,8 @@ class PlatformLinkService:
         # A session outlives nothing but its link: left in place, the next GAIA user this
         # account links to continues this user's conversation and agent thread. Ended before
         # the $unset, because the link is the only record of which sessions are this user's.
-        async with unit_of_work():
+        @unit_of_work
+        async def unlink() -> None:
             if entry is not None:
                 await bot_session_repository.delete_for_platform_user(
                     platform=platform, platform_user_id=entry["platformUserId"]
@@ -629,6 +630,8 @@ class PlatformLinkService:
                 raise ValueError("User not found")
             if platform != Platform.IMESSAGE.value:
                 await pending_platform_registration_repository.delete_for_user(user_id, platform)
+
+        await unlink()
 
         if platform != Platform.IMESSAGE.value:
             return DisconnectPlatformResponse(status="disconnected", platform=platform)

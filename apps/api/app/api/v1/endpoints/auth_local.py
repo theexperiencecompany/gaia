@@ -180,7 +180,8 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
     # local-part so the display name never has to handle null.
     name = body.name or email.split("@")[0]
 
-    async with unit_of_work():
+    @unit_of_work
+    async def create_account() -> tuple[UserDocument, LocalCredentialDocument]:
         # The first account creates the instance secret its session is signed with.
         await get_instance_secret()
         if not admin_exists:
@@ -196,17 +197,19 @@ async def signup(request: Request, body: SignupRequest) -> JSONResponse:
             if credential is None:
                 # Lost the race: another signup holds the admin slot. Raising rolls back the user.
                 _registration_closed(email)
-        else:
-            if admission is None:
-                _registration_closed(email)
-            user = await user_repository.create(
-                UserDocument(email=email, name=name, role=InstanceRole.MEMBER)
-            )
-            credential = await local_credentials_repository.create(
-                LocalCredentialDocument(user_id=user.id, password_hash=password_hash)
-            )
-            await redeem_admission(admission, user.id)
+            return user, credential
+        if admission is None:
+            _registration_closed(email)
+        user = await user_repository.create(
+            UserDocument(email=email, name=name, role=InstanceRole.MEMBER)
+        )
+        credential = await local_credentials_repository.create(
+            LocalCredentialDocument(user_id=user.id, password_hash=password_hash)
+        )
+        await redeem_admission(admission, user.id)
+        return user, credential
 
+    user, credential = await create_account()
     token = await issue_session_token(user.id, credential.token_version)
     log.audit("account created", actor=user.id, mode="local", role=user.role)
 

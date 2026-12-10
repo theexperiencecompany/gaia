@@ -25,7 +25,7 @@ from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.users import user_repository
-from app.db.unit_of_work import UnitOfWork, unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.outbox_models import (
     InboxDeskProvision,
     Owed,
@@ -314,7 +314,8 @@ async def sync_paid_person_properties(request: PaidPersonSync) -> None:
     )
 
 
-async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEventResult:
+@unit_of_work
+async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
     data = event.data
     user_id = await resolve_subscription_owner(data)
     if not user_id:
@@ -325,30 +326,29 @@ async def _create_row(event: SubscriptionEvent, uow: UnitOfWork) -> Subscription
         return SubscriptionEventResult(SubscriptionEventOutcome.NO_OWNER, None)
 
     now = datetime.now(UTC)
-    async with unit_of_work():
-        await subscription_repository.create(
-            SubscriptionDocument(
-                dodo_subscription_id=data.subscription_id,
-                user_id=user_id,
-                product_id=data.product_id,
-                status=SubscriptionStatus.ACTIVE,
-                quantity=data.quantity,
-                currency=data.currency,
-                recurring_pre_tax_amount=data.recurring_pre_tax_amount,
-                payment_frequency_count=data.payment_frequency_count,
-                payment_frequency_interval=data.payment_frequency_interval,
-                subscription_period_count=data.subscription_period_count,
-                subscription_period_interval=data.subscription_period_interval,
-                next_billing_date=data.next_billing_date,
-                previous_billing_date=data.previous_billing_date,
-                discount_id=data.discount_id,
-                last_event_at=event.occurred_at,
-                created_at=now,
-                updated_at=now,
-            )
+    await subscription_repository.create(
+        SubscriptionDocument(
+            dodo_subscription_id=data.subscription_id,
+            user_id=user_id,
+            product_id=data.product_id,
+            status=SubscriptionStatus.ACTIVE,
+            quantity=data.quantity,
+            currency=data.currency,
+            recurring_pre_tax_amount=data.recurring_pre_tax_amount,
+            payment_frequency_count=data.payment_frequency_count,
+            payment_frequency_interval=data.payment_frequency_interval,
+            subscription_period_count=data.subscription_period_count,
+            subscription_period_interval=data.subscription_period_interval,
+            next_billing_date=data.next_billing_date,
+            previous_billing_date=data.previous_billing_date,
+            discount_id=data.discount_id,
+            last_event_at=event.occurred_at,
+            created_at=now,
+            updated_at=now,
         )
-        await outbox_repository.add(_owed_by_activation(event, user_id), user_id=user_id)
-    uow.after_commit(partial(_after_activation, event, user_id))
+    )
+    await outbox_repository.add(_owed_by_activation(event, user_id), user_id=user_id)
+    current_unit().after_commit(partial(_after_activation, event, user_id))
     log.info(f"{LogTag.PAYMENT} Subscription activated", subscription_id=data.subscription_id)
     return SubscriptionEventResult(SubscriptionEventOutcome.CREATED, user_id)
 
@@ -448,6 +448,7 @@ async def _after_activation(event: SubscriptionEvent, user_id: str) -> None:
     )
 
 
+@unit_of_work
 async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEventResult:
     """Bring the local row in line with event and fire what the change owes once it commits.
 
@@ -456,16 +457,11 @@ async def apply_subscription_event(event: SubscriptionEvent) -> SubscriptionEven
     has not seen. Every other kind needs the row to exist, and answers NO_ROW when it does
     not, so the caller can decide whether the activation may still be on its way.
     """
-    async with unit_of_work() as uow:
-        return await _apply(event, uow)
-
-
-async def _apply(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEventResult:
     data = event.data
     row = await subscription_repository.get_by_dodo_id(data.subscription_id)
     if row is None:
         if event.kind is SubscriptionEventKind.ACTIVATED:
-            return await _create_row(event, uow)
+            return await _create_row(event)
         # Whether a missing row is an error is the caller's call: it may still be on its way.
         log.set_ns(
             "payment",
@@ -499,16 +495,15 @@ async def _apply(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEvent
     # The staleness rule again, as a condition on the write: row is a snapshot, and
     # a second delivery can apply a newer event between that read and this write.
     # Matching on the id alone would let this older patch land on top of it.
-    async with unit_of_work():
-        applied = await subscription_repository.apply_update_by_dodo_id(
-            data.subscription_id,
-            changes.model_copy(update={"last_event_at": event.occurred_at}),
-            if_not_newer_than=event.occurred_at,
+    applied = await subscription_repository.apply_update_by_dodo_id(
+        data.subscription_id,
+        changes.model_copy(update={"last_event_at": event.occurred_at}),
+        if_not_newer_than=event.occurred_at,
+    )
+    if applied:
+        await outbox_repository.add(
+            _owed_by_transition(event, row.user_id, changes), user_id=row.user_id
         )
-        if applied:
-            await outbox_repository.add(
-                _owed_by_transition(event, row.user_id, changes), user_id=row.user_id
-            )
     if not applied:
         log.warning(
             f"{LogTag.PAYMENT} Stale subscription event ignored at write time",
@@ -517,7 +512,7 @@ async def _apply(event: SubscriptionEvent, uow: UnitOfWork) -> SubscriptionEvent
             event_at=event.occurred_at.strftime(EVENT_TIME_FORMAT),
         )
         return SubscriptionEventResult(SubscriptionEventOutcome.STALE, row.user_id)
-    uow.after_commit(partial(_after_transition, event, row.user_id, changes))
+    current_unit().after_commit(partial(_after_transition, event, row.user_id, changes))
 
     log.info(
         f"{LogTag.PAYMENT} Subscription event applied",

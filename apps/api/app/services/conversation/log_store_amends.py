@@ -21,56 +21,51 @@ from app.utils.errors import ConversationEntryNotFoundError
 class LogAmends(LogStoreBase):
     """Replace a stored entry at its next revision, never changing the conversation's state."""
 
+    @unit_of_work
     async def amend(self, claim: StepClaim, entry: Reply | UserMessage) -> LoggedEntry:
         """Replace the stored entry with entry's id in place at its next revision, fenced; never a state change."""
         conversation_id, user_id = claim.conversation_id, claim.user_id
-        async with unit_of_work():
-            # The head first, as an append locks it, then the entry.
-            held = await self._repository.hold_step(
-                conversation_id, user_id=user_id, epoch=claim.epoch
-            )
-            stored = await self._repository.entry_for_update(
-                conversation_id, user_id=user_id, entry_id=entry.id
-            )
-            if stored is None and not await self._repository.exists(
-                conversation_id, user_id=user_id
-            ):
-                raise not_found(conversation_id)
-            if (
-                stored is None
-                or not isinstance(previous := stored.entry, Reply | UserMessage)
-                or type(previous) is not type(entry)
-            ):
-                raise _no_entry(entry.kind, entry.id, conversation_id)
-            if (refusal := amend_refusal(previous, entry)) is not None:
-                raise EntryRejected(refusal)
-            if not held:
-                raise ClaimLost
-            # A pin is the user's, set beside the step: a fill never takes it back.
-            revised = entry.model_copy(
-                update={"revision": previous.revision + 1, "pinned": previous.pinned}
-            )
-            amended = stored.model_copy(update={"entry": revised})
-            await self._repository.write_content(conversation_id, user_id=user_id, amended=amended)
+        held = await self._repository.hold_step(conversation_id, user_id=user_id, epoch=claim.epoch)
+        stored = await self._repository.entry_for_update(
+            conversation_id, user_id=user_id, entry_id=entry.id
+        )
+        if stored is None and not await self._repository.exists(conversation_id, user_id=user_id):
+            raise not_found(conversation_id)
+        if (
+            stored is None
+            or not isinstance(previous := stored.entry, Reply | UserMessage)
+            or type(previous) is not type(entry)
+        ):
+            raise _no_entry(entry.kind, entry.id, conversation_id)
+        if (refusal := amend_refusal(previous, entry)) is not None:
+            raise EntryRejected(refusal)
+        if not held:
+            raise ClaimLost
+        # A pin is the user's, set beside the step: a fill never takes it back.
+        revised = entry.model_copy(
+            update={"revision": previous.revision + 1, "pinned": previous.pinned}
+        )
+        amended = stored.model_copy(update={"entry": revised})
+        await self._repository.write_content(conversation_id, user_id=user_id, amended=amended)
         return amended
 
+    @unit_of_work
     async def react_once(
         self, conversation_id: str, user_id: str, message_id: str, reaction: Reaction
     ) -> LoggedEntry | None:
         """Put reaction on the user message while it has none; None when it already had one."""
-        async with unit_of_work():
-            found = await self._repository.entry_for_update(
-                conversation_id, user_id=user_id, entry_id=message_id
-            )
-            if found is None or not isinstance(message := found.entry, UserMessage):
-                raise _no_entry("user message", message_id, conversation_id)
-            if message.reaction is not None:
-                return None
-            revised = message.model_copy(
-                update={"reaction": reaction, "revision": message.revision + 1}
-            )
-            amended = found.model_copy(update={"entry": revised})
-            await self._repository.write_content(conversation_id, user_id=user_id, amended=amended)
+        found = await self._repository.entry_for_update(
+            conversation_id, user_id=user_id, entry_id=message_id
+        )
+        if found is None or not isinstance(message := found.entry, UserMessage):
+            raise _no_entry("user message", message_id, conversation_id)
+        if message.reaction is not None:
+            return None
+        revised = message.model_copy(
+            update={"reaction": reaction, "revision": message.revision + 1}
+        )
+        amended = found.model_copy(update={"entry": revised})
+        await self._repository.write_content(conversation_id, user_id=user_id, amended=amended)
         return amended
 
 

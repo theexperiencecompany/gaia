@@ -23,8 +23,8 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 _DB_LAYER = "/app/db/"
-#: The wrappers repository decorators put around a finder (translation.py, cache.py).
-_DECORATOR_WRAPPERS = frozenset({"wrapper"})
+#: The wrappers repository decorators put around a finder (translation.py, cache.py, unit_of_work.py).
+_DECORATOR_WRAPPERS = frozenset({"wrapper", "transaction", "attempt"})
 _EXPLAINABLE = ("SELECT", "WITH", "UPDATE", "DELETE", "INSERT")
 _INDEX_SCANS = frozenset({"Index Scan", "Index Only Scan"})
 _WORD = re.compile(r"[a-z_][a-z0-9_]*")

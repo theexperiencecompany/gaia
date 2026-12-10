@@ -29,6 +29,7 @@ class PendingPlatformRegistrationsRepository(
     update_model = PendingPlatformRegistrationUpdate
     uses_object_id = True
 
+    @unit_of_work
     async def record(
         self, *, user_id: str, platform: Platform, platform_user_id: str, created_at: datetime
     ) -> PendingPlatformRegistrationDocument | None:
@@ -50,14 +51,13 @@ class PendingPlatformRegistrationsRepository(
             set_={"created_at": inserted.excluded.created_at},
             where=_Row.user_id == inserted.excluded.user_id,
         ).returning(*self._document_columns())
-        async with unit_of_work():
-            recorded = await self._one(claim)
-            if recorded is not None:
-                await self._delete_where(
-                    _Row.user_id == user_id,
-                    _Row.platform == platform,
-                    _Row.platform_user_id != platform_user_id,
-                )
+        recorded = await self._one(claim)
+        if recorded is not None:
+            await self._delete_where(
+                _Row.user_id == user_id,
+                _Row.platform == platform,
+                _Row.platform_user_id != platform_user_id,
+            )
         return recorded
 
     async def get_for_user(

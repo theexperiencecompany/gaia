@@ -21,7 +21,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.workflow_executions import WorkflowExecutionsRepository
 from app.db.repositories.workflows import WorkflowsRepository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.scheduler_models import DeactivationReason, ScheduledTaskStatus, TaskRearm
 from app.models.trigger_configs import GmailNewMessageConfig
 from app.models.trigger_gate_models import GateSkipRecord, SystemGate
@@ -1423,7 +1423,9 @@ class TestSchedulerBoundaries:
         created = await repo.create(_workflow(trigger_config=_integration()))
         age = {"age": TRIGGER_EVENT_STAMP_INTERVAL, "id": created.id}
 
-        async with unit_of_work() as uow:
+        @unit_of_work
+        async def age_then_note() -> object:
+            uow = current_unit()
             await uow.execute(
                 text(
                     "UPDATE workflows SET trigger_last_event_at = now() - CAST(:age AS interval)"
@@ -1437,5 +1439,6 @@ class TestSchedulerBoundaries:
                     " FROM workflows WHERE id = :id"
                 ).bindparams(**age)
             )
+            return kept.scalar_one()
 
-        assert kept.scalar_one() is True
+        assert await age_then_note() is True

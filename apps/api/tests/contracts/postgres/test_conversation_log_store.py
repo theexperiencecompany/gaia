@@ -140,11 +140,11 @@ async def test_two_appends_racing_on_one_head_serialize_without_losing_or_duplic
     committed = asyncio.Event()
     release = asyncio.Event()
 
+    @unit_of_work
     async def first() -> None:
-        async with unit_of_work():
-            await log.append(conversation, UID, user("u1"))
-            committed.set()
-            await release.wait()
+        await log.append(conversation, UID, user("u1"))
+        committed.set()
+        await release.wait()
 
     holder = asyncio.create_task(first())
     await committed.wait()
@@ -203,11 +203,11 @@ async def test_two_runners_taking_one_step_at_once_leave_exactly_one_holder(
     release = asyncio.Event()
     taken: list[TakenFrom | None] = []
 
+    @unit_of_work
     async def first() -> None:
-        async with unit_of_work():
-            taken.append(await repository.take_runner(conversation, user_id=UID, runner_epoch=0))
-            holding.set()
-            await release.wait()
+        taken.append(await repository.take_runner(conversation, user_id=UID, runner_epoch=0))
+        holding.set()
+        await release.wait()
 
     holder = asyncio.create_task(first())
     await holding.wait()

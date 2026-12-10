@@ -209,22 +209,23 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         )
         return renamed > 0
 
+    @unit_of_work
     async def repoint_conversation(self, *, session_key: str, conversation_id: str) -> bool:
         """Point an existing session at a different conversation, forgetting what it owed; False when unmatched."""
-        async with unit_of_work():
-            await self._rowcount(
-                delete(_Reaction).where(
-                    _Reaction.session_id.in_(
-                        select(BotSessionRow.id).where(BotSessionRow.session_key == session_key)
-                    )
+        await self._rowcount(
+            delete(_Reaction).where(
+                _Reaction.session_id.in_(
+                    select(BotSessionRow.id).where(BotSessionRow.session_key == session_key)
                 )
             )
-            repointed = await self._set_where(
-                {"conversation_id": conversation_id, **_NO_DELIVERY},
-                BotSessionRow.session_key == session_key,
-            )
+        )
+        repointed = await self._set_where(
+            {"conversation_id": conversation_id, **_NO_DELIVERY},
+            BotSessionRow.session_key == session_key,
+        )
         return repointed > 0
 
+    @unit_of_work
     async def owe_delivery(
         self, conversation_id: str, *, first_seq: int, last_seq: int
     ) -> BotSessionDocument | None:
@@ -232,15 +233,13 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
 
         The first entry ever owed starts the bot's cursor just before it.
         """
-        async with unit_of_work():
-            await self._start_delivery(
-                conversation_id, delivered_seq=first_seq - 1, owed_seq=last_seq
-            )
-            return await self._update_columns(
-                {"owed_seq": func.greatest(BotSessionRow.owed_seq, last_seq)},
-                _sessions_of(conversation_id),
-            )
+        await self._start_delivery(conversation_id, delivered_seq=first_seq - 1, owed_seq=last_seq)
+        return await self._update_columns(
+            {"owed_seq": func.greatest(BotSessionRow.owed_seq, last_seq)},
+            _sessions_of(conversation_id),
+        )
 
+    @unit_of_work
     async def owe_reaction(
         self, conversation_id: str, *, seq: int, reaction: OwedReaction
     ) -> BotSessionDocument | None:
@@ -262,11 +261,11 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
             )
             .on_conflict_do_nothing()
         )
-        async with unit_of_work():
-            await self._start_delivery(conversation_id, delivered_seq=seq - 1, owed_seq=0)
-            await self._rowcount(owe)
-            return await self.get_by_conversation_id(conversation_id)
+        await self._start_delivery(conversation_id, delivered_seq=seq - 1, owed_seq=0)
+        await self._rowcount(owe)
+        return await self.get_by_conversation_id(conversation_id)
 
+    @unit_of_work
     async def record_delivered(
         self,
         conversation_id: str,
@@ -282,34 +281,31 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         a deploy may report late, and what it placed is on the platform all the same.
         """
         session = (_sessions_of(conversation_id), BotSessionRow.platform == platform)
-        async with unit_of_work():
-            if placed_reactions:
-                await self._rowcount(
-                    delete(_Reaction).where(
-                        _Reaction.session_id.in_(select(BotSessionRow.id).where(*session)),
-                        tuple_(_Reaction.message_id, _Reaction.emoji).in_(
-                            [(placed.message_id, placed.emoji) for placed in placed_reactions]
-                        ),
-                    )
+        if placed_reactions:
+            await self._rowcount(
+                delete(_Reaction).where(
+                    _Reaction.session_id.in_(select(BotSessionRow.id).where(*session)),
+                    tuple_(_Reaction.message_id, _Reaction.emoji).in_(
+                        [(placed.message_id, placed.emoji) for placed in placed_reactions]
+                    ),
                 )
-            moved = await self._set_where(
-                {
-                    "delivered_seq": delivered_seq,
-                    "owed_seq": func.coalesce(BotSessionRow.owed_seq, 0),
-                    "partial_reply_id": None if partial_reply is None else partial_reply.reply_id,
-                    "partial_reply_bubbles": (
-                        None if partial_reply is None else partial_reply.bubbles
-                    ),
-                    "partial_reply_open_message_ids": (
-                        None if partial_reply is None else partial_reply.open_message_ids
-                    ),
-                },
-                *session,
-                or_(
-                    BotSessionRow.delivered_seq.is_(None),
-                    BotSessionRow.delivered_seq <= delivered_seq,
-                ),
             )
+        moved = await self._set_where(
+            {
+                "delivered_seq": delivered_seq,
+                "owed_seq": func.coalesce(BotSessionRow.owed_seq, 0),
+                "partial_reply_id": None if partial_reply is None else partial_reply.reply_id,
+                "partial_reply_bubbles": (None if partial_reply is None else partial_reply.bubbles),
+                "partial_reply_open_message_ids": (
+                    None if partial_reply is None else partial_reply.open_message_ids
+                ),
+            },
+            *session,
+            or_(
+                BotSessionRow.delivered_seq.is_(None),
+                BotSessionRow.delivered_seq <= delivered_seq,
+            ),
+        )
         return moved > 0
 
     async def drop_owed_reactions_before(self, platform: str, before: datetime) -> int:

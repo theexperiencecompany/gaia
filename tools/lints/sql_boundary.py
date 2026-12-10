@@ -93,7 +93,7 @@ def check(files: list[Path]) -> list[Violation]:
                 path=path,
                 line=line,
                 detail=f"reaches Postgres outside app/db/ ({detail})",
-                fix="call the domain's Postgres repository inside 'async with unit_of_work()' "
+                fix="call the domain's Postgres repository from a @unit_of_work function "
                 "(app/db/unit_of_work.py); statements and connections stay in app/db/",
             )
             for line, detail in _offending_imports(tree)

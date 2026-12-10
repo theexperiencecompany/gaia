@@ -285,11 +285,16 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         language=answers.language,
         **heard_from,
     )
-    async with unit_of_work():
-        updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
-        if updated_user is None:
+
+    @unit_of_work
+    async def save() -> UserDocument:
+        updated = await user_repository.update_onboarding_preferences(user_id, preferences)
+        if updated is None:
             raise HTTPException(status_code=404, detail="User not found")
         await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
+        return updated
+
+    updated_user = await save()
 
     # Detached on purpose: the wizard's next screens are the latency budget for
     # the model call the seeded conversation needs; a miss only costs the chips.
@@ -401,16 +406,19 @@ async def reset_onboarding(
     )
     memories_cleared = 0 if keep_connections else await _clear_user_memories(user_id)
 
-    async with unit_of_work():
-        todos_deleted = await todo_repository.delete_onboarding_todos(user_id)
-        conversation_deleted = 0
+    @unit_of_work
+    async def delete_seeded() -> tuple[int, int, int]:
+        todos = await todo_repository.delete_onboarding_todos(user_id)
+        conversations = 0
         for conversation_id in seeded_conversation_ids:
-            conversation_deleted += int(
+            conversations += int(
                 await conversation_repository.delete(conversation_id, user_id=user_id)
             )
-        demo_conversations_deleted = await conversation_repository.delete_onboarding_demos(user_id)
+        demos = await conversation_repository.delete_onboarding_demos(user_id)
         await user_repository.reset_onboarding(user_id)
+        return todos, conversations, demos
 
+    todos_deleted, conversation_deleted, demo_conversations_deleted = await delete_seeded()
     counts = OnboardingResetCounts(
         workflows_deleted=workflows_deleted,
         todos_deleted=todos_deleted,

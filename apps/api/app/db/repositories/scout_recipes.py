@@ -74,6 +74,7 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
             ScoutRecipeRow.user_id.is_(None),
         )
 
+    @unit_of_work
     async def store(self, recipe: ScoutRecipeDocument) -> ScoutRecipeDocument:
         """Store recipe on its key, replacing the one learned before and its failures; return it with its id."""
         upsert = self._insert_statement(recipe)
@@ -84,23 +85,23 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
                 "learned_at": upsert.excluded.learned_at,
             },
         ).returning(ScoutRecipeRow.id)
-        async with unit_of_work():
-            recipe_id = str((await self._scalars(statement))[0])
-            await self._rowcount(delete(_Failure).where(_Failure.recipe_id == recipe_id))
-            if recipe.failed_user_ids:
-                await self._rowcount(
-                    insert(_Failure).values(
-                        [
-                            {"recipe_id": recipe_id, "user_id": user_id}
-                            for user_id in recipe.failed_user_ids
-                        ]
-                    )
+        recipe_id = str((await self._scalars(statement))[0])
+        await self._rowcount(delete(_Failure).where(_Failure.recipe_id == recipe_id))
+        if recipe.failed_user_ids:
+            await self._rowcount(
+                insert(_Failure).values(
+                    [
+                        {"recipe_id": recipe_id, "user_id": user_id}
+                        for user_id in recipe.failed_user_ids
+                    ]
                 )
-            stored = await self.get(recipe_id)
+            )
+        stored = await self.get(recipe_id)
         if stored is None:
             raise RepositoryError(f"scout recipe {recipe_id} vanished mid-store")
         return stored
 
+    @unit_of_work
     async def add_failed_user(self, recipe_id: str, user_id: str) -> ScoutRecipeDocument | None:
         """Count user_id among the users whose replay failed the recipe; return it as it now stands.
 
@@ -115,9 +116,8 @@ class ScoutRecipesRepository(PostgresRepository[ScoutRecipeDocument, ScoutRecipe
             index_elements=[_Failure.recipe_id, _Failure.user_id]
         )
         # pragma: no mutate end
-        async with unit_of_work():
-            await self._rowcount(counted)
-            return await self.get(recipe_id)
+        await self._rowcount(counted)
+        return await self.get(recipe_id)
 
 
 scout_recipes_repository = ScoutRecipesRepository()

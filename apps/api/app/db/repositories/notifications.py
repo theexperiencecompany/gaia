@@ -230,11 +230,11 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
                 )
             )
 
+    @unit_of_work
     async def _insert(self, doc: NotificationRecord) -> NotificationRecord:
-        async with unit_of_work():
-            await super()._insert(doc)
-            await self._insert_channels(doc.id, doc.channels)
-            stored = await self._fetch(doc.id)
+        await super()._insert(doc)
+        await self._insert_channels(doc.id, doc.channels)
+        stored = await self._fetch(doc.id)
         if stored is None:
             raise RepositoryError(f"notification {doc.id} vanished inside its own insert")
         return stored
@@ -248,6 +248,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             where.append(NotificationRow.user_id == user_id)
         return await self._find_one(*where)
 
+    @unit_of_work
     async def insert_if_absent(self, record: NotificationRecord) -> bool:
         """Store record unless a notification with its id exists; True when this call stored it."""
         # pragma: no mutate start — notification_id is the only key a fresh row id can conflict on
@@ -255,10 +256,9 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             index_elements=[NotificationRow.notification_id]
         )
         # pragma: no mutate end
-        async with unit_of_work():
-            stored = await self._rowcount(statement) > 0
-            if stored:
-                await self._insert_channels(record.id, record.channels)
+        stored = await self._rowcount(statement) > 0
+        if stored:
+            await self._insert_channels(record.id, record.channels)
         return stored
 
     async def claim_channel(self, notification_id: str, channel_type: DeliveryChannelType) -> bool:

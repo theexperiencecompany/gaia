@@ -190,19 +190,19 @@ def _new_ticket_id() -> str:
     return f"GAIA-{datetime.now(UTC).strftime('%Y%m%d')}-{str(uuid.uuid4())[:8].upper()}"
 
 
+@unit_of_work
 async def _save_request(support_request: SupportRequestDocument) -> SupportRequestDocument:
     """Store a request and owe its emails in the same transaction; the outbox queues them once it commits.
 
     A failed email never touches the stored row: the outbox and the email jobs retry on their own.
     """
-    async with unit_of_work():
-        created = await support_request_repository.create(support_request)
-        emails = SupportEmails(
-            request_id=created.id, ticket_id=created.ticket_id, support_emails=SUPPORT_EMAILS
-        )
-        await outbox_repository.add(
-            [Owed(payload=emails, key=created.ticket_id)], user_id=created.user_id
-        )
+    created = await support_request_repository.create(support_request)
+    emails = SupportEmails(
+        request_id=created.id, ticket_id=created.ticket_id, support_emails=SUPPORT_EMAILS
+    )
+    await outbox_repository.add(
+        [Owed(payload=emails, key=created.ticket_id)], user_id=created.user_id
+    )
     return created
 
 

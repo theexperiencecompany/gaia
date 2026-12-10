@@ -45,7 +45,7 @@ from app.db.redis import get_and_delete_cache, get_cache, redis_cache, set_cache
 from app.db.repositories.cache import CachePolicy, bump_generation, read_generation
 from app.db.repositories.integrations import integration_repository
 from app.db.tables.devices import Device, DeviceMCPServer
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.helpers.integration_helpers import dedup_server_url_key
 from app.helpers.mcp_helpers import get_frontend_url
 from app.models.device_models import DeviceServerStatus, DeviceStatus
@@ -442,13 +442,15 @@ async def register_device_server(
     integration = await _server_integration(
         user_id, device_id, server_key, display_name, integration_id
     )
+
     # The integration row first: the server row references it, and both land or neither does.
-    async with unit_of_work() as uow:
+    @unit_of_work
+    async def create() -> DeviceMCPServer:
         await integration_repository.create(integration)
         await add_user_integration(
             user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
         )
-        inserted = await uow.execute(
+        inserted = await current_unit().execute(
             insert(DeviceMCPServer)
             .values(
                 device_id=device_id,
@@ -461,7 +463,9 @@ async def register_device_server(
             )
             .returning(*DeviceMCPServer.__table__.columns)
         )
-        server = DeviceMCPServer(**inserted.one()._mapping)
+        return DeviceMCPServer(**inserted.one()._mapping)
+
+    server = await create()
     await invalidate_user_integration_caches(user_id)
     await _invalidate_device_manifest(user_id)
     return server

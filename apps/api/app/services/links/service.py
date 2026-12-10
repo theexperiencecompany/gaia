@@ -304,34 +304,40 @@ async def update_settings(user_id: str, slug: str, change: LinkSettingsUpdate) -
     return updated
 
 
+@unit_of_work
+async def _replace(user_id: str, slug: str) -> ShortLink:
+    """Revoke the link at slug and mint its successor under a new slug, together."""
+    revoked = await short_link_repository.revoke(user_id, slug, RevokeReason.ROTATED)
+    if revoked is None:
+        raise LinkTargetNotFoundError(message="Link not found")
+    # The revoked doc, not the read before it: a refresh in between may have moved the file on.
+    minted = await _insert(
+        user_id,
+        lambda new_slug: revoked.model_copy(
+            update={
+                "slug": new_slug,
+                "created_at": _now(),
+                "updated_at": None,
+                "revoked": False,
+                "revoked_at": None,
+                "revoked_reason": None,
+            }
+        ),
+    )
+    if minted is None:
+        raise AppError(
+            message="This was shared again while the link was being replaced",
+            fix="Reload to see its current link",
+            status_code=409,
+            code="link_rotate_conflict",
+        )
+    return minted
+
+
 async def rotate(user_id: str, slug: str) -> ShortLink:
     """Replace a live link with a new URL carrying the same settings and file; the old URL dies."""
     link = await _owned_live(user_id, slug)
-    async with unit_of_work():
-        revoked = await short_link_repository.revoke(user_id, slug, RevokeReason.ROTATED)
-        if revoked is None:
-            raise LinkTargetNotFoundError(message="Link not found")
-        # The revoked doc, not the read before it: a refresh in between may have moved the file on.
-        minted = await _insert(
-            user_id,
-            lambda new_slug: revoked.model_copy(
-                update={
-                    "slug": new_slug,
-                    "created_at": _now(),
-                    "updated_at": None,
-                    "revoked": False,
-                    "revoked_at": None,
-                    "revoked_reason": None,
-                }
-            ),
-        )
-        if minted is None:
-            raise AppError(
-                message="This was shared again while the link was being replaced",
-                fix="Reload to see its current link",
-                status_code=409,
-                code="link_rotate_conflict",
-            )
+    minted = await _replace(user_id, slug)
     capture(
         UserId(user_id),
         ShortLinkRotated(target_type=link.target.type.value, access=link.access.value),

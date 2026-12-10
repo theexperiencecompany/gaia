@@ -16,7 +16,7 @@ from app.db.tables.content import SupportRequestRow
 from app.db.tables.conversations import ConversationEntryRow, ConversationRow
 from app.db.tables.identity import UserRow
 from app.db.tables.usage import LLMCallRow
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.conversation_log_models import EntryKind
 from app.models.webhook_models import DodoWebhookEventType, WebhookProcessingStatus
 
@@ -55,9 +55,10 @@ def _within(
     return and_(column >= start, column < end)
 
 
+@unit_of_work
 async def _rows(statement: Executable) -> Sequence[tuple[object, ...]]:
-    async with unit_of_work() as uow:
-        return [tuple(row) for row in (await uow.execute(statement)).all()]
+    uow = current_unit()
+    return [tuple(row) for row in (await uow.execute(statement)).all()]
 
 
 async def _count(statement: Executable) -> int:

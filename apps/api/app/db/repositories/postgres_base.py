@@ -36,7 +36,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.db.postgresql import Base
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.translation import translate_public_methods
-from app.db.unit_of_work import run_in_unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.document_models import Document, OwnedDocument
 from app.utils.errors import EmptyUpdateError, MalformedIdError, RepositoryMisconfiguredError
 from shared.py.ids import is_object_id, new_object_id
@@ -279,9 +279,10 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
     def _delete_statement(self, *where: ColumnElement[bool]) -> Delete:
         return delete(self._table).where(*where)
 
+    @unit_of_work
     async def _execute(self, statement: Executable) -> Result[tuple[object, ...]]:
         """Run statement in the caller's unit, or alone as a transaction re-run when it loses a conflict."""
-        return await run_in_unit_of_work(lambda uow: uow.execute(statement))
+        return await current_unit().execute(statement)
 
     async def _one(self, statement: Executable) -> TDoc | None:
         """Run a statement returning document rows and map the first; None when it returned none."""

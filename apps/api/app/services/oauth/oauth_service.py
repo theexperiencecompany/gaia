@@ -123,11 +123,10 @@ async def store_user_info(
     if not email:
         raise HTTPException(status_code=400, detail="Email is required")
 
-    # Check if user already exists
-    existing_user = await user_repository.get_by_email(email)
-
-    async with unit_of_work():
-        created_here = False
+    @unit_of_work
+    async def sign_in() -> tuple[UserDocument, bool, str | None]:
+        # Check if user already exists
+        existing_user = await user_repository.get_by_email(email)
         if existing_user is None:
             # Email-code signups carry no name: store none rather than guess one from the
             # address. A later login that brings a name fills it, as does settings.
@@ -148,18 +147,22 @@ async def store_user_info(
                     last_login_method=auth_method,
                 )
             )
-        if not created_here:
-            update_fields, stored_name = _returning_user_profile(existing_user, name, picture_url)
-            await user_repository.update(
-                existing_user.id,
-                UserUpdate.model_validate(
-                    {
-                        **update_fields,
-                        "last_login_at": datetime.now(UTC),
-                        "last_login_method": auth_method,
-                    }
-                ),
-            )
+            if created_here:
+                return existing_user, True, None
+        update_fields, stored_name = _returning_user_profile(existing_user, name, picture_url)
+        await user_repository.update(
+            existing_user.id,
+            UserUpdate.model_validate(
+                {
+                    **update_fields,
+                    "last_login_at": datetime.now(UTC),
+                    "last_login_method": auth_method,
+                }
+            ),
+        )
+        return existing_user, False, stored_name
+
+    existing_user, created_here, stored_name = await sign_in()
     if created_here:
         if external_side_effects:
             await _run_signup_side_effects(existing_user.id, email, name or None, auth_method)

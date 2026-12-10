@@ -142,7 +142,7 @@ are the only path to Postgres. A service
 that builds a statement or holds a session splits a table's rules across two
 layers and escapes the transaction its caller opened.
 
-**Fix:** call the domain's repository inside `async with unit_of_work()`; add a
+**Fix:** call the domain's repository from a `@unit_of_work` function; add a
 named finder to the repository when the query you need has none.
 
 **Allowlist:** the memory store, the pre-Alembic tables in `app/models/` and the
@@ -240,7 +240,7 @@ helpers already do), which quotes a name exactly where Postgres needs it.
 ## unit-required
 
 **Rule:** repository writes a function reaches with no slow call between them commit in one
-`async with unit_of_work():`. Outside a unit each write commits on its own, so a crash
+`@unit_of_work` function. Outside a unit each write commits on its own, so a crash
 between them leaves half an operation (a todo unpaused but not re-armed, an account
 unlinked with its sessions kept).
 
@@ -258,7 +258,7 @@ unlinked with its sessions kept).
   work (that helper is checked on its own). A coroutine handed to `create_task` or a
   spawner runs elsewhere and is not counted.
 - Only one arm of an `if` or `match` runs, a `return`/`raise`/`break`/`continue` ends a path,
-  and a loop counts one item. A unit block counts as one write.
+  and a loop counts one item. A `@unit_of_work` function counts as one write.
 
 There is no exemption list and no baseline: a flow whose writes must commit separately
 has a boundary the rule can see between them, and a false positive is fixed in the

@@ -42,13 +42,13 @@ async def queue_scout_forget(user_id: str, integration_id: str) -> None:
     )
 
 
+@unit_of_work
 async def forget_integration(user_id: str, integration_id: str) -> bool:
     """Drop the integration's scout and signal memory unless it is connected again; say whether it was."""
-    async with unit_of_work():
-        if await user_integration_repository.is_connected(user_id, integration_id):
-            return False
-        await scouts_repository.delete_for(user_id, integration_id)
-        await signal_memory_repository.delete_for_integration(user_id, integration_id)
+    if await user_integration_repository.is_connected(user_id, integration_id):
+        return False
+    await scouts_repository.delete_for(user_id, integration_id)
+    await signal_memory_repository.delete_for_integration(user_id, integration_id)
     return True
 
 

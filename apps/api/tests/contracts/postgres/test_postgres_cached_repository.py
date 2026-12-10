@@ -150,9 +150,12 @@ class TestOwnership:
         owner, stranger = await make_user(new_object_id()), await make_user(new_object_id())
         created = await sessions.create(_session(owner))
 
-        async with unit_of_work():
+        @unit_of_work
+        async def write_and_read() -> None:
             await sessions.create(_session(stranger))
             assert await sessions.get(created.id, user_id=stranger) is None
+
+        await write_and_read()
 
     async def test_another_users_update_and_delete_leave_the_row_alone(
         self, make_user: MakeUser
@@ -246,10 +249,12 @@ class TestInsideAUnit:
         created = await plans.create(_plan())
         await plans.get(created.id)
 
-        async with unit_of_work():
+        @unit_of_work
+        async def update_then_read() -> PlanDocument | None:
             await plans.update(created.id, PlanUpdate(amount=5000))
-            inside = await plans.get(created.id)
+            return await plans.get(created.id)
 
+        inside = await update_then_read()
         assert inside is not None and inside.amount == 5000
 
     async def test_the_cache_is_untouched_until_commit(self, redis: Redis) -> None:
@@ -257,9 +262,12 @@ class TestInsideAUnit:
         key = PLAN_POLICY.entity_key("global", created.id)
         before = await redis.get(key)
 
-        async with unit_of_work():
+        @unit_of_work
+        async def update() -> None:
             await plans.update(created.id, PlanUpdate(amount=5000))
             assert await redis.get(key) == before
+
+        await update()
 
         after = await redis.get(key)
         assert after is not None and PlanDocument.model_validate_json(after).amount == 5000
@@ -269,10 +277,10 @@ class TestInsideAUnit:
         key = PLAN_POLICY.entity_key("global", created.id)
         generation = await redis.get(PLAN_POLICY.generation_key("global"))
 
+        @unit_of_work
         async def rolls_back() -> None:
-            async with unit_of_work():
-                await plans.update(created.id, PlanUpdate(amount=9999))
-                raise RuntimeError("the unit fails after the write")
+            await plans.update(created.id, PlanUpdate(amount=9999))
+            raise RuntimeError("the unit fails after the write")
 
         with pytest.raises(RuntimeError):
             await rolls_back()
@@ -288,8 +296,11 @@ class TestInsideAUnit:
         await sessions.create(_session(owner))
         assert len(await sessions.list_cached(owner)) == 1
 
-        async with unit_of_work():
+        @unit_of_work
+        async def create_and_list() -> None:
             await sessions.create(_session(owner))
             assert len(await sessions.list_cached(owner)) == 2
+
+        await create_and_list()
 
         assert len(await sessions.list_cached(owner)) == 2

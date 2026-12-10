@@ -53,7 +53,7 @@ from app.db.repositories.conversation_entries import (
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.postgres_base import UserScopedPostgresRepository
 from app.db.tables.conversations import ConversationRow
-from app.db.unit_of_work import AfterCommit, unit_of_work
+from app.db.unit_of_work import AfterCommit, current_unit, unit_of_work
 from app.models.artifact_models import ArtifactRegistryEntry
 from app.models.chat_models import (
     BOT_CONVERSATION_SOURCES,
@@ -494,19 +494,20 @@ class ConversationRepository(
         """Delete the chats bound to these todos, returning their ids for checkpoint cleanup."""
         return await self._delete_conversations(user_id, _Head.todo_id.in_(list(todo_ids)))
 
+    @unit_of_work
     async def retitle_todo_chats(
         self, user_id: str, todo_ids: Sequence[str], description: str
     ) -> None:
         """Give the chats bound to these todos their todo's new title."""
-        async with unit_of_work() as uow:
-            retitled = await self._scalars(
-                sql_update(_Head)
-                .where(_Head.user_id == user_id, _Head.todo_id.in_(list(todo_ids)))
-                .values(description=description, activity_at=func.now())
-                .returning(_Head.conversation_id)
-            )
-            for conversation_id in retitled:
-                uow.after_commit(self._row_changed(str(conversation_id), user_id))
+        uow = current_unit()
+        retitled = await self._scalars(
+            sql_update(_Head)
+            .where(_Head.user_id == user_id, _Head.todo_id.in_(list(todo_ids)))
+            .values(description=description, activity_at=func.now())
+            .returning(_Head.conversation_id)
+        )
+        for conversation_id in retitled:
+            uow.after_commit(self._row_changed(str(conversation_id), user_id))
 
     async def find_updated_since(
         self, user_id: str, items: list[ConversationSyncItem]
@@ -659,18 +660,19 @@ class ConversationRepository(
 
         return announce
 
+    @unit_of_work
     async def _set_fields(
         self, conversation_id: str, user_id: str, fields: dict[str, object]
     ) -> bool:
-        async with unit_of_work() as uow:
-            changed = await self._scalars(
-                sql_update(_Head)
-                .where(*head_is(conversation_id, user_id))
-                .values(**fields, activity_at=func.now())
-                .returning(_Head.conversation_id)
-            )
-            if changed:
-                uow.after_commit(self._row_changed(conversation_id, user_id))
+        uow = current_unit()
+        changed = await self._scalars(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(**fields, activity_at=func.now())
+            .returning(_Head.conversation_id)
+        )
+        if changed:
+            uow.after_commit(self._row_changed(conversation_id, user_id))
         return bool(changed)
 
     async def _summaries(

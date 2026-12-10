@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -139,6 +140,49 @@ class NotificationOrchestrator:
         )
 
     # NOTIFICATION CREATION & DELIVERY
+    @unit_of_work
+    async def _claim(
+        self, request: NotificationRequest, channels: Sequence[DeliveryChannelType]
+    ) -> list[DeliveryChannelType]:
+        """Store the notification once and claim each channel this attempt may deliver on."""
+        await notification_repository.insert_if_absent(
+            NotificationRecord(
+                id=request.id,
+                user_id=request.user_id,
+                status=NotificationStatus.PENDING,
+                created_at=request.created_at,
+                original_request=request,
+            )
+        )
+        return [
+            channel
+            for channel in channels
+            if await notification_repository.claim_channel(request.id, channel)
+        ]
+
+    @unit_of_work
+    async def _record_outcomes(
+        self,
+        request: NotificationRequest,
+        outcomes: Sequence[ChannelDeliveryStatus],
+        *,
+        announce: bool,
+    ) -> NotificationRecord:
+        """Record each channel's delivery, the in-app one when announced, and settle the notification."""
+        for outcome in outcomes:
+            await notification_repository.record_channel(request.id, outcome)
+        if announce:
+            # The stored record is the in-app delivery; the one event below announces it.
+            await notification_repository.record_channel(
+                request.id,
+                ChannelDeliveryStatus(
+                    channel_type=NotificationChannel.INAPP,
+                    status=NotificationStatus.DELIVERED,
+                    delivered_at=datetime.now(UTC),
+                ),
+            )
+        return await self._settle(request)
+
     async def notify(self, request: NotificationRequest) -> Notified:
         """Store the notification once and send it once per channel; a retry with the same id sends nothing new.
 
@@ -147,21 +191,7 @@ class NotificationOrchestrator:
         """
         log.set(notification=NotificationContext(operation="send", notification_id=request.id))
         channels, target = await self._route(request)
-        async with unit_of_work():
-            await notification_repository.insert_if_absent(
-                NotificationRecord(
-                    id=request.id,
-                    user_id=request.user_id,
-                    status=NotificationStatus.PENDING,
-                    created_at=request.created_at,
-                    original_request=request,
-                )
-            )
-            claimed = [
-                channel
-                for channel in channels
-                if await notification_repository.claim_channel(request.id, channel)
-            ]
+        claimed = await self._claim(request, channels)
         outcomes = await asyncio.gather(
             *(
                 self._deliver_via_channel(request, self.channel_adapters[channel])
@@ -169,21 +199,8 @@ class NotificationOrchestrator:
                 if channel != NotificationChannel.INAPP
             )
         )
-        async with unit_of_work():
-            for outcome in outcomes:
-                await notification_repository.record_channel(request.id, outcome)
-            announce = NotificationChannel.INAPP in claimed
-            if announce:
-                # The stored record is the in-app delivery; the one event below announces it.
-                await notification_repository.record_channel(
-                    request.id,
-                    ChannelDeliveryStatus(
-                        channel_type=NotificationChannel.INAPP,
-                        status=NotificationStatus.DELIVERED,
-                        delivered_at=datetime.now(UTC),
-                    ),
-                )
-            record = await self._settle(request)
+        announce = NotificationChannel.INAPP in claimed
+        record = await self._record_outcomes(request, outcomes, announce=announce)
         if announce:
             await websocket_manager.broadcast_to_user(
                 request.user_id,

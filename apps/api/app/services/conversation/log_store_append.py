@@ -6,8 +6,9 @@ import random
 
 from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS, CONVERSATION_APPEND_MAX_ATTEMPTS
 from app.db.repositories.conversation_log_append import LogHead
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.conversation_log_models import (
+    ConversationState,
     Entry,
     LoggedEntry,
     Notice,
@@ -45,6 +46,30 @@ class LogAppends(LogStoreBase):
         """Append only while claim holds the current epoch; raise ClaimLost otherwise."""
         return await self._append(claim.conversation_id, claim.user_id, entry, epoch=claim.epoch)
 
+    @unit_of_work
+    async def _commit(
+        self,
+        head: LogHead,
+        logged: LoggedEntry,
+        state: ConversationState,
+        *,
+        epoch: int | None,
+        unread: bool,
+        alongside: Alongside | None,
+    ) -> bool:
+        """Commit the entry if the head has not moved, with what the caller writes alongside it."""
+        committed = await self._repository.commit_log_entry(
+            head, logged, state, epoch=epoch, unread=unread
+        )
+        if committed and alongside is not None:
+            await alongside()
+        if committed:
+            # A caller's unit may still roll the entry back: raise the hint once it lands.
+            current_unit().after_commit(
+                partial(publish_hint, head.conversation_id, head.user_id, logged, state)
+            )
+        return committed
+
     async def _append(
         self,
         conversation_id: str,
@@ -68,17 +93,9 @@ class LogAppends(LogStoreBase):
             result = reduce(head.state, logged)
             if isinstance(result, Rejected):
                 raise EntryRejected(result.reason)
-            async with unit_of_work() as uow:
-                committed = await self._repository.commit_log_entry(
-                    head, logged, result.state, epoch=epoch, unread=unread
-                )
-                if committed and alongside is not None:
-                    await alongside()
-                if committed:
-                    # A caller's unit may still roll the entry back: raise the hint once it lands.
-                    uow.after_commit(
-                        partial(publish_hint, conversation_id, user_id, logged, result.state)
-                    )
+            committed = await self._commit(
+                head, logged, result.state, epoch=epoch, unread=unread, alongside=alongside
+            )
             if committed:
                 return Appended(
                     logged=logged,

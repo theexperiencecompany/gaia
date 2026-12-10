@@ -32,12 +32,7 @@ from app.db.repositories.postgres_base import (
     UserScopedPostgresRepository,
     _PostgresBase,
 )
-from app.db.unit_of_work import (
-    UnitOfWork,
-    run_in_unit_of_work,
-    unit_of_work,
-    written_in_open_unit,
-)
+from app.db.unit_of_work import current_unit, unit_of_work, written_in_open_unit
 from app.utils.errors import RepositoryMisconfiguredError
 
 
@@ -63,26 +58,27 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
     def _doc_identity(self, doc: TDoc) -> str:
         return str(getattr(doc, self.identity_field))
 
+    @unit_of_work
     async def _after_write(self, stored: Sequence[TDoc], removed: Sequence[TDoc]) -> None:
         """Mark each touched scope written now; refresh its cache once the unit commits."""
         policy = self.cache_policy
-        async with unit_of_work() as uow:
-            for doc in (*stored, *removed):
-                uow.mark_written(policy.scope_key(self._doc_scope(doc)))
+        uow = current_unit()
+        for doc in (*stored, *removed):
+            uow.mark_written(policy.scope_key(self._doc_scope(doc)))
 
-            async def refresh() -> None:
-                for doc in stored:
-                    scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
-                    await bump_entity_version(policy, scope, doc_id)
-                    await set_cache(policy.entity_key(scope, doc_id), doc, ttl=policy.entity_ttl)
-                for doc in removed:
-                    scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
-                    await bump_entity_version(policy, scope, doc_id)
-                    await delete_cache(policy.entity_key(scope, doc_id))
-                for scope in {self._doc_scope(doc) for doc in (*stored, *removed)}:
-                    await bump_generation(policy, scope)
+        async def refresh() -> None:
+            for doc in stored:
+                scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
+                await bump_entity_version(policy, scope, doc_id)
+                await set_cache(policy.entity_key(scope, doc_id), doc, ttl=policy.entity_ttl)
+            for doc in removed:
+                scope, doc_id = self._doc_scope(doc), self._doc_identity(doc)
+                await bump_entity_version(policy, scope, doc_id)
+                await delete_cache(policy.entity_key(scope, doc_id))
+            for scope in {self._doc_scope(doc) for doc in (*stored, *removed)}:
+                await bump_generation(policy, scope)
 
-            uow.after_commit(refresh)
+        uow.after_commit(refresh)
 
     async def _read_entity(self, doc_id: str, owner: str | None) -> TDoc | None:
         policy = self.cache_policy
@@ -98,37 +94,27 @@ class _CachedPostgres(_PostgresBase[TDoc, TUpdate], abstract=True):
             await publish_entity_if_unwritten(policy, scope, doc_id, doc, version)
         return doc
 
-    # A write and its cache bookkeeping are one transaction body, re-run whole on a lost conflict.
+    # A write and its cache bookkeeping are one transaction, re-run whole on a lost conflict.
+    @unit_of_work
     async def _insert(self, doc: TDoc) -> TDoc:
-        insert = super()._insert
+        stored = await super()._insert(doc)
+        await self._after_write([stored], [])
+        return stored
 
-        async def body(_: UnitOfWork) -> TDoc:
-            stored = await insert(doc)
-            await self._after_write([stored], [])
-            return stored
-
-        return await run_in_unit_of_work(body)
-
+    @unit_of_work
     async def _update_one(self, update: BaseModel, *where: ColumnElement[bool]) -> TDoc | None:
-        update_one = super()._update_one
+        stored = await super()._update_one(update, *where)
+        if stored is not None:
+            await self._after_write([stored], [])
+        return stored
 
-        async def body(_: UnitOfWork) -> TDoc | None:
-            stored = await update_one(update, *where)
-            if stored is not None:
-                await self._after_write([stored], [])
-            return stored
-
-        return await run_in_unit_of_work(body)
-
+    @unit_of_work
     async def _delete_returning(self, *where: ColumnElement[bool]) -> list[TDoc]:
-        async def body(_: UnitOfWork) -> list[TDoc]:
-            removed = await self._all(
-                self._delete_statement(*where).returning(*self._document_columns())
-            )
-            await self._after_write([], removed)
-            return removed
-
-        return await run_in_unit_of_work(body)
+        removed = await self._all(
+            self._delete_statement(*where).returning(*self._document_columns())
+        )
+        await self._after_write([], removed)
+        return removed
 
     async def _remove(self, doc_id: str, *where: ColumnElement[bool]) -> bool:
         return bool(await self._delete_returning(self._identity_is(doc_id), *where))

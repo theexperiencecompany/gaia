@@ -52,9 +52,9 @@ TRANSIENT_STORE_RETRY_MAX_SECONDS = 8.0
 DEADLOCK_DETECTED = "40P01"
 SERIALIZATION_FAILURE = "40001"
 # A lost conflict clears once the winner commits, so a few quick re-runs suffice; a transaction
-# losing four in a row is contended by design and must fail loud. Deadlock detection itself waits
+# losing three in a row is contended by design and must fail loud. Deadlock detection itself waits
 # deadlock_timeout (1s) first, so the backoff only spreads the losers apart.
-TRANSACTION_CONFLICT_ATTEMPTS = 4
+TRANSACTION_CONFLICT_ATTEMPTS = 3
 TRANSACTION_CONFLICT_RETRY_INITIAL_SECONDS = 0.05
 TRANSACTION_CONFLICT_RETRY_MAX_SECONDS = 1.0
 

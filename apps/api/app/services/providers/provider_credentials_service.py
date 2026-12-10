@@ -166,12 +166,17 @@ def _credential_of(config: ProviderConfig) -> tuple[str | None, ...]:
     return config.api_key, config.base_url, config.account_id, config.api_secret
 
 
+@unit_of_work
+async def _store(provider: CredentialProviderName, config: ProviderConfig) -> None:
+    """Encrypt config under the instance secret and store it, as one transaction."""
+    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
+    await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
+
+
 async def upsert(provider: CredentialProviderName, config: ProviderConfig) -> None:
     """Store (or replace) a provider's encrypted credential and fan out invalidation."""
     _ensure_writable()
-    async with unit_of_work():
-        data_encrypted = await _encrypt(json.dumps(config.model_dump()))
-        await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
+    await _store(provider, config)
     log.info(
         f"{LogTag.API} Provider credential updated",
         provider=provider,

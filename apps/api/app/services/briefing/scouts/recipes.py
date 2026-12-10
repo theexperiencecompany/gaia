@@ -22,11 +22,11 @@ from app.models.scout_models import (
 )
 
 
+@unit_of_work
 async def store_learned(user_id: str, recipe: ScoutRecipeDocument) -> ScoutDocument:
     """Store a learn's recipe and give the learner a scout naming it; return that scout."""
-    async with unit_of_work():
-        stored = await scout_recipes_repository.store(recipe)
-        return await adopt(user_id, stored, recipe.learned_at)
+    stored = await scout_recipes_repository.store(recipe)
+    return await adopt(user_id, stored, recipe.learned_at)
 
 
 async def adopt(user_id: str, recipe: ScoutRecipeDocument, now: datetime) -> ScoutDocument:

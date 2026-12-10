@@ -788,12 +788,14 @@ async def delete_project(
         log.set(tool={"name": "delete_project", "action": "delete"})
         log.info(f"{LogTag.TOOL} Todo Tool: Deleting project", project_id=project_id)
 
-        async with unit_of_work():
+        @unit_of_work
+        async def delete() -> str:
             all_projects = await get_all_projects_service(user_id)
             project = next((p for p in all_projects if p.id == project_id), None)
-            project_name = project.name if project else "Unknown Project"
-
             await delete_project_service(project_id, user_id)
+            return project.name if project else "Unknown Project"
+
+        project_name = await delete()
 
         # Stream the deletion confirmation to frontend
         _show(

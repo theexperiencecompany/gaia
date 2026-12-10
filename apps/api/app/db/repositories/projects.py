@@ -30,6 +30,7 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
         """Delete every project owned by user_id (dev-data reset, after its todos); returns the count."""
         return await self._delete_where(ProjectRow.user_id == user_id)
 
+    @unit_of_work
     async def get_or_create_inbox(self, user_id: str) -> ProjectDocument:
         """Return the user's Inbox project, creating it on first access; one Inbox per user, however many ask."""
         inbox = ProjectDocument(
@@ -48,11 +49,10 @@ class ProjectsRepository(CachedUserScopedPostgresRepository[ProjectDocument, Pro
             .returning(*self._document_columns())
         )
         # pragma: no mutate end
-        async with unit_of_work():
-            created = await self._one(insert_inbox)
-            if created is not None:
-                await self._after_write([created], [])
-                return created
+        created = await self._one(insert_inbox)
+        if created is not None:
+            await self._after_write([created], [])
+            return created
         existing = await self.get_default_inbox(user_id)
         if existing is None:
             raise RepositoryError("projects: the inbox insert conflicted, yet no inbox exists")

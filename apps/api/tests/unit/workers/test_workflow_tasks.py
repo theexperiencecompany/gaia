@@ -1,8 +1,8 @@
 """Unit tests for workflow_tasks ARQ worker."""
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
-from contextlib import ExitStack, asynccontextmanager
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -2869,11 +2869,14 @@ async def test_a_heal_spends_its_attempt_in_the_unit_that_closes_its_execution()
     )
     units: list[str] = []
 
-    @asynccontextmanager
-    async def unit() -> AsyncIterator[None]:
-        units.append("open")
-        yield
-        units.append("commit")
+    def unit(body: Callable[[], Awaitable[object]]) -> Callable[[], Awaitable[object]]:
+        async def opened_then_committed() -> object:
+            units.append("open")
+            done = await body()
+            units.append("commit")
+            return done
+
+        return opened_then_committed
 
     async def spend(*_args: object, **_kwargs: object) -> None:
         units.append("spend")

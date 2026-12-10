@@ -22,27 +22,27 @@ class UsageSnapshotsRepository(
     update_model = UsageSnapshotUpdate
     uses_object_id = True
 
+    @unit_of_work
     async def upsert_hourly(self, snapshot: UserUsageSnapshot) -> str:
         """Merge usage into the user's current-hour snapshot, or insert a new one; returns the snapshot id."""
         current_hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-        async with unit_of_work():
-            merged = await self._scalars(
-                sql_update(UsageSnapshotRow)
-                .where(
-                    UsageSnapshotRow.user_id == snapshot.user_id,
-                    UsageSnapshotRow.snapshot_date >= current_hour,
-                    UsageSnapshotRow.snapshot_date < current_hour + timedelta(hours=1),
-                )
-                .values(
-                    plan_type=snapshot.plan_type,
-                    features=[feature.model_dump(mode="json") for feature in snapshot.features],
-                )
-                .returning(UsageSnapshotRow.id)
+        merged = await self._scalars(
+            sql_update(UsageSnapshotRow)
+            .where(
+                UsageSnapshotRow.user_id == snapshot.user_id,
+                UsageSnapshotRow.snapshot_date >= current_hour,
+                UsageSnapshotRow.snapshot_date < current_hour + timedelta(hours=1),
             )
-            if merged:
-                return str(merged[0])
-            snapshot.snapshot_date = current_hour
-            created = await self.create(snapshot)
+            .values(
+                plan_type=snapshot.plan_type,
+                features=[feature.model_dump(mode="json") for feature in snapshot.features],
+            )
+            .returning(UsageSnapshotRow.id)
+        )
+        if merged:
+            return str(merged[0])
+        snapshot.snapshot_date = current_hour
+        created = await self.create(snapshot)
         return created.id
 
     async def history_for_user(self, user_id: str, *, since: datetime) -> list[UserUsageSnapshot]:

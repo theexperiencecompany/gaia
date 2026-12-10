@@ -304,27 +304,22 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
         if todo.trigger_subscriptions and todo.id:
             await teardown_subscriptions(todo.id, user_id, reason="user_deleted")
 
-    async with unit_of_work():
-        todos_deleted = await todo_repository.delete_all_for_user(user_id)
-        conversations_deleted = len(await conversation_repository.delete_all_for_user(user_id))
-        projects_deleted = await project_repository.delete_all_for_user(user_id)
-        user_deleted = int(await user_repository.delete(user_id))
+    @unit_of_work
+    async def delete_rows() -> DevDeletedCounts:
+        return DevDeletedCounts(
+            todos=await todo_repository.delete_all_for_user(user_id),
+            conversations=len(await conversation_repository.delete_all_for_user(user_id)),
+            projects=await project_repository.delete_all_for_user(user_id),
+            user=int(await user_repository.delete(user_id)),
+        )
 
+    deleted = await delete_rows()
     log.info(
         f"{LogTag.DEV} deleted dev user",
         email=email,
         user_id=user_id,
-        todos=todos_deleted,
-        conversations=conversations_deleted,
-        projects=projects_deleted,
+        todos=deleted.todos,
+        conversations=deleted.conversations,
+        projects=deleted.projects,
     )
-    return DeleteDevUserResponse(
-        email=email,
-        user_id=user_id,
-        deleted=DevDeletedCounts(
-            todos=todos_deleted,
-            conversations=conversations_deleted,
-            projects=projects_deleted,
-            user=user_deleted,
-        ),
-    )
+    return DeleteDevUserResponse(email=email, user_id=user_id, deleted=deleted)

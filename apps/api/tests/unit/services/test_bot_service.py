@@ -331,9 +331,7 @@ class TestGetOrCreateSession:
         mock_bot_repo.claim_session = AsyncMock(return_value=_session("conv-winner"))
         unit = MagicMock()
 
-        with patch("app.services.bot_service.unit_of_work") as unit_of_work:
-            unit_of_work.return_value.__aenter__ = AsyncMock(return_value=unit)
-            unit_of_work.return_value.__aexit__ = AsyncMock(return_value=False)
+        with patch("app.services.bot_service.current_unit", return_value=unit):
             result = await BotService.get_or_create_session("discord", "user123", None, sample_user)
 
         assert result == "conv-winner"
@@ -349,9 +347,7 @@ class TestGetOrCreateSession:
         mock_bot_repo.claim_session = AsyncMock(side_effect=self._claim_insert)
         unit = MagicMock()
 
-        with patch("app.services.bot_service.unit_of_work") as unit_of_work:
-            unit_of_work.return_value.__aenter__ = AsyncMock(return_value=unit)
-            unit_of_work.return_value.__aexit__ = AsyncMock(return_value=False)
+        with patch("app.services.bot_service.current_unit", return_value=unit):
             await BotService.get_or_create_session("discord", "user123", None, sample_user)
 
         unit.discard.assert_not_called()
@@ -587,6 +583,12 @@ class TestResetSession:
 
         assert result is not None
         mock_bot_repo.delete_by_session_key.assert_awaited_once_with("discord:user123:user123")
+        claim = mock_bot_repo.claim_session.await_args.kwargs
+        assert (claim["session_key"], claim["platform_user_id"]) == (
+            "discord:user123:user123",
+            "user123",
+        )
+        assert mock_create_conversation.await_args.args[1] is sample_user
 
     async def test_resetting_a_channel_session_deletes_that_channels_key(
         self,

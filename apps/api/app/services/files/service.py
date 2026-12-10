@@ -19,7 +19,7 @@ from app.agents.workspace.paths import USER_UPLOADED_DIRNAME
 from app.constants.cache import FILES_CACHE_PATTERN
 from app.constants.files import BlobKind
 from app.db.repositories.files import file_repository
-from app.db.unit_of_work import unit_of_work
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.decorators.caching import CacheInvalidator
 from app.models.files_models import FileDocument, FileUpdate, PageWiseSummary
 from app.models.message_models import FileData as MessageFileData
@@ -412,6 +412,7 @@ class FileService:
         return updated_file
 
     @staticmethod
+    @unit_of_work
     async def attach_uploads(
         file_ids: Sequence[str],
         user_id: str,
@@ -432,18 +433,13 @@ class FileService:
             file_count=len(unique_ids),
             conversation_id=conversation_id,
         )
-        async with unit_of_work() as uow:
-            scoped = await asyncio.gather(
-                *(
-                    FileService._scope_one(file_id, user_id, conversation_id)
-                    for file_id in unique_ids
-                )
-            )
-            documents = [document for document in scoped if document is not None]
-            if documents:
-                uow.after_commit(
-                    partial(FileService._mirror_all, documents, user_id, conversation_id)
-                )
+        uow = current_unit()
+        scoped = await asyncio.gather(
+            *(FileService._scope_one(file_id, user_id, conversation_id) for file_id in unique_ids)
+        )
+        documents = [document for document in scoped if document is not None]
+        if documents:
+            uow.after_commit(partial(FileService._mirror_all, documents, user_id, conversation_id))
 
     @staticmethod
     async def _scope_one(file_id: str, user_id: str, conversation_id: str) -> FileDocument | None:

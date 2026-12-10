@@ -125,12 +125,13 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
     update_model = LLMCallUpdate
     uses_object_id = True
 
+    @unit_of_work
     async def create(self, doc: LLMCallDocument) -> LLMCallDocument:
         """Insert one call; a run id naming no live row of the call's user is stored as NULL."""
-        async with unit_of_work():
-            [kept] = await self._clear_gone_runs([doc])
-            return await self._insert(kept)
+        [kept] = await self._clear_gone_runs([doc])
+        return await self._insert(kept)
 
+    @unit_of_work
     async def insert_backfilled(self, docs: Sequence[LLMCallDocument]) -> int:
         """Insert reconstructed rows, skipping any whose backfill_key is already stored; returns how many landed.
 
@@ -139,18 +140,16 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         """
         if not docs:
             return 0
-        async with unit_of_work():
-            # pragma: no mutate start — backfill_key is the only unique key a fresh id can conflict on
-            statement = (
-                pg_insert(LLMCallRow)
-                .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
-                .on_conflict_do_nothing(
-                    index_elements=[LLMCallRow.backfill_key],
-                    index_where=LLMCallRow.backfill_key.is_not(None),
-                )
+        statement = (
+            pg_insert(LLMCallRow)
+            .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
+            .on_conflict_do_nothing(
+                index_elements=[LLMCallRow.backfill_key],
+                index_where=LLMCallRow.backfill_key.is_not(None),
             )
-            # pragma: no mutate end
-            return await self._rowcount(statement)
+        )
+        # pragma: no mutate end
+        return await self._rowcount(statement)
 
     async def _clear_gone_runs(self, docs: Sequence[LLMCallDocument]) -> list[LLMCallDocument]:
         """Clear each run id naming no live row of its call's user; the live ones stay locked until commit.

@@ -157,13 +157,30 @@ async def _post_to_chat(user: UserDocument, channel: ChatChannel, brief: Briefin
     return result is OutboundResult.PUBLISHED
 
 
+@unit_of_work
 async def _record_steps(
     user_id: str, brief_id: str, steps: list[tuple[DeliveryStep, list[DeliveryChannelType]]]
 ) -> None:
     """Record delivery steps done since the last slow call, together, before the next one starts."""
-    async with unit_of_work():
-        for step, reached in steps:
-            await briefing_repository.record_step(user_id, brief_id, step, reached)
+    for step, reached in steps:
+        await briefing_repository.record_step(user_id, brief_id, step, reached)
+
+
+@unit_of_work
+async def _complete(
+    user_id: str,
+    brief_id: str,
+    plan: BriefDelivery,
+    done: list[tuple[DeliveryStep, list[DeliveryChannelType]]],
+) -> None:
+    """Record the last steps and settle everything the delivered brief consumed, as one transaction."""
+    await _record_steps(user_id, brief_id, done)
+    if plan.held_ids:
+        await pending_brief_items_repository.consume(user_id, plan.held_ids)
+    await persist_draws(user_id, plan.draws)
+    await signal_memory_repository.mark_shown(user_id, plan.shown, datetime.now(UTC))
+    await settle_brief(user_id, plan.settlement)
+    await briefing_repository.complete_delivery(user_id, brief_id)
 
 
 async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[DeliveryChannelType]:
@@ -199,12 +216,5 @@ async def deliver_brief(user: UserDocument, brief: BriefingModel) -> list[Delive
         )
         done.append((DeliveryStep.CHAT, platform))
         reached += platform
-    async with unit_of_work():
-        await _record_steps(user.id, brief.id, done)
-        if plan.held_ids:
-            await pending_brief_items_repository.consume(user.id, plan.held_ids)
-        await persist_draws(user.id, plan.draws)
-        await signal_memory_repository.mark_shown(user.id, plan.shown, datetime.now(UTC))
-        await settle_brief(user.id, plan.settlement)
-        await briefing_repository.complete_delivery(user.id, brief.id)
+    await _complete(user.id, brief.id, plan, done)
     return reached

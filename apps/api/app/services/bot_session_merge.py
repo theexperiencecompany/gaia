@@ -119,15 +119,20 @@ async def apply_merge(merge: SessionMerge) -> bool:
             )
         except AlreadyExistsError:
             return False
-    async with unit_of_work():
-        if (
-            merge.action is MergeAction.REPOINT
-            and not await bot_session_repository.repoint_conversation(
-                session_key=merge.canonical_key,
-                conversation_id=merge.surviving_conversation_id,
-            )
-        ):
-            # Deleting the legacy row now would strand its (newer) conversation
-            # with no session pointing at it.
-            return False
-        return await bot_session_repository.delete_by_session_key(merge.legacy_key) > 0
+    return await _repoint_then_drop_legacy(merge)
+
+
+@unit_of_work
+async def _repoint_then_drop_legacy(merge: SessionMerge) -> bool:
+    """Repoint the canonical session when the merge says so, then drop the legacy row, together."""
+    if (
+        merge.action is MergeAction.REPOINT
+        and not await bot_session_repository.repoint_conversation(
+            session_key=merge.canonical_key,
+            conversation_id=merge.surviving_conversation_id,
+        )
+    ):
+        # Deleting the legacy row now would strand its (newer) conversation
+        # with no session pointing at it.
+        return False
+    return await bot_session_repository.delete_by_session_key(merge.legacy_key) > 0

@@ -409,6 +409,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     # ------------------------------------------------- write primitives
 
+    @unit_of_work
     async def _set(
         self, user_id: str, values: Mapping[str, object], *guards: ColumnElement[bool]
     ) -> UserDocument | None:
@@ -419,10 +420,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             .values(dict(values))
             .returning(*self._document_columns())
         )
-        async with unit_of_work():
-            stored = await self._one(statement)
-            if stored is not None:
-                await self._after_write([stored], [])
+        stored = await self._one(statement)
+        if stored is not None:
+            await self._after_write([stored], [])
         return stored
 
     async def _refresh(self, user_id: str) -> UserDocument | None:
@@ -458,6 +458,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         # pragma: no mutate end
         return bool(await self._scalars(held))
 
+    @unit_of_work
     async def _write_onboarding(
         self, user_id: str, values: Mapping[str, object], *guards: ColumnElement[bool]
     ) -> UserDocument | None:
@@ -467,11 +468,11 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             .where(UserOnboardingRow.user_id == user_id, *guards)
             .values(dict(values))
         )
-        async with unit_of_work():
-            if not await self._ensure_onboarding(user_id) or not await self._rowcount(update):
-                return None
-            return await self._refresh(user_id)
+        if not await self._ensure_onboarding(user_id) or not await self._rowcount(update):
+            return None
+        return await self._refresh(user_id)
 
+    @unit_of_work
     async def get_or_create_by_email(self, doc: UserDocument) -> tuple[UserDocument, bool]:
         """Insert doc unless its email already has a user; return that user and whether this call created it.
 
@@ -484,12 +485,11 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             .on_conflict_do_nothing(index_elements=[UserRow.email])  # pragma: no mutate
             .returning(*self._document_columns())
         )
-        async with unit_of_work():
-            created = await self._one(claim)
-            if created is not None:
-                await self._after_write([created], [])
-                return created, True
-            existing = await self._find_one(UserRow.email == canonical_email(doc.email))
+        created = await self._one(claim)
+        if created is not None:
+            await self._after_write([created], [])
+            return created, True
+        existing = await self._find_one(UserRow.email == canonical_email(doc.email))
         if existing is None:
             raise RepositoryError(f"user {doc.email!r} conflicted on insert but cannot be read")
         return existing, False
@@ -768,16 +768,15 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             user_id, {"getting_started_conversation_id": conversation_id}
         )
 
+    @unit_of_work
     async def reset_onboarding(self, user_id: str) -> None:
         """Wipe the user's onboarding and its reached steps."""
-        async with unit_of_work():
-            await self._rowcount(
-                delete(UserOnboardingRow).where(UserOnboardingRow.user_id == user_id)
-            )
-            await self._refresh(user_id)
+        await self._rowcount(delete(UserOnboardingRow).where(UserOnboardingRow.user_id == user_id))
+        await self._refresh(user_id)
 
     # ---------------------------------------------------- intelligence writes
 
+    @unit_of_work
     async def record_onboarding_step(
         self, user_id: str, step: OnboardingStep, reached_at: datetime
     ) -> bool:
@@ -787,10 +786,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             .values(user_id=user_id, step=step.value, reached_at=reached_at)
             .on_conflict_do_nothing()
         )
-        async with unit_of_work():
-            if not await self._ensure_onboarding(user_id) or not await self._rowcount(insert_step):
-                return False
-            await self._refresh(user_id)
+        if not await self._ensure_onboarding(user_id) or not await self._rowcount(insert_step):
+            return False
+        await self._refresh(user_id)
         return True
 
     async def mark_gmail_personalization_done(
@@ -881,6 +879,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     # ---------------------------------------------------------- HIL preferences
 
+    @unit_of_work
     async def set_hil_preference_fields(
         self,
         user_id: str,
@@ -895,13 +894,12 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             columns["hil_mode"] = mode
         if never_auto_tools is not None:
             columns["hil_never_auto_tools"] = never_auto_tools
-        async with unit_of_work():
-            await self._lock_user(user_id)
-            if columns:
-                await self._set(user_id, columns)
-            if tool_overrides is not None:
-                await self._replace_tool_overrides(user_id, tool_overrides)
-                await self._refresh(user_id)
+        await self._lock_user(user_id)
+        if columns:
+            await self._set(user_id, columns)
+        if tool_overrides is not None:
+            await self._replace_tool_overrides(user_id, tool_overrides)
+            await self._refresh(user_id)
 
     async def _replace_tool_overrides(self, user_id: str, overrides: Mapping[str, bool]) -> None:
         """Make overrides the user's whole set: drop the rest, upsert these."""
@@ -928,6 +926,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
         )
 
+    @unit_of_work
     async def add_standing_permission(
         self, user_id: str, permission: StandingPermission
     ) -> StandingPermission:
@@ -952,14 +951,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = grant.on_conflict_do_update(
             constraint=_STANDING_PERMISSION_REACH, set_={"grant": grant.excluded.grant}
         ).returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
-        async with unit_of_work():
-            await self._lock_user(user_id)
-            rows = await self._rows(statement)
-            if not rows:
-                raise LookupError(f"no user {user_id} to hold a standing permission")
-            await self._refresh(user_id)
+        await self._lock_user(user_id)
+        rows = await self._rows(statement)
+        if not rows:
+            raise LookupError(f"no user {user_id} to hold a standing permission")
+        await self._refresh(user_id)
         return StandingPermission.model_validate(dict(rows[0]))
 
+    @unit_of_work
     async def remove_standing_permission(
         self, user_id: str, permission_id: str
     ) -> StandingPermission | None:
@@ -972,27 +971,26 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             )
             .returning(*(_PERMISSION_COLUMNS[name] for name in StandingPermission.model_fields))
         )
-        async with unit_of_work():
-            await self._lock_user(user_id)
-            rows = await self._rows(revoke)
-            if rows:
-                await self._refresh(user_id)
+        await self._lock_user(user_id)
+        rows = await self._rows(revoke)
+        if rows:
+            await self._refresh(user_id)
         return StandingPermission.model_validate(dict(rows[0])) if rows else None
 
+    @unit_of_work
     async def set_hil_tool_override(self, user_id: str, tool_name: str, ask: bool | None) -> None:
         """Set (ask = True/False) or clear (ask = None) one HIL tool override, touching only its row."""
-        async with unit_of_work():
-            await self._lock_user(user_id)
-            if ask is None:
-                await self._rowcount(
-                    delete(UserHilToolOverrideRow).where(
-                        UserHilToolOverrideRow.user_id == user_id,
-                        UserHilToolOverrideRow.tool_name == tool_name,
-                    )
+        await self._lock_user(user_id)
+        if ask is None:
+            await self._rowcount(
+                delete(UserHilToolOverrideRow).where(
+                    UserHilToolOverrideRow.user_id == user_id,
+                    UserHilToolOverrideRow.tool_name == tool_name,
                 )
-            else:
-                await self._upsert_tool_override(user_id, tool_name, ask)
-            await self._refresh(user_id)
+            )
+        else:
+            await self._upsert_tool_override(user_id, tool_name, ask)
+        await self._refresh(user_id)
 
     # ---------------------------------------------------------- settings writes
 
@@ -1069,6 +1067,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             user_id, {"last_inactive_email_sent": _now(), "inactive_email_count": count}
         )
 
+    @unit_of_work
     async def record_nurture_step(
         self, user_id: str, step_key: str, *, at: datetime, status: str
     ) -> None:
@@ -1079,10 +1078,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 UserRow.id == user_id
             ),
         )
-        async with unit_of_work():
-            await self._lock_user(user_id)
-            await self._rowcount(event)
-            await self._refresh(user_id)
+        await self._lock_user(user_id)
+        await self._rowcount(event)
+        await self._refresh(user_id)
 
     async def claim_limit_email_slot(self, user_id: str, *, stale_before: datetime) -> bool:
         """Take the weekly limit-email slot; False when it is already taken.
@@ -1153,6 +1151,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     # ------------------------------------------------------- platform linking
 
+    @unit_of_work
     async def link_platform(
         self, user_id: str, platform: str, link: PlatformLinkRecord, connected_at: datetime
     ) -> UserDocument | None:
@@ -1177,18 +1176,17 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 set_=replaced,
             )
         )
-        async with unit_of_work():
-            await self._rowcount(statement)
-            return await self._refresh(user_id)
+        await self._rowcount(statement)
+        return await self._refresh(user_id)
 
+    @unit_of_work
     async def unlink_platform(self, user_id: str, platform: str) -> UserDocument | None:
         """Remove the user's link to an external platform account."""
         statement = delete(UserPlatformLinkRow).where(
             UserPlatformLinkRow.user_id == user_id, UserPlatformLinkRow.platform == platform
         )
-        async with unit_of_work():
-            await self._rowcount(statement)
-            return await self._refresh(user_id)
+        await self._rowcount(statement)
+        return await self._refresh(user_id)
 
 
 user_repository = UserRepository()

@@ -33,24 +33,24 @@ class TakenFrom:
 class StepClaimRepository(ConversationRepository):
     """Epoch-fenced writes of the step's holder and of the comms phase it owns."""
 
+    @unit_of_work
     async def take_runner(
         self, conversation_id: str, *, user_id: str, runner_epoch: int
     ) -> TakenFrom | None:
         """Hand the step to epoch runner_epoch + 1, only while runner_epoch is still the last one handed out; None when it is not."""
-        async with unit_of_work():
-            rows = await self._rows(
-                select(_Head.runner_epoch, _Head.runner_held_epoch)
-                .where(*head_is(conversation_id, user_id))
-                .with_for_update()
-            )
-            if not rows or rows[0][_HEAD_COLUMNS.runner_epoch] != runner_epoch:
-                return None
-            epoch = runner_epoch + 1
-            await self._rowcount(
-                sql_update(_Head)
-                .where(*head_is(conversation_id, user_id))
-                .values(runner_epoch=epoch, runner_held_epoch=epoch)
-            )
+        rows = await self._rows(
+            select(_Head.runner_epoch, _Head.runner_held_epoch)
+            .where(*head_is(conversation_id, user_id))
+            .with_for_update()
+        )
+        if not rows or rows[0][_HEAD_COLUMNS.runner_epoch] != runner_epoch:
+            return None
+        epoch = runner_epoch + 1
+        await self._rowcount(
+            sql_update(_Head)
+            .where(*head_is(conversation_id, user_id))
+            .values(runner_epoch=epoch, runner_held_epoch=epoch)
+        )
         return TakenFrom(holder=rows[0][_HEAD_COLUMNS.runner_held_epoch])
 
     async def release_runner(self, conversation_id: str, *, user_id: str, epoch: int) -> bool:

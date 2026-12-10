@@ -528,11 +528,11 @@ class TestStoredTools:
         second_tools = [StoredIntegrationTool(name="second")]
         holding = asyncio.Event()
 
+        @unit_of_work
         async def first_process() -> None:
-            async with unit_of_work():
-                await repo.store_tools(iid, first_tools)
-                holding.set()
-                await asyncio.sleep(0.3)
+            await repo.store_tools(iid, first_tools)
+            holding.set()
+            await asyncio.sleep(0.3)
 
         first = asyncio.create_task(first_process())
         await holding.wait()

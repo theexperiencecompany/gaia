@@ -91,6 +91,7 @@ from app.models.workflow_execution_models import (
     RunEndReason,
     RunMode,
     RunPathReason,
+    WorkflowExecution,
 )
 from app.models.workflow_models import (
     CreateWorkflowRequest,
@@ -791,25 +792,30 @@ async def _discard_playbook(
     """
     # The workflow records why its shortcut is gone, for whoever asks in six months;
     # the delete and that record land together or not at all.
-    try:
-        async with unit_of_work():
-            removed = await playbook_repository.delete_revision(
-                workflow_id, user_id, playbook_id=playbook.playbook_id, revision=playbook.revision
+
+    @unit_of_work
+    async def discard() -> bool:
+        removed = await playbook_repository.delete_revision(
+            workflow_id, user_id, playbook_id=playbook.playbook_id, revision=playbook.revision
+        )
+        if removed:
+            await workflow_repository.update_for_user(
+                workflow_id,
+                user_id,
+                WorkflowUpdate(
+                    last_playbook_discard=PlaybookDiscard(
+                        playbook_id=playbook.playbook_id,
+                        revision=playbook.revision,
+                        reason=reason.value,
+                        at=datetime.now(UTC),
+                        details={key: str(value) for key, value in details.items()},
+                    )
+                ),
             )
-            if removed:
-                await workflow_repository.update_for_user(
-                    workflow_id,
-                    user_id,
-                    WorkflowUpdate(
-                        last_playbook_discard=PlaybookDiscard(
-                            playbook_id=playbook.playbook_id,
-                            revision=playbook.revision,
-                            reason=reason.value,
-                            at=datetime.now(UTC),
-                            details={key: str(value) for key, value in details.items()},
-                        )
-                    ),
-                )
+        return removed
+
+    try:
+        removed = await discard()
     except Exception as e:
         log.warning(
             f"{LogTag.WORKER} Playbook discard failed; it stays on file for now",
@@ -1063,6 +1069,32 @@ async def _run_link_line(user_id: str, execution_id: str) -> str:
     return f"\n\n[Open this run]({link_placeholder(target)})"
 
 
+@unit_of_work
+async def _record_delivery(
+    workflow: Workflow,
+    execution_id: str,
+    conversation_id: str,
+    text: str,
+    *,
+    delivery: WorkflowDelivery,
+    carried_by: str | None,
+) -> None:
+    """Record how the run's result went out, holding it for the next brief when that carries it."""
+    if delivery is WorkflowDelivery.BRIEF:
+        await hold_for_brief(
+            workflow.user_id,
+            HeldSource(BriefItemSource.WORKFLOW, workflow.id, workflow.title, conversation_id),
+            [text],
+        )
+        log.info(
+            f"{LogTag.WORKFLOW} Workflow result held for the next brief",
+            workflow_id=workflow.id,
+        )
+    await workflow_executions_repository.record_delivery(
+        execution_id, delivery=delivery, notification_id=carried_by
+    )
+
+
 async def _notify_run_finished(
     workflow: Workflow,
     execution_id: str,
@@ -1107,22 +1139,9 @@ async def _notify_run_finished(
                     message_class=message_class(broke_through),
                 ),
             )
-        async with unit_of_work():
-            if delivery is WorkflowDelivery.BRIEF:
-                await hold_for_brief(
-                    workflow.user_id,
-                    HeldSource(
-                        BriefItemSource.WORKFLOW, workflow.id, workflow.title, conversation_id
-                    ),
-                    [text],
-                )
-                log.info(
-                    f"{LogTag.WORKFLOW} Workflow result held for the next brief",
-                    workflow_id=workflow.id,
-                )
-            await workflow_executions_repository.record_delivery(
-                execution_id, delivery=delivery, notification_id=carried_by
-            )
+        await _record_delivery(
+            workflow, execution_id, conversation_id, text, delivery=delivery, carried_by=carried_by
+        )
     except Exception as e:
         log.warning(
             f"{LogTag.WORKER} Run completion delivery failed",
@@ -1203,7 +1222,9 @@ async def _finish_after_replay(
         status = PlaybookRunStatus.SUCCESS
         reason = None
     record_replay(status)
-    async with unit_of_work():
+
+    @unit_of_work
+    async def record() -> tuple[PlaybookDocument | None, DiscardReason | None]:
         updated = await playbook_repository.record_run_outcome(
             workflow_id,
             workflow.user_id,
@@ -1232,7 +1253,6 @@ async def _finish_after_replay(
         # or repeatedly rewritten without curing). Checked on the outcome because a
         # rewritten body is NOT_RUN next fire, so the pre-heal check never sees it.
         discard = discard_reason(PlaybookLifecycle.of(updated)) if updated is not None else None
-        disabled = discard is not None
         if status is not PlaybookRunStatus.SUCCESS:
             stopped = status is PlaybookRunStatus.FAILED
             await _note_run_path(
@@ -1242,8 +1262,12 @@ async def _finish_after_replay(
                 playbook=playbook,
                 llm_calls=result.llm_calls,
                 outcome=status.value,
-                **({} if stopped else {"suspect_reason": reason, "disabled": disabled}),
+                **({} if stopped else {"suspect_reason": reason, "disabled": discard is not None}),
             )
+        return updated, discard
+
+    updated, discard = await record()
+    disabled = discard is not None
 
     if status is PlaybookRunStatus.SUCCESS:
         return await _deliver_replay(fire, playbook, conversation_id, result)
@@ -1539,7 +1563,9 @@ async def _record_success(
 ) -> None:
     """Close the execution as a success: its heal attempt, record and fresh playbook check land together, then its event."""
     conversation_id, trace, summary, close = closed
-    async with unit_of_work():
+
+    @unit_of_work
+    async def record() -> None:
         if close.heal is not None:
             await playbook_repository.increment_heal_attempts(
                 workflow_id,
@@ -1562,6 +1588,8 @@ async def _record_success(
         await distrust_fresh_playbook(
             workflow_id, workflow.user_id, trace, healing=not close.checks_fresh_playbook
         )
+
+    await record()
 
     # The run-now endpoint captures manual executions at queue time
     # (workflows.py); background-origin runs only flow through this task, so
@@ -1875,27 +1903,25 @@ def _execution_ids(ctx: Mapping[str, object], given: str | None) -> tuple[str | 
     return tries[-1], tries[:-1]
 
 
+@unit_of_work
 async def _close_dead_tries(execution_ids: list[str]) -> None:
     """Close the runs earlier tries of this job left running: their worker stopped mid-run.
 
     Recorded like a run cut off at its timeout, so this try heals with their side effects on record.
     """
     interrupted = str(WorkflowFireInterrupted())
-    async with unit_of_work():
-        for run in await workflow_executions_repository.close_interrupted(
-            execution_ids, interrupted
-        ):
-            log.warning(
-                f"{LogTag.WORKER} Closed a run its worker left running",
-                workflow_id=run.workflow_id,
-                execution_id=run.execution_id,
-                error_type=WorkflowFireInterrupted.__name__,
-            )
-            await playbook_repository.record_run_outcome(
-                run.workflow_id,
-                run.user_id,
-                PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=interrupted),
-            )
+    for run in await workflow_executions_repository.close_interrupted(execution_ids, interrupted):
+        log.warning(
+            f"{LogTag.WORKER} Closed a run its worker left running",
+            workflow_id=run.workflow_id,
+            execution_id=run.execution_id,
+            error_type=WorkflowFireInterrupted.__name__,
+        )
+        await playbook_repository.record_run_outcome(
+            run.workflow_id,
+            run.user_id,
+            PlaybookRunOutcome(PlaybookRunStatus.FAILED, reason=interrupted),
+        )
 
 
 async def _hold_for_quiet_hours(workflow_id: str, context: dict[str, object] | None) -> str | None:
@@ -1972,6 +1998,34 @@ async def _note_failed_fire(
     # Refused by _charge_fire, before the fire had a record: it never ran.
     if not ran and workflow is not None:
         await _record_charge_refusal(cause, workflow, trigger_type, attempt)
+
+
+@unit_of_work
+async def _open_execution(
+    workflow: Workflow,
+    workflow_id: str,
+    trigger_type: str,
+    *,
+    execution_id: str | None,
+    scheduled_for: datetime | None,
+    answered_by_event: bool,
+) -> WorkflowExecution:
+    """Close the question this fire answers and create its execution record, together."""
+    await take_question_of(
+        workflow.user_id,
+        WaiterKind.WORKFLOW,
+        workflow_id,
+        "event" if answered_by_event else "new_run",
+    )
+    # Created before running, so the fire's failure handler can reference it.
+    return await create_execution(
+        workflow_id=workflow_id,
+        user_id=workflow.user_id,
+        trigger_type=trigger_type,
+        execution_id=execution_id,
+        run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
+        scheduled_for=scheduled_for,
+    )
 
 
 async def _execute_workflow_fire(
@@ -2059,23 +2113,14 @@ async def _execute_workflow_fire(
             return skip_reason
         # Past every gate, so a refused fire leaves the question for a later one to answer. A
         # scheduled fire gets here only with none open (_skip_asking_fire), so it closes nothing.
-        async with unit_of_work():
-            await take_question_of(
-                workflow.user_id,
-                WaiterKind.WORKFLOW,
-                workflow_id,
-                "event" if stamp.wait_met is not None else "new_run",
-            )
-            # Create execution record at start (before running, so the failure
-            # handler below can reference it).
-            execution = await create_execution(
-                workflow_id=workflow_id,
-                user_id=workflow.user_id,
-                trigger_type=trigger_type,
-                execution_id=fire_execution_id,
-                run_mode=RunMode.SYSTEM if _system_run_of(workflow) else RunMode.AGENT,
-                scheduled_for=attempt.scheduled_for,
-            )
+        execution = await _open_execution(
+            workflow,
+            workflow_id,
+            trigger_type,
+            execution_id=fire_execution_id,
+            scheduled_for=attempt.scheduled_for,
+            answered_by_event=stamp.wait_met is not None,
+        )
         execution_id = execution.execution_id
 
         fire = _Fire(
