@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 
+from app.agents.prompts.brief_fact_prompts import MUST_SHOW_DUE_TODAY, MUST_SHOW_FAILED
 from app.models.brief_candidate_models import BriefCandidate
 from app.models.brief_item_models import ItemState
 from app.services.briefing.clock import UserClock
@@ -28,3 +29,8 @@ def marked_must_show(
         i: c.model_copy(update={"must_show": True}) if _is_must_show(c, clock) else c
         for i, c in items.items()
     }
+
+
+def must_show_reason(candidate: BriefCandidate) -> str:
+    """Say why a must-show item must show, as the composer's line marks it."""
+    return MUST_SHOW_FAILED if candidate.state is ItemState.FAILED else MUST_SHOW_DUE_TODAY

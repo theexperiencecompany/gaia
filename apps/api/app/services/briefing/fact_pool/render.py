@@ -34,6 +34,7 @@ from app.models.scout_models import ScoutSkipReason, SignalImportance
 from app.services.briefing.artifacts import ArtifactFact
 from app.services.briefing.calendar_read import CalendarGap
 from app.services.briefing.clock import UserClock, due_on
+from app.services.briefing.fact_pool.must_show import must_show_reason
 from app.services.briefing.fact_pool.pool import FactPool, PoolContext
 from app.services.briefing.formats import dated, day, moment
 from app.services.briefing.scouts.facts import people_note, seen_note
@@ -142,6 +143,8 @@ def item_line(
         parts.append(f"also found by {', '.join(item.also_in)}")
     if (repeat := repeat_note(item, clock)) is not None:
         parts.append(repeat)
+    if item.must_show and voiced is None:
+        parts.append(must_show_reason(item))
     if voiced is not None and (art := voiced.artifact) is not None:
         parts += _deliverable(art)
     return " | ".join(parts)

@@ -3,6 +3,7 @@
 Faked seams: the structured model call and the heading check.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 
@@ -210,6 +211,26 @@ class TestOneCall:
         ) in prompt
         assert '"Maya is waiting on the term sheet."' in prompt
         assert "{" not in prompt.split("## The pool", 1)[1].split("## Three compositions", 1)[0]
+
+    async def test_a_must_show_item_reaches_the_model_marked_with_its_reason(
+        self, model: AsyncMock
+    ) -> None:
+        failed = BriefCandidate(
+            origin=CandidateOrigin.FAILED_RUN,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.FAILED,
+            title="Nightly sync failed",
+            must_show=True,
+        )
+        pool = replace(POOL, items={**POOL.items, 3: failed})
+
+        await compose_brief(USER, pool, DAILY)
+
+        prompt = _prompt(model)
+        assert "3. [GAIA] failed: Nightly sync failed" in prompt
+        assert "must show: failed" in prompt.split("3. [GAIA]", 1)[1].split("\n", 1)[0]
+        assert "must show" not in prompt.split("1. [Gmail]", 1)[1].split("\n", 1)[0]
 
     async def test_the_example_compositions_reach_the_model_as_json(self, model: AsyncMock) -> None:
         """Regression: the examples went out with every brace doubled, {{"blocks": [...]}}."""
