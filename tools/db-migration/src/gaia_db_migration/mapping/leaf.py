@@ -109,6 +109,14 @@ def llm_call_without_usage_failed(document: RawDocument) -> RawDocument:
     return {**document, "status": ERROR, "error_family": NO_USAGE}
 
 
+def whole_millisecond_duration(document: RawDocument) -> RawDocument:
+    """Round a call's wall time to the whole milliseconds the ledger keeps; Mongo stored float ms."""
+    duration = document.get("duration_ms")
+    if not isinstance(duration, float):
+        return document
+    return {**document, "duration_ms": round(duration)}
+
+
 #: The run ids a call names; an ownerless call names none, as the ledger's writer now stores it.
 LLM_CALL_RUN_IDS = ("conversation_id", "workflow_id", "workflow_execution_id")
 
@@ -178,7 +186,13 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         "llm_calls",
         llm_calls_repository,
         Rules(
-            normalisers=(llm_call_without_usage_failed, ownerless_call_names_no_run),
+            normalisers=(
+                llm_call_without_usage_failed,
+                ownerless_call_names_no_run,
+                whole_millisecond_duration,
+            ),
+            # Always false: backfill_key marks a rebuilt row now.
+            dropped=frozenset({"backfilled"}),
             references=(
                 OWNED,
                 Reference(("conversation_id", "user_id"), CONVERSATION_OWNERS, OnMissing.NULL),
@@ -252,7 +266,8 @@ LEAF_SPECS: tuple[CollectionSpec, ...] = (
         # The deleted Browser-Use run path's failure reason; #2088 removed it from the record.
         Rules(
             references=(OWNED, OF_CONVERSATION),
-            dropped=frozenset({"failure"}),
+            # actions: the same deleted path's action count, which nothing reads.
+            dropped=frozenset({"failure", "actions"}),
             # A task no surface started stored "" before source was typed.
             normalisers=(null_empty("source"),),
         ),

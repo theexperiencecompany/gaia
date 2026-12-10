@@ -450,3 +450,30 @@ def test_a_users_child_rows_set_only_columns_their_table_has() -> None:
         for row in rows:
             assert set(row) <= columns, (table_name, sorted(set(row) - columns))
     assert len(moved.rows["user_nurture_events"]) == 2
+
+
+LLM_CALLS = next(spec for spec in SPECS if spec.collection == "llm_calls")
+
+
+def test_a_call_stored_with_fractional_milliseconds_and_the_old_backfill_flag_moves() -> None:
+    document = {
+        "_id": ObjectId("6a1008534efbb8df2fbab521"),
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+        "agent_name": "comms_agent",
+        "background": False,
+        "charge_to_budget": True,
+        "model_requested": "m",
+        "input_tokens": 10,
+        "output_tokens": 5,
+        "cost_usd": 0.01,
+        "cost_source": "provider",
+        "duration_ms": 1234.6,
+        "backfilled": False,
+    }
+
+    for normaliser in LLM_CALLS.normalisers:
+        document = normaliser(document)
+    (row,) = LLM_CALLS.move(document).rows["llm_calls"]
+
+    assert row["duration_ms"] == 1235
+    assert row["backfill_key"] is None
