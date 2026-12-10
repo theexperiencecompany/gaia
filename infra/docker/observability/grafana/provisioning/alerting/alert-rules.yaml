@@ -3229,6 +3229,190 @@ groups:
           severity: warning
           service: api
 
+      # The app engine's Postgres pool, statements and errors (apps/api/app/db/metrics.py).
+      # Ratio rules need a minimum volume, so a quiet hour's single slow checkout stays quiet.
+      - uid: gaia-postgres-pool-wait
+        title: Requests are waiting for a database connection
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                (sum(rate(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m]))
+                - sum(rate(gaia_db_pool_wait_seconds_bucket{job="gaia-api", le="0.5"}[5m])))
+                / sum(rate(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m]))
+                and on() (sum(increase(gaia_db_pool_wait_seconds_count{job="gaia-api"}[5m])) >= 20)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            checkouts waited over 0.5s for a connection in the last 5 minutes (threshold
+            5%){{ else }}Unable to read the database pool wait — this rule could not be
+            evaluated, which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            The API's Postgres pool is exhausted: every request and background job that
+            touches the database queues behind it, and a checkout that waits 30s fails
+            with a pool timeout. Look for a long transaction holding connections
+            (PlanetScale Insights, pscale branch connections show) or a burst of jobs
+            before raising the pool: the pools of every API process share PgBouncer's
+            20 server connections (POSTGRES_POOL_SIZE in app/config/settings.py).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-pool-wait
+        labels:
+          severity: critical
+          service: postgres
+
+      - uid: gaia-postgres-query-errors
+        title: Database queries are failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                sum(rate(gaia_db_errors_total{job="gaia-api", sqlstate_class!~"23|40"}[10m]))
+                / (sum(rate(gaia_db_statement_seconds_count{job="gaia-api"}[10m]))
+                + sum(rate(gaia_db_errors_total{job="gaia-api"}[10m])))
+                and on() (sum(increase(gaia_db_statement_seconds_count{job="gaia-api"}[10m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.01] }
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            statements failed in the last 10 minutes (threshold 1%){{ else }}Unable to
+            read the database error rate — this rule could not be evaluated, which almost
+            always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Statements the API sends Postgres are failing, so the requests and jobs
+            behind them fail too. Constraint violations (class 23, an expected
+            duplicate) and lost conflicts (class 40, re-run, their own alert) are not
+            counted. Split gaia_db_errors_total by sqlstate_class: none is a dropped
+            connection or PgBouncer refusing clients, 57 a statement_timeout cancel, 55 a
+            lock_timeout, 53 the server out of resources, 42 a query the schema does not
+            match (a migration not applied).
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-query-errors
+        labels:
+          severity: critical
+          service: postgres
+
+      - uid: gaia-postgres-slow-queries
+        title: Database queries are slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: >-
+                1 - sum(rate(gaia_db_statement_seconds_bucket{job="gaia-api", le="1"}[15m]))
+                / sum(rate(gaia_db_statement_seconds_count{job="gaia-api"}[15m]))
+                and on() (sum(increase(gaia_db_statement_seconds_count{job="gaia-api"}[15m])) >= 100)
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0.01] }
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ $values.B.Value | humanizePercentage }} of database
+            statements took over 1s in the last 15 minutes (threshold 1%){{ else }}Unable
+            to read the database statement latency — this rule could not be evaluated,
+            which almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            One statement in a hundred takes over a second, which API response times and
+            chat turn latency feel next. PlanetScale Insights ranks the slow query
+            patterns: look for a sequential scan an index should serve, a lock wait, or
+            the branch at its CPU or IOPS limit.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-slow-queries
+        labels:
+          severity: warning
+          service: postgres
+
+      - uid: gaia-postgres-conflicts
+        title: Transactions keep deadlocking
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_db_errors_total{job="gaia-api", sqlstate_class="40"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} transactions lost a
+            deadlock or serialization conflict in the last hour (threshold 10){{ else }}Unable
+            to read the database conflict count — this rule could not be evaluated, which
+            almost always means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            Postgres aborted transactions as deadlock or serialization losers (SQLSTATE
+            class 40). run_in_unit_of_work re-runs them, so users mostly see slower
+            writes, but one that loses four times in a row fails. Find them in Loki: the
+            wide events carry db.retry, and each loss logs "transaction lost a conflict,
+            re-running it from the start" with its sqlstate. Two code paths take the
+            same rows in opposite orders.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-conflicts
+        labels:
+          severity: warning
+          service: postgres
+
   # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
   # tools/alert-rules/extract_promql.py validates their shape and names them as
   # log rules, and the LogQL is verified against Loki when the rule is written.

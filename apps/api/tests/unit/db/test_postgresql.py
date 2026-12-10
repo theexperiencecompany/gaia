@@ -15,11 +15,17 @@ import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import certifi
+from prometheus_client import REGISTRY
 import pytest
+from sqlalchemy import exc
+from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
+from app.config.settings import Settings, settings
 from app.constants.log_tags import LogTag
 from app.db.postgresql import (
     Base,
+    TimedQueuePool,
     _adapt_url_for_asyncpg,
     close_postgresql_db,
     create_postgres_engine,
@@ -30,6 +36,17 @@ from app.db.postgresql import (
     without_nul,
 )
 from app.db.schema_migrations import upgrade_to_head
+
+#: PlanetScale PgBouncer's server connections per role and database (pscale branch parameters).
+PGBOUNCER_DEFAULT_POOL_SIZE = 20
+#: uvicorn --workers 1 at replicas 1 in gaia-infra's docker-compose.prod.yml; ARQ runs in-process.
+API_PROCESSES = 1
+#: Swarm's conntrack forgets an idle TCP flow after about 15 minutes.
+SWARM_CONNTRACK_IDLE_SECONDS = 15 * 60
+
+
+def _sample(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels or {}) or 0.0
 
 
 def _get_original_init_fn():
@@ -362,12 +379,10 @@ class TestInitPostgresqlEngine:
                 upgrade_to_head
             ]
 
-    async def test_engine_pool_configuration(self) -> None:
-        """Engine should be created with expected pool settings."""
+    async def test_the_engine_pool_is_sized_and_timed_from_settings(self) -> None:
         mock_engine = MagicMock()
-        mock_conn = AsyncMock()
         mock_ctx = AsyncMock()
-        mock_ctx.__aenter__ = AsyncMock(return_value=mock_conn)
+        mock_ctx.__aenter__ = AsyncMock(return_value=AsyncMock())
         mock_ctx.__aexit__ = AsyncMock(return_value=None)
         mock_engine.begin.return_value = mock_ctx
 
@@ -377,14 +392,19 @@ class TestInitPostgresqlEngine:
             patch("app.db.postgresql.log"),
         ):
             mock_settings.POSTGRES_URL = "postgresql://localhost/test"
+            mock_settings.POSTGRES_POOL_SIZE = 7
+            mock_settings.POSTGRES_MAX_OVERFLOW = 3
+            mock_settings.POSTGRES_POOL_RECYCLE_SECONDS = 111
 
             await _get_original_init_fn()()
 
-            call_kwargs = mock_create.call_args.kwargs
-            assert call_kwargs["json_serializer"] is postgres_json
-            assert call_kwargs["pool_pre_ping"] is True
-            assert call_kwargs["pool_size"] == 5
-            assert call_kwargs["max_overflow"] == 10
+        call_kwargs = mock_create.call_args.kwargs
+        assert call_kwargs["json_serializer"] is postgres_json
+        assert call_kwargs["poolclass"] is TimedQueuePool
+        assert call_kwargs["pool_pre_ping"] is True
+        assert call_kwargs["pool_size"] == 7
+        assert call_kwargs["max_overflow"] == 3
+        assert call_kwargs["pool_recycle"] == 111
 
     async def test_url_already_asyncpg_not_double_rewritten(self) -> None:
         """If URL already uses asyncpg, the replace should still work correctly."""
@@ -409,6 +429,55 @@ class TestInitPostgresqlEngine:
             url = call_kwargs.kwargs.get("url", "")
             # Should not have double +asyncpg
             assert "asyncpg+asyncpg" not in url
+
+
+class TestConnectionBudget:
+    """One API process's pools against PlanetScale's PgBouncer (PS-5, probed 2026-12-10)."""
+
+    def test_the_pools_add_up_to_pgbouncers_server_pool(self) -> None:
+        fields = Settings.model_fields
+        per_process = (
+            fields["POSTGRES_POOL_SIZE"].default
+            + fields["POSTGRES_MAX_OVERFLOW"].default
+            + fields["POSTGRES_CHECKPOINTER_POOL_SIZE"].default
+        )
+        assert per_process * API_PROCESSES == PGBOUNCER_DEFAULT_POOL_SIZE
+
+    def test_the_pool_settings_are_pinned(self) -> None:
+        fields = Settings.model_fields
+        assert fields["POSTGRES_POOL_SIZE"].default == 10
+        assert fields["POSTGRES_MAX_OVERFLOW"].default == 0
+        assert fields["POSTGRES_CHECKPOINTER_POOL_SIZE"].default == 10
+        assert fields["POSTGRES_POOL_RECYCLE_SECONDS"].default < SWARM_CONNTRACK_IDLE_SECONDS
+
+    def test_the_checkpointer_pool_defaults_to_its_setting(self) -> None:
+        manager = CheckpointerManager(conninfo="postgresql://localhost/test")
+        assert manager.max_pool_size == settings.POSTGRES_CHECKPOINTER_POOL_SIZE
+
+
+class TestTimedQueuePool:
+    async def test_a_checkout_that_waits_out_the_pool_timeout_is_observed_as_a_long_wait(
+        self,
+    ) -> None:
+        engine = create_async_engine(
+            "sqlite+aiosqlite://",
+            poolclass=TimedQueuePool,
+            pool_size=1,
+            max_overflow=0,
+            pool_timeout=0.3,
+        )
+        waits_before = _sample("gaia_db_pool_wait_seconds_count")
+        quick_before = _sample("gaia_db_pool_wait_seconds_bucket", {"le": "0.25"})
+
+        async with engine.connect():
+            with pytest.raises(exc.TimeoutError):
+                async with engine.connect():
+                    pass
+        await engine.dispose()
+
+        assert _sample("gaia_db_pool_wait_seconds_count") == waits_before + 2
+        # The first checkout got the free connection at once; the second waited 0.3s and gave up.
+        assert _sample("gaia_db_pool_wait_seconds_bucket", {"le": "0.25"}) == quick_before + 1
 
 
 # ---------------------------------------------------------------------------

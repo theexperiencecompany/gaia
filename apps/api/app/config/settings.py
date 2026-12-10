@@ -128,6 +128,14 @@ class Settings(BrowserHostSettings):
     # The role the release step runs DDL as (scripts/post_deploy.py), so the app's own
     # role needs only reads and writes. Unset where one role does both (development, self-host).
     POSTGRES_MIGRATION_URL: str | None = None
+    # Engine + checkpointer = PgBouncer's 20 server connections (default_pool_size) per process,
+    # so a burst queues in the app pool where gaia_db_pool_wait_seconds sees it. No overflow: an
+    # idle client holds no server connection behind transaction pooling.
+    POSTGRES_POOL_SIZE: int = 10
+    POSTGRES_MAX_OVERFLOW: int = 0
+    POSTGRES_CHECKPOINTER_POOL_SIZE: int = 10
+    # Below the ~15 min after which Swarm's conntrack drops an idle TCP flow.
+    POSTGRES_POOL_RECYCLE_SECONDS: int = 300
     REDIS_URL: str
 
     # WorkOS credentials only required in workos mode (see the AUTH_MODE
