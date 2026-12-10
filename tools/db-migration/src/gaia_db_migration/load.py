@@ -6,7 +6,8 @@ failed collection leaves nothing half-loaded. Foreign keys stay enforced through
 names a missing row fails its COPY, which is the backstop behind the reference rules.
 """
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from enum import Enum
 
@@ -34,7 +35,7 @@ from sqlalchemy.sql.elements import Null
 from sqlalchemy.types import DateTime, Text
 
 from app.db.postgresql import Base, postgres_json
-from app.db.tables.touch import TOUCH_UPDATED_AT
+from app.db.tables.touch import SUSPEND_ROW_TRIGGERS
 from gaia_db_migration.spec import Row
 
 #: Every foreign key in the target, as (referencing table, referenced table).
@@ -90,7 +91,7 @@ DocumentKey = tuple[str, ...]
 def document_key(target: Table) -> tuple[str, ...]:
     """Return the columns a parent row names its Mongo document by: the _id it kept, else its own key.
 
-    A key that includes the owner lists user_id first, as row_tombstones records it.
+    A key that includes the owner lists user_id first, as row_changes records it.
     """
     if "id" in target.c:
         return ("id",)
@@ -227,15 +228,24 @@ async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> N
     if not rows:
         return
     driver = await _driver(connection)
-    for columns, out in record_groups(name, rows):
-        await driver.copy_records_to_table(name, records=out, columns=columns)
+    async with row_triggers_off(connection):
+        for columns, out in record_groups(name, rows):
+            await driver.copy_records_to_table(name, records=out, columns=columns)
 
 
-async def set_update_stamp(connection: AsyncConnection, name: str, enable: bool) -> None:
-    action = "ENABLE" if enable else "DISABLE"
-    await connection.execute(
-        text(f"ALTER TABLE {table(name).name} {action} TRIGGER {TOUCH_UPDATED_AT}")
-    )
+@asynccontextmanager
+async def row_triggers_off(connection: AsyncConnection) -> AsyncIterator[None]:
+    """Suspend every row trigger (the updated_at stamp, the rollback change log) for a load's write.
+
+    A loaded row keeps its own updated_at, and a row loaded before cutover is no change to roll
+    back. A transaction-local setting, not ALTER TABLE, so deferred foreign-key checks still
+    pending from the write cannot block it.
+    """
+    await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "on", True)))
+    try:
+        yield
+    finally:
+        await connection.execute(select(func.set_config(SUSPEND_ROW_TRIGGERS, "off", True)))
 
 
 async def upsert(
@@ -249,7 +259,7 @@ async def upsert(
     """Load rows into a table the copy does not truncate, replacing in place.
 
     Truncating it would cascade into rows the copy does not own (memories under users). Inside
-    the caller's transaction, the update stamp is suspended so each row keeps its own updated_at.
+    the caller's transaction, the row triggers are suspended so each row keeps its own updated_at.
     Rows the copy wrote from outside the source (seeded) are never absent.
     """
     if not rows and absent is Absent.KEEP:
@@ -282,7 +292,8 @@ async def upsert(
                 "into tables the transfer does not own, so the transfer refuses"
             )
     elif absent is Absent.DELETE:
-        await connection.execute(delete(target).where(missing))
+        async with row_triggers_off(connection):
+            await connection.execute(delete(target).where(missing))
     if not rows:
         return
     statement = insert(target).from_select(columns, select(*(staging.c[c] for c in columns)))
@@ -290,9 +301,8 @@ async def upsert(
         index_elements=[target.c[key]],
         set_={c: statement.excluded[c] for c in columns if c != key},
     )
-    await set_update_stamp(connection, name, enable=False)
-    await connection.execute(statement)
-    await set_update_stamp(connection, name, enable=True)
+    async with row_triggers_off(connection):
+        await connection.execute(statement)
 
 
 async def link(
@@ -305,11 +315,10 @@ async def link(
     pairs = values(
         Column("row_id", Text), Column("value", Text), name="deferred", literal_binds=False
     ).data(list(by_id.items()))
-    await set_update_stamp(connection, name, enable=False)
-    await connection.execute(
-        update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
-    )
-    await set_update_stamp(connection, name, enable=True)
+    async with row_triggers_off(connection):
+        await connection.execute(
+            update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
+        )
 
 
 async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) -> list[str]:
@@ -387,6 +396,7 @@ async def settle(
     """
     settled: dict[str, int] = {}
     for key in keys:
-        result = await connection.execute(settling(key))
+        async with row_triggers_off(connection):
+            result = await connection.execute(settling(key))
         settled[f"{key.table.name}.{key.name}"] = result.rowcount
     return settled

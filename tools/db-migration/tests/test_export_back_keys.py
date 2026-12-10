@@ -3,11 +3,15 @@ from uuid import uuid4
 
 from gaia_db_migration import load
 from gaia_db_migration.build import mongo_id
-from gaia_db_migration.export_back import document_filter, ensure_lookup_index
+from gaia_db_migration.export_back import document_filter, ensure_lookup_index, exporters
 from gaia_db_migration.source import RawDocument
 from pymongo import MongoClient
 from pymongo.database import Database
 import pytest
+from scripts.schema_db import NATIVE_TABLES
+
+from app.db.tables import metadata
+from app.db.tables.rollback_log import MONGO_DOCUMENT_ID
 
 OBJECT_ID = "6a857e12040c9ae55b0b805d"
 
@@ -30,6 +34,23 @@ def test_a_key_shared_across_users_is_matched_with_its_owner() -> None:
         "user_id": OBJECT_ID,
         "integration_id": "gmail",
     }
+
+
+def test_every_exported_table_names_the_document_its_rows_belong_to() -> None:
+    """Regression: a child with no entry is never logged, so its writes never reach Mongo."""
+    for parent_name, spec in exporters().items():
+        parent = load.table(parent_name)
+        key = load.document_key(parent)
+        assert MONGO_DOCUMENT_ID.get(parent_name) == key[-1], parent_name
+        for name in spec.tables:
+            assert MONGO_DOCUMENT_ID.get(name, "") in load.table(name).c, name
+            if len(key) == 2:
+                assert "user_id" in load.table(name).c, f"{name} cannot name its owner"
+
+
+def test_every_table_moved_from_mongo_is_in_the_change_log_map() -> None:
+    moved = {table.name for table in metadata.sorted_tables} - NATIVE_TABLES
+    assert moved == set(MONGO_DOCUMENT_ID)
 
 
 @pytest.fixture

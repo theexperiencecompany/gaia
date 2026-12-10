@@ -1,27 +1,27 @@
 """Write every Postgres row changed since cutover back into Mongo, in the old shape: mise db:export-back.
 
-The rollback path for the four weeks Mongo stays: a document whose row, or any of its child
-rows, changed after --since is rebuilt through the app's repository and replaced in Mongo; a
-document whose row was deleted (row_tombstones) is deleted. Mongo then holds what Postgres
-does, so the previous image can run on it. Nothing is written to Postgres.
+The rollback path for the four weeks Mongo stays: a document the change log (row_changes) names
+since --since is rebuilt through the app's repository and replaced in Mongo when its parent row
+exists, and deleted when it does not. Mongo then holds what Postgres does, so the previous image
+can run on it. Nothing is written to Postgres.
 """
 
 import argparse
 import asyncio
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
 from pymongo import ASCENDING, DeleteOne, MongoClient, ReplaceOne
 from pymongo.collection import Collection
 from pymongo.database import Database
-from sqlalchemy import Table, select, tuple_
+from sqlalchemy import Column, Table, and_, cast, exists, select
 from sqlalchemy.ext.asyncio import AsyncConnection
-from sqlalchemy.sql import Executable
 
 from app.db.postgresql import get_postgresql_engine, run_with_postgres
 from app.db.repositories.integrations import integration_repository
-from app.db.tables.rollback_log import RowTombstoneRow
+from app.db.tables.rollback_log import RowChangeRow
 from gaia_db_migration import load
 from gaia_db_migration.build import mongo_id, plain
 from gaia_db_migration.load import DocumentKey, document_key
@@ -31,9 +31,8 @@ from gaia_db_migration.normalise import parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import CollectionSpec
 
-TOMBSTONES = RowTombstoneRow.__table__
+CHANGES = RowChangeRow.__table__
 ID = "id"
-OWNER = "user_id"
 INTEGRATION_TOOLS = "integration_tools"
 #: Parents export-back leaves alone: integration_tools goes back as the stubs stub_changes writes,
 #: and deploy_steps records releases of the Postgres build, which the previous build never ran.
@@ -57,17 +56,6 @@ def exporters() -> dict[str, CollectionSpec]:
     return owners
 
 
-def _direct_key(child: Table, parent: Table) -> tuple[str, str] | None:
-    """Return the child column naming its parent, and the parent column it names; the owner is not it."""
-    for key in child.foreign_key_constraints:
-        if key.referred_table is not parent:
-            continue
-        named = [element for element in key.elements if element.column.name != OWNER]
-        if len(named) == 1:
-            return named[0].parent.name, named[0].column.name
-    return None
-
-
 def document_filter(parent: Table, key: DocumentKey) -> dict[str, object]:
     """Return the Mongo filter matching the document a parent row's key names."""
     columns = document_key(parent)
@@ -89,91 +77,61 @@ def ensure_lookup_index(collection: Collection[RawDocument], parent: Table) -> N
         collection.create_index(key)
 
 
-def _child_link(child: Table, parent: Table) -> tuple[str, str]:
-    """Return (child column, parent column) the child's rows name their parent document by.
-
-    The key may go through another child whose key column is itself the key to the parent
-    (user_onboarding_steps -> user_onboarding -> users). integration_tools has no key
-    (platform integrations have no row); its integration_id is the parent's same-named column.
-    """
-    direct = _direct_key(child, parent)
-    if direct is not None:
-        return direct
-    for key in child.foreign_key_constraints:
-        if len(key.elements) != 1 or key.referred_table is child:
-            continue
-        (element,) = key.elements
-        through = _direct_key(key.referred_table, parent)
-        if through is not None and through[0] == element.column.name:
-            return element.parent.name, through[1]
-    shared = [c.name for c in child.primary_key.columns if c.name in parent.c]
-    if len(shared) != 1:
-        raise ValueError(f"{child.name} has no key to {parent.name}")
-    return shared[0], shared[0]
-
-
-async def _scalars(connection: AsyncConnection, statement: Executable) -> set[str]:
-    return {str(value) for value in (await connection.execute(statement)).scalars()}
-
-
-async def _keys(connection: AsyncConnection, statement: Executable) -> set[DocumentKey]:
-    return {tuple(str(value) for value in row) for row in await connection.execute(statement)}
-
-
 async def changed_and_deleted(
-    connection: AsyncConnection, spec: CollectionSpec, since: datetime
+    connection: AsyncConnection,
+    tables: Sequence[str],
+    key: Sequence[Column[str]],
+    since: datetime,
 ) -> tuple[set[DocumentKey], set[DocumentKey]]:
-    """Return the keys of the parent rows to re-export and of the documents to delete."""
-    parent = load.table(spec.tables[0])
-    columns = [parent.c[name] for name in document_key(parent)]
-    changed = await _keys(connection, select(*columns).where(parent.c.updated_at > since))
-    for child_name in spec.tables[1:]:
-        child = load.table(child_name)
-        child_column, parent_column = _child_link(child, parent)
-        touched = select(child.c[child_column]).where(child.c.updated_at > since)
-        gone = select(TOMBSTONES.c.id).where(
-            TOMBSTONES.c.table_name == child_name, TOMBSTONES.c.deleted_at > since
-        )
-        changed |= await _keys(
-            connection,
-            select(*columns).where(parent.c[parent_column].in_(touched.union(gone))),
-        )
-    # A key that includes the owner reads it off the tombstone beside the deleted row's own key.
-    recorded = (TOMBSTONES.c.user_id, TOMBSTONES.c.id) if len(columns) == 2 else (TOMBSTONES.c.id,)
-    deleted = await _keys(
-        connection,
-        select(*recorded).where(
-            TOMBSTONES.c.table_name == parent.name, TOMBSTONES.c.deleted_at > since
-        ),
+    """Return the documents the change log names since since for any of tables: (existing, gone).
+
+    key is the parent's columns naming a document; existing ones have a parent row.
+    """
+    # A key that includes the owner reads it off the entry beside the document id.
+    recorded = (CHANGES.c.user_id, CHANGES.c.id) if len(key) == 2 else (CHANGES.c.id,)
+    logged = (
+        select(*recorded)
+        .where(CHANGES.c.table_name.in_(tables), CHANGES.c.changed_at >= since)
+        .distinct()
+        .subquery()
     )
-    if not deleted:
-        return changed, deleted
-    remaining = await _keys(connection, select(*columns).where(tuple_(*columns).in_(list(deleted))))
-    return changed, deleted - remaining
+    present = exists().where(
+        and_(
+            *(
+                column == cast(logged.c[entry.name], column.type)
+                for column, entry in zip(key, recorded, strict=True)
+            )
+        )
+    )
+    existing: set[DocumentKey] = set()
+    gone: set[DocumentKey] = set()
+    for *values, found in await connection.execute(select(*logged.c, present)):
+        (existing if found else gone).add(tuple(str(value) for value in values))
+    return existing, gone
 
 
 async def stub_changes(connection: AsyncConnection, since: datetime) -> tuple[set[str], set[str]]:
     """Return the platform integrations whose stored tool list changed, and those whose list went."""
     tools = load.table(INTEGRATION_TOOLS)
+    existing, gone = await changed_and_deleted(
+        connection, (INTEGRATION_TOOLS,), (tools.c.integration_id,), since
+    )
     integrations = load.table("integrations")
-    without_row = ~tools.c.integration_id.in_(select(integrations.c.integration_id))
-    changed = await _scalars(
-        connection, select(tools.c.integration_id).where(tools.c.updated_at > since, without_row)
+    logged = [integration_id for (integration_id,) in existing | gone]
+    held = {
+        str(value)
+        for value in (
+            await connection.execute(
+                select(integrations.c.integration_id).where(
+                    integrations.c.integration_id.in_(logged)
+                )
+            )
+        ).scalars()
+    }
+    return (
+        {integration_id for (integration_id,) in existing} - held,
+        {integration_id for (integration_id,) in gone} - held,
     )
-    gone = await _scalars(
-        connection,
-        select(TOMBSTONES.c.id).where(
-            TOMBSTONES.c.table_name == INTEGRATION_TOOLS, TOMBSTONES.c.deleted_at > since
-        ),
-    )
-    remaining = await _scalars(
-        connection, select(tools.c.integration_id).where(tools.c.integration_id.in_(gone))
-    )
-    held = await _scalars(
-        connection,
-        select(integrations.c.integration_id).where(integrations.c.integration_id.in_(gone)),
-    )
-    return changed | (gone & remaining) - held, gone - remaining - held
 
 
 async def export_back(
@@ -189,11 +147,12 @@ async def export_back(
     for table, spec in sorted(exporters().items()):
         if only and spec.collection not in only:
             continue
+        parent = load.table(table)
+        parent_key = [parent.c[name] for name in document_key(parent)]
         async with engine.connect() as connection:
-            changed, deleted = await changed_and_deleted(connection, spec, since)
+            changed, deleted = await changed_and_deleted(connection, spec.tables, parent_key, since)
         if spec.export is None:
             raise UnexportableSpecError(f"{spec.name} cannot be exported back")
-        parent = load.table(table)
         collection = target[spec.collection]
         ensure_lookup_index(collection, parent)
         # A changed row exists and a deleted one does not, so no write depends on another's order.

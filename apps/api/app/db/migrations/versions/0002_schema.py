@@ -1,6 +1,6 @@
 """Create every table moving from Mongo, and key the tables that predate Alembic to them.
 
-Each table moved from a Mongo collection gets the two temporary rollback triggers
+Each table moved from a Mongo collection gets the temporary rollback change-log trigger
 (app/db/tables/rollback_log.py), keyed on the column that names the Mongo document a row
 belongs to. A key added to a table that predates Alembic, or one whose rows the transfer
 loads before the rows they name, is added NOT VALID: rows written before cutover are checked
@@ -23,10 +23,11 @@ from app.db.tables.automation import TRACED_RUN
 from app.db.tables.rollback_log import (
     CREATE_FUNCTIONS,
     DROP_FUNCTIONS,
+    MONGO_DOCUMENT_ID,
     attach_trigger,
     detach_trigger,
 )
-from app.db.tables.touch import touch_trigger, drop_touch_trigger
+from app.db.tables.touch import CREATE_TOUCH_FUNCTIONS, drop_touch_trigger, touch_trigger
 
 revision: str = '0002_schema'
 down_revision: str | Sequence[str] | None = '0001_baseline'
@@ -127,8 +128,9 @@ KEY_NOT_BLANK: tuple[tuple[str, str], ...] = (
     ("processed_webhooks", "webhook_id"),
     ("public_integration_embeddings", "integration_id"),
     ("public_integration_embeddings", "model"),
-    ("row_tombstones", "table_name"),
-    ("row_tombstones", "id"),
+    ("row_changes", "table_name"),
+    ("row_changes", "id"),
+    ("row_changes", "user_id"),
     ("search_urls", "url"),
     ("tool_output_shapes", "tool_name"),
     ("tool_read_only_verdicts", "tool_hash"),
@@ -301,82 +303,6 @@ def _on_delete(column: str, action: str) -> str:
     """SET NULL clears only the reference, so the row keeps its user_id."""
     return f"SET NULL ({column})" if action == "SET NULL" else action
 
-#: Each Mongo-born table and the column naming the Mongo document its row belongs to: the
-#: row's own id, or for a table split out of a document, the parent document's key.
-MONGO_DOCUMENT_ID: dict[str, str] = {
-    "users": "id",
-    "user_onboarding": "user_id",
-    "user_onboarding_steps": "user_id",
-    "user_standing_permissions": "user_id",
-    "user_hil_tool_overrides": "user_id",
-    "user_nurture_events": "user_id",
-    "user_platform_links": "user_id",
-    "auth_credentials": "user_id",
-    "auth_invites": "id",
-    "pending_platform_registrations": "id",
-    "device_tokens": "token",
-    "user_instructions": "id",
-    "instance_settings": "key",
-    "conversations": "conversation_id",
-    "conversation_entries": "id",
-    "bot_sessions": "id",
-    "bot_session_owed_reactions": "session_id",
-    "approval_ledger": "approval_id",
-    "projects": "id",
-    "todos": "id",
-    "todo_subtasks": "todo_id",
-    "todo_references": "todo_id",
-    "todo_inbox_desk_accounts": "todo_id",
-    "todo_inbox_desk_questions": "todo_id",
-    "todo_trigger_subscriptions": "todo_id",
-    "todo_watch_gate_skips": "todo_id",
-    "notes": "id",
-    "reminders": "id",
-    "calendar": "user_id",
-    "workflows": "id",
-    "workflow_steps": "workflow_id",
-    "workflow_gate_skips": "workflow_id",
-    "workflow_executions": "execution_id",
-    "playbooks": "playbook_id",
-    "waits": "id",
-    "skills": "id",
-    "hil_tool_risk": "id",
-    "tool_read_only_verdicts": "id",
-    "tool_output_shapes": "id",
-    "briefings": "id",
-    "briefing_state": "user_id",
-    "briefing_state_shuffle_bags": "user_id",
-    "pending_brief_items": "id",
-    "scout_recipes": "id",
-    "scout_recipe_failures": "recipe_id",
-    "scouts": "id",
-    "signal_memory": "id",
-    "email_verdicts": "message_id",
-    "subscription_plans": "id",
-    "subscriptions": "id",
-    "checkout_sessions": "id",
-    "processed_webhooks": "webhook_id",
-    "llm_calls": "id",
-    "usage_snapshots": "id",
-    "integrations": "integration_id",
-    "integration_tools": "integration_id",
-    "user_integrations": "integration_id",
-    "user_integration_accounts": "integration_id",
-    "provider_credentials": "provider",
-    "composio_toolkits": "slug",
-    "files": "file_id",
-    "artifacts": "id",
-    "short_links": "slug",
-    "link_reports": "id",
-    "search_urls": "url",
-    "support_requests": "id",
-    "notifications": "notification_id",
-    "notification_channels": "notification_id",
-    "browser_profiles": "id",
-    "browser_tasks": "id",
-    "e2b_sandboxes": "user_id",
-}
-
 
 def _comment_table_if_present(table: str, comment: str | None) -> sa.TextClause:
     """Comment a table a later revision may not have created yet; no inspection, so `--sql` renders it."""
@@ -414,14 +340,16 @@ def upgrade() -> None:
     sa.CheckConstraint("provider IN ('brave', 'cloudflare', 'cloudinary', 'composio', 'custom', 'e2b', 'exa', 'firecrawl', 'gemini', 'github', 'llamaparse', 'ollama', 'openai', 'openrouter', 'openweather', 'resend', 'searxng', 'tavily')", name=op.f('provider_credentials_provider_check')),
     sa.PrimaryKeyConstraint('provider', name=op.f('provider_credentials_pkey'))
     )
-    op.create_table('row_tombstones',
+    op.create_table('row_changes',
+    sa.Column('seq', sa.BigInteger(), sa.Identity(always=True), nullable=False),
     sa.Column('table_name', sa.Text(), nullable=False),
     sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=True, comment="This row's own handle; it references nothing"),
-    sa.Column('deleted_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.PrimaryKeyConstraint('table_name', 'id', 'deleted_at', name=op.f('row_tombstones_pkey'))
+    sa.Column('changed_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False, comment='Recorded for analysis by the rollback export-back; the app writes it, SQL reads it'),
+    sa.PrimaryKeyConstraint('seq', name=op.f('row_changes_pkey')),
+    sa.UniqueConstraint('table_name', 'id', 'user_id', 'changed_at', name=op.f('row_changes_table_name_id_user_id_changed_at_key'), postgresql_nulls_not_distinct=True)
     )
-    op.create_index('ix_row_tombstones_deleted_at', 'row_tombstones', ['deleted_at'], unique=False)
+    op.create_index('ix_row_changes_changed_at', 'row_changes', ['changed_at'], unique=False)
     op.create_table('search_urls',
     sa.Column('url', sa.Text(), nullable=False),
     sa.Column('title', sa.Text(), nullable=True),
@@ -1994,7 +1922,7 @@ def upgrade() -> None:
         f"CREATE STATISTICS {ENTRY_OWNER_STATISTICS} (mcv, dependencies) "
         "ON conversation_id, user_id FROM conversation_entries"
     )
-    for statement in CREATE_FUNCTIONS:
+    for statement in (*CREATE_TOUCH_FUNCTIONS, *CREATE_FUNCTIONS):
         op.execute(statement)
     for table, document_id_column in MONGO_DOCUMENT_ID.items():
         op.execute(attach_trigger(table, document_id_column))
@@ -2342,8 +2270,8 @@ def downgrade() -> None:
     op.drop_index('ix_subscription_plans_dodo_product_id', table_name='subscription_plans', postgresql_where=sa.text('dodo_product_id IS NOT NULL'))
     op.drop_table('subscription_plans')
     op.drop_table('search_urls')
-    op.drop_index('ix_row_tombstones_deleted_at', table_name='row_tombstones')
-    op.drop_table('row_tombstones')
+    op.drop_index('ix_row_changes_changed_at', table_name='row_changes')
+    op.drop_table('row_changes')
     op.drop_table('provider_credentials')
     op.drop_table('instance_settings')
     op.drop_table('hil_tool_risk')
