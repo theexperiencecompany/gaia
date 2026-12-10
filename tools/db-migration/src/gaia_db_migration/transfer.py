@@ -26,6 +26,7 @@ from pymongo.database import Database
 from sqlalchemy import Text, any_, bindparam, delete, select
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.sql.elements import Null
 
 from app.config.settings import settings
 from app.db.postgresql import create_postgres_engine
@@ -50,7 +51,15 @@ from gaia_db_migration.plan import check_decided, load_order, referenced_keys, w
 from gaia_db_migration.quarantine import Quarantine, read_accepted, write_accept_draft
 from gaia_db_migration.references import KeyIndex, get_path, set_path
 from gaia_db_migration.source import RawDocument, connect_read_only
-from gaia_db_migration.spec import CollectionSpec, KeySet, OnMissing, Quarantined, Row, Superseded
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    KeySet,
+    OnMissing,
+    Quarantined,
+    Row,
+    Superseded,
+    TableRows,
+)
 
 FLUSH_ROWS = 2000
 DEFAULT_REPORT = Path(".agents/db-migration/transfer-report.json")
@@ -71,6 +80,8 @@ class SpecCounts:
     source: int = 0
     moved: int = 0
     quarantined: int = 0
+    #: Quarantined documents whose move itself failed: no row names them, so settling drops any old one.
+    rowless: int = 0
     deduped: int = 0
     superseded: int = 0
     #: Batches the database refused whole, so each of their documents went in on its own.
@@ -127,26 +138,32 @@ async def target_keys(connection: AsyncConnection, keysets: set[KeySet]) -> KeyI
     return index
 
 
-def _defer(spec: CollectionSpec, document: RawDocument, run: Run) -> None:
-    """Hold back each deferred reference: its row loads with it null and the link pass sets it."""
+#: A deferred reference held back from a moved row: (table, column, target), the row's key, the value.
+Link = tuple[tuple[str, str, KeySet], str, str]
+
+
+def _parent_key(spec: CollectionSpec, rows: TableRows) -> str:
+    """Return the key of the parent row a document moved into, as the table holds it."""
+    table = spec.tables[0]
+    (row,) = rows[table]
+    return str(row[load.row_key(load.table(table)).name])
+
+
+def _hold_back_deferred(spec: CollectionSpec, rows: TableRows) -> list[Link]:
+    """Null each deferred column in a document's moved rows; return what the link pass sets back."""
+    held: list[Link] = []
     for reference in spec.references:
         if reference.deferred is None:
             continue
-        (path,) = reference.paths
-        value = get_path(document, path)
-        if value is None:
-            continue
-        set_path(document, path, None)
         table = reference.deferred_table or spec.tables[0]
-        run.links[(table, reference.deferred, reference.target)][_row_key_of(table, document)] = (
-            str(value)
-        )
-
-
-def _row_key_of(table: str, document: RawDocument) -> str:
-    """Return the key the row a document loads into is found by: its own field, else the Mongo _id."""
-    key = load.row_key(load.table(table)).name
-    return str(document[key]) if key in document else str(document["_id"])
+        key = load.row_key(load.table(table)).name
+        for row in rows.get(table, []):
+            value = row.get(reference.deferred)
+            if value is None or isinstance(value, Null):
+                continue
+            row[reference.deferred] = None
+            held.append(((table, reference.deferred, reference.target), str(row[key]), str(value)))
+    return held
 
 
 def _self_references(spec: CollectionSpec) -> list[tuple[str, str, OnMissing]]:
@@ -181,27 +198,28 @@ async def move_collection(
             continue
         try:
             document = prepared.normalise(raw, run.index, deferred=False)
-            _defer(spec, document, run)
             moved = spec.move(document)
-            problems = [
-                problem
-                for table, rows in moved.rows.items()
-                for row in rows
-                for problem in load.row_problems(table, row)
-            ]
-            if problems:
-                raise Quarantined("; ".join(problems))
         except Superseded:
             counts.superseded += 1
             continue
         except Quarantined as refused:
             run.quarantine.add(spec.name, str(raw["_id"]), refused.reason)
             counts.quarantined += 1
-            if absent is not None:
-                present.add(_row_key_of(spec.tables[0], raw))
+            counts.rowless += 1
             continue
+        # A document quarantined from here on has rows, so its key is known and its old row stays.
         if absent is not None:
-            present.add(_row_key_of(spec.tables[0], document))
+            present.add(_parent_key(spec, moved.rows))
+        problems = [
+            problem
+            for table, rows in moved.rows.items()
+            for row in rows
+            for problem in load.row_problems(table, row)
+        ]
+        if problems:
+            run.quarantine.add(spec.name, str(raw["_id"]), "; ".join(problems))
+            counts.quarantined += 1
+            continue
         held.append((document, moved.rows))
         if not within and len(held) >= FLUSH_ROWS:
             await _flush(connection, spec, held, run)
@@ -268,8 +286,10 @@ async def _flush(
 
     The batch goes in at once, parent table first and one COPY per table, so references between
     its documents resolve. When the database refuses it, each document is retried on its own,
-    and the ones it still refuses are quarantined under the constraint they broke.
+    and the ones it still refuses are quarantined under the constraint they broke. Deferred
+    references load null and are linked only for the documents that went in.
     """
+    deferred = {id(document): _hold_back_deferred(spec, rows) for document, rows in held}
     try:
         async with connection.begin_nested():
             loaded = await _copy_rows(connection, spec, held, run)
@@ -283,7 +303,11 @@ async def _flush(
             except IntegrityConstraintViolationError as refused:
                 run.quarantine.add(spec.name, str(document["_id"]), refusal_reason(refused))
                 run.counts[spec.name].quarantined += 1
-    run.counts[spec.name].moved += len({id(document) for document, _, _ in loaded})
+    went_in = {id(document) for document, _, _ in loaded}
+    run.counts[spec.name].moved += len(went_in)
+    for document_id in went_in:
+        for link, row_key, value in deferred[document_id]:
+            run.links[link][row_key] = value
     for _, table, table_rows in loaded:
         run.timings[table].rows += len(table_rows)
         for keyset in run.wanted:
@@ -418,8 +442,9 @@ async def transfer(
         counts.seconds = time.perf_counter() - spec_started
         print(
             f"{spec.name}: {counts.source} read, {counts.moved} moved, "
-            f"{counts.quarantined} quarantined, {counts.deduped + counts.superseded} dropped "
-            f"by decision, {counts.retried_batches} batches retried one by one, "
+            f"{counts.quarantined} quarantined ({counts.rowless} before any row), "
+            f"{counts.deduped + counts.superseded} dropped by decision, "
+            f"{counts.retried_batches} batches retried one by one, "
             f"{sum(run.timings[t].seconds for t in spec.tables):.1f}s writing of {counts.seconds:.1f}s",
             flush=True,
         )

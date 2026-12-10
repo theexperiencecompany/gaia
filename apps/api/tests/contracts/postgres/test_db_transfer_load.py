@@ -2,25 +2,30 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import cast
+from uuid import uuid4
 
 from bson import ObjectId
 from gaia_db_migration import load, transfer
 from gaia_db_migration.mapping import SPECS
+from gaia_db_migration.mapping.keys import USERS as USER_KEYS
 from gaia_db_migration.pipeline import prepare
+from gaia_db_migration.references import KeyIndex
 from gaia_db_migration.source import RawDocument
+from gaia_db_migration.spec import CollectionSpec
 from pymongo.database import Database
 import pytest
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from tests.helpers import ensure_postgres_user
+from tests.helpers import ensure_postgres_conversation, ensure_postgres_user
 
 from shared.py.ids import new_object_id
 
 CONVERSATIONS = next(spec for spec in SPECS if spec.collection == "conversations")
 USERS = next(spec for spec in SPECS if spec.collection == "users")
+NOTIFICATIONS = next(spec for spec in SPECS if spec.collection == "notifications")
 CREATED = datetime(2026, 1, 1, tzinfo=UTC)
 #: Six users in _id order, two per batch; D repeats A's email, so the database refuses it in batch 2.
 A, B, C, D, E, F = (f"6a1008534efbb8df2fbab5{n:02d}" for n in range(6))
@@ -145,6 +150,162 @@ def _stored_conversation(user_id: str, conversation_id: str) -> dict[str, object
         "runner": None,
         "runner_epoch": 1,
     }
+
+
+def _notification(user_id: str, notification_id: str) -> RawDocument:
+    """Return a stored notification: keyed by its id field, which the table holds as notification_id."""
+    return {
+        "_id": ObjectId(),
+        "id": notification_id,
+        "user_id": user_id,
+        "created_at": CREATED,
+        "updated_at": CREATED,
+        "status": "delivered",
+        "channels": [{"channel_type": "inapp", "status": "delivered", "delivered_at": CREATED}],
+        "original_request": {
+            "id": notification_id,
+            "user_id": user_id,
+            "created_at": CREATED,
+            "source": "workflow_completed",
+            "content": {"title": "t", "body": "b"},
+        },
+    }
+
+
+def _index_for(spec: CollectionSpec, user_id: str, **held: set[tuple[str, ...]]) -> KeyIndex:
+    """Every key set spec names, empty unless held (by table name); USERS holds user_id."""
+    index = KeyIndex()
+    for reference in spec.references:
+        index.add(reference.target, held.get(reference.target.table, set()))
+    index.add(USER_KEYS, {(user_id,)})
+    return index
+
+
+def _source(collection: str, documents: list[RawDocument]) -> Database[RawDocument]:
+    collections = {
+        "users": _Collection([]),
+        "auth_credentials": _Collection([]),
+        collection: _Collection(documents),
+    }
+    return cast("Database[RawDocument]", collections)
+
+
+async def _count(engine: AsyncEngine, query: str, **params: object) -> int:
+    async with engine.connect() as connection:
+        return int((await connection.execute(text(query), params)).scalar_one())
+
+
+async def test_a_notifications_catch_up_keeps_every_notification_keyed_by_its_id_field(
+    pg_engine: AsyncEngine,
+) -> None:
+    """Regression: settling keyed notifications by _id, so a catch-up deleted all 19,984 and their channels."""
+    user_id = new_object_id()
+    await ensure_postgres_user(pg_engine, user_id)
+    kept = [str(uuid4()) for _ in range(3)]
+    documents = [_notification(user_id, notification_id) for notification_id in kept]
+    gone = _notification(user_id, str(uuid4()))
+    async with pg_engine.begin() as connection:
+        await load.copy(connection, "notifications", NOTIFICATIONS.move(gone).rows["notifications"])
+    run = transfer.Run(
+        upserted={"notifications": load.Absent.DELETE}, index=_index_for(NOTIFICATIONS, user_id)
+    )
+    source = _source("notifications", documents)
+
+    async with pg_engine.begin() as connection:
+        await transfer.move_collection(connection, source, prepare(NOTIFICATIONS, source), run)
+
+    async with pg_engine.connect() as connection:
+        stored = await connection.scalars(
+            text("SELECT notification_id FROM notifications WHERE user_id = :u"), {"u": user_id}
+        )
+        assert sorted(stored) == sorted(kept)
+    channels = await _count(
+        pg_engine,
+        "SELECT count(*) FROM notification_channels WHERE notification_id = ANY(:ids)",
+        ids=kept,
+    )
+    assert channels == len(kept)
+
+
+async def test_a_deferred_link_lands_on_the_row_its_document_moved_into(
+    pg_engine: AsyncEngine,
+) -> None:
+    """user_onboarding is keyed by user_id, a field no user document holds: the link finds the moved row."""
+    user_id, conversation_id = A, "b3f9a3c2-5d0e-4c55-8f0e-2a1d9c7e4b10"
+    onboarding = {"first_message_conversation_id": conversation_id}
+    document = {**_user(user_id, f"{user_id}@example.com"), "onboarding": onboarding}
+    run = transfer.Run(index=_index_for(USERS, user_id, conversations={(conversation_id,)}))
+    source = _source("users", [document])
+    linked = (
+        "SELECT count(*) FROM user_onboarding"
+        " WHERE user_id = :u AND first_message_conversation_id IS NOT DISTINCT FROM :c"
+    )
+
+    # The conversation loads after its user, so the onboarding row goes in with the link null.
+    async with pg_engine.begin() as connection:
+        await transfer.move_collection(connection, source, prepare(USERS, source), run)
+    assert await _count(pg_engine, linked, u=user_id, c=None) == 1
+    await ensure_postgres_conversation(pg_engine, conversation_id, user_id)
+    async with pg_engine.begin() as connection:
+        await transfer.link_deferred(connection, run)
+
+    assert await _count(pg_engine, linked, u=user_id, c=conversation_id) == 1
+
+
+def test_every_deferred_reference_names_a_column_of_a_single_keyed_table() -> None:
+    """A deferred value is taken out of its moved row and linked back by that row's one key column."""
+    deferred = [
+        (spec.name, reference.deferred_table or spec.tables[0], reference.deferred)
+        for spec in SPECS
+        for reference in spec.references
+        if reference.deferred is not None
+    ]
+    assert {name for name, _, _ in deferred} == {"users", "conversations", "workflows"}
+    for _, table, column in deferred:
+        target = load.table(table)
+        assert column in target.c
+        assert len(target.primary_key.columns) == 1
+
+
+#: A stored document per spec the guard moves, built for one user, and its table's owner column.
+GUARDED: dict[str, tuple[CollectionSpec, Callable[[str], RawDocument], str]] = {
+    "users": (USERS, lambda user_id: _user(user_id, f"{user_id}@example.com"), "id"),
+    "conversations": (
+        CONVERSATIONS,
+        lambda user_id: _stored_conversation(user_id, str(uuid4())),
+        "user_id",
+    ),
+    "notifications": (
+        NOTIFICATIONS,
+        lambda user_id: _notification(user_id, str(uuid4())),
+        "user_id",
+    ),
+}
+
+
+@pytest.mark.parametrize("name", sorted(GUARDED))
+async def test_a_catch_up_settles_by_the_key_of_the_row_each_document_moved_into(
+    pg_engine: AsyncEngine, name: str
+) -> None:
+    """Every document the source holds keeps its row through a deleting settle."""
+    spec, stored, owner = GUARDED[name]
+    user_id = new_object_id()
+    await ensure_postgres_user(pg_engine, user_id)
+    run = transfer.Run(
+        upserted={spec.tables[0]: load.Absent.DELETE}, index=_index_for(spec, user_id)
+    )
+    source = _source(spec.collection, [stored(user_id)])
+
+    async with pg_engine.begin() as connection:
+        await transfer.move_collection(connection, source, prepare(spec, source), run)
+
+    assert run.counts[spec.name].moved == 1
+    table = load.table(spec.tables[0])
+    async with pg_engine.connect() as connection:
+        held = await connection.scalar(
+            select(func.count()).select_from(table).where(table.c[owner] == user_id)
+        )
+    assert held == 1
 
 
 async def test_an_upserted_conversation_gets_its_generated_columns_from_its_state(
