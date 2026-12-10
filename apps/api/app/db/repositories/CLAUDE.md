@@ -96,6 +96,15 @@ the transaction. Statements in one unit take turns on its one connection, so an
   does not undo the commit; every effect still runs, then `AfterCommitError` is raised.
 - A failed statement aborts the whole transaction. Never catch a driver error to carry
   on inside a unit; state the expected conflict in SQL instead (below).
+- A transaction Postgres aborts as a conflict loser (deadlock_detected 40P01,
+  serialization_failure 40001) succeeds when re-run from its start, which an `async with`
+  block cannot do. `run_in_unit_of_work(body)` takes the whole transaction as a callable and
+  re-runs it in a fresh unit, with jittered backoff and a few attempts, logging each retry;
+  only the committing attempt's after-commit effects run, and every other error propagates
+  at once. A body called inside an open unit joins it and is never retried there. Every
+  repository call outside a unit, and the cached bases' writes, already run this way. A
+  service unit whose writes can deadlock with another's (rows locked in different orders)
+  opens with `run_in_unit_of_work`, and its body must be safe to run again.
 - Work that must outlive the unit starts from an after-commit effect, not a task
   spawned inside it.
 

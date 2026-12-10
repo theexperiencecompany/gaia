@@ -3,13 +3,15 @@
 `fresh` drops and recreates the scratch database on POSTGRES_URL's server, migrates it to
 head with the app's Alembic migrations, and prints its DSN (tbls lints and draws it).
 `check` asserts, on that database, the rules no linter knows (RULES, one query each, plus the
-updated_at and rollback triggers). Each rule names a class of mistake, not a known instance,
+updated_at and rollback triggers) and each role's session timeouts, which `fresh` sets as the
+release step does. Each rule names a class of mistake, not a known instance,
 so it holds for every table added later.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import os
 from pathlib import Path
 import subprocess
@@ -17,6 +19,8 @@ import sys
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
+
+from app.db.role_timeouts import RoleSettings, role_timeout_statements, role_timeouts
 
 API_DIR = Path(__file__).resolve().parents[1]
 SCRATCH_DB = "gaia_schema_scratch"
@@ -226,6 +230,12 @@ ORDER BY 1
 """,
     ),
 )
+ROLE_SETTINGS = """
+SELECT r.rolname, s.setconfig FROM pg_roles r
+LEFT JOIN pg_db_role_setting s ON s.setrole = r.oid
+  AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
+WHERE r.rolname = ANY (%(roles)s)
+"""
 TRIGGERS_BY_TABLE = """
 SELECT c.relname, array_agg(t.tgname::text) FILTER (WHERE t.tgname IS NOT NULL),
   EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'updated_at'
@@ -249,6 +259,9 @@ def fresh(server_url: str) -> str:
         conn.execute(f"DROP DATABASE IF EXISTS {SCRATCH_DB} WITH (FORCE)")
         conn.execute(f"CREATE DATABASE {SCRATCH_DB}")
     scratch = _with_database(server_url, SCRATCH_DB)
+    with psycopg.connect(scratch, autocommit=True) as conn:
+        for statement in role_timeout_statements(SCRATCH_DB, _roles(server_url)):
+            conn.execute(statement)
     subprocess.run(
         # Under the suite's hermetic settings, so no deployment secret is needed to migrate.
         [sys.executable, "scripts/alembic_offline.py", "upgrade", "head"],
@@ -278,10 +291,30 @@ def pg_index_health(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:
     return problems
 
 
+def _roles(server_url: str) -> dict[str, RoleSettings]:
+    return role_timeouts(server_url, os.environ.get("POSTGRES_MIGRATION_URL"))
+
+
 def check(server_url: str) -> list[str]:
-    """Return every violation of the rules on the scratch database."""
+    """Return every violation of the rules and of the role timeouts on the scratch database."""
     with psycopg.connect(_with_database(server_url, SCRATCH_DB)) as conn:
-        return violations(conn)
+        return violations(conn) + role_timeout_violations(conn, _roles(server_url))
+
+
+def role_timeout_violations(
+    conn: psycopg.Connection[tuple[object, ...]], roles: Mapping[str, RoleSettings]
+) -> list[str]:
+    """Return each role timeout that sessions of the role in conn's database do not start with."""
+    found = {
+        str(role): {str(setting) for setting in config or ()}
+        for role, config in conn.execute(ROLE_SETTINGS, {"roles": sorted(roles)}).fetchall()
+    }
+    return [
+        f"{role}: sessions do not start with {name} = {value}"
+        for role, settings in roles.items()
+        for name, value in settings.items()
+        if f"{name}={value}" not in found.get(role, set())
+    ]
 
 
 def violations(conn: psycopg.Connection[tuple[object, ...]]) -> list[str]:

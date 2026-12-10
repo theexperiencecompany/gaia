@@ -7,22 +7,42 @@ outside any unit runs in a short transaction of its own. A nested unit_of_work()
 writes land (ARQ enqueue, email, analytics, cache refresh) is registered with uow.after_commit
 and runs once the outermost unit commits; a unit that raises or is discarded rolls back and
 drops it. The connection is taken on the first statement, so a unit that reads nothing costs no
-round trip. See app/db/repositories/CLAUDE.md.
+round trip. A block cannot be re-run, so the unit that should survive a lost deadlock or
+serialization conflict is opened with run_in_unit_of_work(body) instead, which re-runs body whole.
+See app/db/repositories/CLAUDE.md.
 """
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
+from typing import TypeVar
 
 from sqlalchemy import Executable, Result
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncTransaction
+from tenacity import (
+    AsyncRetrying,
+    RetryCallState,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential_jitter,
+)
 
+from app.constants.db import (
+    DEADLOCK_DETECTED,
+    SERIALIZATION_FAILURE,
+    TRANSACTION_CONFLICT_ATTEMPTS,
+    TRANSACTION_CONFLICT_RETRY_INITIAL_SECONDS,
+    TRANSACTION_CONFLICT_RETRY_MAX_SECONDS,
+)
 from app.db import postgresql
 from shared.py.wide_events import log
 
+_T = TypeVar("_T")
+
 #: A side effect run after commit: a coroutine factory, so it starts only once the writes landed.
 AfterCommit = Callable[[], Awaitable[None]]
+_CONFLICT_SQLSTATES = frozenset({DEADLOCK_DETECTED, SERIALIZATION_FAILURE})
 
 
 class AfterCommitError(ExceptionGroup[Exception]):
@@ -95,6 +115,9 @@ class UnitOfWork:
             raise AfterCommitError("side effects failed after commit", failures)
 
 
+#: A transaction's whole body, given its unit; run_in_unit_of_work may call it more than once.
+TransactionBody = Callable[[UnitOfWork], Awaitable[_T]]
+
 _current: ContextVar[UnitOfWork | None] = ContextVar("unit_of_work", default=None)
 
 
@@ -123,6 +146,60 @@ async def unit_of_work() -> AsyncIterator[UnitOfWork]:
         return
     await uow._finish(commit=True)
     await uow._run_effects()
+
+
+def _conflict_sqlstate(error: BaseException | None) -> str | None:
+    """Return the SQLSTATE of the lost conflict behind error, or None when error is not one.
+
+    Follows the cause chain, where the driver's own error carries the SQLSTATE: a repository
+    raises it as the cause of its RepositoryError, SQLAlchemy as the cause of its DBAPIError.
+    """
+    while error is not None:
+        sqlstate = getattr(error, "sqlstate", None)
+        if sqlstate in _CONFLICT_SQLSTATES:
+            return str(sqlstate)
+        error = error.__cause__
+    return None
+
+
+def _log_conflict_retry(state: RetryCallState) -> None:
+    error = state.outcome.exception() if state.outcome is not None else None
+    log.warning(
+        "[unit_of_work] transaction lost a conflict, re-running it from the start",
+        sqlstate=_conflict_sqlstate(error),
+        attempt=state.attempt_number,
+        error_type=type(error).__name__,
+    )
+
+
+# Iterate a .copy() per call: a tenacity controller carries per-call state.
+_CONFLICT_RETRY = AsyncRetrying(
+    stop=stop_after_attempt(TRANSACTION_CONFLICT_ATTEMPTS),
+    wait=wait_exponential_jitter(
+        initial=TRANSACTION_CONFLICT_RETRY_INITIAL_SECONDS,
+        max=TRANSACTION_CONFLICT_RETRY_MAX_SECONDS,
+    ),
+    retry=retry_if_exception(lambda error: _conflict_sqlstate(error) is not None),
+    before_sleep=_log_conflict_retry,
+    reraise=True,
+)
+
+
+async def run_in_unit_of_work(body: TransactionBody[_T]) -> _T:
+    """Run body as one transaction, re-run whole in a fresh unit when Postgres aborts it as a conflict loser.
+
+    Only the attempt that commits runs its after-commit effects. Inside an open unit, body joins
+    it and is not retried: only the outermost unit can restart the transaction.
+    """
+    outer = _current.get()
+    if outer is not None and not outer.closed:
+        return await body(outer)
+
+    async def attempt() -> _T:
+        async with unit_of_work() as uow:
+            return await body(uow)
+
+    return await _CONFLICT_RETRY.copy()(attempt)
 
 
 def written_in_open_unit(cache_scope: str) -> bool:
