@@ -26,6 +26,7 @@ from app.services.briefing.fact_pool.mail_series import (
     sorted_mail_series,
     thread_series,
 )
+from app.services.briefing.fact_pool.must_show import marked_must_show
 from app.services.briefing.fact_pool.quotes import quote_spans
 from app.services.briefing.fact_pool.run_series import run_series
 from app.services.briefing.fact_pool.signal_series import signal_series
@@ -130,7 +131,7 @@ async def build_fact_pool(
     # Every open todo, so a goal's open count is whole: the user's own and GAIA's tracked ones.
     open_todos = [*reads.work.open_own, *reads.work.open_tracked]
     return FactPool(
-        items=reads.items,
+        items=marked_must_show(reads.items, context.clock),
         series=await _series(user_id, window, reads, now),
         quotes=quote_spans(reads.items),
         goals=goal_states(reads.goals, _distinct([*completed, *open_todos]), now, window.dates[0]),

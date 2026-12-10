@@ -149,6 +149,35 @@ class TestAQuietDay:
 
         assert world.stored().form is form
 
+    async def test_a_failure_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+        self, world: World
+    ) -> None:
+        """Replay of Dec 8: briefs said "Nothing new" while a failure still needed the founder."""
+        quiet_day(world)
+        world.track(TrackedWork(failed=[tracked("f1", "Vercel build failures")]))
+        shown_before(world, "f1", times=2)
+        world.composer.side_effect = composed({})
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        assert [i.text for s in payload.sections for i in s.items] == ["Vercel build failures"]
+
+    async def test_a_deadline_today_an_earlier_brief_showed_is_placed_however_the_composer_leaves_it(
+        self, world: World
+    ) -> None:
+        quiet_day(world)
+        world.todos.add(own("d1", "File the quarterly return", due_date=NOW))
+        shown_before(world, "d1", times=2)
+        world.composer.side_effect = composed({})
+
+        await run_brief(USER, BriefingKind.DAILY)
+
+        payload = world.stored()
+        assert payload.form is BriefForm.EDITION
+        assert [i.text for s in payload.sections for i in s.items] == ["File the quarterly return"]
+
     async def test_an_approval_no_brief_has_shown_is_placed_however_the_composer_leaves_it(
         self, world: World
     ) -> None:

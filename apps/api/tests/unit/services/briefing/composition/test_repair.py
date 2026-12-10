@@ -665,3 +665,12 @@ class TestADerivedHeading:
         mixed = _group(_item(1, action=BriefAction.READ), _item(2, action=BriefAction.REPLY))
 
         assert derived_heading(mixed, pool) == heading
+
+
+class TestWhatABriefMustShow:
+    def test_a_must_show_item_the_composer_left_out_is_placed(self) -> None:
+        pool = _pool(_candidate("Deploy failed", must_show=True), _candidate("Other"))
+
+        blocks = repaired(BriefComposition(blocks=[]), pool).blocks
+
+        assert [i.id for b in blocks for i in placed_items(b)] == [1]

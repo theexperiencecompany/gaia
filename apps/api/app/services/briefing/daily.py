@@ -100,11 +100,14 @@ class DailyStanding(Standing):
 
         What an earlier brief already showed as it stands is no reason for an edition, nor a
         stalled goal's progress or a note about it; a chart or a quote shows something that moved.
+        A must-show fact (a failure, a deadline today) is never told: it is always news.
         A winback and a first brief always go out.
         """
         if self.winback.is_winback or self.is_first:
             return False
-        told = all(c.is_repeat for picked in laid.chosen.picked for _, c in picked)
+        told = all(
+            c.is_repeat and not c.must_show for picked in laid.chosen.picked for _, c in picked
+        )
         shows_movement = any(isinstance(b, ChartBlock | QuoteBlock) for b in laid.blocks)
         return (
             told

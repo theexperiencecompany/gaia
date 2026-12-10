@@ -525,6 +525,6 @@ def _reply_item(
             (*(() if settle is None else settle.answers), *(() if target is None else (target,)))
         ),
         files=reply_files(
-            [*work_cards, *reply.tool_data], links.conversation_page(conversation_id)
+            [*work_cards, *reply.tool_data], reply.text, links.conversation_page(conversation_id)
         ),
     )

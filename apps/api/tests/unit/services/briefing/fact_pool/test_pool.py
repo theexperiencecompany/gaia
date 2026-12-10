@@ -256,6 +256,38 @@ class TestTheFactPool:
 
         assert pool.criteria == {"Gmail": "a person waiting on a reply"}
 
+    async def test_a_failure_and_a_deadline_today_reach_the_composer_marked_must_show(
+        self, stores: Stores
+    ) -> None:
+        reads = await _reads()
+        failed = BriefCandidate(
+            origin=CandidateOrigin.FAILED_RUN,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.FAILED,
+            title="Nightly sync failed",
+        )
+        due = BriefCandidate(
+            origin=CandidateOrigin.OWN_TODO,
+            source="gaia",
+            app="GAIA",
+            state=ItemState.YOU,
+            title="File the return",
+            due_at=datetime(2026, 11, 11, 9, tzinfo=UTC),
+        )
+        with_failure = PoolReads(
+            items={**reads.items, 4: failed, 5: due},
+            signals=[],
+            calendar=[],
+            goals=[],
+            criteria={},
+            work=reads.work,
+        )
+
+        pool = await build_fact_pool(USER_ID, WINDOW, with_failure, CONTEXT, NOW)
+
+        assert [i for i, c in pool.items.items() if c.must_show] == [4, 5]
+
     async def test_a_pool_of_only_the_calendar_has_nothing_to_compose(
         self, stores: Stores, monkeypatch: pytest.MonkeyPatch
     ) -> None:

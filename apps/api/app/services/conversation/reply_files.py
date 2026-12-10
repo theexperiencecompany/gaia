@@ -1,14 +1,23 @@
-"""The files a reply delivers: the session artifacts its run and the work it narrates wrote, as artifact_data cards."""
+"""The files a reply delivers: the session artifacts its run and the work it narrates wrote that its own text names."""
 
 from collections.abc import Iterable
+import re
 
 from app.constants.chat import ARTIFACT_CARD
 from app.models.artifact_models import ArtifactCard
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
 
 
-def reply_files(cards: Iterable[ToolDataEntry], opens_at: str) -> tuple[ReplyFile, ...]:
-    """Return each file the cards wrote, once per path, in the order they were written, each opening on opens_at and carrying its link."""
+def _names(text: str, file: ReplyFile) -> bool:
+    """Say whether text names the file by its path, under artifacts/ or not, or by its link."""
+    if file.short_url is not None and file.short_url in text:
+        return True
+    # The path stands alone: not the tail of a longer name, nor the head of one with another extension.
+    return re.search(rf"(?<![\w.-]){re.escape(file.path)}(?![\w-]|\.\w)", text) is not None
+
+
+def reply_files(cards: Iterable[ToolDataEntry], text: str, opens_at: str) -> tuple[ReplyFile, ...]:
+    """Return each file the cards wrote that text names, once per path, in the order they were written, each opening on opens_at and carrying its link."""
     files: dict[str, ReplyFile] = {}
     for card in cards:
         if card["tool_name"] != ARTIFACT_CARD:
@@ -27,4 +36,4 @@ def reply_files(cards: Iterable[ToolDataEntry], opens_at: str) -> tuple[ReplyFil
         elif written.short_url is not None:
             # A reconcile card carries no link; the newest write that attached one names it.
             files[written.path] = held.model_copy(update={"short_url": written.short_url})
-    return tuple(files.values())
+    return tuple(f for f in files.values() if _names(text, f))

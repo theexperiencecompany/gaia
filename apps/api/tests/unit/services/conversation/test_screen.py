@@ -764,9 +764,9 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         id="r:reply",
         reply_id="r",
         attempt_id="1",
-        text="here",
+        text="here: out/a.pdf and out/b.pdf",
         narrates=("t1",),
-        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf")),
+        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf"), _artifact("out/stray.txt")),
     )
     log = [logged(1, user("u1")), logged(2, started), logged(3, finished), logged(4, reply)]
     [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)

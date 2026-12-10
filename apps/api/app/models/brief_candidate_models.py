@@ -121,6 +121,8 @@ class BriefCandidate(BaseModel):
     #: Already open before the last brief, untouched since, or found by its app's first read:
     #: never news.
     seen_before: bool = False
+    #: The brief must show it however the composer chooses, and is never quiet while it stands.
+    must_show: bool = False
 
     @property
     def is_event(self) -> bool:

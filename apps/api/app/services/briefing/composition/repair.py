@@ -63,11 +63,12 @@ def _shared_state(items: list[ComposedItem]) -> GroupState | None:
 
 
 def _owed(pool: FactPool) -> list[int]:
-    """Return the pending approvals no brief has shown, in pool order."""
+    """Return the pending approvals no brief has shown and every must-show item, in pool order."""
     return [
         item_id
         for item_id, candidate in pool.items.items()
-        if candidate.origin is CandidateOrigin.APPROVAL and candidate.is_news
+        if candidate.must_show
+        or (candidate.origin is CandidateOrigin.APPROVAL and candidate.is_news)
     ]
 
 
@@ -187,7 +188,7 @@ def _merged_into_earlier(blocks: list[ComposedBlock], group: ComposedItems) -> b
 def repaired(composition: BriefComposition, pool: FactPool) -> BriefComposition:
     """Enforce what code decides alone: known ids and titles once each, one group per heading, producers' sides, one lead, the chart cap.
 
-    A pending approval no brief has shown always has its place, and so does each waiting app's
+    A pending approval no brief has shown and every must-show item always have their place, and so does each waiting app's
     first ask the composer left out: the composer's choice is what else fills the page.
     """
     seen: set[int] = set()
