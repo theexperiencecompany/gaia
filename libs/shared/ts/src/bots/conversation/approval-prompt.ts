@@ -1,9 +1,9 @@
 /**
  * The chat prompt for approvals the work waits on. A bot has no approve/deny
- * buttons, so the user answers in words and the server's classifier reads the
- * answer; several open approvals carry the numbers the server gave them when
- * they were asked, and one already asked is never asked again: a later prompt names
- * only the new ones, under their numbers. Every word of what is asked comes from
+ * buttons, so the user answers in words and GAIA's chat agent reads the answer
+ * (it sees the same numbers in its open-items list); several open approvals carry
+ * the numbers the server gave them when they were asked, and one already asked
+ * is never asked again: a later prompt names only the new ones, under their numbers. Every word of what is asked comes from
  * the server's description: its question for one approval (which leads with the
  * change on an ask after a yes with a change), its headline in a list.
  */

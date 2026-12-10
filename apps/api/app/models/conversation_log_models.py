@@ -655,6 +655,8 @@ class Batch(BaseModel):
     end: int = Field(ge=1)
     waking: tuple[LoggedEntry, ...]
     first_at: AwareDatetime
+    #: What the batch's plain yes or no already decided, told to each of its runs.
+    decided: str | None = None
 
 
 class PreemptHint(BaseModel):

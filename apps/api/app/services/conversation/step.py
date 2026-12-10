@@ -7,7 +7,6 @@ import contextlib
 import itertools
 from typing import cast
 
-from app.constants.chat import BOT_CONVERSATION_SOURCES
 from app.constants.conversation import (
     RUNNER_ALIVE_BEATS_PER_TTL,
     RUNNER_ALIVE_TTL_SECONDS,
@@ -44,7 +43,6 @@ from app.services.conversation.step_writes import (
     set_comms,
 )
 from app.services.conversation.todo_wake import nothing_to_report
-from app.services.conversation.turns_before import turns_before
 from app.services.conversation.verdict import merge_group
 from app.utils.hot_path import reply_shown_gate
 from app.utils.liveness import keep_proving
@@ -216,8 +214,8 @@ async def _serve(
     pending = [logged for logged in entries if logged.seq in state.unsettled_waking]
     if not pending:
         return False, None
-    typed = await _typed_decision(ports, claim, state, pending[0])
-    batch = _batch(pending[:1] if typed else pending)
+    decided = await _answered_plainly(ports, claim, state, pending[0])
+    batch = _batch(pending, decided)
     attempt = Attempt(
         claim=claim,
         run_id=attempt_id,
@@ -229,11 +227,11 @@ async def _serve(
         view=view,
         hint_head=state.head,
     )
-    if await _answered_without_run(ports, attempt, typed):
-        return True, attempt.settled_view()
-    if typed is not None:
-        # Read alone: a typed decision arriving behind it never joins a run that cannot decide it.
+    if decided is not None:
+        # Read alone: the fact speaks for this message, never for one typed behind it.
         attempt.closed = True
+    elif await _nothing_to_report_yet(ports, attempt):
+        return True, attempt.settled_view()
     if isinstance(batch.waking[0].entry, WorkflowFired) and not state.work:
         # Under this claim no comms run writes the threads, and no live work runs on the executor's.
         await ports.effects.reset_workflow_threads(conversation_id)
@@ -259,62 +257,50 @@ async def _unsettled(ports: RuntimePorts, claim: StepClaim, known: StepView | No
     return await ports.log.unsettled(claim.conversation_id, claim.user_id)
 
 
-def _batch(pending: Sequence[LoggedEntry]) -> Batch:
+def _batch(pending: Sequence[LoggedEntry], decided: str | None) -> Batch:
     """Take the oldest pending input and every pending input after it in its merge group, unbroken.
 
-    A workflow fire is answered on its own: it merges with nothing, not even another fire.
+    A workflow fire is answered on its own: it merges with nothing, not even another fire. A
+    plain yes or no that decided an approval is read alone, so its fact never speaks for a later message.
     """
     group = merge_group(waking_entry(pending[0]))
     joined: tuple[LoggedEntry, ...]
-    if group is MergeGroup.BACKGROUND:
+    if group is MergeGroup.BACKGROUND or decided is not None:
         joined = (pending[0],)
     else:
         joined = tuple(
             itertools.takewhile(lambda logged: merge_group(waking_entry(logged)) is group, pending)
         )
-    return Batch(start=joined[0].seq, end=joined[-1].seq, waking=joined, first_at=joined[0].at)
+    return Batch(
+        start=joined[0].seq,
+        end=joined[-1].seq,
+        waking=joined,
+        first_at=joined[0].at,
+        decided=decided,
+    )
 
 
-async def _typed_decision(
+async def _answered_plainly(
     ports: RuntimePorts, claim: StepClaim, state: ConversationState, first: LoggedEntry
-) -> UserMessage | None:
-    """Return first when it may answer what waits on the user here: a bot message, with an approval or a question waiting.
+) -> str | None:
+    """Answer the one approval waiting when first is a plain yes or no to it; the fact its turn is told, or None.
 
-    So may one typed while the user's own change amended a card the work has not asked again yet:
-    its yes answered that card, never a new request.
+    Only a message while an approval waits is read: the answer never replaces the turn, it
+    is told to it, so the chat agent writes the acknowledgement.
     """
     message = first.entry
-    if not isinstance(message, UserMessage) or message.surface not in BOT_CONVERSATION_SOURCES:
+    if not isinstance(message, UserMessage) or not state.asking:
         return None
-    if state.asking or state.owes_re_ask:
-        return message
-    if await ports.approvals.awaits_answer(claim.conversation_id, claim.user_id):
-        return message
-    return None
+    return await ports.approvals(claim.conversation_id, claim.user_id, message.text)
 
 
-async def _answered_without_run(
-    ports: RuntimePorts, attempt: Attempt, typed: UserMessage | None
-) -> bool:
-    """Settle the batch with no run: a typed answer to waiting approvals, or work with nothing to report yet.
+async def _nothing_to_report_yet(ports: RuntimePorts, attempt: Attempt) -> bool:
+    """Settle the batch silent with no run when it is a todo's work that said it has nothing to report yet.
 
-    The resolver logs each approval's own decision; an answer with no ack (a yes with a change)
-    settles silent, since the work's re-ask is the reply. A todo run that said so itself shows
-    nothing, and its report stays on its WorkFinished.
+    The report stays on its WorkFinished.
     """
     claim, batch = attempt.claim, attempt.batch
-    reply, outcome = empty_reply(attempt), ReplyOutcome.SILENT
-    if typed is not None:
-        history = await turns_before(ports.log, claim.conversation_id, claim.user_id, batch.start)
-        answer = await ports.approvals.resolve(
-            claim.conversation_id, claim.user_id, typed.text, history
-        )
-        if answer is None:
-            return False
-        if answer.ack:
-            reply = reply.model_copy(update={"text": answer.ack})
-            outcome = ReplyOutcome.ANSWERED
-    elif not await nothing_to_report(ports.log, claim.conversation_id, claim.user_id, batch):
+    if not await nothing_to_report(ports.log, claim.conversation_id, claim.user_id, batch):
         return False
-    await conclude(ports, attempt, reply, outcome, batch.waking)
+    await conclude(ports, attempt, empty_reply(attempt), ReplyOutcome.SILENT, batch.waking)
     return True

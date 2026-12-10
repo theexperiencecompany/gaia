@@ -1,0 +1,191 @@
+"""What GAIA waits on from the user in one conversation, and the one way to answer each item.
+
+Approvals are the ones the conversation's log has waiting (pending.py); a drafted workflow
+is an approval of the create_drafted_workflow call. Questions are the ones GAIA's background
+work sent to this bot chat (notify.py addresses them); a question asked in a chat is in that
+chat's own thread and answered there (question_reply.py). Every answer goes through the
+resolver its kind already has: decide_ledger for approvals, resume_with_answer for questions.
+"""
+
+import asyncio
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+
+from app.constants.chat import BOT_CONVERSATION_SOURCES
+from app.constants.hil import (
+    CONSENT_LAPSED_FEEDBACK,
+    CONSENT_REPLY_WINDOW,
+    HIL_APPROVAL_TIMEOUT_SECONDS,
+    SEPARATE_TURN_CONSENT_TOOLS,
+    ApprovalDecision,
+)
+from app.constants.waits import QUESTION_TTL
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
+from app.db.repositories.conversations import conversation_repository
+from app.models.wait_models import WaitDocument
+from app.services.delivery.chat_channel import bot_chat_address
+from app.services.hil.errors import OpenItemRefusedError
+from app.services.hil.ledger_decide import decide_ledger
+from app.services.hil.pending import PendingApproval, pending_approvals
+from app.services.hil.prompts import INSTANT_ANSWER_FACT
+from app.services.hil.reply_grammar import read_plain_reply
+from app.services.question_service import questions_sent_to, resume_with_answer
+
+
+class OpenItemKind(StrEnum):
+    """What an open item asks of the user."""
+
+    APPROVAL = "approval"
+    WORKFLOW_DRAFT = "workflow_draft"
+    QUESTION = "question"
+
+
+@dataclass(frozen=True)
+class OpenItem:
+    """One thing GAIA waits on; number is the one a bot's approval prompt shows it under."""
+
+    id: str
+    kind: OpenItemKind
+    owner: str
+    summary: str
+    created_at: datetime | None
+    expires_at: datetime | None
+    number: int | None = None
+    # A separate-turn consent: only the user's own plain reply, or the card, approves it.
+    consent: bool = False
+
+
+@dataclass(frozen=True)
+class ItemAnswer:
+    """An answer to one open item: a decision for an approval, or words for a question.
+
+    text on an approval is the change asked with a yes, or the reason given with a no.
+    """
+
+    decision: ApprovalDecision | None = None
+    text: str | None = None
+
+
+async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
+    """Return what waits on the user in this conversation: approvals in the log's order, then questions, oldest first."""
+    approvals, questions = await asyncio.gather(
+        pending_approvals(conversation_id, user_id),
+        _questions_sent_here(user_id, conversation_id),
+    )
+    return [*map(_approval_item, approvals), *map(_question_item, questions)]
+
+
+async def answer_open_item(
+    user_id: str, conversation_id: str, item_id: str, answer: ItemAnswer
+) -> bool:
+    """Answer one item open here through its kind's resolver; False when a decision or answer came first.
+
+    Raises OpenItemRefusedError for an item not open here, an answer of the wrong shape, or a
+    yes to a consent, which only the user's own plain reply or the card may give.
+    """
+    item = next(
+        (
+            open_item
+            for open_item in await open_items(user_id, conversation_id)
+            if open_item.id == item_id
+        ),
+        None,
+    )
+    if item is None:
+        raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
+    if item.kind is OpenItemKind.QUESTION:
+        if not answer.text:
+            raise OpenItemRefusedError("A question is answered with the user's words, in text.")
+        [question] = [
+            sent
+            for sent in await _questions_sent_here(user_id, conversation_id)
+            if sent.id == item_id
+        ]
+        return await resume_with_answer(question, answer.text, "reply")
+    if answer.decision is None:
+        raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")
+    if item.consent and answer.decision == "approve":
+        raise OpenItemRefusedError(
+            "This one changes what GAIA may do without asking, so only the user's own plain yes "
+            "(sent while it is the only thing waiting) or the card approves it."
+        )
+    decided = await decide_ledger(
+        item.id, user_id=user_id, kind=answer.decision, feedback=answer.text, via="chat"
+    )
+    return decided.committed
+
+
+async def answer_plain_reply(conversation_id: str, user_id: str, message: str) -> str | None:
+    """Decide the one approval waiting when the whole message is a plain yes or no; lapse each consent it does not answer.
+
+    Returns the fact the turn is told about what the reply decided, or None when it decided
+    nothing: then the message is the chat agent's to read against the open items.
+    """
+    items = await open_items(user_id, conversation_id)
+    decision = read_plain_reply(message)
+    only = (
+        items[0]
+        if len(items) == 1 and decision is not None and items[0].kind is not OpenItemKind.QUESTION
+        else None
+    )
+    now = datetime.now(UTC)
+    for item in items:
+        # Only the very next message, a plain reply while it waits alone and fresh, answers a consent.
+        if item.consent and not (item is only and (decision == "deny" or _fresh(item, now))):
+            await decide_ledger(
+                item.id, user_id=user_id, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
+            )
+            only = None if item is only else only
+    if only is None or decision is None:
+        return None
+    decided = await decide_ledger(only.id, user_id=user_id, kind=decision, via="chat")
+    if not decided.committed:
+        # A card tap or the expiry came first: the reply reads as typed.
+        return None
+    return INSTANT_ANSWER_FACT[decision].format(summary=only.summary)
+
+
+def _fresh(item: OpenItem, now: datetime) -> bool:
+    return item.created_at is not None and now - item.created_at <= CONSENT_REPLY_WINDOW
+
+
+def _approval_item(pending: PendingApproval) -> OpenItem:
+    row = pending.row
+    return OpenItem(
+        id=row.approval_id,
+        kind=(
+            OpenItemKind.WORKFLOW_DRAFT
+            if row.tool_name == CREATE_DRAFTED_WORKFLOW_TOOL
+            else OpenItemKind.APPROVAL
+        ),
+        owner=f"{row.owner_run_type}:{row.owner_id}" if row.owner_run_type else "this chat",
+        summary=row.summary,
+        created_at=row.created_at,
+        expires_at=(
+            row.created_at + timedelta(seconds=HIL_APPROVAL_TIMEOUT_SECONDS)
+            if row.created_at is not None
+            else None
+        ),
+        number=pending.number,
+        consent=row.tool_name in SEPARATE_TURN_CONSENT_TOOLS,
+    )
+
+
+def _question_item(question: WaitDocument) -> OpenItem:
+    return OpenItem(
+        id=question.id,
+        kind=OpenItemKind.QUESTION,
+        owner=f"{question.waiter.value}:{question.waiter_id}",
+        summary=question.subject_name,
+        created_at=question.created_at,
+        expires_at=question.created_at + QUESTION_TTL,
+    )
+
+
+async def _questions_sent_here(user_id: str, conversation_id: str) -> list[WaitDocument]:
+    """Return the open questions sent to this conversation's bot chat; none for any other conversation."""
+    source = await conversation_repository.get_source(conversation_id, user_id=user_id)
+    if source not in BOT_CONVERSATION_SOURCES:
+        return []
+    return await questions_sent_to(user_id, bot_chat_address(source, user_id))

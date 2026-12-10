@@ -48,10 +48,6 @@ APPROVAL_CHAT_LINK_LABEL: Final = "Approve or decline it in GAIA"
 QUESTION_TITLE: Final = "GAIA has a question"
 #: The link under a question sent to a chat app, which opens the chat it was asked in.
 QUESTION_CHAT_LINK_LABEL: Final = "Answer it in GAIA"
-#: How a question sent to a chat app says it can be answered right there.
-QUESTION_REPLY_PROMPT: Final = (
-    "Reply here to answer. While more than one question is open, start your reply with its number."
-)
 
 # External channel types a notification can be delivered on
 EXTERNAL_NOTIFICATION_CHANNELS = (

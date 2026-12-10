@@ -383,7 +383,7 @@ async def _user_asked_for_a_rule(
     A bare approval word answers a card and asks for nothing, whatever a grant quotes. Only the
     user's own turns count, with no standing permission or history: nothing grants a rule but them.
     """
-    if not context.user_messages or read_plain_reply(context.user_messages[-1], ()) is not None:
+    if not context.user_messages or read_plain_reply(context.user_messages[-1]) is not None:
         return False
     try:
         # pragma: no mutate start — a rule tool's headline names no account and no time
