@@ -231,7 +231,7 @@ async def copy(connection: AsyncConnection, name: str, rows: Sequence[Row]) -> N
         await driver.copy_records_to_table(name, records=out, columns=columns)
 
 
-async def _without_update_stamp(connection: AsyncConnection, name: str, enable: bool) -> None:
+async def set_update_stamp(connection: AsyncConnection, name: str, enable: bool) -> None:
     action = "ENABLE" if enable else "DISABLE"
     await connection.execute(
         text(f"ALTER TABLE {table(name).name} {action} TRIGGER {TOUCH_UPDATED_AT}")
@@ -290,9 +290,9 @@ async def upsert(
         index_elements=[target.c[key]],
         set_={c: statement.excluded[c] for c in columns if c != key},
     )
-    await _without_update_stamp(connection, name, enable=False)
+    await set_update_stamp(connection, name, enable=False)
     await connection.execute(statement)
-    await _without_update_stamp(connection, name, enable=True)
+    await set_update_stamp(connection, name, enable=True)
 
 
 async def link(
@@ -305,11 +305,11 @@ async def link(
     pairs = values(
         Column("row_id", Text), Column("value", Text), name="deferred", literal_binds=False
     ).data(list(by_id.items()))
-    await _without_update_stamp(connection, name, enable=False)
+    await set_update_stamp(connection, name, enable=False)
     await connection.execute(
         update(target).where(row_key(target) == pairs.c.row_id).values({column: pairs.c.value})
     )
-    await _without_update_stamp(connection, name, enable=True)
+    await set_update_stamp(connection, name, enable=True)
 
 
 async def reset_sequences(connection: AsyncConnection, tables: Iterable[str]) -> list[str]:
@@ -344,14 +344,28 @@ def predating_keys(owned: Collection[str], derived: Collection[str]) -> list[For
     ]
 
 
-def settling(key: ForeignKeyConstraint) -> Delete | Update:
-    """Return the statement doing what key's ON DELETE does to rows naming a parent not there."""
-    referencing = key.table
-    parent = key.referred_table.alias("referred")
+def settling(key: ForeignKeyConstraint, staged: Table | None = None) -> Delete | Update:
+    """Return the statement doing what key's ON DELETE does to rows naming a parent not there.
+
+    With staged, a copy of key's table rows wait in, settle its rows instead; a row staged
+    beside them counts as a parent too.
+    """
+    referencing = key.table if staged is None else staged
+    parents = [key.referred_table.alias("referred")]
+    if staged is not None and key.referred_table is key.table:
+        parents.append(staged.alias("staged_parent"))
     gone = and_(
-        *(column.is_not(None) for column in key.columns),
-        ~exists().where(
-            and_(*(element.parent == parent.c[element.column.name] for element in key.elements))
+        *(referencing.c[column.name].is_not(None) for column in key.columns),
+        *(
+            ~exists().where(
+                and_(
+                    *(
+                        referencing.c[element.parent.name] == parent.c[element.column.name]
+                        for element in key.elements
+                    )
+                )
+            )
+            for parent in parents
         ),
     )
     action = key.ondelete or ""
