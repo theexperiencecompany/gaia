@@ -352,6 +352,16 @@ async def forget_gone(
     return len(gone)
 
 
+def still_left_behind(
+    earlier: Quarantine, incremental: list[CollectionSpec], delta: Delta
+) -> Quarantine:
+    """Keep the earlier run's entries a catch-up does not move again: unchanged incremental documents."""
+    kept = {spec.name: {str(i) for i in delta.changed[spec.name]} for spec in incremental}
+    return Quarantine(
+        [e for e in earlier.entries if e.collection in kept and e.id not in kept[e.collection]]
+    )
+
+
 async def transfer(
     source: Database[RawDocument],
     engine: AsyncEngine,
@@ -368,6 +378,8 @@ async def transfer(
     owned = writers if delta is None else writers_of(replaced)
     cleared = sorted({table for spec in replaced for table in spec.tables})
     run = Run(wanted=referenced_keys(SPECS))
+    if delta is not None:
+        run.quarantine = still_left_behind(Quarantine.read(report), incremental, delta)
     started = time.perf_counter()
     async with engine.begin() as connection:
         await load.require_head(connection, alembic_head())

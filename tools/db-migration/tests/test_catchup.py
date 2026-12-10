@@ -15,7 +15,9 @@ from gaia_db_migration.catchup import (
 )
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.pipeline import prepare
+from gaia_db_migration.quarantine import Entry, Quarantine
 from gaia_db_migration.source import RawDocument
+from gaia_db_migration.transfer import still_left_behind
 from pymongo.database import Database
 import pytest
 from tests.unit.services.conversation import log_helpers
@@ -216,3 +218,23 @@ def test_each_incremental_row_is_keyed_by_the_field_the_catch_up_compares() -> N
     assert set(samples) == set(ROW_KEY_SOURCE)
     for collection, document in samples.items():
         assert _moved_key(collection, document) == str(document[ROW_KEY_SOURCE[collection]])
+
+
+def test_a_catch_up_still_reports_the_earlier_quarantines_it_does_not_move_again() -> None:
+    left, rewritten, deleted = ObjectId(), ObjectId(), ObjectId()
+    earlier = Quarantine(
+        [
+            Entry("conversation_entries", str(left), "broken"),
+            Entry("conversation_entries", str(rewritten), "broken"),
+            Entry("llm_calls", str(deleted), "broken"),
+            Entry("todos", str(ObjectId()), "re-moved whole, so this run reports it afresh"),
+        ]
+    )
+    delta = Delta(
+        {"conversation_entries": frozenset({rewritten}), "llm_calls": frozenset({deleted})}
+    )
+    incremental = [spec for spec in SPECS if spec.name in delta.changed]
+
+    kept = still_left_behind(earlier, incremental, delta)
+
+    assert kept.entries == [Entry("conversation_entries", str(left), "broken")]
