@@ -579,6 +579,17 @@ export const DEMO_TASKS: Task[] = [
   },
   {
     ...base,
+    id: "lease-boiler",
+    parentId: "lease",
+    title: "Ask the landlord to fix the boiler first",
+    assignee: "gaia",
+    state: "waiting",
+    waitingOn: "event",
+    status: "Waiting on the landlord's reply",
+    when: NO_WHEN,
+  },
+  {
+    ...base,
     id: "alex-dinner",
     parentId: "inbox-desk",
     title: "Confirm dinner with Alex",

@@ -76,10 +76,23 @@ export const checkboxVariants = tv({
 export const switchVariants = tv({
   slots: {
     control:
-      "h-6 w-10 rounded-full [--switch-control-bg-checked-hover:var(--accent)] [--switch-control-bg-checked:var(--accent)] [--switch-control-bg-hover:var(--color-zinc-700)] [--switch-control-bg-pressed:var(--color-zinc-700)] [--switch-control-bg:var(--color-zinc-700)]",
-    thumb:
-      "ms-1 size-4 rounded-full bg-white shadow-sm [--switch-thumb-offset:1rem] in-data-[selected=true]:bg-white",
+      "rounded-full [--switch-control-bg-checked-hover:var(--accent)] [--switch-control-bg-checked:var(--accent)] [--switch-control-bg-hover:var(--color-zinc-700)] [--switch-control-bg-pressed:var(--color-zinc-700)] [--switch-control-bg:var(--color-zinc-700)]",
+    thumb: "rounded-full bg-white shadow-sm in-data-[selected=true]:bg-white",
   },
+  variants: {
+    /** sm sits inside a 36px property row beside 18px app logos and 14px text. */
+    size: {
+      md: {
+        control: "h-6 w-10",
+        thumb: "ms-1 size-4 [--switch-thumb-offset:1rem]",
+      },
+      sm: {
+        control: "h-5 w-8",
+        thumb: "ms-0.5 size-4 [--switch-thumb-offset:0.75rem]",
+      },
+    },
+  },
+  defaultVariants: { size: "md" },
 });
 
 /** v2's Avatar isBordered: a 2px zinc-700 ring outside a 2px background gap; gaia-avatar-bordered in base.css. */

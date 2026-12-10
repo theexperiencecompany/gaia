@@ -17,7 +17,7 @@ function AppLogo({ id }: { id: string }) {
         aria-label={name}
         render={(props) => <span {...props} className="flex" />}
       >
-        <AppIcon id={id} size={15} />
+        <AppIcon id={id} size={18} />
       </Tooltip.Trigger>
       <Tooltip.Content placement="top">{name}</Tooltip.Content>
     </Tooltip>
@@ -74,7 +74,7 @@ export default function TaskApps({
             onPress={connect}
             className="h-7 min-w-0 gap-1.5 text-[13px]"
           >
-            <AppIcon id={next} size={14} />
+            <AppIcon id={next} size={16} />
             {wasConnected ? "Reconnect" : "Connect"} {appName(next)}
           </GaiaButton>
         )}

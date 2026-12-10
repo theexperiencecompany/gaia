@@ -1,6 +1,6 @@
 "use client";
 
-import { Input, Tooltip } from "@heroui/react";
+import { Input } from "@heroui/react";
 import { Cancel01Icon, PlusSignIcon } from "@icons";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 
@@ -10,7 +10,6 @@ import { toneVariants } from "@/components/shared/tone";
 import { cn } from "@/lib/utils";
 import type { SubTask } from "@/types/features/todoTypes";
 import TaskCheckbox from "./TaskCheckbox";
-import { GaiaMark } from "./TaskIconTile";
 import { NEEDS } from "./taskIcons";
 import { needOf, type Task } from "./taskModel";
 
@@ -62,48 +61,29 @@ function stateOf(child: Task): { text: string; needsYou: boolean } | undefined {
   return undefined;
 }
 
-/** GAIA's avatar at the end of a row: the one sign of who owns it, as an assignee is shown. */
-function OwnerMark({ isDone }: { isDone: boolean }) {
-  return (
-    <Tooltip delay={300}>
-      <Tooltip.Trigger
-        aria-label="GAIA's subtask"
-        render={(props) => (
-          <span
-            {...props}
-            className="flex size-5 shrink-0 items-center justify-center"
-          />
-        )}
-      >
-        <span className={cn("flex", isDone && "opacity-50")}>
-          <GaiaMark size={16} />
-        </span>
-      </Tooltip.Trigger>
-      <Tooltip.Content placement="top">
-        {isDone ? "Done by GAIA" : "GAIA is on this"}
-      </Tooltip.Content>
-    </Tooltip>
-  );
-}
-
-/** A subtask GAIA owns: tick it to mark it done, click it to open it as its own task. */
+/**
+ * A subtask GAIA owns: the same tick as yours finishes it, and clicking it opens it
+ * as its own task. Under your to-do its second line names GAIA, so you know you
+ * handed it over; under GAIA's own task that goes without saying.
+ */
 function GaiaRow({
   child,
+  namesOwner,
   onOpen,
   onToggleDone,
-  showOwner,
 }: {
   child: Task;
+  namesOwner: boolean;
   onOpen: (task: Task) => void;
   onToggleDone: (task: Task) => void;
-  /** Under your own to-do, GAIA's mark says this one is GAIA's; under GAIA's task it goes unsaid. */
-  showOwner: boolean;
 }) {
   const isDone = child.state === "done";
   const state = stateOf(child);
+  const owner = namesOwner ? (isDone ? "Done by GAIA" : "GAIA") : undefined;
+  const hasSecondLine = Boolean(owner || state);
   return (
-    <div className={cn(ROW, state && "items-start py-1.5")}>
-      <span className={cn(LEAD, state && "mt-0.5")}>
+    <div className={cn(ROW, hasSecondLine && "items-start py-1.5")}>
+      <span className={cn(LEAD, hasSecondLine && "mt-0.5")}>
         <TaskCheckbox
           label={isDone ? `Reopen ${child.title}` : `Mark ${child.title} done`}
           isSelected={isDone}
@@ -118,7 +98,7 @@ function GaiaRow({
         onPress={() => onOpen(child)}
         className={cn(
           "flex min-w-0 flex-1 flex-col items-start justify-center gap-0.5",
-          state ? "h-auto min-h-0" : "h-9",
+          hasSecondLine ? "h-auto min-h-0" : "h-9",
         )}
       >
         <span
@@ -132,23 +112,35 @@ function GaiaRow({
         >
           {child.title}
         </span>
-        {state && (
+        {hasSecondLine && (
           <span
-            title={state.text}
-            className={cn(
-              "w-full truncate text-left text-xs leading-4",
-              state.needsYou ? "text-amber-400" : "text-zinc-500",
-            )}
+            title={[owner, state?.text].filter(Boolean).join(", ")}
+            className="flex w-full min-w-0 items-center gap-1.5 text-left text-xs leading-4"
           >
-            {state.text}
+            {owner && (
+              <span className="shrink-0 font-medium text-zinc-400">
+                {owner}
+              </span>
+            )}
+            {owner && state && (
+              <span
+                aria-hidden
+                className="size-0.5 shrink-0 rounded-full bg-zinc-600"
+              />
+            )}
+            {state && (
+              <span
+                className={cn(
+                  "min-w-0 truncate",
+                  state.needsYou ? "text-amber-400" : "text-zinc-500",
+                )}
+              >
+                {state.text}
+              </span>
+            )}
           </span>
         )}
       </GaiaButton>
-      {showOwner && (
-        <span className={cn(state && "mt-0.5")}>
-          <OwnerMark isDone={isDone} />
-        </span>
-      )}
     </div>
   );
 }
@@ -352,9 +344,9 @@ export default function TaskSubtasks({
             <GaiaRow
               key={row.child.id}
               child={row.child}
+              namesOwner={isYours}
               onOpen={onOpen}
               onToggleDone={onToggleDone}
-              showOwner={isYours}
             />
           ),
         )}
@@ -376,10 +368,16 @@ export default function TaskSubtasks({
         {task.offer && (
           <div className={cn(ROW, "items-start py-2 hover:bg-transparent")}>
             <span className={cn(LEAD, "mt-0.5")}>
-              <GaiaMark size={16} />
+              <span
+                aria-hidden
+                className="size-4 rounded-full border border-dashed border-zinc-600"
+              />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm leading-6 text-zinc-400">{task.offer}</p>
+              <p className="text-sm leading-5 text-zinc-300">{task.offer}</p>
+              <p className="pt-0.5 text-xs leading-4 text-zinc-500">
+                GAIA can do this for you
+              </p>
               <div className="-ml-2 flex items-center">
                 <GaiaButton
                   size="sm"

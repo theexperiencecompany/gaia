@@ -22,29 +22,12 @@ const RUN_OUTCOME: Record<TaskRun["outcome"], string> = {
 
 const EMPTY = "text-sm leading-6 text-zinc-500";
 
-/** "Today, 8:00 AM" as the day it ran and the time it ran. */
-function splitWhen(at: string): { day: string; time: string } {
-  if (at === "Just now") return { day: "Today", time: at };
+/** When a run happened, in the fewest words: today's time, otherwise its day. */
+function shortWhen(at: string): string {
   const comma = at.lastIndexOf(", ");
-  if (comma === -1) return { day: at, time: "" };
-  return { day: at.slice(0, comma), time: at.slice(comma + 2) };
-}
-
-interface RunDay {
-  day: string;
-  runs: TaskRun[];
-}
-
-/** The runs as days, newest first, so a long record stays scannable. */
-function byDay(runs: TaskRun[]): RunDay[] {
-  const days: RunDay[] = [];
-  for (const run of runs) {
-    const { day } = splitWhen(run.at);
-    const last = days.at(-1);
-    if (last?.day === day) last.runs.push(run);
-    else days.push({ day, runs: [run] });
-  }
-  return days;
+  if (comma === -1) return at;
+  const day = at.slice(0, comma);
+  return day === "Today" ? at.slice(comma + 2) : day;
 }
 
 function Notes({ task }: { task: Task }) {
@@ -78,7 +61,6 @@ function RunLine({
   onToggle: () => void;
 }) {
   const [showLog, setShowLog] = useState(false);
-  const { time } = splitWhen(run.at);
   const isLongLog =
     (run.log?.split("\n").length ?? 0) > 4 || (run.log?.length ?? 0) > 240;
   return (
@@ -93,9 +75,12 @@ function RunLine({
           onPress={onToggle}
           className="absolute inset-0 h-full w-full min-w-0"
         />
-        <div className="pointer-events-none relative flex min-h-9 items-center gap-3 px-2 py-1.5">
-          <span className="w-16 shrink-0 text-xs tabular-nums text-zinc-500">
-            {time}
+        <div className="pointer-events-none relative flex h-9 items-center gap-3 px-2">
+          <span
+            title={run.at}
+            className="w-16 shrink-0 truncate text-xs tabular-nums text-zinc-500"
+          >
+            {shortWhen(run.at)}
           </span>
           <p
             title={run.summary}
@@ -175,23 +160,16 @@ function Runs({ runs }: { runs: TaskRun[] }) {
   const visible = showAll ? listed : listed.slice(0, RECENT_RUNS);
   return (
     <div className="space-y-0.5">
-      {byDay(visible).map((group) => (
-        <section key={group.day}>
-          <h4 className="pt-2 pb-1 text-xs font-medium text-zinc-500 first:pt-0">
-            {group.day}
-          </h4>
-          <ul className="space-y-0.5">
-            {group.runs.map((run) => (
-              <RunLine
-                key={run.id}
-                run={run}
-                isOpen={openId === run.id}
-                onToggle={() => setOpenId(openId === run.id ? null : run.id)}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+      <ul className="space-y-0.5">
+        {visible.map((run) => (
+          <RunLine
+            key={run.id}
+            run={run}
+            isOpen={openId === run.id}
+            onToggle={() => setOpenId(openId === run.id ? null : run.id)}
+          />
+        ))}
+      </ul>
       {listed.length > RECENT_RUNS && (
         <div className="pt-1">
           <GaiaButton

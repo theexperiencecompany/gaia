@@ -26,7 +26,7 @@ import { ago } from "./watchModel";
 
 type Update = (patch: Partial<Task>) => void;
 
-const notifySwitch = switchVariants();
+const notifySwitch = switchVariants({ size: "sm" });
 
 const PRIORITY: { key: Priority; label: string; color: string }[] = [
   { key: "high", label: "High", color: "text-red-500" },

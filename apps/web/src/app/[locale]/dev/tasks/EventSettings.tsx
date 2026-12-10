@@ -8,7 +8,7 @@ import PickMenu from "./PickMenu";
 import type { TriggerData } from "./taskModel";
 import { Field } from "./WhenParts";
 
-const settingSwitch = switchVariants();
+const settingSwitch = switchVariants({ size: "sm" });
 
 type PickSetting = Extract<TriggerSetting, { kind: "pick" }>;
 
