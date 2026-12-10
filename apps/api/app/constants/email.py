@@ -155,6 +155,9 @@ SIGNUP_EMAIL_JOB_ID_TEMPLATE = "signupmail:{user_id}"
 # Resend drops a repeat send under this key for 24h, so a welcome email the
 # provider accepted but whose stamp write failed is not re-mailed by the hourly sweep.
 WELCOME_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "welcome-email:{user_id}"
+# The same 24h memory, so an outbox retry after a send whose outcome was never recorded
+# does not welcome a subscriber twice; the outbox's retries end well inside it.
+PRO_SUBSCRIPTION_EMAIL_IDEMPOTENCY_KEY_TEMPLATE = "pro-subscription-email:{subscription_id}"
 # Past Resend's 24h key memory a retry could be a second copy, so an older owed
 # welcome email is abandoned; the hour of margin covers queue-to-send latency.
 WELCOME_EMAIL_RESEND_WINDOW = timedelta(hours=23)

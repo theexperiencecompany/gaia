@@ -3182,6 +3182,53 @@ groups:
           severity: warning
           service: api
 
+      # 20. An outbox effect was given up on. gaia_outbox_effect_total{effect,outcome}
+      # counts every attempt the outbox drain makes; failed means a row ran out of
+      # retries (about four hours of backoff), so the email, billing follow-up or
+      # support mail it carried never happened. One is already a lost effect.
+      - uid: gaia-outbox-effect-failed
+        title: An outbox effect failed for good
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: sum(increase(gaia_outbox_effect_total{outcome="failed"}[1h]))
+              instant: true
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        noDataState: OK
+        execErrState: Error
+        for: 0m
+        annotations:
+          summary: >-
+            {{ if $values.B }}{{ printf "%.0f" $values.B.Value }} outbox effects
+            failed for good in the last hour{{ else }}Unable to read the outbox
+            effect count — this rule could not be evaluated, which almost always
+            means Prometheus is down or unreachable.{{ end }}
+          description: >-
+            A committed change owed an effect that never ran: a welcome email, a
+            workflow pause or resume, an inbox desk, the paid state in PostHog or
+            a support email. The row stays in the outbox table with status failed
+            and its last_error; the "Outbox effect failed for good" log line names
+            the row id, effect and error. Fix the cause, then set the row back to
+            pending with attempts 0 to run it again.
+          runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-outbox-effect-failed
+        labels:
+          severity: warning
+          service: api
+
   # Log rules read Loki, not Prometheus, so pint and promtool cannot test them:
   # tools/alert-rules/extract_promql.py validates their shape and names them as
   # log rules, and the LogQL is verified against Loki when the rule is written.

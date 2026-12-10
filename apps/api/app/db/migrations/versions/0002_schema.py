@@ -260,6 +260,7 @@ TABLES_WITH_UPDATED_AT = (
     "notes",
     "notification_channels",
     "notifications",
+    "outbox",
     "pending_brief_items",
     "pending_platform_registrations",
     "playbooks",
@@ -456,12 +457,12 @@ def upgrade() -> None:
     op.create_index('ix_users_last_inactive_email_sent', 'users', ['last_inactive_email_sent'], unique=False, postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
     op.create_table('processed_webhooks',
     sa.Column('webhook_id', sa.Text(), nullable=False),
-    sa.Column('event_type', sa.Text(), nullable=True, comment='Values the Dodo defines; the set is theirs'),
-    sa.Column('status', sa.Text(), nullable=True),
+    sa.Column('event_type', sa.Text(), nullable=False, comment='Values the Dodo defines; the set is theirs'),
+    sa.Column('status', sa.Text(), nullable=False),
     sa.Column('message', sa.Text(), nullable=True),
     sa.Column('payment_id', sa.Text(), nullable=True, comment='An id the Dodo issues; not a row of ours'),
     sa.Column('subscription_id', sa.Text(), nullable=True, comment='An id the Dodo issues; not a row of ours'),
-    sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('processed_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=True),
     sa.Column('amount_minor', sa.BigInteger(), nullable=True, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
     sa.Column('currency', sa.Text(), nullable=True),
@@ -476,6 +477,33 @@ def upgrade() -> None:
     op.create_index('ix_processed_webhooks_processed_at', 'processed_webhooks', ['processed_at'], unique=False)
     op.create_index('ix_processed_webhooks_processed_at_claimed', 'processed_webhooks', ['processed_at'], unique=False, postgresql_where=sa.text("status = 'processing'"))
     op.create_index('ix_processed_webhooks_user_id_occurred_at', 'processed_webhooks', ['user_id', sa.literal_column('occurred_at DESC')], unique=False)
+    op.create_table('outbox',
+    sa.Column('id', sa.Text(), nullable=False),
+    sa.Column('seq', sa.BigInteger(), sa.Identity(always=True), nullable=False, comment='Write order, which rows sharing an ordering_key run in'),
+    sa.Column('effect', sa.Text(), nullable=False),
+    sa.Column('key', sa.Text(), nullable=False, comment='The fact the effect is owed for; one row per (effect, key), so a replay adds none'),
+    sa.Column('payload', postgresql.JSONB(astext_type=sa.Text()), nullable=False, comment="The effect's arguments, its payload model dumped as JSON"),
+    sa.Column('ordering_key', sa.Text(), nullable=True, comment="Rows sharing it run one at a time in seq order; NULL when the effect's order does not matter"),
+    sa.Column('user_id', sa.Text(), nullable=True, comment='The user the effect is for; NULL when it is for no account (an anonymous request)'),
+    sa.Column('status', sa.Text(), server_default='pending', nullable=False),
+    sa.Column('attempts', sa.Integer(), server_default='0', nullable=False),
+    sa.Column('run_after', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False, comment="When the row may next be claimed: its first run, a retry's backoff, or a claim's lease"),
+    sa.Column('last_error', sa.Text(), nullable=True, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.CheckConstraint("effect IN ('inbox_desk_provision', 'paid_person_sync', 'provider_account_revoke', 'subscription_welcome_email', 'subscription_workflow_sync', 'support_emails')", name=op.f('outbox_effect_check')),
+    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('outbox_id_object_id_check')),
+    sa.CheckConstraint("key <> ''", name=op.f('outbox_key_nonblank_check')),
+    sa.CheckConstraint("ordering_key <> ''", name=op.f('outbox_ordering_key_nonblank_check')),
+    sa.CheckConstraint("status IN ('done', 'failed', 'pending')", name=op.f('outbox_status_check')),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('outbox_user_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('id', name=op.f('outbox_pkey')),
+    sa.UniqueConstraint('effect', 'key', name=op.f('outbox_effect_key_key'))
+    )
+    op.create_index('ix_outbox_ordering_key_seq_pending', 'outbox', ['ordering_key', 'seq'], unique=False, postgresql_where=sa.text("status = 'pending'"))
+    op.create_index('ix_outbox_run_after_pending', 'outbox', ['run_after'], unique=False, postgresql_where=sa.text("status = 'pending'"))
+    op.create_index('ix_outbox_updated_at_done', 'outbox', ['updated_at'], unique=False, postgresql_where=sa.text("status = 'done'"))
+    op.create_index('ix_outbox_user_id', 'outbox', ['user_id'], unique=False)
     op.create_table('auth_credentials',
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('password_hash', sa.Text(), nullable=False),
@@ -2258,6 +2286,11 @@ def downgrade() -> None:
     op.drop_index('ix_processed_webhooks_user_id_occurred_at', table_name='processed_webhooks')
     op.drop_index('ix_processed_webhooks_processed_at_claimed', table_name='processed_webhooks', postgresql_where=sa.text("status = 'processing'"))
     op.drop_index('ix_processed_webhooks_processed_at', table_name='processed_webhooks')
+    op.drop_index('ix_outbox_user_id', table_name='outbox')
+    op.drop_index('ix_outbox_updated_at_done', table_name='outbox', postgresql_where=sa.text("status = 'done'"))
+    op.drop_index('ix_outbox_run_after_pending', table_name='outbox', postgresql_where=sa.text("status = 'pending'"))
+    op.drop_index('ix_outbox_ordering_key_seq_pending', table_name='outbox', postgresql_where=sa.text("status = 'pending'"))
+    op.drop_table('outbox')
     op.drop_table('processed_webhooks')
     op.drop_index('ix_users_last_inactive_email_sent', table_name='users', postgresql_where=sa.text('last_inactive_email_sent IS NOT NULL'))
     op.drop_index('ix_users_last_active_at_created_at', table_name='users')

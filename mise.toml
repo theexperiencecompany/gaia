@@ -544,6 +544,11 @@ description = "Write the whole schema of a non-production Postgres as one readab
 env = { LOG_LEVEL = "ERROR" }
 run = "uv run --project apps/api --frozen --group backend python apps/api/scripts/schema_map.py --out .agents/db-migration/schema-map.txt"
 
+[tasks."db:profile"]
+description = "Profile what a local Postgres's rows show against its declared schema (missing NOT NULLs, CHECKs and FKs, duplicated state via Desbordante) into .agents/db-migration/schema-profile.md. Runs in a Linux container; defaults to the local gaia_transfer snapshot, refuses any non-local host, and first proves itself on a planted control: mise db:profile -- --dsn <local dsn>"
+env = { LOG_LEVEL = "ERROR" }
+run = "docker run --rm --platform linux/amd64 -v \"$PWD:/repo\" -w /repo -v gaia-db-profile-uv:/root/.cache/uv ghcr.io/astral-sh/uv:0.12.23-python3.12-trixie-slim uv run --no-project --with desbordante==2.5.0 --with pandas==2.3.3 --with 'psycopg[binary]==3.3.4' python apps/api/scripts/schema_profile.py --out .agents/db-migration/schema-profile.md"
+
 [tasks."db:erd"]
 description = "Draw the migrated schema's ERD with tbls, as Mermaid and as SVG, into .agents/db-migration/erd/"
 env = { LOG_LEVEL = "ERROR" }

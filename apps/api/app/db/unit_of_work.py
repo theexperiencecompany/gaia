@@ -4,9 +4,10 @@
 the block, however deep, joins it through a context variable, so a service writes several rows
 atomically without threading a session through its call chain, and a repository call made
 outside any unit runs in a short transaction of its own. A nested unit_of_work() joins the outer one. Work that must not happen unless the
-writes land (ARQ enqueue, email, analytics, cache refresh) is registered with uow.after_commit
-and runs once the outermost unit commits; a unit that raises or is discarded rolls back and
-drops it. The connection is taken on the first statement, so a unit that reads nothing costs no
+writes land and is safe to lose (analytics, a cache refresh, a live hint) is registered with
+uow.after_commit and runs once the outermost unit commits; a unit that raises or is discarded
+rolls back and drops it. An effect the commit owes (a job, an email, billing) is an outbox row
+instead (app/services/outbox/), which survives a crash and is retried. The connection is taken on the first statement, so a unit that reads nothing costs no
 round trip. A block cannot be re-run, so the unit that should survive a lost deadlock or
 serialization conflict is opened with run_in_unit_of_work(body) instead, which re-runs body whole.
 See app/db/repositories/CLAUDE.md.

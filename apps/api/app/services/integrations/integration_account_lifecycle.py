@@ -14,14 +14,16 @@ from app.constants.integrations import (
     IntegrationStatus,
 )
 from app.constants.log_tags import LogTag
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.db.unit_of_work import UnitOfWork, unit_of_work
+from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import (
     IntegrationAccount,
     UserIntegrationDocument,
     new_account_id,
 )
 from app.models.oauth_models import OAuthIntegration
+from app.models.outbox_models import Owed, ProviderAccountRevoke
 from app.services.analytics_service import capture
 from app.services.composio.composio_service import get_composio_service
 from app.services.integrations.account_identity import account_label, fetch_account_identity
@@ -155,33 +157,20 @@ async def _restore_account(
     )
 
 
-async def _delete_replaced_provider_account(connected_account_id: str) -> None:
-    """Revoke the provider account a reconnect replaced; the swap is stored, so a failure is logged as a leak, not raised."""
-    try:
-        await get_composio_service().delete_connected_account(connected_account_id)
-    except Exception as e:
-        log.error(
-            f"{LogTag.INTEGRATION} Replaced provider account was not revoked and stays live",
-            connected_account_id=connected_account_id,
-            error=str(e),
-            error_type=type(e).__name__,
-        )
-
-
 async def record_connected_account(
     user_id: str, integration: OAuthIntegration, connected_account_id: str
 ) -> AccountConnected | AccountLimitReached:
     """Add a freshly authorized account, or let it supersede the account with the same identity.
 
     The account list is read, changed and saved under the user's lock on this integration, so
-    two accounts connecting at once both land. The replaced provider account is revoked once
-    the swap has committed.
+    two accounts connecting at once both land. The replaced provider account is owed a revoke
+    in the outbox, written with the swap.
     """
     async with unit_of_work() as uow:
         record = await user_integration_repository.lock_record(user_id, integration.id)
         uow.after_commit(partial(invalidate_user_integration_caches, user_id))
         return await _record_connected_account_locked(
-            user_id, integration, connected_account_id, record, uow
+            user_id, integration, connected_account_id, record
         )
 
 
@@ -190,7 +179,6 @@ async def _record_connected_account_locked(
     integration: OAuthIntegration,
     connected_account_id: str,
     record: UserIntegrationDocument | None,
-    uow: UnitOfWork,
 ) -> AccountConnected | AccountLimitReached:
     accounts = list(record.accounts) if record else []
     previous_primary = record.primary_account_id if record else None
@@ -222,11 +210,12 @@ async def _record_connected_account_locked(
         accounts.append(account)
     primary = pick_primary(accounts, previous_primary)
 
-    await save_accounts(user_id, integration.id, accounts, primary)
-    if superseded is not None:
-        uow.after_commit(
-            partial(_delete_replaced_provider_account, superseded.connected_account_id)
-        )
+    async with unit_of_work():
+        await save_accounts(user_id, integration.id, accounts, primary)
+        if superseded is not None:
+            replaced = superseded.connected_account_id
+            revoke = ProviderAccountRevoke(connected_account_id=replaced)
+            await outbox_repository.add([Owed(payload=revoke, key=replaced)], user_id=user_id)
 
     log.set_ns(
         "integration_account",

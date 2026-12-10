@@ -147,12 +147,14 @@ class ProcessedWebhookRow(Base):
     __tablename__ = "processed_webhooks"
 
     webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
-    event_type: Mapped[str | None] = mapped_column(Text, **provider_vocabulary(IdIssuer.DODO))
-    status: Mapped[str | None] = mapped_column(Text)
+    event_type: Mapped[str] = mapped_column(
+        Text, nullable=False, **provider_vocabulary(IdIssuer.DODO)
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False)
     message: Mapped[str | None] = mapped_column(Text)
     payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
     amount_minor: Mapped[int | None] = mapped_column(

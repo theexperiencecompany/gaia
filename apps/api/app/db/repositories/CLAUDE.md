@@ -90,10 +90,17 @@ session parameter, because a forgotten session argument would silently run outsi
 the transaction. Statements in one unit take turns on its one connection, so an
 `asyncio.gather` inside a unit is safe. The connection is taken on the first statement.
 
-- Side effects (ARQ enqueue, email, PostHog, Redis caches derived from the rows) go
-  through `uow.after_commit(coroutine_factory)`: they run once the outermost unit
-  commits and are dropped if it raises or `uow.discard()` is called. A failing effect
+- Side effects that are safe to lose (PostHog, Redis caches derived from the rows, live
+  hints) go through `uow.after_commit(coroutine_factory)`: they run once the outermost
+  unit commits and are dropped if it raises or `uow.discard()` is called. A failing effect
   does not undo the commit; every effect still runs, then `AfterCommitError` is raised.
+- An effect the commit owes (an ARQ job, an email, a billing call, a workflow write) is an
+  outbox row instead: `outbox_repository.add(payload, key=..., user_id=...)` inside the
+  unit, with a handler in `app/services/outbox/effects.py`. The drain cron claims due rows
+  with `FOR UPDATE SKIP LOCKED`, runs each with no transaction open, retries with backoff
+  and marks a row failed (logged and alerted) after `OUTBOX_MAX_ATTEMPTS`. Handlers must
+  be idempotent: a drainer that dies mid-effect leaves the row to run again. The
+  `after-commit-effects` lint fails an `after_commit` callback that reaches any of these.
 - A failed statement aborts the whole transaction. Never catch a driver error to carry
   on inside a unit; state the expected conflict in SQL instead (below).
 - A transaction Postgres aborts as a conflict loser (deadlock_detected 40P01,

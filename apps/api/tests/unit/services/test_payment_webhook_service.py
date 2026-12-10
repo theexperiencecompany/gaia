@@ -14,8 +14,9 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.log_tags import LogTag
-from app.constants.payments import WEBHOOK_ROW_WAIT_MAX
+from app.constants.payments import WEBHOOK_ROW_WAIT_MAX, SubscriptionWorkflowSync
 from app.db.unit_of_work import AfterCommitError
+from app.models.outbox_models import SubscriptionAutomationSync, SubscriptionWelcomeEmail
 from app.models.payment_models import ProcessedWebhookUpdate, SubscriptionDocument
 from app.models.webhook_models import (
     DodoWebhookEvent,
@@ -60,6 +61,10 @@ def _now_iso() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
+OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.PAUSE)
+
+
 def _row(**overrides: object) -> SubscriptionDocument:
     return SAMPLE_SUBSCRIPTION.model_copy(update=overrides)
 
@@ -67,12 +72,7 @@ def _row(**overrides: object) -> SubscriptionDocument:
 # The reducer's side effects every webhook test wants kept in memory — opted
 # in here rather than made autouse in the shared conftest, which every other
 # unit/services test file also uses.
-pytestmark = pytest.mark.usefixtures(
-    "mock_activation_workflow_reactivation",
-    "mock_paywall_resume",
-    "mock_subscription_plan_cache_drop",
-    "mock_queue_inbox_desk",
-)
+pytestmark = pytest.mark.usefixtures("owed", "mock_subscription_plan_cache_drop")
 
 
 # ============================================================================
@@ -239,21 +239,21 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """The idempotency check must stop a redelivered webhook id before it deactivates workflows again."""
         event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
 
         first = await webhook_service.process_webhook(event_data, "wh_cancel_replay")
         assert first.status == "processed"
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
         # Second delivery of the identical webhook id: the claim is taken.
         mock_processed_webhook_repository.claim = AsyncMock(return_value=False)
         second = await webhook_service.process_webhook(event_data, "wh_cancel_replay")
 
         assert second.status == "ignored"
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
     async def test_unknown_event_type_is_ignored_and_recorded(
         self,
@@ -297,7 +297,7 @@ class TestProcessWebhookIdempotency:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
 
@@ -773,7 +773,7 @@ class TestHandleSubscriptionActive:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
     ):
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
@@ -790,7 +790,7 @@ class TestHandleSubscriptionActive:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
     ):
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -818,7 +818,7 @@ class TestHandleSubscriptionActive:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
     ):
         """When metadata has no user_id, looks up user by customer email."""
@@ -856,7 +856,7 @@ class TestHandleSubscriptionActive:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
     ):
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
@@ -865,7 +865,7 @@ class TestHandleSubscriptionActive:
 
         await webhook_service.process_webhook(event_data, "wh_sub_005")
 
-        mock_webhook_send_email.assert_awaited_once()
+        assert owed.payloads.count(OWED_WELCOME) == 1
 
     async def test_tracks_analytics_on_activation(
         self,
@@ -873,7 +873,7 @@ class TestHandleSubscriptionActive:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
     ):
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
@@ -908,19 +908,18 @@ class TestHandleSubscriptionActive:
         "mock_processed_webhook_repository",
         "mock_webhook_subscription_repository",
         "mock_webhook_user_repository",
-        "mock_webhook_send_email",
         "mock_track_subscription",
     )
     async def test_does_not_deactivate_workflows(
         self,
         webhook_service,
-        mock_deactivate_workflows,
+        owed,
     ):
         """A user going Pro must never have their automation turned off."""
         event_data = _make_webhook_event("subscription.active", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_sub_008")
 
-        mock_deactivate_workflows.assert_not_awaited()
+        assert OWED_PAUSE not in owed.payloads
 
 
 class TestHandleSubscriptionRenewed:
@@ -1077,7 +1076,7 @@ class TestHandleSubscriptionCancelled:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_004")
@@ -1099,7 +1098,7 @@ class TestHandleSubscriptionCancelled:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """A cancel-at-next-billing-date keeps the subscription active and just records the flag."""
         payload = {
@@ -1124,7 +1123,7 @@ class TestHandleSubscriptionCancelled:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """Even a payload status of "cancelled" must not downgrade the user early — status stays untouched."""
         payload = {
@@ -1147,14 +1146,14 @@ class TestHandleSubscriptionCancelled:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """An immediate cancellation drops the user from Pro right away, so workflows must turn off now."""
         event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_007")
 
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
     async def test_scheduled_cancel_does_not_deactivate_workflows(
         self,
@@ -1162,7 +1161,7 @@ class TestHandleSubscriptionCancelled:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """A cancel scheduled for period end keeps the user's workflows running until subscription.expired fires."""
         payload = {**SUBSCRIPTION_DATA_PAYLOAD, "cancel_at_next_billing_date": True}
@@ -1170,23 +1169,7 @@ class TestHandleSubscriptionCancelled:
 
         await webhook_service.process_webhook(event_data, "wh_cancel_sub_008")
 
-        mock_deactivate_workflows.assert_not_awaited()
-
-    async def test_deactivation_failure_does_not_fail_the_webhook(
-        self,
-        webhook_service,
-        mock_processed_webhook_repository,
-        mock_webhook_subscription_repository,
-        mock_track_subscription,
-        mock_deactivate_workflows,
-    ):
-        """A broken workflow deactivation must not turn a successful billing webhook into a result Dodo retries forever."""
-        mock_deactivate_workflows.side_effect = RuntimeError("db down")
-        event_data = _make_webhook_event("subscription.cancelled", SUBSCRIPTION_DATA_PAYLOAD)
-
-        result = await webhook_service.process_webhook(event_data, "wh_cancel_sub_009")
-
-        assert result.status == "processed"
+        assert OWED_PAUSE not in owed.payloads
 
 
 class TestHandleSubscriptionExpired:
@@ -1214,7 +1197,7 @@ class TestHandleSubscriptionExpired:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.expired", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_expire_002")
@@ -1236,12 +1219,12 @@ class TestHandleSubscriptionExpired:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.expired", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_expire_003")
 
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
     async def test_no_row_means_no_deactivation_call(
         self,
@@ -1249,7 +1232,7 @@ class TestHandleSubscriptionExpired:
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
         mock_track_subscription,
-        mock_deactivate_workflows,
+        owed,
     ):
         """With no user to resolve, nothing is deactivated instead of raising on a None id."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
@@ -1257,7 +1240,7 @@ class TestHandleSubscriptionExpired:
 
         await webhook_service.process_webhook(event_data, "wh_expire_004")
 
-        mock_deactivate_workflows.assert_not_awaited()
+        assert OWED_PAUSE not in owed.payloads
 
 
 class TestHandleSubscriptionFailed:
@@ -1268,7 +1251,7 @@ class TestHandleSubscriptionFailed:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.failed", SUBSCRIPTION_DATA_PAYLOAD)
         result = await webhook_service.process_webhook(event_data, "wh_sfail_001")
@@ -1284,12 +1267,12 @@ class TestHandleSubscriptionFailed:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.failed", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_sfail_002")
 
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
 
 class TestHandleSubscriptionOnHold:
@@ -1300,7 +1283,7 @@ class TestHandleSubscriptionOnHold:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.on_hold", SUBSCRIPTION_DATA_PAYLOAD)
         result = await webhook_service.process_webhook(event_data, "wh_hold_001")
@@ -1316,12 +1299,12 @@ class TestHandleSubscriptionOnHold:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_deactivate_workflows,
+        owed,
     ):
         event_data = _make_webhook_event("subscription.on_hold", SUBSCRIPTION_DATA_PAYLOAD)
         await webhook_service.process_webhook(event_data, "wh_hold_002")
 
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
 
 class TestHandleSubscriptionPlanChanged:
@@ -1588,7 +1571,7 @@ class TestAFailedHandlerReleasesItsClaim:
         webhook_service,
         mock_processed_webhook_repository,
         mock_webhook_subscription_repository,
-        mock_deactivate_workflows,
+        owed,
         webhook_side_effects_stubbed,
     ):
         """Sentry GAIA-BACKEND-44T/44V: Dodo sends subscription.renewed ~270ms before subscription.active; asking for the redelivery is the plan, not an error."""
@@ -1615,7 +1598,7 @@ class TestAFailedHandlerReleasesItsClaim:
         assert wide["payment"]["subscription_outcome"] == "no_row"
         assert wide["payment"]["subscription_id"] == SUBSCRIPTION_DATA_PAYLOAD["subscription_id"]
         mock_processed_webhook_repository.record_outcome.assert_not_awaited()
-        mock_deactivate_workflows.assert_not_awaited()
+        assert OWED_PAUSE not in owed.payloads
 
 
 # ============================================================================

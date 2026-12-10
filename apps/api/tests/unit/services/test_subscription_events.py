@@ -15,14 +15,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from dodopayments.types import Subscription
 import pytest
 
-from app.constants import payments as payment_constants
 from app.constants.log_tags import LogTag
-from app.constants.payments import (
-    SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-    SubscriptionWorkflowSync,
-)
+from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.errors import RepositoryError
 from app.db.unit_of_work import AfterCommitError
+from app.models.outbox_models import (
+    InboxDeskProvision,
+    PaidPersonSync,
+    SubscriptionAutomationSync,
+    SubscriptionWelcomeEmail,
+)
 from app.models.payment_models import SubscriptionDocument
 from app.models.webhook_models import DodoSubscriptionData
 from app.services.payments.payment_service import DodoPaymentService
@@ -33,12 +35,7 @@ from app.services.payments.subscription_events import (
     SubscriptionEventOutcome,
     SubscriptionEventResult,
     apply_subscription_event,
-    deactivate_workflows_safely,
-    queue_inbox_desk_safely,
-    reactivate_workflows_safely,
     resolve_subscription_owner,
-    resume_paywall_pauses_safely,
-    send_welcome_email_safely,
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import (
@@ -53,18 +50,25 @@ from tests.unit.services.conftest import (
     FAKE_EMAIL,
     FAKE_USER_ID,
     SUBSCRIPTION_DATA_PAYLOAD,
+    OwedEffects,
     _make_webhook_event,
 )
 
 pytestmark = pytest.mark.usefixtures(
     "mock_processed_webhook_repository",
-    "mock_activation_workflow_reactivation",
-    "mock_paywall_resume",
-    "mock_deactivate_workflows",
-    "mock_queue_inbox_desk",
+    "owed",
 )
 
 SERVICE_MODULE = "app.services.payments.payment_service"
+
+OWED_WELCOME = SubscriptionWelcomeEmail(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
+OWED_PAUSE = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.PAUSE)
+OWED_RESUME = SubscriptionAutomationSync(user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.RESUME)
+OWED_RESUME_PAUSED = SubscriptionAutomationSync(
+    user_id=FAKE_USER_ID, sync=SubscriptionWorkflowSync.RESUME_PAUSED
+)
+OWED_INBOX_DESK = InboxDeskProvision(user_id=FAKE_USER_ID)
+OWED_PAID_PERSON = PaidPersonSync(user_id=FAKE_USER_ID, dodo_subscription_id="sub_xyz789")
 
 RECOVERED_AT = "2025-03-01T00:00:00Z"
 BEFORE_RECOVERY = "2025-02-28T00:00:00Z"
@@ -269,7 +273,6 @@ class TestScheduledCancelNeverDowngradesEarly:
 # ============================================================================
 
 EVENTS_MODULE = "app.services.payments.subscription_events"
-PAUSE = "app.services.workflow.subscription_pause"
 NOW = datetime(2025, 3, 2, tzinfo=UTC)
 
 
@@ -293,7 +296,7 @@ class TestActivationCreatesTheRow:
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
@@ -324,10 +327,9 @@ class TestActivationCreatesTheRow:
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
     ) -> None:
         await _apply(SubscriptionEventKind.ACTIVATED)
 
@@ -344,43 +346,38 @@ class TestActivationCreatesTheRow:
                 currency_charged="USD",
             ),
         )
-        mock_webhook_send_email.assert_awaited_once_with(
-            user_name="Alice", user_email=FAKE_EMAIL, user_id=FAKE_USER_ID
-        )
+        assert owed.payloads.count(OWED_WELCOME) == 1
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
-        mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_RESUME) == 1
 
     async def test_a_first_subscription_resumes_the_reminders_the_paywall_paused(
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_paywall_resume,
     ) -> None:
         await _apply(SubscriptionEventKind.ACTIVATED)
 
-        mock_paywall_resume.reminders.assert_awaited_once_with(FAKE_USER_ID, "subscription_lapsed")
-        mock_paywall_resume.todos.assert_awaited_once_with(FAKE_USER_ID, "subscription_lapsed")
+        assert owed.payloads.count(OWED_RESUME_PAUSED) == 1
 
     async def test_a_new_subscriber_has_the_inbox_desk_queued(
         self,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_queue_inbox_desk,
     ) -> None:
         await _apply(SubscriptionEventKind.ACTIVATED)
 
-        mock_queue_inbox_desk.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_INBOX_DESK) == 1
 
     async def test_a_fully_discounted_subscription_reports_zero_not_nothing(
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
@@ -395,7 +392,7 @@ class TestActivationCreatesTheRow:
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
@@ -411,7 +408,7 @@ class TestActivationCreatesTheRow:
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
     ) -> None:
@@ -459,33 +456,32 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
-        mock_activation_workflow_reactivation,
+        owed,
     ) -> None:
         await _apply(SubscriptionEventKind.ON_HOLD)
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
-        mock_activation_workflow_reactivation.assert_not_awaited()
+        assert owed.payloads.count(OWED_PAUSE) == 1
+        assert OWED_RESUME not in owed.payloads
 
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
         await _apply(SubscriptionEventKind.RENEWED)
-        mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
-        mock_deactivate_workflows.assert_awaited_once()
+        assert owed.payloads.count(OWED_RESUME) == 1
+        assert owed.payloads.count(OWED_PAUSE) == 1
 
     async def test_a_failing_step_does_not_skip_the_lapse_pause_and_is_reported(
         self,
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
+        owed,
     ) -> None:
         mock_subscription_plan_cache_drop.side_effect = ConnectionError("redis down")
 
         with pytest.raises(AfterCommitError) as raised:
             await _apply(SubscriptionEventKind.ON_HOLD)
 
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
         (steps,) = raised.value.exceptions
         assert isinstance(steps, ExceptionGroup)
         assert steps.message == "subscription side effects failed"
@@ -496,9 +492,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
-        mock_paywall_resume,
-        mock_queue_inbox_desk,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
@@ -508,34 +502,32 @@ class TestTransitionsDriveTheSideEffects:
         with pytest.raises(AfterCommitError):
             await _apply(SubscriptionEventKind.RENEWED)
 
-        mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
-        mock_paywall_resume.reminders.assert_awaited_once()
-        mock_queue_inbox_desk.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_RESUME) == 1
+        assert owed.payloads.count(OWED_RESUME_PAUSED) == 1
+        assert owed.payloads.count(OWED_INBOX_DESK) == 1
 
     async def test_reminders_paused_for_the_subscription_resume_when_it_recovers(
         self,
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_paywall_resume,
+        owed,
     ) -> None:
         await _apply(SubscriptionEventKind.ON_HOLD)
-        mock_paywall_resume.reminders.assert_not_awaited()
-        mock_paywall_resume.todos.assert_not_awaited()
+        assert OWED_RESUME_PAUSED not in owed.payloads
 
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
         )
         await _apply(SubscriptionEventKind.RENEWED)
-        mock_paywall_resume.reminders.assert_awaited_once_with(FAKE_USER_ID, "subscription_lapsed")
-        mock_paywall_resume.todos.assert_awaited_once_with(FAKE_USER_ID, "subscription_lapsed")
+        assert owed.payloads.count(OWED_RESUME_PAUSED) == 1
 
     async def test_a_recovery_queues_the_inbox_desk(
         self,
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_queue_inbox_desk,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
@@ -543,15 +535,14 @@ class TestTransitionsDriveTheSideEffects:
 
         await _apply(SubscriptionEventKind.RENEWED)
 
-        mock_queue_inbox_desk.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_INBOX_DESK) == 1
 
     async def test_an_existing_row_recovered_by_activation_is_not_welcomed_again(
         self,
         mock_webhook_subscription_repository,
-        mock_webhook_send_email,
+        owed,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="failed", last_event_at=None)
@@ -560,7 +551,7 @@ class TestTransitionsDriveTheSideEffects:
         result = await _apply(SubscriptionEventKind.ACTIVATED)
 
         assert result.outcome is SubscriptionEventOutcome.APPLIED
-        mock_webhook_send_email.assert_not_awaited()
+        assert OWED_WELCOME not in owed.payloads
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
 
     async def test_an_immediate_cancel_drops_the_status_pauses_and_captures(
@@ -568,7 +559,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(last_event_at=None)
@@ -583,7 +574,7 @@ class TestTransitionsDriveTheSideEffects:
         written = _written_fields(mock_webhook_subscription_repository)
         assert written["status"] == "cancelled"
         assert written["cancelled_at"] == datetime(2025, 3, 2, tzinfo=UTC)
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionCancelled(
@@ -596,7 +587,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(last_event_at=None)
@@ -607,14 +598,14 @@ class TestTransitionsDriveTheSideEffects:
         written = _written_fields(mock_webhook_subscription_repository)
         assert "status" not in written
         assert written["cancel_at_next_billing_date"] is True
-        mock_deactivate_workflows.assert_not_awaited()
+        assert OWED_PAUSE not in owed.payloads
 
     async def test_expiry_captures_and_pauses(
         self,
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(last_event_at=None)
@@ -623,7 +614,7 @@ class TestTransitionsDriveTheSideEffects:
         await _apply(SubscriptionEventKind.EXPIRED)
 
         assert _written_fields(mock_webhook_subscription_repository)["status"] == "expired"
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionExpired(
@@ -640,7 +631,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
+        owed,
         kind: SubscriptionEventKind,
         status: Literal["failed", "on_hold"],
     ) -> None:
@@ -665,8 +656,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_deactivate_workflows,
-        mock_activation_workflow_reactivation,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(product_id="prod_old", last_event_at=None)
@@ -679,8 +669,8 @@ class TestTransitionsDriveTheSideEffects:
             "last_event_at": NOW,
         }
         mock_track_subscription.assert_not_called()
-        mock_deactivate_workflows.assert_not_awaited()
-        mock_activation_workflow_reactivation.assert_not_awaited()
+        assert OWED_PAUSE not in owed.payloads
+        assert OWED_RESUME not in owed.payloads
         # The gate reads the tier off a cache; any write drops it.
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
 
@@ -689,7 +679,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
+        owed,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(status="on_hold", last_event_at=None)
@@ -705,7 +695,7 @@ class TestTransitionsDriveTheSideEffects:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
+        owed,
     ) -> None:
         """None in the update would be written as null over a good value."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -720,243 +710,6 @@ class TestTransitionsDriveTheSideEffects:
         assert written["status"] == "active"
         assert "next_billing_date" not in written
         assert "previous_billing_date" not in written
-
-
-@pytest.mark.unit
-class TestSideEffectsNeverFailTheEvent:
-    """A workflow or email failure must not turn a recorded billing change into a failure Dodo would retry; it is logged instead."""
-
-    async def test_a_reactivation_failure_is_swallowed_and_logged(self) -> None:
-        with (
-            patch(
-                f"{PAUSE}.reactivate_workflows_for_restored_subscription",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("db exploded"),
-            ),
-            patch(f"{EVENTS_MODULE}.log") as mock_log,
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock),
-            patch(f"{EVENTS_MODULE}.RedisPoolManager.get_pool", new_callable=AsyncMock),
-        ):
-            await reactivate_workflows_safely(FAKE_USER_ID)
-
-        mock_log.error.assert_called_once_with(
-            "[PAYMENT] Failed to reactivate workflows for restored subscription",
-            error="db exploded",
-            error_type="RuntimeError",
-            user_id=FAKE_USER_ID,
-        )
-
-    async def test_a_reminder_resume_failure_still_resumes_the_todos_and_is_queued(
-        self, mock_paywall_resume
-    ) -> None:
-        mock_paywall_resume.reminders.side_effect = RuntimeError("db exploded")
-        pool = object()
-        with (
-            patch(f"{EVENTS_MODULE}.log") as mock_log,
-            patch(f"{EVENTS_MODULE}.RedisPoolManager.get_pool", AsyncMock(return_value=pool)),
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
-        ):
-            await resume_paywall_pauses_safely(FAKE_USER_ID)
-
-        mock_paywall_resume.todos.assert_awaited_once_with(FAKE_USER_ID, "subscription_lapsed")
-        mock_log.error.assert_called_once_with(
-            "[PAYMENT] Failed to resume paywall-paused automation",
-            error="paywall-paused automation did not all resume (1 sub-exception)",
-            error_type="ExceptionGroup",
-            user_id=FAKE_USER_ID,
-        )
-        enqueue.assert_awaited_once_with(
-            pool,
-            SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-            FAKE_USER_ID,
-            SubscriptionWorkflowSync.RESUME_PAUSED.value,
-            _job_id=f"{SUBSCRIPTION_WORKFLOW_SYNC_TASK}:{FAKE_USER_ID}:resume_paused",
-        )
-
-    async def test_an_inbox_desk_that_cannot_be_queued_is_logged(
-        self, mock_queue_inbox_desk
-    ) -> None:
-        mock_queue_inbox_desk.side_effect = ConnectionError("redis down")
-        with patch(f"{EVENTS_MODULE}.log") as mock_log:
-            await queue_inbox_desk_safely(FAKE_USER_ID)
-
-        mock_log.error.assert_called_once_with(
-            "[PAYMENT] Inbox desk provisioning could not be queued",
-            error="redis down",
-            error_type="ConnectionError",
-            user_id=FAKE_USER_ID,
-        )
-
-    async def test_a_deactivation_failure_is_swallowed_and_logged(self) -> None:
-        with (
-            patch(
-                f"{PAUSE}.deactivate_workflows_for_lapsed_subscription",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("db exploded"),
-            ),
-            patch(f"{EVENTS_MODULE}.log") as mock_log,
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock),
-            patch(f"{EVENTS_MODULE}.RedisPoolManager.get_pool", new_callable=AsyncMock),
-        ):
-            await deactivate_workflows_safely(FAKE_USER_ID)
-
-        mock_log.error.assert_called_once_with(
-            "[PAYMENT] Failed to deactivate workflows for lapsed subscription",
-            error="db exploded",
-            error_type="RuntimeError",
-            user_id=FAKE_USER_ID,
-        )
-
-
-@pytest.mark.unit
-class TestAFailedWorkflowSyncIsOwedToTheWorker:
-    """Dodo's own retry cannot recover this one.
-
-    By the time the pause runs the row already carries the reported status, so a
-    redelivery reduces to "unchanged" and never reaches the workflows again — the
-    remainder has to become durable work here or it is lost for good.
-    """
-
-    async def test_a_deactivation_failure_queues_the_lapsed_sync(self) -> None:
-        pool = object()
-        with (
-            patch(
-                f"{PAUSE}.deactivate_workflows_for_lapsed_subscription",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("composio down"),
-            ),
-            patch(
-                f"{EVENTS_MODULE}.RedisPoolManager.get_pool",
-                new_callable=AsyncMock,
-                return_value=pool,
-            ),
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
-        ):
-            await deactivate_workflows_safely(FAKE_USER_ID)
-
-        enqueue.assert_awaited_once_with(
-            pool,
-            SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-            FAKE_USER_ID,
-            SubscriptionWorkflowSync.PAUSE.value,
-            _job_id=f"{SUBSCRIPTION_WORKFLOW_SYNC_TASK}:{FAKE_USER_ID}:pause",
-        )
-
-    async def test_a_reactivation_failure_queues_the_restored_sync(self) -> None:
-        pool = object()
-        with (
-            patch(
-                f"{PAUSE}.reactivate_workflows_for_restored_subscription",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("composio down"),
-            ),
-            patch(
-                f"{EVENTS_MODULE}.RedisPoolManager.get_pool",
-                new_callable=AsyncMock,
-                return_value=pool,
-            ),
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
-        ):
-            await reactivate_workflows_safely(FAKE_USER_ID)
-
-        enqueue.assert_awaited_once_with(
-            pool,
-            SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-            FAKE_USER_ID,
-            SubscriptionWorkflowSync.RESUME.value,
-            _job_id=f"{SUBSCRIPTION_WORKFLOW_SYNC_TASK}:{FAKE_USER_ID}:resume",
-        )
-
-    async def test_a_successful_pause_queues_nothing(self) -> None:
-        with (
-            patch(
-                f"{PAUSE}.deactivate_workflows_for_lapsed_subscription",
-                new_callable=AsyncMock,
-                return_value=2,
-            ),
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
-        ):
-            await deactivate_workflows_safely(FAKE_USER_ID)
-
-        enqueue.assert_not_awaited()
-
-    async def test_a_queue_that_is_itself_down_is_reported_not_hidden(self) -> None:
-        """The line naming the user is the only trace the stranded workflows leave."""
-        with (
-            patch(
-                f"{PAUSE}.deactivate_workflows_for_lapsed_subscription",
-                new_callable=AsyncMock,
-                side_effect=RuntimeError("composio down"),
-            ),
-            patch(
-                f"{EVENTS_MODULE}.RedisPoolManager.get_pool",
-                new_callable=AsyncMock,
-                side_effect=ConnectionError("redis down"),
-            ),
-            patch(f"{EVENTS_MODULE}.log") as mock_log,
-        ):
-            await deactivate_workflows_safely(FAKE_USER_ID)
-
-        assert mock_log.error.call_count == 2
-        mock_log.error.assert_called_with(
-            f"{LogTag.PAYMENT} Billing retry could not be queued",
-            task=SUBSCRIPTION_WORKFLOW_SYNC_TASK,
-            error="redis down",
-            error_type="ConnectionError",
-            user_id=FAKE_USER_ID,
-            workflow_sync=SubscriptionWorkflowSync.PAUSE.value,
-        )
-
-    async def test_the_welcome_mail_names_who_was_mailed_not_where(
-        self, mock_webhook_user_repository, mock_webhook_send_email
-    ) -> None:
-        with patch(f"{EVENTS_MODULE}.log") as mock_log:
-            await send_welcome_email_safely(FAKE_USER_ID)
-
-        mock_webhook_user_repository.get.assert_awaited_once_with(FAKE_USER_ID)
-        mock_webhook_send_email.assert_awaited_once_with(
-            user_name="Alice", user_email=FAKE_EMAIL, user_id=FAKE_USER_ID
-        )
-        # The address is mailed, never logged: log fields are ids, counts and
-        # enums, so the line names who was mailed rather than where.
-        mock_log.info.assert_called_once_with("[PAYMENT] Welcome email sent", user_id=FAKE_USER_ID)
-
-    async def test_a_user_without_an_email_is_never_mailed(
-        self, mock_webhook_user_repository, mock_webhook_send_email
-    ) -> None:
-        mock_webhook_user_repository.get = AsyncMock(
-            return_value=MagicMock(first_name="Alice", email=None)
-        )
-
-        await send_welcome_email_safely(FAKE_USER_ID)
-
-        mock_webhook_send_email.assert_not_awaited()
-
-    async def test_a_user_with_no_first_name_is_greeted_generically(
-        self, mock_webhook_user_repository, mock_webhook_send_email
-    ) -> None:
-        mock_webhook_user_repository.get = AsyncMock(
-            return_value=MagicMock(first_name=None, email="a@example.com")
-        )
-
-        await send_welcome_email_safely(FAKE_USER_ID)
-
-        assert mock_webhook_send_email.await_args.kwargs["user_name"] == "User"
-
-    async def test_a_mail_failure_is_swallowed_and_logged(
-        self, mock_webhook_user_repository, mock_webhook_send_email
-    ) -> None:
-        mock_webhook_send_email.side_effect = RuntimeError("SMTP down")
-
-        with patch(f"{EVENTS_MODULE}.log") as mock_log:
-            await send_welcome_email_safely(FAKE_USER_ID)
-
-        mock_log.error.assert_called_once_with(
-            "[PAYMENT] Failed to send welcome email",
-            error="SMTP down",
-            error_type="RuntimeError",
-            user_id=FAKE_USER_ID,
-        )
 
 
 @pytest.mark.unit
@@ -1048,7 +801,7 @@ class TestResultsNameTheOwnerAndTheRow:
         mock_webhook_subscription_repository,
         mock_track_subscription,
         mock_subscription_plan_cache_drop,
-        mock_activation_workflow_reactivation,
+        owed,
     ) -> None:
         """Dodo can stamp two events in the same second; only strictly older ones are stale."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -1067,7 +820,7 @@ class TestResultsNameTheOwnerAndTheRow:
         assert dodo_id == "sub_xyz789"
         assert update.last_event_at == NOW
         mock_subscription_plan_cache_drop.assert_awaited_once_with(FAKE_USER_ID)
-        mock_activation_workflow_reactivation.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_RESUME) == 1
         mock_track_subscription.assert_called_once_with(
             UserId(FAKE_USER_ID),
             SubscriptionRenewed(
@@ -1189,13 +942,19 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
     @pytest.mark.regression
     @pytest.mark.parametrize("kind", [SubscriptionEventKind.ON_HOLD, SubscriptionEventKind.FAILED])
     async def test_a_lapse_unsubscribes_the_person_and_is_captured(
-        self, kind: SubscriptionEventKind, mock_webhook_subscription_repository, posthog_client
+        self,
+        kind: SubscriptionEventKind,
+        mock_webhook_subscription_repository,
+        posthog_client,
+        owed: OwedEffects,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             side_effect=[_row(last_event_at=None), _row(status=kind.value, last_event_at=NOW)]
         )
 
         await _apply(kind)
+
+        await owed.run(PaidPersonSync)
 
         assert _person_properties(posthog_client) == {
             "plan": "free",
@@ -1208,7 +967,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
     @pytest.mark.regression
     async def test_a_scheduled_cancel_keeps_the_person_subscribed_until_expiry(
-        self, mock_webhook_subscription_repository, posthog_client
+        self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             side_effect=[
@@ -1219,6 +978,8 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
         await _apply(SubscriptionEventKind.CANCELLED, cancel_at_next_billing_date=True)
 
+        await owed.run(PaidPersonSync)
+
         assert _person_properties(posthog_client) == {
             "plan": "pro",
             "is_subscribed": True,
@@ -1228,7 +989,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
     @pytest.mark.regression
     async def test_a_lapse_overtaken_by_a_newer_renewal_leaves_the_person_subscribed(
-        self, mock_webhook_subscription_repository, posthog_client
+        self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         """A delivery that resumes after a newer one already wrote must send the row's state now, not its own snapshot."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -1237,11 +998,16 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
         await _apply(SubscriptionEventKind.FAILED)
 
+        await owed.run(PaidPersonSync)
+
         assert _person_properties(posthog_client)["is_subscribed"] is True
 
     @pytest.mark.regression
     async def test_a_lapse_of_an_old_subscription_keeps_a_user_with_a_replacement_subscribed(
-        self, mock_webhook_subscription_repository: MagicMock, posthog_client: MagicMock
+        self,
+        mock_webhook_subscription_repository: MagicMock,
+        posthog_client: MagicMock,
+        owed: OwedEffects,
     ) -> None:
         """The person is the user, not the subscription the delivery named."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -1256,6 +1022,8 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
         await _apply(SubscriptionEventKind.FAILED)
 
+        await owed.run(PaidPersonSync)
+
         mock_webhook_subscription_repository.get_active_for_user.assert_awaited_once_with(
             FAKE_USER_ID
         )
@@ -1267,7 +1035,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         }
 
     async def test_a_recovery_from_hold_resubscribes_the_person(
-        self, mock_webhook_subscription_repository, posthog_client
+        self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             side_effect=[_row(status="on_hold", last_event_at=None), _row(last_event_at=NOW)]
@@ -1275,18 +1043,22 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
         await _apply(SubscriptionEventKind.RENEWED)
 
+        await owed.run(PaidPersonSync)
+
         assert _person_properties(posthog_client)["is_subscribed"] is True
 
     async def test_a_zero_amount_discount_code_subscriber_is_subscribed(
         self,
         mock_webhook_subscription_repository,
         mock_webhook_user_repository,
-        mock_webhook_send_email,
+        owed,
         posthog_client,
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(return_value=None)
 
         await _apply(SubscriptionEventKind.ACTIVATED, recurring_pre_tax_amount=0)
+
+        await owed.run(PaidPersonSync)
 
         assert _person_properties(posthog_client) == {
             "plan": "pro",
@@ -1296,7 +1068,7 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
         }
 
     async def test_a_row_gone_after_its_own_write_still_lapses_the_workflows(
-        self, mock_webhook_subscription_repository, posthog_client, mock_deactivate_workflows
+        self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         """A redelivery reads the written row as unchanged, so a raise here strands the workflows."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
@@ -1305,9 +1077,10 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
 
         with patch(f"{EVENTS_MODULE}.log") as log:
             result = await _apply(SubscriptionEventKind.FAILED)
+            await owed.run(PaidPersonSync)
 
         assert result.outcome is SubscriptionEventOutcome.APPLIED
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAUSE) == 1
         posthog_client.set.assert_not_called()
         log.error.assert_called_once_with(
             f"{LogTag.PAYMENT} Paid person properties not synced: the row is gone",
@@ -1315,72 +1088,32 @@ class TestEveryStatusTransitionSetsThePaidPersonProperties:
             user_id=FAKE_USER_ID,
         )
 
-    async def test_an_unreadable_row_after_the_write_queues_the_paid_state_sync(
+    async def test_an_unreadable_row_fails_the_sync_for_the_drain_to_retry(
         self,
         mock_webhook_subscription_repository: MagicMock,
         posthog_client: MagicMock,
-        mock_deactivate_workflows: AsyncMock,
+        owed: OwedEffects,
     ) -> None:
-        """A redelivery reads the row as unchanged, so only the worker can come back for it."""
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             side_effect=[_row(last_event_at=None), RepositoryError("down")]
         )
-        pool = object()
 
-        with (
-            patch(
-                f"{EVENTS_MODULE}.RedisPoolManager.get_pool",
-                new_callable=AsyncMock,
-                return_value=pool,
-            ),
-            patch(f"{EVENTS_MODULE}.enqueue_worker_job", new_callable=AsyncMock) as enqueue,
-        ):
-            result = await _apply(SubscriptionEventKind.FAILED)
+        result = await _apply(SubscriptionEventKind.FAILED)
 
         assert result.outcome is SubscriptionEventOutcome.APPLIED
-        mock_deactivate_workflows.assert_awaited_once_with(FAKE_USER_ID)
+        assert owed.payloads.count(OWED_PAID_PERSON) == 1
+        with pytest.raises(RepositoryError):
+            await owed.run(PaidPersonSync)
         posthog_client.set.assert_not_called()
-        enqueue.assert_awaited_once_with(
-            pool,
-            payment_constants.PAID_PERSON_SYNC_TASK,
-            FAKE_USER_ID,
-            "sub_xyz789",
-            _job_id=f"{payment_constants.PAID_PERSON_SYNC_TASK}:{FAKE_USER_ID}:sub_xyz789",
-        )
-
-    async def test_an_unreadable_row_with_the_queue_down_names_whose_sync_was_lost(
-        self, mock_webhook_subscription_repository: MagicMock, posthog_client: MagicMock
-    ) -> None:
-        mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
-            side_effect=[_row(last_event_at=None), RepositoryError("down")]
-        )
-
-        with (
-            patch(
-                f"{EVENTS_MODULE}.RedisPoolManager.get_pool",
-                new_callable=AsyncMock,
-                side_effect=ConnectionError("redis down"),
-            ),
-            patch(f"{EVENTS_MODULE}.log") as log,
-        ):
-            await _apply(SubscriptionEventKind.FAILED)
-
-        log.error.assert_any_call(
-            f"{LogTag.PAYMENT} Billing retry could not be queued",
-            task=payment_constants.PAID_PERSON_SYNC_TASK,
-            error="redis down",
-            error_type="ConnectionError",
-            user_id=FAKE_USER_ID,
-            subscription_id="sub_xyz789",
-        )
 
     async def test_a_plan_change_leaves_the_paid_status_alone(
-        self, mock_webhook_subscription_repository, posthog_client
+        self, mock_webhook_subscription_repository, posthog_client, owed: OwedEffects
     ) -> None:
         mock_webhook_subscription_repository.get_by_dodo_id = AsyncMock(
             return_value=_row(product_id="prod_old", last_event_at=None)
         )
 
         await _apply(SubscriptionEventKind.PLAN_CHANGED)
+        await owed.run(PaidPersonSync)
 
         posthog_client.set.assert_not_called()

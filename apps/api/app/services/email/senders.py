@@ -98,8 +98,10 @@ async def send_support_to_user_email(
     )
 
 
-async def send_pro_subscription_email(user_name: str, user_email: str, *, user_id: str) -> None:
-    """Send welcome email to user who upgraded to Pro subscription."""
+async def send_pro_subscription_email(
+    user_name: str, user_email: str, *, user_id: str, idempotency_key: str
+) -> None:
+    """Send welcome email to user who upgraded to Pro subscription; a repeat under idempotency_key is dropped."""
     try:
         html_content = render_email_template(
             "subscribed.html",
@@ -116,6 +118,7 @@ async def send_pro_subscription_email(user_name: str, user_email: str, *, user_i
                 subject="Welcome to GAIA Pro! 🚀",
                 html=html_content,
                 reply_to=CONTACT_EMAIL,
+                idempotency_key=idempotency_key,
             )
         )
         log.info(f"{LogTag.MAIL} Pro subscription welcome email sent to", user={"id": user_id})

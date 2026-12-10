@@ -14,6 +14,7 @@ from app.db.tables import (
     memory,
     notifications,
     oauth,
+    outbox,
     productivity,
     release,
     rollback_log,
@@ -38,6 +39,7 @@ TABLE_MODULES = (
     notifications,
     browser_sandbox,
     release,
+    outbox,
     rollback_log,
     vectors,
 )

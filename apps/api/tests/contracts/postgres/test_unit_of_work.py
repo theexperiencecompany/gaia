@@ -10,6 +10,7 @@ from sqlalchemy import TextClause, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.constants.db import DEADLOCK_DETECTED, SERIALIZATION_FAILURE
+from app.constants.payments import CLAIMED_STATUS
 import app.db.postgresql as postgresql_module
 from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
@@ -29,7 +30,12 @@ webhooks = ProcessedWebhooksRepository()
 
 
 def _webhook(webhook_id: str) -> ProcessedWebhookDocument:
-    return ProcessedWebhookDocument(webhook_id=webhook_id, processed_at=datetime.now(UTC))
+    return ProcessedWebhookDocument(
+        webhook_id=webhook_id,
+        event_type="subscription.active",
+        status=CLAIMED_STATUS,
+        processed_at=datetime.now(UTC),
+    )
 
 
 async def _committed_ids(engine: AsyncEngine) -> set[str]:

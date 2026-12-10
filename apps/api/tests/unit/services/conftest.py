@@ -7,15 +7,18 @@ payload shape, and several webhook-processing seams — declared once here so
 neither file re-declares them.
 """
 
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.models.outbox_models import OutboxPayload, Owed
 from app.models.payment_models import SubscriptionDocument
 from app.models.user_models import UserDocument
+from app.services.outbox.effects import EFFECTS
 from app.services.payments.payment_webhook_service import PaymentWebhookService
 from shared.py.ids import new_object_id
 
@@ -188,66 +191,35 @@ def mock_track_subscription():
         yield mock_fn
 
 
-@pytest.fixture
-def mock_deactivate_workflows():
-    """Patch the deferred-import seam that pauses lapsed workflows (same seam mock_activation_workflow_reactivation uses)."""
-    with patch(
-        "app.services.workflow.subscription_pause.deactivate_workflows_for_lapsed_subscription",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        mock_fn.return_value = 0
-        yield mock_fn
+@dataclass
+class OwedEffects:
+    """The outbox rows the billing reducer wrote, as their payloads, in the order it wrote them."""
+
+    payloads: list[OutboxPayload] = field(default_factory=list)
+
+    async def run(self, kind: type[OutboxPayload]) -> None:
+        """Run the owed effects of kind through their real handlers, as the outbox drain would."""
+        for payload in self.payloads:
+            if isinstance(payload, kind):
+                await EFFECTS[payload.effect](payload.model_dump(mode="json"))
 
 
 @pytest.fixture
-def mock_webhook_send_email():
-    with patch(
-        "app.services.payments.subscription_events.send_pro_subscription_email",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        yield mock_fn
+def owed() -> Iterator[OwedEffects]:
+    """Record the outbox rows the billing reducer writes instead of writing them.
 
-
-@pytest.fixture
-def mock_queue_inbox_desk():
-    """Patch the Inbox desk queue at its source module (import deferred to break a cycle); opt in like the one below."""
-    with patch(
-        "app.services.todos.inbox_desk.queue_inbox_desk_provision", new_callable=AsyncMock
-    ) as mock_fn:
-        yield mock_fn
-
-
-@pytest.fixture
-def mock_activation_workflow_reactivation():
-    """Patch the reducer that resumes lapsed workflows on activation, at its source module (import deferred to break a cycle).
-
-    Not autouse: this conftest is shared by every services test file, so autouse
-    would silently patch an unrelated seam for other tests. The payment webhook
-    module opts in via pytestmark = pytest.mark.usefixtures(...).
+    Not autouse: this conftest is shared by every services test file. The billing test
+    modules opt in via pytestmark = pytest.mark.usefixtures(...).
     """
-    with patch(
-        "app.services.workflow.subscription_pause.reactivate_workflows_for_restored_subscription",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        yield mock_fn
+    recorded = OwedEffects()
 
+    async def add(owed: Sequence[Owed], *, user_id: str | None) -> int:
+        recorded.payloads.extend(item.payload for item in owed)
+        return len(owed)
 
-@pytest.fixture
-def mock_paywall_resume():
-    """Patch both resumes of paywall-paused automation (reminders, tracked todos); opted into like mock_activation_workflow_reactivation."""
-    with (
-        patch(
-            "app.services.reminder_service.reminder_scheduler.resume_paused_for",
-            new_callable=AsyncMock,
-        ) as reminders,
-        patch(
-            "app.services.tracked_todo_service.tracked_todo_service.resume_paused_for",
-            new_callable=AsyncMock,
-        ) as todos,
-    ):
-        reminders.return_value = 0
-        todos.return_value = 0
-        yield SimpleNamespace(reminders=reminders, todos=todos)
+    with patch("app.services.payments.subscription_events.outbox_repository") as repository:
+        repository.add = AsyncMock(side_effect=add)
+        yield recorded
 
 
 @pytest.fixture
@@ -280,8 +252,8 @@ def mock_subscription_plan_cache_drop():
     """Keep the reducer's plan-cache drop out of Redis.
 
     Every applied subscription event drops the owner's cached tier. Not
-    autouse here for the same reason as mock_activation_workflow_reactivation
-    above — opted into via pytestmark in the payment webhook test module.
+    autouse here for the same reason as owed above — opted into via pytestmark
+    in the payment webhook test module.
     """
     with patch(
         "app.services.payments.subscription_events.invalidate_plan_cache", new_callable=AsyncMock

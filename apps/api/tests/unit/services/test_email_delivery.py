@@ -405,9 +405,12 @@ class TestSendProSubscriptionEmail:
         ):
             from app.services.email.senders import send_pro_subscription_email
 
-            await send_pro_subscription_email("Alice", "alice@example.com", user_id=PRO_USER_ID)
+            await send_pro_subscription_email(
+                "Alice", "alice@example.com", user_id=PRO_USER_ID, idempotency_key="pro:sub_1"
+            )
 
         message: EmailMessage = m_send.await_args.args[0]
+        assert message.idempotency_key == "pro:sub_1"
         assert message.to == ["alice@example.com"]
         assert message.subject == "Welcome to GAIA Pro! 🚀"
         assert message.reply_to == "aryan@heygaia.io"
@@ -428,7 +431,10 @@ class TestSendProSubscriptionEmail:
             async with captured_wide_event() as event:
                 with pytest.raises(RuntimeError, match="down"):
                     await send_pro_subscription_email(
-                        "Alice", "alice@example.com", user_id=PRO_USER_ID
+                        "Alice",
+                        "alice@example.com",
+                        user_id=PRO_USER_ID,
+                        idempotency_key="pro:sub_1",
                     )
 
         assert event["errors"] == [
