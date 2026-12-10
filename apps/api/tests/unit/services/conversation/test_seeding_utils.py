@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 
 from app.constants.log_tags import LogTag
+from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import Notice
 from app.models.user_models import OnboardingPreferences
 from app.services.conversation.runtime import install_runtime_ports
@@ -135,7 +136,7 @@ class TestSeedHoloCardConversation:
         conversation = create.await_args.args[0]
         assert conversation.conversation_id == conversation_id
         assert conversation.description == "Your holo card is ready"
-        assert conversation.is_system_generated is True
+        assert conversation.system_purpose is SystemPurpose.HOLO_CARD
         # Unread is what raises the badge: a read conversation is a reward nobody is told about.
         assert conversation.is_unread is True
         assert create.await_args.args[1].user_id == USER

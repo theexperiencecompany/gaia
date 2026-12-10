@@ -304,6 +304,7 @@ class TestProcessedWebhooks:
             ProcessedWebhookUpdate(
                 status=WebhookProcessingStatus.PROCESSED,
                 user_id=user,
+                amount_minor=299_900,
                 currency="INR",
                 error_code="CARD_DECLINED",
                 occurred_at=EVENT_AT,
@@ -314,12 +315,12 @@ class TestProcessedWebhooks:
             row = (
                 await connection.execute(
                     text(
-                        "SELECT user_id, currency, error_code, occurred_at "
+                        "SELECT user_id, amount_minor, currency, error_code, occurred_at "
                         "FROM processed_webhooks WHERE webhook_id = 'wh_bill'"
                     )
                 )
             ).one()
-        assert tuple(row) == (user, "INR", "CARD_DECLINED", EVENT_AT)
+        assert tuple(row) == (user, 299_900, "INR", "CARD_DECLINED", EVENT_AT)
 
     async def test_a_payer_with_no_account_is_recorded_without_one(
         self, pg_engine: AsyncEngine
@@ -331,6 +332,7 @@ class TestProcessedWebhooks:
             ProcessedWebhookUpdate(
                 status=WebhookProcessingStatus.PROCESSED,
                 user_id=new_object_id(),
+                amount_minor=100,
             ),
         )
 
@@ -338,12 +340,12 @@ class TestProcessedWebhooks:
             row = (
                 await connection.execute(
                     text(
-                        "SELECT status, user_id FROM processed_webhooks "
+                        "SELECT status, user_id, amount_minor FROM processed_webhooks "
                         "WHERE webhook_id = 'wh_ghost'"
                     )
                 )
             ).one()
-        assert tuple(row) == ("processed", None)
+        assert tuple(row) == ("processed", None, 100)
 
     async def test_deleting_the_account_keeps_the_claim(
         self, pg_engine: AsyncEngine, make_user: MakeUser

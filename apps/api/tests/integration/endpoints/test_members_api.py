@@ -63,7 +63,6 @@ class Instance:
         )
         self.users[user.id] = user
         self.credentials[user.id] = LocalCredentialDocument(
-            id=new_object_id(),
             user_id=user.id,
             password_hash="bcrypt-hash",
             slot=ADMIN_CREDENTIAL_SLOT if role is InstanceRole.ADMIN else None,
@@ -81,13 +80,13 @@ class Instance:
     async def update_credential(
         self, doc_id: str, update: LocalCredentialUpdate
     ) -> LocalCredentialDocument | None:
-        for user_id, credential in self.credentials.items():
-            if credential.id == doc_id:
-                self.credentials[user_id] = credential.model_copy(
-                    update=update.model_dump(exclude_unset=True)
-                )
-                return self.credentials[user_id]
-        return None
+        credential = self.credentials.get(doc_id)
+        if credential is None:
+            return None
+        self.credentials[doc_id] = credential.model_copy(
+            update=update.model_dump(exclude_unset=True)
+        )
+        return self.credentials[doc_id]
 
     # local_invites_repository
     async def create_invite(self, doc: LocalInviteDocument) -> LocalInviteDocument:

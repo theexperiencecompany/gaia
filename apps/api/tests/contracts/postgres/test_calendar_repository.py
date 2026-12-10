@@ -39,7 +39,6 @@ class TestCalendarRepository:
 
         doc = await repo.get_for_user(USER)
         assert doc is not None
-        assert len(doc.id) == 24
         assert (doc.user_id, doc.selected_calendars) == (USER, ["primary", "work@x.com"])
 
     async def test_set_is_upsert_then_update_on_one_row(self, repo, pg_engine):
@@ -51,7 +50,7 @@ class TestCalendarRepository:
         assert changed is True
         assert await _rows(pg_engine) == [(USER, ["a", "b"])]
         again = await repo.get_for_user(USER)
-        assert again is not None and first is not None and again.id == first.id
+        assert again is not None and first is not None and again.user_id == first.user_id
 
     async def test_set_identical_reports_no_change(self, repo, pg_engine):
         await repo.set_selected_calendars(USER, ["primary"])

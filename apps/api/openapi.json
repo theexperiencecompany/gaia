@@ -7490,11 +7490,6 @@
             "title": "Is Onboarding Demo",
             "type": "boolean"
           },
-          "is_system_generated": {
-            "default": false,
-            "title": "Is System Generated",
-            "type": "boolean"
-          },
           "is_unread": {
             "default": false,
             "title": "Is Unread",
@@ -7601,7 +7596,8 @@
             "title": "Description"
           },
           "is_system_generated": {
-            "default": false,
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
             "title": "Is System Generated",
             "type": "boolean"
           },
@@ -7659,17 +7655,17 @@
           }
         },
         "required": [
+          "system_purpose",
           "conversation_id",
           "user_id",
           "description",
           "starred",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "source",
           "awaiting_approval",
           "createdAt",
           "updatedAt",
+          "is_system_generated",
           "url"
         ],
         "title": "ConversationSummary",
@@ -7751,7 +7747,8 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "default": false,
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
             "title": "Is System Generated",
             "type": "boolean"
           },
@@ -7854,6 +7851,7 @@
           }
         },
         "required": [
+          "system_purpose",
           "items",
           "state",
           "has_older",
@@ -7861,8 +7859,6 @@
           "conversation_id",
           "description",
           "starred",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "createdAt",
           "updatedAt",
@@ -7870,7 +7866,8 @@
           "awaiting_approval",
           "todo_id",
           "source",
-          "listed"
+          "listed",
+          "is_system_generated"
         ],
         "title": "ConversationSyncRow",
         "type": "object"
@@ -15210,7 +15207,8 @@
             "type": "boolean"
           },
           "is_system_generated": {
-            "default": false,
+            "description": "Whether GAIA created this conversation itself: exactly when it has a system purpose.",
+            "readOnly": true,
             "title": "Is System Generated",
             "type": "boolean"
           },
@@ -15310,10 +15308,9 @@
           "state",
           "has_older",
           "cursor",
+          "system_purpose",
           "conversation_id",
           "description",
-          "is_system_generated",
-          "system_purpose",
           "is_unread",
           "source",
           "is_onboarding_demo",
@@ -15322,7 +15319,8 @@
           "todo_id",
           "artifacts",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "is_system_generated"
         ],
         "title": "LoadedConversation",
         "type": "object"
@@ -28118,6 +28116,7 @@
           "workflow_execution",
           "getting_started",
           "briefing",
+          "holo_card",
           "other"
         ],
         "title": "SystemPurpose",

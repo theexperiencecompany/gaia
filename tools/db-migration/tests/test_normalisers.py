@@ -1,4 +1,6 @@
+from collections.abc import Iterator, Mapping
 from datetime import UTC, datetime
+from typing import cast
 
 from bson import ObjectId
 from gaia_db_migration.mapping.automation import (
@@ -14,6 +16,7 @@ from gaia_db_migration.mapping.automation import (
     skill_updated_at,
     trace_without_subagent,
     workflow_delivery_from_notify_flag,
+    workflow_origin,
     workflow_prompt_from_description,
     workflow_schedule_in_trigger,
     workflow_steps_today,
@@ -32,6 +35,7 @@ from gaia_db_migration.mapping.content import (
     snapshot_published_at,
 )
 from gaia_db_migration.mapping.conversations import (
+    CONVERSATION_SPEC,
     conversation_created_at,
     conversation_metadata,
     refuse_unflushed_outbox,
@@ -80,7 +84,10 @@ from gaia_db_migration.normalise import (
     null_empty,
     parse_iso,
 )
+from gaia_db_migration.pipeline import prepare
+from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import Quarantined, Superseded
+from pymongo.database import Database
 import pytest
 
 from app.models.user_models import UserDocument
@@ -565,6 +572,12 @@ def test_the_trigger_loses_its_enabled_flag() -> None:
     assert moved["trigger_config"] == {"type": "manual"}
 
 
+def test_a_workflows_origin_is_named_where_its_fields_say() -> None:
+    assert workflow_origin({"system_workflow_key": "gmail:triage"})["created_via"] == "system"
+    assert workflow_origin({"source_todo_id": "t1"})["created_via"] == "todo_requested"
+    assert workflow_origin({"title": "Mine"}) == {"title": "Mine"}
+
+
 def test_a_completed_todo_without_its_time_takes_its_last_update() -> None:
     updated = datetime(2026, 3, 4, tzinfo=UTC)
 
@@ -879,3 +892,51 @@ def test_a_playbook_keeps_the_run_that_wrote_it_and_a_recipe_names_none() -> Non
         "authored_run_id": None
     }
     assert playbook_authored_run({}) == {"authored_run_id": None}
+
+
+class _Users:
+    def __init__(self, users: list[RawDocument]) -> None:
+        self.users = users
+
+    def find(self, *_: object) -> Iterator[RawDocument]:
+        return iter(self.users)
+
+
+class _Source:
+    def __init__(self, collections: Mapping[str, _Users]) -> None:
+        self.collections = collections
+
+    def __getitem__(self, name: str) -> _Users:
+        return self.collections[name]
+
+
+def _moved_conversation(document: RawDocument, holo_conversation_id: str) -> object:
+    users = _Users([{"onboarding": {"holo_conversation_id": holo_conversation_id}}])
+    prepared = prepare(CONVERSATION_SPEC, cast(Database[RawDocument], _Source({"users": users})))
+    for normaliser in prepared.normalisers:
+        document = normaliser(document)
+    return CONVERSATION_SPEC.expect(document)[1]
+
+
+def _seeded(conversation_id: str) -> RawDocument:
+    return {
+        "_id": OID,
+        "conversation_id": conversation_id,
+        "user_id": "694d0b9fbfd9a1b7237e7e90",
+        "description": "Your holo card is ready",
+        "source": "web",
+        "is_system_generated": True,
+        "createdAt": T0.isoformat(),
+    }
+
+
+def test_the_holo_card_conversation_moves_with_its_purpose() -> None:
+    moved = cast(dict[str, dict[str, object]], _moved_conversation(_seeded("c-holo"), "c-holo"))
+
+    head = moved["document"]
+    assert (head["system_purpose"], head["is_system_generated"]) == ("holo_card", True)
+
+
+def test_a_system_generated_conversation_with_no_purpose_is_named_not_moved() -> None:
+    with pytest.raises(Quarantined, match="is_system_generated"):
+        _moved_conversation(_seeded("c-other"), "c-holo")

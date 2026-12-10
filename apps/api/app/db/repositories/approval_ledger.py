@@ -40,6 +40,7 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
     document_model = ApprovalLedgerDocument
     update_model = ApprovalLedgerDocument
     uses_object_id = True
+    identity_field = "approval_id"
 
     async def _transition(
         self,

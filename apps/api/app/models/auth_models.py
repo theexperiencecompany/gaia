@@ -11,7 +11,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.constants.auth import MIN_PASSWORD_LENGTH
-from app.models.document_models import StoredDocument
+from app.models.document_models import OwnedDocument, StoredDocument
 from app.models.field_types import Int32, NonBlankStr
 from app.utils.email_utils import canonical_email
 
@@ -46,7 +46,7 @@ BcryptLimitedPassword = Annotated[
 NormalizedEmail = Annotated[EmailStr, AfterValidator(canonical_email)]
 
 
-class LocalCredentialDocument(StoredDocument):
+class LocalCredentialDocument(OwnedDocument):
     """One row per local user in the auth_credentials collection.
 
     password_hash is a bcrypt hash, never the password. Only the first account's
@@ -56,7 +56,6 @@ class LocalCredentialDocument(StoredDocument):
 
     model_config = ConfigDict(extra="ignore")
 
-    user_id: str
     password_hash: str
     slot: str | None = None
     # Monotonic session revocation counter. Embedded as ``ver`` in the JWT;

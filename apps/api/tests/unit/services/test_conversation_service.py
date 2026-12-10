@@ -192,7 +192,6 @@ class TestCreateConversationService:
             conversation_id="conv_bot",
             description="WhatsApp Chat",
             source=ConversationSource.WHATSAPP,
-            is_system_generated=True,
             system_purpose=SystemPurpose.EMAIL_PROCESSING,
         )
         await create_conversation_service(conversation, test_user)

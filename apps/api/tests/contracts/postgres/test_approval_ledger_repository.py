@@ -139,7 +139,6 @@ class TestRegister:
         assert (row.outcome, row.action, row.delivering_since, row.v) == (None, None, None, 0)
         assert row.args == {"to": "a@b.c", "nested": {"n": 1}}
         assert row.created_at is not None and row.created_at >= before
-        assert len(row.id) == 24
 
     async def test_a_live_duplicate_returns_the_first_id_and_stores_nothing(
         self, pg_engine: AsyncEngine, conversation_id: str, user_id: str

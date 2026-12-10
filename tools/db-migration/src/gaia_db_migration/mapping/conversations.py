@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from pydantic import BaseModel, ValidationError
+from pymongo.database import Database
 from sqlalchemy import select
 from sqlalchemy.engine import RowMapping
 
@@ -20,6 +21,7 @@ from app.db.repositories.conversation_entries import (
 from app.db.repositories.conversations import conversation_repository
 from app.db.tables.conversations import ConversationRow
 from app.models.bot_models import BotSessionDocument
+from app.models.chat_models import SystemPurpose
 from app.models.conversation_log_models import LoggedEntry
 from app.models.conversation_models import ConversationDocument
 from app.models.legacy_delivery import LEGACY_RUN_NOTIFY_KEY
@@ -46,6 +48,7 @@ from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
     Moved,
+    Normaliser,
     OnMissing,
     Quarantined,
     Reference,
@@ -66,6 +69,7 @@ DEAD_HEAD_FIELDS = ("has_live_approval", "is_onboarding_conversation")
 HEAD_FIELDS = frozenset(StoredConversationHead.model_fields)
 AWAITING = "awaiting_approval"
 WORKFLOW_PATH = "metadata.workflow_id"
+HOLO_CONVERSATION_PATH = "onboarding.holo_conversation_id"
 #: metadata.workflow_title copies workflows.title; created_by is always the workflow system.
 METADATA_COPIES = frozenset({"workflow_title", "created_by"})
 
@@ -89,6 +93,23 @@ def conversation_metadata(document: RawDocument) -> RawDocument:
     if unknown:
         raise Quarantined(f"metadata: unknown keys {sorted(unknown)}")
     return {**document, "metadata": {"workflow_id": metadata.get("workflow_id")}}
+
+
+def holo_card_purpose(source: Database[RawDocument]) -> Normaliser:
+    """Give each user's holo card conversation its purpose: it was seeded system-generated with none."""
+    holo = {
+        str(user["onboarding"]["holo_conversation_id"])
+        for user in source["users"].find(
+            {HOLO_CONVERSATION_PATH: {"$type": "string"}}, {HOLO_CONVERSATION_PATH: 1}
+        )
+    }
+
+    def with_purpose(document: RawDocument) -> RawDocument:
+        if document.get("system_purpose") is None and document["conversation_id"] in holo:
+            return {**document, "system_purpose": SystemPurpose.HOLO_CARD.value}
+        return document
+
+    return with_purpose
 
 
 def refuse_unflushed_outbox(document: RawDocument) -> RawDocument:
@@ -213,6 +234,7 @@ _CONVERSATIONS = collection(
             Reference(("todo_id",), TODOS, OnMissing.NULL, deferred="todo_id"),
         ),
         dropped=HEAD_FIELDS | {"metadata", "metadata.*"},
+        context=holo_card_purpose,
     ),
     Shape(extra_columns=head_columns, back=head_back),
 )

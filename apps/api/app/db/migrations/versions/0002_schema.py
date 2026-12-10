@@ -297,7 +297,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "user_hil_tool_overrides": "user_id",
     "user_nurture_events": "user_id",
     "user_platform_links": "user_id",
-    "auth_credentials": "id",
+    "auth_credentials": "user_id",
     "auth_invites": "id",
     "pending_platform_registrations": "id",
     "device_tokens": "token",
@@ -307,7 +307,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "conversation_entries": "id",
     "bot_sessions": "id",
     "bot_session_owed_reactions": "session_id",
-    "approval_ledger": "id",
+    "approval_ledger": "approval_id",
     "projects": "id",
     "todos": "id",
     "todo_subtasks": "todo_id",
@@ -318,7 +318,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "todo_watch_gate_skips": "todo_id",
     "notes": "id",
     "reminders": "id",
-    "calendar": "id",
+    "calendar": "user_id",
     "workflows": "id",
     "workflow_steps": "workflow_id",
     "workflow_gate_skips": "workflow_id",
@@ -360,7 +360,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "notification_channels": "notification_id",
     "browser_profiles": "id",
     "browser_tasks": "id",
-    "e2b_sandboxes": "id",
+    "e2b_sandboxes": "user_id",
 }
 
 
@@ -512,6 +512,7 @@ def upgrade() -> None:
     sa.Column('subscription_id', sa.Text(), nullable=True, comment='An id the Dodo issues; not a row of ours'),
     sa.Column('processed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('user_id', sa.Text(), nullable=True),
+    sa.Column('amount_minor', sa.BigInteger(), nullable=True, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
     sa.Column('currency', sa.Text(), nullable=True),
     sa.Column('error_code', sa.Text(), nullable=True),
     sa.Column('occurred_at', sa.DateTime(timezone=True), nullable=True),
@@ -525,7 +526,6 @@ def upgrade() -> None:
     op.create_index('ix_processed_webhooks_processed_at_claimed', 'processed_webhooks', ['processed_at'], unique=False, postgresql_where=sa.text("status = 'processing'"))
     op.create_index('ix_processed_webhooks_user_id_occurred_at', 'processed_webhooks', ['user_id', sa.literal_column('occurred_at DESC')], unique=False)
     op.create_table('auth_credentials',
-    sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('password_hash', sa.Text(), nullable=False),
     sa.Column('slot', sa.Text(), nullable=True),
@@ -533,10 +533,8 @@ def upgrade() -> None:
     sa.Column('disabled_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('auth_credentials_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('auth_credentials_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('auth_credentials_pkey')),
-    sa.UniqueConstraint('user_id', name=op.f('auth_credentials_user_id_key'))
+    sa.PrimaryKeyConstraint('user_id', name=op.f('auth_credentials_pkey'))
     )
     op.create_index('ix_auth_credentials_slot', 'auth_credentials', ['slot'], unique=True, postgresql_where=sa.text('slot IS NOT NULL'))
     op.create_table('auth_invites',
@@ -654,14 +652,11 @@ def upgrade() -> None:
     op.create_index('ix_browser_tasks_user_id_created_at', 'browser_tasks', ['user_id', 'created_at'], unique=False)
     op.create_index('ix_browser_tasks_user_id_handoff_domain_created_at', 'browser_tasks', ['user_id', 'handoff_domain', 'created_at'], unique=False)
     op.create_table('calendar',
-    sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('selected_calendars', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('calendar_id_object_id_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('calendar_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('calendar_pkey')),
-    sa.UniqueConstraint('user_id', name=op.f('calendar_user_id_key'))
+    sa.PrimaryKeyConstraint('user_id', name=op.f('calendar_pkey'))
     )
     op.create_table('checkout_sessions',
     sa.Column('id', sa.Text(), nullable=False),
@@ -696,7 +691,6 @@ def upgrade() -> None:
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('description', sa.Text(), server_default='New Chat', nullable=False),
     sa.Column('source', sa.Text(), nullable=False),
-    sa.Column('is_system_generated', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('system_purpose', sa.Text(), nullable=True),
     sa.Column('is_unread', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('is_onboarding_demo', sa.Boolean(), server_default='false', nullable=False),
@@ -717,7 +711,7 @@ def upgrade() -> None:
     sa.Column('runner_held_epoch', sa.Integer(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("source IN ('background', 'desktop', 'discord', 'imessage', 'mobile', 'slack', 'telegram', 'voice', 'web', 'whatsapp', 'workflow_system')", name=op.f('conversations_source_check')),
-    sa.CheckConstraint("system_purpose IN ('briefing', 'email_processing', 'getting_started', 'other', 'reminder_processing', 'workflow_execution')", name=op.f('conversations_system_purpose_check')),
+    sa.CheckConstraint("system_purpose IN ('briefing', 'email_processing', 'getting_started', 'holo_card', 'other', 'reminder_processing', 'workflow_execution')", name=op.f('conversations_system_purpose_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('conversations_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('conversation_id', name=op.f('conversations_pkey')),
     sa.UniqueConstraint('conversation_id', 'user_id', name=op.f('conversations_conversation_id_user_id_key'))
@@ -741,7 +735,6 @@ def upgrade() -> None:
     )
     op.create_index('ix_device_tokens_user_id_is_active', 'device_tokens', ['user_id', 'is_active'], unique=False)
     op.create_table('e2b_sandboxes',
-    sa.Column('id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('shard_id', sa.Integer(), nullable=False, comment='An id the E2B issues; not a row of ours'),
     sa.Column('state', sa.Text(), nullable=False),
@@ -754,12 +747,10 @@ def upgrade() -> None:
     sa.Column('paused_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_canary_ts', sa.Text(), nullable=True),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('e2b_sandboxes_id_object_id_check')),
     sa.CheckConstraint("state IN ('active', 'dead', 'paused')", name=op.f('e2b_sandboxes_state_check')),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('e2b_sandboxes_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('e2b_sandboxes_pkey')),
-    sa.UniqueConstraint('sandbox_id', name=op.f('e2b_sandboxes_sandbox_id_key')),
-    sa.UniqueConstraint('user_id', name=op.f('e2b_sandboxes_user_id_key'))
+    sa.PrimaryKeyConstraint('user_id', name=op.f('e2b_sandboxes_pkey')),
+    sa.UniqueConstraint('sandbox_id', name=op.f('e2b_sandboxes_sandbox_id_key'))
     )
     op.create_index('ix_e2b_sandboxes_last_used_at', 'e2b_sandboxes', ['last_used_at'], unique=False)
     op.create_index('ix_e2b_sandboxes_template_id_state', 'e2b_sandboxes', ['template_id', 'state'], unique=False)
@@ -1097,6 +1088,7 @@ def upgrade() -> None:
     sa.Column('error_message', sa.Text(), nullable=True),
     sa.Column('is_todo_workflow', sa.Boolean(), sa.Computed('source_todo_id IS NOT NULL', persisted=True), nullable=False),
     sa.Column('source_todo_id', sa.Text(), nullable=True),
+    sa.Column('created_via', sa.Text(), nullable=True, comment='Recorded for analysis by operator queries; the app writes it, SQL reads it'),
     sa.Column('source_conversation_id', sa.Text(), nullable=True),
     sa.Column('source_integration', sa.Text(), nullable=True),
     sa.Column('system_workflow_key', sa.Text(), nullable=True),
@@ -1108,6 +1100,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("deactivated_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('workflows_deactivated_reason_check')),
     sa.CheckConstraint("delivery IN ('brief', 'now', 'silent')", name=op.f('workflows_delivery_check')),
+    sa.CheckConstraint("created_via IN ('chat_agent', 'system', 'todo_converted', 'todo_requested', 'user_created')", name=op.f('workflows_created_via_check')),
     sa.CheckConstraint('NOT activated OR deactivated_at IS NULL', name=op.f('workflows_deactivated_at_only_while_off_check')),
     sa.CheckConstraint('gate_skipped_count >= 0', name=op.f('workflows_gate_skipped_count_not_negative_check')),
     sa.CheckConstraint('NOT (is_explore AND activated)', name=op.f('workflows_explore_never_activated_check')),
@@ -1133,8 +1126,7 @@ def upgrade() -> None:
     op.create_index('ix_workflows_user_id_system_workflow_key', 'workflows', ['user_id', 'system_workflow_key'], unique=True, postgresql_nulls_not_distinct=True, postgresql_where=sa.text('system_workflow_key IS NOT NULL'))
     op.create_index('ix_workflows_user_id_updated_at', 'workflows', ['user_id', sa.literal_column('updated_at DESC')], unique=False)
     op.create_table('approval_ledger',
-    sa.Column('id', sa.Text(), nullable=False),
-    sa.Column('approval_id', sa.Text(), nullable=False, comment="This row's own handle; it references nothing"),
+    sa.Column('approval_id', sa.Text(), nullable=False),
     sa.Column('conversation_id', sa.Text(), nullable=False),
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('fingerprint', sa.Text(), nullable=False),
@@ -1163,12 +1155,10 @@ def upgrade() -> None:
     sa.CheckConstraint("action IN ('executed', 'executing', 'failed', 'unknown')", name=op.f('approval_ledger_action_check')),
     sa.CheckConstraint("(owner_run_type IS NULL) = (owner_id IS NULL)", name=op.f('approval_ledger_owner_whole_check')),
     sa.CheckConstraint("owner_run_type IN ('todo', 'workflow')", name=op.f('approval_ledger_owner_run_type_check')),
-    sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('approval_ledger_id_object_id_check')),
     sa.CheckConstraint("outcome IN ('approved', 'cancelled', 'denied', 'expired', 'withdrawn')", name=op.f('approval_ledger_outcome_check')),
     sa.ForeignKeyConstraint(['conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('approval_ledger_conversation_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('approval_ledger_user_id_fkey'), ondelete='CASCADE'),
-    sa.PrimaryKeyConstraint('id', name=op.f('approval_ledger_pkey')),
-    sa.UniqueConstraint('approval_id', name=op.f('approval_ledger_approval_id_key'))
+    sa.PrimaryKeyConstraint('approval_id', name=op.f('approval_ledger_pkey'))
     )
     op.create_index('ix_approval_ledger_action_executing_started_at', 'approval_ledger', ['action', 'executing_started_at'], unique=False)
     op.create_index('ix_approval_ledger_conversation_id_outcome', 'approval_ledger', ['conversation_id', 'outcome'], unique=False)

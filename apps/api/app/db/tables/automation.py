@@ -62,7 +62,7 @@ from app.models.workflow_execution_models import (
     RunPathReason,
     WorkflowExecution,
 )
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import TriggerType, WorkflowOrigin
 
 #: The workflows table's key, which steps, runs, playbooks and linked todos reference.
 _WORKFLOWS_ID = "workflows.id"
@@ -120,6 +120,7 @@ class WorkflowRow(Base):
         Boolean, Computed("source_todo_id IS NOT NULL", persisted=True), nullable=False
     )
     source_todo_id: Mapped[str | None] = mapped_column(Text)
+    created_via: Mapped[str | None] = mapped_column(Text, **recorded_fact(Reader.OPERATOR_QUERIES))
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
     source_integration: Mapped[str | None] = mapped_column(Text)
     system_workflow_key: Mapped[str | None] = mapped_column(Text)
@@ -151,6 +152,7 @@ class WorkflowRow(Base):
         one_of("trigger_name", TRIGGER_CONFIG_CLASSES),
         one_of("deactivated_reason", members(DeactivationReason)),
         one_of("delivery", members(WorkflowDelivery)),
+        one_of("created_via", members(WorkflowOrigin)),
         CheckConstraint("NOT (is_explore AND activated)", name="explore_never_activated"),
         CheckConstraint(
             "NOT activated OR deactivated_at IS NULL", name="deactivated_at_only_while_off"

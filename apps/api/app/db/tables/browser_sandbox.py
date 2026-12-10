@@ -2,7 +2,16 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -104,7 +113,6 @@ class E2bSandboxRow(Base):
 
     __tablename__ = "e2b_sandboxes"
 
-    id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     shard_id: Mapped[int] = mapped_column(Integer, nullable=False, **external_id(IdIssuer.E2B))
     state: Mapped[str] = mapped_column(Text, nullable=False)
@@ -120,10 +128,9 @@ class E2bSandboxRow(Base):
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
+        PrimaryKeyConstraint("user_id"),
         UniqueConstraint("sandbox_id"),
-        object_id(),
         one_of("state", members(E2bSandboxState)),
-        UniqueConstraint("user_id"),
         Index("ix_e2b_sandboxes_last_used_at", "last_used_at"),
         Index("ix_e2b_sandboxes_template_id_state", "template_id", "state"),
     )
