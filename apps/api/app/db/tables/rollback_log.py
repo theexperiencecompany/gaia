@@ -8,11 +8,12 @@ to any row of a document marks that document, whether or not the parent row chan
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Identity, Index, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Identity, Index, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, own_handle, recorded_fact
+from app.db.tables.columns import AwareDateTime
 
 LOG_CHANGE = "rollback_log_change"
 
@@ -96,12 +97,12 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
 # ON CONFLICT folds every write to one document in one transaction into one entry.
 CREATE_FUNCTIONS: tuple[str, ...] = (
     """
-    CREATE FUNCTION rollback_log_change() RETURNS trigger LANGUAGE plpgsql AS $$
+    CREATE FUNCTION rollback_log_change() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
     BEGIN
-        IF row_triggers_suspended() THEN
+        IF public.row_triggers_suspended() THEN
             RETURN NULL;
         END IF;
-        INSERT INTO row_changes (table_name, id, user_id, changed_at)
+        INSERT INTO public.row_changes (table_name, id, user_id, changed_at)
         SELECT TG_TABLE_NAME, written ->> TG_ARGV[0], written ->> 'user_id', now()
         FROM unnest(ARRAY[to_jsonb(OLD), to_jsonb(NEW)]) AS written
         WHERE written IS NOT NULL
@@ -129,7 +130,7 @@ class RowChangeRow(Base):
     #: The written row's owner, where it has one: with id, the key of a document keyed per user.
     user_id: Mapped[str | None] = mapped_column(Text, **own_handle())
     changed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        AwareDateTime(),
         nullable=False,
         server_default=func.now(),
         **recorded_fact(Reader.EXPORT_BACK),

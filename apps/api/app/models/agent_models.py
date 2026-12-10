@@ -2,6 +2,7 @@
 from, and the middleware stack it runs under."""
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, TypedDict, cast
 
 from langchain.agents.middleware.types import AgentMiddleware, ToolCallRequest
@@ -25,6 +26,7 @@ from app.models.agent_config import (
     agent_configurable,
     get_session_id,
     get_user_id,
+    home_timezone_from_config,
     read_agent_configurable,
     read_run_metadata,
     run_analytics_context,
@@ -116,6 +118,11 @@ def current_run_config() -> RunnableConfig:
         return get_config()
     except RuntimeError:
         return RunnableConfig()
+
+
+def run_local_today() -> date:
+    """The user's calendar date in the current run's home zone; UTC, logged loudly, outside a run."""
+    return home_timezone_from_config(current_run_config()).now().date()
 
 
 def _drop_stream_chunk(_chunk: object) -> None:

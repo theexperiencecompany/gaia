@@ -14,6 +14,7 @@ from app.models.message_models import FileData, SelectedCalendarEventData, Selec
 from app.models.todo_wake_models import TodoRunWake
 from app.models.workflow_models import TriggerType
 from app.models.workflow_trigger_models import WorkflowTriggerContext
+from app.utils.timezone import ValidTimezone
 from shared.py.analytics.catalog.attribution import Attribution
 from shared.py.analytics.catalog.properties import Identifier
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome
@@ -153,7 +154,7 @@ class WorkflowRun(BaseModel):
     # The execution record this run closes; its tool calls are recorded under this id.
     execution_id: str = Field(min_length=1)
     # The zone the run's clock reads, resolved by the fire.
-    timezone: str = Field(min_length=1)
+    timezone: ValidTimezone
     trigger: WorkflowTriggerContext
     # Who fired it, so the run that answers the fire is attributed to its schedule, trigger or user.
     attribution: Attribution

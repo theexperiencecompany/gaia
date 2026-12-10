@@ -15,6 +15,7 @@ from app.constants.openui_artifacts import (
     ARTIFACT_DONE_EVENT,
 )
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, get_session_id, get_user_id
 from app.models.conversation_frame_models import StreamPayloadType
 from app.models.openui_artifact_models import (
@@ -31,7 +32,6 @@ from app.services.links.service import attach_link
 from app.services.openui_artifacts.create import ArtifactCreationError, create_openui_artifact
 from app.services.openui_artifacts.generate import ArtifactRequest
 from app.templates.docstrings.artifact_tool_docs import CREATE_ARTIFACT
-from app.utils.timezone import home_timezone_from_config
 
 
 class _DeltaBatcher:

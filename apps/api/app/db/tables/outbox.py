@@ -4,7 +4,6 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
-    DateTime,
     ForeignKey,
     Identity,
     Index,
@@ -22,6 +21,7 @@ from app.db.postgresql import Base
 from app.db.tables.column_kinds import Reader, recorded_fact
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     created_at_column,
     members,
     not_blank,
@@ -66,7 +66,7 @@ class OutboxRow(Base):
     )
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     run_after: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        AwareDateTime(),
         nullable=False,
         server_default=func.now(),
         comment="When the row may next be claimed: its first run, a retry's backoff, or a claim's lease",

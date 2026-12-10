@@ -4,11 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.api.v1.dependencies.oauth_dependencies import (
-    GET_USER_TZ_TYPE,
-    get_current_user,
-    get_user_timezone,
-)
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.integrations import GMAIL_INTEGRATION_ID
 from app.constants.log_tags import LogTag
 from app.constants.todos import ONBOARDING_TODO_LIMIT
@@ -114,7 +110,6 @@ def _normalize_example_blocks(
 async def complete_user_onboarding(
     onboarding_data: OnboardingRequest,
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    tz_info: Annotated[GET_USER_TZ_TYPE, Depends(get_user_timezone)],
 ) -> OnboardingResponse:
     """Complete user onboarding by storing the user's preferences.
 
@@ -125,7 +120,7 @@ async def complete_user_onboarding(
         onboarding={
             "operation": "complete",
             "is_complete": True,
-            "timezone": tz_info[0],
+            "timezone": onboarding_data.timezone,
         },
     )
 

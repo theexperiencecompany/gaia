@@ -60,7 +60,6 @@ apps/api/tests/unit/evals/test_infra_failure_not_graded.py	attr-defined
 apps/api/tests/unit/evals/test_token_attribution.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_any_of_gate.py	arg-type
 apps/api/tests/unit/evals/test_tool_call_args_gate.py	arg-type
-apps/api/tests/unit/memory/test_user_time.py	attr-defined
 apps/api/tests/unit/middleware/test_unhandled_exception_middleware.py	arg-type
 apps/api/tests/unit/models/composio_schemas/test_github_tools.py	arg-type
 apps/api/tests/unit/models/composio_schemas/test_github_tools.py	call-arg

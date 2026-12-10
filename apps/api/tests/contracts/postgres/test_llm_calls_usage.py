@@ -23,12 +23,14 @@ from app.services.cost_budget import get_cost
 from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
 from app.services.usage_activity import get_activity
 from app.utils import background_tasks
+from app.utils.timezone import Timezone
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 OTHER = "6812f0b3c9a14e2b7d5a91cd"
 THIRD = "6812f0b3c9a14e2b7d5a91ce"
 DAY = date(2026, 3, 4)
 NOON = datetime(2026, 3, 4, 12, 0, tzinfo=UTC)
+UTC_ZONE = Timezone.utc()
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -84,7 +86,7 @@ class TestDailyUsage:
             _call(root_request_id="req-2"),
         )
 
-        assert await repo.daily_usage_since(USER, DAY) == [
+        assert await repo.daily_usage_since(USER, DAY, UTC_ZONE) == [
             DailyUsage(
                 date=DAY,
                 count=2,
@@ -98,7 +100,7 @@ class TestDailyUsage:
     async def test_a_call_without_a_request_id_counts_as_its_own_request(self, repo):
         await _write(repo, _call(), _call())
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert day.count == 2
 
@@ -109,9 +111,33 @@ class TestDailyUsage:
             _call(at=datetime(2026, 3, 5, 0, 0, 1, tzinfo=UTC)),
         )
 
-        days = await repo.daily_usage_since(USER, DAY)
+        days = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert [(day.date, day.count) for day in days] == [(DAY, 1), (DAY + timedelta(days=1), 1)]
+
+    @pytest.mark.parametrize("zone", ["+05:30", "Asia/Kolkata"])
+    async def test_days_are_the_users_local_days(self, repo, zone):
+        """22:30 and 01:30 in Kolkata; a '+05:30' read the POSIX way would put both on Mar 4."""
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 4, 17, 0, tzinfo=UTC)),
+            _call(at=datetime(2026, 3, 4, 20, 0, tzinfo=UTC)),
+        )
+
+        days = await repo.daily_usage_since(USER, DAY, Timezone.parse_strict(zone))
+
+        assert [(day.date, day.count) for day in days] == [(DAY, 1), (DAY + timedelta(days=1), 1)]
+
+    async def test_the_window_opens_at_the_users_local_midnight(self, repo):
+        await _write(
+            repo,
+            _call(at=datetime(2026, 3, 3, 18, 29, tzinfo=UTC)),
+            _call(at=datetime(2026, 3, 3, 18, 30, tzinfo=UTC)),
+        )
+
+        [day] = await repo.daily_usage_since(USER, DAY, Timezone.parse_strict("Asia/Kolkata"))
+
+        assert (day.date, day.count) == (DAY, 1)
 
     async def test_the_window_starts_at_the_first_day_inclusive(self, repo):
         await _write(
@@ -120,7 +146,7 @@ class TestDailyUsage:
             _call(at=datetime(2026, 3, 4, 0, 0, tzinfo=UTC)),
         )
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert (day.date, day.count) == (DAY, 1)
 
@@ -132,7 +158,7 @@ class TestDailyUsage:
             _call(at=datetime(2026, 3, 4, 0, 0, tzinfo=UTC)),
         )
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert (day.date, day.count) == (DAY, 1)
 
@@ -142,14 +168,14 @@ class TestDailyUsage:
         await database_setting("timezone", "Asia/Kolkata")
         await _write(repo, _call(at=datetime(2026, 3, 4, 20, 0, tzinfo=UTC)))
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert day.date == DAY
 
     async def test_only_the_users_own_calls_count(self, repo):
         await _write(repo, _call(), _call(user=OTHER))
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert day.count == 1
         assert day.input_tokens == 100
@@ -157,7 +183,7 @@ class TestDailyUsage:
     async def test_uncharged_background_work_is_not_the_users_usage(self, repo):
         await _write(repo, _call(background=True, charge_to_budget=False, channel="background"))
 
-        assert await repo.daily_usage_since(USER, DAY) == []
+        assert await repo.daily_usage_since(USER, DAY, UTC_ZONE) == []
 
     @pytest.mark.parametrize("channel", [*BackgroundCostChannel, "workflow_system"])
     async def test_a_run_nobody_started_burns_tokens_but_never_makes_the_user_active(
@@ -165,14 +191,14 @@ class TestDailyUsage:
     ):
         await _write(repo, _call(channel=str(channel)))
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert (day.count, day.input_tokens) == (0, 100)
 
     async def test_a_call_with_no_channel_counts_as_a_request(self, repo):
         await _write(repo, _call(channel=None))
 
-        [day] = await repo.daily_usage_since(USER, DAY)
+        [day] = await repo.daily_usage_since(USER, DAY, UTC_ZONE)
 
         assert day.count == 1
 
@@ -271,7 +297,7 @@ class TestAgainstTheBudgetWindows:
                 )
             await asyncio.gather(*background_tasks._background_tasks)
 
-            activity = await get_activity(USER, 2)
+            activity = await get_activity(USER, 2, UTC_ZONE)
             budget_spent = await get_cost(USER, RateLimitPeriod.DAY)
         ledger_spent = await repo.cost_since(USER, datetime(2026, 3, 4, tzinfo=UTC))
 

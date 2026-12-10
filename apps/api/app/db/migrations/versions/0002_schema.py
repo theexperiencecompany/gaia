@@ -116,6 +116,30 @@ VECTOR_KEYS: tuple[tuple[str, str, str, str], ...] = (
     ("document_embeddings", "file_id", "files", "file_id"),
 )
 
+#: The tables 0001_baseline adopted, whose rows predate this revision: a CHECK added to one is
+#: NOT VALID, so it takes no long lock, and the release validates it (validate_constraints).
+PREDATING_TABLES = frozenset(
+    {
+        "bridge_devices",
+        "bridge_device_mcp_servers",
+        "mcp_credentials",
+        "memories",
+        "memory_documents",
+        "memory_entities",
+        "memory_entity_links",
+        "memory_episodes",
+        "memory_episode_entries",
+        "memory_graph_edges",
+        "memory_embeddings",
+        "memory_episode_embeddings",
+        "memory_conversation_chunks",
+        "catalog_embeddings",
+        "todo_embeddings",
+        "canvas_embeddings",
+        "document_embeddings",
+        "public_integration_embeddings",
+    }
+)
 #: (table, column) for each text key that refuses the empty string (schema_rules adds the CHECK).
 KEY_NOT_BLANK: tuple[tuple[str, str], ...] = (
     ("catalog_embeddings", "namespace"),
@@ -312,6 +336,11 @@ def _comment_table_if_present(table: str, comment: str | None) -> sa.TextClause:
         f"DO $$ BEGIN IF to_regclass('{table}') IS NOT NULL THEN "
         f"COMMENT ON TABLE {table} IS {literal}; END IF; END $$".replace(":", r"\:")
     )
+
+
+def _breaking(rule: str, statement: str) -> None:
+    """Run a statement squawk flags for breaking old clients; the cutover ships their successors."""
+    op.execute(f"-- squawk-ignore {rule}\n{statement}")
 
 
 def upgrade() -> None:
@@ -1973,11 +2002,11 @@ def upgrade() -> None:
         ["conversation_id"], ondelete="CASCADE", postgresql_not_valid=True,
     )
     for table, old, new in CONVERSATION_KEY_RENAMES:
-        op.alter_column(table, old, new_column_name=new)
+        _breaking("renaming-column", f"ALTER TABLE {table} RENAME {old} TO {new}")
     for old, new in INDEX_RENAMES:
-        op.execute(f"ALTER INDEX {old} RENAME TO {new}")
+        _breaking("renaming-object", f"ALTER INDEX {old} RENAME TO {new}")
     for table, old, new in NOT_NULL_RENAMES:
-        op.execute(f"ALTER TABLE {table} RENAME CONSTRAINT {old} TO {new}")
+        _breaking("renaming-object", f"ALTER TABLE {table} RENAME CONSTRAINT {old} TO {new}")
     for table, column, on_delete in CONVERSATION_KEYS:
         op.create_foreign_key(
             f"{table}_{column}_user_id_fkey", table, "conversations", [column, "user_id"],
@@ -1991,7 +2020,7 @@ def upgrade() -> None:
         )
     # LangGraph's key-value store, set up at boot and never read: graphs use CatalogStore.
     # oauth_tokens held the self-managed Google OAuth path's tokens; #1738 removed that path.
-    op.execute("DROP TABLE IF EXISTS store, store_migrations, oauth_tokens")
+    _breaking("ban-drop-table", "DROP TABLE IF EXISTS store, store_migrations, oauth_tokens")
     # mcp_credentials predates this revision and holds rows naming integrations the copy has not
     # loaded yet: NOT VALID now, validated by the transfer once every integration row exists.
     op.execute(
@@ -2017,7 +2046,8 @@ def upgrade() -> None:
         )
     for table, column in KEY_NOT_BLANK:
         op.create_check_constraint(
-            op.f(f"{table}_{column}_nonblank_check"), table, f"{column} <> ''"
+            op.f(f"{table}_{column}_nonblank_check"), table, f"{column} <> ''",
+            postgresql_not_valid=table in PREDATING_TABLES,
         )
     for table, columns in FOREIGN_KEY_INDEXES:
         op.create_index(f"ix_{table}_{'_'.join(columns)}", table, list(columns))

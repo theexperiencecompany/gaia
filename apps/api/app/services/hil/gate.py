@@ -808,7 +808,7 @@ def _tool_message(call: GatedCall, content: str, status: HILToolMessageStatus) -
 def _user_clock(request: ToolCallRequest) -> UserClock:
     """Return the run's home clock, so a description says "tomorrow" on the user's calendar."""
     configurable: AgentConfigurable = configurable_of(request)
-    return UserClock.current(Timezone.parse(configurable.get("user_timezone")))
+    return UserClock.current(Timezone.parse_strict(configurable.get("user_timezone")))
 
 
 async def _integration_name_for(

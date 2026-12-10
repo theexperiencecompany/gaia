@@ -1,11 +1,10 @@
 """Slack tools using Composio custom tool infrastructure."""
 
-from datetime import UTC, datetime
-
 from composio import Composio
 from composio.types import ExecuteRequestFn
 
 from app.constants.log_tags import LogTag
+from app.models.agent_models import run_local_today
 from app.models.common_models import GatherContextInput
 from app.models.integrations.composio import CustomToolAuthCredentials
 from app.models.integrations.slack import SlackSearchMatch, SlackSearchResult
@@ -30,7 +29,7 @@ def register_slack_custom_tools(composio: Composio) -> list[str]:
         log.set(tool={"integration": "slack", "action": "gather_context"})
         user_id = CustomToolAuthCredentials.parse(auth_credentials).user_id
 
-        today = datetime.now(UTC).strftime("%Y-%m-%d")
+        today = run_local_today().isoformat()
         slack_query = f"on:{today}"
 
         messages = SlackSearchResult.model_validate(

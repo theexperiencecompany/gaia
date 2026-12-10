@@ -12,6 +12,9 @@
 #                      must equal the model names in app/constants/memory.py.
 #   alert-rule-tools   Install pinned pint + promtool for the alert-rules lane
 #                      into $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
+#   db-tools           Install squawk + tbls for the lint-db lane, at the versions
+#                      mise.toml [tools] pins and each build's pinned sha256, into
+#                      $RUNNER_TEMP/bin and prepend it to $GITHUB_PATH.
 #   evlog              Per-file observability ratchet over the changed Python
 #                      files: a file whose score dropped fails the lane.
 #   uv-lock            Every tracked uv.lock must still resolve from its
@@ -39,6 +42,9 @@
 #   playwright-pin    none.
 #   model-pin         none.
 #   alert-rule-tools  RUNNER_TEMP (required), GITHUB_PATH.
+#   db-tools          RUNNER_TEMP (required), GITHUB_PATH; DB_TOOLS_MISE (tests;
+#                     defaults to the repo's mise.toml). Exit: 0 installed; 1 a
+#                     version or platform with no pinned sha256, or a bad download.
 #   evlog             GAIA_PR_BASE or GITHUB_BASE_REF (optional; falls back to
 #                     NX_BASE/master locally), RUNNER_TEMP; needs a fetch-depth: 0
 #                     checkout.
@@ -300,6 +306,55 @@ cmd_alert_rule_tools() {
   echo "pint v${PINT_VERSION} + promtool v${PROMETHEUS_VERSION} installed in $BIN"
 }
 
+# The version mise.toml [tools] pins for a tool, so CI and `mise install` run one binary.
+mise_tool_version() {
+  python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["tools"][sys.argv[2]])' \
+    "${DB_TOOLS_MISE:-$REPO_ROOT/mise.toml}" "$1"
+}
+
+# A release build's sha256, pinned per version: a mise.toml bump without one here fails loud.
+db_tool_sha256() {
+  case "$1" in
+    squawk-2.74.0-linux-x64) echo 62e2df12169cfdc77bb5f151261cdce419db9b72c49816d6fbcc421314bf1083 ;;
+    squawk-2.74.0-linux-arm64) echo 89aacf30e03ab578b4c750a111fbfc9eb9077ea5a485b22cc5d8f8be03aa815d ;;
+    tbls-1.97.0-linux-amd64) echo 43c81f408495d9b626d0265a6ebb57c6d1c4a5e072d3eecc3e88825cc6c64e9a ;;
+    tbls-1.97.0-linux-arm64) echo 5fcb86bd466980785c96b41b3d3cf968ec8f6ebeb715511bb7c0b1eb992c0c31 ;;
+    *) ci_die "db-tools: no pinned sha256 for $1; pin it here in the commit that bumps mise.toml" ;;
+  esac
+}
+
+cmd_db_tools() {
+  local bin work squawk_version tbls_version squawk_arch tbls_arch squawk_sha tbls_sha
+  case "$(uname -m)" in
+    x86_64 | amd64) squawk_arch=x64 tbls_arch=amd64 ;;
+    aarch64 | arm64) squawk_arch=arm64 tbls_arch=arm64 ;;
+    *) ci_die "db-tools: no squawk or tbls build for $(uname -m)" ;;
+  esac
+  squawk_version="$(mise_tool_version github:sbdchd/squawk)"
+  tbls_version="$(mise_tool_version tbls)"
+  squawk_sha="$(db_tool_sha256 "squawk-${squawk_version}-linux-${squawk_arch}")"
+  tbls_sha="$(db_tool_sha256 "tbls-${tbls_version}-linux-${tbls_arch}")"
+  [ "$(uname -s)" = Linux ] || ci_die "db-tools: installs Linux builds only; locally, mise install provides both"
+  bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/bin"
+  work="$(mktemp -d "${RUNNER_TEMP}/db-tools.XXXXXX")"
+  mkdir -p "$bin"
+
+  fetch_verified "squawk $squawk_version" \
+    "https://github.com/sbdchd/squawk/releases/download/v${squawk_version}/squawk-linux-${squawk_arch}" \
+    sha256 "$squawk_sha" "$work/squawk"
+  install -m 0755 "$work/squawk" "$bin/squawk"
+
+  fetch_verified "tbls $tbls_version" \
+    "https://github.com/k1LoW/tbls/releases/download/v${tbls_version}/tbls_v${tbls_version}_linux_${tbls_arch}.tar.gz" \
+    sha256 "$tbls_sha" "$work/tbls.tar.gz"
+  tar -xzf "$work/tbls.tar.gz" -C "$work" tbls
+  install -m 0755 "$work/tbls" "$bin/tbls"
+  rm -rf "$work"
+
+  echo "$bin" >> "${GITHUB_PATH:?GITHUB_PATH is required}"
+  ci_ok "squawk $squawk_version + tbls $tbls_version installed in $bin"
+}
+
 cmd_evlog() {
 
   # changes.sh owns the base: a branch, a remote ref or a merge group's sha.
@@ -532,6 +587,7 @@ main() {
     playwright-pin)   cmd_playwright_pin "$@" ;;
     model-pin)        cmd_model_pin "$@" ;;
     alert-rule-tools) cmd_alert_rule_tools "$@" ;;
+    db-tools)         cmd_db_tools "$@" ;;
     evlog)            cmd_evlog "$@" ;;
     uv-lock)          cmd_uv_lock "$@" ;;
     secrets)          cmd_secrets "$@" ;;

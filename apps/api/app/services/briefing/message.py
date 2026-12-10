@@ -50,7 +50,7 @@ def greeting(payload: BriefingPayload) -> str | None:
     """Greet the reader by first name for the hour the brief was written; None on a legacy row without one."""
     if payload.generated_at is None:
         return None
-    hour = datetime.strptime(payload.generated_at, "%I:%M %p").hour
+    hour = datetime.strptime(payload.generated_at, "%I:%M %p").hour  # noqa: DTZ007 -- a wall-clock reading, no instant
     words = next(said for start, said in reversed(BRIEF_GREETINGS) if hour >= start)
     first = (payload.recipient_name or "").partition(" ")[0]
     return f"{words}, {first}." if first else f"{words}."

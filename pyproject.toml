@@ -337,11 +337,6 @@ ignore = [
   "S112",   # try-except-continue
   "S603",   # subprocess input
   "S607",   # partial-path subprocess
-  # Datetime tzinfo — we standardize on UTC via wrappers; existing call sites are safe.
-  "DTZ001",
-  "DTZ005",  # datetime.now() without tz — UTC wrappers standardize call sites
-  "DTZ006",  # datetime.fromtimestamp() naive — same UTC-wrapper migration
-  "DTZ007",  # fromisoformat() naive input — parsed values normalized upstream
   # Performance suggestions that hurt readability.
   "PERF401", # use list.extend
   # Whitespace-only lines (mostly in docstrings/quotes).
@@ -394,8 +389,6 @@ ignore = [
   # Pylint refactor-style suggestions.
   "PLR1714", # use `in` for multiple comparisons (readability is fine as-is)
   # FURB micro-rules.
-  # Datetime extras — codebase has legacy date.today() / datetime.today() calls.
-  "DTZ002",  # datetime.today()
   # Comprehension micro-rules.
   "C416",    # unnecessary comprehension
   # Function in loop captures variable.
@@ -594,6 +587,7 @@ unfixable = [
   "PT004",
   "PT011",
   "PT015",
+  "DTZ",     # tests build naive datetimes on purpose to pin how naive input is handled
 ]
 # PT028: test_mcp_connection is a FastAPI route ("Test connection to an MCP
 # server"), not a test. Its Depends() default is required by the framework,

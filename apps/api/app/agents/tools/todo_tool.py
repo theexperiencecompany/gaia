@@ -17,6 +17,7 @@ from app.constants.todos import (
 from app.db.repositories.todos import todo_repository
 from app.db.unit_of_work import unit_of_work
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, get_user_id
 from app.models.todo_card_models import (
     ProjectCounts,
@@ -92,7 +93,6 @@ from app.templates.docstrings.todo_tool_docs import (
     UPDATE_TODO,
 )
 from app.utils.log_identifiers import user_text_shape
-from app.utils.timezone import home_timezone_from_config
 from shared.py.wide_events import log
 
 # A TodoResponse / ProjectResponse / TodoStats serialized with

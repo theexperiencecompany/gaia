@@ -32967,10 +32967,7 @@ export interface operations {
     onboarding_complete_user_onboarding: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description User's timezone identifier */
-                "x-timezone"?: string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };

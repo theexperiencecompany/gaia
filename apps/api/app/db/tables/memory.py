@@ -16,7 +16,6 @@ from sqlalchemy import (
     Boolean,
     Computed,
     Date,
-    DateTime,
     Float,
     ForeignKey,
     Identity,
@@ -45,6 +44,7 @@ from app.db.postgresql import Base
 from app.db.tables.column_kinds import Author, free_label
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     created_at_column,
     members,
@@ -94,10 +94,10 @@ class MemoryRecord(Base):
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     category_path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    occurred_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    occurred_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    occurred_start: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
+    occurred_end: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     mentioned_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=func.now(), nullable=False
+        AwareDateTime(), default=func.now(), nullable=False
     )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     is_latest: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -105,7 +105,7 @@ class MemoryRecord(Base):
     root_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     relation_type: Mapped[str | None] = mapped_column(Text, nullable=True)  # MemoryRelationType
     is_forgotten: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    forget_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    forget_after: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     forget_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.MODEL))
     source_type: Mapped[str] = mapped_column(Text, nullable=False)
     #: The conversation the memory was learned from, while it exists.

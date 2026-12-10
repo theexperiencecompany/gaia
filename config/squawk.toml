@@ -2,4 +2,7 @@
 # prefer-bigint-over-int guards integer primary keys against overflow. Every key here is
 # text (a 24-hex ObjectId-format id) or a composite with a small ordinal; integer columns are bounded
 # counters, ordinals and hours, so the rule only adds noise.
-excluded_rules = ["prefer-bigint-over-int"]
+# require-concurrent-index-creation asks for CREATE INDEX CONCURRENTLY, which Postgres refuses
+# inside a transaction, and every revision runs in one (app/db/schema_migrations.py
+# upgrade_to_head, in the caller's transaction), so no migration here can follow it.
+excluded_rules = ["prefer-bigint-over-int", "require-concurrent-index-creation"]

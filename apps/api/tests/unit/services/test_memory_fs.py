@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+import time_machine
+
+from app.constants.memory import PROJECTION_JOURNAL_DAYS
+from app.db.repositories.users import user_repository
 from app.db.tables.memory import MemoryEpisodeEntry
 from app.memory import pg_store
 from app.services import memory_fs
@@ -34,3 +38,19 @@ async def test_a_journal_day_projects_its_entries_and_summary_as_one_page() -> N
             ),
         }
     ]
+
+
+async def test_the_projected_journal_window_ends_on_the_users_today_not_utcs() -> None:
+    kolkata_user = SimpleNamespace(timezone="Asia/Kolkata")
+    with (
+        time_machine.travel(datetime(2026, 6, 14, 20, 0, tzinfo=UTC), tick=False),
+        patch.object(user_repository, "get", new=AsyncMock(return_value=kolkata_user)),
+        patch.object(pg_store, "get_documents", new=AsyncMock(return_value=[])),
+        patch.object(pg_store, "get_episodes_range", new=AsyncMock(return_value=[])) as episodes,
+        patch.object(pg_store, "get_all_live_memories", new=AsyncMock(return_value=[])),
+    ):
+        await memory_fs._fetch_projections("u1")
+
+    episodes.assert_awaited_once_with(
+        "u1", date(2026, 6, 15) - timedelta(days=PROJECTION_JOURNAL_DAYS - 1), date(2026, 6, 15)
+    )

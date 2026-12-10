@@ -10,6 +10,7 @@ from langchain_core.tools import tool
 from app.constants.log_tags import LogTag
 from app.constants.reminders import REMINDER_ALREADY_EXISTS_RESULT
 from app.decorators import with_doc, with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import read_agent_configurable
 from app.models.reminder_models import (
     CreateReminderToolRequest,
@@ -27,7 +28,7 @@ from app.templates.docstrings.reminder_tool_docs import (
     UPDATE_REMINDER,
 )
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
-from app.utils.timezone import Timezone, home_timezone_from_config
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
@@ -207,7 +208,7 @@ def _parse_tool_stop_after(stop_after: str, offset: str | None) -> datetime:
         raise ValueError(
             f"Invalid stop_after format: {stop_after}. Use YYYY-MM-DD HH:MM:SS format."
         ) from e
-    return parsed.replace(tzinfo=Timezone.parse(offset).tzinfo) if offset else parsed
+    return parsed.replace(tzinfo=Timezone.parse_strict(offset).tzinfo) if offset else parsed
 
 
 # Define update_reminder_tool

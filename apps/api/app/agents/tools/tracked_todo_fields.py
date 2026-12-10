@@ -30,7 +30,7 @@ from app.services.canvas_markdown import section_body
 from app.services.user_service import get_user_by_id
 from app.utils.cron_utils import get_next_run_time
 from app.utils.schedule import InvalidScheduleError
-from app.utils.timezone import Timezone, is_valid_timezone
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 
@@ -55,10 +55,7 @@ async def get_user_tz(user_id: str) -> str:
     try:
         user = await get_user_by_id(user_id)
         if user and user.timezone:
-            tz_name = user.timezone
-            if is_valid_timezone(tz_name):
-                return tz_name
-            log.debug("tracked_todo.invalid_user_tz", user_id=user_id, tz_name=tz_name)
+            return user.timezone
     except Exception as e:
         log.warning("tracked_todo.user_tz_lookup_failed", user_id=user_id, error=str(e))
     log.warning("tracked_todo.user_tz_fallback_utc", user_id=user_id)
@@ -71,7 +68,7 @@ def compute_first_fire_from_cron(cron_expr: str, tz_name: str | None) -> datetim
     Thin wrapper over the canonical ``get_next_run_time`` so todo recurrence and
     reminder/workflow recurrence share one cron-in-timezone implementation.
     """
-    return get_next_run_time(cron_expr, tz=Timezone.parse(tz_name))
+    return get_next_run_time(cron_expr, tz=Timezone.parse_strict(tz_name))
 
 
 def is_cron_expression(recurrence: str) -> bool:

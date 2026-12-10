@@ -267,10 +267,9 @@ class TestProvisionSystemWorkflows:
             ),
             "UTC",
         ),
-        (UserDocument(email="user@example.com", timezone="   "), "UTC"),
         (None, "UTC"),
     ],
-    ids=["profile-timezone", "unset", "blank", "no-user"],
+    ids=["profile-timezone", "unset", "no-user"],
 )
 @patch(f"{MODULE}._notify_workflows_provisioned", new_callable=AsyncMock)
 @patch(f"{MODULE}._switch_on_or_wait_for_pro", new_callable=AsyncMock)
@@ -931,7 +930,6 @@ class TestResetSystemWorkflowToDefault:
             UserDocument(
                 email="user@example.com",
             ),
-            UserDocument(email="user@example.com", timezone="   "),
         ],
     )
     @patch("app.services.user_service.get_user_by_id")

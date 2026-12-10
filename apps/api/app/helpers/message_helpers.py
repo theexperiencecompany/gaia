@@ -62,9 +62,7 @@ def build_current_time_message(
     parts = [f"[Current UTC Time: {utc_now}]"]
     if user_timezone:
         try:
-            # Timezone.parse handles both IANA names and ±HH:MM offsets (ZoneInfo
-            # raised on offsets, silently dropping this line).
-            local_now = Timezone.parse(user_timezone).now().strftime("%A, %B %d, %Y, %H:%M")
+            local_now = Timezone.parse_strict(user_timezone).now().strftime("%A, %B %d, %Y, %H:%M")
             parts.append(f"[User Local Time ({user_timezone}): {local_now}]")
         except Exception as e:
             log.warning(

@@ -10,7 +10,9 @@ from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+from langchain_core.runnables import RunnableConfig
 import pytest
+import time_machine
 
 from app.models.common_models import GatherContextInput
 
@@ -50,6 +52,13 @@ class _UTCOnlyDateTime(datetime):
         if tz is None:
             return cls(2026, 6, 14, 20, 0)  # naive local read: previous day
         return cls(2026, 6, 15, 2, 0, tzinfo=UTC)
+
+
+def _users_day_ahead_of_utc(test: Callable[..., None]) -> Callable[..., None]:
+    """Run at 20:00 UTC on Jun 14 for a +05:30 user, whose day is already Jun 15, so a UTC "today" lands a day behind."""
+    config = RunnableConfig(configurable={"user_timezone": "+05:30"})
+    in_run = patch("app.models.agent_models.get_config", new=lambda: config)(test)
+    return time_machine.travel(datetime(2026, 6, 14, 20, 0, tzinfo=UTC), tick=False)(in_run)
 
 
 # =============================================================================
@@ -396,10 +405,10 @@ class TestSlackGatherContext:
         assert result["mentions"] == []
         assert len(result["messages"]) == 1
 
-    @patch(f"{SLACK_MODULE}.datetime", _UTCOnlyDateTime)
+    @_users_day_ahead_of_utc
     @patch(f"{SLACK_MODULE}.execute_tool")
     def test_exact_output_and_queries(self, mock_exec: MagicMock) -> None:
-        """Matches ride through verbatim; the two searches carry the UTC day."""
+        """Matches ride through verbatim; the two searches carry the user's day, not UTC's."""
         hello = {"ts": "1.0", "text": "hello", "user": "U1", "channel": {"id": "C1"}}
         world = {"ts": "2.0", "text": "world", "permalink": "p"}
         mock_exec.side_effect = [
@@ -488,10 +497,10 @@ class TestTodoistGatherContext:
         # Falls through to data itself which is a dict, isinstance check fails -> tasks = []
         assert result["tasks"] == []
 
-    @patch(f"{TODOIST_MODULE}.datetime", _UTCOnlyDateTime)
+    @_users_day_ahead_of_utc
     @patch(f"{TODOIST_MODULE}.execute_tool")
-    def test_overdue_boundary_is_the_utc_today(self, mock_exec: MagicMock) -> None:
-        """A task due today is not yet overdue; yesterday is. Pinned to a fake UTC clock so a local-time read or a mangled date format fails here."""
+    def test_overdue_boundary_is_the_users_local_today(self, mock_exec: MagicMock) -> None:
+        """A task due on the user's today is not yet overdue; yesterday is, even while UTC still reads yesterday."""
         mock_exec.return_value = {
             "items": [
                 {"id": "1", "content": "Due today", "due": {"date": "2026-06-15"}},
@@ -581,10 +590,10 @@ class TestAsanaGatherContext:
         with pytest.raises(ValueError, match="Missing user_id"):
             fn(GatherContextInput(), EXECUTE_REQUEST, {})
 
-    @patch(f"{ASANA_MODULE}.datetime", _UTCOnlyDateTime)
+    @_users_day_ahead_of_utc
     @patch(f"{ASANA_MODULE}.execute_tool")
-    def test_overdue_boundary_is_the_utc_today(self, mock_exec: MagicMock) -> None:
-        """A task due today is not yet overdue; yesterday is. Pinned to a fake UTC clock so a local-time read or a mangled date format fails here."""
+    def test_overdue_boundary_is_the_users_local_today(self, mock_exec: MagicMock) -> None:
+        """A task due on the user's today is not yet overdue; yesterday is, even while UTC still reads yesterday."""
         mock_exec.return_value = {
             "data": [
                 {"gid": "1", "name": "Due today", "due_on": "2026-06-15"},
@@ -788,10 +797,10 @@ class TestGoogleTasksGatherContext:
         with pytest.raises(ValueError, match="Missing user_id"):
             fn(GatherContextInput(), EXECUTE_REQUEST, {})
 
-    @patch(f"{GOOGLE_TASKS_MODULE}.datetime", _UTCOnlyDateTime)
+    @_users_day_ahead_of_utc
     @patch(f"{GOOGLE_TASKS_MODULE}.execute_tool")
-    def test_overdue_boundary_is_the_utc_today(self, mock_exec: MagicMock) -> None:
-        """A task due today is not yet overdue; yesterday is. Pinned to a fake UTC clock so a local-time read or a mangled date format fails here."""
+    def test_overdue_boundary_is_the_users_local_today(self, mock_exec: MagicMock) -> None:
+        """A task due on the user's today is not yet overdue; yesterday is, even while UTC still reads yesterday."""
         mock_exec.return_value = {
             "items": [
                 {"id": "1", "title": "Due today", "due": "2026-06-15"},

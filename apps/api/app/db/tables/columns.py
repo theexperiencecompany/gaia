@@ -62,6 +62,18 @@ class EnumText(TypeDecorator[E]):
         return None if value is None else self.enum(value)
 
 
+class AwareDateTime(TypeDecorator[datetime]):
+    """A timestamptz column whose bind refuses a naive datetime, which Postgres would read in the session's zone."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError(f"naive datetime {value.isoformat()} bound to a timestamptz column")
+        return value
+
+
 class OnDelete(StrEnum):
     """What deleting a parent does to a row that references it."""
 
@@ -217,9 +229,9 @@ def system_owned_user_id_column() -> MappedColumn[str | None]:
 
 def created_at_column() -> MappedColumn[datetime]:
     """Return the creation column: the inserting statement's now() unless the row brings its own."""
-    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())
 
 
 def updated_at_column() -> MappedColumn[datetime]:
     """Return the last-write column the touch_updated_at trigger keeps on every UPDATE."""
-    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())

@@ -689,6 +689,24 @@ never raise a count.
 
 ---
 
+## timezone-parse-display-only
+
+**Rule:** under `app/`, `Timezone.parse(...)` is called only inside a function
+annotated `-> str`. Everywhere else, `Timezone.parse_strict(...)`.
+
+**Why:** `parse` answers UTC, with a warning, for a zone it does not know, so a
+rendered label never fails. On a write or a schedule that fallback is a silent
+wrong answer: a reminder created with a mistyped zone was stored as `"UTC"`, and
+an offset out of range (`+24:00`) scheduled a reminder in UTC. `parse_strict`
+reads `None` as UTC and raises on anything it cannot name.
+
+**Scope:** the function's return annotation is the line: a function returning
+`str` renders text; any other function computes with the zone. A module-level
+call has no enclosing function and is always reported.
+
+**Fix:** call `Timezone.parse_strict(raw)`. If the call only renders a label,
+move it into a small function that returns the `str`.
+
 ## docstring-content
 
 **Rule:** a docstring states the contract. Ruff's `D`/`DOC` rules (in

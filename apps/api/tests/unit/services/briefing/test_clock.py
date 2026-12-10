@@ -19,8 +19,9 @@ class TestClock:
     def test_missing_timezone_is_utc(self) -> None:
         assert resolve_clock(None).tz is UTC
 
-    def test_unknown_timezone_reads_as_utc_like_every_other_clock(self) -> None:
-        assert resolve_clock("Nowhere/City").tz is UTC
+    def test_an_unknown_timezone_is_refused_rather_than_read_as_utc(self) -> None:
+        with pytest.raises(ValueError, match="unknown timezone 'Nowhere/City'"):
+            resolve_clock("Nowhere/City")
 
     def test_a_stored_utc_offset_is_the_users_clock(self) -> None:
         clock = resolve_clock("+05:30")

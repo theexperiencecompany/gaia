@@ -7,7 +7,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Computed,
-    DateTime,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -39,6 +38,7 @@ from app.db.tables.column_kinds import (
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     created_at_column,
     literal_members,
@@ -89,7 +89,7 @@ class WorkflowRow(Base):
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
-    stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stop_after: Mapped[datetime | None] = mapped_column(AwareDateTime())
     trigger_type: Mapped[str] = mapped_column(Text, nullable=False)
     trigger_name: Mapped[str | None] = mapped_column(Text)
     trigger_data: Mapped[dict[str, object] | None] = mapped_column(
@@ -99,8 +99,8 @@ class WorkflowRow(Base):
     trigger_composio_trigger_ids: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     trigger_cron_expression: Mapped[str | None] = mapped_column(Text)
     trigger_timezone: Mapped[str | None] = mapped_column(Text)
-    trigger_next_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    trigger_last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trigger_next_run: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    trigger_last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     gate: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
         comment="The authored or system gate (a kind-discriminated union with a condition tree), "
@@ -109,7 +109,7 @@ class WorkflowRow(Base):
     gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     activated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     deactivated_reason: Mapped[str | None] = mapped_column(Text)
-    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deactivated_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     delivery: Mapped[str] = mapped_column(Text, nullable=False)
     is_public: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_explore: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
@@ -248,7 +248,7 @@ class WorkflowGateSkipRow(Base):
         Text, ForeignKey(_WORKFLOWS_ID, ondelete="CASCADE"), nullable=False
     )
     event: Mapped[str] = mapped_column(Text, nullable=False)
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     certainty: Mapped[float | None] = mapped_column(Float)
 
     __table_args__ = (
@@ -266,8 +266,8 @@ class WorkflowExecutionRow(Base):
     workflow_id: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[str] = user_id_column()
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="running")
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     duration_seconds: Mapped[float | None] = mapped_column(
         Numeric(asdecimal=False), Computed(RUN_DURATION_SECONDS, persisted=True)
     )
@@ -283,7 +283,7 @@ class WorkflowExecutionRow(Base):
     playbook_reason: Mapped[str | None] = mapped_column(
         Text, **recorded_fact(Reader.OPERATOR_QUERIES)
     )
-    scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scheduled_for: Mapped[datetime | None] = mapped_column(AwareDateTime())
     delivery: Mapped[str | None] = mapped_column(Text)
     notification_id: Mapped[str | None] = mapped_column(Text)
     trace: Mapped[list[dict[str, object]]] = mapped_column(
@@ -424,7 +424,7 @@ class WaitRow(Base):
     #: The bot chat a question was sent to, where a reply answers it.
     reply_to: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)
-    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    claimed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -522,7 +522,7 @@ class SkillRow(Base):
     source: Mapped[str] = mapped_column(Text, nullable=False)
     source_url: Mapped[str | None] = mapped_column(Text)
     files: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
-    installed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    installed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -544,7 +544,7 @@ class HilToolRiskRow(Base):
     description_hash: Mapped[str] = mapped_column(Text, nullable=False)
     is_destructive: Mapped[bool] = mapped_column(Boolean, nullable=False)
     rationale: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    classified_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (object_id(), UniqueConstraint("tool_name", "description_hash"))
@@ -562,7 +562,7 @@ class ToolReadOnlyVerdictRow(Base):
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
     read_only: Mapped[bool] = mapped_column(Boolean, nullable=False)
     rationale: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
-    classified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    classified_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -592,7 +592,7 @@ class ToolOutputShapeRow(Base):
         comment="The tool's observed output as a JSON-schema-like shape, replaced whole per call",
     )
     call_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

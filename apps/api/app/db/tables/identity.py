@@ -6,7 +6,6 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Identity,
     Index,
@@ -28,6 +27,7 @@ from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     canonical_email,
     created_at_column,
@@ -67,9 +67,9 @@ class UserRow(Base):
     role: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
-    last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_active_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     signup_method: Mapped[str | None] = mapped_column(Text)
-    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_login_method: Mapped[str | None] = mapped_column(Text)
     quiet_hours_enabled: Mapped[bool | None] = mapped_column(Boolean)
     quiet_hours_start_hour: Mapped[int | None] = mapped_column(Integer)
@@ -91,19 +91,19 @@ class UserRow(Base):
     selected_voice_id: Mapped[str | None] = mapped_column(
         Text, **external_id(IdIssuer.VOICE_PROVIDER)
     )
-    email_memory_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    email_memory_processed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     email_memory_count: Mapped[int | None] = mapped_column(Integer)
-    gmail_scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    memory_backfilled: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_inactive_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gmail_scanned_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    memory_backfilled: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_inactive_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
     inactive_email_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_limit_email_sent: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_limit_email_sent: Mapped[datetime | None] = mapped_column(AwareDateTime())
     highest_activity_tier: Mapped[str | None] = mapped_column(Text)
-    highest_activity_tier_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    highest_activity_tier_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     first_steps_collapsed: Mapped[bool | None] = mapped_column(Boolean)
-    first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    welcome_email_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_steps_collapsed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    welcome_email_sent_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    marketing_contact_added_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     feature_flags: Mapped[dict[str, bool] | None] = mapped_column(
         JSONB, comment="FeatureFlag name to on/off, read and written whole"
     )
@@ -149,7 +149,7 @@ class UserOnboardingRow(Base):
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), primary_key=True
     )
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     phase: Mapped[str | None] = mapped_column(Text)
     profession: Mapped[str | None] = mapped_column(Text)
     needs: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
@@ -170,7 +170,7 @@ class UserOnboardingRow(Base):
     starting_jobs_fingerprint: Mapped[str | None] = mapped_column(Text)
     starting_jobs_chips: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
     first_message: Mapped[str | None] = mapped_column(Text)
-    gmail_personalization_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    gmail_personalization_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     bio_status: Mapped[str | None] = mapped_column(Text)
     writing_style: Mapped[dict[str, object] | None] = mapped_column(
         JSONB, comment="The user's writing style summary and example, read whole"
@@ -240,7 +240,7 @@ class UserStandingPermissionRow(Base):
     integration: Mapped[str | None] = mapped_column(Text)
     tool: Mapped[str | None] = mapped_column(Text)
     grant: Mapped[str] = mapped_column(Text, nullable=False)
-    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    granted_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -289,7 +289,7 @@ class UserNurtureEventRow(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     user_id: Mapped[str] = user_id_column()
     step: Mapped[str] = mapped_column(Text, nullable=False)
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
 
     __table_args__ = (
@@ -307,7 +307,7 @@ class UserOnboardingStepRow(Base):
         Text, ForeignKey("user_onboarding.user_id", ondelete="CASCADE"), nullable=False
     )
     step: Mapped[str] = mapped_column(Text, nullable=False)
-    reached_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reached_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -328,7 +328,7 @@ class UserPlatformLinkRow(Base):
     )
     username: Mapped[str | None] = mapped_column(Text)
     display_name: Mapped[str | None] = mapped_column(Text)
-    connected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    connected_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -347,7 +347,7 @@ class LocalCredentialRow(Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     slot: Mapped[str | None] = mapped_column(Text)
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disabled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -370,9 +370,9 @@ class LocalInviteRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     token_hash: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[str] = user_id_column()
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

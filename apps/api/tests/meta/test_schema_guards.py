@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import re
 
-from sqlalchemy import CheckConstraint, Column, DateTime, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, Text, Time
 
 from app.db.tables import metadata
 from app.db.tables.column_kinds import DECLARED, ColumnKind, DeclaredKind
+from app.db.tables.columns import AwareDateTime
 from tests.meta.schema_models import (
     Field,
     columns,
@@ -142,8 +143,7 @@ def test_every_created_at_is_the_shared_column() -> None:
         if (column := table.columns.get("created_at")) is not None
         and not (
             not column.nullable
-            and isinstance(column.type, DateTime)
-            and column.type.timezone
+            and isinstance(column.type, AwareDateTime)
             and column.server_default is not None
             and str(getattr(column.server_default, "arg", "")) == "now()"
         )
@@ -165,3 +165,13 @@ def test_a_column_a_repository_stores_blank_as_null_refuses_blank() -> None:
         for name in repository.blank_is_null
     }
     assert sorted(declared - blank_refused) == []
+
+
+def test_every_timestamp_column_refuses_a_naive_datetime() -> None:
+    naive_capable = sorted(
+        f"{table.name}.{column.name}"
+        for table in metadata.sorted_tables
+        for column in table.columns
+        if isinstance(column.type, (DateTime, Time))
+    )
+    assert naive_capable == []

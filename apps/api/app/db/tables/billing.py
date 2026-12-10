@@ -5,7 +5,6 @@ from datetime import datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -29,6 +28,7 @@ from app.db.tables.column_kinds import (
 )
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     created_at_column,
     iso_currency,
     members,
@@ -103,10 +103,10 @@ class SubscriptionRow(Base):
     cancel_at_next_billing_date: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
-    next_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    previous_billing_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    previous_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    cancelled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     discount_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
@@ -154,7 +154,7 @@ class ProcessedWebhookRow(Base):
     message: Mapped[str | None] = mapped_column(Text)
     payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
     subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
-    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    processed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
     user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
     amount_minor: Mapped[int | None] = mapped_column(
@@ -162,7 +162,7 @@ class ProcessedWebhookRow(Base):
     )
     currency: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
-    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    occurred_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (

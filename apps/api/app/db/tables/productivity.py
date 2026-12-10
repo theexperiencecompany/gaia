@@ -8,7 +8,6 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     Date,
-    DateTime,
     Float,
     ForeignKey,
     ForeignKeyConstraint,
@@ -29,6 +28,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.db.postgresql import Base
 from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
+    AwareDateTime,
     OnDelete,
     created_at_column,
     members,
@@ -94,23 +94,23 @@ class TodoRow(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     labels: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
-    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    due_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
     due_date_timezone: Mapped[str | None] = mapped_column(Text)
     priority: Mapped[str] = mapped_column(Text, nullable=False, server_default="none")
     project_id: Mapped[str | None] = mapped_column(Text)
     completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     workflow_id: Mapped[str | None] = mapped_column(Text)
     vfs_path: Mapped[str | None] = mapped_column(Text)
-    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scheduled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     recurrence: Mapped[str | None] = mapped_column(Text)
     gaia_retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     parent_todo_id: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
     pause_reason: Mapped[str | None] = mapped_column(Text)
-    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paused_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     waiting_on: Mapped[str | None] = mapped_column(Text)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     completed_by: Mapped[str | None] = mapped_column(Text)
     canvas_content: Mapped[str | None] = mapped_column(Text)
     activity_content: Mapped[str | None] = mapped_column(Text)
@@ -123,7 +123,7 @@ class TodoRow(Base):
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
     activity_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        AwareDateTime(),
         nullable=False,
         server_default=func.now(),
         comment="When the user or GAIA last acted on the todo; a note repair leaves it",
@@ -340,9 +340,9 @@ class TodoTriggerSubscriptionRow(Base):
     gate_skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="active")
     max_fires: Mapped[int | None] = mapped_column(Integer)
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     fire_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_event_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -385,7 +385,7 @@ class TodoTriggerSubscriptionGateSkipRow(Base):
     todo_id: Mapped[str] = mapped_column(Text, nullable=False)
     subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
     event: Mapped[str] = mapped_column(Text, nullable=False)
-    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     certainty: Mapped[float | None] = mapped_column(Float)
 
     __table_args__ = (
@@ -430,11 +430,11 @@ class ReminderRow(Base):
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = user_id_column()
     repeat: Mapped[str | None] = mapped_column(Text)
-    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scheduled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="scheduled")
     occurrence_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_occurrences: Mapped[int | None] = mapped_column(Integer)
-    stop_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stop_after: Mapped[datetime | None] = mapped_column(AwareDateTime())
     source_conversation_id: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str | None] = mapped_column(Text)
     payload: Mapped[dict[str, object]] = mapped_column(
@@ -445,7 +445,7 @@ class ReminderRow(Base):
     title: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'title'", persisted=True))
     body: Mapped[str | None] = mapped_column(Text, Computed("payload ->> 'body'", persisted=True))
     pause_reason: Mapped[str | None] = mapped_column(Text)
-    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paused_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 

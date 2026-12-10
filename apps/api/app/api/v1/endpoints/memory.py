@@ -5,7 +5,7 @@ Backed directly by the memory engine facade. Literal sub-paths
 parameterized /{memory_id} routes so they never shadow each other.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
@@ -42,6 +42,7 @@ from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import error_responses
 from app.services.analytics_service import capture
 from app.utils.log_identifiers import user_text_shape
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.memory import (
     MemoryCleared,
@@ -193,7 +194,7 @@ async def get_memory_episodes(
     """Journal pages for a date range (defaults to the last 14 days)."""
     user_id = _require_user_id(user)
 
-    resolved_end = end or datetime.now(UTC).date()
+    resolved_end = end or Timezone.parse_strict(user.timezone).now().date()
     resolved_start = start or resolved_end - timedelta(days=MEMORY_EPISODES_DEFAULT_DAYS - 1)
     if resolved_start > resolved_end:
         raise HTTPException(status_code=400, detail="start must be on or before end")

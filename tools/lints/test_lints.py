@@ -38,6 +38,7 @@ import run as lint_runner
 import sql_boundary
 import sql_reserved_words
 import table_registry
+import timezone_parse_display_only
 import tool_dump_boundary
 import wide_events_logging
 
@@ -607,6 +608,50 @@ def test_bare_model_dump_outside_tools_scope_is_clean(tmp_path: Path) -> None:
     src = "async def create(doc):\n    return await repo.insert(doc.model_dump())\n"
     path = _write(tmp_path, "app/services/reminders/service.py", src)
     assert tool_dump_boundary.check([path]) == []
+
+
+# --------------------------------------------------------------------------- #
+# timezone-parse-display-only
+# --------------------------------------------------------------------------- #
+
+
+def test_timezone_parse_on_a_schedule_path_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "def next_fire(cron: str, zone: str | None) -> datetime:\n"
+        "    return get_next_run_time(cron, tz=Timezone.parse(zone))\n"
+    )
+    path = _write(tmp_path, "app/services/reminder_service.py", src)
+    violations = timezone_parse_display_only.check([path])
+    assert [v.line for v in violations] == [2]
+    assert "parse_strict" in violations[0].fix
+
+
+def test_timezone_parse_at_module_level_is_flagged(tmp_path: Path) -> None:
+    path = _write(tmp_path, "app/constants/zones.py", 'HOME = Timezone.parse("Asia/Kolkata")\n')
+    assert len(timezone_parse_display_only.check([path])) == 1
+
+
+def test_timezone_parse_in_a_nested_non_text_function_is_flagged(tmp_path: Path) -> None:
+    src = (
+        "def label(zone: str) -> str:\n"
+        "    def clock() -> datetime:\n"
+        "        return Timezone.parse(zone).now()\n"
+        "    return str(clock())\n"
+    )
+    path = _write(tmp_path, "app/services/label.py", src)
+    assert [v.line for v in timezone_parse_display_only.check([path])] == [3]
+
+
+def test_timezone_parse_in_a_function_that_renders_text_is_clean(tmp_path: Path) -> None:
+    src = "def label(at: datetime, zone: str | None) -> str:\n    return Timezone.parse(zone).format(at)\n"
+    path = _write(tmp_path, "app/utils/labels.py", src)
+    assert timezone_parse_display_only.check([path]) == []
+
+
+def test_timezone_parse_strict_is_clean(tmp_path: Path) -> None:
+    src = "def zone(raw: str | None) -> Timezone:\n    return Timezone.parse_strict(raw)\n"
+    path = _write(tmp_path, "app/services/zone.py", src)
+    assert timezone_parse_display_only.check([path]) == []
 
 
 def test_nested_helper_function_still_scoped_by_module(tmp_path: Path) -> None:

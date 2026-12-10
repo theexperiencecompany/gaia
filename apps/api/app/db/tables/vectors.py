@@ -9,13 +9,14 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text
+from sqlalchemy import ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.postgresql import Base
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     created_at_column,
     owned_reference,
@@ -82,7 +83,7 @@ class CanvasEmbedding(Base):
     user_id: Mapped[str] = mapped_column(
         Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
     )
-    revision: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revision: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
     snippet: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()

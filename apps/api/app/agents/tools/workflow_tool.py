@@ -29,6 +29,7 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.decorators import with_rate_limiting
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import (
     agent_configurable,
     current_stream_writer,
@@ -61,7 +62,6 @@ from app.services.workflow.workflow_utils import (
     get_thread_id,
     success_response,
 )
-from app.utils.timezone import home_timezone_from_config
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log

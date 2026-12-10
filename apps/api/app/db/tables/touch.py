@@ -12,14 +12,14 @@ ROW_TRIGGERS_SUSPENDED = "row_triggers_suspended"
 
 CREATE_TOUCH_FUNCTIONS: tuple[str, ...] = (
     f"""
-CREATE OR REPLACE FUNCTION {ROW_TRIGGERS_SUSPENDED}() RETURNS boolean LANGUAGE sql STABLE AS $$
+CREATE OR REPLACE FUNCTION {ROW_TRIGGERS_SUSPENDED}() RETURNS boolean LANGUAGE sql STABLE SET search_path = '' AS $$
     SELECT coalesce(current_setting('{SUSPEND_ROW_TRIGGERS}', true) = 'on', false)
 $$
 """,
     f"""
-CREATE OR REPLACE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION {TOUCH_UPDATED_AT}() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
 BEGIN
-    IF {ROW_TRIGGERS_SUSPENDED}() THEN
+    IF public.{ROW_TRIGGERS_SUSPENDED}() THEN
         RETURN NEW;
     END IF;
     IF NEW.updated_at IS NOT DISTINCT FROM OLD.updated_at THEN
@@ -29,6 +29,8 @@ BEGIN
 END
 $$
 """,
+    f"COMMENT ON FUNCTION {ROW_TRIGGERS_SUSPENDED}() IS "
+    "'Whether this transaction set gaia.suspend_row_triggers, so every row trigger skips its rows'",
     "COMMENT ON FUNCTION touch_updated_at() IS "
     "'Stamps updated_at with now() on every UPDATE that did not set it itself'",
 )

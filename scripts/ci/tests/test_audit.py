@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import tarfile
 import textwrap
+import tomllib
 from typing import Any
 
 from doc_shape import mapping
@@ -887,3 +888,34 @@ def test_semgrep_requires_a_lane(tmp_path: Path, semgrep_repo: Path) -> None:
     assert proc.returncode == 1
     assert "--lane <job>/<check> is required" in proc.stderr
     assert argv == []
+
+
+# --- db-tools ---------------------------------------------------------------
+
+
+def _db_tools(tmp_path: Path, squawk: str) -> subprocess.CompletedProcess[str]:
+    mise = tmp_path / "mise.toml"
+    mise.write_text(f'[tools]\n"github:sbdchd/squawk" = "{squawk}"\ntbls = "1.97.0"\n')
+    return subprocess.run(
+        ["bash", str(SCRIPT), "db-tools"],
+        env={**os.environ, "RUNNER_TEMP": str(tmp_path), "DB_TOOLS_MISE": str(mise)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_db_tools_refuses_a_version_mise_pins_without_a_pinned_sha256(tmp_path: Path) -> None:
+    proc = _db_tools(tmp_path, "9.9.9")
+
+    assert proc.returncode == 1
+    assert "no pinned sha256 for squawk-9.9.9-linux-" in proc.stderr
+    assert not (tmp_path / "bin").exists()
+
+
+def test_db_tools_has_a_pinned_sha256_for_what_the_repo_mise_pins(tmp_path: Path) -> None:
+    repo_mise = tomllib.loads((SCRIPT.parents[2] / "mise.toml").read_text())["tools"]
+    proc = _db_tools(tmp_path, repo_mise["github:sbdchd/squawk"])
+
+    assert "no pinned sha256" not in proc.stderr

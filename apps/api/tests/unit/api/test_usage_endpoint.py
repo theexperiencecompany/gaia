@@ -5,18 +5,22 @@ Tests cover:
 - GET /api/v1/usage/history
 """
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fastapi import FastAPI
 from httpx import AsyncClient
 import pytest
 
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.schemas.usage import (
     ActivityDay,
     UsageActivityResponse,
     UsageBudget,
     UsageSummary,
 )
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import UsageQueried
 from tests.conftest import FAKE_USER
@@ -250,7 +254,12 @@ class TestGetUsageHistory:
 class TestGetUsageActivity:
     """Tests for the get usage activity endpoint."""
 
-    async def test_get_activity_returns_200(self, client: AsyncClient):
+    async def test_get_activity_returns_200_on_the_users_calendar(
+        self, client: AsyncClient, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+    ):
+        kolkata = FAKE_USER.model_copy(update={"timezone": "Asia/Kolkata"})
+        dependency: Callable[..., object] = get_current_user
+        monkeypatch.setitem(test_app.dependency_overrides, dependency, lambda: kolkata)
         mock_result = UsageActivityResponse(
             days=[
                 ActivityDay(
@@ -283,7 +292,9 @@ class TestGetUsageActivity:
         assert data["streak"] == 1
         assert data["days"][0]["date"] == "2025-01-01"
         # Default trailing window is 365 days.
-        mock_get_activity.assert_awaited_once_with("507f1f77bcf86cd799439011", 365)
+        mock_get_activity.assert_awaited_once_with(
+            "507f1f77bcf86cd799439011", 365, Timezone.parse_strict("Asia/Kolkata")
+        )
 
     async def test_get_activity_service_error_returns_500(self, client: AsyncClient):
         with patch(

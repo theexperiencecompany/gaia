@@ -7,7 +7,6 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Computed,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -27,6 +26,7 @@ from app.db.postgresql import Base
 from app.db.tables.column_kinds import own_handle
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     OnDelete,
     canonical_email,
     created_at_column,
@@ -178,10 +178,10 @@ class ShortLinkRow(Base):
     revoked: Mapped[bool] = mapped_column(
         Boolean, Computed("revoked_reason IS NOT NULL", persisted=True), nullable=False
     )
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     revoked_reason: Mapped[str | None] = mapped_column(Text)
     access: Mapped[str] = mapped_column(Text, nullable=False, server_default="unlisted")
-    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     snapshot_filename: Mapped[str | None] = mapped_column(Text)
     snapshot_mime: Mapped[str | None] = mapped_column(Text)
     snapshot_size_bytes: Mapped[int | None] = mapped_column(BigInteger)
@@ -192,7 +192,7 @@ class ShortLinkRow(Base):
     snapshot_rejected: Mapped[str | None] = mapped_column(Text)
     snapshot_max_access: Mapped[str | None] = mapped_column(Text)
     snapshot_restricted_by: Mapped[str | None] = mapped_column(Text)
-    snapshot_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    snapshot_published_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     suspended: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     updated_at: Mapped[datetime] = updated_at_column()
 

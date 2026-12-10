@@ -105,7 +105,7 @@ class ReminderScheduler(BaseSchedulerService):
             if not reminder_data.repeat:
                 raise ValueError("scheduled_at must be provided or repeat must be specified")
             first_run = get_next_run_time(
-                reminder_data.repeat, tz=Timezone.parse(reminder_data.timezone)
+                reminder_data.repeat, tz=Timezone.parse_strict(reminder_data.timezone)
             )
         schedule_config = ScheduleConfig(
             repeat=reminder_data.repeat,
@@ -216,7 +216,9 @@ class ReminderScheduler(BaseSchedulerService):
         update = ReminderUpdate(status=ReminderStatus.SCHEDULED, pause_reason=None)
         if reminder.repeat:
             validate_recurring_schedule(reminder.repeat)
-            next_run = get_next_run_time(reminder.repeat, tz=Timezone.parse(reminder.timezone))
+            next_run = get_next_run_time(
+                reminder.repeat, tz=Timezone.parse_strict(reminder.timezone)
+            )
             if self._should_continue_recurring(reminder, reminder.occurrence_count, next_run):
                 update.scheduled_at = next_run
             else:

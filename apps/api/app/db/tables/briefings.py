@@ -8,7 +8,6 @@ from sqlalchemy import (
     CheckConstraint,
     Computed,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -34,6 +33,7 @@ from app.db.tables.column_kinds import IdIssuer, external_id
 from app.db.tables.columns import (
     INTEGRATIONS_ID,
     USERS_ID,
+    AwareDateTime,
     EnumText,
     OnDelete,
     created_at_column,
@@ -110,8 +110,8 @@ class BriefingRow(Base):
     delivery_settlement_asked_goal: Mapped[bool | None] = mapped_column(Boolean)
     delivery_settlement_winds_down: Mapped[bool | None] = mapped_column(Boolean)
     delivery_done: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
-    delivery_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivery_completed_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    opened_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -156,8 +156,8 @@ class BriefingStateRow(Base):
     )
     wind_down_idle_days: Mapped[int | None] = mapped_column(Integer)
     wind_down_date: Mapped[dt.date | None] = mapped_column(Date)
-    wind_down_wound_down_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    wind_down_goal_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    wind_down_wound_down_since: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    wind_down_goal_asked_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     day_zero_hello: Mapped[dict[str, object] | None] = mapped_column(
         JSONB,
         comment="When and on which platform GAIA's first text after a link went out, set whole once",
@@ -254,7 +254,7 @@ class ScoutRecipeRow(Base):
         JSONB,
         comment="The learned ScoutWatch (playbook, sources, criteria), replaced whole on every learn",
     )
-    learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     updated_at: Mapped[datetime] = updated_at_column()
 
     __table_args__ = (
@@ -299,9 +299,9 @@ class ScoutRow(Base):
     recipe_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey("scout_recipes.id", ondelete="SET NULL")
     )
-    learned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    learned_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     failed_learns: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    next_learn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_learn_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     failed_replays: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     updated_at: Mapped[datetime] = updated_at_column()
 
@@ -327,10 +327,10 @@ class SignalMemoryRow(Base):
     external_id: Mapped[str] = mapped_column(
         Text, nullable=False, **external_id(IdIssuer.INTEGRATION)
     )
-    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    first_seen: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    last_seen: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
     times_shown: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    last_shown: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_shown: Mapped[datetime | None] = mapped_column(AwareDateTime())
     last_state: Mapped[str | None] = mapped_column(
         Text,
         comment="GAIA's own item holds an ItemState; an integration's item, the status its app shows",

@@ -94,7 +94,7 @@ class UserClock:
 
 def resolve_clock(user_timezone: str | None) -> UserClock:
     """Return the user's clock on their stored zone: an IANA name or a ±HH:MM offset."""
-    tz = Timezone.parse(user_timezone).tzinfo
+    tz = Timezone.parse_strict(user_timezone).tzinfo
     return UserClock(tz=tz, now_local=datetime.now(tz))
 
 

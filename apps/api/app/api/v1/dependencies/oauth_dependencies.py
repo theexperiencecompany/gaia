@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from datetime import datetime
 
 from fastapi import Depends, Header, HTTPException, Request, WebSocket, status
 from fastapi.exceptions import WebSocketException
@@ -21,7 +20,7 @@ from app.utils.local_auth_utils import (
     LocalSessionFailure,
     authenticate_local_session,
 )
-from app.utils.timezone import Timezone, TimezoneSource, resolve_home_timezone
+from app.utils.timezone import TimezoneSource, resolve_home_timezone
 from shared.py.wide_events import log, spawn_logged_task
 
 
@@ -242,24 +241,6 @@ async def get_current_user_ws(websocket: WebSocket) -> AuthenticatedUser:
         raise _ws_unauthenticated("session token rejected")
 
     return _require_ws_user_id(user_info)
-
-
-GET_USER_TZ_TYPE = tuple[str, datetime]
-
-
-def get_user_timezone(
-    x_timezone: str = Header(
-        default="UTC", alias="x-timezone", description="User's timezone identifier"
-    ),
-) -> GET_USER_TZ_TYPE:
-    """Return the current time in the request's x-timezone header zone (defaults to UTC).
-
-    Offset-aware and never raises on a malformed header (falls back to UTC).
-    """
-    tz = Timezone.parse(x_timezone)
-    now = tz.now()
-    log.debug(f"{LogTag.OAUTH} Resolved user timezone", timezone=tz.value, now=str(now))
-    return tz.value, now
 
 
 async def get_user_timezone_from_preferences(

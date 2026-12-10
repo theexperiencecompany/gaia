@@ -111,9 +111,8 @@ async def complete_onboarding(
             await provision_briefing_workflows(user_id)
             return _onboarding_user(existing)
 
-        timezone = onboarding_data.timezone.strip() if onboarding_data.timezone else None
-        if timezone:
-            await set_user_timezone(user_id, timezone)
+        if onboarding_data.timezone:
+            await set_user_timezone(user_id, onboarding_data.timezone)
 
         # The wizard submits only once the chosen platform's link has landed
         # (or the user went on without one), so the link is on this document.

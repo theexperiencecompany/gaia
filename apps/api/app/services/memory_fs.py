@@ -13,7 +13,7 @@ scheduler, structured logging) lives in
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from app.agents.workspace.system_docs import MEMORY_GUIDE_MD
 from app.constants.memory import (
@@ -32,6 +32,7 @@ from app.memory.projection import (
     render_facts_page,
     render_journal_page,
 )
+from app.memory.user_time import local_today
 from app.services._vfs_scheduler import HashedSyncSpec, make_scheduler, run_hashed_sync
 from app.services.storage.metrics import FsOps
 
@@ -64,7 +65,7 @@ schedule_memory_vfs_sync = make_scheduler(sync_user_memory_fs, log_name="memory_
 
 async def _fetch_projections(user_id: str) -> list[MemoryFileProjection]:
     """Pull everything the on-disk view shows from Postgres, as flat files."""
-    today = datetime.now(UTC).date()
+    today = await local_today(user_id)
     documents, episodes, memories = await asyncio.gather(
         pg_store.get_documents(user_id),
         pg_store.get_episodes_range(
