@@ -35,10 +35,16 @@ class Delta:
 
 
 def source_instant(source: Database[RawDocument]) -> Timestamp:
-    """Return the source's current operation time, which a pre-copy records before it reads."""
-    instant = source.command("ping")["operationTime"]
-    if not isinstance(instant, Timestamp):
-        raise TypeError(f"the source answered an operationTime of {type(instant).__name__}")
+    """Return the source's current operation time, which a pre-copy records before it reads.
+
+    The driver strips operationTime from command replies, and a ping is no read, so a read in a
+    session gives it.
+    """
+    with source.client.start_session() as session:
+        source[INCREMENTAL[0]].find_one({}, {"_id": 1}, session=session)
+        instant = session.operation_time
+    if instant is None:
+        raise RuntimeError("the source gave no operation time; it must be a replica set")
     return instant
 
 
