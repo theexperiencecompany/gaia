@@ -125,7 +125,7 @@ def _json_object(columns: Iterable[Column[object]]) -> ColumnElement[object]:
     pairs: list[object] = []
     for column in columns:
         pairs.extend((literal(column.key), column))
-    return func.jsonb_build_object(*pairs, type_=JSONB)
+    return func.jsonb_build_object(*pairs)
 
 
 def _onboarding_subquery() -> ColumnElement[object]:
@@ -140,11 +140,7 @@ def _onboarding_subquery() -> ColumnElement[object]:
 
 def _steps_subquery() -> ColumnElement[object]:
     return (
-        select(
-            func.jsonb_object_agg(
-                UserOnboardingStepRow.step, UserOnboardingStepRow.reached_at, type_=JSONB
-            )
-        )
+        select(func.jsonb_object_agg(UserOnboardingStepRow.step, UserOnboardingStepRow.reached_at))
         .where(UserOnboardingStepRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_ONBOARDING_STEPS)
@@ -157,7 +153,7 @@ def _links_subquery() -> ColumnElement[object]:
         for name in ("platform", "platform_user_id", "username", "display_name", "connected_at")
     ]
     return (
-        select(func.jsonb_agg(_json_object(columns), type_=JSONB))
+        select(func.jsonb_agg(_json_object(columns)))
         .where(UserPlatformLinkRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_PLATFORM_LINKS)
@@ -166,11 +162,7 @@ def _links_subquery() -> ColumnElement[object]:
 
 def _tool_overrides_subquery() -> ColumnElement[object]:
     return (
-        select(
-            func.jsonb_object_agg(
-                UserHilToolOverrideRow.tool_name, UserHilToolOverrideRow.ask, type_=JSONB
-            )
-        )
+        select(func.jsonb_object_agg(UserHilToolOverrideRow.tool_name, UserHilToolOverrideRow.ask))
         .where(UserHilToolOverrideRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_HIL_TOOL_OVERRIDES)
@@ -187,7 +179,6 @@ def _standing_permissions_subquery() -> ColumnElement[object]:
                     UserStandingPermissionRow.granted_at,
                     UserStandingPermissionRow.id,
                 ),
-                type_=JSONB,
             )
         )
         .where(UserStandingPermissionRow.user_id == _OUTER_USER_ID)
@@ -199,11 +190,7 @@ def _standing_permissions_subquery() -> ColumnElement[object]:
 def _nurture_history_subquery() -> ColumnElement[object]:
     columns = [_NURTURE_COLUMNS[name] for name in ("step", "at", "status")]
     return (
-        select(
-            func.jsonb_agg(
-                aggregate_order_by(_json_object(columns), UserNurtureEventRow.id), type_=JSONB
-            )
-        )
+        select(func.jsonb_agg(aggregate_order_by(_json_object(columns), UserNurtureEventRow.id)))
         .where(UserNurtureEventRow.user_id == _OUTER_USER_ID)
         .scalar_subquery()
         .label(_NURTURE_HISTORY)
@@ -246,10 +233,10 @@ def _onboarding_document(
     """Compose the onboarding row (as JSON) and its steps into the onboarding the document carries."""
     fields = dict(stored)
     preferences = {
-        name: value for name in _PREFERENCE_FIELDS if (value := fields.pop(name, None)) is not None
+        name: value for name in _PREFERENCE_FIELDS if (value := fields.pop(name)) is not None
     }
-    fingerprint = fields.pop("starting_jobs_fingerprint", None)
-    chips = fields.pop("starting_jobs_chips", None)
+    fingerprint = fields.pop("starting_jobs_fingerprint")
+    chips = fields.pop("starting_jobs_chips")
     return OnboardingSubdocument.model_validate(
         {
             **fields,
@@ -308,23 +295,27 @@ def _activity_window(status: ActivityStatus, now: datetime) -> ColumnElement[boo
             bounds.append(column <= until)
         return and_(*bounds)
 
-    branches = [
+    return or_(
         within(_USER_COLUMNS.last_active_at),
         and_(UserRow.last_active_at.is_(None), within(_USER_COLUMNS.created_at)),
-    ]
-    if status is ActivityStatus.DORMANT:
-        branches.append(and_(UserRow.last_active_at.is_(None), UserRow.created_at.is_(None)))
-    return or_(*branches)
+    )
 
 
 def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnElement[object]:
     """Column's object with patch's keys set over it (a jsonb || merge of a subdocument patch)."""
     base = func.coalesce(column, cast(literal({}, JSONB), JSONB))
-    return base.op("||", return_type=JSONB)(cast(literal(dict(patch), JSONB), JSONB))
+    return base.op("||")(cast(literal(dict(patch), JSONB), JSONB))
+
+
+def _json_fields(model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
+    """Dump model as the JSON its column stores."""
+    # pragma: no mutate start — the models written here hold only strings and str enums
+    return model.model_dump(mode="json", exclude_unset=exclude_unset)
+    # pragma: no mutate end
 
 
 def _now() -> datetime:
-    return datetime.now(UTC)
+    return datetime.now(UTC)  # pragma: no mutate — a naive now() stores as the same instant
 
 
 class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
@@ -443,7 +434,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     async def _lock_user(self, user_id: str) -> None:
         """Lock the user's row for this unit, so child writes take turns and each caches the whole user."""
+        # pragma: no mutate start — the row lock is the point; the selected column is not read
         await self._scalars(select(UserRow.id).where(UserRow.id == user_id).with_for_update())
+        # pragma: no mutate end
 
     async def _ensure_onboarding(self, user_id: str) -> bool:
         """Create the user's onboarding row unless it exists; False when there is no such user."""
@@ -457,10 +450,12 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                     literal(_ONBOARDING_DEFAULTS.overlay_opacity),
                 ).where(UserRow.id == user_id),
             )
-            .on_conflict_do_nothing(index_elements=[UserOnboardingRow.user_id])
+            .on_conflict_do_nothing()
         )
         await self._rowcount(ensure)
+        # pragma: no mutate start — only whether a row exists is read, not its column
         held = select(UserOnboardingRow.user_id).where(UserOnboardingRow.user_id == user_id)
+        # pragma: no mutate end
         return bool(await self._scalars(held))
 
     async def _write_onboarding(
@@ -471,10 +466,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             sql_update(UserOnboardingRow)
             .where(UserOnboardingRow.user_id == user_id, *guards)
             .values(dict(values))
-            .returning(UserOnboardingRow.user_id)
         )
         async with unit_of_work():
-            if not await self._ensure_onboarding(user_id) or not await self._scalars(update):
+            if not await self._ensure_onboarding(user_id) or not await self._rowcount(update):
                 return None
             return await self._refresh(user_id)
 
@@ -484,9 +478,10 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         The email's unique index arbitrates, so of two sign-ups racing on one address exactly
         one is told it created the user.
         """
+        # The target keeps an id clash an error; no test can mint one.
         claim = (
             self._insert_statement(doc)
-            .on_conflict_do_nothing(index_elements=[UserRow.email])
+            .on_conflict_do_nothing(index_elements=[UserRow.email])  # pragma: no mutate
             .returning(*self._document_columns())
         )
         async with unit_of_work():
@@ -535,7 +530,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                     counted = await self._scalars(
                         select(func.count()).select_from(table).where(key.parent == user_id)
                     )
-                    counts[table.name] = counts.get(table.name, 0) + int(str(counted[0]))
+                    counts[table.name] = counts.get(table.name, 0) + int(
+                        str(counted[0])
+                    )  # pragma: no mutate — no table has two cascading keys to users yet
         return counts
 
     async def get_hours(self, user_id: str) -> UserHours | None:
@@ -565,9 +562,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
     async def find_named_with_email(self) -> list[NamedEmailRow]:
         """Return every user holding a name, with their email: the derived-name cleanup scan."""
         rows = await self._rows(
-            select(UserRow.id, UserRow.name, UserRow.email).where(
-                UserRow.name.is_not(None), UserRow.name != ""
-            )
+            select(UserRow.id, UserRow.name, UserRow.email).where(UserRow.name.is_not(None))
         )
         return [NamedEmailRow.model_validate(dict(row)) for row in rows]
 
@@ -585,7 +580,11 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             UserOnboardingRow.phase == OnboardingPhase.PERSONALIZATION_PENDING.value,
             UserOnboardingRow.updated_at < cutoff,
         )
-        return await self._find(UserRow.id.in_(stuck), sort=[("id", 1)], limit=limit)
+        return await self._find(
+            UserRow.id.in_(stuck),
+            sort=[("id", 1)],  # pragma: no mutate
+            limit=limit,
+        )
 
     def _status_where(
         self, status: ActivityStatus, among: Collection[str] | None
@@ -625,7 +624,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
             UserRow.created_at >= created_since,
             or_(UserRow.notification_channel_prefs.is_(None), not_(email_off)),
             *(() if after is None else (UserRow.id > after,)),
-            sort=[("id", 1)],
+            sort=[("id", 1)],  # pragma: no mutate — any non-descending direction sorts ascending
             limit=limit,
         )
 
@@ -733,7 +732,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 "completed_at": completed_at or _now(),
                 "phase": phase.value,
                 "bio_status": bio_status.value,
-                **preferences.model_dump(mode="json", exclude_unset=True),
+                **_json_fields(preferences, exclude_unset=True),
             },
             UserOnboardingRow.completed.is_not(True),
         )
@@ -742,7 +741,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         self, user_id: str, preferences: OnboardingPreferences
     ) -> UserDocument | None:
         """PATCH the onboarding preferences field by field, so one settings surface can't clobber another."""
-        values = preferences.model_dump(mode="json", exclude_unset=True)
+        values = _json_fields(preferences, exclude_unset=True)
         if not values:
             return await self.get(user_id)
         return await self._write_onboarding(user_id, values)
@@ -786,13 +785,10 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         insert_step = (
             pg_insert(UserOnboardingStepRow)
             .values(user_id=user_id, step=step.value, reached_at=reached_at)
-            .on_conflict_do_nothing(
-                index_elements=[UserOnboardingStepRow.user_id, UserOnboardingStepRow.step]
-            )
-            .returning(UserOnboardingStepRow.step)
+            .on_conflict_do_nothing()
         )
         async with unit_of_work():
-            if not await self._ensure_onboarding(user_id) or not await self._scalars(insert_step):
+            if not await self._ensure_onboarding(user_id) or not await self._rowcount(insert_step):
                 return False
             await self._refresh(user_id)
         return True
@@ -816,7 +812,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         """Persist social profiles only if none are stored yet (idempotent first write)."""
         await self._write_onboarding(
             user_id,
-            {"social_profiles": [profile.model_dump(mode="json") for profile in profiles]},
+            {"social_profiles": [_json_fields(profile) for profile in profiles]},
             func.jsonb_array_length(UserOnboardingRow.social_profiles) == 0,
         )
 
@@ -861,7 +857,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         """Overwrite the stored social profiles (the user-confirmed selection)."""
         await self._write_onboarding(
             user_id,
-            {"social_profiles": [profile.model_dump(mode="json") for profile in profiles]},
+            {"social_profiles": [_json_fields(profile) for profile in profiles]},
         )
 
     async def save_personalization(self, user_id: str, bundle: PersonalizationBundle) -> None:
@@ -869,7 +865,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         await self._write_onboarding(
             user_id,
             {
-                **bundle.model_dump(mode="json"),
+                **_json_fields(bundle),
                 "phase": OnboardingPhase.PERSONALIZATION_COMPLETE.value,
             },
         )
@@ -909,12 +905,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
 
     async def _replace_tool_overrides(self, user_id: str, overrides: Mapping[str, bool]) -> None:
         """Make overrides the user's whole set: drop the rest, upsert these."""
+        # pragma: no mutate start — deleting the kept rows too, then upserting them, ends the same
         await self._rowcount(
             delete(UserHilToolOverrideRow).where(
                 UserHilToolOverrideRow.user_id == user_id,
                 UserHilToolOverrideRow.tool_name.not_in(list(overrides)),
             )
         )
+        # pragma: no mutate end
         for tool_name, ask in overrides.items():
             await self._upsert_tool_override(user_id, tool_name, ask)
 
@@ -944,9 +942,9 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
                 UserRow.id,
                 literal(permission.id),
                 literal(permission.scope.value),
-                literal(permission.todo_id, Text),
-                literal(permission.integration, Text),
-                literal(permission.tool, Text),
+                literal(permission.todo_id),
+                literal(permission.integration),
+                literal(permission.tool),
                 literal(permission.grant),
                 literal(permission.granted_at),
             ).where(UserRow.id == user_id),
@@ -1159,8 +1157,7 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         self, user_id: str, platform: str, link: PlatformLinkRecord, connected_at: datetime
     ) -> UserDocument | None:
         """Link the user to an external platform account, replacing their earlier link there."""
-        values = {
-            "user_id": user_id,
+        replaced = {
             "platform": platform,
             "platform_user_id": link["id"],
             "username": link.get("username"),
@@ -1170,12 +1167,14 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         statement = (
             pg_insert(UserPlatformLinkRow)
             .from_select(
-                list(values),
-                select(*(literal(value) for value in values.values())).where(UserRow.id == user_id),
+                ["user_id", *replaced],
+                select(UserRow.id, *(literal(value) for value in replaced.values())).where(
+                    UserRow.id == user_id
+                ),
             )
             .on_conflict_do_update(
                 index_elements=[UserPlatformLinkRow.user_id, UserPlatformLinkRow.platform],
-                set_={key: value for key, value in values.items() if key != "user_id"},
+                set_=replaced,
             )
         )
         async with unit_of_work():

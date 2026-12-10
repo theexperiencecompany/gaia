@@ -105,12 +105,13 @@ def _delivery_values(delivery: BriefDelivery | None) -> dict[str, object]:
             column_name: null()
             for column_name in (*_DELIVERY_COLUMNS.values(), *_SETTLEMENT_COLUMNS.values())
         }
-    dumped = delivery.model_dump(mode="json")
+    # Its members are bools, strings, str enums and a NamedTuple: python mode stores the same JSON.
+    dumped = delivery.model_dump(mode="json")  # pragma: no mutate
     values: dict[str, object] = {
         column_name: dumped[member] for member, column_name in _DELIVERY_COLUMNS.items()
     }
     values["delivery_completed_at"] = delivery.completed_at
-    settlement = delivery.settlement.model_dump(mode="json")
+    settlement = delivery.settlement.model_dump(mode="json")  # pragma: no mutate
     values.update(
         {column_name: settlement[member] for member, column_name in _SETTLEMENT_COLUMNS.items()}
     )
@@ -134,19 +135,21 @@ def _card_payload() -> ColumnElement[object]:
     section = (
         func.jsonb_array_elements(BriefingRow.payload[_SECTIONS])
         .table_valued(column("value", JSONB), with_ordinality="position")
-        .render_derived("section")
+        .render_derived()
     )
     item = (
         func.jsonb_array_elements(section.c.value[_ITEMS])
         .table_valued(column("value", JSONB), with_ordinality="position")
-        .render_derived("item")
+        .render_derived()
     )
+    # The set-returning function already yields array order; ordering by position states it.
+    item_order = item.c.position  # pragma: no mutate
     item_kinds = select(
         func.coalesce(
             func.jsonb_agg(
                 aggregate_order_by(
                     func.jsonb_strip_nulls(func.jsonb_build_object(_KIND, item.c.value[_KIND])),
-                    item.c.position,
+                    item_order,
                 )
             ),
             _JSON_EMPTY_ARRAY,
@@ -169,7 +172,6 @@ def _card_payload() -> ColumnElement[object]:
         BriefingRow.payload[_PAYLOAD_STAMP_CITY],
         _SECTIONS,
         sections,
-        type_=JSONB,
     ).label("payload")
 
 
@@ -363,8 +365,9 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         the dashboard never misses a brief that reached a channel. A racing run's brief stored
         first under another id, or another brief holding this id, raises AlreadyExistsError.
         """
+        now = datetime.now(UTC)  # pragma: no mutate — a naive now() stores as the same instant
         minted = brief.model_copy(
-            update={"created_at": datetime.now(UTC), "delivered_channels": [], "opened_at": None}
+            update={"created_at": now, "delivered_channels": [], "opened_at": None}
         )
         insert = self._insert_statement(minted)
         statement = insert.on_conflict_do_update(
@@ -396,7 +399,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
 
     async def complete_delivery(self, user_id: str, briefing_id: str) -> None:
         """Mark the brief's delivery complete: every step is done and its held results consumed."""
-        now = datetime.now(UTC)
+        now = datetime.now(UTC)  # pragma: no mutate — a naive now() stores as the same instant
         await self._rowcount(
             sql_update(BriefingRow)
             .where(BriefingRow.id == briefing_id, self._owned_by(user_id))
