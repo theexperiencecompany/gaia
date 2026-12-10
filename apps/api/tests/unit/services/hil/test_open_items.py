@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -92,7 +93,7 @@ async def _committed(approval_id: str, **_: object) -> LedgerDecision:
     return LedgerDecision(committed=True, approval_id=approval_id, outcome=None, action=None)
 
 
-def _waiting(*rows: ApprovalLedgerDocument) -> object:
+def _waiting(*rows: ApprovalLedgerDocument) -> AbstractContextManager[AsyncMock]:
     numbered = [PendingApproval(number=n, row=row) for n, row in enumerate(rows, start=1)]
     return patch(f"{MODULE}.pending_approvals", AsyncMock(return_value=numbered))
 

@@ -84,7 +84,9 @@ def _answer_item(text: str) -> ToolCall:
 
 def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
     """Point the scripted answer at the open item the chat agent was shown."""
-    stack.comms_model.responses[at].tool_calls[0]["args"]["item_id"] = item_id
+    scripted = stack.comms_model.responses[at]
+    assert isinstance(scripted, AIMessage)
+    scripted.tool_calls[0]["args"]["item_id"] = item_id
 
 
 def _ask(question: str = QUESTION, **args: Any) -> Any:

@@ -3,10 +3,10 @@
 from typing import Annotated
 
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import tool
+from langchain_core.tools import ToolException, tool
 
 from app.constants.hil import ANSWER_OPEN_ITEM_TOOL_NAME, ApprovalDecision
-from app.models.agent_models import agent_configurable, get_user_id
+from app.models.agent_models import get_user_id, read_agent_configurable
 from app.services.hil.open_items import ItemAnswer, answer_open_item as answer_item
 from shared.py.wide_events import log
 
@@ -30,7 +30,9 @@ async def answer_open_item(
     Call it once per item the user's message answered, with that item's id. Never answer an
     item the user did not answer, and never guess a decision they did not give.
     """
-    conversation_id = agent_configurable(config).get("thread_id", "")
+    conversation_id = read_agent_configurable(config).thread_id
+    if conversation_id is None:
+        raise ToolException("This run has no chat, so there is no item to answer here.")
     user_id = get_user_id(config)
     taken = await answer_item(user_id, conversation_id, item_id, ItemAnswer(decision, text))
     log.set(tool={"name": "answer_open_item", "decision": decision, "taken": taken})
