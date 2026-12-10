@@ -6,6 +6,7 @@ Needs OPENAI_API_KEY (or COMMS_EVAL_VIA_OPENROUTER=1). Two model calls per case:
 model's own call_executor for the request, then the step right after the hand-off.
 """
 
+import re
 from typing import Any, cast
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -29,17 +30,25 @@ TASK_ID = "7b2e91"
 REQUEST = "add renew my passport to my todos for friday"
 #: Longer than this is a restatement or a preview, not an acknowledgement.
 ACK_MAX_CHARS = 80
+REMINDER_REQUEST = "remind me to stretch my back in 2 minutes"
+#: An acknowledgement that says any of these confirms what only the result can (Dec 8: two "done"s).
+OUTCOME_CLAIM = re.compile(
+    r"\b(done|set|scheduled|i[’']?ll (remind|ping|nudge|text|message)|you[’']?ll get)\b",
+    re.IGNORECASE,
+)
 
 
-async def _after_hand_off(source: ConversationSource, reacted: str | None) -> AIMessage:
-    """Return the model's step right after its own hand-off of REQUEST."""
+async def _after_hand_off(
+    source: ConversationSource, reacted: str | None, request: str = REQUEST
+) -> AIMessage:
+    """Return the model's step right after its own hand-off of request."""
     model = _model().bind_tools(list(comms_tools().values()))
     config: Any = {"configurable": {"thread_id": f"conv-ack-{source}"}}
     built = await comms_turn_messages(
-        query=f"{MESSAGE_HANDLE.format(seq=1)}{REQUEST}", scope=MessageScope(source=source)
+        query=f"{MESSAGE_HANDLE.format(seq=1)}{request}", scope=MessageScope(source=source)
     )
     if reacted is not None:
-        at = next(i for i, message in enumerate(built) if REQUEST in str(message.content))
+        at = next(i for i, message in enumerate(built) if request in str(message.content))
         built.insert(at + 1, HumanMessage(content=REACTION_NOTE.format(emoji=reacted)))
     ordered = manage_system_prompts_node(cast(Any, {"messages": built}), config, None)
     first = cast(AIMessage, await model.ainvoke(ordered["messages"]))
@@ -70,3 +79,16 @@ async def test_a_hand_off_gets_a_few_words_of_acknowledgement(
         STAY_SILENT_TOOL_NAME,
         CALL_EXECUTOR_NAME,
     }
+
+
+@pytest.mark.parametrize("attempt", range(REPEATS))
+@pytest.mark.parametrize("source", [ConversationSource.WEB, ConversationSource.TELEGRAM])
+async def test_a_reminder_hand_off_never_confirms_what_only_the_result_can(
+    source: ConversationSource, attempt: int
+) -> None:
+    """The result reply is the one confirmation; an ack that says "done" makes it two."""
+    step = await _after_hand_off(source, None, REMINDER_REQUEST)
+
+    text = step.text.strip()
+    assert 0 < len(text) <= ACK_MAX_CHARS, step
+    assert not OUTCOME_CLAIM.search(text), text
