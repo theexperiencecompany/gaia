@@ -19,6 +19,12 @@ LANGGRAPH_SETUP_LOCK_ID = 743_001_994
 LANGGRAPH_SETUP_LOCK_POLL_SECONDS = 0.5
 # Two minutes of asking, then setup fails loud: far beyond one starter's DDL.
 LANGGRAPH_SETUP_LOCK_ATTEMPTS = 240
+# setup() indexes thread_id on each table whose primary key already leads with it: pure write cost.
+LANGGRAPH_REDUNDANT_INDEXES = (
+    "checkpoints_thread_id_idx",
+    "checkpoint_blobs_thread_id_idx",
+    "checkpoint_writes_thread_id_idx",
+)
 
 # The class half of the (class, hashtext(integration_id)) transaction lock that serializes
 # replacing one id's stored tools: the API and the worker both store a provider's tools at boot.

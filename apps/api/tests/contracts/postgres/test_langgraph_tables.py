@@ -62,3 +62,18 @@ async def test_a_second_run_on_a_migrated_database_changes_nothing(empty_databas
     await migrate_langgraph_tables(empty_database)
 
     assert await _tables(empty_database) == before
+
+
+async def test_the_checkpoint_tables_keep_no_index_their_primary_key_already_covers(
+    empty_database: str,
+) -> None:
+    await migrate_langgraph_tables(empty_database)
+
+    connection = await asyncpg.connect(empty_database)
+    try:
+        rows = await connection.fetch(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname LIKE '%thread_id_idx'"
+        )
+    finally:
+        await connection.close()
+    assert [row["indexname"] for row in rows] == []

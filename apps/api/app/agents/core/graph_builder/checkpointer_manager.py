@@ -19,10 +19,12 @@ from langgraph.checkpoint.postgres.aio import (
 )
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow, TupleRow
+from psycopg.sql import SQL, Identifier
 from psycopg_pool import AsyncConnectionPool
 
 from app.config.settings import settings
 from app.constants.db import (
+    LANGGRAPH_REDUNDANT_INDEXES,
     LANGGRAPH_SETUP_LOCK_ATTEMPTS,
     LANGGRAPH_SETUP_LOCK_ID,
     LANGGRAPH_SETUP_LOCK_POLL_SECONDS,
@@ -36,7 +38,7 @@ class _SessionSettings(TypedDict):
 
 
 #: Every checkpointer connection's session: autocommit, since the saver's DDL builds indexes
-#: concurrently, and no prepared statements, which a connection pooler refuses.
+#: concurrently, and every query prepared on first run (PgBouncer tracks protocol-level ones).
 SESSION_SETTINGS = _SessionSettings(autocommit=True, prepare_threshold=0)
 
 
@@ -99,7 +101,7 @@ class CheckpointerManager:
 
 
 async def migrate_langgraph_tables(conninfo: str) -> None:
-    """Create or migrate the checkpointer's tables, one starter at a time."""
+    """Create or migrate the checkpointer's tables, one starter at a time, minus their redundant indexes."""
     # A session lock on an autocommit connection, held across the setup, so concurrent
     # starters (dev API replicas, xdist workers, two release runners) run the DDL in turn.
     async with await AsyncConnection.connect(conninfo, **SESSION_SETTINGS) as conn:
@@ -107,6 +109,10 @@ async def migrate_langgraph_tables(conninfo: str) -> None:
         try:
             # The saver sets dict rows on every cursor it opens, as on the pool.
             await AsyncPostgresSaver(conn=cast(AsyncConnection[DictRow], conn)).setup()
+            for index in LANGGRAPH_REDUNDANT_INDEXES:
+                await conn.execute(
+                    SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(Identifier(index))
+                )
         finally:
             await conn.execute("SELECT pg_advisory_unlock(%s)", (LANGGRAPH_SETUP_LOCK_ID,))
 
