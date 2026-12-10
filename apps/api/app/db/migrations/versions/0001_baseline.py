@@ -466,6 +466,19 @@ _INDEXES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
 )
 
 
+def _unfork_memory_chains() -> None:
+    """Keep each memory's earliest successor linked; an older build superseded some memories twice.
+
+    A later sibling keeps its root_id, so its chain's history still lists it.
+    """
+    op.execute(
+        "UPDATE memories SET parent_id = NULL FROM ("
+        "SELECT id, row_number() OVER (PARTITION BY parent_id ORDER BY created_at, id) AS position "
+        "FROM memories WHERE parent_id IS NOT NULL) AS sibling "
+        "WHERE memories.id = sibling.id AND sibling.position > 1"
+    )
+
+
 def _create_indexes() -> None:
     # Redundant: ix_memories_user_category, _user_created and _user_latest each lead with user_id.
     op.drop_index("ix_memories_user_id", table_name="memories", if_exists=True)
@@ -750,6 +763,7 @@ def upgrade() -> None:
     # Superseded by memory_embeddings; a build before pgvector left it behind.
     op.execute("DROP TABLE IF EXISTS memory_vectors")
     _create_tables()
+    _unfork_memory_chains()
     _create_indexes()
     _drop_redundant_indexes()
     _adopt_legacy_columns()

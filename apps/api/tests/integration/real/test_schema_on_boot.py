@@ -151,3 +151,60 @@ async def test_the_release_step_drops_core_documents_of_a_retired_type(
     async with await psycopg.AsyncConnection.connect(fresh_database) as conn:
         cursor = await conn.execute("SELECT doc_type FROM memory_documents")
         assert await cursor.fetchall() == [("user_md",)]
+
+
+async def test_the_release_step_unforks_a_memory_superseded_twice(
+    fresh_database: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: an older build superseded one memory twice, and uq_memories_parent refused the fork."""
+    parent, first, second, grandchild = uuid4(), uuid4(), uuid4(), uuid4()
+    async with await psycopg.AsyncConnection.connect(fresh_database, autocommit=True) as conn:
+        await conn.execute(
+            "CREATE TABLE memories (id uuid PRIMARY KEY, user_id varchar NOT NULL,"
+            " kind varchar(20) NOT NULL, content text NOT NULL, category_path varchar(255) NOT NULL,"
+            " occurred_start timestamptz, occurred_end timestamptz, mentioned_at timestamptz NOT NULL,"
+            " version integer NOT NULL, is_latest boolean NOT NULL, parent_id uuid, root_id uuid,"
+            " relation_type varchar(20), is_forgotten boolean NOT NULL, forget_after timestamptz,"
+            " forget_reason varchar(200), source_type varchar(20) NOT NULL, source_id varchar,"
+            " importance double precision NOT NULL, metadata_json jsonb NOT NULL,"
+            " search_tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,"
+            " created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,"
+            " shelf_life varchar(20) NOT NULL DEFAULT 'durable')"
+        )
+        for memory, parent_id, age in (
+            (parent, None, 4),
+            (first, parent, 3),
+            (second, parent, 2),
+            (grandchild, first, 1),
+        ):
+            await conn.execute(
+                "INSERT INTO memories (id, user_id, kind, content, category_path, mentioned_at,"
+                " version, is_latest, parent_id, root_id, relation_type, is_forgotten, source_type,"
+                " importance, metadata_json, created_at, updated_at) VALUES (%(id)s, %(user)s,"
+                " 'fact', 'x', 'a', now(), 1, true, %(parent)s, %(root)s,"
+                " CASE WHEN %(parent)s::uuid IS NULL THEN NULL ELSE 'updates' END, false,"
+                " 'conversation', 0.5, '{}', now() - make_interval(hours => %(age)s), now())",
+                {
+                    "id": memory,
+                    "user": "6812f0b3c9a14e2b7d5a91cc",
+                    "parent": parent_id,
+                    "root": None if parent_id is None else parent,
+                    "age": age,
+                },
+            )
+    monkeypatch.setattr(settings, "POSTGRES_URL", fresh_database)
+    _run_as(monkeypatch, DeploymentKind.PRODUCTION)
+
+    await migrate_schema()
+
+    async with await psycopg.AsyncConnection.connect(fresh_database) as conn:
+        cursor = await conn.execute("SELECT id, parent_id, root_id FROM memories")
+        links = {
+            memory: (parent_id, root_id) for memory, parent_id, root_id in await cursor.fetchall()
+        }
+    assert links == {
+        parent: (None, None),
+        first: (parent, parent),
+        second: (None, parent),
+        grandchild: (first, parent),
+    }
