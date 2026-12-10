@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Render scripts.email_judgment_replay's output as one HTML table, disagreements first.
+"""Render two scripts.email_judgment_replay runs over one window as one HTML table.
 
-Standard library only, so it runs anywhere the replay's output was saved:
+The first run gives today's filter, what the user did and the first judge; the second gives
+the tuned judge and its lessons, matched by Gmail message id. Rows where today's filter and
+the tuned judge split come first. Standard library only:
 
-    python3 apps/api/scripts/email_judgment_report.py replay.out results.html
+    python3 apps/api/scripts/email_judgment_report.py first.out tuned.out results.html
 """
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from html import escape
 import json
@@ -16,22 +18,38 @@ import sys
 
 MARKER = "REPLAY_JSON "
 NEEDS_YOU = "needs_you"
+VERDICTS = (NEEDS_YOU, "fyi", "junk", "cold_pitch")
 _CURRENT_LABELS = {
     "reply": "needs you (reply)",
     "act": "needs you (act)",
     "fyi": "FYI",
     "junk": "junk",
 }
+# Today's filter has no cold-pitch class: its junk covers both. Other labels make no kind claim.
+_KINDS = {"FYI": "fyi", "junk": "junk"}
+_KINDS_NEW = {"cold_pitch": "junk"}
+_NOT_RERUN = "not in rerun"
+
+Payload = Mapping[str, object]
+
+
+@dataclass(frozen=True)
+class Verdict:
+    """One judge's answer for one email."""
+
+    verdict: str
+    reason: str
 
 
 @dataclass(frozen=True)
 class Row:
     """One email as the table shows it."""
 
-    raw: Mapping[str, object]
+    raw: Payload
     current: str
     current_needs_you: bool
-    new: str
+    first: Verdict
+    tuned: Verdict
     did: str
     engaged: bool
     ignored: bool
@@ -39,19 +57,15 @@ class Row:
 
     @property
     def rank(self) -> int:
-        """Sort key: 0 the two judges split on needs-you, 1 they differ otherwise, 2 they agree."""
-        if self.current_needs_you != (self.new == NEEDS_YOU):
+        """Sort key: 0 today's filter and the tuned judge split on needs-you, 1 differ in kind, 2 agree."""
+        if self.current_needs_you != (self.tuned.verdict == NEEDS_YOU):
             return 0
         kind = _KINDS.get(self.current)
-        return 1 if kind is not None and kind != _KINDS_NEW.get(self.new, self.new) else 2
+        tuned = _KINDS_NEW.get(self.tuned.verdict, self.tuned.verdict)
+        return 1 if kind is not None and kind != tuned else 2
 
 
-# Today's filter has no cold-pitch class: its junk covers both. Other labels make no kind claim.
-_KINDS = {"FYI": "fyi", "junk": "junk"}
-_KINDS_NEW = {"cold_pitch": "junk"}
-
-
-def _current(row: Mapping[str, object]) -> tuple[str, bool]:
+def _current(row: Payload) -> tuple[str, bool]:
     """Name what today's filter did with the email, and whether that put it on the user."""
     verdict = row["current"]
     founder = row["founder"]
@@ -71,7 +85,7 @@ def _current(row: Mapping[str, object]) -> tuple[str, bool]:
     return label, needs
 
 
-def _did(founder: Mapping[str, object]) -> tuple[str, bool, bool]:
+def _did(founder: Payload) -> tuple[str, bool, bool]:
     parts: list[str] = []
     todo = founder.get("todo")
     if founder.get("replied"):
@@ -98,63 +112,73 @@ def _did(founder: Mapping[str, object]) -> tuple[str, bool, bool]:
     return ", ".join(parts), engaged, ignored
 
 
-def _rows(data: Mapping[str, object]) -> list[Row]:
-    rows: list[Row] = []
+def _verdict(raw: Payload) -> Verdict:
+    candidate = raw["candidate"]
+    assert isinstance(candidate, dict)
+    return Verdict(str(candidate["verdict"]), str(candidate["reason"]))
+
+
+def _raw_rows(data: Payload) -> list[Payload]:
     accounts = data["accounts"]
     assert isinstance(accounts, list)
-    for account in accounts:
-        for raw in account["rows"]:
-            current, needs = _current(raw)
-            did, engaged, ignored = _did(raw["founder"])
-            rows.append(
-                Row(
-                    raw,
-                    current,
-                    needs,
-                    raw["candidate"]["verdict"],
-                    did,
-                    engaged,
-                    ignored,
-                    bool(raw["founder"]["todo"]),
-                )
+    return [raw for account in accounts for raw in account["rows"]]
+
+
+def _rows(first: Payload, tuned: Payload) -> list[Row]:
+    tuned_by_id = {str(raw["message_id"]): _verdict(raw) for raw in _raw_rows(tuned)}
+    rows: list[Row] = []
+    for raw in _raw_rows(first):
+        current, needs = _current(raw)
+        founder = raw["founder"]
+        assert isinstance(founder, dict)
+        did, engaged, ignored = _did(founder)
+        missing = Verdict(_NOT_RERUN, "")
+        tuned_verdict = tuned_by_id.get(str(raw["message_id"]), missing)
+        rows.append(
+            Row(
+                raw,
+                current,
+                needs,
+                _verdict(raw),
+                tuned_verdict,
+                did,
+                engaged,
+                ignored,
+                bool(founder.get("todo")),
             )
-    rows.sort(key=lambda r: (r.rank, str(r.raw["date"])), reverse=False)
+        )
+    rows.sort(key=lambda r: (r.rank, str(r.raw["date"])))
     return rows
 
 
-def _counts(rows: list[Row]) -> list[tuple[str, str]]:
-    current = Counter(r.current for r in rows)
-    new = Counter(r.new for r in rows)
-    engaged = [r for r in rows if r.engaged]
-    ignored = [r for r in rows if r.ignored]
-    split = sum(1 for r in rows if r.rank == 0)
-    todo_rows = [r for r in rows if r.has_todo]
+def _scoreboard(rows: list[Row]) -> list[tuple[str, int, int, int]]:
+    """Return one line per measure: today's filter, the first judge and the tuned judge."""
+    never_opened = [r for r in rows if r.ignored]
+    replied = [r for r in rows if r.engaged]
+    todo = [r for r in rows if r.has_todo]
+    judges: tuple[Callable[[Row], bool], ...] = (
+        lambda r: r.current_needs_you,
+        lambda r: r.first.verdict == NEEDS_YOU,
+        lambda r: r.tuned.verdict == NEEDS_YOU,
+    )
 
-    def flagged(subset: list[Row], *, new_judge: bool) -> int:
-        return sum(1 for r in subset if (r.new == NEEDS_YOU if new_judge else r.current_needs_you))
+    def line(label: str, subset: list[Row]) -> tuple[str, int, int, int]:
+        a, b, c = (sum(1 for r in subset if judge(r)) for judge in judges)
+        return label, a, b, c
 
-    return [
-        ("Emails replayed", str(len(rows))),
-        ("Today's filter", ", ".join(f"{k}: {v}" for k, v in current.most_common())),
-        ("New judge", ", ".join(f"{k}: {v}" for k, v in new.most_common())),
-        ("Split on 'needs you'", str(split)),
-        ("Differ in kind only", str(sum(1 for r in rows if r.rank == 1))),
-        (
-            "Emails you replied to or starred",
-            f"{len(engaged)}: today's filter flagged {flagged(engaged, new_judge=False)}, "
-            f"new judge flagged {flagged(engaged, new_judge=True)}",
-        ),
-        (
-            "Emails on a thread today's filter made a todo for",
-            f"{len(todo_rows)}: new judge says "
-            + ", ".join(f"{k}: {v}" for k, v in Counter(r.new for r in todo_rows).most_common()),
-        ),
-        (
-            "Emails you never opened",
-            f"{len(ignored)}: today's filter flagged {flagged(ignored, new_judge=False)}, "
-            f"new judge flagged {flagged(ignored, new_judge=True)}",
-        ),
+    current_kind = Counter(_KINDS.get(r.current, "") for r in rows)
+    first_kind = Counter(r.first.verdict for r in rows)
+    tuned_kind = Counter(r.tuned.verdict for r in rows)
+    lines = [
+        line(f"Never-opened emails flagged needs you (of {len(never_opened)})", never_opened),
+        line(f"Replied-to or starred emails caught as needs you (of {len(replied)})", replied),
+        line(f"All emails marked needs you (of {len(rows)})", rows),
+        line(f"Emails on a thread today's filter made a todo for (of {len(todo)})", todo),
     ]
+    lines += [
+        (kind, current_kind[kind], first_kind[kind], tuned_kind[kind]) for kind in VERDICTS[1:]
+    ]
+    return lines
 
 
 _STYLE = """
@@ -163,42 +187,60 @@ h1{font-size:20px}table{border-collapse:collapse;width:100%}
 td,th{border-bottom:1px solid #e4e4e7;padding:6px 8px;vertical-align:top;text-align:left}
 th{background:#f4f4f5;position:sticky;top:0}
 tr.r0{background:#fef2f2}tr.r1{background:#fffbeb}
-.k{color:#52525b}.small{color:#71717a;font-size:12px}
+.k{color:#52525b}.small{color:#71717a;font-size:12px}.n{text-align:right}
 """
 
 
-def render(data: Mapping[str, object]) -> str:
-    """Return the whole HTML page for one replay."""
-    rows = _rows(data)
-    head = "".join(
-        f"<tr><td class=k>{escape(k)}</td><td>{escape(v)}</td></tr>" for k, v in _counts(rows)
+def _cell(verdict: Verdict) -> str:
+    return f"<td><b>{escape(verdict.verdict)}</b><div>{escape(verdict.reason)}</div></td>"
+
+
+def render(first: Payload, tuned: Payload) -> str:
+    """Return the whole HTML page for the two runs."""
+    rows = _rows(first, tuned)
+    board = "".join(
+        f"<tr><td class=k>{escape(label)}</td><td class=n>{a}</td><td class=n>{b}</td>"
+        f"<td class=n>{c}</td></tr>"
+        for label, a, b, c in _scoreboard(rows)
     )
+    lessons = tuned["lessons"]
+    sources = tuned["lesson_sources"]
+    assert isinstance(lessons, list) and isinstance(sources, dict)
+    lesson_items = "".join(f"<li>{escape(str(lesson))}</li>" for lesson in lessons)
     body = "".join(
         f"<tr class=r{r.rank}><td>{escape(str(r.raw['date'])[:16])}</td>"
-        f"<td>{escape(str(r.raw['from']))}<div class=small>emailed them {r.raw['sender_written_to']}x</div></td>"
-        f"<td>{escape(str(r.raw['subject']))}</td>"
-        f"<td>{escape(r.current)}</td>"
-        f"<td><b>{escape(r.new)}</b><div>{escape(r.raw['candidate']['reason'])}</div></td>"
-        f"<td>{escape(r.did)}</td></tr>"
+        f"<td>{escape(str(r.raw['from']))}"
+        f"<div class=small>emailed them {r.raw['sender_written_to']}x</div></td>"
+        f"<td>{escape(str(r.raw['subject']))}</td><td>{escape(r.current)}</td>"
+        f"{_cell(r.first)}{_cell(r.tuned)}<td>{escape(r.did)}</td></tr>"
         for r in rows
     )
+    missing = sum(1 for r in rows if r.tuned.verdict == _NOT_RERUN)
     meta = (
-        f"Last {data['days']} days, generated {data['generated_at']}. New judge: "
-        f"{data['candidate_model']}, one call per email, given the full memory profile "
-        f"({data['profile_chars']} chars; today's filter sees {data['profile_clipped_chars']}) "
-        f"and the {data['sent_correspondents']} addresses written to in 90 days. Red rows: the two "
-        "judges split on whether it needs you. Amber: they agree on that but differ in kind."
+        f"Last {first['days']} days to {tuned['window_end']}. Both judges: "
+        f"{tuned['candidate_model']}, one call per email, with the full memory profile "
+        f"({tuned['profile_chars']} chars; today's filter sees {tuned['profile_clipped_chars']}) "
+        f"and the {tuned['sent_correspondents']} addresses written to in 90 days. The tuned judge "
+        "also reads the lessons below and a stricter meaning of needs you. Red rows: today's "
+        "filter and the tuned judge split on whether it needs you. Amber: they agree on that but "
+        f"differ in kind. {missing} emails of the first run were not in the rerun's window."
     )
     return (
-        f"<!doctype html><meta charset=utf-8><title>Email judgment replay</title>"
+        "<!doctype html><meta charset=utf-8><title>Email judgment replay</title>"
         f"<style>{_STYLE}</style><h1>Email judgment replay</h1><p class=small>{escape(meta)}</p>"
-        f"<table>{head}</table><h2>Every email</h2><table><tr><th>Date</th><th>Sender</th>"
-        f"<th>Subject</th><th>Today's filter</th><th>New judge</th><th>What you did</th></tr>"
-        f"{body}</table>"
+        "<table><tr><th>Measure</th><th class=n>Today's filter</th><th class=n>First judge</th>"
+        f"<th class=n>Tuned judge</th></tr>{board}</table>"
+        f"<h2>{len(lessons)} lessons the tuned judge reads</h2><p class=small>Written by the model "
+        f"from days 15 to 60 before the window end, never the replayed window: "
+        f"{sources['engaged']} emails replied to or starred, {sources['ignored_senders']} "
+        f"senders never answered.</p><ol>{lesson_items}</ol>"
+        "<h2>Every email</h2><table><tr><th>Date</th><th>Sender</th><th>Subject</th>"
+        "<th>Today's filter</th><th>First judge</th><th>Tuned judge</th><th>What you did</th>"
+        f"</tr>{body}</table>"
     )
 
 
-def load(path: Path) -> Mapping[str, object]:
+def load(path: Path) -> Payload:
     """Read the replay's JSON from its saved stdout; raise when the marker line is missing."""
     for line in path.read_text().splitlines():
         if line.startswith(MARKER):
@@ -207,5 +249,5 @@ def load(path: Path) -> Mapping[str, object]:
 
 
 if __name__ == "__main__":
-    source, target = Path(sys.argv[1]), Path(sys.argv[2])
-    Path(target).write_text(render(load(source)))
+    first_path, tuned_path, target = (Path(arg) for arg in sys.argv[1:4])
+    target.write_text(render(load(first_path), load(tuned_path)))

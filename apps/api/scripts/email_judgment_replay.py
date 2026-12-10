@@ -64,27 +64,46 @@ _JEV_REPLAY_TIMEOUT_SECONDS = 60.0
 _SENT_LOOKBACK_DAYS = 90
 _TOP_CORRESPONDENTS = 200
 _JUDGE_BODY_MAX_CHARS = 4000
+# Lessons read the mail from the window's start back to this many days before its end.
+_LESSON_LOOKBACK_DAYS = 60
+_MAX_LESSONS = 15
+_LESSON_ENGAGED_MAX = 300
+_LESSON_IGNORED_SENDERS = 80
+_LESSON_SNIPPET_MAX_CHARS = 160
+_GAIA_MAIL_REASON = "GAIA's own mail: junk by code rule, the judge is not asked."
 _EXCLUDED = "-in:sent -in:chats -in:drafts -in:spam"
 
 CANDIDATE_SYSTEM = """You decide, for one email, whether {name} would want to spend time on it.
 
-You know {name} from their memory profile and from who they actually write to. Judge as a sharp
-personal assistant who knows them would: their time is the scarce thing. An email earns their
-time when a real person or an account they depend on needs something from them, or when it
-changes something they care about. Mail that only informs belongs in a quick FYI glance at most.
-Marketing, newsletters, notifications nobody needs to act on, and receipts are junk. A stranger
-selling, recruiting, pitching a service or asking for a meeting out of the blue is a cold pitch,
-however personal it sounds, unless the profile shows {name} wants exactly that kind of contact.
+You know {name} from their memory profile, from who they actually write to, and from lessons
+drawn from what they did with earlier mail. Judge as a sharp personal assistant who knows them
+would: their time is the scarce thing, and every email you mark needs_you interrupts them.
+
+needs_you means {name} must personally act or decide, and soon: a person or an account they
+depend on is waiting on them, or something breaks, costs money or locks them out unless they
+step in. Informing is not enough. These are fyi, not needs_you: sign-in and verification codes,
+monitor alerts (down or up) for something that has since recovered or that only reports status,
+notices that a third-party app was connected or authorized, routine sign-in notices, terms and
+policy updates, newsletters, receipts and statements. They become needs_you only when they show
+an unexpected security change (a new device, or an app granted full access, that {name} may not
+have done), a payment that failed, or a quota or storage limit close to being reached.
+
+Marketing and newsletters nobody needs to read are junk. Outreach from someone {name} has no
+relationship with is a cold pitch, unless the lessons show {name} engages with exactly that kind
+of offer, in which case judge it by what it asks of them.
 
 Answer with one verdict:
-- needs_you: {name} should read and act on or reply to this.
+- needs_you: {name} must act or decide, soon.
 - fyi: worth knowing, nothing to do.
 - junk: not worth their attention at all.
-- cold_pitch: unsolicited outreach from someone {name} has no relationship with.
+- cold_pitch: unsolicited outreach {name} would not engage with.
 and one plain sentence saying why, naming the concrete fact that decided it."""
 
 CANDIDATE_USER = """# {name}'s memory profile
 {profile}
+
+# What {name} did with similar mail before
+{lessons}
 
 # People {name} has written to in the last {sent_days} days (address: emails sent)
 {correspondents}
@@ -94,6 +113,27 @@ CANDIDATE_USER = """# {name}'s memory profile
 
 # The email
 {email}"""
+
+LESSONS_SYSTEM = """You study how {name} handled their email, to teach an assistant what they engage with.
+
+You get the emails {name} replied to or starred, and a tally of the senders whose mail they got
+and never answered. Write at most {max_lessons} short lessons in plain words, each one sentence
+about a kind of sender or offer, not a single email: which kinds {name} engages with (and how),
+and which kinds they ignore. Name the kind concretely ("vendors offering paid placement in
+{name}'s comparison articles", "SaaS billing notices"). Never quote an email or name a private
+person."""
+
+LESSONS_USER = """# Emails {name} replied to or starred
+{engaged}
+
+# Senders {name} got mail from and never answered (sender: emails; one example subject)
+{ignored}"""
+
+
+class Lessons(BaseModel):
+    """Plain lessons about what kinds of mail the user engages with and ignores."""
+
+    lessons: list[str]
 
 
 class CandidateVerdict(BaseModel):
@@ -118,21 +158,33 @@ async def _gmail_get(user_id: str, path: str, query: Mapping[str, object]) -> di
     return data
 
 
-async def _list_ids(user_id: str, q: str) -> list[str]:
-    ids: list[str] = []
+class _MessageRef(BaseModel):
+    id: str
+    thread_id: str = Field(alias="threadId")
+
+
+class _MessagePage(BaseModel):
+    messages: list[_MessageRef] = Field(default_factory=list)
+    next_page_token: str | None = Field(default=None, alias="nextPageToken")
+
+
+async def _list_messages(user_id: str, q: str) -> list[_MessageRef]:
+    """Return every message a Gmail search matches, newest first."""
+    refs: list[_MessageRef] = []
     page: str | None = None
     while True:
         query: dict[str, object] = {"q": q, "maxResults": 500}
         if page:
             query["pageToken"] = page
-        data = await _gmail_get(user_id, "messages", query)
-        messages = data.get("messages") or []
-        assert isinstance(messages, list)
-        ids.extend(str(m["id"]) for m in messages)
-        token = data.get("nextPageToken")
-        if not token:
-            return ids
-        page = str(token)
+        listed = _MessagePage.model_validate(await _gmail_get(user_id, "messages", query))
+        refs.extend(listed.messages)
+        if not listed.next_page_token:
+            return refs
+        page = listed.next_page_token
+
+
+async def _list_ids(user_id: str, q: str) -> list[str]:
+    return [ref.id for ref in await _list_messages(user_id, q)]
 
 
 def _header(message: GmailApiMessage, name: str) -> str:
@@ -253,20 +305,20 @@ async def _todos_by_thread(user_id: str, since: datetime) -> dict[str, dict[str,
     return found
 
 
-async def _judge(
-    name: str, profile: str, correspondents: str, email_text: str, thread_text: str
-) -> CandidateVerdict:
+async def _judge(replay: "_Replay", email_text: str, thread_text: str) -> CandidateVerdict:
     llm = resolve_model(ModelUse.HELPER).with_structured_output(CandidateVerdict)
+    top = replay.counts.most_common(_TOP_CORRESPONDENTS)
     result = await llm.ainvoke(
         [
-            ("system", CANDIDATE_SYSTEM.format(name=name)),
+            ("system", CANDIDATE_SYSTEM.format(name=replay.name)),
             (
                 "user",
                 CANDIDATE_USER.format(
-                    name=name,
-                    profile=profile or "(none)",
+                    name=replay.name,
+                    profile=replay.core or "(none)",
+                    lessons="\n".join(f"- {lesson}" for lesson in replay.lessons) or "(none)",
                     sent_days=_SENT_LOOKBACK_DAYS,
-                    correspondents=correspondents or "(none)",
+                    correspondents="\n".join(f"{a}: {n}" for a, n in top) or "(none)",
                     thread=thread_text,
                     email=email_text,
                 ),
@@ -276,6 +328,63 @@ async def _judge(
     if not isinstance(result, CandidateVerdict):
         raise TypeError(f"candidate judge returned {type(result).__name__}")
     return result
+
+
+async def _history(user_id: str, window: str) -> tuple[list[str], Counter[str], dict[str, str]]:
+    """Return the mail the user replied to or starred in window, and a tally of what they never answered."""
+    replied_threads = {ref.thread_id for ref in await _list_messages(user_id, f"in:sent {window}")}
+    starred = set(await _list_ids(user_id, f"is:starred {window}"))
+    incoming = await _list_messages(user_id, f"{window} {_EXCLUDED}")
+    sem = asyncio.Semaphore(_CONCURRENCY)
+
+    async def metadata(ref: _MessageRef) -> GmailApiMessage:
+        async with sem:
+            data = await _gmail_get(user_id, f"messages/{ref.id}", {"format": "metadata"})
+        return GmailApiMessage.model_validate(data)
+
+    messages = await asyncio.gather(*(metadata(ref) for ref in incoming))
+    engaged: list[str] = []
+    ignored: Counter[str] = Counter()
+    examples: dict[str, str] = {}
+    for ref, message in zip(incoming, messages, strict=True):
+        sender = _header(message, "from")
+        subject = _header(message, "subject")
+        if ref.thread_id in replied_threads or ref.id in starred:
+            how = "replied" if ref.thread_id in replied_threads else "starred"
+            snippet = clip_text(message.snippet or "", _LESSON_SNIPPET_MAX_CHARS)
+            engaged.append(f"[{how}] {sender} | {subject} | {snippet}")
+        else:
+            address = parseaddr(sender)[1].lower() or sender
+            ignored[address] += 1
+            examples.setdefault(address, subject)
+    return engaged, ignored, examples
+
+
+async def _write_lessons(
+    name: str, engaged: list[str], ignored: Counter[str], examples: Mapping[str, str]
+) -> list[str]:
+    """Ask the model for plain lessons about the kinds of mail the user engages with and ignores."""
+    tally = "\n".join(
+        f"{address}: {n}; {examples[address]}"
+        for address, n in ignored.most_common(_LESSON_IGNORED_SENDERS)
+    )
+    llm = resolve_model(ModelUse.HELPER).with_structured_output(Lessons)
+    result = await llm.ainvoke(
+        [
+            ("system", LESSONS_SYSTEM.format(name=name, max_lessons=_MAX_LESSONS)),
+            (
+                "user",
+                LESSONS_USER.format(
+                    name=name,
+                    engaged="\n".join(engaged[:_LESSON_ENGAGED_MAX]) or "(none)",
+                    ignored=tally or "(none)",
+                ),
+            ),
+        ]
+    )
+    if not isinstance(result, Lessons):
+        raise TypeError(f"lesson writer returned {type(result).__name__}")
+    return result.lessons
 
 
 def _scoped(connected_id: str) -> AbstractContextManager[None]:
@@ -290,17 +399,18 @@ class _Replay:
 
     user_id: str
     name: str
-    days: int
+    window: str
+    since: datetime
     core: str
     todos: dict[str, dict[str, object]]
     counts: Counter[str]
+    lessons: list[str]
 
 
 async def _replay_account(replay: _Replay, account: IntegrationAccount) -> dict[str, object]:
-    user_id, name, days, core = replay.user_id, replay.name, replay.days, replay.core
+    user_id, name, window, core = replay.user_id, replay.name, replay.window, replay.core
     todos, counts, account_id = replay.todos, replay.counts, account.id
     with _scoped(account.connected_account_id):
-        window = f"newer_than:{days}d"
         ids = await _list_ids(user_id, f"{window} {_EXCLUDED}")
         anywhere = "in:anywhere"
         desk_scope = set(
@@ -315,12 +425,9 @@ async def _replay_account(replay: _Replay, account: IntegrationAccount) -> dict[
         )
         kept = {
             v.message_id: v
-            for v in await email_verdict_repository.list_since(
-                user_id, since=datetime.now(UTC) - timedelta(days=days)
-            )
+            for v in await email_verdict_repository.list_since(user_id, since=replay.since)
         }
         profile_clipped = clip_text(about_the_user(core), EMAIL_VERDICT_PROFILE_MAX_CHARS)
-        top = "\n".join(f"{a}: {n}" for a, n in counts.most_common(_TOP_CORRESPONDENTS))
         sem = asyncio.Semaphore(_CONCURRENCY)
 
         async def one(message_id: str) -> dict[str, object]:
@@ -393,7 +500,12 @@ async def _replay_account(replay: _Replay, account: IntegrationAccount) -> dict[
                     if wrote_before
                     else f"{name} has not written in this thread before this email."
                 )
-                candidate = await _judge(name, core, top, email_text, thread_text)
+                # GAIA's own mail stays a code rule, as in the live filter; the judge is not asked.
+                candidate = (
+                    CandidateVerdict(verdict="junk", reason=_GAIA_MAIL_REASON)
+                    if view is not None and view.from_gaia
+                    else await _judge(replay, email_text, thread_text)
+                )
                 row["candidate"] = candidate.model_dump()
                 return row
 
@@ -408,7 +520,7 @@ async def _read_only_engine() -> AsyncEngine:
     return create_async_engine(url=url, connect_args=connect_args, hide_parameters=True)
 
 
-async def main(email: str, days: int) -> None:
+async def main(email: str, days: int, end: datetime) -> None:
     boot_process()
     # After the boot's own registration, so the replay never runs the schema bootstrap.
     providers.register("postgresql_engine", _read_only_engine)
@@ -422,13 +534,24 @@ async def main(email: str, days: int) -> None:
     if record is None or not record.accounts:
         raise SystemExit("no Gmail account connected")
     core = await memory_engine.get_core_context(user_id)
-    since = datetime.now(UTC) - timedelta(days=days)
+    since = end - timedelta(days=days)
     todos = await _todos_by_thread(user_id, since)
     counts: Counter[str] = Counter()
+    engaged: list[str] = []
+    ignored: Counter[str] = Counter()
+    examples: dict[str, str] = {}
+    # Lessons come only from before the replayed window, so the judge never sees its own answers.
+    history = f"after:{int((end - timedelta(days=_LESSON_LOOKBACK_DAYS)).timestamp())} before:{int(since.timestamp())}"
     for account in record.accounts:
         with _scoped(account.connected_account_id):
             counts += await _correspondents(user_id, _SENT_LOOKBACK_DAYS)
-    replay = _Replay(user_id, name, days, core, todos, counts)
+            account_engaged, account_ignored, account_examples = await _history(user_id, history)
+        engaged += account_engaged
+        ignored += account_ignored
+        examples |= account_examples
+    lessons = await _write_lessons(name, engaged, ignored, examples)
+    window = f"after:{int(since.timestamp())} before:{int(end.timestamp())}"
+    replay = _Replay(user_id, name, window, since, core, todos, counts, lessons)
     accounts = [
         {"label": a.display_name, **await _replay_account(replay, a)} for a in record.accounts
     ]
@@ -436,6 +559,9 @@ async def main(email: str, days: int) -> None:
     out = {
         "generated_at": datetime.now(UTC).isoformat(),
         "days": days,
+        "window_end": end.isoformat(),
+        "lessons": lessons,
+        "lesson_sources": {"engaged": len(engaged), "ignored_senders": len(ignored)},
         "name": name,
         "candidate_model": f"{route[0].value}:{route[1]}" if route else None,
         "profile_chars": len(core),
@@ -453,5 +579,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--email", required=True)
     parser.add_argument("--days", type=int, default=14)
+    parser.add_argument(
+        "--end", type=datetime.fromisoformat, default=None, help="window end, ISO (default now)"
+    )
     args = parser.parse_args()
-    asyncio.run(main(args.email, args.days))
+    asyncio.run(main(args.email, args.days, args.end or datetime.now(UTC)))
