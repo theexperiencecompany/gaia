@@ -33,13 +33,12 @@ import type { CLIStore } from "../../ui/store.js";
 import {
   getRestoreCommands,
   legacyBackupMessage,
-  type RestoreOptions,
-  type RestoreOutcome,
   resolveRestoreFiles,
   restoreParts,
   restoreWarnings,
   runRestore,
 } from "./flow.js";
+import type { RestoreOptions, RestoreOutcome } from "./flow.types.js";
 
 function out(line = ""): void {
   process.stdout.write(`${line}\n`);
