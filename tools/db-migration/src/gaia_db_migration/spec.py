@@ -68,6 +68,11 @@ class Reference:
     #: The reference applies only to documents that satisfy this.
     when: When | None = None
 
+    def __post_init__(self) -> None:
+        # The link pass can only leave a dangling deferred column null; it never drops the row.
+        if self.deferred is not None and self.on_missing is not OnMissing.NULL:
+            raise ValueError(f"a deferred reference to {self.target.table} must be OnMissing.NULL")
+
     @property
     def name(self) -> str:
         name = f"{self.on_missing.value} {'+'.join(self.paths)} -> {self.target.table}"

@@ -477,3 +477,8 @@ def test_a_call_stored_with_fractional_milliseconds_and_the_old_backfill_flag_mo
 
     assert row["duration_ms"] == 1235
     assert row["backfill_key"] is None
+
+
+def test_a_deferred_reference_cannot_drop_its_document() -> None:
+    with pytest.raises(ValueError, match="deferred"):
+        Reference(("todo_id",), KeySet("todos", ("id",)), OnMissing.DROP, deferred="todo_id")
