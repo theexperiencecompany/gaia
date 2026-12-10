@@ -709,6 +709,22 @@ class TestBuildAgentConfig:
         assert child["workflow_message_class"] is ProactiveMessageClass.URGENT
         assert "workflow_id" not in top_level
 
+    async def test_a_run_that_only_reads_apps_hands_that_to_every_child(self):
+        """A subagent the run spawns is held to the same app reads, or it could write for its parent."""
+
+        identity = AgentIdentity(conversation_id=CONV_ID, user=FAKE_USER, agent_name="executor")
+        root = (await build_agent_config(identity=identity, turn=AgentTurn(apps_read_only=True)))[
+            "configurable"
+        ]
+        child = (
+            await build_agent_config(identity=identity, thread=AgentThread(base_configurable=root))
+        )["configurable"]
+        unflagged = (await build_agent_config(identity=identity))["configurable"]
+
+        assert root["apps_read_only"] is True
+        assert child["apps_read_only"] is True
+        assert "apps_read_only" not in unflagged
+
     async def test_usage_metadata_callback(self):
         usage_cb = MagicMock()
         config = await build_agent_config(

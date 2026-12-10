@@ -24180,6 +24180,33 @@
         "title": "RenderMode",
         "type": "string"
       },
+      "RepeatCooldown": {
+        "description": "Hold off a repeat of one subject: an event whose key fields match one that fired within seconds.",
+        "properties": {
+          "key_fields": {
+            "description": "Payload fields from the trigger's matchable catalog that name what an event is about",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Key Fields",
+            "type": "array"
+          },
+          "seconds": {
+            "description": "How long one subject's fire holds off its repeats",
+            "maximum": 31622400.0,
+            "minimum": 1.0,
+            "title": "Seconds",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key_fields",
+          "seconds"
+        ],
+        "title": "RepeatCooldown",
+        "type": "object"
+      },
       "ReplyDeltaFrame": {
         "additionalProperties": false,
         "description": "Streamed content of one comms attempt; reply_id is None until its reply entry exists.",
@@ -29110,6 +29137,12 @@
             "description": "Project ID the todo belongs to",
             "title": "Project Id"
           },
+          "reads_only_from_apps": {
+            "default": false,
+            "description": "On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.",
+            "title": "Reads Only From Apps",
+            "type": "boolean"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -29487,6 +29520,12 @@
             "description": "Project ID the todo belongs to",
             "title": "Project Id"
           },
+          "reads_only_from_apps": {
+            "default": false,
+            "description": "On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.",
+            "title": "Reads Only From Apps",
+            "type": "boolean"
+          },
           "recurrence": {
             "anyOf": [
               {
@@ -29612,6 +29651,7 @@
           "expires_at",
           "references",
           "delivery",
+          "reads_only_from_apps",
           "id",
           "user_id",
           "created_at",
@@ -31355,6 +31395,26 @@
             "description": "The subscription ends after this many fires; None for no limit",
             "title": "Max Fires"
           },
+          "repeat_claims": {
+            "additionalProperties": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "description": "When each subject last fired, by subject digest; written only by the atomic repeat claim",
+            "title": "Repeat Claims",
+            "type": "object"
+          },
+          "repeat_cooldown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepeatCooldown"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Drops an event about a subject that already fired this watch recently"
+          },
           "resolution": {
             "$ref": "#/components/schemas/SubscriptionResolution"
           },
@@ -31381,6 +31441,7 @@
           "match",
           "action",
           "cooldown_seconds",
+          "repeat_cooldown",
           "resolution",
           "composio_trigger_ids",
           "trigger_data",
@@ -31389,6 +31450,7 @@
           "max_fires",
           "expires_at",
           "fire_count",
+          "repeat_claims",
           "created_at"
         ],
         "title": "TriggerSubscriptionView",

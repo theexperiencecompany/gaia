@@ -5,8 +5,11 @@ addressed by the business integration_id within a user. Tracks which
 integrations a user has added and whether they are connected.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from typing import NamedTuple
+
+from pymongo.errors import DuplicateKeyError
 
 from app.constants.cache import USER_INTEGRATION_CACHE_PREFIX
 from app.constants.integrations import IntegrationStatus, ToolsSetup
@@ -17,6 +20,20 @@ from app.models.integration_models import (
     UserIntegrationDocument,
     UserIntegrationUpdate,
 )
+
+_SET_ON_INSERT = "$setOnInsert"
+_COND = "$cond"
+_IF_NULL = "$ifNull"
+_ACCOUNTS_REF = "$accounts"
+
+
+class ConnectTransition(NamedTuple):
+    """What a CONNECTED write did to the record it wrote."""
+
+    #: Whether this write is the one that connected the record.
+    newly_connected: bool
+    #: Whether the record had been connected before, so this connect brings it back.
+    reconnected: bool
 
 
 class UserIntegrationsRepository(
@@ -75,6 +92,44 @@ class UserIntegrationsRepository(
         doc = await self.get_for_user(user_id, integration_id)
         return doc is not None and doc.status == IntegrationStatus.EXPIRED
 
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        """Write CONNECTED and report the transition, decided by the one write that makes it.
+
+        The update matches only a record not already connected, and inserts one when the
+        user has none; a record already CONNECTED turns that upsert into a duplicate-key
+        insert, and the loser reports a re-auth rather than a second connect. Two callbacks
+        landing together therefore produce one transition, not two.
+        """
+        now = datetime.now(UTC)
+        try:
+            previous = await self._apply_raw_update(
+                {"user_id": user_id, "integration_id": integration_id},
+                {
+                    "$set": {
+                        "status": IntegrationStatus.CONNECTED,
+                        "connected_at": now,
+                        "expired_at": None,
+                        "expired_reason": None,
+                    },
+                    _SET_ON_INSERT: {"created_at": now},
+                },
+                extra_filter={"status": {"$ne": IntegrationStatus.CONNECTED}},
+                return_document=False,
+                upsert=True,
+            )
+        except DuplicateKeyError:
+            # Already connected: the unique index turned the insert away, so this is a re-auth.
+            existing = await self.get_for_user(user_id, integration_id)
+            return ConnectTransition(
+                newly_connected=False,
+                reconnected=existing is not None and existing.connected_at is not None,
+            )
+        if previous is None:
+            return ConnectTransition(newly_connected=True, reconnected=False)
+        return ConnectTransition(
+            newly_connected=True, reconnected=previous.connected_at is not None
+        )
+
     async def set_status(
         self,
         user_id: str,
@@ -102,7 +157,7 @@ class UserIntegrationsRepository(
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": datetime.now(UTC)}},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": datetime.now(UTC)}},
             upsert=True,
         )
         return doc is not None
@@ -153,7 +208,7 @@ class UserIntegrationsRepository(
             set_fields["expired_reason"] = expired_reason
         doc = await self._apply_raw_update(
             {"user_id": user_id, "integration_id": integration_id},
-            {"$set": set_fields, "$setOnInsert": {"created_at": now}},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
             upsert=True,
         )
         if doc is None:
@@ -173,6 +228,109 @@ class UserIntegrationsRepository(
             {"$set": {"accounts.$[account].nickname": nickname}},
             array_filters=[{"account.id": account_id}],
         )
+
+    async def transition_account(
+        self,
+        user_id: str,
+        integration_id: str,
+        account_id: str,
+        *,
+        guard: Mapping[str, object],
+        updates: Mapping[str, object],
+    ) -> UserIntegrationDocument | None:
+        """Apply updates to one account only while it still matches guard; None when it does not.
+
+        The guard and the write are one update, so of two callbacks racing to restore the
+        same account exactly one transitions it; the other matches nothing and the caller
+        is not a publisher. A transition reconnects, so the record's expiry stamps clear.
+        """
+        now = datetime.now(UTC)
+        set_fields: dict[str, object] = {
+            f"accounts.$[account].{field}": value for field, value in updates.items()
+        }
+        set_fields.update(
+            {
+                "status": IntegrationStatus.CONNECTED,
+                "connected_at": now,
+                "expired_at": None,
+                "expired_reason": None,
+            }
+        )
+        return await self._apply_raw_update(
+            {
+                "user_id": user_id,
+                "integration_id": integration_id,
+                "accounts": {"$elemMatch": {"id": account_id, **guard}},
+            },
+            {"$set": set_fields},
+            array_filters=[{"account.id": account_id}],
+        )
+
+    async def append_account_if_absent(
+        self, user_id: str, integration_id: str, account: IntegrationAccount
+    ) -> UserIntegrationDocument:
+        """Append account unless its provider account is already on the record; return the record.
+
+        The presence check and the append are one pipeline update, so two callbacks for the
+        same new provider account store one account between them; the loser's caller finds
+        the winner's account by provider id in the returned record.
+        """
+        now = datetime.now(UTC)
+        # The filter supplies the identity fields on insert; the pipeline below stamps the rest.
+        await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {_SET_ON_INSERT: {"created_at": now}},
+            upsert=True,
+        )
+        present = {
+            "$anyElementTrue": [
+                {
+                    "$map": {
+                        "input": {_IF_NULL: [_ACCOUNTS_REF, []]},
+                        "as": "acct",
+                        "in": {
+                            "$eq": ["$$acct.connected_account_id", account.connected_account_id]
+                        },
+                    }
+                }
+            ]
+        }
+        doc = await self._apply_pipeline_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            [
+                {
+                    "$set": {
+                        "accounts": {
+                            _COND: [
+                                present,
+                                {_IF_NULL: [_ACCOUNTS_REF, []]},
+                                {
+                                    "$concatArrays": [
+                                        {_IF_NULL: [_ACCOUNTS_REF, []]},
+                                        [account.model_dump()],
+                                    ]
+                                },
+                            ]
+                        },
+                        "primary_account_id": {
+                            _COND: [
+                                present,
+                                "$primary_account_id",
+                                {_IF_NULL: ["$primary_account_id", account.id]},
+                            ]
+                        },
+                        "status": {_COND: [present, "$status", account.status.value]},
+                        "connected_at": {_COND: [present, "$connected_at", now]},
+                        "expired_at": {_COND: [present, "$expired_at", None]},
+                        "expired_reason": {_COND: [present, "$expired_reason", None]},
+                        "updated_at": {_COND: [present, "$updated_at", now]},
+                    }
+                }
+            ],
+        )
+        if doc is None:
+            raise RuntimeError(f"user_integrations append returned nothing for {integration_id}")
+        return doc
 
     async def replace_legacy_account(
         self,

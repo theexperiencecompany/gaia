@@ -390,6 +390,19 @@ async def test_a_raw_upsert_creates_the_document_and_caches_it(repo, redis) -> N
     assert await generation(redis, USER_POLICY, "u1") == 1
 
 
+async def test_a_before_image_upsert_insert_invalidates_the_scope(repo, redis) -> None:
+    """An insert's BEFORE image is None, yet cached lists for the scope must still go."""
+    inserted = await repo._apply_raw_update(
+        {"_id": ObjectId(), "user_id": "u1"},
+        {"$set": {"name": "x", "slug": "s"}},
+        return_document=False,
+        upsert=True,
+    )
+
+    assert inserted is None
+    assert await generation(redis, USER_POLICY, "u1") == 1
+
+
 async def test_a_raw_update_without_upsert_creates_nothing(repo, raw_collection) -> None:
     result = await repo._apply_raw_update(by_id(str(ObjectId())), {"$set": {"name": "x"}})
 

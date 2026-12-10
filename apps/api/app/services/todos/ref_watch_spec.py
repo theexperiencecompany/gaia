@@ -57,7 +57,7 @@ class RefWatch(NamedTuple):
 
 
 def ref_watch(ref: ExternalRef) -> RefWatch | None:
-    """Say what to watch for ref: a thread both ways; the desk runs on its schedule, so none."""
+    """Say what to watch for ref: a thread both ways; the desk and the app learner run on their own, so none."""
     match ref.source:
         case ExternalRefSource.GMAIL_THREAD:
             on_thread = SubscriptionCondition(
@@ -69,6 +69,6 @@ def ref_watch(ref: ExternalRef) -> RefWatch | None:
                 DEFAULT_COOLDOWN_SECONDS,
                 ref.account,
             )
-        case ExternalRefSource.INBOX_DESK:
+        case ExternalRefSource.INBOX_DESK | ExternalRefSource.APP_LEARNER:
             return None
     assert_never(ref.source)  # pragma: no mutate — unreachable while every source has a case
