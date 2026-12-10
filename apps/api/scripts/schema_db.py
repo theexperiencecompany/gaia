@@ -26,11 +26,11 @@ from app.db.tables.release import UpgradeStepRow
 API_DIR = Path(__file__).resolve().parents[1]
 SCRATCH_DB = "gaia_schema_scratch"
 LOCAL_SERVER = "postgresql://postgres:postgres@localhost:5432/postgres"  # pragma: allowlist secret
-#: Tables Alembic owns that never lived in Mongo, so they carry no rollback delete log.
+#: Tables Alembic owns that never lived in Mongo, so they carry no rollback change log.
 NATIVE_TABLES = frozenset(
     {
         "alembic_version",
-        "row_tombstones",
+        "row_changes",
         "deploy_steps",
         UpgradeStepRow.__tablename__,
         "mcp_credentials",
@@ -54,7 +54,7 @@ NATIVE_TABLES = frozenset(
         "public_integration_embeddings",
     }
 )
-ROLLBACK_TRIGGER = "rollback_log_delete"
+ROLLBACK_TRIGGER = "rollback_log_change"
 TOUCH_TRIGGER = "touch_updated_at"
 
 #: Tables no user owns, so they are not reached from users by a cascading key.
@@ -63,7 +63,7 @@ GLOBAL_TABLES = frozenset(
         "alembic_version",
         "deploy_steps",
         UpgradeStepRow.__tablename__,
-        "row_tombstones",
+        "row_changes",
         # Catalogs and caches shared by every user.
         "catalog_embeddings",
         "composio_toolkits",
