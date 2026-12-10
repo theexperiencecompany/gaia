@@ -15,7 +15,7 @@ from typing import NamedTuple, cast
 
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import select
 
 from app.config.settings import settings
 from app.constants.cache import (
@@ -34,7 +34,6 @@ from app.constants.mcp import (
     MCP_OAUTH_GRANT_LOCK_PREFIX,
     MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS,
     MCP_REFRESH_AHEAD_DAYS,
-    MCP_REFRESH_IDLE_DAYS,
     OAUTH_BROWSER_NONCE_BYTES,
 )
 from app.db.postgresql import get_db_session
@@ -143,7 +142,7 @@ class DueGrant(NamedTuple):
 
 
 async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
-    """List every connected OAuth grant with a refresh token that expires soon or was last written long ago."""
+    """List every connected OAuth grant with a refresh token whose access token expires within a day or already has."""
     async with get_db_session() as session:
         result = await session.execute(
             select(MCPCredential.user_id, MCPCredential.integration_id)
@@ -151,12 +150,9 @@ async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
                 MCPCredential.auth_type == MCPAuthType.OAUTH,
                 MCPCredential.status == MCPCredentialStatus.CONNECTED,
                 MCPCredential.refresh_token.is_not(None),
-                or_(
-                    MCPCredential.token_expires_at < now + timedelta(days=MCP_REFRESH_AHEAD_DAYS),
-                    MCPCredential.updated_at < now - timedelta(days=MCP_REFRESH_IDLE_DAYS),
-                ),
+                MCPCredential.token_expires_at < now + timedelta(days=MCP_REFRESH_AHEAD_DAYS),
             )
-            .order_by(MCPCredential.updated_at)
+            .order_by(MCPCredential.token_expires_at)
         )
         return [DueGrant(*row) for row in result.all()]
 

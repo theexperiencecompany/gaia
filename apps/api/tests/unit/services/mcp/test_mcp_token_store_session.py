@@ -138,68 +138,42 @@ async def _add_grant(factory, integration_id: str, **fields: object) -> None:
         await session.commit()
 
 
-async def test_a_grant_is_due_when_it_expires_within_a_day_or_sat_idle_and_can_be_renewed(
+async def test_a_grant_is_due_only_when_its_stored_expiry_is_within_a_day(
     session_factory,
 ) -> None:
     now = datetime(2026, 12, 10, 12, tzinfo=UTC)
-    day, week = timedelta(days=1), timedelta(days=7)
+    await _add_grant(session_factory, "expires-soon", token_expires_at=now + timedelta(hours=20))
+    await _add_grant(session_factory, "already-expired", token_expires_at=now - timedelta(days=3))
+    await _add_grant(
+        session_factory, "expires-in-exactly-a-day", token_expires_at=now + timedelta(days=1)
+    )
+    await _add_grant(session_factory, "expires-later", token_expires_at=now + timedelta(days=3))
     await _add_grant(
         session_factory,
-        "expires-soon",
-        token_expires_at=now + timedelta(hours=20),
-        updated_at=now - timedelta(hours=1),
-    )
-    await _add_grant(
-        session_factory,
-        "already-expired",
-        token_expires_at=now - timedelta(days=3),
-        updated_at=now - timedelta(hours=3),
-    )
-    await _add_grant(
-        session_factory, "idle-no-expiry", token_expires_at=None, updated_at=now - timedelta(days=8)
-    )
-    await _add_grant(
-        session_factory, "expires-in-exactly-a-day", token_expires_at=now + day, updated_at=now
-    )
-    await _add_grant(
-        session_factory, "idle-for-exactly-a-week", token_expires_at=None, updated_at=now - week
-    )
-    await _add_grant(
-        session_factory,
-        "expires-later",
-        token_expires_at=now + timedelta(days=3),
-        updated_at=now,
-    )
-    await _add_grant(
-        session_factory, "fresh-no-expiry", token_expires_at=None, updated_at=now - day
+        "no-expiry-idle-for-weeks",
+        token_expires_at=None,
+        updated_at=now - timedelta(days=30),
     )
     await _add_grant(
         session_factory,
         "no-refresh-token",
         refresh_token=None,
         token_expires_at=now + timedelta(hours=1),
-        updated_at=now,
     )
     await _add_grant(
         session_factory,
         "signed-out",
         status=MCPCredentialStatus.ERROR,
         token_expires_at=now + timedelta(hours=1),
-        updated_at=now,
     )
     await _add_grant(
         session_factory,
         "bearer",
         auth_type=MCPAuthType.BEARER,
         token_expires_at=now + timedelta(hours=1),
-        updated_at=now,
     )
 
     due = await mcp_token_store.grants_due_for_renewal(now)
 
-    assert [grant.integration_id for grant in due] == [
-        "idle-no-expiry",
-        "already-expired",
-        "expires-soon",
-    ]
+    assert [grant.integration_id for grant in due] == ["already-expired", "expires-soon"]
     assert {grant.user_id for grant in due} == {"user-1"}

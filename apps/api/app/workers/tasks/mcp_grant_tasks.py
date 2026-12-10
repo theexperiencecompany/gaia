@@ -11,7 +11,7 @@ from shared.py.wide_events import log
 
 
 async def renew_mcp_grants(_ctx: dict[str, Any]) -> str:
-    """Refresh every connected OAuth grant that expires within a day or sat unused for a week.
+    """Refresh every connected OAuth grant whose access token expires within a day.
 
     One grant failing never stops the others: a refresh the server rejects is
     already marked dead by the refresh itself, and a transient failure is due again next hour.
