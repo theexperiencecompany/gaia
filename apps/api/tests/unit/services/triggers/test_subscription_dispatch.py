@@ -700,6 +700,55 @@ class TestRepeatClaimReleasedWhenNothingRan:
         self._assert_gave_back_the_slot(deps, watch)
         deps.notify.assert_not_awaited()
 
+    async def test_the_slot_stays_when_cancellation_lands_after_the_event_is_buffered(
+        self, deps
+    ) -> None:
+        """The buffer stored the event before the cancel: releasing would duplicate it on redelivery."""
+        watch = self._one_watch(deps)
+        deps.redis.redis.set.return_value = None
+        origin = TriggerOrigin(
+            subscription_id=watch.id, trigger_name=GMAIL, payload=_REPEAT_SUBJECT
+        )
+
+        with (
+            patch(
+                f"{_MOD}.buffer_todo_trigger_event",
+                AsyncMock(side_effect=asyncio.CancelledError()),
+            ),
+            patch(f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[origin])),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        deps.repo.release_subscription_repeat.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_cancellation_precedes_buffering(self, deps) -> None:
+        watch = self._one_watch(deps)
+        deps.redis.redis.set.return_value = None
+
+        other_origin = TriggerOrigin(
+            subscription_id=watch.id,
+            trigger_name=GMAIL,
+            payload={"integration_id": "other", "account_label": "ada"},
+        )
+        with (
+            patch(
+                f"{_MOD}.buffer_todo_trigger_event",
+                AsyncMock(side_effect=asyncio.CancelledError()),
+            ) as buffer,
+            patch(
+                f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[other_origin])
+            ) as held,
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        assert buffer.await_args.args[0] == TODO_ID
+        held.assert_awaited_once_with(TODO_ID)
+        self._assert_gave_back_the_slot(deps, watch)
+
     async def test_a_fire_keeps_the_slot(self, deps) -> None:
         self._one_watch(deps, action=SubscriptionAction.NOTIFY)
 
@@ -1290,6 +1339,29 @@ class TestQuietHours:
         event, detail = deps.activity.await_args.args[2:]
         assert event is TodoActivityEvent.TRIGGER_FIRED
         assert detail.endswith("; held until your quiet hours end")
+
+    async def test_a_held_event_cancelled_after_buffering_keeps_its_repeat_slot(
+        self, deps, night: respx.Route
+    ) -> None:
+        night.mock(return_value=httpx.Response(200, json=_night_body(can_wait=1.0)))
+        watch = _subscription(gate=_GATE, repeat_cooldown=_REPEAT_SLOT)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[watch])
+        ]
+        deps.hold_until.side_effect = asyncio.CancelledError()
+        origin = TriggerOrigin(
+            subscription_id=watch.id, trigger_name=GMAIL, payload=dict(_NEW_THREAD)
+        )
+
+        with (
+            patch(f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[origin])) as held,
+            pytest.raises(asyncio.CancelledError),
+        ):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, dict(_NEW_THREAD))
+        await asyncio.sleep(0)
+
+        held.assert_awaited_once_with(TODO_ID)
+        deps.repo.release_subscription_repeat.assert_not_awaited()
 
     async def test_a_held_event_that_cannot_be_kept_runs_rather_than_drop(
         self, deps, night: respx.Route

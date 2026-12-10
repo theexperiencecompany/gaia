@@ -522,7 +522,10 @@ class TestReconnectingAnAccount:
             USER_ID,
             "gmail",
             "ca_1",
-            guard={"connected_account_id": expired.connected_account_id},
+            guard={
+                "connected_account_id": expired.connected_account_id,
+                "status": {"$ne": IntegrationStatus.CONNECTED},
+            },
             updates={
                 "connected_account_id": "ca_new_provider",
                 "identity": identity,
@@ -587,11 +590,17 @@ class TestReconnectingAnAccount:
     async def test_a_brand_new_account_is_added_as_added(self, seams: Seams) -> None:
         seams.get_record.return_value = None
 
+        async def _append(user_id: str, integration_id: str, account: IntegrationAccount):
+            return _record(account, primary=account.id)
+
         with (
             patch(
                 f"{LIFECYCLE}.fetch_account_identity",
                 AsyncMock(return_value={"email": "ada@acme.com"}),
             ),
+            patch(
+                f"{LIFECYCLE}.append_account_if_absent", AsyncMock(side_effect=_append)
+            ) as append,
             patch(f"{LIFECYCLE}.transition_account", AsyncMock()) as transition,
         ):
             result = await record_connected_account(
@@ -603,8 +612,7 @@ class TestReconnectingAnAccount:
         assert result.primary_changed is True
         assert result.primary_restored is False
         assert result.account.connected_account_id == "ca_brand_new"
-        saved_accounts = seams.save.await_args.args[2]
-        assert saved_accounts == [result.account]
+        append.assert_awaited_once_with(USER_ID, "gmail", result.account)
         transition.assert_not_awaited()
         seams.capture.assert_called_once_with(
             UserId(USER_ID),
@@ -632,7 +640,9 @@ class TestReconnectingAnAccount:
 
         with (
             patch(f"{LIFECYCLE}.fetch_account_identity", AsyncMock(return_value=dict(identity))),
-            patch(f"{LIFECYCLE}.transition_account", AsyncMock(return_value=None)) as transition,
+            patch(
+                f"{LIFECYCLE}.transition_account", AsyncMock(side_effect=[None, None])
+            ) as transition,
         ):
             result = await record_connected_account(
                 USER_ID, composio_integration("gmail"), "ca_new_provider"
@@ -644,20 +654,36 @@ class TestReconnectingAnAccount:
             outcome=AccountConnectOutcome.ALREADY_CONNECTED,
             primary_restored=False,
         )
-        transition.assert_awaited_once_with(
-            USER_ID,
-            "gmail",
-            "ca_1",
-            guard={"connected_account_id": expired.connected_account_id},
-            updates={
-                "connected_account_id": "ca_new_provider",
-                "identity": identity,
-                "label": "ada@acme.com",
-                "status": IntegrationStatus.CONNECTED,
-                "expired_at": None,
-                "expired_reason": None,
-            },
-        )
+        expected_updates = {
+            "connected_account_id": "ca_new_provider",
+            "identity": identity,
+            "label": "ada@acme.com",
+            "status": IntegrationStatus.CONNECTED,
+            "expired_at": None,
+            "expired_reason": None,
+        }
+        assert transition.await_args_list == [
+            call(
+                USER_ID,
+                "gmail",
+                "ca_1",
+                guard={
+                    "connected_account_id": expired.connected_account_id,
+                    "status": {"$ne": IntegrationStatus.CONNECTED},
+                },
+                updates=expected_updates,
+            ),
+            call(
+                USER_ID,
+                "gmail",
+                "ca_1",
+                guard={
+                    "connected_account_id": expired.connected_account_id,
+                    "status": IntegrationStatus.CONNECTED,
+                },
+                updates=expected_updates,
+            ),
+        ]
         assert seams.get_record.await_args_list == [call(USER_ID, "gmail")] * 2
         seams.composio.delete_connected_account.assert_not_awaited()
         seams.capture.assert_not_called()
@@ -679,3 +705,171 @@ class TestReconnectingAnAccount:
                 await record_connected_account(
                     USER_ID, composio_integration("gmail"), expired.connected_account_id
                 )
+
+    async def test_a_swap_that_recovers_an_account_expired_after_the_read_is_reconnected(
+        self, seams: Seams
+    ) -> None:
+        """The read saw CONNECTED, but the write saw the expiry: the write's status decides."""
+        identity = {"email": "ada@acme.com"}
+        live = make_integration_account("ca_1", identity=identity)
+        stale = _record(live, primary="ca_1")
+        swapped_acct = live.model_copy(
+            update={
+                "connected_account_id": "ca_new_provider",
+                "status": IntegrationStatus.CONNECTED,
+            }
+        )
+        saved = _record(swapped_acct, primary="ca_1")
+        seams.get_record.return_value = stale
+
+        with (
+            patch(f"{LIFECYCLE}.fetch_account_identity", AsyncMock(return_value=dict(identity))),
+            patch(f"{LIFECYCLE}.transition_account", AsyncMock(return_value=saved)) as transition,
+        ):
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "ca_new_provider"
+            )
+
+        assert result == AccountConnected(
+            account=swapped_acct,
+            primary_changed=False,
+            outcome=AccountConnectOutcome.RECONNECTED,
+            primary_restored=True,
+        )
+        assert transition.await_args.kwargs["guard"]["status"] == {
+            "$ne": IntegrationStatus.CONNECTED
+        }
+
+    async def test_a_swap_of_a_still_connected_account_is_already_connected(
+        self, seams: Seams
+    ) -> None:
+        identity = {"email": "ada@acme.com"}
+        live = make_integration_account("ca_1", identity=identity)
+        stale = _record(live, primary="ca_1")
+        swapped_acct = live.model_copy(update={"connected_account_id": "ca_new_provider"})
+        saved = _record(swapped_acct, primary="ca_1")
+        seams.get_record.return_value = stale
+
+        with (
+            patch(f"{LIFECYCLE}.fetch_account_identity", AsyncMock(return_value=dict(identity))),
+            patch(
+                f"{LIFECYCLE}.transition_account", AsyncMock(side_effect=[None, saved])
+            ) as transition,
+        ):
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "ca_new_provider"
+            )
+
+        assert result == AccountConnected(
+            account=swapped_acct,
+            primary_changed=False,
+            outcome=AccountConnectOutcome.ALREADY_CONNECTED,
+            primary_restored=True,
+        )
+        assert transition.await_count == 2
+        seams.composio.delete_connected_account.assert_awaited_once_with(live.connected_account_id)
+
+    async def test_a_failed_old_grant_cleanup_still_delivers_the_reconnect(
+        self, seams: Seams
+    ) -> None:
+        identity = {"email": "ada@acme.com"}
+        expired = make_integration_account(
+            "ca_1", status=IntegrationStatus.EXPIRED, identity=identity
+        )
+        stale = _record(expired, primary="ca_1", status=IntegrationStatus.EXPIRED)
+        swapped_acct = expired.model_copy(
+            update={
+                "connected_account_id": "ca_new_provider",
+                "status": IntegrationStatus.CONNECTED,
+            }
+        )
+        saved = _record(swapped_acct, primary="ca_1")
+        seams.get_record.return_value = stale
+        seams.composio.delete_connected_account.side_effect = RuntimeError("composio down")
+
+        with (
+            patch(f"{LIFECYCLE}.fetch_account_identity", AsyncMock(return_value=dict(identity))),
+            patch(f"{LIFECYCLE}.transition_account", AsyncMock(return_value=saved)),
+        ):
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "ca_new_provider"
+            )
+
+        assert isinstance(result, AccountConnected)
+        assert result.outcome is AccountConnectOutcome.RECONNECTED
+        seams.capture.assert_called_once_with(
+            UserId(USER_ID),
+            IntegrationAccountAdded(
+                integration_id="gmail", account_count=1, replaced=True, has_identity=True
+            ),
+        )
+
+    async def test_the_loser_of_a_first_connect_race_reports_the_winners_account(
+        self, seams: Seams
+    ) -> None:
+        seams.get_record.return_value = None
+        winner = make_integration_account("ca_winner")
+        winner = winner.model_copy(update={"connected_account_id": "ca_brand_new"})
+
+        with (
+            patch(
+                f"{LIFECYCLE}.fetch_account_identity",
+                AsyncMock(return_value={"email": "ada@acme.com"}),
+            ),
+            patch(
+                f"{LIFECYCLE}.append_account_if_absent",
+                AsyncMock(return_value=_record(winner, primary=winner.id)),
+            ),
+        ):
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "ca_brand_new"
+            )
+
+        assert result == AccountConnected(
+            account=winner,
+            primary_changed=False,
+            outcome=AccountConnectOutcome.ALREADY_CONNECTED,
+            primary_restored=False,
+        )
+        seams.capture.assert_not_called()
+
+    async def test_an_added_account_no_record_holds_fails_naming_it(self, seams: Seams) -> None:
+        seams.get_record.return_value = None
+
+        with (
+            patch(
+                f"{LIFECYCLE}.fetch_account_identity",
+                AsyncMock(return_value={"email": "ada@acme.com"}),
+            ),
+            patch(
+                f"{LIFECYCLE}.append_account_if_absent",
+                AsyncMock(return_value=_record(primary=None)),
+            ),
+        ):
+            with pytest.raises(LookupError, match="vanished while it was being added"):
+                await record_connected_account(
+                    USER_ID, composio_integration("gmail"), "ca_brand_new"
+                )
+
+    async def test_adding_a_second_account_keeps_the_existing_primary(self, seams: Seams) -> None:
+        existing = make_integration_account("ca_1")
+        seams.get_record.return_value = _record(existing, primary="ca_1")
+
+        async def _append(user_id: str, integration_id: str, account: IntegrationAccount):
+            return _record(existing, account, primary="ca_1")
+
+        with (
+            patch(
+                f"{LIFECYCLE}.fetch_account_identity",
+                AsyncMock(return_value={"email": "new@acme.com"}),
+            ),
+            patch(f"{LIFECYCLE}.append_account_if_absent", AsyncMock(side_effect=_append)),
+        ):
+            result = await record_connected_account(
+                USER_ID, composio_integration("gmail"), "ca_brand_new"
+            )
+
+        assert isinstance(result, AccountConnected)
+        assert result.outcome is AccountConnectOutcome.ADDED
+        assert result.primary_changed is False
+        assert result.account.connected_account_id == "ca_brand_new"

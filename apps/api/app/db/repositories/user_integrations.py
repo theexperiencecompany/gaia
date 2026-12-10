@@ -261,6 +261,72 @@ class UserIntegrationsRepository(
             array_filters=[{"account.id": account_id}],
         )
 
+    async def append_account_if_absent(
+        self, user_id: str, integration_id: str, account: IntegrationAccount
+    ) -> UserIntegrationDocument:
+        """Append account unless its provider account is already on the record; return the record.
+
+        The presence check and the append are one pipeline update, so two callbacks for the
+        same new provider account store one account between them; the loser's caller finds
+        the winner's account by provider id in the returned record.
+        """
+        now = datetime.now(UTC)
+        # The filter supplies the identity fields on insert; the pipeline below stamps the rest.
+        await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {"$setOnInsert": {"created_at": now}},
+            upsert=True,
+        )
+        present = {
+            "$anyElementTrue": [
+                {
+                    "$map": {
+                        "input": {"$ifNull": ["$accounts", []]},
+                        "as": "acct",
+                        "in": {
+                            "$eq": ["$$acct.connected_account_id", account.connected_account_id]
+                        },
+                    }
+                }
+            ]
+        }
+        doc = await self._apply_pipeline_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            [
+                {
+                    "$set": {
+                        "accounts": {
+                            "$cond": [
+                                present,
+                                {"$ifNull": ["$accounts", []]},
+                                {
+                                    "$concatArrays": [
+                                        {"$ifNull": ["$accounts", []]},
+                                        [account.model_dump()],
+                                    ]
+                                },
+                            ]
+                        },
+                        "primary_account_id": {
+                            "$cond": [
+                                present,
+                                "$primary_account_id",
+                                {"$ifNull": ["$primary_account_id", account.id]},
+                            ]
+                        },
+                        "status": {"$cond": [present, "$status", account.status.value]},
+                        "connected_at": {"$cond": [present, "$connected_at", now]},
+                        "expired_at": {"$cond": [present, "$expired_at", None]},
+                        "expired_reason": {"$cond": [present, "$expired_reason", None]},
+                        "updated_at": {"$cond": [present, "$updated_at", now]},
+                    }
+                }
+            ],
+        )
+        if doc is None:
+            raise RuntimeError(f"user_integrations append returned nothing for {integration_id}")
+        return doc
+
     async def replace_legacy_account(
         self,
         user_id: str,

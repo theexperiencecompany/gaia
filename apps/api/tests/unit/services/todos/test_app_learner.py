@@ -224,6 +224,16 @@ class TestProvisionAppLearner:
             await _provision()
         seams.dispatch.assert_not_awaited()
 
+    async def test_a_learner_completed_by_the_reload_is_not_replayed(
+        self, seams: SimpleNamespace
+    ) -> None:
+        """Completion landed while the watch was registering; the replay must not fire it."""
+        seams.repo.get.side_effect = [_learner(), _learner(completed=True)]
+
+        assert (await _provision())["outcome"] == "stopped_by_user"
+        seams.register.assert_awaited_once()
+        seams.dispatch.assert_not_awaited()
+
     async def test_the_replay_sees_the_watch_registration_just_stored(
         self, seams: SimpleNamespace
     ) -> None:

@@ -305,6 +305,33 @@ async def test_a_transition_stamps_the_record_connected_in_utc(collection: Magic
     assert kwargs["array_filters"] == [{"account.id": "ca_1"}]
 
 
+async def test_an_append_stamps_its_timestamps_in_utc(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().append_account_if_absent(
+        USER_ID,
+        INTEGRATION_ID,
+        IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a"),
+    )
+
+    _ensure_filter, pipeline = collection.find_one_and_update.await_args_list[-1].args
+    stamped = pipeline[0]["$set"]
+    assert stamped["connected_at"]["$cond"][2].tzinfo is UTC
+    assert stamped["updated_at"]["$cond"][2].tzinfo is UTC
+
+
+async def test_an_append_that_matches_no_record_fails_naming_the_integration() -> None:
+    repo = UserIntegrationsRepository()
+    with (
+        patch.object(repo, "_apply_raw_update", AsyncMock(return_value=None)),
+        patch.object(repo, "_apply_pipeline_update", AsyncMock(return_value=None)),
+        pytest.raises(RuntimeError, match=INTEGRATION_ID),
+    ):
+        await repo.append_account_if_absent(
+            USER_ID,
+            INTEGRATION_ID,
+            IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="a"),
+        )
+
+
 def _row(status: str, connected_at: datetime | None) -> dict[str, Any]:
     return {
         "_id": ObjectId(),

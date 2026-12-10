@@ -311,6 +311,53 @@ class TestConcurrentAccountWrites:
         assert isinstance(raw["connected_at"], datetime)
         assert raw["expired_at"] is None and raw["expired_reason"] is None
 
+    async def test_two_callbacks_for_one_new_account_append_it_once(self, repo, raw_collection):
+        """The conditional append stores one account; both callers see the winner's id."""
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_new", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_new", label="a")
+
+        results = await asyncio.gather(
+            repo.append_account_if_absent(OWNER_ID, "gmail", first),
+            repo.append_account_if_absent(OWNER_ID, "gmail", second),
+        )
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        (only,) = [a for a in stored.accounts if a.connected_account_id == "ca_new"]
+        assert all(r.find_provider_account("ca_new").id == only.id for r in results)
+        assert stored.primary_account_id == only.id
+        (raw,) = await raw_collection.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert raw["status"] == "connected"
+        assert raw["primary_account_id"] == only.id
+        assert isinstance(raw["created_at"], datetime)
+        assert isinstance(raw["connected_at"], datetime)
+        assert isinstance(raw["updated_at"], datetime)
+        assert raw["expired_at"] is None and raw["expired_reason"] is None
+
+    async def test_concurrent_new_accounts_are_both_appended(self, repo):
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_one", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_two", label="b")
+
+        await asyncio.gather(
+            repo.append_account_if_absent(OWNER_ID, "gmail", first),
+            repo.append_account_if_absent(OWNER_ID, "gmail", second),
+        )
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        assert {a.connected_account_id for a in stored.accounts} == {"ca_one", "ca_two"}
+
+    async def test_a_second_new_account_does_not_take_over_the_primary(self, repo):
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_one", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_two", label="b")
+
+        await repo.append_account_if_absent(OWNER_ID, "gmail", first)
+        await repo.append_account_if_absent(OWNER_ID, "gmail", second)
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        assert stored.primary_account_id == first.id
+
     async def test_naming_an_account_the_record_lacks_changes_nothing(self, repo):
         await repo.save_accounts(
             OWNER_ID,

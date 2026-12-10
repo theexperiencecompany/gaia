@@ -76,6 +76,11 @@ async def provision_app_learner(user_id: str, connected: IntegrationConnectedPay
     learner = await todo_repository.get(learner_id, user_id=user_id)
     if learner is None:
         raise LookupError(f"App learner {learner_id} vanished while it was being provisioned")
+    if learner.completed:
+        # Completion landed between registration and this reload; its watch may still be
+        # clearing subscriptions, and dispatch would fire a learner the user just stopped.
+        log.set_ns("app_learner", outcome="stopped_by_user", todo_id=learner_id)
+        return
     fired = await dispatch_to_todo(
         learner, INTEGRATION_CONNECTED_TRIGGER, None, connected.model_dump()
     )

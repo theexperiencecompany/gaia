@@ -13,6 +13,7 @@ case.
 """
 
 import asyncio
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -58,6 +59,7 @@ from app.services.triggers.todo_trigger_window import (
     TODO_TRIGGER_WINDOW_CLAIMED,
     buffer_todo_trigger_event,
     buffer_todo_trigger_event_until,
+    held_todo_trigger_events,
     trigger_window,
 )
 from app.services.triggers.trigger_gate import (
@@ -187,6 +189,10 @@ def _event_matches(
     )
 
 
+class _EventAlreadyBuffered(asyncio.CancelledError):
+    """Cancellation arrived after the event was stored in the buffer: it was accepted, so its claim stays."""
+
+
 @dataclass(frozen=True)
 class RepeatClaim:
     """The repeat slot one event took: its subject, and when, to give it back if nothing runs."""
@@ -233,6 +239,8 @@ async def _fire_if_matching(
             # No run was accepted, so the account is not learned yet: leave its slot free.
             await _release_repeat(todo, subscription, repeat)
             return False
+    except _EventAlreadyBuffered:
+        raise
     except asyncio.CancelledError:
         # CancelledError is not an Exception, so no other handler gives this slot back.
         await asyncio.shield(_release_repeat(todo, subscription, repeat))
@@ -289,6 +297,8 @@ async def _fire_keeping_repeat(
         fired = await fire_subscription(
             todo, subscription, payload, coalesced=coalesced, verdict=verdict
         )
+    except _EventAlreadyBuffered:
+        raise
     except asyncio.CancelledError:
         await asyncio.shield(_release_repeat(todo, subscription, repeat))
         raise
@@ -491,6 +501,26 @@ async def _perform_action(
         raise
 
 
+async def _buffered_or_accepted(
+    todo_id: str, origin: TriggerOrigin, buffered: Awaitable[bool]
+) -> bool:
+    """Buffer one event, naming cancellation that landed after the buffer stored it as accepted.
+
+    The repeat-claim release on cancellation must not undo this: a redelivery would buffer
+    a second copy of an event the drain already holds.
+    """
+    try:
+        return await buffered
+    except asyncio.CancelledError:
+        held = await asyncio.shield(held_todo_trigger_events(todo_id))
+        if any(
+            event.subscription_id == origin.subscription_id and event.payload == origin.payload
+            for event in held
+        ):
+            raise _EventAlreadyBuffered from None
+        raise
+
+
 async def _execute(
     todo: TodoDocument,
     subscription: TriggerSubscription,
@@ -513,10 +543,14 @@ async def _execute(
         final_fire=final_fire,
     )
     if isinstance(verdict, GateHold):
-        if await buffer_todo_trigger_event_until(todo.id, origin, verdict.until):
+        if await _buffered_or_accepted(
+            todo.id, origin, buffer_todo_trigger_event_until(todo.id, origin, verdict.until)
+        ):
             log.info("todo_subscription.execution_held_for_quiet_hours", todo_id=todo.id)
             return
-    elif coalesced and await buffer_todo_trigger_event(todo.id, origin):
+    elif coalesced and await _buffered_or_accepted(
+        todo.id, origin, buffer_todo_trigger_event(todo.id, origin)
+    ):
         log.info("todo_subscription.execution_coalesced", todo_id=todo.id)
         return
     pool = await RedisPoolManager.get_pool()

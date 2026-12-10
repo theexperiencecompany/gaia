@@ -99,6 +99,16 @@ async def set_account_nickname(
 
 
 @CacheInvalidator(key_patterns=USER_INTEGRATION_CACHE_PATTERNS)
+async def append_account_if_absent(
+    user_id: str, integration_id: str, account: IntegrationAccount
+) -> UserIntegrationDocument:
+    """Append a new account unless its provider account is already recorded; return the record."""
+    return await user_integration_repository.append_account_if_absent(
+        user_id, integration_id, account
+    )
+
+
+@CacheInvalidator(key_patterns=USER_INTEGRATION_CACHE_PATTERNS)
 async def transition_account(
     user_id: str,
     integration_id: str,
