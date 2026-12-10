@@ -257,6 +257,22 @@ class TestAnAppsReadOnlyRun:
         assert handler.ran is False
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
 
+    async def test_a_browser_tool_under_an_alias_name_is_refused(self) -> None:
+        """The model may spell it browser-open; resolution canonicalizes it, and so must the check."""
+        browser = make_tool(name=BrowserTool.OPEN.value)
+        handler = _Handler()
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                AsyncMock(return_value=ResolvedTool(browser.name, browser, False)),
+            ),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
+        ):
+            result = await run_through_gate(self._request("browser-open"), handler)
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+
     async def test_the_same_browser_tool_runs_in_a_run_without_the_flag(self) -> None:
         browser = make_tool(name=BrowserTool.SUBMIT.value)
 

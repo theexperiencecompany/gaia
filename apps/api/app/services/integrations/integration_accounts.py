@@ -1,5 +1,7 @@
 """A user's connected accounts on a Composio integration: which exist, which is primary, which one a call means."""
 
+from collections.abc import Mapping
+
 from app.config.oauth_config import get_integration_by_tool_slug, get_integration_by_toolkit
 from app.constants.cache import USER_INTEGRATION_CACHE_PATTERNS
 from app.constants.integrations import MAX_ACCOUNTS_PER_INTEGRATION, IntegrationStatus
@@ -93,6 +95,21 @@ async def set_account_nickname(
     """Name one account without rewriting the others; None when the record lacks it."""
     return await user_integration_repository.set_account_nickname(
         user_id, integration_id, account_id, nickname
+    )
+
+
+@CacheInvalidator(key_patterns=USER_INTEGRATION_CACHE_PATTERNS)
+async def transition_account(
+    user_id: str,
+    integration_id: str,
+    account_id: str,
+    *,
+    guard: Mapping[str, object],
+    updates: Mapping[str, object],
+) -> UserIntegrationDocument | None:
+    """Transition one account under its guard in one write; None when the guard no longer holds."""
+    return await user_integration_repository.transition_account(
+        user_id, integration_id, account_id, guard=guard, updates=updates
     )
 
 

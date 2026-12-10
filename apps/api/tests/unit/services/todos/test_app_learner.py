@@ -30,6 +30,7 @@ from app.models.todo_models import (
 from app.models.trigger_subscription_models import (
     RepeatCooldown,
     SubscriptionAction,
+    TriggerSubscription,
 )
 from app.services.canvas_markdown import canvas_problems
 from app.services.todos.app_learner import provision_app_learner
@@ -213,6 +214,40 @@ class TestProvisionAppLearner:
         seams.dispatch.assert_awaited_once_with(
             _learner(), INTEGRATION_CONNECTED_TRIGGER, None, CONNECTED.model_dump()
         )
+
+    async def test_a_learner_gone_after_registration_fails_loud(
+        self, seams: SimpleNamespace
+    ) -> None:
+        seams.repo.get.side_effect = [_learner(), None]
+
+        with pytest.raises(LookupError, match=LEARNER_ID):
+            await _provision()
+        seams.dispatch.assert_not_awaited()
+
+    async def test_the_replay_sees_the_watch_registration_just_stored(
+        self, seams: SimpleNamespace
+    ) -> None:
+        """Registration replaces the stored document, so the replay must reload to see the watch."""
+        watch = TriggerSubscription.model_validate(
+            {
+                "trigger_name": INTEGRATION_CONNECTED_TRIGGER,
+                "action": SubscriptionAction.EXECUTE,
+                "resolution": "account",
+            }
+        )
+
+        async def _register(**_kwargs: object) -> tuple[object, object, bool]:
+            seams.stored[LEARNER_ID] = seams.stored[LEARNER_ID].model_copy(
+                update={"trigger_subscriptions": [watch]}
+            )
+            return watch, object(), True
+
+        seams.register.side_effect = _register
+
+        await _provision()
+
+        dispatched = seams.dispatch.await_args.args[0]
+        assert [w.id for w in dispatched.trigger_subscriptions] == [watch.id]
 
     async def test_an_open_learner_only_has_its_watch_made_sure_of(
         self, seams: SimpleNamespace

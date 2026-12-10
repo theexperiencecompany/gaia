@@ -71,6 +71,11 @@ async def provision_app_learner(user_id: str, connected: IntegrationConnectedPay
             seconds=int(APP_LEARNER_REPEAT_COOLDOWN.total_seconds()),
         ),
     )
+    # Registration stored the watch on a document this learner object predates; reload it so
+    # the replay below can fire when the connect's own fan-out already ran and found nothing.
+    learner = await todo_repository.get(learner_id, user_id=user_id)
+    if learner is None:
+        raise LookupError(f"App learner {learner_id} vanished while it was being provisioned")
     fired = await dispatch_to_todo(
         learner, INTEGRATION_CONNECTED_TRIGGER, None, connected.model_dump()
     )

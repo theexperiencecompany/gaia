@@ -12,6 +12,7 @@ instance ids alone finds nothing for Gmail, which is the entire reply-watching
 case.
 """
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -226,11 +227,19 @@ async def _fire_if_matching(
             "todo_subscription.repeat_suppressed", todo_id=todo.id, subscription_id=subscription.id
         )
         return False
-    coalesced = await _coalesced_run(todo, subscription, verdict)
-    if coalesced is None:
-        # No run was accepted, so the account is not learned yet: leave its slot free.
+    try:
+        coalesced = await _coalesced_run(todo, subscription, verdict)
+        if coalesced is None:
+            # No run was accepted, so the account is not learned yet: leave its slot free.
+            await _release_repeat(todo, subscription, repeat)
+            return False
+    except asyncio.CancelledError:
+        # CancelledError is not an Exception, so no other handler gives this slot back.
+        await asyncio.shield(_release_repeat(todo, subscription, repeat))
+        raise
+    except Exception:
         await _release_repeat(todo, subscription, repeat)
-        return False
+        raise
     return await _fire_keeping_repeat(
         todo, subscription, payload, coalesced=coalesced, verdict=verdict, repeat=repeat
     )
@@ -280,6 +289,9 @@ async def _fire_keeping_repeat(
         fired = await fire_subscription(
             todo, subscription, payload, coalesced=coalesced, verdict=verdict
         )
+    except asyncio.CancelledError:
+        await asyncio.shield(_release_repeat(todo, subscription, repeat))
+        raise
     except Exception:
         await _release_repeat(todo, subscription, repeat)
         raise

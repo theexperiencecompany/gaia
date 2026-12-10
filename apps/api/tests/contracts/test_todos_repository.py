@@ -1585,6 +1585,21 @@ class TestClaimSubscriptionRepeat:
             {"acct-a": first},
         ]
 
+    async def test_a_held_repeat_does_not_touch_updated_at(self, repo, make_doc):
+        """Pruning runs before the claim is refused, so it must not read as fresh activity."""
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id="u1", trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        assert await self._claim(repo, created.id, watch, first) is True
+        stored = await repo.get(created.id, user_id="u1")
+        assert stored is not None
+
+        assert await self._claim(repo, created.id, watch, first + _ONE_MS) is False
+
+        after = await repo.get(created.id, user_id="u1")
+        assert after is not None
+        assert after.updated_at == stored.updated_at
+
     async def test_a_prune_that_fails_leaves_no_claim_behind(
         self, repo, make_doc, monkeypatch: pytest.MonkeyPatch
     ) -> None:

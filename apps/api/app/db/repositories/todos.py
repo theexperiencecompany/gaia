@@ -983,8 +983,9 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
             self._scoped_filter(todo_id, user_id),
             [
                 {
+                    # No updated_at: pruning runs on every claim attempt, held ones included,
+                    # and stamping it would read as fresh activity on the todo.
                     "$set": {
-                        "updated_at": datetime.now(UTC),
                         "trigger_subscriptions": {
                             "$map": {
                                 "input": "$trigger_subscriptions",

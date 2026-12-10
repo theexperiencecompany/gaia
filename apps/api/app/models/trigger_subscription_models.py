@@ -8,7 +8,7 @@ dispatch path needs them without importing the todo domain.
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -172,6 +172,11 @@ class SubscriptionCondition(BaseModel):
     value: bool | str | int | float
 
 
+# Dispatch subtracts the hold from now to claim; a hold longer than a year has no meaning
+# for a watch and the subtraction would eventually walk off the calendar entirely.
+REPEAT_COOLDOWN_MAX_SECONDS: Final[int] = 366 * 24 * 60 * 60
+
+
 class RepeatCooldown(BaseModel):
     """Hold off a repeat of one subject: an event whose key fields match one that fired within seconds."""
 
@@ -179,7 +184,11 @@ class RepeatCooldown(BaseModel):
         min_length=1,
         description="Payload fields from the trigger's matchable catalog that name what an event is about",
     )
-    seconds: int = Field(ge=1, description="How long one subject's fire holds off its repeats")
+    seconds: int = Field(
+        ge=1,
+        le=REPEAT_COOLDOWN_MAX_SECONDS,
+        description="How long one subject's fire holds off its repeats",
+    )
 
 
 def stored_deadline(value: datetime) -> datetime:

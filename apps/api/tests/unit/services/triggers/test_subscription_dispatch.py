@@ -6,6 +6,7 @@ trigger ids alone finds nothing there — and that is the entire reply-watching
 flow, failing silently.
 """
 
+import asyncio
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 import hashlib
@@ -661,6 +662,20 @@ class TestRepeatClaimReleasedWhenNothingRan:
             assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
 
         self._assert_gave_back_the_slot(deps, watch)
+
+    async def test_the_slot_is_given_back_when_cancelled_before_the_run_is_accepted(
+        self, deps
+    ) -> None:
+        """A worker deadline is not an Exception: without its own handler the claim strands."""
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}._coalesced_run", AsyncMock(side_effect=asyncio.CancelledError())):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
 
     async def test_a_fire_keeps_the_slot(self, deps) -> None:
         self._one_watch(deps, action=SubscriptionAction.NOTIFY)

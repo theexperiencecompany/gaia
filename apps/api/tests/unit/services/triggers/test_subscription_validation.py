@@ -7,10 +7,12 @@ make it fit will fire a todo on the wrong event, and nothing downstream can tell
 from difflib import get_close_matches as _real_get_close_matches
 from unittest.mock import patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
+    REPEAT_COOLDOWN_MAX_SECONDS,
     ConditionOperator,
     MatchableFieldType,
     RepeatCooldown,
@@ -396,6 +398,15 @@ class TestValidateScope:
             "start_time, hangout_link, html_link, minutes_until_start, "
             "countdown_window_minutes."
         )
+
+    def test_a_repeat_hold_past_the_cap_is_not_a_cooldown_at_all(self) -> None:
+        # Dispatch subtracts the hold from now; past the cap that subtraction underflows.
+        assert (
+            RepeatCooldown(key_fields=["thread_id"], seconds=REPEAT_COOLDOWN_MAX_SECONDS).seconds
+            == REPEAT_COOLDOWN_MAX_SECONDS
+        )
+        with pytest.raises(ValidationError):
+            RepeatCooldown(key_fields=["thread_id"], seconds=REPEAT_COOLDOWN_MAX_SECONDS + 1)
 
     def test_a_missing_required_field_error_names_the_field_and_its_description(self) -> None:
         # The exact message: the field name it wants and the model's own description.

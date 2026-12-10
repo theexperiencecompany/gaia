@@ -279,6 +279,32 @@ class TestMarkConnected:
         assert transition == ConnectTransition(newly_connected=False, reconnected=False)
 
 
+async def test_a_transition_stamps_the_record_connected_in_utc(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().transition_account(
+        USER_ID,
+        INTEGRATION_ID,
+        "ca_1",
+        guard={"status": {"$ne": IntegrationStatus.CONNECTED}},
+        updates={
+            "status": IntegrationStatus.CONNECTED,
+            "expired_at": None,
+            "expired_reason": None,
+        },
+    )
+
+    (filter_, update), kwargs = collection.find_one_and_update.await_args
+    assert filter_["accounts"] == {
+        "$elemMatch": {"id": "ca_1", "status": {"$ne": IntegrationStatus.CONNECTED}}
+    }
+    set_fields = update["$set"]
+    assert set_fields["status"] == IntegrationStatus.CONNECTED
+    assert set_fields["connected_at"].tzinfo is UTC
+    assert set_fields["expired_at"] is None and set_fields["expired_reason"] is None
+    assert set_fields["accounts.$[account].status"] == IntegrationStatus.CONNECTED
+    assert set_fields["accounts.$[account].expired_at"] is None
+    assert kwargs["array_filters"] == [{"account.id": "ca_1"}]
+
+
 def _row(status: str, connected_at: datetime | None) -> dict[str, Any]:
     return {
         "_id": ObjectId(),

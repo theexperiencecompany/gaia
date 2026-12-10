@@ -268,6 +268,39 @@ class TestSubscribe:
             key_fields=["thread_id"], seconds=3_600
         )
 
+    async def test_a_year_is_the_longest_cooldown_and_is_accepted(self) -> None:
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=366 * 24,
+            )
+
+        assert register.await_args.kwargs["repeat_cooldown"] == RepeatCooldown(
+            key_fields=["thread_id"], seconds=366 * 24 * 3600
+        )
+
+    @pytest.mark.parametrize("hours", [366 * 24 + 1, 20_000_000])
+    async def test_a_cooldown_past_a_year_is_refused_before_registering(self, hours: int) -> None:
+        """Dispatch subtracts the hold from now; an absurd one walks off the calendar."""
+        register, _ = self._register()
+        with patch(f"{_MOD}.register_subscription", register):
+            out = await subscribe_todo_to_trigger.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
+                config=_config(),
+                todo_id=TODO_ID,
+                trigger_name=GMAIL,
+                action="execute",
+                ignore_repeats_of=["thread_id"],
+                ignore_repeats_for_hours=hours,
+            )
+
+        assert out == "Error: ignore_repeats_for_hours must be between 1 and 8784."
+        register.assert_not_awaited()
+
     @pytest.mark.parametrize(
         ("fields", "hours"), [(["thread_id"], None), (None, 48), (["thread_id"], 0)]
     )

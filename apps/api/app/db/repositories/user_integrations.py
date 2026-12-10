@@ -5,7 +5,7 @@ addressed by the business integration_id within a user. Tracks which
 integrations a user has added and whether they are connected.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import NamedTuple
 
@@ -221,6 +221,43 @@ class UserIntegrationsRepository(
                 "accounts.id": account_id,
             },
             {"$set": {"accounts.$[account].nickname": nickname}},
+            array_filters=[{"account.id": account_id}],
+        )
+
+    async def transition_account(
+        self,
+        user_id: str,
+        integration_id: str,
+        account_id: str,
+        *,
+        guard: Mapping[str, object],
+        updates: Mapping[str, object],
+    ) -> UserIntegrationDocument | None:
+        """Apply updates to one account only while it still matches guard; None when it does not.
+
+        The guard and the write are one update, so of two callbacks racing to restore the
+        same account exactly one transitions it; the other matches nothing and the caller
+        is not a publisher. A transition reconnects, so the record's expiry stamps clear.
+        """
+        now = datetime.now(UTC)
+        set_fields: dict[str, object] = {
+            f"accounts.$[account].{field}": value for field, value in updates.items()
+        }
+        set_fields.update(
+            {
+                "status": IntegrationStatus.CONNECTED,
+                "connected_at": now,
+                "expired_at": None,
+                "expired_reason": None,
+            }
+        )
+        return await self._apply_raw_update(
+            {
+                "user_id": user_id,
+                "integration_id": integration_id,
+                "accounts": {"$elemMatch": {"id": account_id, **guard}},
+            },
+            {"$set": set_fields},
             array_filters=[{"account.id": account_id}],
         )
 

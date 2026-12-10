@@ -27,6 +27,7 @@ from app.services.integrations.integration_accounts import (
     pick_primary,
     save_accounts,
     set_account_nickname,
+    transition_account,
 )
 from app.services.integrations.integration_connection_service import disconnect_integration
 from app.services.triggers.subscription_service import (
@@ -132,22 +133,37 @@ async def _restore_account(
             "label": account_label(integration, identity, {a.label for a in others}),
             "nickname": None,
         }
-    restored = account.model_copy(
-        update={
+    # One conditional write decides the publisher: a concurrent callback that read the same
+    # expired account matches nothing here and reports the connect the winner already made.
+    saved = await transition_account(
+        user_id,
+        integration.id,
+        account.id,
+        guard={"status": {"$ne": IntegrationStatus.CONNECTED}},
+        updates={
             **update,
             "status": IntegrationStatus.CONNECTED,
             "expired_at": None,
             "expired_reason": None,
-        }
+        },
     )
-    accounts = [restored if a is account else a for a in record.accounts]
-    await save_accounts(user_id, integration.id, accounts, record.primary_account_id)
+    if saved is None:
+        fresh = await get_account_record(user_id, integration.id)
+        current = fresh.find_account(account.id) if fresh else None
+        if current is None:
+            raise LookupError(f"Account {account.id} vanished while it was being reconnected")
+        return AccountConnected(
+            account=current, primary_changed=False, outcome=AccountConnectOutcome.ALREADY_CONNECTED
+        )
+    restored = saved.find_account(account.id)
+    if restored is None:
+        raise LookupError(f"Account {account.id} vanished while it was being reconnected")
     log.set_ns("integration_account", outcome="restored", identity_changed=bool(update))
     return AccountConnected(
         account=restored,
         primary_changed=False,
         outcome=AccountConnectOutcome.RECONNECTED,
-        primary_restored=record.primary_account_id == account.id,
+        primary_restored=saved.primary_account_id == account.id,
     )
 
 
@@ -183,18 +199,73 @@ async def record_connected_account(
         nickname=superseded.nickname if superseded else None,
     )
     if superseded is not None:
-        accounts = [account if a is superseded else a for a in accounts]
-    else:
-        accounts.append(account)
+        # The swap is one conditional write on the old provider account: of two callbacks
+        # racing here exactly one swaps and deletes the old grant upstream; the other finds
+        # its provider account gone and reports the connect the winner already made.
+        swapped = await transition_account(
+            user_id,
+            integration.id,
+            superseded.id,
+            guard={"connected_account_id": superseded.connected_account_id},
+            updates={
+                "connected_account_id": connected_account_id,
+                "identity": identity,
+                "label": account.label,
+                "status": IntegrationStatus.CONNECTED,
+                "expired_at": None,
+                "expired_reason": None,
+            },
+        )
+        if swapped is None:
+            fresh = await get_account_record(user_id, integration.id)
+            current = fresh.find_account(superseded.id) if fresh else None
+            if current is None:
+                raise LookupError(
+                    f"Account {superseded.id} vanished while it was being reconnected"
+                )
+            return AccountConnected(
+                account=current,
+                primary_changed=False,
+                outcome=AccountConnectOutcome.ALREADY_CONNECTED,
+            )
+        await composio.delete_connected_account(superseded.connected_account_id)
+        log.set_ns(
+            "integration_account",
+            outcome="replaced",
+            count=len(swapped.accounts),
+            is_primary=swapped.primary_account_id == superseded.id,
+        )
+        capture(
+            UserId(user_id),
+            IntegrationAccountAdded(
+                integration_id=integration.id,
+                account_count=len(swapped.accounts),
+                replaced=True,
+                has_identity=bool(identity),
+            ),
+        )
+        restored = swapped.find_account(superseded.id)
+        if restored is None:
+            raise LookupError(f"Account {superseded.id} vanished while it was being reconnected")
+        return AccountConnected(
+            account=restored,
+            primary_changed=swapped.primary_account_id != previous_primary,
+            outcome=(
+                AccountConnectOutcome.ALREADY_CONNECTED
+                if superseded.status == IntegrationStatus.CONNECTED
+                else AccountConnectOutcome.RECONNECTED
+            ),
+            primary_restored=previous_primary == superseded.id,
+        )
+
+    accounts.append(account)
     primary = pick_primary(accounts, previous_primary)
 
     await save_accounts(user_id, integration.id, accounts, primary)
-    if superseded is not None:
-        await composio.delete_connected_account(superseded.connected_account_id)
 
     log.set_ns(
         "integration_account",
-        outcome="replaced" if superseded else "added",
+        outcome="added",
         count=len(accounts),
         is_primary=primary == account.id,
     )
@@ -203,21 +274,15 @@ async def record_connected_account(
         IntegrationAccountAdded(
             integration_id=integration.id,
             account_count=len(accounts),
-            replaced=superseded is not None,
+            replaced=False,
             has_identity=bool(identity),
         ),
     )
-    if superseded is None:
-        outcome = AccountConnectOutcome.ADDED
-    elif superseded.status == IntegrationStatus.CONNECTED:
-        outcome = AccountConnectOutcome.ALREADY_CONNECTED
-    else:
-        outcome = AccountConnectOutcome.RECONNECTED
     return AccountConnected(
         account=account,
         primary_changed=primary != previous_primary,
-        outcome=outcome,
-        primary_restored=superseded is not None and previous_primary == superseded.id,
+        outcome=AccountConnectOutcome.ADDED,
+        primary_restored=False,
     )
 
 

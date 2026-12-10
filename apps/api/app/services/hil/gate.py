@@ -638,8 +638,11 @@ async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
     if call.name in BROWSER_TOOLS:
         return True
     resolved = await resolve_tool(user_id, call.name)
-    return (
-        resolved is not None and resolved.is_integration and not await is_read_only(resolved.tool)
+    if resolved is None:
+        return False
+    # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
+    return resolved.name in BROWSER_TOOLS or (
+        resolved.is_integration and not await is_read_only(resolved.tool)
     )
 
 
