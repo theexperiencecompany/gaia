@@ -23,7 +23,7 @@ import pytest
 
 from app.api.v1.endpoints import mcp as mcp_endpoint
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
-from app.models.integration_models import Integration
+from app.models.integration_models import IntegrationWithCreator
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.integrations import marketplace
 from app.services.search_service import search_messages
@@ -242,7 +242,7 @@ class TestMcpConnectionMatrix:
 
 class TestMarketplaceCatalog:
     async def test_static_catalog_lists_with_custom_merged(self) -> None:
-        custom = Integration(
+        custom = IntegrationWithCreator(
             integration_id="custom-acme",
             name="Acme",
             description="Custom acme integration",

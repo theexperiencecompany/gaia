@@ -16,7 +16,7 @@ from typing import TypedDict, cast
 from urllib.parse import quote
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.cache import DEVICE_MANIFEST_CACHE_PREFIX, ONE_DAY_TTL
@@ -436,25 +436,34 @@ async def register_device_server(
             await session.commit()
             await _invalidate_device_manifest(user_id)
             await session.refresh(existing)
-            await _ensure_server_integration(user_id, existing)
             return existing
 
-        integration_id = str(uuid.uuid4())
-        server = DeviceMCPServer(
-            device_id=device_id,
-            user_id=user_id,
-            integration_id=integration_id,
-            server_key=server_key,
-            display_name=display_name,
-            kind=kind,
-            status=DeviceServerStatus.CONNECTED,
+    integration_id = str(uuid.uuid4())
+    integration = await _server_integration(
+        user_id, device_id, server_key, display_name, integration_id
+    )
+    # The integration row first: the server row references it, and both land or neither does.
+    async with unit_of_work() as uow:
+        await integration_repository.create(integration)
+        await add_user_integration(
+            user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
         )
-        session.add(server)
-        await session.commit()
-        await _invalidate_device_manifest(user_id)
-        await session.refresh(server)
-
-    await _create_server_integration(user_id, device_id, server_key, display_name, integration_id)
+        inserted = await uow.execute(
+            insert(DeviceMCPServer)
+            .values(
+                device_id=device_id,
+                user_id=user_id,
+                integration_id=integration_id,
+                server_key=server_key,
+                display_name=display_name,
+                kind=kind,
+                status=DeviceServerStatus.CONNECTED,
+            )
+            .returning(*DeviceMCPServer.__table__.columns)
+        )
+        server = DeviceMCPServer(**inserted.one()._mapping)
+    await invalidate_user_integration_caches(user_id)
+    await _invalidate_device_manifest(user_id)
     return server
 
 
@@ -472,14 +481,14 @@ async def _device_display_name(device_id: str) -> str:
     return name or "this device"
 
 
-async def _create_server_integration(
+async def _server_integration(
     user_id: str, device_id: str, server_key: str, display_name: str, integration_id: str
-) -> None:
+) -> Integration:
     device_name = await _device_display_name(device_id)
     # Synthetic device:// URL, so the dedup key is total — but compute it through
     # the same canonical helper as every other custom integration.
     device_url = _device_server_url(device_id, server_key)
-    integration = Integration(
+    return Integration(
         integration_id=integration_id,
         name=display_name,
         # The subagent's discovery description inherits this: it's how the agent
@@ -507,25 +516,6 @@ async def _create_server_integration(
         created_at=datetime.now(UTC),
         published_at=None,
     )
-    async with unit_of_work():
-        await integration_repository.create(integration)
-        await add_user_integration(
-            user_id, integration_id, initial_status=IntegrationStatus.CONNECTED
-        )
-    await invalidate_user_integration_caches(user_id)
-
-
-async def _ensure_server_integration(user_id: str, server: DeviceMCPServer) -> None:
-    """Recreate the integration doc if it was deleted out from under a known server."""
-    doc = await integration_repository.get(server.integration_id)
-    if doc is None:
-        await _create_server_integration(
-            user_id,
-            server.device_id,
-            server.server_key,
-            server.display_name,
-            server.integration_id,
-        )
 
 
 async def _remove_server_cloud_mirror(user_id: str, integration_id: str) -> None:
@@ -560,8 +550,7 @@ async def deregister_device_server(
 ) -> bool:
     """Fully remove one device MCP server: Postgres row plus cloud mirror.
 
-    Deleting the Postgres row is what stops _ensure_server_integration from
-    resurrecting the doc. Returns False if the server was already gone.
+    Returns False if the server was already gone.
     """
     async with get_db_session() as session:
         server = (
@@ -585,32 +574,20 @@ async def deregister_device_server(
     return True
 
 
-async def deregister_device_server_for_integration(
-    integration_id: str, *, notify_device: bool
-) -> bool:
-    """Delete the Postgres server row behind an integration.
-
-    Its user_integrations row is torn down by the integration-delete path that calls
-    this; used when a device integration is deleted from the integrations page.
-    Returns False if not a device server.
-    """
+async def device_server_for_integration(integration_id: str) -> DeviceMCPServer | None:
+    """Return the device server row behind an integration; None when it is not a device server."""
     async with get_db_session() as session:
-        server = (
+        return (
             await session.execute(
                 select(DeviceMCPServer).where(DeviceMCPServer.integration_id == integration_id)
             )
         ).scalar_one_or_none()
-        if server is None:
-            return False
-        device_id, server_key = server.device_id, server.server_key
-        server_user_id = server.user_id
-        await session.delete(server)
-        await session.commit()
 
-    await _invalidate_device_manifest(server_user_id)
-    if notify_device:
-        await _send_server_remove(device_id, server_key)
-    return True
+
+async def forget_deleted_device_server(server: DeviceMCPServer) -> None:
+    """Refresh the owner's manifest and tell the daemon to drop a server whose row went with its integration."""
+    await _invalidate_device_manifest(server.user_id)
+    await _send_server_remove(server.device_id, server.server_key)
 
 
 async def reconcile_device_servers(user_id: str, device_id: str, reported_keys: list[str]) -> None:

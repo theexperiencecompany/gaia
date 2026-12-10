@@ -30,11 +30,12 @@ from app.models.trigger_subscription_models import (
 )
 from tests.e2e._harness.fake_todos import with_watch
 from tests.e2e.conftest import build_gaia_test_graph
+from tests.factories import stable_object_id
 from tests.helpers import BindableToolsFakeModel
 
 _SERVICE = "app.services.triggers.subscription_service"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-e2e"
+TODO_ID = stable_object_id("todo-e2e")
 GMAIL = "gmail_new_message"
 
 

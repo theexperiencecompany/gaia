@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 import math
 from typing import NamedTuple, NoReturn
-import uuid
 
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
@@ -41,7 +40,6 @@ from app.models.todo_models import (
     ProjectResponse,
     ProjectUpdate,
     SearchMode,
-    SubTask,
     TodoCounts,
     TodoDayWindow,
     TodoDocument,
@@ -147,16 +145,6 @@ async def todo_responses(user_id: str, todos: list[TodoDocument]) -> list[TodoRe
     ]
 
 
-def _ensure_subtask_ids(subtasks: list[SubTask]) -> list[SubTask]:
-    """Give every subtask a stable id, generating one where it is missing."""
-    result: list[SubTask] = []
-    for subtask in subtasks:
-        result.append(
-            subtask if subtask.id else subtask.model_copy(update={"id": str(uuid.uuid4())})
-        )
-    return result
-
-
 def _to_todo_update(updates: TodoUpdateRequest) -> TodoUpdate:
     """Project a partial API update onto the repository's update model.
 
@@ -164,10 +152,7 @@ def _to_todo_update(updates: TodoUpdateRequest) -> TodoUpdate:
     it — so None-valued fields are dropped rather than written as nulls, and the
     resulting model's set fields are exactly what will be written.
     """
-    update = TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
-    if update.subtasks is not None:
-        update.subtasks = _ensure_subtask_ids(update.subtasks)
-    return update
+    return TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
 
 
 async def _refuse_what_a_tracked_todo_cannot_take(
@@ -547,7 +532,7 @@ class TodoService:
             priority=todo.priority,
             project_id=todo.project_id,
             completed=False,
-            subtasks=_ensure_subtask_ids(todo.subtasks),
+            subtasks=todo.subtasks,
             workflow_id=todo.workflow_id,
             vfs_path=todo.vfs_path,
             scheduled_at=todo.scheduled_at,

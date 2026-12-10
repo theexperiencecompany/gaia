@@ -42,6 +42,7 @@ from app.services.conversation_service import (
 )
 from app.services.todos.todo_service import TodoService
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
 from tests.helpers import users_get
 
 # ---------------------------------------------------------------------------
@@ -64,7 +65,7 @@ def _stored_todo(document: TodoDocument, **overrides: Any) -> TodoDocument:
     now = datetime.now(UTC)
     data = {
         **document.model_dump(),
-        "id": overrides.pop("id", str(uuid4())),
+        "id": overrides.pop("id", new_object_id()),
         "created_at": now,
         "updated_at": now,
     }
@@ -74,7 +75,7 @@ def _stored_todo(document: TodoDocument, **overrides: Any) -> TodoDocument:
 
 def _inbox_project() -> ProjectDocument:
     return ProjectDocument.model_validate(
-        {"id": str(uuid4()), "user_id": USER_ID, "name": "Inbox", "is_default": True}
+        {"id": new_object_id(), "user_id": USER_ID, "name": "Inbox", "is_default": True}
     )
 
 
@@ -262,9 +263,9 @@ class TestTodoCreationWithSubtasks:
             return _stored_todo(document)
 
         subtasks = [
-            SubTask(id=str(uuid4()), title="Step 1"),
-            SubTask(id=str(uuid4()), title="Step 2"),
-            SubTask(id=str(uuid4()), title="Step 3"),
+            SubTask(title="Step 1"),
+            SubTask(title="Step 2"),
+            SubTask(title="Step 3"),
         ]
         todo = TodoModel(
             title="Parent todo",
@@ -294,37 +295,6 @@ class TestTodoCreationWithSubtasks:
             assert st.id, "Subtask must have an ID assigned"
         assert document.user_id == USER_ID
 
-    async def test_create_todo_subtasks_get_ids_when_missing(self) -> None:
-        """Subtasks without IDs must receive auto-generated UUIDs before the write."""
-        captured: dict[str, TodoDocument] = {}
-
-        async def capture_create(document: TodoDocument) -> TodoDocument:
-            captured["document"] = document
-            return _stored_todo(document)
-
-        subtasks = [
-            SubTask(id="", title="No ID subtask 1"),
-            SubTask(id="", title="No ID subtask 2"),
-        ]
-        todo = TodoModel(title="Auto-ID test", subtasks=subtasks)
-
-        with (
-            patch(
-                "app.services.todos.todo_service.todo_repository.create",
-                AsyncMock(side_effect=capture_create),
-            ),
-            patch(
-                "app.services.todos.todo_service.project_repository.get_or_create_inbox",
-                AsyncMock(return_value=_inbox_project()),
-            ),
-            patch("app.services.todos.todo_service.store_todo_embedding", AsyncMock()),
-            patch("app.services.todos.todo_service.schedule_user_todos_sync", MagicMock()),
-        ):
-            await TodoService.create_todo(todo, USER_ID)
-
-        for st in captured["document"].subtasks:
-            assert st.id, "Service must assign IDs to subtasks that lack them"
-
 
 # ---------------------------------------------------------------------------
 # Concurrent conversation updates
@@ -352,7 +322,7 @@ class TestPartialFailureHandling:
 
     async def test_todo_create_with_project_validation_failure(self) -> None:
         """If the referenced project does not exist, the todo must not be created."""
-        fake_project_id = str(uuid4())
+        fake_project_id = new_object_id()
         todo = TodoModel(title="Orphan attempt", project_id=fake_project_id)
         mock_create = AsyncMock()
 
@@ -377,7 +347,7 @@ class TestPartialFailureHandling:
             ),
             pytest.raises(ValueError, match="not found"),
         ):
-            await TodoService.delete_todo(str(uuid4()), USER_ID)
+            await TodoService.delete_todo(new_object_id(), USER_ID)
 
 
 # ---------------------------------------------------------------------------
@@ -391,7 +361,7 @@ class TestBulkOperations:
 
     async def test_bulk_delete_count_matches(self) -> None:
         """Bulk delete must report the correct number of deleted items."""
-        todo_ids = [str(uuid4()) for _ in range(5)]
+        todo_ids = [new_object_id() for _ in range(5)]
         owned = [
             TodoDocument.model_validate({"id": tid, "user_id": USER_ID, "title": f"T{i}"})
             for i, tid in enumerate(todo_ids)
@@ -422,7 +392,7 @@ class TestBulkOperations:
 
     async def test_bulk_delete_partial_ownership(self) -> None:
         """If the user owns only 3 of 5 requested todos, only 3 must be deleted."""
-        todo_ids = [str(uuid4()) for _ in range(5)]
+        todo_ids = [new_object_id() for _ in range(5)]
         owned = [
             TodoDocument.model_validate({"id": tid, "user_id": USER_ID, "title": f"T{i}"})
             for i, tid in enumerate(todo_ids[:3])
@@ -453,7 +423,7 @@ class TestBulkOperations:
 
     async def test_bulk_update_applies_to_all(self) -> None:
         """Bulk update must apply the priority to all matching todos via a typed update."""
-        todo_ids = [str(uuid4()) for _ in range(4)]
+        todo_ids = [new_object_id() for _ in range(4)]
         updated = [
             TodoDocument.model_validate(
                 {"id": tid, "user_id": USER_ID, "title": f"Todo {i}", "priority": Priority.HIGH}

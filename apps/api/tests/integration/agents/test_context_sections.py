@@ -16,6 +16,7 @@ from app.agents.context.tiers import AgentTier
 from app.constants.integrations import IntegrationStatus
 from app.db.repositories.waits import wait_repository
 from app.models.todo_models import TodoDocument
+from tests.factories import make_todo, stable_object_id
 from tests.integration_account_factories import make_integration_record
 
 
@@ -91,6 +92,9 @@ class TestConnectedIntegrationsManifest:
         assert _section("integrations_manifest").slot is PromptSlot.DYNAMIC_STABLE
 
 
+YESTERDAY = datetime.now(UTC) - timedelta(days=1)
+
+
 @pytest.mark.integration
 class TestTrackedTodosSummary:
     """Runs the real get_active_tracked_summary over mocked todo documents."""
@@ -108,18 +112,10 @@ class TestTrackedTodosSummary:
         ):
             yield
 
-    @staticmethod
-    def _todo(todo_id: str, title: str, user_id: str) -> TodoDocument:
-        return TodoDocument(
-            id=todo_id,
-            user_id=user_id,
-            title=title,
-            created_at=datetime.now(UTC) - timedelta(days=1),
-        )
-
     async def test_every_active_todo_is_listed(self, user: str) -> None:
         with self._todos(
-            self._todo("t1", "Ship the refactor", user), self._todo("t2", "Review the PR", user)
+            make_todo("Ship the refactor", user_id=user, id="t1", created_at=YESTERDAY),
+            make_todo("Review the PR", user_id=user, id="t2", created_at=YESTERDAY),
         ):
             block = await _section("tracked_todos").fetch(
                 SectionContext(tier=AgentTier.COMMS, user_id=user)
@@ -131,10 +127,13 @@ class TestTrackedTodosSummary:
     async def test_the_bound_todo_is_pinned_to_the_top(self, user: str) -> None:
         """The bound todo must be the one the agent sees first, not buried in a longer list."""
         with self._todos(
-            self._todo("t1", "Unrelated work", user), self._todo("t2", "The bound one", user)
+            make_todo("Unrelated work", user_id=user, id="t1", created_at=YESTERDAY),
+            make_todo("The bound one", user_id=user, id="t2", created_at=YESTERDAY),
         ):
             block = await _section("tracked_todos").fetch(
-                SectionContext(tier=AgentTier.COMMS, user_id=user, active_todo_id="t2")
+                SectionContext(
+                    tier=AgentTier.COMMS, user_id=user, active_todo_id=stable_object_id("t2")
+                )
             )
 
         assert block.index("The bound one") < block.index("Unrelated work")
@@ -149,11 +148,11 @@ class TestTrackedTodosSummary:
 
     async def test_the_summary_reads_the_current_list_each_turn(self, user: str) -> None:
         """The summary renders from the active list each turn, with no user-keyed cache over it."""
-        with self._todos(self._todo("t1", "First state", user)):
+        with self._todos(make_todo("First state", user_id=user, id="t1", created_at=YESTERDAY)):
             first = await _section("tracked_todos").fetch(
                 SectionContext(tier=AgentTier.COMMS, user_id=user)
             )
-        with self._todos(self._todo("t2", "Second state", user)):
+        with self._todos(make_todo("Second state", user_id=user, id="t2", created_at=YESTERDAY)):
             second = await _section("tracked_todos").fetch(
                 SectionContext(tier=AgentTier.COMMS, user_id=user)
             )

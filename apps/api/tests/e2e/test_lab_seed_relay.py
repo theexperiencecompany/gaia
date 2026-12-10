@@ -20,6 +20,9 @@ from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
 from tests.e2e._harness.agent_lab import lab_world, token_from_seeded_env
 from tests.e2e._harness.fake_sandbox import FakeAsyncSandbox
 from tests.e2e._harness.fake_todos import InMemoryTodos
+from tests.factories import stable_object_id
+
+TODO_ID = stable_object_id("t1")
 
 pytestmark = pytest.mark.e2e
 
@@ -54,12 +57,12 @@ async def test_claude_hook_push_wakes_the_todo_that_launched_the_run(
 ) -> None:
     fake = FakeAsyncSandbox()
     todo = TodoDocument(
-        id="t1", user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL]
+        id=TODO_ID, user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL]
     )
     todos = InMemoryTodos(todo)
 
     with lab_world(todos) as enqueue:
-        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake.as_sandbox())
+        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id=TODO_ID, sbx=fake.as_sandbox())
         assert not isinstance(lab, str), lab
         token = await token_from_seeded_env(fake, lab.run_id)
         response = await client.post(
@@ -69,7 +72,7 @@ async def test_claude_hook_push_wakes_the_todo_that_launched_the_run(
     assert response.status_code == 202, response.text
     assert response.json() == {"ok": True, "run_id": lab.run_id}
     _, job, todo_id, origin = enqueue.await_args.args
-    assert (job, todo_id) == ("execute_tracked_todo", "t1")
+    assert (job, todo_id) == ("execute_tracked_todo", TODO_ID)
     assert origin.trigger_name == SANDBOX_RUN_TRIGGER
     assert origin.payload == {"kind": hook_body["hook_event_name"], "event": hook_body}
 
@@ -78,12 +81,14 @@ async def test_claude_hook_push_wakes_the_todo_that_launched_the_run(
 async def test_opencode_plugin_push_wakes_the_todo(client: AsyncClient) -> None:
     fake = FakeAsyncSandbox()
     todos = InMemoryTodos(
-        TodoDocument(id="t1", user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL])
+        TodoDocument(
+            id=TODO_ID, user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL]
+        )
     )
     plugin_body = {"kind": "permission", "raw": {"type": "permission.asked", "tool": "bash"}}
 
     with lab_world(todos) as enqueue:
-        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake.as_sandbox())
+        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id=TODO_ID, sbx=fake.as_sandbox())
         assert not isinstance(lab, str), lab
         token = await token_from_seeded_env(fake, lab.run_id)
         response = await client.post(
@@ -98,12 +103,12 @@ async def test_opencode_plugin_push_wakes_the_todo(client: AsyncClient) -> None:
 async def test_push_after_the_todo_ended_is_404_and_wakes_nothing(client: AsyncClient) -> None:
     fake = FakeAsyncSandbox()
     todo = TodoDocument(
-        id="t1", user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL]
+        id=TODO_ID, user_id=USER_ID, title="Fix flaky test", labels=[GAIA_TRACKED_LABEL]
     )
     todos = InMemoryTodos(todo)
 
     with lab_world(todos) as enqueue:
-        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id="t1", sbx=fake.as_sandbox())
+        lab = await _setup_lab_run(user_id=USER_ID, run_todo_id=TODO_ID, sbx=fake.as_sandbox())
         assert not isinstance(lab, str), lab
         token = await token_from_seeded_env(fake, lab.run_id)
         todo.completed = True

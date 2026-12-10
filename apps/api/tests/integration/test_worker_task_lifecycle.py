@@ -569,7 +569,7 @@ class TestUserTasks:
             id=new_object_id(),
             email="inactive@example.com",
             name="Inactive User",
-            last_active_at=datetime(2026, 3, 20, tzinfo=UTC).replace(tzinfo=None),
+            last_active_at=datetime(2026, 3, 20, tzinfo=UTC),
         )
 
         with (
@@ -616,13 +616,13 @@ class TestUserTasks:
                 id=new_object_id(),
                 email="fail@example.com",
                 name="Fail User",
-                last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),
+                last_active_at=datetime(2026, 3, 15, tzinfo=UTC),
             ),
             UserDocument(
                 id=new_object_id(),
                 email="ok@example.com",
                 name="OK User",
-                last_active_at=datetime(2026, 3, 15).replace(tzinfo=None),
+                last_active_at=datetime(2026, 3, 15, tzinfo=UTC),
             ),
         ]
 

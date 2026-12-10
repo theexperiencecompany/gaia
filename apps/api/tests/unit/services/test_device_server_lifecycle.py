@@ -149,34 +149,7 @@ class TestBuildDeviceApproveUrl:
 
 
 class TestRegisterDeviceServer:
-    async def test_creates_row_and_integration_when_new(self) -> None:
-        session = _FakeSession(scalar=None)
-        create_mock = AsyncMock()
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_create_server_integration", create_mock),
-        ):
-            server = await device_service.register_device_server(
-                "u1", "dev1", "fs", "Filesystem", kind="url"
-            )
-
-        assert len(session.added) == 1
-        assert session.added[0] is server
-        assert server.device_id == "dev1"
-        assert server.user_id == "u1"
-        assert server.server_key == "fs"
-        assert server.display_name == "Filesystem"
-        assert server.kind == "url"
-        assert server.status == DeviceServerStatus.CONNECTED
-        # The integration is created under the SAME id minted for the row, with
-        # the row's fields in order — a swapped/dropped arg breaks this.
-        create_mock.assert_awaited_once_with(
-            "u1", "dev1", "fs", "Filesystem", server.integration_id
-        )
-        assert session.commits == 1
-        assert session.refreshed == [server]
-
-    async def test_updates_existing_row_and_reensures_integration(self) -> None:
+    async def test_updates_existing_row_without_a_new_integration(self) -> None:
         existing = SimpleNamespace(
             display_name="old",
             kind="stdio",
@@ -187,12 +160,10 @@ class TestRegisterDeviceServer:
             server_key="fs",
         )
         session = _FakeSession(scalar=existing)
-        ensure_mock = AsyncMock()
         create_mock = AsyncMock()
         with (
             patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_ensure_server_integration", ensure_mock),
-            patch.object(device_service, "_create_server_integration", create_mock),
+            patch.object(device_service.integration_repository, "create", create_mock),
         ):
             result = await device_service.register_device_server(
                 "u1", "dev1", "fs", "New Name", kind="filesystem"
@@ -203,21 +174,9 @@ class TestRegisterDeviceServer:
         assert existing.kind == "filesystem"
         assert existing.status == DeviceServerStatus.CONNECTED
         assert existing.error_message is None
-        # Re-registration reuses the doc via _ensure; it never inserts a rival row.
-        ensure_mock.assert_awaited_once_with("u1", existing)
+        # Re-registration reuses the server's integration; it never creates a rival.
         create_mock.assert_not_awaited()
         assert session.added == []
-
-    async def test_kind_defaults_to_stdio(self) -> None:
-        # The `kind` parameter defaults to "stdio"; a mutated default would stamp
-        # the wrong transport on every server added without an explicit kind.
-        session = _FakeSession(scalar=None)
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_create_server_integration", AsyncMock()),
-        ):
-            server = await device_service.register_device_server("u1", "dev1", "fs", "Filesystem")
-        assert server.kind == "stdio"
 
 
 class TestDeviceDisplayName:
@@ -234,26 +193,16 @@ class TestDeviceDisplayName:
         assert await device_service._device_display_name("missing") == "this device"
 
 
-class TestCreateServerIntegration:
-    async def test_builds_integration_and_links_user(self) -> None:
-        create_mock = AsyncMock()
-        add_mock = AsyncMock()
-        invalidate_mock = AsyncMock()
+class TestServerIntegration:
+    async def test_builds_the_device_managed_integration(self) -> None:
         display_name_mock = AsyncMock(return_value="My Laptop")
-        with (
-            patch.object(device_service, "_device_display_name", display_name_mock),
-            patch.object(integration_repository, "create", create_mock),
-            patch.object(device_service, "add_user_integration", add_mock),
-            patch.object(device_service, "invalidate_user_integration_caches", invalidate_mock),
-        ):
-            await device_service._create_server_integration(
+        with patch.object(device_service, "_device_display_name", display_name_mock):
+            integration = await device_service._server_integration(
                 "u1", "dev1", "fs", "Filesystem", "int-1"
             )
 
         # The device name is looked up for THIS device (kills the (None) arg mutant).
         display_name_mock.assert_awaited_once_with("dev1")
-        create_mock.assert_awaited_once()
-        integration = create_mock.call_args.args[0]
         assert integration.integration_id == "int-1"
         assert integration.name == "Filesystem"
         # The description names the device and states the tools run locally — the
@@ -275,8 +224,6 @@ class TestCreateServerIntegration:
         assert integration.mcp_config.transport == DEVICE_TRANSPORT
         assert integration.mcp_config.requires_auth is False
         assert integration.mcp_config.auth_type == "none"
-        add_mock.assert_awaited_once_with("u1", "int-1", initial_status="connected")
-        invalidate_mock.assert_awaited_once_with("u1")
 
 
 class TestRemoveServerCloudMirror:
@@ -364,39 +311,33 @@ class TestDeregisterDeviceServer:
         send_mock.assert_not_awaited()
 
 
-class TestDeregisterForIntegration:
-    async def test_returns_false_when_not_a_device_server(self) -> None:
-        session = _FakeSession(scalar=None)
-        send_mock = AsyncMock()
-        with (
-            patch(_DB, _session_cm(session)),
-            patch.object(device_service, "_send_server_remove", send_mock),
-        ):
-            result = await device_service.deregister_device_server_for_integration(
-                "int-x", notify_device=True
-            )
-        assert result is False
-        send_mock.assert_not_awaited()
-        assert session.deleted == []
+class TestDeviceServerForIntegration:
+    async def test_returns_none_when_not_a_device_server(self, sqlite_session) -> None:
+        async with sqlite_session() as s:
+            s.add(_server("dev1", "fs", "int-1"))
+            await s.commit()
+        assert await device_service.device_server_for_integration("int-x") is None
 
-    async def test_deletes_row_and_notifies_device(self, sqlite_session) -> None:
-        # Two servers, different integration_id: the query must match int-1 by id.
+    async def test_returns_the_row_with_that_integration(self, sqlite_session) -> None:
         async with sqlite_session() as s:
             s.add(_server("dev1", "fs", "int-1"))
             s.add(_server("dev1", "other", "int-2"))
             await s.commit()
+        server = await device_service.device_server_for_integration("int-1")
+        assert server is not None
+        assert (server.device_id, server.server_key) == ("dev1", "fs")
+
+
+class TestForgetDeletedDeviceServer:
+    async def test_notifies_the_device_by_the_rows_own_keys(self) -> None:
         send_mock = AsyncMock()
-        with patch.object(device_service, "_send_server_remove", send_mock):
-            result = await device_service.deregister_device_server_for_integration(
-                "int-1", notify_device=True
-            )
-        assert result is True
-        # Notifies the daemon by the row's own device_id/server_key, not the id it
-        # was looked up by; a wrong predicate would pick int-2 (-> "other") or raise.
+        server = SimpleNamespace(device_id="dev1", server_key="fs", user_id="u1")
+        with (
+            patch.object(device_service, "_send_server_remove", send_mock),
+            patch.object(device_service, "_invalidate_device_manifest", AsyncMock()),
+        ):
+            await device_service.forget_deleted_device_server(server)
         send_mock.assert_awaited_once_with("dev1", "fs")
-        async with sqlite_session() as s:
-            remaining = (await s.execute(select(DeviceMCPServer.integration_id))).scalars().all()
-        assert remaining == ["int-2"]
 
 
 class TestReconcileDeviceServers:

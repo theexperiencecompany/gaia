@@ -31,7 +31,8 @@ from app.models.mcp_config import MCPConfig, McpProbeResult
 from app.schemas.integrations.responses import CustomIntegrationConnectionResult
 from app.services.analytics_service import capture
 from app.services.device.device_service import (
-    deregister_device_server_for_integration,
+    device_server_for_integration,
+    forget_deleted_device_server,
 )
 from app.services.integrations.user_integration_status import (
     update_user_integration_status,
@@ -218,6 +219,12 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         await remove_public_integration(integration_id)
 
     affected_user_ids = await user_integration_repository.user_ids_with_integration(integration_id)
+    # Read before the delete: the server row cascades away with its integration.
+    device_server = (
+        await device_server_for_integration(integration_id)
+        if doc.category == DEVICE_CATEGORY
+        else None
+    )
     deleted = await integration_repository.delete_custom(integration_id, user_id)
     if not deleted:
         return False
@@ -226,11 +233,8 @@ async def _delete_owned_integration(doc: Integration, user_id: str, integration_
         # Only once the row is gone: a marketplace read before that would cache it again.
         await invalidate_public_pages(PublicPageDomain.INTEGRATIONS)
 
-    # A device MCP server has an authoritative device row that the integration
-    # delete above leaves behind (and which would resurrect the doc on the
-    # daemon's next register). Drop it and tell the device to forget it.
-    if doc.category == DEVICE_CATEGORY:
-        await deregister_device_server_for_integration(integration_id, notify_device=True)
+    if device_server is not None:
+        await forget_deleted_device_server(device_server)
 
     for affected_user_id in affected_user_ids:
         await invalidate_user_integration_caches(affected_user_id)

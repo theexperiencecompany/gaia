@@ -2,8 +2,7 @@
 
 A device server lives in the bridge_device_mcp_servers row (authoritative), the
 integrations row and the user_integrations link. The bug these cover: removal used to
-leave the bridge row behind, so the server kept showing in the Devices tab and
-_ensure_server_integration resurrected the integrations row from it.
+leave the bridge row behind, so the server kept showing in the Devices tab.
 
 These call the real device_service functions against real Postgres/Redis
 (no gaia bridge subprocess), seeding via the production register_device_server
@@ -74,6 +73,20 @@ class TestDeviceServerRemoval:
         assert await _server_keys(device_id) == set()
         assert await integration_repository.get(iid) is None
         assert await user_integration_repository.get_for_user(user_id, iid) is None
+
+    async def test_register_stores_each_server_with_its_kind(
+        self, clean_bridge_tables, real_redis, make_user
+    ):
+        user_id, device_id = await make_user(), "dev-kind"
+        await _seed_device(user_id, device_id)
+
+        plain = await register_device_server(user_id, device_id, "alpha", "Alpha")
+        remote = await register_device_server(user_id, device_id, "beta", "Beta", kind="url")
+
+        stored = (await list_device_servers([device_id]))[device_id]
+        assert {s.server_key: s.kind for s in stored} == {"alpha": "stdio", "beta": "url"}
+        assert (plain.kind, remote.kind) == ("stdio", "url")
+        assert await integration_repository.get(remote.integration_id) is not None
 
     async def test_deregister_missing_server_is_a_noop(self, clean_bridge_tables, real_redis):
         removed = await deregister_device_server("u-none", "dev-none", "ghost", notify_device=False)

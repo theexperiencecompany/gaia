@@ -20,7 +20,9 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
 
+from app.config.oauth_config import OAUTH_INTEGRATIONS
 import app.db.postgresql as postgresql_module
+from app.db.repositories.integrations import integration_repository
 from app.db.schema_migrations import upgrade_to_head
 from tests.helpers import worker_redis_url
 
@@ -56,15 +58,17 @@ async def pg_engine(
     Rows are not emptied: tests that share the database delete what they seeded.
     """
     engine = postgresql_module.create_postgres_engine(postgres_url, poolclass=NullPool)
-    if postgres_url not in _migrated:
-        async with engine.begin() as connection:
-            await connection.run_sync(upgrade_to_head)
-        _migrated.add(postgres_url)
 
     async def engine_accessor() -> AsyncEngine:
         return engine
 
     monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    if postgres_url not in _migrated:
+        async with engine.begin() as connection:
+            await connection.run_sync(upgrade_to_head)
+        # What every pod registers at startup: the row each code-catalogue id's records reference.
+        await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+        _migrated.add(postgres_url)
     yield engine
     await engine.dispose()
 

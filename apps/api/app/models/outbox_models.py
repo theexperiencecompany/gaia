@@ -6,12 +6,12 @@ written with and a row can never carry one effect's arguments under another's na
 
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from app.constants.outbox import OutboxEffect, OutboxStatus
 from app.constants.payments import SubscriptionWorkflowSync
 from app.models.document_models import StoredDocument
-from app.models.field_types import NonBlankStr
+from app.models.field_types import Int32, NonBlankStr
 
 
 class OutboxDocument(StoredDocument):
@@ -19,11 +19,11 @@ class OutboxDocument(StoredDocument):
 
     effect: OutboxEffect
     key: NonBlankStr
-    payload: dict[str, object]
+    payload: dict[str, JsonValue]
     user_id: str | None = None
-    ordering_key: str | None = None
+    ordering_key: NonBlankStr | None = None
     status: OutboxStatus = OutboxStatus.PENDING
-    attempts: int = 0
+    attempts: Int32 = 0
 
 
 class OutboxUpdate(BaseModel):

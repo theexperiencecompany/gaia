@@ -13,6 +13,7 @@ from app.db.repositories.todos import todo_repository
 from app.models.todo_models import TodoDayWindow, TodoDocument, TodoListParams
 from app.services.todos.todo_service import TodoService
 from app.utils.timezone import Timezone
+from tests.factories import closed_when_completed
 
 pytestmark = pytest.mark.service
 
@@ -29,7 +30,15 @@ async def _todo(user_id: str, title: str, due: datetime | None, **fields: Any) -
     inbox = await project_repository.get_or_create_inbox(user_id)
     await todo_repository.create(
         TodoDocument.model_validate(
-            {"user_id": user_id, "title": title, "due_date": due, "project_id": inbox.id, **fields}
+            closed_when_completed(
+                {
+                    "user_id": user_id,
+                    "title": title,
+                    "due_date": due,
+                    "project_id": inbox.id,
+                    **fields,
+                }
+            )
         )
     )
 

@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.constants.payments import ClaimedStatus
 from app.models.document_models import Document, StoredDocument, UserScopedDocument
-from app.models.field_types import CurrencyCode, Int32, NonBlankStr
+from app.models.field_types import CurrencyCode, Int32, Int64, NonBlankStr
 from app.models.webhook_models import WebhookProcessingStatus
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
@@ -333,7 +333,7 @@ class ProcessedWebhookDocument(Document):
     subscription_id: str | None = None
     processed_at: datetime
     user_id: str | None = None
-    amount_minor: int | None = None
+    amount_minor: Int64 | None = None
     currency: CurrencyCode | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None
@@ -353,7 +353,7 @@ class ProcessedWebhookUpdate(BaseModel):
     payment_id: str | None = None
     subscription_id: str | None = None
     user_id: str | None = None
-    amount_minor: int | None = None
+    amount_minor: Int64 | None = None
     currency: CurrencyCode | None = None
     error_code: str | None = None
     occurred_at: datetime | None = None

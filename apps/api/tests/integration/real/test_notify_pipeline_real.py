@@ -21,27 +21,32 @@ from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.notifications import notification_repository
+from app.db.repositories.reminders import reminder_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
 from app.db.repositories.waits import wait_repository
+from app.db.repositories.workflows import workflow_repository
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import TodoReportForm
 from app.models.conversation_models import ConversationDocument
+from app.models.hil_models import ApprovalProposal
 from app.models.notification.notification_models import (
     NotificationRecord,
     NotificationSourceEnum,
     NotificationStatus,
 )
-from app.models.reminder_models import ReminderModel, StaticReminderPayload
+from app.models.reminder_models import ReminderDocument, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument, TodoUpdate
 from app.models.user_models import UserDocument
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import TriggerConfig, TriggerType, WorkflowDocument
 from app.schemas.outbound import OutboundMessageEnvelope
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.log_store import ConversationLogStore
@@ -205,24 +210,26 @@ async def _notices(engine: AsyncEngine) -> list[_StoredNotice]:
         ]
 
 
-def _reminder(user_id: str) -> ReminderModel:
-    return ReminderModel(
-        id=new_object_id(),
-        user_id=user_id,
-        payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
-        repeat=None,
-        scheduled_at=datetime.now(UTC) + timedelta(hours=1),
-        status=ScheduledTaskStatus.SCHEDULED,
-        occurrence_count=0,
-        created_at=datetime.now(UTC),
-        updated_at=datetime.now(UTC),
+async def _stored_reminder(user_id: str) -> ReminderDocument:
+    return await reminder_repository.create(
+        ReminderDocument(
+            id=new_object_id(),
+            user_id=user_id,
+            payload=StaticReminderPayload(title="Stretch", body="Stand up for a minute"),
+            repeat=None,
+            scheduled_at=datetime.now(UTC) + timedelta(hours=1),
+            status=ScheduledTaskStatus.SCHEDULED,
+            occurrence_count=0,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
     )
 
 
 async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_push(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
-    reminder = _reminder(str(LINKED_OID))
+    reminder = await _stored_reminder(str(LINKED_OID))
 
     await _deliver_reminder(reminder)
     await _deliver_reminder(reminder)
@@ -251,14 +258,32 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
 async def test_a_workflow_result_is_delivered_once_on_the_users_channel(
     pg_engine: AsyncEngine, delivered: Delivered, oid: str, bot_messages: int
 ) -> None:
+    workflow = await workflow_repository.create(
+        WorkflowDocument(
+            user_id=str(oid),
+            title="Morning brief",
+            prompt="Summarise the day",
+            steps=[],
+            delivery=WorkflowDelivery.NOW,
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+        )
+    )
+    run_conversation = f"conv-{new_object_id()}"
+    await conversation_repository.create(
+        ConversationDocument(
+            conversation_id=run_conversation,
+            user_id=str(oid),
+            source=ConversationSource.WORKFLOW_SYSTEM,
+        )
+    )
     for _ in range(2):
         await notify_workflow_result(
-            workflow_id="wf-1",
+            workflow_id=workflow.id,
             workflow_title="Morning brief",
             user_id=str(oid),
             run=WorkflowRunResult(
                 execution_id="exec-1",
-                conversation_id="wf-conv-1",
+                conversation_id=run_conversation,
                 text="Three meetings today.",
                 message_class=ProactiveMessageClass.ROUTINE,
             ),
@@ -327,9 +352,19 @@ async def _telegram_chat_its_bot_follows(conversation_id: str) -> None:
     )
 
 
-def _approval(user_id: str, conversation_id: str) -> GatedApproval:
+async def _approval(user_id: str, conversation_id: str) -> GatedApproval:
+    """Register the approval in the ledger, as the gate does before it notifies."""
+    approval_id = await approval_ledger_repository.register(
+        ApprovalProposal(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            fingerprint="create_todo:renew-passport",
+            tool_name="create_todo",
+        ),
+        new_approval_id(),
+    )
     return GatedApproval(
-        approval_id="approval-1",
+        approval_id=approval_id,
         stream_id="stream-1",
         user_id=user_id,
         conversation_id=conversation_id,
@@ -345,15 +380,16 @@ async def test_an_approval_in_a_chat_app_conversation_pushes_once_and_leaves_the
 ) -> None:
     conversation_id = f"conv-{new_object_id()}"
     await _telegram_chat_its_bot_follows(conversation_id)
+    approval = await _approval(str(LINKED_OID), conversation_id)
     for _ in range(2):
-        await notify_approval_pending(_approval(str(LINKED_OID), conversation_id))
+        await notify_approval_pending(approval)
 
     (push,) = delivered.pushes
     (message,) = push
     assert message["categoryId"] == "hil_approval"
     data = message["data"]
     assert isinstance(data, dict)
-    assert data["approval_id"] == "approval-1"
+    assert data["approval_id"] == approval.approval_id
     assert delivered.bot_messages == []
     assert await _notices(pg_engine) == []
     assert delivered.socket_events == []
@@ -371,8 +407,9 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
     todo_chat = await get_or_create_todo_conversation(str(oid), todo.id or "", "Renew passport")
 
     # A replayed gate announces the same approval again.
+    approval = await _approval(str(oid), todo_chat)
     for _ in range(2):
-        await notify_approval_pending(_approval(str(oid), todo_chat))
+        await notify_approval_pending(approval)
 
     assert [n["text"] for n in await _notices(pg_engine)] == [
         "**Want me to add “Renew passport” to your todos?**\n\n"
@@ -388,14 +425,14 @@ async def test_an_approval_asked_in_a_todos_chat_reaches_the_chat_app_once_with_
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
 
 
-async def _asked(oid: str, conversation_id: str) -> WaitDocument:
+async def _asked(oid: str, conversation_id: str, todo_id: str) -> WaitDocument:
     kept = await wait_repository.keep(
         WaitKey(
             user_id=str(oid),
             condition=WaitCondition.QUESTION_ANSWERED,
             subject_id=conversation_id,
             waiter=WaiterKind.TODO,
-            waiter_id="todo-1",
+            waiter_id=todo_id,
         ),
         WaitUpdate(subject_name=QUESTION, stream_id=None, number=2),
     )
@@ -409,7 +446,7 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     """A run's question takes the approvals' path: no bot follows a todo's chat, so it goes to the user's chat app."""
     todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
     todo_chat = await get_or_create_todo_conversation(str(LINKED_OID), todo.id or "", "Sync Notion")
-    asked = await _asked(LINKED_OID, todo_chat)
+    asked = await _asked(LINKED_OID, todo_chat, todo.id or "")
 
     # A run resumed after a crash replays the same ask call.
     for _ in range(2):
@@ -436,7 +473,7 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     todo_chat = await get_or_create_todo_conversation(
         str(UNLINKED_OID), todo.id or "", "Sync Notion"
     )
-    asked = await _asked(UNLINKED_OID, todo_chat)
+    asked = await _asked(UNLINKED_OID, todo_chat, todo.id or "")
 
     await notify_question_pending(asked, "call-ask-1")
 
@@ -455,9 +492,10 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     pg_engine: AsyncEngine, delivered: Delivered
 ) -> None:
     """The reply that asks it is already in the user's Telegram chat."""
+    todo = await todo_repository.create(TodoDocument(user_id=str(LINKED_OID), title="Sync Notion"))
     await _telegram_chat_its_bot_follows("conv-9")
 
-    await notify_question_pending(await _asked(LINKED_OID, "conv-9"), "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9", todo.id or ""), "call-ask-1")
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []

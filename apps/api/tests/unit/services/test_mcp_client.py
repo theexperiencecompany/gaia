@@ -166,7 +166,7 @@ def _make_oauth_discovery(
 
     metadata_overrides tweak the wrapped as_metadata (e.g. drop the
     authorization_endpoint); overrides tweak the OAuthDiscovery fields
-    (resource, initial_scope, discovery_method, prm).
+    (resource, initial_scope, prm).
     """
     as_metadata = _make_oauth_metadata(**(metadata_overrides or {}))
     defaults: dict[str, Any] = {

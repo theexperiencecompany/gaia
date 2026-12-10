@@ -1815,9 +1815,14 @@ class TestDeleteCustomIntegration:
                 new_callable=AsyncMock,
             ) as catalog,
             patch(
-                "app.services.integrations.custom_crud.deregister_device_server_for_integration",
+                "app.services.integrations.custom_crud.device_server_for_integration",
                 new_callable=AsyncMock,
-            ) as deregister,
+                return_value=None,
+            ) as device_server,
+            patch(
+                "app.services.integrations.custom_crud.forget_deleted_device_server",
+                new_callable=AsyncMock,
+            ) as forget_device_server,
             patch(
                 "app.services.mcp.mcp_tools_service.delete_cache",
                 new_callable=AsyncMock,
@@ -1841,7 +1846,8 @@ class TestDeleteCustomIntegration:
                 remove_user=remove_user,
                 remove_public=remove_public,
                 catalog=catalog,
-                deregister=deregister,
+                device_server=device_server,
+                forget_device_server=forget_device_server,
                 delete_cache=delete_cache,
                 invalidate_pages=invalidate_pages,
                 drop_sessions=drop_sessions,
@@ -1856,7 +1862,6 @@ class TestDeleteCustomIntegration:
 
         # Members are read before the delete: their records cascade with the row.
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID])
-        seams.deregister.return_value = False
 
         async with captured_wide_event() as event:
             result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
@@ -1885,7 +1890,7 @@ class TestDeleteCustomIntegration:
         # Catalog namespace cleanup runs against the OLD stored URL.
         seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
         # Not a device server: no daemon teardown.
-        seams.deregister.assert_not_called()
+        seams.forget_device_server.assert_not_called()
 
     async def test_delete_public_integration_removes_from_store(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -1993,23 +1998,25 @@ class TestDeleteCustomIntegration:
 
         assert result is False
 
-    async def test_delete_device_category_deregisters_server(self, _delete_seams) -> None:
+    async def test_delete_device_category_tells_the_device_to_forget_its_server(
+        self, _delete_seams
+    ) -> None:
         seams = _delete_seams
-        # A device integration's Postgres row would resurrect the doc on the
-        # daemon's next register — deleting the mirror must also drop it and
-        # tell the device, exactly once, with notifications on.
+        # The server row cascades with the integration, so it is read first and the device told after.
         doc = _make_custom_integration(created_by=USER_ID, is_public=False).model_copy(
             update={"category": "device"}
         )
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        seams.deregister.return_value = True
+        server = SimpleNamespace(device_id="dev1", server_key="fs", user_id=USER_ID)
+        seams.device_server.return_value = server
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        seams.deregister.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, notify_device=True)
+        seams.device_server.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
+        seams.forget_device_server.assert_awaited_once_with(server)
 
     async def test_delete_public_store_failure_leaves_the_integration_in_place(
         self, _delete_seams

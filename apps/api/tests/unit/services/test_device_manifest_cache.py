@@ -328,16 +328,6 @@ class TestWritersInvalidateTheManifest:
 
         invalidate.assert_awaited_once_with("u1")
 
-    async def test_register_new_server(
-        self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
-    ) -> None:
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session(None)))
-        monkeypatch.setattr(device_service, "_create_server_integration", AsyncMock())
-
-        await device_service.register_device_server("u1", "d1", "fs", "Files")
-
-        invalidate.assert_awaited_once_with("u1")
-
     async def test_register_existing_server(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
@@ -345,7 +335,6 @@ class TestWritersInvalidateTheManifest:
             display_name="old", kind="stdio", status=None, error_message=None, integration_id="i"
         )
         monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session(existing)))
-        monkeypatch.setattr(device_service, "_ensure_server_integration", AsyncMock())
 
         await device_service.register_device_server("u1", "d1", "fs", "New")
 
@@ -378,19 +367,13 @@ class TestWritersInvalidateTheManifest:
 
         invalidate.assert_not_awaited()
 
-    async def test_deregister_for_integration(
+    async def test_forget_deleted_device_server(
         self, monkeypatch: pytest.MonkeyPatch, invalidate: AsyncMock
     ) -> None:
         server = SimpleNamespace(device_id="d1", server_key="fs", user_id="u1")
-        monkeypatch.setattr(device_service, "get_db_session", _session_cm(_Session(server)))
         monkeypatch.setattr(device_service, "_send_server_remove", AsyncMock())
 
-        assert (
-            await device_service.deregister_device_server_for_integration(
-                "int-1", notify_device=True
-            )
-            is True
-        )
+        await device_service.forget_deleted_device_server(server)
 
         invalidate.assert_awaited_once_with("u1")
 

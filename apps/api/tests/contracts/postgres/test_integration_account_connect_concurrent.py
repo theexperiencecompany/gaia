@@ -1,16 +1,19 @@
-"""Two accounts connected at once on one integration both land, and a failed provider-side delete never fails a stored connect."""
+"""Two accounts connected at once on one integration both land, and a reconnect owes the replaced account a revoke instead of calling the provider inline."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
+from datetime import timedelta
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.config.oauth_config import get_integration_by_id
+from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.user_integrations import user_integration_repository
+from app.models.outbox_models import OutboxEffect
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     record_connected_account,
@@ -63,8 +66,7 @@ async def test_two_accounts_connected_at_once_both_survive(
     assert {a.connected_account_id for a in record.accounts} == set(IDENTITIES)
 
 
-@pytest.mark.regression
-async def test_a_failed_delete_of_the_replaced_account_does_not_fail_the_stored_connect(
+async def test_a_reconnect_owes_the_replaced_account_a_revoke_with_the_swap(
     make_user: MakeUser, composio: AsyncMock
 ) -> None:
     user_id = await make_user(new_object_id())
@@ -72,7 +74,6 @@ async def test_a_failed_delete_of_the_replaced_account_does_not_fail_the_stored_
     assert integration is not None
     await record_connected_account(user_id, integration, "ca_one")
     IDENTITIES["ca_one_again"] = IDENTITIES["ca_one"]
-    composio.delete_connected_account.side_effect = RuntimeError("composio is down")
 
     try:
         outcome = await record_connected_account(user_id, integration, "ca_one_again")
@@ -80,7 +81,12 @@ async def test_a_failed_delete_of_the_replaced_account_does_not_fail_the_stored_
         del IDENTITIES["ca_one_again"]
 
     assert isinstance(outcome, AccountConnected)
-    composio.delete_connected_account.assert_awaited_once_with("ca_one")
     record = await user_integration_repository.get_for_user(user_id, INTEGRATION_ID)
     assert record is not None
     assert [a.connected_account_id for a in record.accounts] == ["ca_one_again"]
+    # The revoke runs from the outbox, so a Composio outage cannot fail the stored connect.
+    composio.delete_connected_account.assert_not_awaited()
+    owed = await outbox_repository.claim_due(10, timedelta(minutes=1))
+    assert [(row.effect, row.payload) for row in owed] == [
+        (OutboxEffect.PROVIDER_ACCOUNT_REVOKE, {"connected_account_id": "ca_one"})
+    ]

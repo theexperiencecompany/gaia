@@ -182,12 +182,20 @@ class TestTriggerDeliveryToQueuedExecution:
         ):
             yield
 
+    @pytest.fixture(autouse=True)
+    def _noted_events(self) -> Iterator[AsyncMock]:
+        """Record the per-workflow trigger count the handler stamps on every matched workflow."""
+        noted = AsyncMock()
+        with patch("app.services.triggers.base.workflow_repository.note_trigger_event", noted):
+            yield noted
+
     async def test_a_signed_delivery_buffers_the_matched_workflow_for_a_batched_run(
         self,
         unauthenticated_client: AsyncClient,
         _webhook_secret: None,
         _redis: MagicMock,
         _spawned: list,
+        _noted_events: AsyncMock,
     ) -> None:
         """A delivery joins the daily batch; the per-event queue path once burned a day's budget in 3 min."""
         queue = AsyncMock()
@@ -231,6 +239,7 @@ class TestTriggerDeliveryToQueuedExecution:
         # trigger, not a manual "run now".
         assert context["trigger_type"] == TriggerType.INTEGRATION.value
         assert context["tracked_todos_context"] == "todo context"
+        _noted_events.assert_awaited_once_with([WORKFLOW_ID])
         queue.assert_not_awaited()
 
     async def test_a_signed_delivery_also_hands_the_event_to_subscribed_todos(

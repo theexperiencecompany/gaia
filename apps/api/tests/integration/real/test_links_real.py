@@ -242,7 +242,6 @@ async def _open(client: AsyncClient, slug: str, **headers: str) -> Response:
 
 #: The columns a test sets behind the service's back, each as its own fixed statement.
 _SET_LINK_COLUMN = {
-    "user_id": text("UPDATE short_links SET user_id = :value WHERE slug = :slug"),
     "expires_at": text("UPDATE short_links SET expires_at = :value WHERE slug = :slug"),
     "suspended": text("UPDATE short_links SET suspended = :value WHERE slug = :slug"),
 }
@@ -252,6 +251,19 @@ async def _set_link(engine: AsyncEngine, slug: str, column: str, value: object) 
     """Set one column of a stored link behind the service's back."""
     async with engine.begin() as connection:
         await connection.execute(_SET_LINK_COLUMN[column], {"value": value, "slug": slug})
+
+
+async def _give_link_to(engine: AsyncEngine, slug: str, owner: AuthenticatedUser) -> None:
+    """Make a todo link someone else's behind the service's back: theirs, pointing at their todo."""
+    todo_id = await _todo_for(owner)
+    async with engine.begin() as connection:
+        await connection.execute(
+            text(
+                "UPDATE short_links SET user_id = :user_id, target_todo_id = :todo_id"
+                " WHERE slug = :slug"
+            ),
+            {"user_id": owner.user_id, "todo_id": todo_id, "slug": slug},
+        )
 
 
 async def _stored(slug: str) -> ShortLink:
@@ -325,7 +337,7 @@ class TestAccessLevels:
         self, client: AsyncClient, pg_engine: AsyncEngine
     ) -> None:
         slug = (await _share(client, _rec(TODO, await _todo())))["slug"]
-        await _set_link(pg_engine, slug, "user_id", STRANGER.user_id)
+        await _give_link_to(pg_engine, slug, STRANGER)
 
         response = await client.patch(f"/api/v1/l/{slug}", json={"access": "public"})
 
@@ -866,7 +878,11 @@ class TestReportsAndTakedown:
         self, client: AsyncClient, viewer: Viewer, accounts: Accounts
     ) -> None:
         reporters = [
-            AuthenticatedUser(user_id=f"507f1f77bcf86cd7994391{n:02d}", auth_provider="workos")
+            AuthenticatedUser(
+                user_id=f"507f1f77bcf86cd7994391{n:02d}",
+                email=f"reporter-{n}@gaia.local",
+                auth_provider="workos",
+            )
             for n in range(5)
         ]
         await accounts(reporters, ESTABLISHED)
