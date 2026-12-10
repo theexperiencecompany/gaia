@@ -50,6 +50,13 @@ class ExternalRefSource(StrEnum):
     GMAIL_THREAD = "gmail_thread"
     # A mailbox the Inbox desk triages, keyed by its integration id.
     INBOX_DESK = "inbox_desk"
+    # The one todo that learns the user from their connected apps, keyed by APP_LEARNER_REF_ID.
+    APP_LEARNER = "app_learner"
+
+    @property
+    def stands_open(self) -> bool:
+        """Whether this kind's todo is never finished, so the brief never lists it as work in progress."""
+        return self in (ExternalRefSource.INBOX_DESK, ExternalRefSource.APP_LEARNER)
 
     @property
     def speaks_under_parent(self) -> bool:
@@ -148,6 +155,13 @@ class TodoBase(BaseModel):
             "Where a tracked todo's scheduled or triggered run result goes: now to the "
             "user's chat platform (comms may hold one that can wait for the brief), into "
             "the next brief, or nowhere. Unrelated to the todo being marked completed."
+        ),
+    )
+    reads_only_from_apps: bool = Field(
+        default=False,
+        description=(
+            "On a tracked todo, its runs only read from the user's apps: every tool that "
+            "could write to, send from or change one is refused."
         ),
     )
 
@@ -654,6 +668,8 @@ class TodoDocument(UserScopedDocument):
     # Set only through tracked_todo_service, which enforces one level under an open tracked todo.
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery = WorkflowDelivery.NOW
+    #: Its runs only read from the user's apps: every app tool that could change anything is refused.
+    reads_only_from_apps: bool = False
     #: Why the system paused this tracked todo's runs; None while it runs normally.
     pause_reason: DeactivationReason | None = None
     # A tracked todo's open state: what it waits for until scheduled_at (see open_state.py).
@@ -719,6 +735,7 @@ class TodoUpdate(BaseModel):
     references: list[str] | None = None
     parent_todo_id: str | None = None
     delivery: WorkflowDelivery | None = None
+    reads_only_from_apps: bool | None = None
     pause_reason: DeactivationReason | None = None
     waiting_on: WaitingOn | None = None
     completed_at: datetime | None = None

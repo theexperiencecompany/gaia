@@ -74,6 +74,7 @@ export function serverTodo(
     pending_approval: null,
     priority: "none",
     project_id: null,
+    reads_only_from_apps: false,
     recurrence: null,
     references: [],
     scheduled_at: null,

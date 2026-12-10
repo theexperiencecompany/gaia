@@ -12,6 +12,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.services.briefing.scouts import lifecycle
 from app.services.briefing.scouts.lifecycle import forget_integration, queue_scout_learn
+from app.services.integrations.hooks import IntegrationConnection
 from app.utils.redis_utils import RedisPoolManager
 
 USER_ID = make_user_id()
@@ -24,7 +25,15 @@ async def test_a_connect_queues_one_learn_per_user_and_integration(
     monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock(return_value=sentinel.pool))
     monkeypatch.setattr(lifecycle, "enqueue_worker_job", enqueue)
 
-    await queue_scout_learn(USER_ID, "linear")
+    await queue_scout_learn(
+        IntegrationConnection(
+            user_id=USER_ID,
+            integration_id="linear",
+            account=None,
+            newly_connected=True,
+            reconnected=False,
+        )
+    )
 
     enqueue.assert_awaited_once_with(
         sentinel.pool,

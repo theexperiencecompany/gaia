@@ -12,7 +12,10 @@ instance ids alone finds nothing for Gmail, which is the entire reply-watching
 case.
 """
 
-from datetime import UTC, datetime
+import asyncio
+from collections.abc import Awaitable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 
@@ -49,13 +52,14 @@ from app.services.notification_service import notification_service
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.todo_notifications import todo_redirect_action
 from app.services.tracked_todo_service import tracked_todo_service
-from app.services.triggers.condition_matching import conditions_match
+from app.services.triggers.condition_matching import conditions_match, resolve_payload_value
 from app.services.triggers.subscription_lifetime import claim_fire, release_fire
 from app.services.triggers.subscription_service import unregister_subscription
 from app.services.triggers.todo_trigger_window import (
     TODO_TRIGGER_WINDOW_CLAIMED,
     buffer_todo_trigger_event,
     buffer_todo_trigger_event_until,
+    held_todo_trigger_events,
     trigger_window,
 )
 from app.services.triggers.trigger_gate import (
@@ -85,22 +89,27 @@ async def dispatch_to_subscribed_todos(
     payload: dict[str, object],
 ) -> int:
     """Run every matching subscription's action, as integration-triggered work. Returns how many fired."""
-    with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
-        return await _dispatch(trigger_name, trigger_id, user_id, payload)
-
-
-async def _dispatch(
-    trigger_name: str,
-    trigger_id: str | None,
-    user_id: str | None,
-    payload: dict[str, object],
-) -> int:
     todos = await _resolve_subscribers(trigger_name, trigger_id, user_id)
     if not todos:
         return 0
 
     fired = 0
     for todo in todos:
+        fired += await dispatch_to_todo(todo, trigger_name, trigger_id, payload)
+
+    log.set_ns("trigger", todo_subscribers=len(todos), todo_actions_fired=fired)
+    return fired
+
+
+async def dispatch_to_todo(
+    todo: TodoDocument,
+    trigger_name: str,
+    trigger_id: str | None,
+    payload: dict[str, object],
+) -> int:
+    """Offer one event to every watch of one todo, as integration-triggered work; returns how many fired."""
+    fired = 0
+    with analytics_context(worker_context(Trigger.INTEGRATION_TRIGGER)):
         for subscription in todo.trigger_subscriptions:
             try:
                 if await _fire_if_matching(todo, subscription, trigger_name, trigger_id, payload):
@@ -117,8 +126,6 @@ async def _dispatch(
                     error_type=type(e).__name__,
                     exc_info=True,
                 )
-
-    log.set_ns("trigger", todo_subscribers=len(todos), todo_actions_fired=fired)
     return fired
 
 
@@ -182,6 +189,14 @@ def _event_matches(
     )
 
 
+@dataclass(frozen=True)
+class RepeatClaim:
+    """The repeat slot one event took: its subject, and when, to give it back if nothing runs."""
+
+    subject: str | None
+    at: datetime
+
+
 async def _fire_if_matching(
     todo: TodoDocument,
     subscription: TriggerSubscription,
@@ -208,33 +223,85 @@ async def _fire_if_matching(
     )
     if isinstance(verdict, GateSkip):
         return False
+    repeat = await _claim_repeat(todo, subscription, payload)
+    if repeat is None:
+        log.info(
+            "todo_subscription.repeat_suppressed", todo_id=todo.id, subscription_id=subscription.id
+        )
+        return False
+    try:
+        coalesced = await _coalesced_run(todo, subscription, verdict)
+        if coalesced is None:
+            # No run was accepted, so the account is not learned yet: leave its slot free.
+            await _release_repeat(todo, subscription, repeat)
+            return False
+    except asyncio.CancelledError:
+        # CancelledError is not an Exception, so no other handler gives this slot back.
+        await asyncio.shield(_release_repeat(todo, subscription, repeat))
+        raise
+    except Exception:
+        await _release_repeat(todo, subscription, repeat)
+        raise
+    return await _fire_keeping_repeat(
+        todo, subscription, payload, coalesced=coalesced, verdict=verdict, repeat=repeat
+    )
+
+
+async def _coalesced_run(
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    verdict: GateRun | GateHold | GateBypass,
+) -> bool | None:
+    """Whether the action rides the next run; None when the subscription's cooldown still holds it."""
     if not isinstance(verdict, GateRun):
         # Quiet hours decide when it runs: at their end, or now because it cannot wait.
-        coalesced = isinstance(verdict, GateHold)
-    elif subscription.action is SubscriptionAction.EXECUTE:
+        return isinstance(verdict, GateHold)
+    if subscription.action is SubscriptionAction.EXECUTE:
         # A run costs an agent turn, so the todo runs once per window and an event
         # inside it rides the next run instead of being dropped.
         window = trigger_window(todo)
-        coalesced = not await _claim_slot(
+        return not await _claim_slot(
             subscription, window.key, window.seconds, TODO_TRIGGER_WINDOW_CLAIMED
         )
-    elif await _claim_slot(
+    if await _claim_slot(
         subscription,
         COOLDOWN_KEY.format(subscription_id=subscription.id),
         subscription.cooldown_seconds,
     ):
-        coalesced = False
-    else:
-        log.info(
-            "todo_subscription.cooldown_suppressed",
-            todo_id=todo.id,
-            subscription_id=subscription.id,
-        )
         return False
-
-    return await fire_subscription(
-        todo, subscription, payload, coalesced=coalesced, verdict=verdict
+    log.info(
+        "todo_subscription.cooldown_suppressed",
+        todo_id=todo.id,
+        subscription_id=subscription.id,
     )
+    return None
+
+
+async def _fire_keeping_repeat(
+    todo: TodoDocument,
+    subscription: TriggerSubscription,
+    payload: dict[str, object],
+    *,
+    coalesced: bool,
+    verdict: GateRun | GateHold | GateBypass,
+    repeat: RepeatClaim,
+) -> bool:
+    """Run the accepted action; give the repeat slot back when nothing was accepted to run."""
+    try:
+        fired = await fire_subscription(
+            todo, subscription, payload, coalesced=coalesced, verdict=verdict
+        )
+    except asyncio.CancelledError as cancelled:
+        if getattr(cancelled, "_event_buffered", False):
+            raise
+        await asyncio.shield(_release_repeat(todo, subscription, repeat))
+        raise
+    except Exception:
+        await _release_repeat(todo, subscription, repeat)
+        raise
+    if not fired:
+        await _release_repeat(todo, subscription, repeat)
+    return fired
 
 
 async def fire_subscription(
@@ -285,6 +352,51 @@ async def fire_subscription(
         ),
     )
     return True
+
+
+async def _claim_repeat(
+    todo: TodoDocument, subscription: TriggerSubscription, payload: dict[str, object]
+) -> RepeatClaim | None:
+    """Take the slot of the event's subject under the watch's repeat cooldown; None when it is held.
+
+    Kept on the watch in Mongo, not Redis: a hold that spans days must outlive a cache
+    flush, and a write that fails raises rather than letting the repeat through.
+    """
+    repeat = subscription.repeat_cooldown
+    now = datetime.now(UTC)
+    if repeat is None:
+        # No slot to give back, so `at` is never read; excluding it keeps a mutation of a
+        # field this branch does not use from being reported as a survivor.
+        return RepeatClaim(subject=None, at=now)  # pragma: no mutate — equivalent
+    subject = hashlib.sha256(
+        json.dumps(
+            [resolve_payload_value(payload, name) for name in repeat.key_fields], default=str
+        ).encode()
+    ).hexdigest()
+    claimed = await todo_repository.claim_subscription_repeat(
+        todo.id,
+        user_id=todo.user_id,
+        subscription_id=subscription.id,
+        subject=subject,
+        now=now,
+        holds_off=timedelta(seconds=repeat.seconds),
+    )
+    return RepeatClaim(subject=subject, at=now) if claimed else None
+
+
+async def _release_repeat(
+    todo: TodoDocument, subscription: TriggerSubscription, repeat: RepeatClaim
+) -> None:
+    """Give back the slot this event took; a subject a newer event claimed meanwhile keeps its own."""
+    if repeat.subject is None:
+        return
+    await todo_repository.release_subscription_repeat(
+        todo.id,
+        user_id=todo.user_id,
+        subscription_id=subscription.id,
+        subject=repeat.subject,
+        claimed_at=repeat.at,
+    )
 
 
 async def _claim_slot(
@@ -383,6 +495,27 @@ async def _perform_action(
         raise
 
 
+async def _buffered_or_accepted(
+    todo_id: str, origin: TriggerOrigin, buffered: Awaitable[bool]
+) -> bool:
+    """Buffer one event, naming cancellation that landed after the buffer stored it as accepted.
+
+    The repeat-claim release on cancellation must not undo this: a redelivery would buffer
+    a second copy of an event the drain already holds.
+    """
+    try:
+        return await buffered
+    except asyncio.CancelledError as cancelled:
+        held = await asyncio.shield(held_todo_trigger_events(todo_id))
+        if any(
+            event.subscription_id == origin.subscription_id and event.payload == origin.payload
+            for event in held
+        ):
+            # Accepted: the buffer already holds this event, so its repeat claim stays.
+            object.__setattr__(cancelled, "_event_buffered", True)
+        raise
+
+
 async def _execute(
     todo: TodoDocument,
     subscription: TriggerSubscription,
@@ -405,10 +538,14 @@ async def _execute(
         final_fire=final_fire,
     )
     if isinstance(verdict, GateHold):
-        if await buffer_todo_trigger_event_until(todo.id, origin, verdict.until):
+        if await _buffered_or_accepted(
+            todo.id, origin, buffer_todo_trigger_event_until(todo.id, origin, verdict.until)
+        ):
             log.info("todo_subscription.execution_held_for_quiet_hours", todo_id=todo.id)
             return
-    elif coalesced and await buffer_todo_trigger_event(todo.id, origin):
+    elif coalesced and await _buffered_or_accepted(
+        todo.id, origin, buffer_todo_trigger_event(todo.id, origin)
+    ):
         log.info("todo_subscription.execution_coalesced", todo_id=todo.id)
         return
     pool = await RedisPoolManager.get_pool()

@@ -19,7 +19,7 @@ from app.constants.todos import (
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.brief_payload_models import BriefingEvent, BriefingWeek, BriefingWeekDay
-from app.models.todo_models import ExternalRefSource, TodoDocument
+from app.models.todo_models import TodoDocument
 from app.services.briefing.candidates.subjects import subject_key
 from app.services.briefing.clock import UserClock
 from app.services.question_service import open_todo_questions
@@ -171,8 +171,8 @@ class BriefReads:
     def tracked_work(self, since: datetime) -> TrackedWork:
         """GAIA's tracked todos: completed since the cutoff, plus every open one by state.
 
-        The inbox desk itself is left out: it is always open, and the brief reports it
-        through its findings (its thread and proposal sub-todos) instead.
+        A todo that stands open (the inbox desk, the app learner) is left out: the brief
+        reports it through its findings instead.
         """
         completed = [
             f.doc
@@ -183,8 +183,7 @@ class BriefReads:
         everything = [
             doc
             for doc in self.open_tracked
-            if doc.external_ref is None
-            or doc.external_ref.source is not ExternalRefSource.INBOX_DESK
+            if doc.external_ref is None or not doc.external_ref.source.stands_open
         ]
         running, blocked, failed = _by_state(everything[:_TRACKED_WORK_LIMIT], self.open_questions)
         whole = _by_state(everything, self.open_questions)
