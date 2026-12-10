@@ -115,6 +115,26 @@ class TestTransaction:
 
         assert await _committed_ids(pg_engine) == set()
 
+    async def test_current_unit_is_refused_outside_a_unit_and_after_its_unit_closed(self) -> None:
+        refused = "^current_unit\\(\\) called outside a @unit_of_work function$"
+        with pytest.raises(RuntimeError, match=refused):
+            current_unit()
+
+        release = asyncio.Event()
+
+        async def after_its_unit() -> None:
+            await release.wait()
+            current_unit()
+
+        @unit_of_work
+        async def spawns() -> asyncio.Task[None]:
+            return asyncio.create_task(after_its_unit())
+
+        task = await spawns()
+        release.set()
+        with pytest.raises(RuntimeError, match=refused):
+            await task
+
     async def test_a_call_outside_any_unit_commits_on_its_own(self, pg_engine: AsyncEngine) -> None:
         await webhooks.create(_webhook("alone"))
 
@@ -207,6 +227,7 @@ class TestAfterCommit:
             await commits()
 
         assert ran == ["second"]
+        assert caught.value.message == "side effects failed after commit"
         assert [type(e) for e in caught.value.exceptions] == [ConnectionError]
         assert await _committed_ids(pg_engine) == {"a"}
 
