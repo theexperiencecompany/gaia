@@ -90,7 +90,7 @@ DocumentKey = tuple[str, ...]
 def document_key(target: Table) -> tuple[str, ...]:
     """Return the columns a parent row names its Mongo document by: the _id it kept, else its own key.
 
-    A key that includes the owner lists user_id first, as row_tombstones records it.
+    A key that includes the owner lists user_id first, as row_changes records it.
     """
     if "id" in target.c:
         return ("id",)

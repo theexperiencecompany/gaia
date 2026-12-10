@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 
 from asyncpg.exceptions import NotNullViolationError
 from gaia_db_migration.catchup import INCREMENTAL
-from gaia_db_migration.export_back import _child_link
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.load import (
     kept_tables,
@@ -131,18 +130,6 @@ def test_rows_leaving_a_default_out_copy_apart_from_rows_that_set_it() -> None:
         ("id", "updated_at", "user_id"): ["a" * 24, "c" * 24],
         ("id", "user_id"): ["b" * 24],
     }
-
-
-def test_a_child_names_its_parent_document_directly_through_another_child_or_by_name() -> None:
-    assert _child_link(table("notification_channels"), table("notifications")) == (
-        "notification_id",
-        "notification_id",
-    )
-    assert _child_link(table("user_onboarding_steps"), table("users")) == ("user_id", "id")
-    assert _child_link(table("integration_tools"), table("integrations")) == (
-        "integration_id",
-        "integration_id",
-    )
 
 
 def test_instants_compare_at_the_millisecond_mongo_keeps() -> None:

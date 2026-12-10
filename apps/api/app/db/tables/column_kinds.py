@@ -60,6 +60,7 @@ class Reader(StrEnum):
     """Who reads a recorded fact, since the app itself never does."""
 
     OPERATOR_QUERIES = "operator queries"
+    EXPORT_BACK = "the rollback export-back"
 
 
 #: The column.info key a declared kind sits under.
