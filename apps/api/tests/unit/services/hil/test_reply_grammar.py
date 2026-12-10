@@ -51,6 +51,8 @@ def test_a_numbered_reply_decides_each_number_it_names(
         "yes 1 2 no",
         "both",
         "yes to all 2",
+        "1 all",
+        "2 both yes",
         "make it 9am",
         "",
     ],
