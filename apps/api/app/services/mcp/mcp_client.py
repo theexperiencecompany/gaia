@@ -661,6 +661,15 @@ class MCPClient:
 
         return _reconnect_and_retry
 
+    def _make_renew_callback(
+        self, iid: str, mcp_config: MCPConfig
+    ) -> Callable[[], Awaitable[bool]]:
+        async def _renew_rejected_grant() -> bool:
+            rejected = await self.token_store.get_oauth_token(iid)
+            return await self.refresh_oauth_grant(iid, mcp_config, rejected)
+
+        return _renew_rejected_grant
+
     @staticmethod
     async def _await_logged(
         integration_id: str, labelled: list[tuple[str, Awaitable[object]]]
@@ -841,7 +850,7 @@ class MCPClient:
             self._refresh_attempts.add(integration_id)
             refresh_attempted = True
             try:
-                refreshed = await self._try_refresh_token(integration_id, mcp_config)
+                refreshed = await self.refresh_oauth_grant(integration_id, mcp_config)
                 if refreshed:
                     log.info(
                         f"{LogTag.MCP} Token refreshed, retrying connection",
@@ -922,6 +931,12 @@ class MCPClient:
                 raw_tools,
                 on_connection_error=self._make_evict_callback(integration_id),
                 reconnect_and_retry=self._make_reconnect_callback(integration_id),
+                result_auth_error_codes=(
+                    resolved.platform_integration.result_auth_error_codes
+                    if resolved.platform_integration
+                    else ()
+                ),
+                renew_rejected_grant=self._make_renew_callback(integration_id, mcp_config),
             )
 
             # A newly shared name prefixes the already-warm integration's tool too.
@@ -1123,7 +1138,7 @@ class MCPClient:
             # we don't silently lose the connect.
             await _bg_connect_after_oauth()
 
-    async def _try_refresh_token(
+    async def refresh_oauth_grant(
         self, integration_id: str, mcp_config: MCPConfig, rejected: str | None = None
     ) -> bool:
         """Refresh the grant under its cross-replica lock; True when a new access token is stored.
@@ -1163,7 +1178,7 @@ class MCPClient:
             integration_id=integration_id,
             rejected=rejected is not None,
         )
-        await self._try_refresh_token(integration_id, mcp_config, current)
+        await self.refresh_oauth_grant(integration_id, mcp_config, current)
         return await self.token_store.get_oauth_token(integration_id)
 
     async def drop_local(self, integration_id: str) -> None:

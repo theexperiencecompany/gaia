@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
 from functools import wraps
 import inspect
 import re
+from typing import NamedTuple
 
 from langchain_core.tools import BaseTool
 
@@ -132,16 +133,47 @@ def _sign_in_required(tool: BaseTool, cause: Exception) -> Exception:
     )
 
 
+def _carries_auth_error(error: McpToolResultError, codes: Collection[str]) -> bool:
+    """Whether a result's body names one of the error codes its integration declares for a rejected token."""
+    return any(code in str(error) for code in codes)
+
+
+class _Recovery(NamedTuple):
+    """The ways a wrapped tool heals a session its server rejected."""
+
+    evict: Callable[[], None] | None
+    reconnect: Callable[[str, dict[str, object]], Awaitable[object]] | None
+    renew_grant: Callable[[], Awaitable[bool]] | None
+
+
+async def _renew_and_retry_rejected_result(
+    tool: BaseTool,
+    rejection: McpToolResultError,
+    filtered_kwargs: dict[str, object],
+    codes: Collection[str],
+    recovery: _Recovery,
+) -> object:
+    """Renew the grant a result rejected and retry once; the user signs in again when that cannot heal it."""
+    if recovery.evict:
+        recovery.evict()
+    if not (recovery.reconnect and recovery.renew_grant and await recovery.renew_grant()):
+        raise _sign_in_required(tool, rejection) from rejection
+    return await _retry_after_reconnect(tool, recovery.reconnect, filtered_kwargs, codes)
+
+
 async def _retry_after_reconnect(
     tool: BaseTool,
     reconnect_and_retry: Callable[[str, dict[str, object]], Awaitable[object]],
     filtered_kwargs: dict[str, object],
+    result_auth_error_codes: Collection[str] = (),
 ) -> object:
     """Call the tool once more on a fresh connection; raise only when the user must sign in again."""
     try:
         return await reconnect_and_retry(tool.name, filtered_kwargs)
     except McpToolResultError as retry_err:
         _log_tool_failure(tool, retry_err, after_reconnect=True)
+        if _carries_auth_error(retry_err, result_auth_error_codes):
+            raise _sign_in_required(tool, retry_err) from retry_err
         return retry_err.content
     except Exception as retry_err:
         _log_tool_failure(tool, retry_err, after_reconnect=True)
@@ -158,13 +190,13 @@ def wrap_tool_with_null_filter(
     tool: BaseTool,
     on_connection_error: Callable[[], None] | None = None,
     reconnect_and_retry: Callable[[str, dict[str, object]], Awaitable[object]] | None = None,
+    result_auth_error_codes: Collection[str] = (),
+    renew_rejected_grant: Callable[[], Awaitable[bool]] | None = None,
 ) -> BaseTool:
     """Wrap a LangChain MCP tool with null-arg filtering and transparent reconnect.
 
-    Filters None-valued args (MCP servers reject null for optional fields).
-    On connection-loss or 401, evicts the stale session and, if
-    reconnect_and_retry is given, rebuilds the connector and retries once —
-    a 401 surviving the refresh is re-raised.
+    A 401, or a result body carrying one of result_auth_error_codes, evicts the session,
+    renews the grant and retries once; a rejection that survives asks the user to sign in.
     """
     # mcp_use's adapter sets handle_tool_error=True by default, swallowing
     # exceptions as a formatted string; flip it off so _arun re-raises and
@@ -173,6 +205,7 @@ def wrap_tool_with_null_filter(
         tool.handle_tool_error = False
 
     original_arun = tool._arun
+    recovery = _Recovery(on_connection_error, reconnect_and_retry, renew_rejected_grant)
 
     @wraps(original_arun)
     async def filtered_arun(**kwargs: object) -> object:
@@ -188,7 +221,11 @@ def wrap_tool_with_null_filter(
             return await original_arun(**filtered_kwargs)
         except McpToolResultError as e:
             _log_tool_failure(tool, e, after_reconnect=False)
-            return e.content
+            if not _carries_auth_error(e, result_auth_error_codes):
+                return e.content
+            return await _renew_and_retry_rejected_result(
+                tool, e, filtered_kwargs, result_auth_error_codes, recovery
+            )
         except Exception as e:
             error_msg = str(e)
             error_lower = error_msg.lower()
@@ -248,6 +285,8 @@ def wrap_tools_with_null_filter(
     tools: list[BaseTool],
     on_connection_error: Callable[[], None] | None = None,
     reconnect_and_retry: Callable[[str, dict[str, object]], Awaitable[object]] | None = None,
+    result_auth_error_codes: Collection[str] = (),
+    renew_rejected_grant: Callable[[], Awaitable[bool]] | None = None,
 ) -> list[BaseTool]:
     """Wrap all tools with null filtering + optional transparent reconnect."""
     return [
@@ -255,6 +294,8 @@ def wrap_tools_with_null_filter(
             t,
             on_connection_error=on_connection_error,
             reconnect_and_retry=reconnect_and_retry,
+            result_auth_error_codes=result_auth_error_codes,
+            renew_rejected_grant=renew_rejected_grant,
         )
         for t in tools
     ]

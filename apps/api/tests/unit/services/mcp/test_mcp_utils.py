@@ -388,6 +388,102 @@ class TestAFailedToolCallIsLogged:
         ]
 
 
+class TestAnAuthFailureInsideAResult:
+    """An integration declares the error codes its server returns in a result body for a dead token."""
+
+    REJECTION = (
+        "Error: [read-data-schema]: INVALID_API_KEY: Verify your API key and account access."
+    )
+
+    def _posthog_tool(self, arun: AsyncMock) -> BaseTool:
+        tool = _make_tool(arun=arun)
+        tool.metadata = {"integration_id": "posthog"}
+        return tool
+
+    @pytest.mark.regression
+    async def test_a_declared_code_renews_the_grant_and_retries_once(self) -> None:
+        """Regression: PostHog answered INVALID_API_KEY in a result, nothing refreshed, the model gave up."""
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+        evict, renew = MagicMock(), AsyncMock(return_value=True)
+        reconnect = AsyncMock(return_value="schema: events")
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=evict,
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=renew,
+        )
+
+        assert await wrapped._arun(table="events") == "schema: events"
+        evict.assert_called_once()
+        renew.assert_awaited_once_with()
+        reconnect.assert_awaited_once_with(tool.name, {"table": "events"})
+
+    @pytest.mark.regression
+    async def test_a_declared_code_surviving_the_renewal_asks_the_user_to_sign_in(self) -> None:
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+        reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(return_value=True),
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        reconnect.assert_awaited_once()
+        assert (raised.value.integration_id, raised.value.grant_died) == ("posthog", True)
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+
+    @pytest.mark.regression
+    async def test_a_grant_that_cannot_be_renewed_asks_the_user_to_sign_in_without_a_retry(
+        self,
+    ) -> None:
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+        reconnect = AsyncMock()
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(return_value=False),
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        reconnect.assert_not_awaited()
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+
+    async def test_the_same_text_from_an_integration_that_declares_no_code_is_just_a_result(
+        self,
+    ) -> None:
+        tool = _make_tool(arun=AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION)))
+        tool.metadata = {"integration_id": "resend"}
+        renew = AsyncMock()
+
+        wrapped = wrap_tool_with_null_filter(
+            tool, reconnect_and_retry=AsyncMock(), renew_rejected_grant=renew
+        )
+
+        assert await wrapped._arun() == self.REJECTION
+        renew.assert_not_awaited()
+
+
 # ---------------------------------------------------------------------------
 # wrap_tools_with_null_filter
 # ---------------------------------------------------------------------------

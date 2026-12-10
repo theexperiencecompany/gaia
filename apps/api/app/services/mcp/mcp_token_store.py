@@ -6,16 +6,16 @@ Follows same patterns as Composio for parity.
 """
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
 import json
 import secrets
-from typing import cast
+from typing import NamedTuple, cast
 
 from cryptography.fernet import Fernet
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from app.config.settings import settings
 from app.constants.cache import (
@@ -33,6 +33,8 @@ from app.constants.mcp import (
     MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS,
     MCP_OAUTH_GRANT_LOCK_PREFIX,
     MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS,
+    MCP_REFRESH_AHEAD_DAYS,
+    MCP_REFRESH_IDLE_DAYS,
     OAUTH_BROWSER_NONCE_BYTES,
 )
 from app.db.postgresql import get_db_session
@@ -131,6 +133,32 @@ def _is_credential_usable(cred: MCPCredential | None) -> bool:
     if expires_at is not None and expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
     return bool(cred.access_token) and (expires_at is None or expires_at > datetime.now(UTC))
+
+
+class DueGrant(NamedTuple):
+    """A connected OAuth grant the renewal cron should refresh."""
+
+    user_id: str
+    integration_id: str
+
+
+async def grants_due_for_renewal(now: datetime) -> list[DueGrant]:
+    """List every connected OAuth grant with a refresh token that expires soon or was last written long ago."""
+    async with get_db_session() as session:
+        result = await session.execute(
+            select(MCPCredential.user_id, MCPCredential.integration_id)
+            .where(
+                MCPCredential.auth_type == MCPAuthType.OAUTH,
+                MCPCredential.status == MCPCredentialStatus.CONNECTED,
+                MCPCredential.refresh_token.is_not(None),
+                or_(
+                    MCPCredential.token_expires_at < now + timedelta(days=MCP_REFRESH_AHEAD_DAYS),
+                    MCPCredential.updated_at < now - timedelta(days=MCP_REFRESH_IDLE_DAYS),
+                ),
+            )
+            .order_by(MCPCredential.updated_at)
+        )
+        return [DueGrant(*row) for row in result.all()]
 
 
 class MCPTokenStore:
@@ -429,9 +457,10 @@ class MCPTokenStore:
     ) -> None:
         """Drop a grant its refresh had rejected, and the registered client when client_id names it.
 
-        A refresh runs only once the access token expired or was rejected, so the access
-        token goes with the refresh token. Each is cleared only if it is still what the
-        refresh sent, so a reconnect that stored new credentials meanwhile keeps them.
+        The access token goes with the refresh token: the server revoked the grant, and
+        the renewal cron runs this at most a day before the access token would die anyway.
+        Each is cleared only if it is still what the refresh sent, so a reconnect that
+        stored new credentials meanwhile keeps them.
         """
         async with get_db_session() as session:
             result = await session.execute(

@@ -87,6 +87,11 @@ MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS = 40.0
 MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS = 45.0
 MCP_OAUTH_GRANT_LOCK_RENEW_SECONDS = 10.0
 MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS = 90.0
+# The renewal cron refreshes a grant whose access token expires within this many days.
+MCP_REFRESH_AHEAD_DAYS = 1
+# ...and one whose credentials were last written this many days ago, so a refresh token
+# that dies when unused, and an access token that never expires, are exercised too.
+MCP_REFRESH_IDLE_DAYS = 7
 # Skills a user saved for a custom MCP are keyed by this agent name plus its id.
 CUSTOM_MCP_AGENT_NAME_PREFIX = "custom_mcp_"
 

@@ -84,6 +84,9 @@ class OAuthIntegration(BaseModel):
     managed_by: ManagedBy
     composio_config: ComposioConfig | None = None
     mcp_config: MCPConfig | None = None
+    # Error codes this MCP server puts in a tool result's body for a token it rejects
+    # (PostHog: INVALID_API_KEY), where another server would answer 401.
+    result_auth_error_codes: tuple[str, ...] = ()
     # Tool names/slugs this integration's HIL gate treats as destructive (e.g.
     # GMAIL_SEND_EMAIL). None = uncurated: the HIL LLM classifier resolves each
     # tool at gate time and fails closed. A list (possibly empty) = reviewed.

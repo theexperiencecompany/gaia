@@ -423,11 +423,11 @@ class TestMCPClientBuildConfig:
             client.token_store.get_oauth_token.return_value = "fresh_tok"
             return True
 
-        client._try_refresh_token = AsyncMock(side_effect=refresh)
+        client.refresh_oauth_grant = AsyncMock(side_effect=refresh)
         resent = await flow.asend(httpx.Response(401, request=sent))
 
         assert resent.headers["Authorization"] == "Bearer fresh_tok"
-        client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "oauth_tok")
+        client.refresh_oauth_grant.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "oauth_tok")
         client.token_store.get_refresh_token.assert_awaited_once_with(INTEGRATION_ID)
 
     async def test_build_config_raises_when_auth_required_no_token(self):
@@ -479,33 +479,33 @@ class TestMCPClientBuildConfig:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(side_effect=[None, "refreshed_tok"])
         client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        client._try_refresh_token = AsyncMock(return_value=True)
+        client.refresh_oauth_grant = AsyncMock(return_value=True)
         config = await client._build_config(INTEGRATION_ID, mcp_config)
-        client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, None)
+        client.refresh_oauth_grant.assert_awaited_once_with(INTEGRATION_ID, mcp_config, None)
         assert isinstance(config["mcpServers"][INTEGRATION_ID]["auth"], StoredOAuthTokenAuth)
 
     async def test_a_rejected_token_already_replaced_is_not_refreshed_again(self):
         """Two requests 401 on one token; the second must reuse the first's refresh, not spend the rotated refresh token."""
         client = MCPClient(user_id=USER_ID)
         client.token_store.get_oauth_token = AsyncMock(return_value="new_tok")
-        client._try_refresh_token = AsyncMock(return_value=True)
+        client.refresh_oauth_grant = AsyncMock(return_value=True)
 
         token = await client.oauth_access_token(INTEGRATION_ID, _make_mcp_config(), "old_tok")
 
         assert token == "new_tok"
-        client._try_refresh_token.assert_not_awaited()
+        client.refresh_oauth_grant.assert_not_awaited()
 
     async def test_a_rejected_token_still_stored_is_refreshed(self):
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config()
         client.token_store.get_oauth_token = AsyncMock(side_effect=["old_tok", "new_tok"])
         client.token_store.get_refresh_token = AsyncMock(return_value="refresh_tok")
-        client._try_refresh_token = AsyncMock(return_value=True)
+        client.refresh_oauth_grant = AsyncMock(return_value=True)
 
         token = await client.oauth_access_token(INTEGRATION_ID, mcp_config, "old_tok")
 
         assert token == "new_tok"
-        client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "old_tok")
+        client.refresh_oauth_grant.assert_awaited_once_with(INTEGRATION_ID, mcp_config, "old_tok")
         assert client.token_store.get_oauth_token.await_args_list == [
             call(INTEGRATION_ID),
             call(INTEGRATION_ID),
@@ -753,12 +753,12 @@ class TestMCPClientDoConnect:
         client.token_store.get_bearer_token = AsyncMock(return_value=None)
         client.token_store.get_oauth_token = AsyncMock(return_value="tok")
         client.token_store.store_unauthenticated = AsyncMock()
-        client._try_refresh_token = AsyncMock(return_value=True)
+        client.refresh_oauth_grant = AsyncMock(return_value=True)
 
         result = await client._do_connect(INTEGRATION_ID)
 
         assert result is tools
-        client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, resolved.mcp_config)
+        client.refresh_oauth_grant.assert_awaited_once_with(INTEGRATION_ID, resolved.mcp_config)
         assert mock_base_client.create_session.await_count == 2
         assert client._tools[INTEGRATION_ID] is tools
 
@@ -1811,7 +1811,7 @@ class TestOAuthGrantLock:
             ),
             patch("app.services.mcp.mcp_client.try_refresh_token", AsyncMock()) as refresh,
         ):
-            refreshed = await client._try_refresh_token(
+            refreshed = await client.refresh_oauth_grant(
                 INTEGRATION_ID, _make_mcp_config(), "old_tok"
             )
 
@@ -1832,7 +1832,7 @@ class TestOAuthGrantLock:
                 "app.services.mcp.mcp_client.try_refresh_token", AsyncMock(return_value=True)
             ) as refresh,
         ):
-            refreshed = await client._try_refresh_token(INTEGRATION_ID, mcp_config)
+            refreshed = await client.refresh_oauth_grant(INTEGRATION_ID, mcp_config)
 
         assert refreshed is True
         discover.assert_awaited_once_with(client.token_store, INTEGRATION_ID, mcp_config)
@@ -1862,7 +1862,7 @@ class TestOAuthGrantLock:
             patch("app.services.mcp.mcp_client.try_refresh_token", AsyncMock()) as refresh,
             pytest.raises(OAuthGrantLockUnavailableError) as raised,
         ):
-            await client._try_refresh_token(INTEGRATION_ID, _make_mcp_config())
+            await client.refresh_oauth_grant(INTEGRATION_ID, _make_mcp_config())
 
         assert str(raised.value) == f"OAuth grant lock for {INTEGRATION_ID} could not be taken"
 
@@ -1877,7 +1877,7 @@ class TestOAuthGrantLock:
         monkeypatch.setattr(client, "_reset_to_disconnected", reset)
         monkeypatch.setattr(
             client,
-            "_try_refresh_token",
+            "refresh_oauth_grant",
             AsyncMock(side_effect=OAuthGrantLockUnavailableError(INTEGRATION_ID)),
         )
 
@@ -5554,7 +5554,7 @@ class TestHandleConnectFailureExact:
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(requires_auth=True)
         retried_tools = [_mock_tool("retry_tool")]
-        client._try_refresh_token = AsyncMock(return_value=True)
+        client.refresh_oauth_grant = AsyncMock(return_value=True)
         client._do_connect = AsyncMock(return_value=retried_tools)
         err = RuntimeError("401 Unauthorized from server")
 
@@ -5562,14 +5562,14 @@ class TestHandleConnectFailureExact:
             result = await client._handle_connect_failure(err, INTEGRATION_ID, mcp_config)
 
         assert result is retried_tools
-        client._try_refresh_token.assert_awaited_once_with(INTEGRATION_ID, mcp_config)
+        client.refresh_oauth_grant.assert_awaited_once_with(INTEGRATION_ID, mcp_config)
         client._do_connect.assert_awaited_once_with(INTEGRATION_ID)
         assert client._refresh_attempts == set()
 
     async def test_failed_refresh_warns_then_resets_on_terminal_error(self):
         client = MCPClient(user_id=USER_ID)
         mcp_config = _make_mcp_config(requires_auth=True)
-        client._try_refresh_token = AsyncMock(return_value=False)
+        client.refresh_oauth_grant = AsyncMock(return_value=False)
         client._reset_to_disconnected = AsyncMock()
         err = RuntimeError("401 invalid_grant")
 
@@ -5658,7 +5658,7 @@ class TestConnectFailureClassification:
         client = MCPClient(user_id=USER_ID)
         try_refresh = AsyncMock(return_value=refresh_succeeds)
         reset = AsyncMock()
-        monkeypatch.setattr(client, "_try_refresh_token", try_refresh)
+        monkeypatch.setattr(client, "refresh_oauth_grant", try_refresh)
         monkeypatch.setattr(client, "_reset_to_disconnected", reset)
         return client, try_refresh, reset
 
@@ -6616,6 +6616,49 @@ class TestDoConnectWiringExact:
         persist_and_index_tools.assert_called_once_with(
             resolved, resolved.mcp_config, INTEGRATION_ID, tools
         )
+
+    @pytest.mark.parametrize(
+        ("platform_integration", "declared"),
+        [
+            (MagicMock(result_auth_error_codes=("INVALID_API_KEY",)), ("INVALID_API_KEY",)),
+            (None, ()),
+        ],
+    )
+    async def test_a_result_the_server_rejects_the_token_in_renews_the_stored_grant(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        _no_persisted_mcp_state: MagicMock,
+        platform_integration: MagicMock | None,
+        declared: tuple[str, ...],
+    ) -> None:
+        """PostHog's INVALID_API_KEY arrived inside a result, so nothing refreshed the dead token."""
+        resolved = self._resolved_for()
+        resolved.platform_integration = platform_integration
+        client = MCPClient(user_id=USER_ID)
+        monkeypatch.setattr(client, "_open_session", AsyncMock(return_value=AsyncMock()))
+        monkeypatch.setattr(
+            client, "_convert_tools_safe", AsyncMock(return_value=[_mock_tool("t1")])
+        )
+        monkeypatch.setattr(client, "_record_connection", AsyncMock())
+        client.token_store.get_oauth_token = AsyncMock(return_value="stale_tok")
+        refresh = AsyncMock(return_value=True)
+        monkeypatch.setattr(client, "refresh_oauth_grant", refresh)
+
+        with (
+            patch("app.services.mcp.mcp_client.IntegrationResolver") as mock_resolver,
+            patch(
+                "app.services.mcp.mcp_client.wrap_tools_with_null_filter",
+                side_effect=lambda tools, **_: tools,
+            ) as wrap,
+            patch("app.services.mcp.mcp_client.log"),
+        ):
+            mock_resolver.resolve = AsyncMock(return_value=resolved)
+            await client._do_connect(INTEGRATION_ID)
+
+        assert wrap.call_args.kwargs["result_auth_error_codes"] == declared
+        assert await wrap.call_args.kwargs["renew_rejected_grant"]() is True
+        client.token_store.get_oauth_token.assert_awaited_once_with(INTEGRATION_ID)
+        refresh.assert_awaited_once_with(INTEGRATION_ID, resolved.mcp_config, "stale_tok")
 
     async def test_tool_persistence_and_indexing_run_off_the_connect_path(
         self, monkeypatch: pytest.MonkeyPatch, _no_persisted_mcp_state: MagicMock
