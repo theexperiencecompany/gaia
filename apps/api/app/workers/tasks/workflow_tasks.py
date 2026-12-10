@@ -29,6 +29,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
     RateLimitExceededException,
 )
 from app.config.rate_limits import RateLimitPeriod
+from app.config.settings import settings
 from app.constants.agents import (
     PLAYBOOK_FALLBACK_CONTEXT_KEY,
     PLAYBOOK_REPLAY_STREAM_ID_PREFIX,
@@ -65,6 +66,7 @@ from app.models.notification.details_models import (
     WorkflowFailedNotification,
     WorkflowPausedNotification,
 )
+from app.models.notification.notice_facts import NoticeLink, WorkflowPaused
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -108,6 +110,7 @@ from app.services.conversation.work_log import (
 from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
 from app.services.links.service import attach_link
+from app.services.notification.notice_writer import write_notice
 from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
@@ -168,6 +171,7 @@ from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
+from app.utils.message_breaks import split_message_bubbles
 from app.utils.occurrence import parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone, format_local_time
@@ -571,9 +575,17 @@ async def _notify_workflow_paused_for_integrations(
     error. The workflow is already paused, so a lost notice costs one
     message, not one per occurrence.
     """
-    names = ", ".join(ref.name for ref in missing)
     first = missing[0]
+    connect_path = integration_connect_path(first.id)
+    facts = WorkflowPaused(
+        workflow_title=workflow.title,
+        missing_apps=tuple(ref.name for ref in missing),
+        reconnect=NoticeLink(
+            label=first.name, url=f"{settings.FRONTEND_URL.rstrip('/')}{connect_path}"
+        ),
+    )
     try:
+        message = await write_notice(workflow.user_id, facts)
         await notification_service.notify(
             NotificationRequest(
                 id=notification_id(
@@ -583,11 +595,8 @@ async def _notify_workflow_paused_for_integrations(
                 source=NotificationSourceEnum.INTEGRATION_EXPIRED,
                 type=NotificationType.WARNING,
                 content=NotificationContent(
-                    title=f"Workflow Paused: {workflow.title}",
-                    body=(
-                        f"'{workflow.title}' needs {names}, which isn't connected. "
-                        f"It's paused and will run again once you reconnect."
-                    ),
+                    title=workflow.title,
+                    body="\n\n".join(split_message_bubbles(message)),
                     actions=[
                         NotificationAction(
                             type=ActionType.REDIRECT,
@@ -595,7 +604,7 @@ async def _notify_workflow_paused_for_integrations(
                             style=ActionStyle.PRIMARY,
                             config=ActionConfig(
                                 redirect=RedirectConfig(
-                                    url=integration_connect_path(first.id),
+                                    url=connect_path,
                                     open_in_new_tab=False,
                                     close_notification=True,
                                 )
@@ -608,6 +617,7 @@ async def _notify_workflow_paused_for_integrations(
                     workflow_id=workflow.id,
                     missing_integrations=[ref.id for ref in missing],
                 ),
+                message=message,
             )
         )
     except Exception as notify_err:

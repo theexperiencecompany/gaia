@@ -9,6 +9,7 @@ limit wall speak once per window, is what turns a message per occurrence into
 one message.
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,8 +19,10 @@ import pytest
 import time_machine
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
+from app.config.settings import settings
 from app.constants.notifications import NotificationKind
 from app.models.notification.details_models import WorkflowPausedNotification
+from app.models.notification.notice_facts import NoticeLink, WorkflowPaused
 from app.models.notification.notification_models import (
     ActionStyle,
     ActionType,
@@ -38,6 +41,14 @@ from app.workers.tasks.workflow_tasks import (
 
 MODULE = "app.workers.tasks.workflow_tasks"
 PAUSE_MODULE = "app.services.workflow.integration_pause"
+WRITTEN = "Morning roadmap digest is paused until Gmail is back: [reconnect Gmail](url)."
+
+
+@pytest.fixture(autouse=True)
+def write_notice() -> Iterator[AsyncMock]:
+    """Stand in for the model that writes the pause notice."""
+    with patch(f"{MODULE}.write_notice", AsyncMock(return_value=WRITTEN)) as written:
+        yield written
 
 
 def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
@@ -109,10 +120,7 @@ class TestADisconnectedIntegrationPausesTheWorkflow:
         _, _, notify, _ = await _run_task(_workflow(), GMAIL, {"trigger_type": "schedule"})
 
         assert notify.await_count == 1
-        assert notify.await_args.args[0].content.body == (
-            "'Morning roadmap digest' needs Gmail, which isn't connected. "
-            "It's paused and will run again once you reconnect."
-        )
+        assert notify.await_args.args[0].message == WRITTEN
 
     async def test_the_skip_reason_names_every_integration_the_fire_lacked(self) -> None:
         """The skip reason is the run's only record; naming one of two missing integrations misdirects."""
@@ -180,7 +188,7 @@ class TestTheLimitNoticeSpeaksOncePerWindow:
 class TestTheNoticeTellsTheUserWhatToReconnect:
     """The pause notice must be actionable: which workflow, which integration, and one click to fix it.
 
-    These pin the copy and the link, because a notice naming the wrong integration is the loop it
+    These pin the facts and the link, because a notice naming the wrong integration is the loop it
     was written to end.
     """
 
@@ -190,14 +198,39 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
         return notify.await_args.args[0]
 
-    async def test_it_names_the_workflow_and_every_integration_it_waits_on(self) -> None:
+    @pytest.mark.regression
+    async def test_the_model_writes_it_from_the_workflow_and_every_integration_it_waits_on(
+        self, write_notice: AsyncMock
+    ) -> None:
+        """Regression: code wrote "Workflow Paused: <title>" and an f-string body into the chat."""
         request = await self._sent(GMAIL_AND_NOTION)
 
-        assert request.content.title == "Workflow Paused: Morning roadmap digest"
-        assert request.content.body == (
-            "'Morning roadmap digest' needs Gmail, Notion, which isn't connected. "
-            "It's paused and will run again once you reconnect."
+        write_notice.assert_awaited_once_with(
+            "6812f0b3c9a14e2b7d5a91cc",
+            WorkflowPaused(
+                workflow_title="Morning roadmap digest",
+                missing_apps=("Gmail", "Notion"),
+                reconnect=NoticeLink(
+                    label="Gmail",
+                    url=f"{settings.FRONTEND_URL.rstrip('/')}/integrations?connect=gmail",
+                ),
+            ),
         )
+        assert (request.content.title, request.content.body, request.message) == (
+            "Morning roadmap digest",
+            WRITTEN,
+            WRITTEN,
+        )
+
+    async def test_a_notice_the_model_could_not_write_is_not_sent(
+        self, write_notice: AsyncMock
+    ) -> None:
+        write_notice.side_effect = TimeoutError("model timed out")
+
+        with patch(f"{MODULE}.notification_service.notify", new_callable=AsyncMock) as notify:
+            await _notify_workflow_paused_for_integrations(_workflow(), GMAIL, FIRED_AT)
+
+        notify.assert_not_awaited()
 
     @pytest.mark.regression
     async def test_the_button_connects_the_first_missing_integration_in_place(self) -> None:

@@ -13,15 +13,12 @@ import pytest
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.models.chat_models import ConversationSource
 from app.models.notification.details_models import ReminderNotification
+from app.models.notification.notice_facts import ReminderFired
 from app.models.notification.notification_models import notification_id
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.notification.orchestrator import Notified
-from app.tasks.reminder_tasks import (
-    _execute_static_reminder,
-    _reminder_result_text,
-    execute_reminder_by_agent,
-)
+from app.tasks.reminder_tasks import _execute_static_reminder, execute_reminder_by_agent
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.delivery import ProactiveDestinationBasis, ProactiveDestinationKind
 from shared.py.analytics.catalog.reminders import ReminderCompleted
@@ -49,6 +46,16 @@ def notify() -> Iterator[AsyncMock]:
         yield sent
 
 
+WRITTEN = "Time to water the plants, now."
+
+
+@pytest.fixture(autouse=True)
+def write_notice() -> Iterator[AsyncMock]:
+    """Stand in for the model that writes the reminder's message."""
+    with patch(f"{MODULE}.write_notice", AsyncMock(return_value=WRITTEN)) as written:
+        yield written
+
+
 def _reminder(**overrides) -> ReminderModel:
     payload = overrides.pop("payload", StaticReminderPayload(title="Water the plants", body="Now"))
     return ReminderModel.model_validate(
@@ -72,14 +79,18 @@ async def test_reminder_without_id_raises() -> None:
 
 
 async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
-    notify: AsyncMock,
+    notify: AsyncMock, write_notice: AsyncMock
 ) -> None:
     await _execute_static_reminder(_reminder(occurrence_count=3, source_conversation_id="conv-1"))
 
     (request,) = notify.await_args.args
     assert request.id == notification_id(USER_ID, "reminder", REMINDER_ID, "3")
     assert request.content.title == "Water the plants"
-    assert request.message == "**Water the plants**\nNow"
+    # Regression: code wrapped the title in bold markup, which Telegram showed as asterisks.
+    write_notice.assert_awaited_once_with(
+        USER_ID, ReminderFired(title="Water the plants", body="Now")
+    )
+    assert (request.message, request.content.body) == (WRITTEN, WRITTEN)
     assert request.conversation_id == "conv-1"
     # Routed by the pipeline, not pinned by the producer.
     assert request.channels == []
@@ -199,21 +210,13 @@ async def test_a_reminder_with_no_id_is_refused_and_named_in_the_wide_event() ->
     mock_capture.assert_not_called()
 
 
-class TestReminderResultText:
-    """GAIA voices bold title then body with one blank segment dropped; asserted exactly so a changed marker or separator is caught."""
+async def test_a_reminder_whose_message_cannot_be_written_fails_and_sends_nothing(
+    notify: AsyncMock, write_notice: AsyncMock
+) -> None:
+    """No template stands in for the model: the job fails loudly and the scheduler sees it."""
+    write_notice.side_effect = TimeoutError("model timed out")
 
-    def test_title_and_body(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="Take pills", body="2 now")) == (
-            "**Take pills**\n2 now"
-        )
+    with pytest.raises(TimeoutError):
+        await _execute_static_reminder(_reminder())
 
-    def test_title_only(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="Take pills", body="")) == (
-            "**Take pills**"
-        )
-
-    def test_body_only_has_no_bold_and_no_leading_newline(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="", body="2 now")) == "2 now"
-
-    def test_both_empty(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="", body="")) == ""
+    notify.assert_not_awaited()

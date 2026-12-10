@@ -7,6 +7,7 @@ Executor agent handles task execution with full tool access.
 from collections.abc import Sequence
 
 from app.agents.prompts.capability_prompts import CAPABILITY_BLOCK
+from app.agents.prompts.notice_prompts import BACKGROUND_MESSAGE_RULES
 from app.agents.prompts.user_instructions_prompts import INSTRUCTION_PRECEDENCE_RULES
 from app.constants.agents import AgentTag, OutcomeState, wrap_agent_payload
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
@@ -626,11 +627,6 @@ def _run_record(run_history: Sequence[str]) -> str:
 
 #: A reaction is not a delivery for a todo run: it is dropped and nothing is sent.
 _NO_REACTION = "There is no message of theirs to react to, so never answer with a reaction. "
-_HOW_TO_WRITE = (
-    "lead with what changed or what they must decide, give the concrete details they need, keep it "
-    "short, never mention runs, schedules or internal ids, and never promise to follow "
-    f"up later. Split with {NEW_MESSAGE_BREAKER} only when there is more than one beat.\n"
-)
 
 
 def tracked_todo_delivery_note(
@@ -667,7 +663,7 @@ def tracked_todo_delivery_note(
     return wrap_agent_payload(
         AgentTag.DELIVERY_INSTRUCTIONS,
         f'This is the result of a background run of the user\'s tracked todo "{todo_title}". '
-        f"{_RUN_CANNOT_MESSAGE}{_run_record(run_history)}{when_to_send}{_HOW_TO_WRITE}{rules}",
+        f"{_RUN_CANNOT_MESSAGE}{_run_record(run_history)}{when_to_send}{BACKGROUND_MESSAGE_RULES}{rules}",
     )
 
 
