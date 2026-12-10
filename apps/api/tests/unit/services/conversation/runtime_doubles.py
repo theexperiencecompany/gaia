@@ -48,6 +48,7 @@ from app.services.conversation.ports import (
     FoldPlan,
     Kept,
     KeptReader,
+    PlainReplyAnswer,
     Reacted,
     RunEvent,
     RuntimePorts,
@@ -776,7 +777,9 @@ class ScriptedApprovals:
     asked: list[str] = field(default_factory=list)
     ports: RuntimePorts | None = None
 
-    async def __call__(self, conversation_id: str, user_id: str, message_text: str) -> str | None:
+    async def __call__(
+        self, conversation_id: str, user_id: str, message_text: str
+    ) -> PlainReplyAnswer | None:
         self.asked.append(message_text)
         if self.decision is None or self.ports is None:
             return None
@@ -791,7 +794,9 @@ class ScriptedApprovals:
             decider=ApprovalDecider.USER,
         )
         await accept(self.ports, conversation_id, user_id, entry)
-        return f"decided {approval_id}: {self.decision}"
+        if self.decision == "approve":
+            return PlainReplyAnswer(turn_fact=None)
+        return PlainReplyAnswer(turn_fact=f"decided {approval_id}: {self.decision}")
 
 
 CONVERSATION = "c1"

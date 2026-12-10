@@ -245,9 +245,9 @@ async def test_a_plain_answers_turn_quotes_the_message_it_answers_and_times_its_
     rt.runner.script([Do(lambda: send(rt, work)), Finished(Replied("on it"))])
     await send(rt, user("u0"))
     await run(rt)
-    rt.approvals.decision = "approve"
-    rt.runner.script([Finished(Replied("on it"))], [Finished(Replied("noted"))])
-    typed = UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM)
+    rt.approvals.decision = "deny"
+    rt.runner.script([Finished(Replied("okay"))], [Finished(Replied("noted"))])
+    typed = UserMessage(id="u6", text="no", surface=ConversationSource.TELEGRAM)
     later = UserMessage(id="u7", text="and then?", surface=ConversationSource.TELEGRAM)
     await send(rt, asked("ask", "t1", "ap1"), typed, later)
     rt.frames.conversations.clear()

@@ -920,14 +920,11 @@ class StepScenarios:
         assert (await settles(rt))[-1].quote_target is None
         await assert_quiet(rt)
 
-    async def test_a_plain_yes_to_the_one_approval_decides_it_and_still_runs_the_turn(
-        self, rt: Runtime
-    ) -> None:
-        """The AI writes the acknowledgement: no canned ack settles the message without a run."""
+    async def test_a_plain_yes_sends_one_message_the_works_result(self, rt: Runtime) -> None:
+        """Regression: a plain yes got an acknowledgement and then the result, two messages for one answer."""
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
         rt.approvals.decision = "approve"
-        rt.runner.script([Finished(Replied("On it."))])
         await send(rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM))
         await run(rt)
         assert rt.approvals.asked == ["yes"]
@@ -935,13 +932,32 @@ class StepScenarios:
             item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
         ]
         assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "approved")]
+        assert not [call for call in rt.runner.calls if isinstance(call, Started)]
+        assert (await answered(rt))[-1] == (ReplyOutcome.SILENT, ("u6",))
+        rt.runner.script([Finished(Replied("Sent."))])
+        await send(rt, finished("f", "t1", continued_by_decision=True))
+        await run(rt)
+        sent = [reply.text for reply in await replies(rt) if reply.text]
+        assert sent == ["on it", "Sent."]
+        await assert_quiet(rt)
+
+    async def test_a_plain_no_sends_one_message_written_by_the_turn(self, rt: Runtime) -> None:
+        await start_work(rt)
+        await send(rt, asked("ask", "t1", "ap1"))
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay, I won't send it."))])
+        await send(rt, UserMessage(id="u6", text="no", surface=ConversationSource.TELEGRAM))
+        await run(rt)
+        decided = [
+            item.entry for item in await rt.entries() if isinstance(item.entry, ApprovalDecided)
+        ]
+        assert [(item.approval_id, item.outcome) for item in decided] == [("ap1", "denied")]
         [yes_seq] = [item.seq for item in await rt.entries() if item.entry.id == "u6"]
         [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
-        assert (started.batch, started.decided) == ((yes_seq,), "decided ap1: approve")
-        assert (await replies(rt))[-1].text == "On it."
+        assert (started.batch, started.decided) == ((yes_seq,), "decided ap1: deny")
+        sent = [reply.text for reply in await replies(rt) if reply.text]
+        assert sent == ["on it", "Okay, I won't send it."]
         assert (await answered(rt))[-1] == (ReplyOutcome.ANSWERED, ("u6",))
-        state = await rt.log.state(CONVERSATION, USER)
-        assert [item.pending_approvals for item in state.work] == [()]
         await assert_quiet(rt)
 
     async def test_a_reply_that_decides_nothing_runs_with_no_fact(self, rt: Runtime) -> None:
@@ -961,8 +977,8 @@ class StepScenarios:
     ) -> None:
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
-        rt.approvals.decision = "approve"
-        rt.runner.script([Finished(Replied("On it."))], [Finished(Replied("Sunny."))])
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay."))], [Finished(Replied("Sunny."))])
         weather = UserMessage(id="u7", text="and the weather?", surface=ConversationSource.TELEGRAM)
         await send(
             rt, UserMessage(id="u6", text="yes", surface=ConversationSource.TELEGRAM), weather
@@ -971,7 +987,7 @@ class StepScenarios:
         seqs = {item.entry.id: item.seq for item in await rt.entries()}
         assert [
             (call.batch, call.decided) for call in rt.runner.calls if isinstance(call, Started)
-        ] == [((seqs["u6"],), "decided ap1: approve"), ((seqs["u7"],), None)]
+        ] == [((seqs["u6"],), "decided ap1: deny"), ((seqs["u7"],), None)]
         assert (await answered(rt))[-2:] == [
             (ReplyOutcome.ANSWERED, ("u6",)),
             (ReplyOutcome.ANSWERED, ("u7",)),
@@ -995,16 +1011,16 @@ class StepScenarios:
         assert len(published) == 1
 
     async def test_the_web_surface_answers_plainly_too(self, rt: Runtime) -> None:
-        """A typed yes on the web answers the card the same way a bot reply does."""
+        """A typed no on the web answers the card the same way a bot reply does."""
         await start_work(rt)
         await send(rt, asked("ask", "t1", "ap1"))
-        rt.approvals.decision = "approve"
-        rt.runner.script([Finished(Replied("On it."))])
+        rt.approvals.decision = "deny"
+        rt.runner.script([Finished(Replied("Okay."))])
         await send(rt, user("u6"))
         await run(rt)
         assert rt.approvals.asked == ["text of u6"]
         [started] = [call for call in rt.runner.calls if isinstance(call, Started)]
-        assert started.decided == "decided ap1: approve"
+        assert started.decided == "decided ap1: deny"
 
     async def test_nothing_is_read_as_an_answer_while_no_approval_waits(self, rt: Runtime) -> None:
         await start_work(rt)

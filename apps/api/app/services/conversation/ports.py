@@ -321,9 +321,19 @@ class Effects(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class PlainReplyAnswer:
+    """A plain yes or no that decided the one approval waiting; turn_fact None means no turn runs.
+
+    An approval's work reports its own result, and that result is the one reply the user gets.
+    """
+
+    turn_fact: str | None
+
+
 #: Answers the one approval waiting from a reply that is only a plain yes or no, before the turn
-#: reads it (services/hil/open_items.answer_plain_reply); returns the fact the turn is told, or None.
-AnswerPlainReply: TypeAlias = Callable[[str, str, str], Awaitable[str | None]]
+#: reads it (services/hil/open_items.answer_plain_reply); None when it decided nothing.
+AnswerPlainReply: TypeAlias = Callable[[str, str, str], Awaitable[PlainReplyAnswer | None]]
 
 
 #: What the step counts about a turn: how its reply ended, or the reaction it resolved to.

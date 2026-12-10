@@ -24,11 +24,12 @@ from app.constants.waits import QUESTION_TTL
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.db.repositories.conversations import conversation_repository
 from app.models.wait_models import WaitDocument
+from app.services.conversation.ports import PlainReplyAnswer
 from app.services.delivery.chat_channel import bot_chat_address
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import PendingApproval, pending_approvals
-from app.services.hil.prompts import INSTANT_ANSWER_FACT
+from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.hil.reply_grammar import read_plain_reply
 from app.services.question_service import questions_sent_to, resume_with_answer
 
@@ -116,11 +117,12 @@ async def answer_open_item(
     return decided.committed
 
 
-async def answer_plain_reply(conversation_id: str, user_id: str, message: str) -> str | None:
+async def answer_plain_reply(
+    conversation_id: str, user_id: str, message: str
+) -> PlainReplyAnswer | None:
     """Decide the one approval waiting when the whole message is a plain yes or no; lapse each consent it does not answer.
 
-    Returns the fact the turn is told about what the reply decided, or None when it decided
-    nothing: then the message is the chat agent's to read against the open items.
+    None when it decided nothing: then the message is the chat agent's to read against the open items.
     """
     items = await open_items(user_id, conversation_id)
     decision = read_plain_reply(message)
@@ -144,7 +146,9 @@ async def answer_plain_reply(conversation_id: str, user_id: str, message: str) -
     if not decided.committed:
         # A card tap or the expiry came first: the reply reads as typed.
         return None
-    return INSTANT_ANSWER_FACT[decision].format(summary=only.summary)
+    if decision == "approve":
+        return PlainReplyAnswer(turn_fact=None)
+    return PlainReplyAnswer(turn_fact=INSTANT_DENY_FACT.format(summary=only.summary))
 
 
 def _fresh(item: OpenItem, now: datetime) -> bool:

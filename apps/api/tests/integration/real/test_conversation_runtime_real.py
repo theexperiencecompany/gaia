@@ -239,7 +239,7 @@ from app.services.hil.open_items import (
     answer_plain_reply,
     open_items,
 )
-from app.services.hil.prompts import INSTANT_ANSWER_FACT
+from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.notification.channels.conversation import (
     ConversationChannelAdapter,
     ConversationPayload,
@@ -4104,9 +4104,10 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(
 
 @pytest.mark.service
 @pytest.mark.parametrize("reply", ["yes", "Yes!"])
-async def test_a_plain_yes_on_a_bot_decides_its_approval_and_the_run_is_told(
+async def test_a_plain_yes_on_a_bot_decides_its_approval_and_sends_nothing_of_its_own(
     rig_for: RigFactory, edges: Edges, reply: str
 ) -> None:
+    """Regression: a plain yes got an acknowledgement before the work's result, two messages for one answer."""
     model = gated("on it", "done")
     rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
@@ -4116,9 +4117,25 @@ async def test_a_plain_yes_on_a_bot_decides_its_approval_and_the_run_is_told(
 
     [decided] = edges.logged.await_args_list
     assert decided.args[2:4] == (approval_id, ApprovalOutcome.APPROVED)
-    told = INSTANT_ANSWER_FACT["approve"].format(summary="Create todo")
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it"]
+
+
+@pytest.mark.service
+async def test_a_plain_no_on_a_bot_gets_one_reply_from_the_turn(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    model = gated("on it", "Okay, I won't add it.")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    approval_id = await _ask_on_a_bot(rig, model)
+    with _jev_out_of_credit():
+        await rig.send("m2", "no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    [decided] = edges.logged.await_args_list
+    assert decided.args[2:4] == (approval_id, ApprovalOutcome.DENIED)
+    told = INSTANT_DENY_FACT.format(summary="Create todo")
     assert told in [message.content for message in model._prompts[-1]]
-    assert [r.text for r in await rig.of(Reply)] == ["on it", "done"]
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it", "Okay, I won't add it."]
 
 
 @pytest.mark.service

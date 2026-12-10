@@ -30,6 +30,7 @@ from app.services.conversation.placement import watermark
 from app.services.conversation.ports import (
     ClaimLost,
     Kept,
+    PlainReplyAnswer,
     RuntimePorts,
     Unsettled,
 )
@@ -227,6 +228,10 @@ async def _serve(
         view=view,
         hint_head=state.head,
     )
+    if decided is not None and decided.turn_fact is None:
+        # The approved work's result is the one reply this yes gets.
+        await conclude(ports, attempt, empty_reply(attempt), ReplyOutcome.SILENT, batch.waking)
+        return True, attempt.settled_view()
     if decided is not None:
         # Read alone: the fact speaks for this message, never for one typed behind it.
         attempt.closed = True
@@ -257,7 +262,7 @@ async def _unsettled(ports: RuntimePorts, claim: StepClaim, known: StepView | No
     return await ports.log.unsettled(claim.conversation_id, claim.user_id)
 
 
-def _batch(pending: Sequence[LoggedEntry], decided: str | None) -> Batch:
+def _batch(pending: Sequence[LoggedEntry], decided: PlainReplyAnswer | None) -> Batch:
     """Take the oldest pending input and every pending input after it in its merge group, unbroken.
 
     A workflow fire is answered on its own: it merges with nothing, not even another fire. A
@@ -276,17 +281,16 @@ def _batch(pending: Sequence[LoggedEntry], decided: str | None) -> Batch:
         end=joined[-1].seq,
         waking=joined,
         first_at=joined[0].at,
-        decided=decided,
+        decided=None if decided is None else decided.turn_fact,
     )
 
 
 async def _answered_plainly(
     ports: RuntimePorts, claim: StepClaim, state: ConversationState, first: LoggedEntry
-) -> str | None:
-    """Answer the one approval waiting when first is a plain yes or no to it; the fact its turn is told, or None.
+) -> PlainReplyAnswer | None:
+    """Answer the one approval waiting when first is a plain yes or no to it; None when it decided nothing.
 
-    Only a message while an approval waits is read: the answer never replaces the turn, it
-    is told to it, so the chat agent writes the acknowledgement.
+    Only a message while an approval waits is read.
     """
     message = first.entry
     if not isinstance(message, UserMessage) or not state.asking:

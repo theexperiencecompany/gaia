@@ -22,6 +22,7 @@ from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
 from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from app.models.hil_models import ApprovalLedgerDocument
 from app.models.wait_models import WaitDocument
+from app.services.conversation.ports import PlainReplyAnswer
 from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import LedgerDecision
 from app.services.hil.open_items import (
@@ -32,6 +33,7 @@ from app.services.hil.open_items import (
     open_items,
 )
 from app.services.hil.pending import PendingApproval
+from app.services.hil.prompts import INSTANT_DENY_FACT
 
 MODULE = "app.services.hil.open_items"
 USER = "6812f0b3c9a14e2b7d5a91cc"
@@ -164,16 +166,25 @@ class TestTheList:
 
 
 class TestAPlainReply:
-    @pytest.mark.parametrize(("message", "decision"), [("yes", "approve"), ("No.", "deny")])
-    async def test_a_plain_yes_or_no_decides_the_one_approval_and_tells_the_turn(
-        self, seams: Seams, message: str, decision: str
+    async def test_a_plain_yes_decides_the_one_approval_and_runs_no_turn(
+        self, seams: Seams
     ) -> None:
         with _waiting(_row("ap1")):
-            fact = await answer_plain_reply(CHAT, USER, message)
+            answer = await answer_plain_reply(CHAT, USER, "yes")
 
-        seams.decide.assert_awaited_once_with("ap1", user_id=USER, kind=decision, via="chat")
-        assert fact is not None
-        assert "Email bob@x.com about Q3" in fact
+        seams.decide.assert_awaited_once_with("ap1", user_id=USER, kind="approve", via="chat")
+        assert answer == PlainReplyAnswer(turn_fact=None)
+
+    async def test_a_plain_no_decides_the_one_approval_and_tells_the_turn(
+        self, seams: Seams
+    ) -> None:
+        with _waiting(_row("ap1")):
+            answer = await answer_plain_reply(CHAT, USER, "No.")
+
+        seams.decide.assert_awaited_once_with("ap1", user_id=USER, kind="deny", via="chat")
+        assert answer == PlainReplyAnswer(
+            turn_fact=INSTANT_DENY_FACT.format(summary="Email bob@x.com about Q3")
+        )
 
     @pytest.mark.parametrize("message", ["yes do it", "yes but cc finance", "1 yes 2 no", "hmm"])
     async def test_anything_but_a_plain_yes_or_no_is_left_to_the_ai(

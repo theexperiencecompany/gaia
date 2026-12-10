@@ -14,9 +14,7 @@ Collected here so the text is reviewable on its own, without reading the control
 sits inside — and so nobody has to hunt three modules to see what the model is told.
 """
 
-from typing import Final
-
-from app.constants.hil import ApprovalDecision, JevChoice
+from app.constants.hil import JevChoice
 
 # Decides membership of the gated set, so it runs long before any specific call
 # exists: it judges the TOOL, never the arguments.
@@ -312,18 +310,12 @@ READ_ONLY_GATED_REFUSAL_TEMPLATE = (
     "retry it; use another tool that only reads."
 )
 
-# What a chat turn is told when the user's plain yes or no already decided the one
-# approval waiting (open_items.answer_plain_reply): the AI writes the acknowledgement.
-INSTANT_ANSWER_FACT: Final[dict[ApprovalDecision, str]] = {
-    "approve": (
-        "The user's reply just approved the one request that was waiting: {summary}. "
-        "It is already being carried out; do not start it again. Acknowledge it in a few words."
-    ),
-    "deny": (
-        "The user's reply just declined the one request that was waiting: {summary}. "
-        "It will not run. Acknowledge it in a few words."
-    ),
-}
+# What a chat turn is told when the user's plain no already declined the one approval waiting
+# (open_items.answer_plain_reply). A plain yes runs no turn: the work's result is the reply.
+INSTANT_DENY_FACT = (
+    "The user's reply just declined the one request that was waiting: {summary}. "
+    "It will not run. Tell them in one short sentence that you won't do it."
+)
 
 # The open-items block (agents/context/fetchers.py), with the line telling each tier how to act on it.
 OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first):"
