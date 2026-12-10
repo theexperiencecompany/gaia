@@ -352,7 +352,7 @@ async def seed_platform_integrations(
 ) -> None:
     """Register every platform integration id before anything that names one loads."""
     seeded = platform_integrations(source)
-    async with engine.begin() as connection:
+    async with engine.begin() as connection, load.row_triggers_off(connection):
         await connection.execute(platform_upsert(seeded))
     run.index.add(INTEGRATIONS, ((integration.id,) for integration in seeded))
     run.seeded[INTEGRATIONS.table] = {integration.id for integration in seeded}

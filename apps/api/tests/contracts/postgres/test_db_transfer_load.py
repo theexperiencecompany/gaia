@@ -374,3 +374,31 @@ async def test_a_load_with_a_deferred_reference_pending_commits(pg_engine: Async
             )
         ).scalar_one()
     assert stored == 1
+
+
+class _Settings(_Collection):
+    def find_one(self, *_: object) -> None:
+        return None
+
+
+async def _integration_changes_logged(engine: AsyncEngine) -> int:
+    async with engine.connect() as connection:
+        return (
+            await connection.execute(
+                text("SELECT count(*) FROM row_changes WHERE table_name = 'integrations'")
+            )
+        ).scalar_one()
+
+
+async def test_registering_platform_integrations_leaves_the_rollback_change_log_empty(
+    pg_engine: AsyncEngine,
+) -> None:
+    source = cast(
+        "Database[RawDocument]",
+        {"instance_settings": _Settings([]), "composio_toolkits": _Collection([])},
+    )
+    before = await _integration_changes_logged(pg_engine)
+
+    await transfer.seed_platform_integrations(pg_engine, source, transfer.Run())
+
+    assert await _integration_changes_logged(pg_engine) == before
