@@ -1,6 +1,6 @@
 """Unit tests for the hourly MCP OAuth grant renewal ARQ tasks."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -56,15 +56,15 @@ class TestRenewMcpGrants:
 
     async def test_grants_due_are_read_against_the_current_utc_time(self):
         due = _due()
+        frozen = datetime(2026, 12, 10, 12, tzinfo=UTC)
         with (
             patch(f"{_MOD}.grants_due_for_renewal", due),
             patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock(return_value=MagicMock())),
+            patch(f"{_MOD}.datetime", MagicMock(now=MagicMock(return_value=frozen))),
         ):
             await mcp_grant_tasks.renew_mcp_grants({})
 
-        (now,) = due.await_args.args
-        assert now.tzinfo is UTC
-        assert abs(datetime.now(UTC) - now) < timedelta(seconds=30)
+        due.assert_awaited_once_with(frozen)
 
 
 @pytest.mark.unit

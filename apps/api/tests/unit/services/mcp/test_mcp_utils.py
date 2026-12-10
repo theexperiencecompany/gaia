@@ -515,6 +515,74 @@ class TestAnAuthFailureInsideAResult:
         reconnect.assert_not_awaited()
 
     @pytest.mark.regression
+    async def test_a_declared_rejection_after_a_plain_reconnect_renews_the_grant_before_giving_up(
+        self,
+    ) -> None:
+        tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
+        reconnect = AsyncMock(
+            side_effect=[mcp_errors.McpToolResultError(self.REJECTION), "schema: events"]
+        )
+        renew = AsyncMock(return_value=True)
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=renew,
+        )
+
+        assert await wrapped._arun(table="events") == "schema: events"
+        renew.assert_awaited_once_with()
+        assert [c.args for c in reconnect.await_args_list] == [(tool.name, {"table": "events"})] * 2
+
+    @pytest.mark.regression
+    async def test_a_dead_grant_found_after_a_plain_reconnect_asks_sign_in_with_the_rejection(
+        self,
+    ) -> None:
+        tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
+        reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(side_effect=MCPAuthorizationRequiredError("posthog")),
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        assert reconnect.await_count == 1
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+
+    @pytest.mark.regression
+    async def test_a_declared_rejection_surviving_the_renewal_after_a_plain_reconnect_asks_sign_in(
+        self,
+    ) -> None:
+        tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
+        reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        renew = AsyncMock(return_value=True)
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=renew,
+        )
+        with pytest.raises(errors.IntegrationNotConnectedError) as raised:
+            await wrapped._arun()
+
+        renew.assert_awaited_once_with()
+        assert reconnect.await_count == 2
+        assert (
+            raised.value.why == f"The MCP server rejected the stored credentials: {self.REJECTION}"
+        )
+
+    @pytest.mark.regression
     async def test_a_reconnect_after_a_connection_error_still_reads_declared_codes(self) -> None:
         tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
         reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))

@@ -172,13 +172,21 @@ async def _retry_after_reconnect(
     reconnect_and_retry: Callable[[str, dict[str, object]], Awaitable[object]],
     filtered_kwargs: dict[str, object],
     result_auth_error_codes: Collection[str] = (),
+    renew_first: _Recovery | None = None,
 ) -> object:
-    """Call the tool once more on a fresh connection; raise only when the user must sign in again."""
+    """Call the tool once more on a fresh connection; raise only when the user must sign in again.
+
+    renew_first is given when no renewal has been tried yet: a declared rejection then renews the grant before it counts as dead.
+    """
     try:
         return await reconnect_and_retry(tool.name, filtered_kwargs)
     except McpToolResultError as retry_err:
         _log_tool_failure(tool, retry_err, after_reconnect=True)
         if _carries_auth_error(retry_err, result_auth_error_codes):
+            if renew_first is not None:
+                return await _renew_and_retry_rejected_result(
+                    tool, retry_err, filtered_kwargs, result_auth_error_codes, renew_first
+                )
             raise _sign_in_required(tool, retry_err) from retry_err
         return retry_err.content
     except Exception as retry_err:
@@ -265,7 +273,11 @@ def wrap_tool_with_null_filter(
                         error_type=type(e).__name__,
                     )
                     return await _retry_after_reconnect(
-                        tool, reconnect_and_retry, filtered_kwargs, result_auth_error_codes
+                        tool,
+                        reconnect_and_retry,
+                        filtered_kwargs,
+                        result_auth_error_codes,
+                        renew_first=recovery._replace(evict=None),
                     )
 
                 if is_auth_error:
