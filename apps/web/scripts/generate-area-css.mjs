@@ -29,7 +29,7 @@ export const BASE = "base";
 const ROUTE_FILES = ["layout", "template", "loading", "error", "not-found"];
 // Rendered in place of the root layout, so no area layout's stylesheet is ever above it.
 const GLOBAL_ERROR = "global-error";
-const ROUTE_FILE = /^(?:page|layout|template|loading|error|not-found|default|route)\.tsx?$/;
+const ROUTE_FILE = /^(?:page|layout|template|loading|error|not-found|default|route)(?:\.dev)?\.tsx?$/;
 const CODE = /\.(?:tsx?|jsx?|mjs)$/;
 const HEROUI_REACT = "@heroui/react";
 const HEROUI_STYLES = "@heroui/styles";
