@@ -24194,6 +24194,7 @@
           },
           "seconds": {
             "description": "How long one subject's fire holds off its repeats",
+            "maximum": 31622400.0,
             "minimum": 1.0,
             "title": "Seconds",
             "type": "integer"
