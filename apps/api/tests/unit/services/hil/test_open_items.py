@@ -186,14 +186,67 @@ class TestAPlainReply:
             turn_fact=INSTANT_DENY_FACT.format(summary="Email bob@x.com about Q3")
         )
 
-    @pytest.mark.parametrize("message", ["yes do it", "yes but cc finance", "1 yes 2 no", "hmm"])
-    async def test_anything_but_a_plain_yes_or_no_is_left_to_the_ai(
+    @pytest.mark.parametrize("message", ["yes but cc finance", "make it 9am", "hmm"])
+    async def test_anything_but_plain_decisions_is_left_to_the_ai(
         self, seams: Seams, message: str
     ) -> None:
         with _waiting(_row("ap1")):
             assert await answer_plain_reply(CHAT, USER, message) is None
 
         seams.decide.assert_not_awaited()
+
+    async def test_a_numbered_no_never_approves_its_item(self, seams: Seams) -> None:
+        """Regression: "1 yes 2 no" approved #2 once #1 had closed and the AI read the rest."""
+        with _waiting(_row("ap1"), _row("ap2", "Set briefing schedule")):
+            answer = await answer_plain_reply(CHAT, USER, "1 yes 2 no")
+
+        assert [(c.args[0], c.kwargs["kind"]) for c in seams.decide.await_args_list] == [
+            ("ap1", "approve"),
+            ("ap2", "deny"),
+        ]
+        assert answer == PlainReplyAnswer(turn_fact=None)
+
+    async def test_a_numbered_yes_leaves_the_items_it_does_not_name(self, seams: Seams) -> None:
+        with _waiting(_row("ap1"), _row("ap2"), _row("ap3")):
+            await answer_plain_reply(CHAT, USER, "yes 1 and 3")
+
+        assert [c.args[0] for c in seams.decide.await_args_list] == ["ap1", "ap3"]
+
+    @pytest.mark.parametrize("message", ["yes to both", "yes"])
+    async def test_a_yes_to_every_item_approves_each(self, seams: Seams, message: str) -> None:
+        with _waiting(_row("ap1"), _row("ap2")):
+            await answer_plain_reply(CHAT, USER, message)
+
+        assert [(c.args[0], c.kwargs["kind"]) for c in seams.decide.await_args_list] == [
+            ("ap1", "approve"),
+            ("ap2", "approve"),
+        ]
+
+    async def test_a_no_to_every_item_tells_the_turn_each_it_declined(self, seams: Seams) -> None:
+        with _waiting(_row("ap1"), _row("ap2", "Set briefing schedule")):
+            answer = await answer_plain_reply(CHAT, USER, "no to all")
+
+        assert answer == PlainReplyAnswer(
+            turn_fact=INSTANT_DENY_FACT.format(
+                summary="Email bob@x.com about Q3; Set briefing schedule"
+            )
+        )
+
+    async def test_a_number_the_user_never_saw_decides_nothing(self, seams: Seams) -> None:
+        with _waiting(_row("ap1"), _row("ap2")):
+            assert await answer_plain_reply(CHAT, USER, "1 yes 3 no") is None
+
+        seams.decide.assert_not_awaited()
+
+    @pytest.mark.parametrize("message", ["create", "go ahead", "yes create it"])
+    async def test_create_on_a_draft_approves_it_with_no_change(
+        self, seams: Seams, message: str
+    ) -> None:
+        draft = _row("ap1", "Create the Standup workflow", tool=CREATE_DRAFTED_WORKFLOW_TOOL)
+        with _waiting(draft):
+            assert await answer_plain_reply(CHAT, USER, message) == PlainReplyAnswer(turn_fact=None)
+
+        seams.decide.assert_awaited_once_with("ap1", user_id=USER, kind="approve", via="chat")
 
     async def test_a_yes_with_two_items_open_is_left_to_the_ai(self, seams: Seams) -> None:
         seams.sent.return_value = [_question()]
@@ -238,39 +291,35 @@ class TestASeparateTurnConsent:
 
         seams.decide.assert_awaited_once_with("ap9", user_id=USER, kind="approve", via="chat")
 
-    async def test_a_plain_no_declines_it_even_past_its_window(self, seams: Seams) -> None:
+    @pytest.mark.parametrize("message", ["yes", "no", "what's up"])
+    async def test_any_message_past_its_window_lapses_it(self, seams: Seams, message: str) -> None:
         with _waiting(self._consent(CONSENT_REPLY_WINDOW + timedelta(minutes=1))):
-            assert await answer_plain_reply(CHAT, USER, "no") is not None
-
-        seams.decide.assert_awaited_once_with("ap9", user_id=USER, kind="deny", via="chat")
-
-    async def test_a_yes_past_its_window_lapses_it(self, seams: Seams) -> None:
-        with _waiting(self._consent(CONSENT_REPLY_WINDOW + timedelta(minutes=1))):
-            assert await answer_plain_reply(CHAT, USER, "yes") is None
-
-        seams.decide.assert_awaited_once_with(
-            "ap9", user_id=USER, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
-        )
-
-    @pytest.mark.parametrize("message", ["yes, and stop asking for calendar too", "what's up"])
-    async def test_any_other_message_lapses_it(self, seams: Seams, message: str) -> None:
-        """A forwarded or pasted "stop asking" never consents."""
-        with _waiting(self._consent()):
             assert await answer_plain_reply(CHAT, USER, message) is None
 
         seams.decide.assert_awaited_once_with(
             "ap9", user_id=USER, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
         )
 
-    async def test_a_yes_while_another_item_waits_lapses_it_and_decides_nothing_else(
-        self, seams: Seams
+    @pytest.mark.parametrize(
+        "message", ["yes, and stop asking for calendar too", "what's up", "1 yes but cc me"]
+    )
+    async def test_free_text_neither_approves_nor_lapses_it(
+        self, seams: Seams, message: str
     ) -> None:
-        with _waiting(_row("ap1"), self._consent()):
-            assert await answer_plain_reply(CHAT, USER, "yes") is None
+        """A forwarded or pasted "stop asking" never consents, and it does not close the question."""
+        with _waiting(self._consent()):
+            assert await answer_plain_reply(CHAT, USER, message) is None
 
-        seams.decide.assert_awaited_once_with(
-            "ap9", user_id=USER, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
-        )
+        seams.decide.assert_not_awaited()
+
+    async def test_a_numbered_plain_yes_approves_it_beside_other_items(self, seams: Seams) -> None:
+        with _waiting(self._consent(), _row("ap1")):
+            await answer_plain_reply(CHAT, USER, "1 yes 2 no")
+
+        assert [(c.args[0], c.kwargs["kind"]) for c in seams.decide.await_args_list] == [
+            ("ap9", "approve"),
+            ("ap1", "deny"),
+        ]
 
     async def test_the_ai_may_decline_it_but_never_approve_it(self, seams: Seams) -> None:
         with _waiting(self._consent()), pytest.raises(OpenItemRefusedError) as refused:
@@ -278,7 +327,7 @@ class TestASeparateTurnConsent:
         seams.decide.assert_not_awaited()
         assert str(refused.value) == (
             "This one changes what GAIA may do without asking, so only the user's own plain yes "
-            "(sent while it is the only thing waiting) or the card approves it."
+            "or the card approves it."
         )
 
         with _waiting(self._consent()):
@@ -293,7 +342,7 @@ class TestTheAiAnswer:
         self, seams: Seams
     ) -> None:
         with _waiting(_row("ap1"), _row("ap2", "Create a todo")):
-            await answer_open_item(USER, CHAT, "ap1", ItemAnswer("approve", "cc finance"))
+            await answer_open_item(USER, CHAT, "ap1", ItemAnswer("approve", change="cc finance"))
             await answer_open_item(USER, CHAT, "ap2", ItemAnswer("deny"))
 
         assert [call.args[0] for call in seams.decide.await_args_list] == ["ap1", "ap2"]
@@ -306,7 +355,7 @@ class TestTheAiAnswer:
         question = _question()
         seams.sent.return_value = [question]
         with _waiting():
-            assert await answer_open_item(USER, CHAT, "q1", ItemAnswer(text="the work one"))
+            assert await answer_open_item(USER, CHAT, "q1", ItemAnswer(answer="the work one"))
 
         seams.resume.assert_awaited_once_with(question, "the work one", "reply")
 
@@ -328,10 +377,14 @@ class TestTheAiAnswer:
             ),
             (
                 "ap1",
-                ItemAnswer(text="sure"),
+                ItemAnswer(answer="sure"),
                 "An approval is answered with a decision: approve or deny.",
             ),
-            ("q1", ItemAnswer("approve"), "A question is answered with the user's words, in text."),
+            (
+                "q1",
+                ItemAnswer("approve"),
+                "A question is answered with the user's words, in answer.",
+            ),
         ],
         ids=["not-open-here", "approval-without-decision", "question-without-words"],
     )

@@ -322,8 +322,8 @@ OPEN_ITEMS_HEADER = "WAITING ON THE USER (open items in this chat, oldest first)
 OPEN_ITEMS_ANSWER_LINE = (
     'When the user\'s message answers one or more of these ("yes", "create it", "1 yes 2 no", '
     '"yes but make it Friday", or an answer to a question), call answer_open_item once per '
-    "item they answered, with its id: approve or deny for an approval or a draft (a change "
-    "they ask for goes in text), and their words for a question. A number they use is the "
+    "item they answered, with its id: approve or deny for an approval or a draft (change only "
+    "when they ask for something different), and their words in answer for a question. A number they use is the "
     "[n] shown here. Leave alone what they did not answer, and never answer for them."
 )
 OPEN_ITEMS_REVOKE_LINE = 'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'

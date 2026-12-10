@@ -4121,6 +4121,25 @@ async def test_a_plain_yes_on_a_bot_decides_its_approval_and_sends_nothing_of_it
 
 
 @pytest.mark.service
+async def test_a_numbered_no_on_a_bot_declines_that_approval_and_never_approves_it(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    """Regression: "1 yes 2 no" left the AI to read it, and it approved #2."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    first = await _ask_on_a_bot(rig, model)
+    second = await _ask_again_in_t1(rig, "bread")
+    with _jev_out_of_credit():
+        await rig.send("m2", "1 yes 2 no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    decided = [call.args[2:4] for call in edges.logged.await_args_list]
+    assert sorted(decided) == sorted(
+        [(first, ApprovalOutcome.APPROVED), (second, ApprovalOutcome.DENIED)]
+    )
+
+
+@pytest.mark.service
 async def test_a_plain_no_on_a_bot_gets_one_reply_from_the_turn(
     rig_for: RigFactory, edges: Edges
 ) -> None:

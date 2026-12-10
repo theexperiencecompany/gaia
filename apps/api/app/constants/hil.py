@@ -210,6 +210,15 @@ HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
     **dict.fromkeys(("yes", "y", "yep", "yeah", "ok", "okay", "sure", "approve"), "approve"),
     **dict.fromkeys(("no", "n", "nope", "cancel", "deny"), "deny"),
 }
+# Phrases a plain decisions reply reads as "yes" (services/hil/reply_grammar.py): saying
+# "create" to a workflow draft approves it, and asks for no change.
+HIL_PLAIN_APPROVE_PHRASES: Final[tuple[str, ...]] = (
+    "yes create it",
+    "create it",
+    "go ahead",
+    "do it",
+    "create",
+)
 
 
 # Marks a synthetic ToolMessage the gate produced (rather than a real tool result).
@@ -362,7 +371,7 @@ STANDING_PERMISSION_SAVED = (
     "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
     "user in one line and tell them to say 'ask me again' to undo it."
 )
-#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: The tools whose yes must be the user's own plain reply in its window, never text a run can carry in:
 #: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
 #: that separates the user from it. A card's button still decides them.
 SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
@@ -377,8 +386,8 @@ RULE_SETTING_TOOLS: Final[frozenset[str]] = frozenset(
 CONSENT_REPLY_WINDOW = timedelta(minutes=10)
 #: The reason a separate-turn consent question lapsed, told to the work that asked it.
 CONSENT_LAPSED_FEEDBACK = (
-    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
-    "changed. Ask again only if they still want it."
+    "Not confirmed: the user gave no plain yes to this question in time, so nothing changed. "
+    "Ask again only if they still want it."
 )
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing

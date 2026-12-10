@@ -19,10 +19,14 @@ async def answer_open_item(
         ApprovalDecision | None,
         "For an approval or a workflow draft: approve or deny, as the user said. None for a question.",
     ] = None,
-    text: Annotated[
+    change: Annotated[
         str | None,
-        "For a question: the user's answer in their words. For an approval or a draft: the change "
-        "they asked for with a yes, or the reason they gave with a no; None when they gave none.",
+        "For an approval or a draft: only what the user asked to be different, such as 'make it "
+        "9am' with a yes or 'send it to Sam instead' with a no. None when they just decided: "
+        "'yes', 'create', 'go ahead' and 'do it' are a decision with no change.",
+    ] = None,
+    answer: Annotated[
+        str | None, "For a question: the user's answer in their words. None for an approval."
     ] = None,
 ) -> str:
     """Record the user's answer to one item waiting on them, so the work it holds carries on.
@@ -34,7 +38,9 @@ async def answer_open_item(
     if conversation_id is None:
         raise ToolException("This run has no chat, so there is no item to answer here.")
     user_id = get_user_id(config)
-    taken = await answer_item(user_id, conversation_id, item_id, ItemAnswer(decision, text))
+    taken = await answer_item(
+        user_id, conversation_id, item_id, ItemAnswer(decision, change, answer)
+    )
     log.set(tool={"name": "answer_open_item", "decision": decision, "taken": taken})
     if not taken:
         return (

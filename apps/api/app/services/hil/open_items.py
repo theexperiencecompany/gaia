@@ -30,7 +30,7 @@ from app.services.hil.errors import OpenItemRefusedError
 from app.services.hil.ledger_decide import decide_ledger
 from app.services.hil.pending import PendingApproval, pending_approvals
 from app.services.hil.prompts import INSTANT_DENY_FACT
-from app.services.hil.reply_grammar import read_plain_reply
+from app.services.hil.reply_grammar import PlainDecisions, read_plain_decisions
 from app.services.question_service import questions_sent_to, resume_with_answer
 
 
@@ -61,11 +61,12 @@ class OpenItem:
 class ItemAnswer:
     """An answer to one open item: a decision for an approval, or words for a question.
 
-    text on an approval is the change asked with a yes, or the reason given with a no.
+    change is only what the user asked to be different, with a yes or instead of it with a no.
     """
 
     decision: ApprovalDecision | None = None
-    text: str | None = None
+    change: str | None = None
+    answer: str | None = None
 
 
 async def open_items(user_id: str, conversation_id: str) -> list[OpenItem]:
@@ -96,23 +97,23 @@ async def answer_open_item(
     if item is None:
         raise OpenItemRefusedError(f"Nothing with id {item_id!r} is waiting in this chat.")
     if item.kind is OpenItemKind.QUESTION:
-        if not answer.text:
-            raise OpenItemRefusedError("A question is answered with the user's words, in text.")
+        if not answer.answer:
+            raise OpenItemRefusedError("A question is answered with the user's words, in answer.")
         [question] = [
             sent
             for sent in await _questions_sent_here(user_id, conversation_id)
             if sent.id == item_id
         ]
-        return await resume_with_answer(question, answer.text, "reply")
+        return await resume_with_answer(question, answer.answer, "reply")
     if answer.decision is None:
         raise OpenItemRefusedError("An approval is answered with a decision: approve or deny.")
     if item.consent and answer.decision == "approve":
         raise OpenItemRefusedError(
             "This one changes what GAIA may do without asking, so only the user's own plain yes "
-            "(sent while it is the only thing waiting) or the card approves it."
+            "or the card approves it."
         )
     decided = await decide_ledger(
-        item.id, user_id=user_id, kind=answer.decision, feedback=answer.text, via="chat"
+        item.id, user_id=user_id, kind=answer.decision, feedback=answer.change, via="chat"
     )
     return decided.committed
 
@@ -120,35 +121,55 @@ async def answer_open_item(
 async def answer_plain_reply(
     conversation_id: str, user_id: str, message: str
 ) -> PlainReplyAnswer | None:
-    """Decide the one approval waiting when the whole message is a plain yes or no; lapse each consent it does not answer.
+    """Decide in code a message made only of plain decisions, by the numbers the user saw; lapse each consent past its window.
 
     None when it decided nothing: then the message is the chat agent's to read against the open items.
     """
-    items = await open_items(user_id, conversation_id)
-    decision = read_plain_reply(message)
-    only = (
-        items[0]
-        if len(items) == 1 and decision is not None and items[0].kind is not OpenItemKind.QUESTION
-        else None
-    )
     now = datetime.now(UTC)
-    for item in items:
-        # Only the very next message, a plain reply while it waits alone and fresh, answers a consent.
-        if item.consent and not (item is only and (decision == "deny" or _fresh(item, now))):
+    waiting: list[OpenItem] = []
+    for item in await open_items(user_id, conversation_id):
+        if item.consent and not _fresh(item, now):
             await decide_ledger(
                 item.id, user_id=user_id, kind="deny", feedback=CONSENT_LAPSED_FEEDBACK, via="chat"
             )
-            # A lapsed consent was the only item, if there was one: nothing is left to decide.
-            only = None
-    if only is None or decision is None:
+        else:
+            waiting.append(item)
+    plain = read_plain_decisions(message)
+    chosen = None if plain is None else _chosen(plain, waiting)
+    if not chosen:
         return None
-    decided = await decide_ledger(only.id, user_id=user_id, kind=decision, via="chat")
-    if not decided.committed:
+    decided = [
+        (item, decision)
+        for item, decision in chosen
+        if (await decide_ledger(item.id, user_id=user_id, kind=decision, via="chat")).committed
+    ]
+    if not decided:
         # A card tap or the expiry came first: the reply reads as typed.
         return None
-    if decision == "approve":
+    if any(decision == "approve" for _, decision in decided):
+        # The approved work's result is the one reply.
         return PlainReplyAnswer(turn_fact=None)
-    return PlainReplyAnswer(turn_fact=INSTANT_DENY_FACT.format(summary=only.summary))
+    return PlainReplyAnswer(
+        turn_fact=INSTANT_DENY_FACT.format(summary="; ".join(item.summary for item, _ in decided))
+    )
+
+
+def _chosen(
+    plain: PlainDecisions, items: list[OpenItem]
+) -> list[tuple[OpenItem, ApprovalDecision]] | None:
+    """Pair each decision with the item it names; None when a number names no open approval.
+
+    A decision for every item needs every open item to be an approval: a yes to a question is the AI's to read.
+    """
+    approvals = [item for item in items if item.kind is not OpenItemKind.QUESTION]
+    if plain.every is not None:
+        if not approvals or len(approvals) != len(items):
+            return None
+        return [(item, plain.every) for item in approvals]
+    by_number = {item.number: item for item in approvals if item.number is not None}
+    if any(number not in by_number for number, _ in plain.numbered):
+        return None
+    return [(by_number[number], decision) for number, decision in plain.numbered]
 
 
 def _fresh(item: OpenItem, now: datetime) -> bool:
