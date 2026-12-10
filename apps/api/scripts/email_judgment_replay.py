@@ -24,6 +24,7 @@ import json
 from typing import Literal
 
 import httpx
+from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -52,6 +53,11 @@ from app.services.composio.custom_tools.gmail_constants import (
 from app.services.composio.proxy_client import ProxyRequest, proxy_request
 from app.services.hil.jev_client import jev_failure, post_decisions
 from app.services.integrations.integration_accounts import get_account_record
+from app.services.llm_metering import (
+    extract_message_cost,
+    extract_message_model,
+    extract_message_usage,
+)
 from app.services.mail.email_verdict import ThreadFacts, read_verdict, verdict_request
 from app.services.triggers.gmail_signals import gmail_gate_view
 from app.utils.email_body_normalizer import html_to_text
@@ -70,27 +76,37 @@ _MAX_LESSONS = 15
 _LESSON_ENGAGED_MAX = 300
 _LESSON_IGNORED_SENDERS = 80
 _LESSON_SNIPPET_MAX_CHARS = 160
+# Every email is judged by each: the default one-shot model, and the HIL judge's judgment model.
+_JUDGE_USES = (ModelUse.HELPER, ModelUse.JUDGE)
 _GAIA_MAIL_REASON = "GAIA's own mail: junk by code rule, the judge is not asked."
 _EXCLUDED = "-in:sent -in:chats -in:drafts -in:spam"
 
 CANDIDATE_SYSTEM = """You decide, for one email, whether {name} would want to spend time on it.
 
-You know {name} from their memory profile, from who they actually write to, and from lessons
-drawn from what they did with earlier mail. Judge as a sharp personal assistant who knows them
-would: their time is the scarce thing, and every email you mark needs_you interrupts them.
+You know {name} from their memory profile, from who they actually write to, from the thread the
+email is in, and from lessons drawn from what they did with earlier mail. Judge as a sharp
+personal assistant who knows them would: their time is the scarce thing, and every email you
+mark needs_you interrupts them.
 
-needs_you means {name} must personally act or decide, and soon: a person or an account they
-depend on is waiting on them, or something breaks, costs money or locks them out unless they
-step in. Informing is not enough. These are fyi, not needs_you: sign-in and verification codes,
-monitor alerts (down or up) for something that has since recovered or that only reports status,
-notices that a third-party app was connected or authorized, routine sign-in notices, terms and
-policy updates, newsletters, receipts and statements. They become needs_you only when they show
-an unexpected security change (a new device, or an app granted full access, that {name} may not
-have done), a payment that failed, or a quota or storage limit close to being reached.
+The lessons outrank every default below. A kind of sender or offer the lessons say {name}
+engages with is never a cold pitch: judge it by what it asks of them. A kind the lessons say
+{name} ignores is never needs_you unless this email shows something new is at stake.
+
+A reply in a conversation {name} is part of (they wrote earlier in the thread, and this is
+someone else answering) is needs_you, unless it plainly closes the loop: a thank-you, a
+confirmation that asks nothing more, a goodbye.
+
+Otherwise, needs_you means {name} must personally act or decide, and soon: a person or an
+account they depend on is waiting on them, or something breaks, costs money or locks them out
+unless they step in. Informing is not enough. These are fyi: sign-in and verification codes,
+monitor alerts, notices that a third-party app was connected or asked for permissions, routine
+sign-in notices, usage and quota notices, terms and policy updates, newsletters, receipts and
+statements. A recurring automated notice the lessons say {name} ignores is fyi. Such a notice is
+needs_you only when it shows an unexpected security change (a new device, or an app granted full
+access, that {name} may not have done) or a payment that failed.
 
 Marketing and newsletters nobody needs to read are junk. Outreach from someone {name} has no
-relationship with is a cold pitch, unless the lessons show {name} engages with exactly that kind
-of offer, in which case judge it by what it asks of them.
+relationship with, of a kind the lessons do not say they engage with, is a cold pitch.
 
 Answer with one verdict:
 - needs_you: {name} must act or decide, soon.
@@ -305,8 +321,19 @@ async def _todos_by_thread(user_id: str, since: datetime) -> dict[str, dict[str,
     return found
 
 
-async def _judge(replay: "_Replay", email_text: str, thread_text: str) -> CandidateVerdict:
-    llm = resolve_model(ModelUse.HELPER).with_structured_output(CandidateVerdict)
+def _model_name(use: ModelUse) -> str:
+    """Return the model id a one-shot use runs on; raise when nothing configured serves it."""
+    route = one_shot_route(use)
+    if route is None:
+        raise SystemExit(f"no configured provider serves {use.value} calls")
+    return route[1]
+
+
+async def _judge(
+    replay: "_Replay", use: ModelUse, email_text: str, thread_text: str
+) -> dict[str, object]:
+    """Ask one model for its verdict; return it with the call's real token usage and cost."""
+    llm = resolve_model(use).with_structured_output(CandidateVerdict, include_raw=True)
     top = replay.counts.most_common(_TOP_CORRESPONDENTS)
     result = await llm.ainvoke(
         [
@@ -325,9 +352,18 @@ async def _judge(replay: "_Replay", email_text: str, thread_text: str) -> Candid
             ),
         ]
     )
-    if not isinstance(result, CandidateVerdict):
-        raise TypeError(f"candidate judge returned {type(result).__name__}")
-    return result
+    parsed, raw = result["parsed"], result["raw"]
+    if not isinstance(parsed, CandidateVerdict) or not isinstance(raw, AIMessage):
+        raise TypeError(f"{use.value} judge gave no verdict: {result.get('parsing_error')!r}")
+    usage = extract_message_usage(raw)
+    return {
+        **parsed.model_dump(),
+        "served_by": extract_message_model(raw),
+        "input_tokens": usage["input_tokens"],
+        "output_tokens": usage["output_tokens"],
+        "cached_tokens": usage["cached_tokens"],
+        "cost_usd": extract_message_cost(raw),
+    }
 
 
 async def _history(user_id: str, window: str) -> tuple[list[str], Counter[str], dict[str, str]]:
@@ -405,6 +441,7 @@ class _Replay:
     todos: dict[str, dict[str, object]]
     counts: Counter[str]
     lessons: list[str]
+    models: dict[ModelUse, str]
 
 
 async def _replay_account(replay: _Replay, account: IntegrationAccount) -> dict[str, object]:
@@ -495,18 +532,23 @@ async def _replay_account(replay: _Replay, account: IntegrationAccount) -> dict[
                         clip_text(text, _JUDGE_BODY_MAX_CHARS),
                     )
                 )
+                # The facts the live filter reads; at arrival the email is always the latest message.
                 thread_text = (
-                    f"{name} wrote earlier in this thread."
-                    if wrote_before
-                    else f"{name} has not written in this thread before this email."
+                    f"{name} wrote earlier in this thread, and this email is someone else's "
+                    "reply in that conversation."
+                    if facts.conversation
+                    else f"{name} has not written in this thread."
                 )
-                # GAIA's own mail stays a code rule, as in the live filter; the judge is not asked.
-                candidate = (
-                    CandidateVerdict(verdict="junk", reason=_GAIA_MAIL_REASON)
-                    if view is not None and view.from_gaia
-                    else await _judge(replay, email_text, thread_text)
-                )
-                row["candidate"] = candidate.model_dump()
+                # GAIA's own mail stays a code rule, as in the live filter; no judge is asked.
+                gaia_mail = view is not None and view.from_gaia
+                row["judges"] = {
+                    replay.models[use]: (
+                        {"verdict": "junk", "reason": _GAIA_MAIL_REASON, "cost_usd": 0.0}
+                        if gaia_mail
+                        else await _judge(replay, use, email_text, thread_text)
+                    )
+                    for use in _JUDGE_USES
+                }
                 return row
 
         rows = await asyncio.gather(*(one(i) for i in ids))
@@ -551,11 +593,11 @@ async def main(email: str, days: int, end: datetime) -> None:
         examples |= account_examples
     lessons = await _write_lessons(name, engaged, ignored, examples)
     window = f"after:{int(since.timestamp())} before:{int(end.timestamp())}"
-    replay = _Replay(user_id, name, window, since, core, todos, counts, lessons)
+    models = {use: _model_name(use) for use in _JUDGE_USES}
+    replay = _Replay(user_id, name, window, since, core, todos, counts, lessons, models)
     accounts = [
         {"label": a.display_name, **await _replay_account(replay, a)} for a in record.accounts
     ]
-    route = one_shot_route(ModelUse.HELPER)
     out = {
         "generated_at": datetime.now(UTC).isoformat(),
         "days": days,
@@ -563,7 +605,7 @@ async def main(email: str, days: int, end: datetime) -> None:
         "lessons": lessons,
         "lesson_sources": {"engaged": len(engaged), "ignored_senders": len(ignored)},
         "name": name,
-        "candidate_model": f"{route[0].value}:{route[1]}" if route else None,
+        "judge_models": {use.value: model for use, model in models.items()},
         "profile_chars": len(core),
         "profile_clipped_chars": EMAIL_VERDICT_PROFILE_MAX_CHARS,
         "sent_correspondents": len(counts),
