@@ -65,7 +65,8 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.user_integrations import get_connected_integration_ids
-from app.services.links.placeholders import LINK_NOTE, link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import LINK_NOTE
 from app.services.links.service import attach_link
 from app.services.todo_activity import agent_actor, record_field_changes, record_waiting_change
 from app.services.todos.account_refs import owned_gmail_thread_ref, watched_account_id

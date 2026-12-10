@@ -26,7 +26,7 @@ from app.services.conversation.graph_payloads import (
     payloads_for_stream_event,
 )
 from app.services.conversation.reply_text import ReplyText
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.utils.errors import ShownReplyRetriedError
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER
 

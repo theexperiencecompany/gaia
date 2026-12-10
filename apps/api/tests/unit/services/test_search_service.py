@@ -22,7 +22,7 @@ from app.models.conversation_models import (
 from app.models.notes_models import NoteSearchHit
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.services import search_service
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.services.links.urls import build_url
 from app.services.search_service import search_messages
 from app.utils.log_identifiers import user_text_shape

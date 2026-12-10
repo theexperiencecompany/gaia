@@ -62,7 +62,7 @@ from app.models.workflow_models import TriggerType, WorkflowExecutionRequest, Wo
 from app.services.briefing.held import HeldSource
 from app.services.conversation.outcome import EntryOutcome
 from app.services.delivery.chat_channel import ChatChannel, InApp
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.services.links.urls import build_url
 from app.services.notification.orchestrator import Notified
 from app.services.workflow.conversation_service import build_selected_workflow_data

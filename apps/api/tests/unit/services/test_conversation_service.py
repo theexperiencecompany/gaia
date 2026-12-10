@@ -59,7 +59,7 @@ from app.services.conversation_service import (
     star_conversation,
     update_conversation_description,
 )
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.services.links.urls import build_url
 from app.utils.errors import AppError, ConversationIdTakenError, ConversationStoreError
 from shared.py.analytics import UserId

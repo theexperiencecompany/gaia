@@ -15,7 +15,8 @@ from app.constants.chat import ARTIFACT_CARD
 from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
 from app.models.tool_card_registry import tool_card
 from app.services.artifact_events import upsert_event
-from app.services.links.placeholders import LINK_NOTE, link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import LINK_NOTE
 from app.services.links.service import attach_link
 from app.services.links.urls import build_url
 from app.services.storage import ArtifactInfo

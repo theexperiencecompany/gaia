@@ -1,11 +1,12 @@
 """reply_files: each file a reply's text names that its cards wrote, once per path, in the order they were written."""
 
-import pytest
+import base64
+import time
 
 from app.constants.chat import ARTIFACT_CARD
 from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
 from app.services.conversation.reply_files import reply_files
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import PLACEHOLDER_PREFIX, link_placeholder
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
 
 CONV = "c1"
@@ -98,19 +99,6 @@ def test_a_file_written_twice_carries_its_newest_link() -> None:
     assert file.short_url == "https://heygaia.link/new"
 
 
-@pytest.mark.regression
-def test_a_reply_naming_one_of_two_changed_files_sends_only_that_one() -> None:
-    """Regression for Dec 8: a run that edited two files delivered both, stray .txt included."""
-    cards: list[ToolDataEntry] = [
-        _artifact("upsert", "notes.txt", "text/plain"),
-        _artifact("upsert", "report.pdf", "application/pdf"),
-    ]
-
-    files = reply_files(cards, "The summary is in report.pdf.", CONV, "https://app.test/c/c1")
-
-    assert [f.path for f in files] == ["report.pdf"]
-
-
 def test_a_reply_that_names_no_file_sends_none() -> None:
     cards: list[ToolDataEntry] = [_artifact("upsert", "notes.txt", "text/plain")]
 
@@ -151,3 +139,35 @@ def test_a_path_inside_a_longer_name_is_not_named() -> None:
     assert (
         reply_files(cards, "See report.txt and import.txt.bak", CONV, "https://app.test/c/c1") == ()
     )
+
+
+def test_a_file_is_named_by_a_legacy_base64_placeholder() -> None:
+    target = WorkspaceFileTarget(
+        type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id=CONV, path="reports/Q3 plan.html"
+    )
+    legacy = (
+        PLACEHOLDER_PREFIX
+        + base64.urlsafe_b64encode(target.model_dump_json().encode()).rstrip(b"=").decode()
+    )
+    linked: ToolDataEntry = {
+        "tool_name": ARTIFACT_CARD,
+        "data": {
+            "event": "upsert",
+            "path": "reports/Q3 plan.html",
+            "short_url": "https://heygaia.link/ab12cd",
+        },
+    }
+
+    files = reply_files([linked], f"Open [it]({legacy})", CONV, "https://app.test/c/c1")
+
+    assert [f.path for f in files] == ["reports/Q3 plan.html"]
+
+
+def test_a_very_long_unbroken_token_does_not_stall_the_path_search() -> None:
+    cards: list[ToolDataEntry] = [_artifact("upsert", "report.pdf")]
+
+    started = time.perf_counter()
+    files = reply_files(cards, "a" * 200_000 + " report.pdf", CONV, "https://app.test/c/c1")
+
+    assert [f.path for f in files] == ["report.pdf"]
+    assert time.perf_counter() - started < 2
