@@ -17,7 +17,10 @@ from gaia_db_migration.plan import DECISIONS_PATH
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import Normaliser, Quarantined
 
-LEGACY_OFFSET = re.compile(r"(?P<sign>[+-])(?P<hours>\d{2})(?P<minutes>\d{2})?")
+#: An offset without a colon (+04, +0330) or with zero seconds (-07:00:00).
+LEGACY_OFFSET = re.compile(
+    r"(?P<sign>[+-])(?P<hours>\d{2})(?:(?P<minutes>\d{2})|:(?P<colon_minutes>\d{2}):00)?"
+)
 #: A path's steps: a key, MAP_KEY for any key, or ARRAY_MARKER for each element.
 PATH_STEP = re.compile(rf"{re.escape(ARRAY_MARKER)}|[^.\[\]]+")
 
@@ -39,7 +42,7 @@ def canonical_zone(value: str, path: str) -> str:
     """
     offset = LEGACY_OFFSET.fullmatch(value)
     if offset is not None:
-        value = f"{offset['sign']}{offset['hours']}:{offset['minutes'] or '00'}"
+        value = f"{offset['sign']}{offset['hours']}:{offset['minutes'] or offset['colon_minutes'] or '00'}"
     zone = Timezone.try_parse(abbreviations().get(value, value))
     if zone is None:
         raise Quarantined(f"{path}: timezone {value!r} is in no legacy_timezones rule")

@@ -44,7 +44,8 @@ def test_a_user_stored_with_ist_moves_with_asia_kolkata() -> None:
 
 
 @pytest.mark.parametrize(
-    ("stored", "moved"), [("+0330", "+03:30"), ("+04", "+04:00"), ("-03", "-03:00")]
+    ("stored", "moved"),
+    [("+0330", "+03:30"), ("+04", "+04:00"), ("-03", "-03:00"), ("-07:00:00", "-07:00")],
 )
 def test_a_legacy_offset_moves_as_the_same_offset_in_hh_mm(stored: str, moved: str) -> None:
     (row,) = moved_user(stored).rows["users"]
@@ -61,6 +62,11 @@ def test_a_valid_zone_moves_unchanged() -> None:
 def test_an_unknown_timezone_quarantines_naming_its_value() -> None:
     with pytest.raises(Quarantined, match="XYZ"):
         moved_user("XYZ")
+
+
+def test_an_offset_with_seconds_quarantines_naming_its_value() -> None:
+    with pytest.raises(Quarantined, match="-07:00:15"):
+        moved_user("-07:00:15")
 
 
 class _Collection:

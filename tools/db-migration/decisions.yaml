@@ -127,7 +127,8 @@ mixed_types:
 # Timezone values ValidTimezone refuses, written by an old client (397 users created 2025-08..2025-11,
 # a few workflows' trigger_config). Founder decision 2026-12-10: convert, never quarantine.
 # legacy_zones.py applies it to every field a stored model types ValidTimezone:
-#   - an offset without a colon becomes the same offset as ±HH:MM, exactly (+04 -> +04:00, +0330 -> +03:30);
+#   - an offset without a colon becomes the same offset as ±HH:MM, exactly (+04 -> +04:00, +0330 -> +03:30),
+#     and one with zero seconds drops them (-07:00:00 -> -07:00); non-zero seconds quarantine;
 #   - an abbreviation becomes the zone below;
 #   - a value in neither quarantines, its value in the reason.
 # Export-back writes the converted value back, not the original spelling.
