@@ -14,6 +14,7 @@ from app.agents.prompts.notice_prompts import (
     NOTICE_SITUATIONS,
     NOTICE_WRITER_PROMPT,
 )
+from app.constants.llm import NOTICE_WRITER_LABEL
 from app.models.notification.notice_facts import NoticeFacts
 from app.services.onboarding.first_question import comms_voice_rules
 from shared.py.wide_events import log
@@ -51,7 +52,7 @@ async def write_notice(user_id: str, facts: NoticeFacts) -> str:
     written = await ainvoke_structured(
         WrittenNotice,
         notice_prompt(facts),
-        label=f"notice_{facts.kind.value}",
+        label=NOTICE_WRITER_LABEL,
         config=metered_config(user_id),
         options=_SCHEMA_HELD,
     )

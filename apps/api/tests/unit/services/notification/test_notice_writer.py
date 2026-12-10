@@ -11,6 +11,7 @@ from app.models.notification.notice_facts import (
     ReminderFired,
     WorkflowPaused,
 )
+from app.services.analytics_service import AIFeature
 from app.services.notification import notice_writer
 from app.services.notification.notice_writer import (
     NoticeWriteError,
@@ -58,6 +59,8 @@ class TestTheWrittenMessage:
         assert text == written.strip()
         assert model.await_args.args[:2] == (WrittenNotice, notice_prompt(PAUSED))
         assert model.await_args.kwargs["config"]["configurable"]["user_id"] == USER_ID
+        # An unmapped label is booked to no feature and logged as an error.
+        assert AIFeature.for_label(model.await_args.kwargs["label"]) is AIFeature.NOTICES
 
     async def test_that_drops_a_link_its_facts_carry_is_an_error(self) -> None:
         with (

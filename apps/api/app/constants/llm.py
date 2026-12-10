@@ -375,6 +375,8 @@ OLLAMA_PLACEHOLDER_API_KEY = "ollama"  # pragma: allowlist secret
 OPENAI_IMAGE_MODEL_NAME = "gpt-image-2"
 # The ledger label an image generation books under (AIFeature.IMAGE_GENERATION).
 IMAGE_GENERATION_LABEL = "image_generation"
+# The ledger label a background notice's writing books under (AIFeature.NOTICES).
+NOTICE_WRITER_LABEL: Final = "notice_writer"
 # Voice-note transcription on the operator's OpenAI key; billed by the second of audio.
 WHISPER_MODEL_NAME: Final = "whisper-1"
 # The ledger label a transcription books under (AIFeature.VOICE_TRANSCRIPTION).
