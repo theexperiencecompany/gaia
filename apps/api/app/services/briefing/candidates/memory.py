@@ -12,6 +12,7 @@ from app.db.repositories.signal_memory import signal_memory_repository
 from app.models.brief_candidate_models import BriefCandidate, GaiaRef, GaiaRefKind
 from app.models.scout_models import Sighting
 from app.services.briefing.clock import UserClock
+from app.services.briefing.fact_pool.must_show import is_must_show
 
 
 def sighting(candidate: BriefCandidate) -> Sighting | None:
@@ -56,9 +57,14 @@ async def remember_candidates(
 
 
 def rests_today(candidate: BriefCandidate, clock: UserClock) -> bool:
-    """Whether a daily brief holds back an overdue item: past its first day overdue and shown too recently."""
+    """Whether a daily brief holds back an overdue item: past its first day overdue and shown too recently; never one it must show."""
     memory = candidate.memory
-    if candidate.due_at is None or memory is None or memory.last_shown is None:
+    if (
+        candidate.due_at is None
+        or memory is None
+        or memory.last_shown is None
+        or is_must_show(candidate, clock)
+    ):
         return False
     first_overdue = clock.day_of(candidate.due_at) + timedelta(days=1)
     shown_ago = (clock.today - clock.day_of(memory.last_shown)).days

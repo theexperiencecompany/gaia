@@ -29,6 +29,7 @@ from app.models.brief_composition_models import (
     ComposedItem,
     ComposedItems,
     ComposedLead,
+    placed_items,
 )
 from app.models.brief_item_models import GroupState
 from app.services.briefing.candidates.subjects import same_text_key
@@ -127,7 +128,7 @@ def _with_owed(
         )
         for start in range(0, len(owed), MAX_ITEMS_PER_BLOCK)
     ]
-    return _room_for_asks(blocks[:at] + groups + blocks[at:])
+    return _room_for_asks(blocks[:at] + groups + blocks[at:], set(_owed(pool)))
 
 
 def _asks(block: ComposedBlock) -> bool:
@@ -136,12 +137,18 @@ def _asks(block: ComposedBlock) -> bool:
     )
 
 
-def _room_for_asks(blocks: list[ComposedBlock]) -> list[ComposedBlock]:
-    """Drop the last blocks that ask nothing of the user until the page holds MAX_BRIEF_BLOCKS; then the last asks."""
+def _room_for_asks(blocks: list[ComposedBlock], owed: Collection[int]) -> list[ComposedBlock]:
+    """Drop blocks until the page holds MAX_BRIEF_BLOCKS: the last that ask nothing, then the last asks, never one placing an owed item while another can go."""
     kept = list(blocks)
     while len(kept) > MAX_BRIEF_BLOCKS:
-        spare = [i for i, block in enumerate(kept) if not _asks(block)]
-        del kept[spare[-1] if spare else -1]
+        spare = [
+            i for i, b in enumerate(kept) if not any(item.id in owed for item in placed_items(b))
+        ]
+        quiet = [i for i in spare if not _asks(kept[i])]
+        if spare:
+            del kept[(quiet or spare)[-1]]
+        else:
+            kept.pop()
     return kept
 
 
@@ -330,7 +337,7 @@ def pool_composition(pool: FactPool, values: SlotValues) -> BriefComposition:
         for state, items in by_state.items()
         for start in range(0, len(items), MAX_ITEMS_PER_BLOCK)
     ]
-    composed = repaired(BriefComposition(blocks=_room_for_asks(groups)), pool)
+    composed = repaired(BriefComposition(blocks=_room_for_asks(groups, set(_owed(pool)))), pool)
     return BriefComposition(
         blocks=[b for i, b in enumerate(composed.blocks) if not block_problems(i, b, pool, values)]
     )

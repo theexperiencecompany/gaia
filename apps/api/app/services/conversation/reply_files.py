@@ -5,18 +5,32 @@ import re
 
 from app.constants.chat import ARTIFACT_CARD
 from app.models.artifact_models import ArtifactCard
+from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
+from app.services.links.placeholders import link_placeholder
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
 
 
-def _names(text: str, file: ReplyFile) -> bool:
-    """Say whether text names the file by its path, under artifacts/ or not, or by its link."""
-    if file.short_url is not None and file.short_url in text:
-        return True
-    # The path stands alone: not the tail of a longer name, nor the head of one with another extension.
-    return re.search(rf"(?<![\w.-]){re.escape(file.path)}(?![\w-]|\.\w)", text) is not None
+def _names(text: str, file: ReplyFile, conversation_id: str) -> bool:
+    """Say whether text names the file by its whole path, under artifacts/ or not, or by its link's placeholder."""
+    if file.short_url is not None:
+        target = WorkspaceFileTarget(
+            type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id=conversation_id, path=file.path
+        )
+        if link_placeholder(target) in text:
+            return True
+    # The path stands alone: not the tail of a longer path or name, nor the head of one with another extension.
+    return (
+        re.search(
+            rf"(?<![\w./-])(?:[^\s`()\[\]]*?artifacts/)?{re.escape(file.path)}(?![\w-]|\.\w)",
+            text,
+        )
+        is not None
+    )
 
 
-def reply_files(cards: Iterable[ToolDataEntry], text: str, opens_at: str) -> tuple[ReplyFile, ...]:
+def reply_files(
+    cards: Iterable[ToolDataEntry], text: str, conversation_id: str, opens_at: str
+) -> tuple[ReplyFile, ...]:
     """Return each file the cards wrote that text names, once per path, in the order they were written, each opening on opens_at and carrying its link."""
     files: dict[str, ReplyFile] = {}
     for card in cards:
@@ -36,4 +50,4 @@ def reply_files(cards: Iterable[ToolDataEntry], text: str, opens_at: str) -> tup
         elif written.short_url is not None:
             # A reconcile card carries no link; the newest write that attached one names it.
             files[written.path] = held.model_copy(update={"short_url": written.short_url})
-    return tuple(f for f in files.values() if _names(text, f))
+    return tuple(f for f in files.values() if _names(text, f, conversation_id))

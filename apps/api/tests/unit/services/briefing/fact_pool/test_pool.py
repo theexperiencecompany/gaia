@@ -460,6 +460,17 @@ class TestTheVoicesLine:
             " | [[fact:7.count]] (3) todos on this one subject | linkable"
         )
 
+    def test_a_must_show_item_says_why_to_the_composition_and_the_voice_does_not_hear_it(
+        self,
+    ) -> None:
+        failed = self._item(state=ItemState.FAILED, must_show=True)
+        due = self._item(must_show=True)
+
+        assert item_line(1, failed, CONTEXT.clock).endswith(" | must show: failed")
+        assert item_line(1, due, CONTEXT.clock).endswith(" | must show: due today")
+        assert "must show" not in item_line(1, self._item(), CONTEXT.clock)
+        assert "must show" not in item_line(1, due, CONTEXT.clock, Voiced(BriefFact(title="Reply")))
+
     def test_a_due_item_says_its_due_day_by_its_slot(self) -> None:
         item = self._item(due_at=datetime(2026, 11, 11, 19, 30, tzinfo=UTC))
 

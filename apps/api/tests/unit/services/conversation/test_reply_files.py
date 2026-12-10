@@ -1,8 +1,14 @@
 """reply_files: each file a reply's text names that its cards wrote, once per path, in the order they were written."""
 
+import pytest
+
 from app.constants.chat import ARTIFACT_CARD
+from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
 from app.services.conversation.reply_files import reply_files
+from app.services.links.placeholders import link_placeholder
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
+
+CONV = "c1"
 
 
 def _artifact(event: str, path: str, content_type: str | None = None) -> ToolDataEntry:
@@ -25,7 +31,7 @@ def test_each_written_file_is_listed_once_with_its_type_past_other_cards() -> No
 
     text = "Saved artifacts/a/report.pdf and /workspace/sessions/s1/artifacts/a/chart.png."
 
-    assert reply_files(cards, text, page) == (
+    assert reply_files(cards, text, CONV, page) == (
         ReplyFile(path="a/report.pdf", content_type="application/pdf", opens_at=page),
         ReplyFile(path="a/chart.png", content_type="image/png", opens_at=page),
     )
@@ -45,7 +51,10 @@ def test_a_file_carries_the_link_its_writing_tool_attached() -> None:
     page = "https://app.test/c/c1"
 
     assert reply_files(
-        [_artifact("upsert", "report.pdf", "application/pdf"), linked], "Here is report.pdf", page
+        [_artifact("upsert", "report.pdf", "application/pdf"), linked],
+        "Here is report.pdf",
+        CONV,
+        page,
     ) == (
         ReplyFile(
             path="report.pdf",
@@ -67,7 +76,7 @@ def test_a_files_link_survives_a_later_card_that_carries_none() -> None:
     }
     page = "https://app.test/c/c1"
 
-    [file] = reply_files([linked, _artifact("upsert", "report.pdf")], "report.pdf", page)
+    [file] = reply_files([linked, _artifact("upsert", "report.pdf")], "report.pdf", CONV, page)
 
     assert file.short_url == "https://heygaia.link/ab12cd"
 
@@ -82,12 +91,14 @@ def test_a_file_written_twice_carries_its_newest_link() -> None:
     [file] = reply_files(
         [linked("https://heygaia.link/old"), linked("https://heygaia.link/new")],
         "report.pdf",
+        CONV,
         "https://app.test/c/c1",
     )
 
     assert file.short_url == "https://heygaia.link/new"
 
 
+@pytest.mark.regression
 def test_a_reply_naming_one_of_two_changed_files_sends_only_that_one() -> None:
     """Regression for Dec 8: a run that edited two files delivered both, stray .txt included."""
     cards: list[ToolDataEntry] = [
@@ -95,7 +106,7 @@ def test_a_reply_naming_one_of_two_changed_files_sends_only_that_one() -> None:
         _artifact("upsert", "report.pdf", "application/pdf"),
     ]
 
-    files = reply_files(cards, "The summary is in report.pdf.", "https://app.test/c/c1")
+    files = reply_files(cards, "The summary is in report.pdf.", CONV, "https://app.test/c/c1")
 
     assert [f.path for f in files] == ["report.pdf"]
 
@@ -103,25 +114,40 @@ def test_a_reply_naming_one_of_two_changed_files_sends_only_that_one() -> None:
 def test_a_reply_that_names_no_file_sends_none() -> None:
     cards: list[ToolDataEntry] = [_artifact("upsert", "notes.txt", "text/plain")]
 
-    assert reply_files(cards, "All done.", "https://app.test/c/c1") == ()
+    assert reply_files(cards, "All done.", CONV, "https://app.test/c/c1") == ()
 
 
-def test_a_file_is_named_by_the_link_its_tool_attached() -> None:
+def test_a_file_is_named_by_the_placeholder_of_the_link_its_tool_attached() -> None:
+    """Regression: the stored reply carries gaia-link:, never the resolved URL."""
     linked: ToolDataEntry = {
         "tool_name": ARTIFACT_CARD,
-        "data": {
-            "event": "upsert",
-            "path": "q3.pdf",
-            "short_url": "https://heygaia.link/ab12cd",
-        },
+        "data": {"event": "upsert", "path": "q3.pdf", "short_url": "https://heygaia.link/ab12cd"},
     }
+    placeholder = link_placeholder(
+        WorkspaceFileTarget(
+            type=ShortLinkTargetType.WORKSPACE_FILE, conversation_id=CONV, path="q3.pdf"
+        )
+    )
 
-    files = reply_files([linked], "Open https://heygaia.link/ab12cd", "https://app.test/c/c1")
+    files = reply_files([linked], f"Open [it]({placeholder})", CONV, "https://app.test/c/c1")
 
     assert [f.path for f in files] == ["q3.pdf"]
+
+
+def test_a_reply_naming_a_nested_file_does_not_send_one_of_the_same_name_elsewhere() -> None:
+    cards: list[ToolDataEntry] = [
+        _artifact("upsert", "report.pdf"),
+        _artifact("upsert", "a/report.pdf"),
+    ]
+
+    files = reply_files(cards, "See artifacts/a/report.pdf", CONV, "https://app.test/c/c1")
+
+    assert [f.path for f in files] == ["a/report.pdf"]
 
 
 def test_a_path_inside_a_longer_name_is_not_named() -> None:
     cards: list[ToolDataEntry] = [_artifact("upsert", "port.txt", "text/plain")]
 
-    assert reply_files(cards, "See report.txt and import.txt.bak", "https://app.test/c/c1") == ()
+    assert (
+        reply_files(cards, "See report.txt and import.txt.bak", CONV, "https://app.test/c/c1") == ()
+    )

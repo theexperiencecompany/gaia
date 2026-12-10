@@ -85,7 +85,7 @@ class DailyStanding(Standing):
             self.user,
             self.prior,
             self.clock.date_str,
-            has_news=gathered.has_news,
+            has_news=gathered.has_news or any(c.must_show for c in pool.items.values()),
             has_goal=bool(self.goals),
         )
         return replace(self, ladder=ladder)

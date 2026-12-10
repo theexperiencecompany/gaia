@@ -674,3 +674,28 @@ class TestWhatABriefMustShow:
         blocks = repaired(BriefComposition(blocks=[]), pool).blocks
 
         assert [i.id for b in blocks for i in placed_items(b)] == [1]
+
+    def test_a_full_page_gives_up_another_ask_before_a_must_show_item(self) -> None:
+        asks = [_candidate(f"Ask {n}") for n in range(1, 8)]
+        pool = _pool(*asks, _candidate("Deploy failed", must_show=True))
+        full = BriefComposition(
+            blocks=[
+                _lead(_item(1)),
+                *(_group(_item(n), heading=f"Heading {n}") for n in range(2, 8)),
+            ]
+        )
+
+        blocks = repaired(full, pool).blocks
+
+        assert len(blocks) == 7
+        assert 8 in [i.id for b in blocks for i in placed_items(b)]
+
+    def test_a_page_of_nothing_but_must_show_items_drops_the_last_block(self) -> None:
+        pool = _pool(*(_candidate(f"Failed {n}", must_show=True) for n in range(1, 9)))
+        seven = BriefComposition(
+            blocks=[_group(_item(n), heading=f"Heading {n}") for n in range(1, 8)]
+        )
+
+        blocks = repaired(seven, pool).blocks
+
+        assert [i.id for b in blocks for i in placed_items(b)] == [1, 2, 3, 4, 5, 6, 7]

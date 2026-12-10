@@ -32,8 +32,11 @@ def test_a_failure_and_a_deadline_today_are_marked_and_the_rest_are_not() -> Non
         3: _candidate(ItemState.YOU, due_at=datetime(2026, 11, 12, 1, tzinfo=UTC)),
         4: _candidate(ItemState.YOU),
         5: _candidate(ItemState.LOOKBACK, due_at=today),
+        6: _candidate(ItemState.GAIA, due_at=today),
+        7: _candidate(ItemState.YOU, due_at=today, origin=CandidateOrigin.APP_SIGNAL),
+        8: _candidate(ItemState.YOU, due_at=today, origin=CandidateOrigin.OWN_TODO),
     }
 
     marked = marked_must_show(items, _CLOCK)
 
-    assert [i for i, c in marked.items() if c.must_show] == [1, 2]
+    assert [i for i, c in marked.items() if c.must_show] == [1, 2, 8]
