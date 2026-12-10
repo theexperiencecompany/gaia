@@ -273,6 +273,12 @@ class TestAnAppsReadOnlyRun:
         assert handler.ran is False
         assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
 
+    async def test_a_tool_nothing_resolves_is_not_an_app_write(self) -> None:
+        """An unknown name cannot run at all, so the read-only refusal has nothing to refuse."""
+        handler, _ = await self._run(self._request("no_such_tool_anywhere"))
+
+        assert handler.ran is True
+
     async def test_the_same_browser_tool_runs_in_a_run_without_the_flag(self) -> None:
         browser = make_tool(name=BrowserTool.SUBMIT.value)
 
