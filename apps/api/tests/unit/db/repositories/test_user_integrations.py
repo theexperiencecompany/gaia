@@ -318,6 +318,16 @@ async def test_an_append_stamps_its_timestamps_in_utc(collection: MagicMock) -> 
     assert stamped["updated_at"]["$cond"][2].tzinfo is UTC
 
 
+async def test_a_status_upsert_dates_a_new_record_in_utc(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().set_status(
+        USER_ID, INTEGRATION_ID, status=IntegrationStatus.EXPIRED, expired_reason="revoked"
+    )
+
+    (_filter, update), _kwargs = collection.find_one_and_update.await_args
+    created = update["$setOnInsert"]["created_at"]
+    assert created.tzinfo is UTC
+
+
 async def test_an_append_that_matches_no_record_fails_naming_the_integration() -> None:
     repo = UserIntegrationsRepository()
     with (
