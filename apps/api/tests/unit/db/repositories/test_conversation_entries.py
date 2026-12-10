@@ -43,6 +43,8 @@ def _as_read(values: Mapping[str, object]) -> dict[str, object]:
     "entry",
     [
         UserMessage(id="m1", text="hi", surface=ConversationSource.WEB, pinned=True, revision=2),
+        UserMessage(id="m2", text="", surface=ConversationSource.WEB, file_ids=("f1",)),
+        Notice(id="n2", text="", origin="reminder"),
         Reply(id="o-r1", reply_id="r1", attempt_id="a1", text="hello", follow_up_actions=("go",)),
         Notice(
             id="n1",

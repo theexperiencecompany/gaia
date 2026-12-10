@@ -132,6 +132,9 @@ def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
     for name in (*_COLUMN_FIELDS, _TOOL_DATA):
         if name in model.model_fields and getattr(stored, name) is not None:
             fields[name] = getattr(stored, name)
+    if _TEXT in model.model_fields and stored.text is None:
+        # content_values stores an empty text as NULL (the column refuses "").
+        fields[_TEXT] = ""
     try:
         return LoggedEntry.model_validate({"seq": stored.seq, "at": stored.at, "entry": fields})
     except ValidationError as error:
