@@ -49,18 +49,62 @@ function durationLabel(seconds: number | null): string | undefined {
 
 const firstLine = (text: string | null) => text?.split("\n", 1)[0]?.trim();
 
+const RUN_ID_PREFIX = /^run [0-9a-f][0-9a-f-]*:\s*/i;
+const SUMMARY_TAIL = /\s*\(summary=(['"])([\s\S]*)\1\)\s*$/;
+
+/** A run's saved summary without the run id or the wrapper it was stored in. */
+function cleanSummary(text: string): string {
+  const line = text.split("\n", 1)[0].trim().replace(RUN_ID_PREFIX, "");
+  const tail = SUMMARY_TAIL.exec(line);
+  return (tail ? tail[2] : line).replace(/\s+/g, " ").trim();
+}
+
+const LOG_LINE = /^-\s+\S+\s+\[([^\]]+)\]\s*(.*)$/;
+const LOG_NOISE = new Set(["scheduled", "run_started", "run_finished"]);
+
+/** The readable part of a run log: its entries, without timestamps and housekeeping. */
+function humanLog(text: string | null): string | undefined {
+  if (!text) return undefined;
+  const kept: string[] = [];
+  let matched = false;
+  for (const line of text.split("\n")) {
+    const entry = LOG_LINE.exec(line.trim());
+    if (!entry) continue;
+    matched = true;
+    if (!LOG_NOISE.has(entry[1]) && entry[2]) kept.push(entry[2]);
+  }
+  return matched ? kept.join("\n") || undefined : text;
+}
+
+/** "Today, 8:00 AM", "Yesterday, 4:30 PM", "Tue, 2:14 PM": when a run started. */
+function runAt(iso: string): string {
+  const date = parseISO(iso);
+  const away = differenceInCalendarDays(date, new Date());
+  const day =
+    away === 0
+      ? "Today"
+      : away === -1
+        ? "Yesterday"
+        : away > -7 && away < 7
+          ? format(date, "EEE")
+          : format(date, "MMM d");
+  return `${day}, ${format(date, "h:mm a")}`;
+}
+
 function toRun(run: TaskRunResponse): TaskRun {
   return {
     id: run.run_id,
-    at: format(parseISO(run.started_at), "MMM d, h:mm a"),
+    at: runAt(run.started_at),
     outcome: run.status ? RUN_OUTCOME[run.status] : "history",
-    summary: run.summary ?? firstLine(run.log_text) ?? "No summary kept",
+    summary: cleanSummary(
+      run.summary ?? firstLine(run.log_text) ?? "No summary kept",
+    ),
     duration: durationLabel(run.duration_seconds),
     trigger:
       run.trigger_type === "scheduled_todo" ? "schedule" : run.trigger_type,
     trace: [],
     error: run.error_message ?? undefined,
-    log: run.log_text ?? undefined,
+    log: humanLog(run.log_text),
   };
 }
 

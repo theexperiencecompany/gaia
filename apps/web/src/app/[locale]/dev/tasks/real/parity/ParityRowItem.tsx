@@ -95,11 +95,11 @@ export default function ParityRowItem({
         <GaiaButton
           variant="row"
           shape="md"
-          inset="none"
+          inset="tight"
           aria-expanded={isOpen}
           aria-label={`${title}, ${STATUS_LABEL[row.status]}`}
           onPress={() => setIsOpen((open) => !open)}
-          className="h-auto min-w-0 flex-1 justify-start px-2 py-2"
+          className="h-auto min-h-9 min-w-0 flex-1 justify-start"
         >
           <span className="flex min-w-0 flex-1 items-center gap-3 text-left">
             <Chevron className="size-4 shrink-0 text-zinc-500" />

@@ -8,7 +8,7 @@ import type { Priority } from "@/types/features/todoTypes";
 import { IntegrationStack } from "./AppIcon";
 import { type ChipTone, MetaChip } from "./MetaChip";
 import TaskCheckbox from "./TaskCheckbox";
-import { TaskIconTile } from "./TaskIconTile";
+import { GaiaMark, TaskIconTile } from "./TaskIconTile";
 import { NEEDS } from "./taskIcons";
 import {
   isRepeating,
@@ -49,9 +49,12 @@ function NeedChip({ need }: { need: Need }) {
   );
 }
 
-/** The one rule for the leading mark: you get a checkbox, GAIA gets a tile. */
+/**
+ * The one rule for the leading mark: every subtask gets a checkbox, and a
+ * top-level task GAIA owns gets its tile.
+ */
 function Leading({ task, onToggleDone }: TaskRowProps) {
-  if (task.assignee === "gaia")
+  if (task.assignee === "gaia" && !task.parentId)
     return <TaskIconTile icon={task.icon} size={28} />;
   const isDone = task.state === "done";
   return (
@@ -60,6 +63,7 @@ function Leading({ task, onToggleDone }: TaskRowProps) {
       isSelected={isDone}
       onChange={() => onToggleDone(task)}
       priority={task.priority}
+      isSubtask={Boolean(task.parentId)}
       className="pointer-events-auto"
     />
   );
@@ -106,6 +110,7 @@ export default function TaskRow(props: TaskRowProps) {
 
         <div className="flex min-h-7 min-w-0 flex-1 items-center gap-2">
           <p
+            title={task.title}
             className={cn(
               "truncate text-[15px] leading-6",
               isDone
@@ -115,8 +120,16 @@ export default function TaskRow(props: TaskRowProps) {
           >
             {task.title}
           </p>
+          {task.assignee === "gaia" && task.parentId && (
+            <span title="GAIA" className="flex shrink-0 items-center">
+              <GaiaMark size={14} />
+            </span>
+          )}
           {parentTitle && (
-            <span className="shrink-0 text-[13px] text-zinc-500">
+            <span
+              title={`in ${parentTitle}`}
+              className="shrink-0 text-[13px] text-zinc-500"
+            >
               in {parentTitle}
             </span>
           )}

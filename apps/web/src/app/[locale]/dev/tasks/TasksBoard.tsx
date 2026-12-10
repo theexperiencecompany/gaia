@@ -245,6 +245,7 @@ export default function TasksBoard({
               onAnswer={answer}
               onDelete={remove}
               onOpen={open}
+              onToggleDone={toggleDone}
               onAcceptOffer={acceptOffer}
               isPublished={published.includes(opened.id)}
               onPublish={() => publish(opened)}

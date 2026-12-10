@@ -2,7 +2,6 @@
 
 import { Dropdown, TextArea } from "@heroui/react";
 import {
-  Comment01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
   PauseIcon,
@@ -37,6 +36,8 @@ interface TaskPanelProps {
   onAnswer: (task: Task, answer: AskAnswer) => void;
   onDelete: (task: Task) => void;
   onOpen: (task: Task) => void;
+  /** Completes a subtask GAIA owns, from its checkbox. */
+  onToggleDone: (task: Task) => void;
   /** Turns GAIA's offer on a to-do into a subtask GAIA owns. */
   onAcceptOffer: (task: Task, title: string) => void;
   /** Whether a copy of this task is on Explore as a template. */
@@ -66,10 +67,6 @@ function taskMenu(
   const repeats = isRepeating(task.when);
   const stop = () => update({ state: "paused" });
   const actions: MenuAction[] = [];
-  // A one-off GAIA task opens its chat from the footer, so only a repeating one lists it here.
-  if (isGaia && repeats) {
-    actions.push({ key: "chat", label: "Open chat", Icon: Comment01Icon });
-  }
   // Stopping leaves the task where it is; GAIA just stops working on it (active=false).
   if (isGaia && !repeats && task.state !== "done") {
     actions.push(
@@ -108,6 +105,7 @@ export default function TaskPanel({
   onAnswer,
   onDelete,
   onOpen,
+  onToggleDone,
   onAcceptOffer,
   isPublished = false,
   onPublish,
@@ -280,6 +278,7 @@ export default function TaskPanel({
           update={update}
           childTasks={childTasks}
           onOpen={onOpen}
+          onToggleDone={onToggleDone}
           onAcceptOffer={(title) => onAcceptOffer(task, title)}
         />
 
@@ -287,20 +286,12 @@ export default function TaskPanel({
       </div>
 
       <div className="flex items-center gap-2 p-3">
-        {!isYours &&
-          (repeats ? (
-            !isOff && (
-              <GaiaButton size="sm" variant="default-soft" onPress={runNow}>
-                <PlayIcon className="size-4" />
-                Run now
-              </GaiaButton>
-            )
-          ) : (
-            <GaiaButton size="sm" variant="default-soft">
-              <Comment01Icon className="size-4" />
-              Open chat
-            </GaiaButton>
-          ))}
+        {!isYours && repeats && !isOff && (
+          <GaiaButton size="sm" variant="default-soft" onPress={runNow}>
+            <PlayIcon className="size-4" />
+            Run now
+          </GaiaButton>
+        )}
         <Dropdown>
           <GaiaButton
             isIconOnly

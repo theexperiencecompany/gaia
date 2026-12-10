@@ -271,6 +271,14 @@ export function isRepeating(when: TaskWhen): boolean {
   return when.kind === "schedule" || when.kind === "event";
 }
 
+/** Open items first, then done ones, each in the order it already had. */
+export function openFirst<T>(items: T[], isDone: (item: T) => boolean): T[] {
+  return [
+    ...items.filter((item) => !isDone(item)),
+    ...items.filter((item) => isDone(item)),
+  ];
+}
+
 /** Has a single due moment, so priority means something: not a repeat, an event or a watch. */
 export function takesPriority(when: TaskWhen): boolean {
   return !isRepeating(when) && when.kind !== "watch";

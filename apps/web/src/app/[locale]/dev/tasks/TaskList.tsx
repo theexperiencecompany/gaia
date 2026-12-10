@@ -116,6 +116,11 @@ export function OwnerSection({
   const repeating = splitRepeating
     ? open.filter((task) => isRepeating(task.when))
     : [];
+  // A disabled repeat goes to the bottom of its group; everything else keeps its order.
+  const orderedRepeating = [
+    ...repeating.filter((task) => task.state !== "paused"),
+    ...repeating.filter((task) => task.state === "paused"),
+  ];
   const oneOff = open.filter((task) => !repeating.includes(task));
   // A new task has no date, so it is typed where undated tasks begin and lands exactly there.
   const dated = oneOff.filter((task) => task.when.order !== undefined);
@@ -181,7 +186,7 @@ export function OwnerSection({
             Repeating workflows
           </h3>
           <Rows
-            tasks={repeating}
+            tasks={orderedRepeating}
             all={all}
             onToggleDone={onToggleDone}
             onOpen={onOpen}
