@@ -13,7 +13,7 @@ interface ActionItemBodyProps {
 export function ActionItemBody({ item }: ActionItemBodyProps) {
   switch (item.kind) {
     case "draft":
-      return <EmailComposeCard emailData={item.email} />;
+      return <EmailComposeCard emailData={item.email} layout="page" />;
     case "approval":
       return <ApprovalRequestSection data={item.approval} />;
     case "reconnect":

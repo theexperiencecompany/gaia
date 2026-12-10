@@ -80,18 +80,13 @@ export function ItemDismissButton({ item, onDismiss }: ItemActionProps) {
   );
 }
 
-export function ItemTitleRow({ item, onDismiss }: ItemActionProps) {
+export function ItemKindRow({ item, onDismiss }: ItemActionProps) {
   return (
     <div className="mb-3 flex items-center gap-3">
       <KindTile kind={item.kind} />
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">
-          {ITEM_META[item.kind].label}
-        </p>
-        <p className="truncate text-sm font-medium text-zinc-100">
-          {item.title}
-        </p>
-      </div>
+      <p className="min-w-0 flex-1 text-sm text-zinc-400">
+        {ITEM_META[item.kind].label}
+      </p>
       <ItemDismissButton item={item} onDismiss={onDismiss} />
     </div>
   );

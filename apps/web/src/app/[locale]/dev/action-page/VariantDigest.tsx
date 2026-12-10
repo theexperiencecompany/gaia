@@ -5,7 +5,7 @@ import * as m from "motion/react-m";
 import { ActionItemBody } from "./ActionItemBody";
 import type { ActionItem } from "./fixtures";
 import { countThings } from "./itemMeta";
-import { AllClear, ItemTitleRow, PageHeader } from "./shared";
+import { AllClear, ItemKindRow, PageHeader } from "./shared";
 import { useActionItems } from "./useActionItems";
 
 interface VariantDigestProps {
@@ -36,7 +36,7 @@ export function VariantDigest({ items: initial }: VariantDigestProps) {
               exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
             >
-              <ItemTitleRow item={item} onDismiss={dismiss} />
+              <ItemKindRow item={item} onDismiss={dismiss} />
               <ActionItemBody item={item} />
             </m.section>
           ))}

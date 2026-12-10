@@ -12,10 +12,10 @@ export const ITEM_META: Record<ActionItemKind, ItemMeta> = {
   draft: {
     label: "Reply draft",
     Icon: Mail01Icon,
-    tileClass: "bg-primary/10 text-primary",
+    tileClass: "bg-accent/10 text-accent",
   },
   approval: {
-    label: "Needs your OK",
+    label: "Needs your approval",
     Icon: Alert02Icon,
     tileClass: "bg-amber-400/10 text-amber-400",
   },

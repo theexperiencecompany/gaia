@@ -181,7 +181,7 @@ export default function ApprovalRequestSection({
   }
 
   return (
-    <div className="w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
+    <div className="@container w-full max-w-md rounded-2xl bg-zinc-800 p-4 text-white">
       <div className="flex items-start gap-2.5">
         <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-zinc-900">
           {integrationIcon ?? (
@@ -244,17 +244,22 @@ export default function ApprovalRequestSection({
         </GaiaButton>
       )}
 
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <TextField
-          className={inputVariants({ size: "sm", className: "flex-1" })}
+          className={inputVariants({
+            size: "sm",
+            className: "w-full @sm:w-auto @sm:flex-1",
+          })}
           value={feedback}
           onChange={setFeedback}
           isDisabled={locked}
+          aria-label={APPROVAL_COPY.feedbackPlaceholder}
         >
           <Input placeholder={APPROVAL_COPY.feedbackPlaceholder} />
         </TextField>
         <GaiaButton
           size="sm"
+          className="flex-1 @sm:flex-none"
           isDisabled={locked}
           onPress={onApproveTap}
           variant="primary"
@@ -264,6 +269,7 @@ export default function ApprovalRequestSection({
         <GaiaButton
           variant="default-soft"
           size="sm"
+          className="flex-1 @sm:flex-none"
           isDisabled={locked}
           onPress={() => submit("deny")}
         >

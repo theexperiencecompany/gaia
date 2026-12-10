@@ -38,10 +38,10 @@ export function VariantTriage({ items: initial }: VariantTriageProps) {
                 <Accordion.Trigger className="gap-3 px-4 py-3.5">
                   <KindTile kind={item.kind} />
                   <span className="flex min-w-0 flex-1 flex-col items-start text-left">
-                    <span className="max-w-full truncate text-sm font-medium text-zinc-100">
+                    <span className="text-sm font-medium text-zinc-100">
                       {item.title}
                     </span>
-                    <span className="max-w-full truncate text-xs text-zinc-500">
+                    <span className="text-xs text-zinc-500">
                       {item.summary}
                     </span>
                   </span>

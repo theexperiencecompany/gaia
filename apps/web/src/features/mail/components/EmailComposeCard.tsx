@@ -83,9 +83,13 @@ function HtmlEmailBody({ html }: { html: string }) {
   return <div ref={hostRef} />;
 }
 
+/** `chat` is the card in a conversation; `page` is the card as the body of a page that already carries its own title. */
+type EmailComposeLayout = "chat" | "page";
+
 interface EmailComposeCardProps {
   emailData: EmailComposeData;
   onSent?: () => void;
+  layout?: EmailComposeLayout;
 }
 
 /**
@@ -133,10 +137,12 @@ function ComposeHeader({
 function EmailBodyPreview({
   html,
   isLocked,
+  layout,
   onEdit,
 }: {
   html: string;
   isLocked: boolean;
+  layout: EmailComposeLayout;
   onEdit: () => void;
 }) {
   return (
@@ -144,7 +150,9 @@ function EmailBodyPreview({
       className={toneVariants({
         tone: "bright",
         className:
-          "relative z-1 max-h-46 overflow-y-auto text-sm leading-relaxed",
+          layout === "chat"
+            ? "relative z-1 max-h-46 overflow-y-auto text-sm leading-relaxed"
+            : "relative z-1 text-sm leading-relaxed",
       })}
     >
       {!isLocked && (
@@ -205,6 +213,7 @@ function ComposeFields({
   body,
   attachments,
   isLocked,
+  layout,
   onEdit,
 }: {
   recipients: RecipientMap;
@@ -213,11 +222,24 @@ function ComposeFields({
   body: string | null;
   attachments?: EmailAttachmentMeta[];
   isLocked: boolean;
+  layout: EmailComposeLayout;
   onEdit: () => void;
 }) {
+  const [copyRevealed, setCopyRevealed] = useState(false);
+  const fields = RECIPIENT_FIELDS.filter(
+    ({ field }) =>
+      layout === "chat" ||
+      field === "to" ||
+      copyRevealed ||
+      recipients[field].length > 0,
+  );
+  const canRevealCopy = !isLocked && fields.length < RECIPIENT_FIELDS.length;
+
   return (
-    <div className="flex flex-col gap-1 px-6">
-      {RECIPIENT_FIELDS.map(({ field, label, addLabel }) => (
+    <div
+      className={`flex flex-col gap-1 px-6 ${layout === "page" ? "pt-5" : ""}`}
+    >
+      {fields.map(({ field, label, addLabel }) => (
         <div key={field}>
           <RecipientRow
             label={label}
@@ -229,6 +251,18 @@ function ComposeFields({
           <Separator className="my-1.5 bg-zinc-700" />
         </div>
       ))}
+      {canRevealCopy && (
+        <GaiaButton
+          size="sm"
+          variant="ghost"
+          tone="faint"
+          inset="none"
+          className="self-start"
+          onPress={() => setCopyRevealed(true)}
+        >
+          Add Cc/Bcc
+        </GaiaButton>
+      )}
       <div className="flex w-full items-center justify-between text-sm text-gray-400">
         <div className="flex items-center gap-2">
           <span>Subject:</span>
@@ -249,7 +283,12 @@ function ComposeFields({
       </div>
       <Separator className="my-1.5 bg-zinc-700" />
 
-      <EmailBodyPreview html={body ?? ""} isLocked={isLocked} onEdit={onEdit} />
+      <EmailBodyPreview
+        html={body ?? ""}
+        isLocked={isLocked}
+        layout={layout}
+        onEdit={onEdit}
+      />
 
       {attachments && attachments.length > 0 && (
         <AttachmentsRow attachments={attachments} />
@@ -535,6 +574,7 @@ function RecipientSelectionModal({
 export default function EmailComposeCard({
   emailData,
   onSent,
+  layout = "chat",
 }: EmailComposeCardProps) {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   // Card starts expanded; users can collapse it to a compact header.
@@ -659,12 +699,14 @@ export default function EmailComposeCard({
     <>
       {/* Main Email Card */}
       <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-zinc-800">
-        <ComposeHeader
-          isDraft={isLocked}
-          hasThread={!!emailData.thread_id}
-          isCollapsed={isCollapsed}
-          onToggle={() => setIsCollapsed((prev) => !prev)}
-        />
+        {layout === "chat" && (
+          <ComposeHeader
+            isDraft={isLocked}
+            hasThread={!!emailData.thread_id}
+            isCollapsed={isCollapsed}
+            onToggle={() => setIsCollapsed((prev) => !prev)}
+          />
+        )}
 
         <AnimatePresence initial={false}>
           {!isCollapsed && (
@@ -684,9 +726,12 @@ export default function EmailComposeCard({
                 body={editData.body}
                 attachments={editData.attachments}
                 isLocked={isLocked}
+                layout={layout}
                 onEdit={handleEditClick}
               />
-              <div className="flex justify-end px-6 pb-5">
+              <div
+                className={`flex justify-end px-6 pb-5 ${layout === "page" ? "pt-4" : ""}`}
+              >
                 <GaiaButton
                   shape="pill"
                   onPress={handleSend}

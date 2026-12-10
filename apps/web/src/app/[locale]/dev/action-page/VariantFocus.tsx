@@ -26,7 +26,7 @@ function ProgressBars({ allItems, filledCount }: ProgressBarsProps) {
         <span
           key={item.id}
           className={`h-1 flex-1 rounded-full transition-colors duration-200 ${
-            index < filledCount ? "bg-primary" : "bg-zinc-800"
+            index < filledCount ? "bg-accent" : "bg-zinc-800"
           }`}
         />
       ))}
@@ -63,7 +63,7 @@ export function VariantFocus({ items: initial }: VariantFocusProps) {
         )}
       </header>
 
-      <main className="flex-1">
+      <main>
         <AnimatePresence mode="wait" initial={false}>
           {current ? (
             <m.div
@@ -73,10 +73,6 @@ export function VariantFocus({ items: initial }: VariantFocusProps) {
               exit={{ opacity: 0, x: -24 }}
               transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             >
-              <h1 className="mb-1 text-balance text-xl font-semibold tracking-tight text-zinc-50">
-                {current.title}
-              </h1>
-              <p className="mb-5 text-sm text-zinc-500">{current.summary}</p>
               <ActionItemBody item={current} />
             </m.div>
           ) : (
@@ -92,7 +88,7 @@ export function VariantFocus({ items: initial }: VariantFocusProps) {
       </main>
 
       {current && (
-        <footer className="sticky bottom-0 -mx-4 flex gap-2 bg-zinc-950/90 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <footer className="mt-4 flex gap-2 pb-[max(2rem,env(safe-area-inset-bottom))]">
           <GaiaButton
             fullWidth
             variant="default-soft"
