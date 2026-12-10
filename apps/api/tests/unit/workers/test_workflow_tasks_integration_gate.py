@@ -221,6 +221,15 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             WRITTEN,
         )
 
+    async def test_the_reconnect_link_has_one_slash_whatever_the_frontend_url_ends_with(
+        self, write_notice: AsyncMock
+    ) -> None:
+        with patch.object(settings, "FRONTEND_URL", "https://heygaia.io/"):
+            await self._sent(GMAIL)
+
+        facts = write_notice.await_args.args[1]
+        assert facts.reconnect.url == "https://heygaia.io/integrations?connect=gmail"
+
     async def test_a_notice_the_model_could_not_write_is_not_sent(
         self, write_notice: AsyncMock
     ) -> None:

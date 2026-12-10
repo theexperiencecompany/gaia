@@ -20,7 +20,7 @@ from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
 from app.services.notification.notice_writer import write_notice
 from app.services.notification_service import notification_service
-from app.utils.message_breaks import split_message_bubbles
+from app.utils.message_breaks import bubbles_as_paragraphs
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.reminders import ReminderCompleted
 from shared.py.wide_events import log
@@ -56,7 +56,7 @@ async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget |
             source=NotificationSourceEnum.AI_REMINDER,
             priority=1,
             content=NotificationContent(
-                title=reminder.payload.title, body="\n\n".join(split_message_bubbles(message))
+                title=reminder.payload.title, body=bubbles_as_paragraphs(message)
             ),
             details=ReminderNotification(kind=NotificationKind.REMINDER, reminder_id=reminder.id),
             # The user set this reminder for now: quiet hours do not hold it.

@@ -59,6 +59,8 @@ class TestTheWrittenMessage:
         assert text == written.strip()
         assert model.await_args.args[:2] == (WrittenNotice, notice_prompt(PAUSED))
         assert model.await_args.kwargs["config"]["configurable"]["user_id"] == USER_ID
+        # Without the provider holding the schema, a reply can come back with no text at all.
+        assert model.await_args.kwargs["options"].schema_held is True
         # An unmapped label is booked to no feature and logged as an error.
         assert AIFeature.for_label(model.await_args.kwargs["label"]) is AIFeature.NOTICES
 
@@ -70,6 +72,7 @@ class TestTheWrittenMessage:
             await write_notice(USER_ID, PAUSED)
 
         assert raised.value.missing == [RECONNECT]
+        assert str(raised.value) == "the written notice dropped 1 link(s) its facts carry"
 
     async def test_needs_no_link_when_its_facts_carry_none(self) -> None:
         facts = ReminderFired(title="Nightly skincare", body="Wash, then moisturize.")

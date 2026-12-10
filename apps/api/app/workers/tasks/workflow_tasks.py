@@ -171,7 +171,7 @@ from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
-from app.utils.message_breaks import split_message_bubbles
+from app.utils.message_breaks import bubbles_as_paragraphs
 from app.utils.occurrence import parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone, format_local_time
@@ -577,12 +577,11 @@ async def _notify_workflow_paused_for_integrations(
     """
     first = missing[0]
     connect_path = integration_connect_path(first.id)
+    frontend = settings.FRONTEND_URL.rstrip("/")  # pragma: no mutate — "XX/XX" strips the same "/"
     facts = WorkflowPaused(
         workflow_title=workflow.title,
         missing_apps=tuple(ref.name for ref in missing),
-        reconnect=NoticeLink(
-            label=first.name, url=f"{settings.FRONTEND_URL.rstrip('/')}{connect_path}"
-        ),
+        reconnect=NoticeLink(label=first.name, url=f"{frontend}{connect_path}"),
     )
     try:
         message = await write_notice(workflow.user_id, facts)
@@ -596,7 +595,7 @@ async def _notify_workflow_paused_for_integrations(
                 type=NotificationType.WARNING,
                 content=NotificationContent(
                     title=workflow.title,
-                    body="\n\n".join(split_message_bubbles(message)),
+                    body=bubbles_as_paragraphs(message),
                     actions=[
                         NotificationAction(
                             type=ActionType.REDIRECT,

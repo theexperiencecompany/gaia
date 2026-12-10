@@ -214,6 +214,11 @@ def normalize_message_breaks(text: str) -> str:
     return NEW_MESSAGE_BREAKER.join(split_message_bubbles(text))
 
 
+def bubbles_as_paragraphs(text: str) -> str:
+    """Rewrite text as its bubbles joined by blank lines: one in-app body for a chat message."""
+    return "\n\n".join(split_message_bubbles(text))
+
+
 _CAPTION_PARAGRAPH = "\n\n"
 
 

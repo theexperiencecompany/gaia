@@ -46,16 +46,6 @@ def notify() -> Iterator[AsyncMock]:
         yield sent
 
 
-WRITTEN = "Time to water the plants, now."
-
-
-@pytest.fixture(autouse=True)
-def write_notice() -> Iterator[AsyncMock]:
-    """Stand in for the model that writes the reminder's message."""
-    with patch(f"{MODULE}.write_notice", AsyncMock(return_value=WRITTEN)) as written:
-        yield written
-
-
 def _reminder(**overrides) -> ReminderModel:
     payload = overrides.pop("payload", StaticReminderPayload(title="Water the plants", body="Now"))
     return ReminderModel.model_validate(
@@ -90,7 +80,8 @@ async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
     write_notice.assert_awaited_once_with(
         USER_ID, ReminderFired(title="Water the plants", body="Now")
     )
-    assert (request.message, request.content.body) == (WRITTEN, WRITTEN)
+    written = write_notice.return_value
+    assert (request.message, request.content.body) == (written, written)
     assert request.conversation_id == "conv-1"
     # Routed by the pipeline, not pinned by the producer.
     assert request.channels == []

@@ -1,5 +1,6 @@
 """Shared fixtures for the scheduled-task suites."""
 
+from collections.abc import Iterator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -16,3 +17,13 @@ def _subscription_active_by_default():
         AsyncMock(return_value=True),
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def write_notice() -> Iterator[AsyncMock]:
+    """Stand in for the model that writes a reminder's message; no suite here reaches a provider."""
+    with patch(
+        "app.tasks.reminder_tasks.write_notice",
+        AsyncMock(return_value="Time to water the plants, now."),
+    ) as written:
+        yield written
