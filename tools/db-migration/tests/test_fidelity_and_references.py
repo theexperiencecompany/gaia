@@ -337,6 +337,65 @@ def test_a_nested_notification_reference_clears_by_removing_its_key() -> None:
     assert apply_references(document, [reference], known) == {"original_request": {"text": "x"}}
 
 
+NOTIFICATIONS = next(spec for spec in SPECS if spec.collection == "notifications")
+
+
+def notification(details: dict[str, object]) -> dict[str, object]:
+    return {
+        "_id": ObjectId(),
+        "id": "n1",
+        "user_id": "u1",
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+        "status": "delivered",
+        "channels": [],
+        "original_request": {
+            "id": "n1",
+            "user_id": "u1",
+            "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+            "source": "workflow_completed",
+            "content": {"title": "t", "body": "b"},
+            "details": details,
+        },
+    }
+
+
+def notification_index(**held: set[tuple[str, ...]]) -> KeyIndex:
+    """Every key set the notifications spec names, empty unless held (by table name)."""
+    known = KeyIndex()
+    for reference in NOTIFICATIONS.references:
+        known.add(reference.target, held.get(reference.target.table, set()))
+    known.add(ALL_USERS, {("u1",)})
+    return known
+
+
+def test_a_notification_naming_a_deleted_row_moves_with_that_id_null() -> None:
+    details = {"kind": "workflow_completed", "workflow_id": "w1", "conversation_id": "gone"}
+    known = notification_index(workflows={("w1", "u1")})
+
+    document = apply_references(notification(details), NOTIFICATIONS.references, known)
+    moved = NOTIFICATIONS.move(document)
+
+    (row,) = moved.rows["notifications"]
+    assert (row["request_workflow_id"], row["request_details_conversation_id"]) == ("w1", None)
+    assert row["request_details"] == {
+        "kind": "workflow_completed",
+        "workflow_id": None,
+        "conversation_id": None,
+    }
+
+
+def test_a_notification_naming_another_users_row_moves_with_that_id_null() -> None:
+    details = {"kind": "approval", "conversation_id": "c1", "approval_id": "a1"}
+    known = notification_index(
+        approval_ledger={("a1", "u2")}, conversations={("c1", "u1"), ("c1",)}
+    )
+
+    document = apply_references(notification(details), NOTIFICATIONS.references, known)
+    (row,) = NOTIFICATIONS.move(document).rows["notifications"]
+
+    assert (row["request_approval_id"], row["request_details_conversation_id"]) == (None, "c1")
+
+
 WAITS = next(spec for spec in SPECS if spec.collection == "waits")
 WAIT_KEYS = (INTEGRATIONS, WORKFLOW_OWNERS, CONVERSATION_OWNERS, TODO_OWNERS)
 WORKFLOW_ID = "6812f0b3c9a14e2b7d5a9101"

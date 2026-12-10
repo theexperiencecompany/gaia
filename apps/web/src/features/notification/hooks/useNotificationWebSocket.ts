@@ -93,8 +93,11 @@ function handleDeliveredNotification(
     showDeliveredToast(notification, router);
   }
 
-  // Sync the chat a workflow completion notification names
-  if (notification.details?.kind === "workflow_completed") {
+  // Sync the chat a workflow completion notification names, unless it was since deleted
+  if (
+    notification.details?.kind === "workflow_completed" &&
+    notification.details.conversation_id
+  ) {
     const conversationId = notification.details.conversation_id;
     console.debug(
       "[NotificationWS] Notification has conversation_id, triggering sync",

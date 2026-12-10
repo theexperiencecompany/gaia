@@ -67,6 +67,8 @@ class Reference:
     deferred_table: str | None = None
     #: The reference applies only to documents that satisfy this.
     when: When | None = None
+    #: A dangling nested id is nulled in place, not removed: its model takes null but has no default.
+    keeps_key: bool = False
 
     def __post_init__(self) -> None:
         # The link pass can only leave a dangling deferred column null; it never drops the row.

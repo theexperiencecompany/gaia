@@ -6593,9 +6593,9 @@ export interface components {
          */
         ApprovalNotification: {
             /** Approval Id */
-            approval_id: string;
+            approval_id: string | null;
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -16448,7 +16448,7 @@ export interface components {
          */
         QuestionNotification: {
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -17056,7 +17056,7 @@ export interface components {
              */
             kind: "reminder";
             /** Reminder Id */
-            reminder_id: string;
+            reminder_id: string | null;
         };
         /**
          * ReminderResponse
@@ -19277,7 +19277,7 @@ export interface components {
             /** Retry Count */
             retry_count: number;
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoistNewTaskCreatedConfig
@@ -19421,7 +19421,7 @@ export interface components {
              */
             kind: "todo";
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoProgressCard
@@ -19708,7 +19708,7 @@ export interface components {
             /** Subscription Id */
             subscription_id: string;
             /** Todo Id */
-            todo_id: string;
+            todo_id: string | null;
         };
         /**
          * TodoUpdateRequest
@@ -21334,14 +21334,14 @@ export interface components {
          */
         WorkflowCompletedNotification: {
             /** Conversation Id */
-            conversation_id: string;
+            conversation_id: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             kind: "workflow_completed";
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowCreatedCard
@@ -21634,7 +21634,7 @@ export interface components {
              */
             kind: "workflow_failed";
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowFiredItem
@@ -21689,7 +21689,7 @@ export interface components {
             /** Missing Integrations */
             missing_integrations: string[];
             /** Workflow Id */
-            workflow_id: string;
+            workflow_id: string | null;
         };
         /**
          * WorkflowResponse

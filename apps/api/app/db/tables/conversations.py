@@ -39,6 +39,7 @@ from app.db.tables.columns import (
     object_id,
     one_of,
     owned_reference,
+    owner_key,
     updated_at_column,
     user_id_column,
 )
@@ -324,6 +325,7 @@ class ApprovalLedgerRow(Base):
             "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
         ),
         PrimaryKeyConstraint("approval_id"),
+        owner_key("approval_id"),
         one_of("outcome", members(ApprovalOutcome)),
         one_of("action", members(ActionResult)),
         one_of("owner_run_type", get_args(BackgroundOwner)),

@@ -30,6 +30,7 @@ from app.db.repositories.errors import RepositoryError
 from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
 from app.db.tables.notifications import NotificationChannelRow, NotificationRow
 from app.db.unit_of_work import unit_of_work
+from app.models.notification.details_models import NotificationDetails
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationContent,
@@ -63,6 +64,18 @@ _REQUEST_COLUMNS = {
     "request_conversation_id": "conversation_id",
     "request_message": "message",
 }
+#: The details fields that name another row, each held in the column whose key clears it when
+#: that row is deleted. The details JSON keeps the key, nulled, so a read knows the kind has it.
+_DETAIL_REFERENCE_COLUMNS = {
+    "todo_id": "request_todo_id",
+    "workflow_id": "request_workflow_id",
+    "reminder_id": "request_reminder_id",
+    "approval_id": "request_approval_id",
+    "conversation_id": "request_details_conversation_id",
+}
+
+
+_COLUMNS = inspect(NotificationRow).columns
 
 
 def _channels_subquery() -> ColumnElement[object]:
@@ -86,17 +99,43 @@ def _channels_subquery() -> ColumnElement[object]:
     )
 
 
+def _details_values(details: NotificationDetails | None) -> dict[str, object]:
+    """Return the details JSON and the keyed column each id it names is stored in."""
+    if details is None:
+        return {"request_details": null()}
+    stored: dict[str, object] = to_jsonable_python(details)
+    named = {field: stored[field] for field in _DETAIL_REFERENCE_COLUMNS if field in stored}
+    return {
+        "request_details": {**stored, **dict.fromkeys(named)},
+        **{_DETAIL_REFERENCE_COLUMNS[field]: value for field, value in named.items()},
+    }
+
+
+def _details_of(row: RowMapping) -> dict[str, object] | None:
+    """Return the stored details with each id read back from its keyed column."""
+    stored: dict[str, object] | None = row[_COLUMNS.request_details]
+    if stored is None:
+        return None
+    return {
+        **stored,
+        **{
+            field: row[_COLUMNS[column]]
+            for field, column in _DETAIL_REFERENCE_COLUMNS.items()
+            if field in stored
+        },
+    }
+
+
 def _request_values(request: NotificationRequest) -> dict[str, object]:
     """Return the request_* column values a request is stored as; its id, user and time are the row's."""
     return {
+        **dict.fromkeys(_DETAIL_REFERENCE_COLUMNS.values()),
+        **_details_values(request.details),
         "request_source": request.source.value,
         "request_type": request.type.value,
         "request_priority": request.priority,
         "request_channels": to_jsonable_python(request.channels),
         "request_content": to_jsonable_python(request.content),
-        "request_details": null()
-        if request.details is None
-        else to_jsonable_python(request.details),
         "request_message_class": request.message_class.value,
         "request_conversation_id": request.conversation_id,
         "request_message": request.message,
@@ -127,9 +166,6 @@ def _user_filter(
     return where
 
 
-_COLUMNS = inspect(NotificationRow).columns
-
-
 class NotificationRepository(PostgresRepository[NotificationRecord, NotificationUpdate]):
     table = NotificationRow
     document_model = NotificationRecord
@@ -143,6 +179,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             *super()._document_columns(),
             self._column("notification_id"),
             *(self._column(name) for name in _REQUEST_COLUMNS),
+            *(self._column(name) for name in _DETAIL_REFERENCE_COLUMNS.values()),
             _channels_subquery(),
         ]
 
@@ -156,6 +193,7 @@ class NotificationRepository(PostgresRepository[NotificationRecord, Notification
             field: row[column] for column, field in _REQUEST_COLUMNS.items()
         }
         request.update(
+            details=_details_of(row),
             id=row[_COLUMNS.notification_id],
             user_id=row[_COLUMNS.user_id],
             created_at=row[_COLUMNS.created_at],
