@@ -332,7 +332,6 @@ def _finished_run(request: TodoRunRequest, task_id: str, outcome: EntryOutcome) 
         user_id=request.user.user_id,
         conversation_id=request.conversation_id,
         trigger_type=run.trigger_type,
-        report_form=run.report_form,
         result_text=work.report,
         write_up=outcome.text,
         reply=outcome.settled.outcome,

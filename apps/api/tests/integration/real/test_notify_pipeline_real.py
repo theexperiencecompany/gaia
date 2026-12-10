@@ -25,7 +25,6 @@ from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
-from app.models.conversation_log_models import TodoReportForm
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument
@@ -269,7 +268,6 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
         user_id=str(oid),
         conversation_id="todo-conv-1",
         trigger_type=TriggerType.SCHEDULE,
-        report_form=TodoReportForm.WRITE_UP,
         result_text="Fares dropped 12%.",
         write_up="Fares to Lisbon dropped 12%.",
         reply=ReplyOutcome.ANSWERED,
