@@ -21,6 +21,7 @@ class OutboxDocument(StoredDocument):
     key: NonBlankStr
     payload: dict[str, object]
     user_id: str | None = None
+    ordering_key: str | None = None
     status: OutboxStatus = OutboxStatus.PENDING
     attempts: int = 0
 
@@ -37,6 +38,10 @@ class OutboxPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     effect: ClassVar[OutboxEffect]
+
+    def ordering_key(self) -> str | None:
+        """Name the rows this one must run after, in write order; None when its order does not matter."""
+        return None
 
 
 class Owed(BaseModel):
@@ -64,6 +69,10 @@ class SubscriptionAutomationSync(OutboxPayload):
 
     user_id: str
     sync: SubscriptionWorkflowSync
+
+    def ordering_key(self) -> str | None:
+        """Order one user's moves: a resume must never overtake the pause written before it."""
+        return f"{self.effect.value}:{self.user_id}"
 
 
 class InboxDeskProvision(OutboxPayload):

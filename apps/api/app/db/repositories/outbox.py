@@ -11,8 +11,9 @@ overwrite the attempt that took the row over.
 from collections.abc import Sequence
 from datetime import timedelta
 
-from sqlalchemy import func, select, update as sql_update
+from sqlalchemy import exists, func, select, update as sql_update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import aliased
 
 from app.constants.outbox import OutboxStatus
 from app.db.repositories.postgres_base import PostgresRepository
@@ -36,6 +37,7 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
                     effect=item.payload.effect,
                     key=item.key,
                     payload=item.payload.model_dump(mode="json"),
+                    ordering_key=item.payload.ordering_key(),
                     user_id=user_id,
                 )
             )
@@ -50,10 +52,23 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
         return len(await self._scalars(statement))
 
     async def claim_due(self, limit: int, lease: timedelta) -> list[OutboxDocument]:
-        """Claim up to limit due rows, oldest first: count the attempt and lease them for lease."""
+        """Claim up to limit due rows, oldest first: count the attempt and lease them for lease.
+
+        A row waits while an earlier pending row shares its ordering key, retries and leases included.
+        """
+        earlier = aliased(OutboxRow)
+        waits_its_turn = exists().where(
+            earlier.ordering_key == OutboxRow.ordering_key,
+            earlier.status == OutboxStatus.PENDING,
+            earlier.seq < OutboxRow.seq,
+        )
         due = (
             select(OutboxRow.id)
-            .where(OutboxRow.status == OutboxStatus.PENDING, OutboxRow.run_after <= func.now())
+            .where(
+                OutboxRow.status == OutboxStatus.PENDING,
+                OutboxRow.run_after <= func.now(),
+                ~waits_its_turn,
+            )
             .order_by(OutboxRow.run_after)
             .limit(limit)
             .with_for_update(skip_locked=True)

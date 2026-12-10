@@ -21,7 +21,7 @@ from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OutboxEffect, OutboxOutcom
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.outbox_models import Owed, SupportEmails
+from app.models.outbox_models import Owed, SubscriptionAutomationSync, SupportEmails
 from app.services.outbox import effects
 from app.services.outbox.drain import drain_outbox
 from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
@@ -207,14 +207,26 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value, user_id),
     ]
 
+    moved = MagicMock()
     actions = {sync: AsyncMock(return_value=0) for sync in SubscriptionWorkflowSync}
+    for sync, action in actions.items():
+        moved.attach_mock(action, sync.value)
     with (
         patch.object(effects, "send_pro_subscription_email", AsyncMock()) as mailed,
         patch.object(effects, "queue_inbox_desk_provision", AsyncMock()) as desk,
         patch.object(subscription_events, "identify_user", MagicMock()) as identified,
         patch.dict(effects.SYNC_ACTIONS, actions),
     ):
-        assert await drain_outbox() == {OutboxOutcome.DONE: 6}
+        drained = [await drain_outbox() for _ in range(4)]
+
+    # The three automation moves share the user's ordering key: one per drain, in write order.
+    done = OutboxOutcome.DONE
+    assert drained == [{done: 4}, {done: 1}, {done: 1}, {}]
+    assert [name for name, _, _ in moved.mock_calls] == [
+        SubscriptionWorkflowSync.RESUME.value,
+        SubscriptionWorkflowSync.RESUME_PAUSED.value,
+        SubscriptionWorkflowSync.PAUSE.value,
+    ]
 
     assert await _rows(pg_engine, "SELECT DISTINCT status FROM outbox") == [("done",)]
     assert mailed.await_args is not None
@@ -242,3 +254,38 @@ async def test_a_billing_change_that_rolls_back_owes_nothing(
         await payment_webhook_service.process_webhook(_delivery(user_id), "wh_outbox_crash")
 
     assert await _rows(pg_engine, "SELECT id FROM outbox") == []
+
+
+async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_its_retries(
+    pg_engine: AsyncEngine, make_user: MakeUser
+) -> None:
+    user_id = await make_user(new_object_id())
+    pause, resume = SubscriptionWorkflowSync.PAUSE, SubscriptionWorkflowSync.RESUME
+    await outbox_repository.add(
+        [
+            Owed(payload=SubscriptionAutomationSync(user_id=user_id, sync=sync), key=sync.value)
+            for sync in (pause, resume)
+        ],
+        user_id=user_id,
+    )
+    ran: list[SubscriptionWorkflowSync] = []
+
+    def action(sync: SubscriptionWorkflowSync, failures: int) -> AsyncMock:
+        async def run(_: str) -> int:
+            ran.append(sync)
+            if ran.count(sync) <= failures:
+                raise RuntimeError("workflow store down")
+            return 0
+
+        return AsyncMock(side_effect=run)
+
+    with patch.dict(
+        effects.SYNC_ACTIONS,
+        {pause: action(pause, failures=1), resume: action(resume, failures=0)},
+    ):
+        assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
+        await _make_due(pg_engine)
+        assert await drain_outbox() == {OutboxOutcome.DONE: 1}
+        assert await drain_outbox() == {OutboxOutcome.DONE: 1}
+
+    assert ran == [pause, pause, resume]

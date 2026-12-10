@@ -3,8 +3,10 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     Text,
@@ -22,6 +24,7 @@ from app.db.tables.columns import (
     USERS_ID,
     created_at_column,
     members,
+    not_blank,
     object_id,
     one_of,
     updated_at_column,
@@ -34,6 +37,12 @@ class OutboxRow(Base):
     __tablename__ = "outbox"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
+    seq: Mapped[int] = mapped_column(
+        BigInteger,
+        Identity(always=True),
+        nullable=False,
+        comment="Write order, which rows sharing an ordering_key run in",
+    )
     effect: Mapped[str] = mapped_column(Text, nullable=False)
     key: Mapped[str] = mapped_column(
         Text,
@@ -42,6 +51,10 @@ class OutboxRow(Base):
     )
     payload: Mapped[dict[str, object]] = mapped_column(
         JSONB, nullable=False, comment="The effect's arguments, its payload model dumped as JSON"
+    )
+    ordering_key: Mapped[str | None] = mapped_column(
+        Text,
+        comment="Rows sharing it run one at a time in seq order; NULL when the effect's order does not matter",
     )
     user_id: Mapped[str | None] = mapped_column(
         Text,
@@ -64,12 +77,19 @@ class OutboxRow(Base):
 
     __table_args__ = (
         object_id(),
+        not_blank("ordering_key"),
         one_of("effect", members(OutboxEffect)),
         one_of("status", members(OutboxStatus)),
         UniqueConstraint("effect", "key"),
         Index(
             "ix_outbox_run_after_pending",
             "run_after",
+            postgresql_where=column("status") == OutboxStatus.PENDING.value,
+        ),
+        Index(
+            "ix_outbox_ordering_key_seq_pending",
+            "ordering_key",
+            "seq",
             postgresql_where=column("status") == OutboxStatus.PENDING.value,
         ),
         Index(
