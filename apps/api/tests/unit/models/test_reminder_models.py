@@ -238,6 +238,14 @@ class TestCreateReminderToolRequest:
         with pytest.raises(ValidationError, match="Use 5 fields: minute hour day month weekday."):
             CreateReminderToolRequest(**self._base_data(repeat="bad-cron"))
 
+    @pytest.mark.parametrize("field", ["timezone_offset", "stop_after_timezone_offset"])
+    def test_a_zone_name_is_refused_where_an_offset_is_expected(self, field):
+        with pytest.raises(
+            ValidationError,
+            match=r"Value error, Timezone offset must be in \(\+\|-\)HH:MM format \[",
+        ):
+            CreateReminderToolRequest(**self._base_data(**{field: "Asia/Kolkata"}))
+
     def test_valid_cron_repeat(self):
         m = CreateReminderToolRequest(**self._base_data(repeat="0 */2 * * *"))
         assert m.repeat == "0 */2 * * *"
