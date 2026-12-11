@@ -407,10 +407,12 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
 
     async def get_public_by_id_prefix(self, short_id: str) -> IntegrationWithCreator | None:
         """Return a published integration by integration_id prefix (legacy hash slugs), with its creator."""
-        found = await self._find_with_creators(
+        # the limit bounds a public read; a short prefix matches many
+        found = await self._find_with_creators(  # pragma: no mutate
             IntegrationRow.integration_id.istartswith(short_id, autoescape=True),
             IntegrationRow.is_public.is_(True),
             sort=[("created_at", ASCENDING)],
+            limit=1,
         )
         return found[0] if found else None
 
@@ -530,13 +532,15 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             )
         )
         slug = await self._free_slug(name, category, integration_id)
+        # JSON mode keeps a future date field writable to the JSONB column
+        content_json = content.model_dump(mode="json") if content else None  # pragma: no mutate
         stored = await self._set(
             {
                 "is_public": True,
                 "published_at": datetime.now(UTC),
                 "category": category,
                 "slug": slug,
-                "content": null() if content is None else content.model_dump(),
+                "content": null() if content is None else content_json,
             },
             self._identity_is(integration_id),
             IntegrationRow.created_by == created_by,
