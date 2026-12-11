@@ -7,16 +7,14 @@ day's length and a DST shift are the caller's clock and never a time zone name i
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 
-from sqlalchemy import ARRAY, ColumnElement, DateTime, SQLColumnExpression, func, literal
-
-_INSTANTS = ARRAY(DateTime(timezone=True))
+from sqlalchemy import ColumnElement, SQLColumnExpression, func, literal
 
 
 def day_of(
     moment: SQLColumnExpression[datetime], day_starts: Sequence[datetime]
 ) -> ColumnElement[int]:
     """Return the 1-based day of the window a moment falls on; 0 before it, past the last day after it."""
-    return func.width_bucket(moment, literal(list(day_starts), _INSTANTS))
+    return func.width_bucket(moment, literal(list(day_starts)))
 
 
 def in_window(

@@ -4,7 +4,6 @@ from collections.abc import Sequence
 from typing import TypeVar
 
 from sqlalchemy import ARRAY, ColumnElement, Text, cast, column, func, literal, select
-from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import QueryableAttribute
 
 #: A text[] column, nullable or not.
@@ -18,13 +17,13 @@ def appended_unique(
     """Return array with each of values it lacks appended in order, as $addToSet $each did."""
     fresh = (
         func.unnest(cast(list(dict.fromkeys(values)), ARRAY(Text)))
-        .table_valued(column("value", Text), with_ordinality="position")
-        .render_derived("fresh")
+        .table_valued(column("value"))
+        .render_derived()
     )
     missing = (
         select(
             func.coalesce(
-                func.array_agg(aggregate_order_by(fresh.c.value, fresh.c.position)),
+                func.array_agg(fresh.c.value),
                 TEXT_EMPTY_ARRAY,
             )
         )
