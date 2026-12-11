@@ -296,7 +296,10 @@ file rerun alone, so the broken file voids only the tests under it and every
 other one still gets its own outcome; when everything imports, the lane stays
 one pytest start. All outcomes land in one verdict. `--services false` (in
 lint-python) and `--services true` (in the integration slice) share this one
-path.
+path. The selection runs first, with the main venv's python; the base's own venv
+(when `uv.lock` differs) is synced only once a regression test is selected, and
+a selected `integration/render` test also gets that venv's Playwright Chromium
+(`browser.sh install-playwright-chromium`).
 
 ## The host CPU governor (`lib/cpu-slots.sh`)
 
