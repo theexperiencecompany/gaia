@@ -22,6 +22,7 @@ from app.models.trigger_subscription_models import (
     MatchableField,
     MatchableFieldType,
     MatchableTrigger,
+    RepeatCooldown,
     SubscriptionCondition,
 )
 from app.services.triggers.condition_matching import parse_bool
@@ -263,3 +264,15 @@ def validate_conditions(
                 ConditionRepair(original=condition, repaired=repaired, reason=reason)
             )
     return outcome
+
+
+def validate_repeat_cooldown(trigger_name: str, repeat: RepeatCooldown | None) -> list[str]:
+    """Check a repeat cooldown keys on fields the trigger's catalog names."""
+    entry = get_matchable_trigger(trigger_name)
+    if repeat is None or entry is None:
+        return []
+    return [
+        f"'{name}' is not a field of '{trigger_name}'. Fields: {', '.join(entry.field_names)}."
+        for name in repeat.key_fields
+        if entry.field(name) is None
+    ]

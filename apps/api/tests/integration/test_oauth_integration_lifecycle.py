@@ -10,7 +10,7 @@ integration_resolver, oauth_config, oauth_service, integration_pause).
 Mocked: Redis, MongoDB collections, the Composio service, and the MCP client.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
@@ -29,6 +29,7 @@ from app.constants.integrations import (
 )
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
+from app.db.repositories.user_integrations import ConnectTransition
 from app.models.integration_models import (
     Integration,
     IntegrationAccount,
@@ -112,6 +113,18 @@ def _make_mock_redis() -> AsyncMock:
     return redis
 
 
+def _matches_guard(account: IntegrationAccount, guard: Mapping[str, object]) -> bool:
+    """Evaluate a transition guard: a field equals a value, or differs from it under $ne."""
+    for field, expected in guard.items():
+        actual = getattr(account, field)
+        if isinstance(expected, dict) and "$ne" in expected:
+            if actual == expected["$ne"]:
+                return False
+        elif actual != expected:
+            return False
+    return True
+
+
 class _FakeUserIntegrationRepo:
     """In-memory stand-in for user_integration_repository.
 
@@ -162,6 +175,18 @@ class _FakeUserIntegrationRepo:
         self.docs[key] = UserIntegrationDocument.model_validate(fields)
         return True
 
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        existing = self.docs.get((user_id, integration_id))
+        if existing is not None and existing.status == IntegrationStatus.CONNECTED:
+            return ConnectTransition(
+                newly_connected=False, reconnected=existing.connected_at is not None
+            )
+        await self.set_status(user_id, integration_id, status=IntegrationStatus.CONNECTED)
+        return ConnectTransition(
+            newly_connected=True,
+            reconnected=existing is not None and existing.connected_at is not None,
+        )
+
     async def save_accounts(
         self,
         user_id: str,
@@ -174,23 +199,78 @@ class _FakeUserIntegrationRepo:
     ) -> UserIntegrationDocument:
         existing = self.docs.get((user_id, integration_id))
         base = existing or UserIntegrationDocument(user_id=user_id, integration_id=integration_id)
+        now = datetime.now(UTC)
+        stamps: dict[str, Any] = {}
+        if status == IntegrationStatus.CONNECTED:
+            stamps = {"connected_at": now, "expired_at": None, "expired_reason": None}
+        elif status == IntegrationStatus.EXPIRED:
+            stamps = {"expired_at": now, "expired_reason": expired_reason}
         doc = base.model_copy(
             update={
                 "accounts": list(accounts),
                 "primary_account_id": primary_account_id,
                 "status": status,
-                "expired_reason": expired_reason if status == "expired" else None,
+                **stamps,
             }
         )
         self.docs[(user_id, integration_id)] = doc
         return doc
 
-    async def set_account_nickname(
-        self, user_id: str, integration_id: str, connected_account_id: str, nickname: str | None
-    ) -> UserIntegrationDocument | None:
-        doc = with_nickname(
-            self.docs.get((user_id, integration_id)), connected_account_id, nickname
+    async def append_account_if_absent(
+        self, user_id: str, integration_id: str, account: IntegrationAccount
+    ) -> UserIntegrationDocument:
+        key = (user_id, integration_id)
+        existing = self.docs.get(key) or UserIntegrationDocument(
+            user_id=user_id, integration_id=integration_id
         )
+        if existing.find_provider_account(account.connected_account_id) is not None:
+            self.docs[key] = existing
+            return existing
+        doc = existing.model_copy(
+            update={
+                "accounts": [*existing.accounts, account],
+                "primary_account_id": existing.primary_account_id or account.id,
+                "status": account.status,
+                "connected_at": datetime.now(UTC),
+                "expired_at": None,
+                "expired_reason": None,
+            }
+        )
+        self.docs[key] = doc
+        return doc
+
+    async def transition_account(
+        self,
+        user_id: str,
+        integration_id: str,
+        account_id: str,
+        *,
+        guard: Mapping[str, object],
+        updates: Mapping[str, object],
+    ) -> UserIntegrationDocument | None:
+        doc = self.docs.get((user_id, integration_id))
+        account = doc.find_account(account_id) if doc else None
+        if doc is None or account is None or not _matches_guard(account, guard):
+            return None
+        updated = doc.model_copy(
+            update={
+                "accounts": [
+                    a.model_copy(update=dict(updates)) if a.id == account_id else a
+                    for a in doc.accounts
+                ],
+                "status": IntegrationStatus.CONNECTED,
+                "connected_at": datetime.now(UTC),
+                "expired_at": None,
+                "expired_reason": None,
+            }
+        )
+        self.docs[(user_id, integration_id)] = updated
+        return updated
+
+    async def set_account_nickname(
+        self, user_id: str, integration_id: str, account_id: str, nickname: str | None
+    ) -> UserIntegrationDocument | None:
+        doc = with_nickname(self.docs.get((user_id, integration_id)), account_id, nickname)
         if doc is not None:
             self.docs[(user_id, integration_id)] = doc
         return doc
@@ -412,6 +492,7 @@ class TestRedirectPathSafety:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("fake_redis")
 class TestUserIntegrationStatusTracking:
     """Status upsert logic in update_user_integration_status."""
 
@@ -796,6 +877,7 @@ class TestDisconnectIntegration:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("fake_redis")
 class TestConnectionStatusLifecycle:
     """Full connect -> verify -> disconnect -> verify lifecycle."""
 
@@ -823,6 +905,7 @@ class TestConnectionStatusLifecycle:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("fake_redis")
 class TestReconnectionFlow:
     """Connect -> disconnect -> reconnect without duplicate records."""
 
@@ -926,6 +1009,7 @@ class TestWorkflowResumeOnReconnect:
 
 
 @pytest.mark.integration
+@pytest.mark.usefixtures("fake_redis")
 class TestMultiProviderSupport:
     """Multiple integrations for the same user stored independently."""
 

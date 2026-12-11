@@ -4411,6 +4411,14 @@ class TestExecuteOnExecutor:
         task = run.await_args.args[0].task
         assert todo_prompts.INBOX_DESK_QUIET_HOURS_NOTE.format(local_time="23:00") in task
 
+    @pytest.mark.parametrize("reads_only_from_apps", [True, False])
+    async def test_a_todo_that_reads_only_from_apps_runs_held_to_reads(
+        self, reads_only_from_apps: bool
+    ) -> None:
+        await self._execute(_doc(reads_only_from_apps=reads_only_from_apps))
+
+        assert self._request().apps_read_only is reads_only_from_apps
+
     async def test_the_run_reads_the_quiet_hours_of_the_todos_owner(
         self, quiet_hours: AsyncMock
     ) -> None:

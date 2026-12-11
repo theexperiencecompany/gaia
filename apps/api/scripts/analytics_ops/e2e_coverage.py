@@ -155,6 +155,7 @@ UNCOVERED: dict[str, Gap] = {
     "chat:background_update_resolved": Gap.BACKGROUND,
     "feature_flag:evaluated": Gap.BACKGROUND,
     "nurture:email_sent": Gap.BACKGROUND,
+    "todos:app_learner_provisioned": Gap.BACKGROUND,
     "todos:inbox_desk_provisioned": Gap.BACKGROUND,
     "todos:open_state_repaired": Gap.BACKGROUND,
     "todos:ref_reopened": Gap.BACKGROUND,

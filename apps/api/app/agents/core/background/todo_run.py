@@ -128,6 +128,8 @@ class TodoRunRequest:
     on_started: Callable[[], Awaitable[object]] | None = None
     #: The paused run this request continues, on its thread and under its work.
     continues: PausedTodoRun | None = None
+    #: The todo only reads from the user's apps, so its whole run tree does.
+    apps_read_only: bool = False
 
 
 async def run_todo_on_executor(request: TodoRunRequest) -> FinishedTodoRun | None:
@@ -373,6 +375,7 @@ async def _todo_run_configurable(request: TodoRunRequest, stream_id: str) -> Age
         turn=AgentTurn(
             active_todo_id=request.todo_run.todo_id,
             execution_mode="background",
+            apps_read_only=request.apps_read_only,
             # The todo's own title authorizes its gated calls the way a live
             # turn's words would; the run brief is generated and never does.
             user_messages=background_authorization(
