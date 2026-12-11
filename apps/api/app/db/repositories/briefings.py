@@ -143,18 +143,11 @@ def _card_payload() -> ColumnElement[object]:
         .table_valued(column("value", JSONB), with_ordinality="position")
         .render_derived()
     )
+    item_kind = func.jsonb_strip_nulls(func.jsonb_build_object(_KIND, item.c.value[_KIND]))
     # The set-returning function already yields array order; ordering by position states it.
-    item_order = item.c.position  # pragma: no mutate
+    in_order = aggregate_order_by(item_kind, item.c.position)  # pragma: no mutate
     item_kinds = select(
-        func.coalesce(
-            func.jsonb_agg(
-                aggregate_order_by(
-                    func.jsonb_strip_nulls(func.jsonb_build_object(_KIND, item.c.value[_KIND])),
-                    item_order,
-                )
-            ),
-            _JSON_EMPTY_ARRAY,
-        )
+        func.coalesce(func.jsonb_agg(in_order), _JSON_EMPTY_ARRAY)
     ).scalar_subquery()
     sections = select(
         func.coalesce(
