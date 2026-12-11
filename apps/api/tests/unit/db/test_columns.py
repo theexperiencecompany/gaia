@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from datetime import datetime
-from enum import StrEnum
+from enum import Enum, StrEnum
 from typing import Literal, TypeVar
 
 from pydantic import BaseModel
@@ -70,6 +70,16 @@ def test_an_enums_members_are_its_values() -> None:
 def test_a_literal_fields_values_are_read_through_an_optional_and_an_enum() -> None:
     assert literal_members(Painted, "colour") == ["red", "blue"]
     assert literal_members(Painted, "maybe") == ["red"]
+
+
+def test_a_literal_of_plain_enum_members_reads_their_values() -> None:
+    class Hue(Enum):
+        GREEN = "green"
+
+    class Tinted(BaseModel):
+        hue: Literal[Hue.GREEN]
+
+    assert literal_members(Tinted, "hue") == ["green"]
 
 
 def test_a_field_that_is_not_a_literal_is_refused_by_name() -> None:
@@ -154,6 +164,7 @@ def test_a_users_row_owns_its_rows_and_takes_them_when_it_goes() -> None:
     (key,) = column.foreign_keys
 
     assert column.nullable is False
+    assert isinstance(column.type, Text)
     assert (key.target_fullname, key.ondelete) == (USERS_ID, "CASCADE")
 
 
@@ -162,6 +173,7 @@ def test_a_system_owned_owner_may_be_null_and_goes_with_its_user() -> None:
     (key,) = column.foreign_keys
 
     assert column.nullable is True
+    assert isinstance(column.type, Text)
     assert (key.target_fullname, key.ondelete) == (USERS_ID, "CASCADE")
     assert column.comment == "The owning user; NULL for a row GAIA itself owns"
 
