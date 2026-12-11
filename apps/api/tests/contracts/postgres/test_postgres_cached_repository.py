@@ -128,7 +128,7 @@ class TestEntityVersionAndTtl:
 
         ttl = await redis.ttl(PLAN_POLICY.entity_key("global", created.id))
 
-        assert 0 < ttl <= PLAN_POLICY.entity_ttl
+        assert PLAN_POLICY.entity_ttl - 60 < ttl <= PLAN_POLICY.entity_ttl
 
     async def test_a_read_of_a_missing_row_caches_nothing(self, redis: Redis) -> None:
         missing = new_object_id()
