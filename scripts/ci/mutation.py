@@ -145,6 +145,13 @@ PLUGIN_FENCE = (
 )
 PLAIN_RUN_ADDOPTS = f"addopts={PLUGIN_FENCE} --timeout=300"
 LOCAL_LOG_DIR = Path("verify-logs/mutation")
+# A wide local run's lanes each take two mutant workers: a module's startup is serial.
+LOCAL_WORKERS_PER_LANE = 2
+# Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
+LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
+# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# RabbitMQ vhosts, gw0 being the unit lanes'.
+LOCAL_MAX_SERVICES_LANES = 8
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -928,6 +935,42 @@ def cmd_local(args: list[str]) -> int:
         return _run_local(args)
 
 
+def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list[ModuleWork]]:
+    """Split modules into lanes that run side by side, the services lanes first.
+
+    Services modules are dealt over at most services_lanes lanes, each later given its own
+    xdist worker id (local_services_worker): the test-services databases, Redis DB and vhost
+    are keyed on it, so lanes never empty each other's rows mid-test. A services lane runs its
+    modules one after another, so they start first.
+    """
+    services = [m for m in modules if m.needs_services]
+    count = min(max(services_lanes, 1), len(services))
+    shared = [services[i::count] for i in range(count)]
+    return shared + [[m] for m in modules if not m.needs_services]
+
+
+def local_services_worker(lane_index: int) -> str:
+    """Return the xdist worker id services lane lane_index runs its contract tests as.
+
+    gw0 stays with the unit lanes, which share it as they always have.
+    """
+    return f"gw{lane_index + 1}"
+
+
+def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
+    """Return how many lanes run at once and how many mutant workers each gets.
+
+    Modules x workers split one CPU budget. A module spends most of its run on serial startup
+    (copy, clean run, stats), so many lanes of two workers finish a wide diff far sooner than a
+    few lanes of many; a lone lane still takes the whole budget. Each lane holds about
+    LOCAL_LANE_MEMORY_BYTES, so RAM caps the lane count too.
+    """
+    by_cpu = max(budget // LOCAL_WORKERS_PER_LANE, 1)
+    by_memory = max(ram_bytes // LOCAL_LANE_MEMORY_BYTES, 1)
+    jobs = max(min(lanes, by_cpu, by_memory), 1)
+    return jobs, max(budget // jobs, 1)
+
+
 def _run_local(args: list[str]) -> int:
     shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
     LOCAL_LOG_DIR.mkdir(parents=True)
@@ -944,20 +987,20 @@ def _run_local(args: list[str]) -> int:
         return 0
     print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
 
-    # Two levels of parallelism multiply (modules x mutant workers), so they
-    # split one budget, two cores left for the OS; most runs touch one or two
-    # modules, so the weighting favours mutmut's children.
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
-    jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(modules)), 4, budget), 1)
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(max(budget // jobs, 1))
+    lanes = local_lanes(modules, min(budget // LOCAL_WORKERS_PER_LANE, LOCAL_MAX_SERVICES_LANES))
+    ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    jobs, workers = local_parallelism(len(lanes), budget, ram)
+    jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
+    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(workers)
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
         flush=True,
     )
 
-    def run_one(work: ModuleWork) -> tuple[ModuleWork, str]:
+    def run_one(work: ModuleWork, lane_env: dict[str, str]) -> tuple[ModuleWork, str]:
         slug = work.module.replace("/", "_")
         output = LOCAL_LOG_DIR / f"{slug}.out"
         with output.open("w") as out:
@@ -968,6 +1011,7 @@ def _run_local(args: list[str]) -> int:
                     "GROUP": _compact([work.to_group()]),
                     "SHARD_LOG": str(LOCAL_LOG_DIR / f"{slug}.log"),
                     "MUTMUT_MAX_CHILDREN": children,
+                    **lane_env,
                 },
                 stdout=out,
                 stderr=subprocess.STDOUT,
@@ -987,8 +1031,16 @@ def _run_local(args: list[str]) -> int:
         print(line, flush=True)
         return work, status
 
+    def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
+        lane_env = (
+            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+        )
+        return [run_one(work, lane_env) for work in lane]
+
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        outcomes = list(pool.map(run_one, modules))
+        outcomes = [
+            outcome for lane in pool.map(run_lane, range(len(lanes)), lanes) for outcome in lane
+        ]
 
     errored = [w.module for w, status in outcomes if status == "error"]
     failed = [w.module for w, status in outcomes if status == "survivors"]
