@@ -124,6 +124,8 @@ class CollectionSpec:
     expect: Callable[[RawDocument], tuple[str, object]]
     #: Read documents back through the app's repository: canonical form by key.
     read_back: Callable[[Sequence[str]], Awaitable[Mapping[str, object]]]
+    #: The parent table's column read_back looks a document's key up by.
+    key_column: str
     dedupe: Dedupe | None = None
     #: Mongo filter for the documents this spec moves, when another spec moves the rest.
     selects: Mapping[str, object] = field(default_factory=dict)

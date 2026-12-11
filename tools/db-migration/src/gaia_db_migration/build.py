@@ -218,6 +218,7 @@ def collection(
         move=moving.move,
         expect=moving.expect,
         read_back=moving.read_back,
+        key_column=moving.identity,
         dedupe=rules.dedupe,
         selects=dict(rules.selects),
         label=rules.label,

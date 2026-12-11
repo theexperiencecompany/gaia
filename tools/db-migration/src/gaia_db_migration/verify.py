@@ -4,15 +4,17 @@ For every spec, every source document is normalised and parsed again (the transf
 path), then read back from the target through the app's own repository and compared in one
 canonical form. Any difference fails, reported by collection, id and field path, never by value.
 Counts reconcile per spec: read = moved + quarantined + dropped by decision, and each parent
-table holds exactly the rows its specs moved. Then every foreign key is checked row by row and
-no constraint may be left NOT VALID.
+table holds exactly the rows its specs moved; a table that does not names the rows the source no
+longer holds. Then every foreign key is checked row by row and no constraint may be left NOT VALID.
+A rehearsal, whose source keeps writing, passes the catch-up's read instant (--drift-after): a
+difference whose row says it changed after that instant is drift, reported apart, not a failure.
 """
 
 import argparse
 import asyncio
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import json
 from pathlib import Path
@@ -25,6 +27,8 @@ from app.config.settings import settings
 from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_with_postgres
 from app.db.schema_migrations import not_valid_constraints
 from gaia_db_migration import load
+from gaia_db_migration.catchup import read_since
+from gaia_db_migration.drift import STAMPS, DriftWindow
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.integrations import platform_integrations
@@ -38,6 +42,7 @@ from gaia_db_migration.spec import CollectionSpec, Quarantined, Superseded
 from gaia_db_migration.transfer import DEFAULT_REPORT, target_keys
 
 DEFAULT_VERIFY_REPORT = Path(".agents/db-migration/verify-report.json")
+GONE = "in the target, gone from the source"
 
 
 @dataclass
@@ -47,12 +52,20 @@ class SpecResult:
     quarantined: int = 0
     dropped: int = 0
     differences: list[str] = field(default_factory=list)
+    #: Differences whose source document changed after the catch-up read: live writes, not failures.
+    drift: list[str] = field(default_factory=list)
+    #: The key each moved document reads back by, to name a table's rows the source lacks.
+    keys: set[str] = field(default_factory=set)
+    missing: int = 0
+    missing_drift: int = 0
 
 
 @dataclass
 class Verdict:
     specs: dict[str, SpecResult] = field(default_factory=dict)
     table_counts: list[str] = field(default_factory=list)
+    #: Count and gone-row lines a table owes only to rows written after the catch-up read.
+    table_drift: dict[str, list[str]] = field(default_factory=dict)
     foreign_keys: list[str] = field(default_factory=list)
     not_valid: list[str] = field(default_factory=list)
 
@@ -60,6 +73,33 @@ class Verdict:
     def failures(self) -> list[str]:
         found = [d for result in self.specs.values() for d in result.differences]
         return found + self.table_counts + self.foreign_keys + self.not_valid
+
+    def drift_counts(self) -> dict[str, int]:
+        """Count the drift lines by collection or table."""
+        counts = Counter({name: len(r.drift) for name, r in self.specs.items() if r.drift})
+        counts.update({name: len(lines) for name, lines in self.table_drift.items()})
+        return dict(sorted(counts.items()))
+
+
+@dataclass(frozen=True)
+class CountCheck:
+    """A table whose row count is not what its specs moved, and the rows that account for it."""
+
+    table: str
+    held: int
+    moved: int
+    missing: int
+    missing_drift: int
+    strays: int
+
+    @property
+    def line(self) -> str:
+        return f"{self.table}: holds {self.held} rows, the source moved {self.moved}"
+
+    def is_drift(self, stray_failures: int) -> bool:
+        """Tell whether every row the count is off by is named, and each one is drift."""
+        named = self.held == self.moved - self.missing + self.strays
+        return named and self.missing == self.missing_drift and stray_failures == 0
 
 
 def differing_paths(expected: object, actual: object, path: str = "") -> Iterator[str]:
@@ -104,21 +144,32 @@ def quarantined_ids(report: Path) -> dict[str, set[str]]:
 
 
 async def verify_spec(
-    source: Database[RawDocument], prepared: Prepared, index: KeyIndex, left_behind: set[str]
+    source: Database[RawDocument],
+    prepared: Prepared,
+    index: KeyIndex,
+    left_behind: set[str],
+    window: DriftWindow | None = None,
 ) -> SpecResult:
     """Compare every document of one spec with what the target reads back for it."""
     spec = prepared.spec
     result = SpecResult()
-    expected: dict[str, tuple[str, object]] = {}
+    expected: dict[str, tuple[RawDocument, object]] = {}
+
+    def differs(raw: RawDocument, what: str) -> bool:
+        """Record one difference, as drift when the document says it changed after the read."""
+        drift = window is not None and window.wrote(raw)
+        (result.drift if drift else result.differences).append(f"{spec.name} {raw['_id']}: {what}")
+        return drift
 
     async def compare() -> None:
         found = await spec.read_back(list(expected))
-        for key, (document_id, wanted) in expected.items():
+        for key, (raw, wanted) in expected.items():
             if key not in found:
-                result.differences.append(f"{spec.name} {document_id}: missing from the target")
+                result.missing += 1
+                result.missing_drift += differs(raw, "missing from the target")
                 continue
             for path in differing_paths(wanted, canonical(found[key])):
-                result.differences.append(f"{spec.name} {document_id}: {path} differs")
+                differs(raw, f"{path} differs")
         expected.clear()
 
     for raw in prepared.documents(source):
@@ -135,15 +186,14 @@ async def verify_spec(
         except Quarantined:
             result.quarantined += 1
             if document_id not in left_behind:
-                result.differences.append(
-                    f"{spec.name} {document_id}: refused here, moved by the transfer"
-                )
+                differs(raw, "refused here, moved by the transfer")
             continue
         if document_id in left_behind:
             result.quarantined += 1
             continue
         result.moved += 1
-        expected[key] = (document_id, wanted)
+        result.keys.add(key)
+        expected[key] = (raw, wanted)
         if len(expected) >= BATCH:
             await compare()
     if expected:
@@ -151,26 +201,72 @@ async def verify_spec(
     return result
 
 
+def stray_lines(
+    table: str, key_column: str, rows: Iterable[Mapping[str, object]], window: DriftWindow | None
+) -> tuple[list[str], list[str]]:
+    """Name each target row the source no longer holds: drift only when the row postdates the read."""
+    failures: list[str] = []
+    drift: list[str] = []
+    for row in rows:
+        line = f"{table} {row[key_column]}: {GONE}"
+        (drift if window is not None and window.wrote(row) else failures).append(line)
+    return failures, drift
+
+
+async def stray_rows(
+    connection: AsyncConnection, table: str, key_column: str, expected: set[str]
+) -> list[dict[str, object]]:
+    """Return the key and stamps of each row of table whose key no moved document reads back by."""
+    target = load.table(table)
+    key = target.c[key_column]
+    held = {str(value) for value in await connection.scalars(select(key))}
+    gone = sorted(held - expected)
+    stamps = [target.c[c] for c in (*STAMPS, "id") if c in target.c and c != key_column]
+    found: list[dict[str, object]] = []
+    for start in range(0, len(gone), BATCH):
+        batch = gone[start : start + BATCH]
+        rows = await connection.execute(select(key, *stamps).where(key.in_(batch)))
+        found += [dict(row) for row in rows.mappings()]
+    return found
+
+
 async def table_counts(
     connection: AsyncConnection,
     specs: Sequence[CollectionSpec],
     verdict: Verdict,
-    seeded: Mapping[str, int],
+    seeded: Mapping[str, set[str]],
+    window: DriftWindow | None = None,
 ) -> None:
     """Each spec's parent table holds exactly the rows its specs moved and the transfer seeded, no more."""
-    moved: Counter[str] = Counter(seeded)
+    owners: dict[str, list[CollectionSpec]] = {name: [] for name in seeded}
     for spec in specs:
-        if (
-            spec.tables[0] == load.table(spec.tables[0]).name
-            and spec.label != "integrations.tools_stubs"
-        ):
-            moved[spec.tables[0]] += verdict.specs[spec.name].moved
-    for name, count in sorted(moved.items()):
+        if spec.label != "integrations.tools_stubs":
+            owners.setdefault(spec.tables[0], []).append(spec)
+    for name, owning in sorted(owners.items()):
+        results = [verdict.specs[spec.name] for spec in owning]
         held = (
             await connection.execute(select(func.count()).select_from(load.table(name)))
         ).scalar_one()
-        if held != count:
-            verdict.table_counts.append(f"{name}: holds {held} rows, the source moved {count}")
+        check = CountCheck(
+            name,
+            held=held,
+            moved=len(seeded.get(name, ())) + sum(r.moved for r in results),
+            missing=sum(r.missing for r in results),
+            missing_drift=sum(r.missing_drift for r in results),
+            strays=0,
+        )
+        if held == check.moved:
+            continue
+        (key_column,) = {spec.key_column for spec in owning}
+        expected = set(seeded.get(name, ())).union(*(r.keys for r in results))
+        strays = await stray_rows(connection, name, key_column, expected)
+        failures, drift = stray_lines(name, key_column, strays, window)
+        check = replace(check, strays=len(strays))
+        verdict.table_counts += failures
+        if window is not None and check.is_drift(stray_failures=len(failures)):
+            verdict.table_drift[name] = [check.line, *drift]
+        else:
+            verdict.table_counts += [check.line, *drift]
 
 
 async def foreign_keys(connection: AsyncConnection, verdict: Verdict) -> None:
@@ -203,7 +299,9 @@ async def constraints_left_not_valid(connection: AsyncConnection, verdict: Verdi
     ]
 
 
-async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdict:
+async def verify(
+    source: Database[RawDocument], transfer_report: Path, window: DriftWindow | None = None
+) -> Verdict:
     verdict = Verdict()
     left_behind = quarantined_ids(transfer_report)
     engine = await get_postgresql_engine()
@@ -212,12 +310,13 @@ async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdic
     specs = load_order(SPECS)
     for spec in specs:
         result = await verify_spec(
-            source, prepare(spec, source), index, left_behind.get(spec.name, set())
+            source, prepare(spec, source), index, left_behind.get(spec.name, set()), window
         )
         verdict.specs[spec.name] = result
         print(
             f"{spec.name}: {result.read} read, {result.moved} compared, {result.quarantined} "
-            f"quarantined, {result.dropped} dropped by decision, {len(result.differences)} differences",
+            f"quarantined, {result.dropped} dropped by decision, "
+            f"{len(result.differences)} differences, {len(result.drift)} drift",
             flush=True,
         )
     async with engine.connect() as connection:
@@ -225,35 +324,54 @@ async def verify(source: Database[RawDocument], transfer_report: Path) -> Verdic
             connection,
             specs,
             verdict,
-            {INTEGRATIONS.table: len(platform_integrations(source))},
+            {INTEGRATIONS.table: {integration.id for integration in platform_integrations(source)}},
+            window,
         )
         await foreign_keys(connection, verdict)
         await constraints_left_not_valid(connection, verdict)
     return verdict
 
 
+def report(verdict: Verdict, window: DriftWindow | None) -> dict[str, object]:
+    return {
+        "specs": {
+            name: {k: v for k, v in result.__dict__.items() if k != "keys"}
+            for name, result in verdict.specs.items()
+        },
+        "table_counts": verdict.table_counts,
+        "drift_after": None if window is None else window.after.isoformat(),
+        "drift": verdict.drift_counts(),
+        "table_drift": verdict.table_drift,
+        "foreign_keys": verdict.foreign_keys,
+        "not_valid": verdict.not_valid,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="db-verify", description=__doc__)
     parser.add_argument("--transfer-report", type=Path, default=DEFAULT_REPORT)
     parser.add_argument("--report", type=Path, default=DEFAULT_VERIFY_REPORT)
-    args = parser.parse_args()
-    print(f"verifying {settings.POSTGRES_URL.rsplit('@', 1)[-1]} against the source", flush=True)
-    verdict = asyncio.run(run_with_postgres(verify(connect_read_only(), args.transfer_report)))
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(
-        json.dumps(
-            {
-                "specs": {name: result.__dict__ for name, result in verdict.specs.items()},
-                "table_counts": verdict.table_counts,
-                "foreign_keys": verdict.foreign_keys,
-                "not_valid": verdict.not_valid,
-            },
-            indent=2,
-        )
+    parser.add_argument(
+        "--drift-after",
+        type=Path,
+        help="rehearsal only: the file a catch-up's --record-since wrote. A difference whose row "
+        "changed after that instant is drift, not a failure. Never in the cutover: writes are frozen",
     )
+    args = parser.parse_args()
+    window = None if args.drift_after is None else DriftWindow.since(read_since(args.drift_after))
+    print(f"verifying {settings.POSTGRES_URL.rsplit('@', 1)[-1]} against the source", flush=True)
+    verdict = asyncio.run(
+        run_with_postgres(verify(connect_read_only(), args.transfer_report, window))
+    )
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(json.dumps(report(verdict, window), indent=2))
+    drift = verdict.drift_counts()
+    if window is not None:
+        listed = ", ".join(f"{name} {count}" for name, count in drift.items()) or "none"
+        print(f"drift, written after {window.after.isoformat()}: {sum(drift.values())} ({listed})")
     failures = verdict.failures
     for failure in failures[:50]:
         print(f"  {failure}")
     if failures:
         raise SystemExit(f"verify failed: {len(failures)} differences; see {args.report}")
-    print("verify passed: zero differences")
+    print("verify passed: zero unexplained differences")

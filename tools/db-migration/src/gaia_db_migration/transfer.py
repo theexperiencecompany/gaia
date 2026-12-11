@@ -491,13 +491,13 @@ def main() -> None:
         type=Path,
         help="also write every quarantined id as an accept file to review",
     )
-    instant = parser.add_mutually_exclusive_group()
-    instant.add_argument(
+    parser.add_argument(
         "--record-since",
         type=Path,
-        help="a pre-copy: record the source's instant here before reading, for a later --since",
+        help="record the source's instant here before reading: a pre-copy's, for a later --since, "
+        "or a rehearsal catch-up's, for db-verify --drift-after",
     )
-    instant.add_argument(
+    parser.add_argument(
         "--since",
         type=Path,
         help="a catch-up of a pre-copied target: the file its --record-since wrote",
@@ -505,13 +505,16 @@ def main() -> None:
     args = parser.parse_args()
     if not args.target_url:
         parser.error("no target: pass --target-url or set POSTGRES_URL")
+    if args.since and args.since == args.record_since:
+        parser.error("--record-since would overwrite the pre-copy's instant --since reads")
     source = connect_read_only()
     engine = create_postgres_engine(args.target_url)
     delta: Delta | None = None
+    precopied = read_since(args.since) if args.since else None
     if args.record_since:
         write_since(args.record_since, source_instant(source))
-    if args.since:
-        delta = with_replayed_runs(source, changed_since(source, read_since(args.since)))
+    if precopied is not None:
+        delta = with_replayed_runs(source, changed_since(source, precopied))
         print(
             "changed since the pre-copy: "
             + ", ".join(f"{name} {len(ids)}" for name, ids in delta.changed.items()),
