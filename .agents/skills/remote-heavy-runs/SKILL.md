@@ -40,8 +40,9 @@ cd ~/gaia-runner && for f in $(git ls-files '*mise.toml'); do mise trust -q "$f"
 pnpm install --frozen-lockfile
 ```
 
-`mise ci:local` needs the JS dependencies too. Repeat `pnpm install
---frozen-lockfile` before a run whenever your patch changes `pnpm-lock.yaml`.
+`mise ci:local` needs the JS dependencies too. Step 4 reinstalls them
+whenever the checkout's `pnpm-lock.yaml` differs from the one last installed,
+whether the patch or a newer base changed it.
 
 Never move or rename the checkout after that: the virtualenv's scripts carry
 absolute paths, and `uv run pytest` then fails with `Failed to spawn: pytest`.
@@ -60,7 +61,7 @@ mkdir ~/heavy-run.lock 2>/dev/null \
   && echo CLAIMED || { echo BUSY; cat ~/heavy-run.lock/owner; }
 ```
 
-Hold it until you have read the result (step 5), then `rm -rf ~/heavy-run.lock`.
+Hold it until you have read the result (step 6), which releases it.
 On `BUSY`, wait and retry the claim, or use the other host. Do not touch the
 files. Remove a lock only when its owner's tab is gone and nothing is running.
 
@@ -71,18 +72,25 @@ edits. Never push work in progress to a branch on GitHub just to move it: the
 repo is public.
 
 ```bash
+d=$(mktemp -d)                               # this run's own local files; reuse $d in step 6
 base=$(git merge-base HEAD origin/master)
 git add -N <new files>                       # so the diff includes them
-git diff --binary "$base" > /tmp/run.patch
-rex -S "<host>" cp /tmp/run.patch :run.patch      # beside the checkout, not in it
+git diff --binary "$base" > "$d/run.patch"
+rex -S "<host>" cp "$d/run.patch" :run.patch      # beside the checkout, not in it
 ```
 
 On the host:
 
 ```bash
-cd ~/gaia-runner && git fetch -q origin && git checkout -q -f -B run <base sha> \
-  && git clean -fdq && git apply --index ~/run.patch && git status --short | wc -l
+cd ~/gaia-runner && git fetch -q origin && git checkout -q -f -B run <base sha> && git clean -fdq
+[ -s ~/run.patch ] && git apply --index ~/run.patch    # an empty patch means nothing to apply
+git status --short | wc -l
+h=$(git hash-object pnpm-lock.yaml)
+[ "$h" = "$(cat ~/.gaia-runner-pnpm 2>/dev/null)" ] \
+  || { pnpm install --frozen-lockfile && echo "$h" > ~/.gaia-runner-pnpm; }
 ```
+
+The marker lives outside the checkout so `git clean` cannot delete it.
 
 `git clean` without `-x` keeps ignored files (`.venv`, `node_modules`,
 `.env.worktree`), so the installed dependencies survive between runs. It does
@@ -104,16 +112,25 @@ own test services, isolated from anything else running there.
 
 ## 6. Read the result
 
-Wait with a background Bash call that exits when the run prints `EXIT=` and a
-number (an empty code never counts), not with a foreground sleep loop:
+Wait with one background Bash call, not a foreground sleep loop. It stops when
+the run prints `EXIT=` and a number (an empty code never counts), when the tab
+is gone, or at the deadline, and every one of those paths releases the claim:
 
 ```bash
-until rex -S "<host>" capture -w <window> --trim | grep -Eq '^EXIT=[0-9]+'; do sleep 20; done
-rex -S "<host>" capture -w <window> --trim | tail -30
-rex -S "<host>" cp :run.log /tmp/run.log     # the whole log, when you need it
+release() { rex -S "<host>" run --wait -- sh -c 'rm -rf "$HOME/heavy-run.lock"'; }
+trap release EXIT
+deadline=$((SECONDS + 3600))
+while true; do
+  out=$(rex -S "<host>" capture -w <window> --trim) || { echo "tab gone"; exit 1; }
+  grep -Eq '^EXIT=[0-9]+' <<<"$out" && break
+  [ "$SECONDS" -ge "$deadline" ] && { echo "timed out"; exit 1; }
+  sleep 20
+done
+tail -30 <<<"$out"
+rex -S "<host>" cp :run.log "$d/run.log"     # the whole log, when you need it
 ```
 
-Then release the claim (step 3) and close your tab.
+Close your tab afterwards.
 
 ## Never
 
