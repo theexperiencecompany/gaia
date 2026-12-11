@@ -95,6 +95,21 @@ class TestPendingPlatformRegistrationsRepository:
         assert found is not None
         assert found.platform_user_id == "+15550000002"
 
+    async def test_recording_a_number_on_one_platform_keeps_the_users_number_on_another(
+        self, repo, pg_engine
+    ):
+        await repo.record(
+            user_id=USERS["u1"], platform="imessage", platform_user_id="+1", created_at=NOW
+        )
+        await repo.record(
+            user_id=USERS["u1"], platform="discord", platform_user_id="+2", created_at=NOW
+        )
+
+        assert sorted(await _rows(pg_engine, USERS["u1"])) == [
+            ("discord", "+2"),
+            ("imessage", "+1"),
+        ]
+
     async def test_a_number_pending_on_another_account_is_refused(self, repo):
         await repo.record(
             user_id=USERS["u1"],
