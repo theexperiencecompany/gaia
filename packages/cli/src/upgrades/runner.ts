@@ -69,10 +69,8 @@ export async function pendingUpgrades(
   install: UpgradeInstall,
   steps: readonly UpgradeStep[] = UPGRADE_STEPS,
 ): Promise<UpgradeStep[]> {
-  const needed: UpgradeStep[] = [];
-  for (const step of steps) {
-    if (await step.needed(install)) needed.push(step);
-  }
+  const verdicts = await Promise.all(steps.map((step) => step.needed(install)));
+  const needed = steps.filter((_, index) => verdicts[index]);
   if (needed.length === 0) return [];
   const applied = await readAppliedUpgrades(install);
   return needed.filter((step) => applied[step.id] === undefined);
