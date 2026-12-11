@@ -43,13 +43,7 @@ class OutboxRepository(PostgresRepository[OutboxDocument, OutboxUpdate]):
             )
             for item in owed
         ]
-        statement = (
-            pg_insert(OutboxRow)
-            .values(rows)
-            .on_conflict_do_nothing(index_elements=[OutboxRow.effect, OutboxRow.key])
-            .returning(OutboxRow.id)
-        )
-        return len(await self._scalars(statement))
+        return await self._rowcount(pg_insert(OutboxRow).values(rows).on_conflict_do_nothing())
 
     async def claim_due(self, limit: int, lease: timedelta) -> list[OutboxDocument]:
         """Claim up to limit due rows, oldest first: count the attempt and lease them for lease.

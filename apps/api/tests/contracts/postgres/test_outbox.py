@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -22,11 +24,17 @@ from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.unit_of_work import unit_of_work
-from app.models.outbox_models import Owed, SubscriptionAutomationSync, SupportEmails
+from app.models.outbox_models import (
+    OutboxDocument,
+    OutboxPayload,
+    Owed,
+    SubscriptionAutomationSync,
+    SupportEmails,
+)
 from app.models.webhook_models import WebhookProcessingStatus
 from app.services.outbox import effects
 from app.services.outbox.drain import drain_outbox
-from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL
+from app.services.outbox.metrics import OUTBOX_EFFECT_TOTAL, create_outbox_series
 from app.services.payments import subscription_events
 from app.services.payments.payment_webhook_service import payment_webhook_service
 from app.services.workflow.subscription_pause import SYNC_ACTIONS
@@ -362,3 +370,125 @@ async def test_a_later_row_of_one_ordering_key_waits_for_the_earlier_one_across_
         assert await drain_outbox() == {OutboxOutcome.DONE: 1}
 
     assert ran == [pause, pause, resume]
+
+
+class _Stamped(OutboxPayload):
+    """A payload carrying a datetime, which only a JSON dump can store."""
+
+    effect: ClassVar[OutboxEffect] = OutboxEffect.SUPPORT_EMAILS
+
+    at: datetime
+
+
+async def _claim_one(lease: timedelta = timedelta(minutes=5)) -> OutboxDocument:
+    [row] = await outbox_repository.claim_due(10, lease)
+    return row
+
+
+async def test_owing_nothing_adds_nothing(pg_engine: AsyncEngine) -> None:
+    assert await outbox_repository.add([], user_id=None) == 0
+    assert await _rows(pg_engine, "SELECT id FROM outbox") == []
+
+
+async def test_a_batch_counts_only_the_rows_that_were_new(pg_engine: AsyncEngine) -> None:
+    await outbox_repository.add(_support_emails("T-old"), user_id=None)
+
+    added = await outbox_repository.add(
+        [*_support_emails("T-old"), *_support_emails("T-a"), *_support_emails("T-b")],
+        user_id=None,
+    )
+
+    assert added == 2
+    assert len(await _rows(pg_engine, "SELECT id FROM outbox")) == 3
+
+
+async def test_a_payload_is_stored_as_json_whatever_its_python_types(
+    pg_engine: AsyncEngine,
+) -> None:
+    stamped = _Stamped(at=datetime(2026, 8, 16, 9, 30, tzinfo=UTC))
+
+    await outbox_repository.add([Owed(payload=stamped, key="stamped")], user_id=None)
+
+    assert await _rows(pg_engine, "SELECT payload ->> 'at' FROM outbox") == [
+        ("2026-08-16T09:30:00Z",)
+    ]
+
+
+async def test_a_claim_takes_the_limit_of_the_longest_due_rows_oldest_first(
+    pg_engine: AsyncEngine,
+) -> None:
+    for key in ("T-new", "T-oldest", "T-old"):
+        await outbox_repository.add(_support_emails(key), user_id=None)
+    for key, age in (("T-new", 1), ("T-oldest", 3), ("T-old", 2)):
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "UPDATE outbox SET run_after = now() - make_interval(mins => :age)"
+                    " WHERE key = :key"
+                ),
+                {"age": age, "key": key},
+            )
+
+    claimed = await outbox_repository.claim_due(2, timedelta(minutes=5))
+
+    assert {row.key for row in claimed} == {"T-oldest", "T-old"}
+
+
+async def test_a_row_due_at_the_instant_of_the_claim_is_claimed(pg_engine: AsyncEngine) -> None:
+    @unit_of_work
+    async def owe_and_claim() -> list[OutboxDocument]:
+        await outbox_repository.add(_support_emails("T-now"), user_id=None)
+        return await outbox_repository.claim_due(10, timedelta(minutes=5))
+
+    claimed = await owe_and_claim()
+
+    assert [row.key for row in claimed] == ["T-now"]
+
+
+async def test_a_claim_leases_the_row_so_a_second_claim_finds_nothing(
+    pg_engine: AsyncEngine,
+) -> None:
+    await outbox_repository.add(_support_emails("T-lease"), user_id=None)
+
+    first = await outbox_repository.claim_due(10, timedelta(minutes=5))
+
+    assert [(row.key, row.attempts) for row in first] == [("T-lease", 1)]
+    assert await outbox_repository.claim_due(10, timedelta(minutes=5)) == []
+    assert await _rows(
+        pg_engine,
+        "SELECT run_after BETWEEN now() + interval '4 minutes' AND now() + interval '6 minutes'"
+        " FROM outbox",
+    ) == [(True,)]
+
+
+async def test_completing_a_row_clears_the_error_its_earlier_attempt_left(
+    pg_engine: AsyncEngine,
+) -> None:
+    await outbox_repository.add(_support_emails("T-heal"), user_id=None)
+    failed = await _claim_one()
+    assert await outbox_repository.settle_failure(failed.id, failed.attempts, "boom", timedelta(0))
+    retried = await _claim_one()
+
+    assert await outbox_repository.complete(retried.id, retried.attempts)
+
+    assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [("done", None)]
+
+
+async def test_a_settle_from_a_lapsed_attempt_changes_nothing(pg_engine: AsyncEngine) -> None:
+    await outbox_repository.add(_support_emails("T-stale"), user_id=None)
+    claimed = await _claim_one()
+    stale = claimed.attempts - 1
+
+    assert not await outbox_repository.complete(claimed.id, stale)
+    assert not await outbox_repository.settle_failure(claimed.id, stale, "late", None)
+
+    assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [("pending", None)]
+
+
+def test_every_effect_and_outcome_series_exists_at_zero_after_startup() -> None:
+    create_outbox_series()
+
+    created = set(OUTBOX_EFFECT_TOTAL._metrics)
+    assert created == {
+        (effect.value, outcome.value) for effect in OutboxEffect for outcome in OutboxOutcome
+    }
