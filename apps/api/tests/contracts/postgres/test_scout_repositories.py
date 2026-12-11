@@ -120,6 +120,8 @@ class TestScouts:
 
         found = await scouts.find_for(OWNER, "github")
         assert found is not None and found.tool_fingerprint == "fp-2"
+        linear = await scouts.find_for(OWNER, "linear")
+        assert linear is not None and linear.tool_fingerprint == "fp-1"
         assert await scouts.delete_for(OWNER, "github") == 1
         remaining = await scouts.find_for(OWNER, "linear")
         assert remaining is not None and remaining.tool_fingerprint == "fp-1"
