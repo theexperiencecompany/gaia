@@ -12,10 +12,17 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 caller_dir="${MISE_ORIGINAL_CWD:-$PWD}"
 
 args=()
+extras=()
 for arg in "$@"; do
   path="${arg%%::*}"
   if [[ "$arg" != -* && "$arg" != /* && -e "$caller_dir/$path" ]]; then
     arg="$caller_dir/$arg"
+  fi
+  # tools/db-migration's tests run as its nx target does: the tool with its extras installed,
+  # and apps/api importable for the conftest's tests.offline_env.
+  if [[ "$arg" != -* && "$arg" == *tools/db-migration* && ${#extras[@]} -eq 0 ]]; then
+    extras=(--with-editable "$repo_root/tools/db-migration[anonymise]")
+    export PYTHONPATH="$repo_root/apps/api${PYTHONPATH:+:$PYTHONPATH}"
   fi
   args+=("$arg")
 done
@@ -26,4 +33,4 @@ cd "$repo_root/apps/api"
 # The real uv: under `test-services.sh exec` a shim sent every services test to the
 # dev stack's Redis and Postgres instead of the lane's.
 uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
-exec "$uv_bin" run --group backend --group dev pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}
+exec "$uv_bin" run --group backend --group dev ${extras[@]+"${extras[@]}"} pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}
