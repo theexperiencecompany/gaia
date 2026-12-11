@@ -39,13 +39,13 @@ class ProcessedWebhooksRepository(
             status=CLAIMED_STATUS,
             processed_at=datetime.now(UTC),
         )
+        # pragma: no mutate start — webhook_id is the only unique key, so the conflict target is implied
         statement = (
             self._insert_statement(document)
-            .on_conflict_do_nothing(  # pragma: no mutate — webhook_id is the only unique key
-                index_elements=[ProcessedWebhookRow.webhook_id]
-            )
+            .on_conflict_do_nothing(index_elements=[ProcessedWebhookRow.webhook_id])
             .returning(*self._document_columns())
         )
+        # pragma: no mutate end
         return await self._one(statement) is not None
 
     async def record_outcome(self, webhook_id: str, outcome: ProcessedWebhookUpdate) -> None:
