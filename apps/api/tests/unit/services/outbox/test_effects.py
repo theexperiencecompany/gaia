@@ -7,7 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.outbox import OutboxEffect
-from app.services.outbox.effects import EFFECTS
+from app.models.outbox_models import ProviderAccountRevoke
+from app.services.outbox.effects import EFFECTS, _effect
 
 EFFECTS_MODULE = "app.services.outbox.effects"
 USER_ID = "507f1f77bcf86cd799439011"
@@ -77,3 +78,15 @@ class TestTheWelcomeEmail:
             await EFFECTS[OutboxEffect.SUBSCRIPTION_WELCOME_EMAIL]({"user_id": USER_ID})
 
         send_email.assert_not_awaited()
+
+
+async def test_an_effect_is_paired_with_a_run_fed_the_stored_payload_validated_into_its_model() -> (
+    None
+):
+    run = AsyncMock()
+
+    effect, validated = _effect(ProviderAccountRevoke, run)
+    await validated({"connected_account_id": "ca_1"})
+
+    assert effect is OutboxEffect.PROVIDER_ACCOUNT_REVOKE
+    run.assert_awaited_once_with(ProviderAccountRevoke(connected_account_id="ca_1"))
