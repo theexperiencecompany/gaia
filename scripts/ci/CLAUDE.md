@@ -174,10 +174,10 @@ Shards are sized by estimated cost, not by module count. The detector stamps
 each module with `mutants`, its count of mutable AST nodes inside functions on
 the changed lines (rank correlation 0.92 with mutmut's real count on PR #1799).
 A module's `cost` is `20 s + mutants x 0.30 s` in the unit pool, and
-`20 s + mutants x (0.19 s + test files x 0.061 s)` in services (one mutant
-worker, because contract tests share a Redis DB). `plan` picks the shard COUNT
+`20 s + mutants x (0.19 s + test files x 0.061 s)` in services (fitted when
+that pool ran one mutant worker; see worker slots below). `plan` picks the shard COUNT
 from the cost: each pool gets the fewest shards whose packing keeps every shard
-within `SHARD_BUDGET_SECONDS` (420), a module over it taking a shard alone.
+within `SHARD_BUDGET_SECONDS` (420), a module over it split into parts.
 420 s plus a shard's setup ends before ts-build-test (616 s median on a PR), so
 packing never lengthens a PR's wall clock, and it sits well under the deadline
 on purpose: no static feature predicts the slow modules (`message_breaks.py`, 96
@@ -219,6 +219,50 @@ modules and a 30-minute timeout. The same run stopped
 `repositories/conversations.py` and `conversation/mongo_log.py` at the fixed
 720 s cap with 452/519 and 383/521 mutants graded. Refit them from a later
 run's `shard.log` phases when the lane's machines or worker counts change.
+
+A module estimated over the budget is SPLIT, not given a bigger cap: `plan`
+cuts its changed lines, in order, into the fewest runs of about equal mutants
+whose parts each fit the budget (the detector's `mutant_lines` gives the count
+per line; a line is never cut, so one huge line stays whole). Each part is a
+`ModuleWork` with `scope` (the lines it mutates, `MUTMUT_CHANGED_RANGES`) and
+`part` `i/k`, and packs like a module. mutmut keeps a mutant by the line it
+starts on, so the parts' mutants are disjoint and together the module's. A
+part's survivors are still classified against the module's full `ranges`. Each
+part emits its own lane, `mutation/<module>/part-i-of-k`, and the whole module
+has none: the gate's conjunction of those lanes is the module's verdict, so it
+passes only if every part ran and passed, a timed-out part is red, a part whose
+shard died is red through that shard's lane, and the survivors are the union of
+the part lanes'. `shard.durations.json` keys a part by its label
+(`<module> (part i/k)`), and `history` turns a run that measured every part of
+a split back into one module duration (the sum, less the overhead the extra
+parts paid); a run that measured only some parts measured nothing. Every part
+pays mutmut's stats and clean-test passes again, which is far more than the
+20 s overhead for a big module (`conversations.py`'s stats pass alone took
+262 s), so the next plan's measured cost corrects a split the estimate got wrong.
+When proof records land (#2241, open), a part writes its proof under its own
+label with its `scope` in the key, only on pass, and `unproven` counts a module
+as proven only when every part of one split in one run is; that is where "proof
+only for a fully passed module" lives, so no part proof stands in for the module.
+
+The services pool used to pin `--max-children 1`: the suite isolates Redis DBs,
+Mongo and Postgres databases per `PYTEST_XDIST_WORKER` (`tests/helpers.py`
+`worker_*`), mutmut forks children without one, so every child was `gw0` and a
+child's teardown flushed another's keys. `scripts/test/mutmut_worker_slot.py`
+(loaded with `-p` into every mutant child) gives each child the lowest free
+slot under `MUTMUT_WORKER_SLOT_DIR` with a POSIX lock the kernel drops when the
+child exits, and sets `PYTEST_XDIST_WORKER=gw<slot>`; mutmut never runs more
+than `MUTMUT_MAX_CHILDREN` at once, so a slot is always free and none free
+stops the run. Measured on the Postgres branch, `device_tokens.py` (42 mutants,
+two contract files): mutant phase 21 s at 1 worker, 8 s at 8 (8 distinct
+`..._pgrepo_..._gw0..gw7` databases created), same 42/42 killed; each child
+pays ~1 s to open its migrated database. A test module that computes a name
+from `PYTEST_XDIST_WORKER` at import time is frozen in the parent before the
+fork, so read it inside the test or fixture.
+
+`MUTMUT_CAP_SECONDS` set by the operator (`MUTMUT_CAP_SECONDS=14400 mise
+mutation:one app/x.py`) replaces every derived cap, and the shard deadline
+becomes the modules' caps summed, so a module can run to the end locally. A
+value that is not a positive whole number stops the run before any module.
 
 The bots scanner and the three `mutation_*.py` modules live in `lib/` rather
 than inline because they are large bodies with their own tests and a second

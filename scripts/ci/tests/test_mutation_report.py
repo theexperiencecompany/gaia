@@ -514,6 +514,9 @@ def _sandbox(tmp_path: Path, mutmut_behaviour: str) -> Path:
         (REPORT, "lib/mutation_report.py"),
     ):
         (scripts_ci / name).write_bytes(source.read_bytes())
+    # The shard sizes its mutant workers from the test suite's Redis DB block.
+    redis_dbs = REPO_ROOT / "apps" / "api" / "tests" / "redis_dbs.py"
+    (api / "tests" / "redis_dbs.py").write_bytes(redis_dbs.read_bytes())
 
     venv_python = root / ".venv" / "bin" / "python"
     venv_python.parent.mkdir(parents=True)

@@ -11,15 +11,19 @@ Subcommands:
                            shards as the cost (measured on an earlier run of
                            the PR, else estimated) needs to fit
                            SHARD_BUDGET_SECONDS each (the fewest that fit, at
-                           most MAX_SHARDS), balanced by cost. Writes shards (the
-                           labels), shard_defs and count to $GITHUB_OUTPUT.
+                           most MAX_SHARDS), balanced by cost. A module over
+                           the budget is split by changed line into parts that
+                           pack like modules. Writes shards (the labels),
+                           shard_defs and count to $GITHUB_OUTPUT.
   shard                    Run every module in $GROUP, in order, each under a
                            cap derived from its cost and the shard's deadline;
                            the exit code is the last failing module's.
-  module <mod> [tests] [ranges]
+  module <mod> [tests] [ranges] [scope i/k]
                            Mutate ONE module with mutmut and require the suite
                            to kill every mutant on the PR's changed lines.
                            This is the engine both `shard` and `local` drive.
+                           A part mutates only `scope` and is judged against
+                           `ranges`; its verdict is lane mutation/<mod>/part-i-of-k.
   local [modules...]       Run the whole gate on this machine exactly as the
                            lane runs it, sized to the local CPU budget. Logs
                            under verify-logs/mutation/; a module with survivors
@@ -37,7 +41,9 @@ Env contract:
   matrix  none directly; delegates the diff to `changes.sh files py`.
   history GITHUB_REPOSITORY, PR_BRANCH, PR_NUMBER, MUTATION_HISTORY_DIR, GH_TOKEN.
   plan    GITHUB_OUTPUT (stdout-only when unset), MUTATION_HISTORY_DIR.
-  shard   GROUP (required, compact JSON array of {module,testfiles,ranges,mutants});
+  shard   GROUP (required, compact JSON array of {module,testfiles,ranges,mutants}
+          plus scope and part for a part); MUTMUT_CAP_SECONDS (operator: every
+          module gets this cap and the shard deadline becomes their sum);
           SHARD_LOG (shard.log), GITHUB_STEP_SUMMARY. Writes <shard>.verdict.json
           beside the log (the replay artifact), <shard>.durations.json (each
           started module's seconds, which the next plan reads) and one verdict per module through
@@ -45,7 +51,8 @@ Env contract:
   module  MUTMUT_WORKDIR_BASE, MUTMUT_MAX_CHILDREN, MUTMUT_KEEP_WORKDIR,
           MUTATION_VERDICT_DIR (where the module RECORD lands),
           MUTMUT_CAP_SECONDS (the cap the shard gave this module).
-  local   MUTATION_JOBS, MUTATION_CPU_BUDGET, MUTMUT_MAX_CHILDREN.
+  local   MUTATION_JOBS, MUTATION_CPU_BUDGET, MUTMUT_MAX_CHILDREN,
+          MUTMUT_CAP_SECONDS (as for shard: run a module past the CI deadline).
   survivors none.
   replay  none.
 
@@ -65,6 +72,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import fcntl
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -189,6 +197,14 @@ COUNTED_STATUSES = frozenset(
 # killed inside a test body: a real timeout.
 IN_TEST_DIR = "mutants-killed-in-test"
 IN_TEST_DIR_ENV = "MUTMUT_IN_TEST_DIR"
+# scripts/test/mutmut_worker_slot.py locks one file here per running mutant child, which
+# becomes that child's xdist worker id: its own Redis DB, Mongo and Postgres databases.
+WORKER_SLOT_DIR = "worker-slots"
+# Sizes the suite's Redis DB block; a child count past it would share a DB.
+REDIS_DBS_MODULE = "apps/api/tests/redis_dbs.py"
+WORKER_SLOT_DIR_ENV = "MUTMUT_WORKER_SLOT_DIR"
+# ModuleWork.label of one part of a split module, as shard.durations.json keys it.
+_PART_LABEL = re.compile(r"(?P<module>\S+) \(part (?P<part>\d+)/(?P<parts>\d+)\)")
 _RESULT_LINE = re.compile(r"^\s+(?P<name>\S+__mutmut_\d+): (?P<status>.+)$")
 _TIMED_OUT_TEST = re.compile(r"^(FAILED|ERROR) .*Failed: Timeout \(>", re.MULTILINE)
 # A test pytest -vv reports red before any mutant ran: the stats run's tests fail on clean code.
@@ -233,10 +249,26 @@ class ModuleWork:
     mutants: int
     # Seconds an earlier run of this PR took on the module; None plans from the estimate.
     measured: float | None = None
+    # Estimated mutants starting on each changed line, (line, count): what `split` cuts by.
+    mutant_lines: tuple[tuple[int, int], ...] = ()
+    # A split module's part mutates only the changed lines in `scope`, a disjoint slice of
+    # `ranges`; its survivors are still judged against all of `ranges`. "" for a whole module.
+    scope: str = ""
+    part: int = 1
+    parts: int = 1
 
     @property
     def needs_services(self) -> bool:
         return any(f.startswith(SERVICES_TIER) for f in self.testfiles)
+
+    @property
+    def part_label(self) -> str:
+        """Return "i/k" for part i of a module split into k, or "" for a whole module."""
+        return f"{self.part}/{self.parts}" if self.parts > 1 else ""
+
+    @property
+    def label(self) -> str:
+        return f"{self.module} (part {self.part_label})" if self.part_label else self.module
 
     @property
     def cost(self) -> float:
@@ -285,11 +317,15 @@ class ModuleWork:
         testfiles = item["testfiles"]
         if not isinstance(testfiles, list):
             raise ValueError(f"testfiles of {item['module']} is not a list")
+        mutant_lines = item["mutant_lines"]
+        if not isinstance(mutant_lines, list):
+            raise ValueError(f"mutant_lines of {item['module']} is not a list")
         return cls(
             module=str(item["module"]),
             testfiles=tuple(str(f) for f in testfiles),
             ranges=_compact(item["changed_lines"]),
             mutants=int(str(item["mutants"])),
+            mutant_lines=tuple((int(line), int(count)) for line, count in mutant_lines),
         )
 
     @classmethod
@@ -297,12 +333,16 @@ class ModuleWork:
         testfiles = json.loads(item["testfiles"])
         if not isinstance(testfiles, list) or not all(isinstance(f, str) for f in testfiles):
             raise ValueError(f"testfiles of {item['module']} is not a JSON list of paths")
+        part, parts = (int(n) for n in item.get("part", "1/1").split("/"))
         return cls(
             module=item["module"],
             testfiles=tuple(testfiles),
             ranges=item["ranges"],
             mutants=int(item["mutants"]),
             measured=float(item["seconds"]) if "seconds" in item else None,
+            scope=item.get("scope", ""),
+            part=part,
+            parts=parts,
         )
 
     def to_group(self) -> dict[str, str]:
@@ -314,6 +354,9 @@ class ModuleWork:
         }
         if self.measured is not None:
             group["seconds"] = str(self.measured)
+        if self.part_label:
+            group["scope"] = self.scope
+            group["part"] = self.part_label
         return group
 
 
@@ -330,7 +373,7 @@ class Shard:
         # A lone module names its own check; a packed shard says how many it
         # carries, so nothing looks dropped; a services shard says so.
         label = (
-            self.work[0].module
+            self.work[0].label
             if len(self.work) == 1
             else f"shard {number}/{total} ({len(self.work)} modules)"
         )
@@ -345,7 +388,7 @@ class Shard:
 
 @dataclass(frozen=True)
 class ModuleRun:
-    module: str
+    work: ModuleWork
     exit_code: int
     # Why the shard never started the module: its deadline left no room.
     not_started: str = ""
@@ -382,6 +425,19 @@ def _compact(value: object) -> str:
 def _say(*lines: str) -> None:
     for line in lines:
         print(line, file=sys.stderr, flush=True)
+
+
+def isolated_children(requested: str | None, default: int) -> str:
+    """Return the mutant child count, held to the Redis DBs the suite isolates a worker in.
+
+    Past that many, worker k and k - DB_BLOCK_SIZE share a DB and one child's teardown
+    flushes the other's keys.
+    """
+    spec = importlib.util.spec_from_file_location("redis_dbs", REPO_ROOT / REDIS_DBS_MODULE)
+    assert spec is not None and spec.loader is not None
+    redis_dbs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(redis_dbs)
+    return str(min(int(requested or default), redis_dbs.DB_BLOCK_SIZE))
 
 
 def mutant_workers() -> int:
@@ -502,6 +558,74 @@ def cmd_matrix(_args: list[str]) -> int:
     return 0
 
 
+def _line_groups(
+    mutant_lines: Sequence[tuple[int, int]], seconds_per_mutant: float
+) -> list[list[int]]:
+    """Fill the changed lines, in order, into runs that each fit the shard budget.
+
+    A line is never cut, so a line over the budget on its own is a run of its own.
+    """
+    capacity = (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant
+    groups: list[list[int]] = [[]]
+    filled = 0
+    for line, n in sorted(mutant_lines):
+        if groups[-1] and filled + n > capacity:
+            groups.append([])
+            filled = 0
+        groups[-1].append(line)
+        filled += n
+    return groups
+
+
+def _clip(ranges: Sequence[Sequence[int]], low: float, high: float) -> list[list[int]]:
+    """Return the parts of `ranges` between line `low` and line `high`, both inclusive."""
+    clipped = ([max(start, low), min(end, high)] for start, end in ranges)
+    return [[int(start), int(end)] for start, end in clipped if start <= end]
+
+
+def _parts(work: ModuleWork, groups: list[list[int]]) -> list[ModuleWork]:
+    """Return one part per group of lines, each mutating the changed lines from the last part's end.
+
+    A measured module's seconds are shared out by mutants, each part paying the setup again.
+    """
+    ranges = json.loads(work.ranges)
+    bounds = [0, *(group[-1] for group in groups[:-1]), math.inf]
+    parts = []
+    for index, group in enumerate(groups):
+        mutants = sum(n for line, n in work.mutant_lines if line in group)
+        share = (
+            None
+            if work.measured is None
+            else MODULE_OVERHEAD_SECONDS
+            + (work.measured - MODULE_OVERHEAD_SECONDS) * mutants / work.mutants
+        )
+        scope = _clip(ranges, bounds[index] + 1, bounds[index + 1])
+        parts.append(
+            dataclasses.replace(
+                work,
+                mutants=mutants,
+                measured=share,
+                scope=_compact(scope),
+                part=index + 1,
+                parts=len(groups),
+            )
+        )
+    return parts
+
+
+def split(work: ModuleWork) -> list[ModuleWork]:
+    """Cut a module over the shard budget into the fewest parts that each fit it.
+
+    Each part mutates a contiguous run of the changed lines, so the parts' mutants are
+    disjoint (mutmut keeps a mutant by the line it starts on) and together are the
+    module's. A line is never cut, so a module may stay over the budget.
+    """
+    if work.cost <= SHARD_BUDGET_SECONDS or len(work.mutant_lines) < 2:
+        return [work]
+    seconds_per_mutant = (work.cost - MODULE_OVERHEAD_SECONDS) / work.mutants
+    return _parts(work, _line_groups(work.mutant_lines, seconds_per_mutant))
+
+
 def _spread(work: Sequence[ModuleWork], count: int) -> list[tuple[ModuleWork, ...]]:
     """Place the costliest module next onto the cheapest of `count` shards (LPT)."""
     packed: list[list[ModuleWork]] = [[] for _ in range(count)]
@@ -556,6 +680,32 @@ def pack(modules: Sequence[ModuleWork]) -> list[Shard]:
     ]
 
 
+def _run_durations(run: Path) -> dict[str, float]:
+    """Return the seconds one run measured per module, a split module's as if run whole.
+
+    A split module counts only when the run measured every one of its parts: their sum,
+    less the setup the extra parts paid.
+    """
+    durations: dict[str, float] = {}
+    parts: dict[str, dict[int, float]] = {}
+    totals: dict[str, int] = {}
+    for path in sorted(run.glob(f"*/{DURATIONS_FILE}")):
+        for label, seconds in json.loads(path.read_text()).items():
+            match = _PART_LABEL.fullmatch(label)
+            if match is None:
+                durations[label] = float(seconds)
+                continue
+            module = match["module"]
+            parts.setdefault(module, {})[int(match["part"])] = float(seconds)
+            totals[module] = int(match["parts"])
+    for module, measured in parts.items():
+        if sorted(measured) == list(range(1, totals[module] + 1)):
+            durations[module] = sum(measured.values()) - (len(measured) - 1) * (
+                MODULE_OVERHEAD_SECONDS
+            )
+    return durations
+
+
 def measured_durations(history: Path) -> dict[str, float]:
     """Read the seconds earlier runs measured per module; a newer run's measurement wins."""
     durations: dict[str, float] = {}
@@ -563,9 +713,8 @@ def measured_durations(history: Path) -> dict[str, float]:
         return durations
     runs = sorted((d for d in history.iterdir() if d.name.isdigit()), key=lambda d: -int(d.name))
     for run in runs:
-        for path in sorted(run.glob(f"*/{DURATIONS_FILE}")):
-            for module, seconds in json.loads(path.read_text()).items():
-                durations.setdefault(module, float(seconds))
+        for module, seconds in _run_durations(run).items():
+            durations.setdefault(module, seconds)
     return durations
 
 
@@ -652,7 +801,14 @@ def cmd_plan(_args: list[str]) -> int:
         dataclasses.replace(work, measured=measured.get(work.module))
         for work in unproven(_parse_matrix(changed_matrix()), history)
     ]
-    shards = pack(modules)
+    entries = [part for work in modules for part in split(work)]
+    for work in entries:
+        if work.part == 1 and work.parts > 1:
+            print(
+                f"{work.module} is estimated over the {SHARD_BUDGET_SECONDS}s shard budget — split "
+                f"into {work.parts} parts by changed line; it passes only if every part does"
+            )
+    shards = pack(entries)
     include = [shard.matrix_entry(n, len(shards)) for n, shard in enumerate(shards, start=1)]
     # The label alone is the matrix value, so the job row reads `mutation
     # (<label>)`; the job looks its group and pool up in shard_defs.
@@ -665,14 +821,14 @@ def cmd_plan(_args: list[str]) -> int:
             handle.write(f"shards={_compact([entry['label'] for entry in include])}\n")
             handle.write(f"shard_defs={_compact(shard_defs)}\n")
             handle.write(f"count={len(include)}\n")
-    if len(shards) < len(modules):
+    if len(shards) < len(entries):
         waves = math.ceil(len(shards) / MUTATION_WAVE)
         print(
-            f"{len(modules)} module(s) packed into {len(shards)} shards by estimated cost "
-            f"({waves} wave(s) of {MUTATION_WAVE})"
+            f"{len(entries)} module(s) or part(s) packed into {len(shards)} shards by estimated "
+            f"cost ({waves} wave(s) of {MUTATION_WAVE})"
         )
     else:
-        print(f"{len(modules)} module(s) to mutate, one shard each")
+        print(f"{len(entries)} module(s) or part(s) to mutate, one shard each")
     for entry, shard in zip(include, shards, strict=True):
         known = sum(work.measured is not None for work in shard.work)
         print(
@@ -805,19 +961,43 @@ def module_cap(work: ModuleWork, seconds_left: float) -> int | None:
     return cap if cap >= MIN_MODULE_CAP_SECONDS else None
 
 
-def run_module(work: ModuleWork, log_path: Path, env: dict[str, str], deadline: float) -> ModuleRun:
-    """Run `module` for one entry as its own process group, under a cap that ends by the deadline."""
-    cap = module_cap(work, deadline - time.monotonic())
+def cap_override() -> int | None:
+    """Return the operator's MUTMUT_CAP_SECONDS, which replaces every derived cap; None when unset."""
+    raw = os.environ.get(MUTMUT_CAP_ENV)
+    if raw is None:
+        return None
+    if not raw.isdigit() or int(raw) == 0:
+        raise UsageError(
+            f"{MUTMUT_CAP_ENV}={raw!r} is not a positive whole number of seconds — unset it to "
+            "derive each module's cap from its cost, or set it to give every module that cap"
+        )
+    return int(raw)
+
+
+def run_module(
+    work: ModuleWork, log_path: Path, env: dict[str, str], deadline: float, cap: int | None
+) -> ModuleRun:
+    """Run `module` for one entry as its own process group, under a cap that ends by the deadline.
+
+    A given cap is the operator's and is used as is; None derives it from the module's cost.
+    """
+    if cap is None:
+        cap = module_cap(work, deadline - time.monotonic())
     if cap is None:
         reason = (
             f"not started: the shard reached its {SHARD_DEADLINE_SECONDS}s deadline first "
             f"(this module was estimated at {int(work.cost)}s) — nothing was proven here"
         )
-        print(f"::error::mutation for {work.module} {reason}")
-        return ModuleRun(work.module, MUTMUT_TIMED_OUT, not_started=reason)
+        print(f"::error::mutation for {work.label} {reason}")
+        return ModuleRun(work, MUTMUT_TIMED_OUT, not_started=reason)
+    part = [work.scope, work.part_label] if work.part_label else []
     with log_path.open("a") as log:
         # mutation_report reads the marker line back, so the estimate goes on its own line.
-        log.write(f"=== {work.module} ===\nestimated {int(work.cost)}s, mutmut cap {cap}s\n")
+        log.write(
+            f"=== {work.module} ===\n"
+            f"{f'part {work.part_label}, ' if part else ''}"
+            f"estimated {int(work.cost)}s, mutmut cap {cap}s\n"
+        )
         log.flush()
         started = time.monotonic()
         proc = subprocess.Popen(
@@ -828,6 +1008,7 @@ def run_module(work: ModuleWork, log_path: Path, env: dict[str, str], deadline: 
                 work.module,
                 _compact(list(work.testfiles)),
                 work.ranges or "[]",
+                *part,
             ],
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -844,15 +1025,32 @@ def run_module(work: ModuleWork, log_path: Path, env: dict[str, str], deadline: 
     seconds = round(time.monotonic() - started, 1)
     if rc in report.TIMEOUT_EXIT_CODES:
         print(
-            f"::error::mutation for {work.module} exceeded its timeout and was killed "
+            f"::error::mutation for {work.label} exceeded its timeout and was killed "
             "— see the log for the last phase reached"
         )
-    return ModuleRun(work.module, rc, seconds=seconds)
+    return ModuleRun(work, rc, seconds=seconds)
 
 
 def _without_log_suffix(path: Path) -> str:
     text = str(path)
     return text.removesuffix(".log")
+
+
+def _run_verdict(run: ModuleRun, record_dir: Path) -> report.ModuleVerdict:
+    """Return a run's verdict: its record, else why it has none."""
+    work = run.work
+    if run.not_started:
+        return report.ModuleVerdict(
+            module=work.module,
+            status=Status.TIMED_OUT.value,
+            path=f"apps/api/{work.module}",
+            reason=run.not_started,
+            part=work.part_label,
+        )
+    record = record_dir / report.record_name(work.module, work.part_label)
+    if record.exists():
+        return report.from_dict(json.loads(record.read_text()))
+    return report.missing_record_verdict(work.module, run.exit_code, "apps/api", work.part_label)
 
 
 def write_history(
@@ -861,17 +1059,27 @@ def write_history(
     verdicts: Sequence[report.ModuleVerdict],
     durations: Path,
 ) -> None:
-    """Record what the next plan reads: each started module's seconds, and each clean one's proof."""
+    """Record what the next plan reads: each started run's seconds, and each clean whole module's proof.
+
+    A split module's parts run in different shards, so no one shard proves the module.
+    """
+    # A run stopped at its cap or the deadline measured the cap, not the module.
     durations.write_text(
-        json.dumps({run.module: run.seconds for run in runs if not run.not_started})
+        json.dumps(
+            {
+                run.work.label: run.seconds
+                for run, verdict in zip(runs, verdicts, strict=True)
+                if verdict.status != Status.TIMED_OUT
+            }
+        )
     )
-    planned = {entry.module: entry for entry in work}
+    whole = {entry.module: entry for entry in work if not entry.part_label}
     Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(
         json.dumps(
             {
-                verdict.module: planned[verdict.module].proof_key()
+                verdict.module: whole[verdict.module].proof_key()
                 for verdict in verdicts
-                if verdict.status == Status.PASS
+                if verdict.status == Status.PASS and verdict.module in whole
             }
         )
     )
@@ -879,8 +1087,13 @@ def write_history(
 
 def cmd_shard(_args: list[str]) -> int:
     # The step's clock starts with this process, CPU-slot wait included.
-    deadline = time.monotonic() + SHARD_DEADLINE_SECONDS
+    started = time.monotonic()
     os.chdir(REPO_ROOT)
+    try:
+        cap = cap_override()
+    except UsageError as exc:
+        print(f"::error::{exc}")
+        return 2
     raw = os.environ.get("GROUP", "")
     if not raw:
         print("::error::mutation shard started with no GROUP — the plan job did not emit one")
@@ -897,6 +1110,10 @@ def cmd_shard(_args: list[str]) -> int:
     if problem:
         print(f"::error::{problem}")
         return 1
+    # An operator's cap replaces the CI step's budget: every module gets all of it.
+    deadline = started + (
+        SHARD_DEADLINE_SECONDS if cap is None else len(work) * (cap + MODULE_WRAPUP_SECONDS)
+    )
 
     log_path = Path(os.environ.get("SHARD_LOG") or "shard.log").resolve()
     log_path.write_text("")
@@ -908,7 +1125,7 @@ def cmd_shard(_args: list[str]) -> int:
     shutil.rmtree(record_dir, ignore_errors=True)
     record_dir.mkdir(parents=True)
 
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(mutant_workers())
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
     print(f"mutation shard: {children} mutant worker(s), {children} host CPU token(s)", flush=True)
     env = {
         **os.environ,
@@ -919,7 +1136,7 @@ def cmd_shard(_args: list[str]) -> int:
     with cpu_slots(children), shard_base() as base:
         if base is not None:
             env["MUTMUT_SHARD_BASE"] = str(base)
-        runs = [run_module(entry, log_path, env, deadline) for entry in work]
+        runs = [run_module(entry, log_path, env, deadline, cap) for entry in work]
 
     # tail, never the whole file: a busy shard log is 13MB, and feeding that
     # through the runner's live-log pipe is where this step used to freeze.
@@ -929,22 +1146,7 @@ def cmd_shard(_args: list[str]) -> int:
         sys.stdout.write(handle.read().decode("utf-8", "replace"))
     sys.stdout.flush()
 
-    verdicts = []
-    for run in runs:
-        record = record_dir / report.record_name(run.module)
-        if run.not_started:
-            verdicts.append(
-                report.ModuleVerdict(
-                    module=run.module,
-                    status=Status.TIMED_OUT.value,
-                    path=f"apps/api/{run.module}",
-                    reason=run.not_started,
-                )
-            )
-        elif record.exists():
-            verdicts.append(report.from_dict(json.loads(record.read_text())))
-        else:
-            verdicts.append(report.missing_record_verdict(run.module, run.exit_code, "apps/api"))
+    verdicts = [_run_verdict(run, record_dir) for run in runs]
     report.report_shard(
         verdicts, repo_root=REPO_ROOT, verdict_out=verdict_root(), out=shard_verdict
     )
@@ -955,7 +1157,7 @@ def cmd_shard(_args: list[str]) -> int:
     if not failed:
         print("Mutation shard OK — every module clean")
         return 0
-    names = " ".join(run.module for run in failed)
+    names = ", ".join(run.work.label for run in failed)
     shard_lane = os.environ.get("SHARD_LANE")
     if shard_lane:
         # The shard's own row: its modules' verdicts carry the findings.
@@ -1001,6 +1203,13 @@ def _repo_paths(args: list[str]) -> list[str]:
 
 def cmd_local(args: list[str]) -> int:
     os.chdir(REPO_ROOT)
+    try:
+        cap = cap_override()
+    except UsageError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    if cap is not None:
+        print(f"mutation: {MUTMUT_CAP_ENV}={cap} — every module gets {cap}s, no shard deadline")
     refused = [p for p in _repo_paths(args) if not is_mutation_target(p)]
     if refused:
         print(
@@ -1046,7 +1255,7 @@ def _run_local(args: list[str]) -> int:
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
     jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(modules)), 4, budget), 1)
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(max(budget // jobs, 1))
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), max(budget // jobs, 1))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
@@ -1114,13 +1323,19 @@ def _run_local(args: list[str]) -> int:
 class ModuleRequest:
     module: str
     testfiles: tuple[str, ...]
+    # The PR's changed lines, which survivors are judged against.
     ranges: str
+    # The changed lines this run mutates: all of ranges, or one part's slice of them.
+    scope: str
+    # "i/k" when this run is part i of a module split into k, else "".
+    part: str = ""
 
     @classmethod
     def from_args(cls, args: list[str]) -> ModuleRequest:
         if not args:
             raise UsageError(
-                "usage: mutation.py module <module> [test-file] (e.g. app/services/foo.py)"
+                "usage: mutation.py module <module> [test-file] [ranges] [scope part] "
+                "(e.g. app/services/foo.py)"
             )
         module = args[0].removeprefix("apps/api/")
         if not module.startswith("app/"):
@@ -1133,17 +1348,17 @@ class ModuleRequest:
         # run scopes identically instead of to a scope that cannot fail.
         ranges = args[2] if len(args) > 2 else ""
         if not ranges:
-            scope = subprocess.run(
+            derived = subprocess.run(
                 [sys.executable, str(LIB / "mutation_matrix.py"), "--scope", module],
                 stdout=subprocess.PIPE,
                 text=True,
                 check=False,
                 cwd=REPO_ROOT,
             )
-            if scope.returncode != 0:
+            if derived.returncode != 0:
                 # The detector has already said why on stderr.
                 raise SystemExit(1)
-            ranges = scope.stdout.strip()
+            ranges = derived.stdout.strip()
             if ranges == EXCLUDED_SCOPE:
                 raise ExcludedModule(module)
         if ranges in ("", "[]"):
@@ -1159,7 +1374,22 @@ class ModuleRequest:
                 raise UsageError(
                     f"test file not found: {testfile} — pass it explicitly as the second argument."
                 )
-        return cls(module=module, testfiles=testfiles, ranges=ranges)
+        scope, part = _part_args(args[3:]) or (ranges, "")
+        return cls(module, testfiles, ranges, scope, part)
+
+
+def _part_args(args: list[str]) -> tuple[str, str] | None:
+    """Read arguments 4 and 5, a part's line scope and its i/k; None for a whole module."""
+    if not args:
+        return None
+    if len(args) != 2:
+        raise UsageError("arguments 4 and 5 come together: a part's line scope and its i/k")
+    scope, part = args
+    if scope in ("", "[]") or not re.fullmatch(r"[1-9]\d*/[1-9]\d*", part):
+        raise UsageError(
+            f"a part needs a non-empty line scope and an i/k label, got {scope!r} {part!r}"
+        )
+    return scope, part
 
 
 def _testfiles(arg: str) -> tuple[str, ...]:
@@ -1226,7 +1456,7 @@ def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
         "debug = true\n"
         f"pytest_add_cli_args_test_selection = [{selection}]\n"
         'pytest_add_cli_args = ["-p", "no:xdist", "-p", "mutmut_in_test_marker", '
-        '"-o", "timeout_func_only=true", "-o", '
+        '"-p", "mutmut_worker_slot", "-o", "timeout_func_only=true", "-o", '
         f"'addopts={PLUGIN_FENCE} --timeout={MUTANT_TEST_TIMEOUT}']\n"
     )
     pyproject = workdir / "pyproject.toml"
@@ -1236,8 +1466,9 @@ def configure_mutmut(request: ModuleRequest, workdir: Path) -> None:
 
 
 def mutmut_cap_seconds() -> int:
-    """Return the cap the shard gave this module; a bare `module` run gets the floor."""
-    return int(os.environ.get(MUTMUT_CAP_ENV) or MUTMUT_CAP_FLOOR_SECONDS)
+    """Return the cap the shard (or an operator) gave this module; a bare `module` run gets the floor."""
+    cap = cap_override()
+    return MUTMUT_CAP_FLOOR_SECONDS if cap is None else cap
 
 
 def _tee(source: IO[bytes], log: IO[bytes]) -> None:
@@ -1252,21 +1483,15 @@ def run_mutmut(
     request: ModuleRequest, venv: Path, workdir: Path, deadline: float
 ) -> tuple[int, str]:
     """Run mutmut in its own session until `deadline` (monotonic), teed into mutmut.log."""
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(mutant_workers())
-    # Contract tests flush a Redis DB keyed on PYTEST_XDIST_WORKER, which mutmut
-    # never sets: parallel mutants would flush each other's keys (a false kill).
-    if any(f.startswith(SERVICES_TIER) for f in request.testfiles):
-        children = "1"
-        _say(
-            f"mutation: {request.module} maps a contract test — one mutant worker so "
-            "real-Redis teardown cannot race"
-        )
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
+    (workdir / WORKER_SLOT_DIR).mkdir()
     env = {
         **os.environ,
         "MUTMUT_MAX_CHILDREN": children,
-        "MUTMUT_CHANGED_RANGES": request.ranges,
+        "MUTMUT_CHANGED_RANGES": request.scope,
         "MUTMUT_SCOPED_MODULE": request.module,
         IN_TEST_DIR_ENV: str(workdir / IN_TEST_DIR),
+        WORKER_SLOT_DIR_ENV: str(workdir / WORKER_SLOT_DIR),
         "PYTHONPATH": str(REPO_ROOT / "scripts" / "test")
         + os.pathsep
         + os.environ.get("PYTHONPATH", ""),
@@ -1347,8 +1572,9 @@ def failed_run_outcome(
         # "No covering test" is two facts: nothing mutatable on the changed lines
         # (silence is right), or executable lines no test reaches (the gap).
         # mutmut resolves [tool.mutmut] from the cwd, and only the workdir copy has it.
+        # Only the lines this run mutated: another part's lines are that part's to judge.
         gap = subprocess.run(
-            [str(venv), str(LIB / "mutation_gap.py"), str(API_ROOT / module), request.ranges],
+            [str(venv), str(LIB / "mutation_gap.py"), str(API_ROOT / module), request.scope],
             cwd=workdir,
             stdout=subprocess.PIPE,
             text=True,
@@ -1698,12 +1924,13 @@ def _record(request: ModuleRequest, outcome: Outcome, directory: Path) -> None:
             testfiles=list(request.testfiles),
             gap_lines=list(outcome.gap_lines),
             reason=outcome.reason or None,
+            part=request.part,
         ),
         API_ROOT / request.module,
         outcome.classified,
         outcome.diffs,
     )
-    report.write_record(directory / report.record_name(request.module), verdict)
+    report.write_record(directory / report.record_name(request.module, request.part), verdict)
     if verdict.survivors:
         print(report.render_report(verdict), flush=True)
 
@@ -1716,17 +1943,21 @@ def cmd_module(args: list[str]) -> int:
     record_dir = os.environ.get("MUTATION_VERDICT_DIR")
     try:
         request = ModuleRequest.from_args(args)
+        cap_override()
     except ExcludedModule:
         return 0
     except UsageError as exc:
         _say(str(exc))
         module = args[0].removeprefix("apps/api/") if args else ""
         if record_dir and module.startswith("app/"):
-            unrunnable = ModuleRequest(module=module, testfiles=(), ranges="")
+            part = args[4] if len(args) == 5 else ""
+            unrunnable = ModuleRequest(module, testfiles=(), ranges="", scope="", part=part)
             _record(unrunnable, Outcome(Status.ERROR, str(exc).splitlines()[0]), Path(record_dir))
         return 2
     venv = venv_python()
-    os.environ.setdefault("MUTMUT_MAX_CHILDREN", str(mutant_workers()))
+    os.environ["MUTMUT_MAX_CHILDREN"] = isolated_children(
+        os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers()
+    )
     workdir = workdir_base() / f".mutation-{os.getpid()}"
     signal.signal(signal.SIGTERM, _terminate)
     signal.signal(signal.SIGINT, _terminate)
