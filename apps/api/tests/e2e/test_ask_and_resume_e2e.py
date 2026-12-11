@@ -79,7 +79,7 @@ PASSED_ON = "Passed that on."
 
 def _answer_item(text: str) -> ToolCall:
     """Script the chat agent's answer to an open item; its item_id is filled once the question exists."""
-    return call("answer_open_item", {"item_id": "", "text": text}, call_id="tc_answer")
+    return call("answer_open_item", {"item_id": "", "answer": text}, call_id="tc_answer")
 
 
 def _aim_answer(stack: Stack, at: int, item_id: str) -> None:
