@@ -29,6 +29,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB, aggregate_order_by
 from sqlalchemy.engine import RowMapping
+from sqlalchemy.sql.elements import SQLCoreOperations
 
 from app.constants.briefing import BriefForm, BriefingKind
 from app.constants.notifications import DeliveryChannelType
@@ -175,13 +176,14 @@ def _card_payload() -> ColumnElement[object]:
     ).label("payload")
 
 
-_CARD_COLUMNS = (
-    BriefingRow.id,
-    BriefingRow.date,
-    BriefingRow.kind,
-    BriefingRow.edition,
-    _card_payload(),
-)
+def _card_columns() -> tuple[SQLCoreOperations[object], ...]:
+    return (
+        BriefingRow.id,
+        BriefingRow.date,
+        BriefingRow.kind,
+        BriefingRow.edition,
+        _card_payload(),
+    )
 
 
 class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUpdate]):
@@ -215,7 +217,9 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         return {**self._dump(doc), **_delivery_values(doc.delivery)}
 
     async def _cards(self, *where: ColumnElement[bool], limit: int = 0) -> list[BriefCardRecord]:
-        statement = select(*_CARD_COLUMNS).where(*where).order_by(*self._order_by(_ORDER_RECEIVED))
+        statement = (
+            select(*_card_columns()).where(*where).order_by(*self._order_by(_ORDER_RECEIVED))
+        )
         if limit:
             statement = statement.limit(limit)
         return [BriefCardRecord.model_validate(dict(row)) for row in await self._rows(statement)]
@@ -290,7 +294,7 @@ class BriefingsRepository(UserScopedPostgresRepository[BriefingModel, BriefingUp
         A city counts once, on the day its stamp first arrived.
         """
         firsts = (
-            select(*_CARD_COLUMNS)
+            select(*_card_columns())
             .distinct(_STAMP_CITY)
             .where(self._owned_by(user_id), _STAMP_CITY.is_not(None), _DELIVERED)
             .order_by(_STAMP_CITY, BriefingRow.date, BriefingRow.created_at)
