@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+from pydantic import BaseModel
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
@@ -164,6 +165,92 @@ class TestGlobalRepository:
             await PlansRepository().upsert("not-an-id", PlanUpdate(is_active=False))
 
 
+class TestGlobalRepositoryPrimitives:
+    async def test_find_with_no_arguments_returns_every_row_unpaged(self) -> None:
+        repo = PlansRepository()
+        for name in ("A", "B", "C"):
+            await repo.create(_plan(name=name))
+
+        assert len(await repo._find()) == 3
+
+    async def test_a_limit_without_a_sort_is_refused_by_name(self) -> None:
+        with pytest.raises(ValueError) as caught:
+            await PlansRepository()._find(limit=1)
+
+        assert str(caught.value) == "a limit without a sort picks arbitrary rows: name the sort"
+
+    async def test_an_empty_update_names_what_is_wrong_and_how_to_fix_it(self) -> None:
+        repo = PlansRepository()
+        created = await repo.create(_plan())
+
+        with pytest.raises(EmptyUpdateError) as caught:
+            await repo.update(created.id, PlanUpdate())
+
+        assert caught.value.message == "update contains no fields to set"
+        assert (
+            caught.value.why == "a write that changes nothing is a bug (a typo'd or empty update)"
+        )
+        assert caught.value.fix == "set at least one field on the update model"
+
+    async def test_a_write_naming_only_updated_at_is_a_touch_of_the_identity(self) -> None:
+        class OnlyUpdatedAt(BaseModel):
+            updated_at: datetime
+
+        values = PlansRepository()._set_values(OnlyUpdatedAt(updated_at=datetime.now(UTC)))
+
+        assert list(values) == ["id"]
+
+    async def test_a_touch_with_no_values_assigns_the_identity_to_itself(self) -> None:
+        values = PlansRepository()._touching({})
+
+        assert list(values) == ["id"]
+        assert str(values["id"]) == "subscription_plans.id"
+
+    async def test_a_nested_model_in_a_json_column_keeps_only_the_fields_that_were_set(
+        self,
+    ) -> None:
+        class Inner(BaseModel):
+            a: int = 1
+            b: int = 2
+
+        class Nested(BaseModel):
+            value: Inner
+
+        repo = InstanceSettingsRepository()
+        await repo.upsert("nested_key", Nested(value=Inner(a=5)))
+
+        stored = await repo.get("nested_key")
+        assert stored is not None
+        assert stored.value == {"a": 5}
+
+    async def test_a_result_without_a_rowcount_counts_zero_rows(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = PlansRepository()
+
+        async def execute(statement: object) -> object:
+            return object()
+
+        monkeypatch.setattr(repo, "_execute", execute)
+
+        assert await repo._rowcount(repo._delete_statement()) == 0
+
+    async def test_an_insert_that_returns_no_row_is_a_repository_error_naming_the_table(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        repo = PlansRepository()
+
+        async def returns_nothing(statement: object) -> None:
+            return None
+
+        monkeypatch.setattr(repo, "_one", returns_nothing)
+
+        with pytest.raises(RepositoryError) as caught:
+            await repo.create(_plan())
+
+        assert str(caught.value) == "subscription_plans insert returned no row"
+
+
 class TestErrors:
     async def test_a_unique_violation_is_already_exists(self) -> None:
         repo = ProcessedWebhooksRepository()
@@ -206,6 +293,28 @@ class TestUserScopedRepository:
         assert await repo.delete(created.id, user_id=stranger) is False
         assert await repo.count_for_user(stranger) == 0
         assert await repo.get(created.id, user_id=owner) == created
+
+    async def test_the_owner_updates_counts_and_lists_only_their_own_rows(
+        self, make_user: MakeUser
+    ) -> None:
+        repo = CheckoutSessionsRepository()
+        owner = await make_user(new_object_id())
+        other = await make_user(new_object_id())
+        mine = await repo.create(_session(owner, session_id="mine_1"))
+        await repo.create(_session(owner, session_id="mine_2"))
+        await repo.create(_session(other, session_id="theirs_1"))
+
+        updated = await repo.update(
+            mine.id,
+            user_id=owner,
+            update=_session(owner, session_id="mine_1", product_id="pdt_new"),
+        )
+
+        assert updated is not None and updated.product_id == "pdt_new"
+        assert await repo.count_for_user(owner) == 2
+        assert await repo.count_for_user(other) == 1
+        listed = await repo.list_for_user(owner)
+        assert sorted(s.session_id for s in listed) == ["mine_1", "mine_2"]
 
     async def test_list_for_user_sorts_and_pages(self, make_user: MakeUser) -> None:
         repo = CheckoutSessionsRepository()
@@ -277,6 +386,93 @@ class TestMisconfiguration:
                 uses_object_id = True
                 identity_field = "dodo_product_id"
 
+    def test_extra_fields_error_names_the_model_and_the_table_and_how_to_fix(self) -> None:
+        class Loose(StoredDocument, extra="allow"):
+            name: str
+
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Repo(PostgresRepository[Loose, PlanUpdate]):
+                table = SubscriptionPlanRow
+                document_model = Loose
+                update_model = PlanUpdate
+                uses_object_id = True
+
+        assert caught.value.message == "Loose allows extra fields SubscriptionPlanRow cannot store"
+        assert caught.value.fix == "declare every stored field on the document model"
+
+    def test_unmapped_fields_error_lists_each_one_sorted(self) -> None:
+        class Stray(StoredDocument):
+            webhook_id: str
+            b_stray: str = ""
+            a_stray: str = ""
+
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Repo(PostgresRepository[Stray, ProcessedWebhookUpdate]):
+                table = ProcessedWebhookRow
+                document_model = Stray
+                update_model = ProcessedWebhookUpdate
+                uses_object_id = True
+
+        assert caught.value.message == (
+            "_Repo: a_stray, b_stray, id have no column in processed_webhooks"
+        )
+        assert (
+            caught.value.fix
+            == "add the columns in a migration, or drop the fields from the document"
+        )
+
+    def test_blank_is_null_on_a_missing_or_not_nullable_column_is_refused(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Repo(PlansRepository):
+                blank_is_null = frozenset(("name", "zzz_missing"))
+
+        assert caught.value.message == (
+            "_Repo.blank_is_null names name, zzz_missing, not nullable columns of subscription_plans"
+        )
+
+    def test_blank_is_null_on_a_nullable_column_is_accepted(self) -> None:
+        class _Repo(PlansRepository):
+            blank_is_null = frozenset(("description",))
+
+        assert _Repo.blank_is_null == frozenset(("description",))
+
+    def test_an_identity_field_that_is_not_a_column_is_refused(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Repo(ProcessedWebhooksRepository):
+                identity_field = "no_such_column"
+
+        assert caught.value.message == "_Repo.identity_field 'no_such_column' is not a column"
+
+    def test_the_id_keyed_and_the_business_keyed_layouts_are_both_accepted(self) -> None:
+        class _ById(PlansRepository):
+            pass
+
+        class _ByBusinessKey(ProcessedWebhooksRepository):
+            pass
+
+        assert _ById.identity_field == "id"
+        assert _ByBusinessKey.identity_field == "webhook_id"
+
+    def test_a_business_key_that_also_keeps_an_id_says_why_and_how_to_fix(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Repo(PostgresRepository[PlanDocument, PlanUpdate]):
+                table = SubscriptionPlanRow
+                document_model = PlanDocument
+                update_model = PlanUpdate
+                uses_object_id = True
+                identity_field = "dodo_product_id"
+
+        assert caught.value.message == (
+            "subscription_plans is keyed by dodo_product_id and also has an id"
+        )
+        assert caught.value.why == "a row has one identity; a second one drifts from the first"
+        assert caught.value.fix == "make dodo_product_id the primary key and drop the id column"
+
 
 class TestOrdering:
     def test_a_column_that_is_never_null_orders_plainly_so_its_index_serves_the_sort(self) -> None:
@@ -293,4 +489,14 @@ class TestOrdering:
 
         assert str(latest_read.compile(dialect=postgresql.dialect())) == (
             "notifications.read_at DESC NULLS LAST"
+        )
+
+    def test_ascending_orders_a_never_null_column_plainly_and_a_nullable_one_nulls_first(
+        self,
+    ) -> None:
+        plain, nullable = notification_repository._order_by([("created_at", 1), ("read_at", 1)])
+
+        assert str(plain.compile(dialect=postgresql.dialect())) == "notifications.created_at ASC"
+        assert str(nullable.compile(dialect=postgresql.dialect())) == (
+            "notifications.read_at ASC NULLS FIRST"
         )
