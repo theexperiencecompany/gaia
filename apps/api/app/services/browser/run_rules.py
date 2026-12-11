@@ -13,8 +13,11 @@ from app.browser_host.user_only import BROWSER_ERROR_SCHEMES
 from app.browser_host.wire import PageLoad
 from app.config.settings import settings
 from app.constants.browser import SECURITY_WARNING_UNNAMED, SERVER_ERROR_STATUS
-from app.utils.written_urls import written_urls
 
+#: A web address as a user writes one in a message, up to the space or bracket after it.
+_WRITTEN_URL = re.compile(r"https?://[^\s<>\"'()\[\]]+", re.IGNORECASE)
+#: What may follow a URL in a sentence without being part of it.
+_SENTENCE_END = ".,;:!?"
 #: A URL's scheme, which a model may change (http for https) when it repeats the URL.
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _WWW = "www."
@@ -38,7 +41,11 @@ def _bare(url: str) -> str:
 def as_written(url: str, said_by_user: tuple[str, ...]) -> str:
     """Return the URL the user wrote that url repeats apart from its scheme, a trailing slash or letter case; else url."""
     wanted = _bare(url)
-    written = (theirs for words in said_by_user for theirs in written_urls(words))
+    written = (
+        found.group(0).rstrip(_SENTENCE_END)
+        for words in said_by_user
+        for found in _WRITTEN_URL.finditer(words)
+    )
     return next((theirs for theirs in written if _bare(theirs) == wanted), url)
 
 

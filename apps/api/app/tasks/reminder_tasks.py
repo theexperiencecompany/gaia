@@ -3,7 +3,6 @@
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.decorators.entitlements import capture_paywall_block, is_paid
 from app.models.notification.details_models import ReminderNotification
-from app.models.notification.notice_facts import ReminderFired
 from app.models.notification.notification_models import (
     NotificationContent,
     NotificationRequest,
@@ -18,9 +17,7 @@ from app.models.reminder_models import (
 from app.models.scheduler_models import TaskOutcome
 from app.services.analytics_service import capture
 from app.services.delivery.chat_channel import ProactiveTarget, proactive_destination
-from app.services.notification.notice_writer import write_notice
 from app.services.notification_service import notification_service
-from app.utils.message_breaks import bubbles_as_paragraphs
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.reminders import ReminderCompleted
 from shared.py.wide_events import log
@@ -31,11 +28,15 @@ from shared.py.wide_events import log
 PAYWALL_FEATURE_REMINDER = "reminder"
 
 
+def _reminder_text(payload: StaticReminderPayload) -> str:
+    """Return the reminder in the user's own words: its title, then its body when it has one."""
+    return "\n".join(part for part in (payload.title, payload.body) if part)
+
+
 async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget | None:
     """Fire a static reminder through the one notify pipeline; return where routing found the user.
 
-    The message is written from the reminder's own words. The id is the reminder's
-    occurrence, so a retried job sends nothing twice.
+    The id is the reminder's occurrence, so a retried job sends nothing twice.
     """
     if not isinstance(reminder.payload, StaticReminderPayload):
         raise ValueError("Invalid payload type for static reminder")
@@ -43,10 +44,6 @@ async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget |
     if not reminder.id:
         raise ValueError("Reminder must have an ID")
 
-    message = await write_notice(
-        reminder.user_id,
-        ReminderFired(title=reminder.payload.title, body=reminder.payload.body),
-    )
     notified = await notification_service.notify(
         NotificationRequest(
             id=notification_id(
@@ -55,14 +52,12 @@ async def _execute_static_reminder(reminder: ReminderModel) -> ProactiveTarget |
             user_id=reminder.user_id,
             source=NotificationSourceEnum.AI_REMINDER,
             priority=1,
-            content=NotificationContent(
-                title=reminder.payload.title, body=bubbles_as_paragraphs(message)
-            ),
+            content=NotificationContent(title=reminder.payload.title, body=reminder.payload.body),
             details=ReminderNotification(kind=NotificationKind.REMINDER, reminder_id=reminder.id),
             # The user set this reminder for now: quiet hours do not hold it.
             message_class=ProactiveMessageClass.USER_TIMED,
             conversation_id=reminder.source_conversation_id,
-            message=message,
+            message=_reminder_text(reminder.payload),
         )
     )
     log.info("Static reminder sent notification", reminder_id=reminder.id, user_id=reminder.user_id)

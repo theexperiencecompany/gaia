@@ -66,7 +66,6 @@ from app.models.notification.details_models import (
     WorkflowFailedNotification,
     WorkflowPausedNotification,
 )
-from app.models.notification.notice_facts import NoticeLink, WorkflowPaused
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -97,6 +96,7 @@ from app.models.workflow_models import (
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
+from app.services.briefing.formats import listed
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
@@ -110,7 +110,6 @@ from app.services.conversation.work_log import (
 from app.services.cost_budget import format_reset_date
 from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
 from app.services.links.service import attach_link
-from app.services.notification.notice_writer import write_notice
 from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of, take_question_of
 from app.services.quiet_hours import message_class
@@ -171,7 +170,6 @@ from app.services.workflow.service import WorkflowService
 from app.utils.auth_utils import OwnerNotFoundError, require_owner
 from app.utils.errors import create_error
 from app.utils.integration_links import integration_connect_path
-from app.utils.message_breaks import bubbles_as_paragraphs
 from app.utils.occurrence import parse_occurrence_stamp
 from app.utils.redis_utils import RedisPoolManager
 from app.utils.timezone import Timezone, format_local_time
@@ -566,6 +564,20 @@ async def _limit_notice_already_sent(workflow: Workflow) -> bool:
     return not await workflow_repository.claim_limit_notice(workflow.user_id, workflow.id)
 
 
+def _paused_notice_text(workflow_title: str, missing: list[IntegrationRef]) -> str:
+    """Say which workflow paused, for which apps, with a link that reconnects each one."""
+    frontend = settings.FRONTEND_URL.rstrip("/")  # pragma: no mutate — "XX/XX" strips the same "/"
+    apps = listed([ref.name for ref in missing])
+    verb = "isn't" if len(missing) == 1 else "aren't"
+    links = listed(
+        [f"[{ref.name}]({frontend}{integration_connect_path(ref.id)})" for ref in missing]
+    )
+    return (
+        f"{workflow_title} is paused because {apps} {verb} connected. "
+        f"Reconnect {links} and it'll resume automatically."
+    )
+
+
 async def _notify_workflow_paused_for_integrations(
     workflow: Workflow, missing: list[IntegrationRef], fired_at: datetime
 ) -> None:
@@ -576,15 +588,8 @@ async def _notify_workflow_paused_for_integrations(
     message, not one per occurrence.
     """
     first = missing[0]
-    connect_path = integration_connect_path(first.id)
-    frontend = settings.FRONTEND_URL.rstrip("/")  # pragma: no mutate — "XX/XX" strips the same "/"
-    facts = WorkflowPaused(
-        workflow_title=workflow.title,
-        missing_apps=tuple(ref.name for ref in missing),
-        reconnect=NoticeLink(label=first.name, url=f"{frontend}{connect_path}"),
-    )
+    message = _paused_notice_text(workflow.title, missing)
     try:
-        message = await write_notice(workflow.user_id, facts)
         await notification_service.notify(
             NotificationRequest(
                 id=notification_id(
@@ -595,7 +600,7 @@ async def _notify_workflow_paused_for_integrations(
                 type=NotificationType.WARNING,
                 content=NotificationContent(
                     title=workflow.title,
-                    body=bubbles_as_paragraphs(message),
+                    body=message,
                     actions=[
                         NotificationAction(
                             type=ActionType.REDIRECT,
@@ -603,7 +608,7 @@ async def _notify_workflow_paused_for_integrations(
                             style=ActionStyle.PRIMARY,
                             config=ActionConfig(
                                 redirect=RedirectConfig(
-                                    url=connect_path,
+                                    url=integration_connect_path(first.id),
                                     open_in_new_tab=False,
                                     close_notification=True,
                                 )

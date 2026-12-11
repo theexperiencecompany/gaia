@@ -12,7 +12,6 @@ from app.utils.message_breaks import (
     PARTIAL_MESSAGE_BREAK_RE,
     _partial_sequence,
     _word_prefixes,
-    bubbles_as_paragraphs,
     count_message_breaks,
     is_only_message_breaks,
     normalize_message_breaks,
@@ -276,16 +275,6 @@ class TestNormalizeMessageBreaks:
     def test_is_idempotent(self) -> None:
         once = normalize_message_breaks(f"{BR}a{BR * 2}b{BR}")
         assert normalize_message_breaks(once) == once
-
-
-class TestBubblesAsParagraphs:
-    def test_each_bubble_is_its_own_paragraph(self) -> None:
-        assert bubbles_as_paragraphs(f"{BR}Stretch now.{BR * 2}Then water.{BR}") == (
-            "Stretch now.\n\nThen water."
-        )
-
-    def test_a_single_bubble_is_trimmed_only(self) -> None:
-        assert bubbles_as_paragraphs("  Stretch now.\n") == "Stretch now."
 
 
 class TestOnlyBreaksSoFar:

@@ -59,7 +59,7 @@ from app.services.todo_activity import (
     record_run_finished,
     run_finished_marker,
 )
-from app.utils.message_breaks import bubbles_as_paragraphs
+from app.utils.message_breaks import split_message_bubbles
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 from shared.py.analytics import UserId
@@ -283,7 +283,9 @@ async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
             id=notification_id(todo.user_id, "todo_run", finished.run_id),
             user_id=todo.user_id,
             source=NotificationSourceEnum.BACKGROUND_JOB,
-            content=NotificationContent(title=todo.title, body=bubbles_as_paragraphs(message)),
+            content=NotificationContent(
+                title=todo.title, body="\n\n".join(split_message_bubbles(message))
+            ),
             details=TodoNotification(kind=NotificationKind.TODO, todo_id=todo.id),
             message=message,
             message_class=finished.message_class,

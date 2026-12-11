@@ -13,7 +13,6 @@ import pytest
 from app.constants.notifications import NotificationKind, ProactiveMessageClass
 from app.models.chat_models import ConversationSource
 from app.models.notification.details_models import ReminderNotification
-from app.models.notification.notice_facts import ReminderFired
 from app.models.notification.notification_models import notification_id
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
@@ -69,7 +68,7 @@ async def test_reminder_without_id_raises() -> None:
 
 
 async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
-    notify: AsyncMock, write_notice: AsyncMock
+    notify: AsyncMock,
 ) -> None:
     await _execute_static_reminder(_reminder(occurrence_count=3, source_conversation_id="conv-1"))
 
@@ -77,11 +76,7 @@ async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
     assert request.id == notification_id(USER_ID, "reminder", REMINDER_ID, "3")
     assert request.content.title == "Water the plants"
     # Regression: code wrapped the title in bold markup, which Telegram showed as asterisks.
-    write_notice.assert_awaited_once_with(
-        USER_ID, ReminderFired(title="Water the plants", body="Now")
-    )
-    written = write_notice.return_value
-    assert (request.message, request.content.body) == (written, written)
+    assert (request.message, request.content.body) == ("Water the plants\nNow", "Now")
     assert request.conversation_id == "conv-1"
     # Routed by the pipeline, not pinned by the producer.
     assert request.channels == []
@@ -201,13 +196,10 @@ async def test_a_reminder_with_no_id_is_refused_and_named_in_the_wide_event() ->
     mock_capture.assert_not_called()
 
 
-async def test_a_reminder_whose_message_cannot_be_written_fails_and_sends_nothing(
-    notify: AsyncMock, write_notice: AsyncMock
-) -> None:
-    """No template stands in for the model: the job fails loudly and the scheduler sees it."""
-    write_notice.side_effect = TimeoutError("model timed out")
+async def test_a_reminder_without_a_body_is_its_title_alone(notify: AsyncMock) -> None:
+    await _execute_static_reminder(
+        _reminder(payload=StaticReminderPayload(title="Stretch your back", body=""))
+    )
 
-    with pytest.raises(TimeoutError):
-        await _execute_static_reminder(_reminder())
-
-    notify.assert_not_awaited()
+    (request,) = notify.await_args.args
+    assert request.message == "Stretch your back"

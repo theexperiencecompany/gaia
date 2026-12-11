@@ -205,17 +205,15 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     mongo_db, delivered: Delivered
 ) -> None:
     reminder = _reminder(str(LINKED_OID))
-    written = "Time to stretch: stand up for a minute."
 
-    # The model is the one boundary faked here; the notice must carry its text unchanged.
-    with patch("app.tasks.reminder_tasks.write_notice", AsyncMock(return_value=written)):
-        await _execute_static_reminder(reminder)
-        await _execute_static_reminder(reminder)
+    await _execute_static_reminder(reminder)
+    await _execute_static_reminder(reminder)
 
     (stored,) = await _notifications(mongo_db, str(LINKED_OID))
     assert stored["status"] == "delivered"
     (notice,) = await _notices(mongo_db)
-    assert notice["text"] == written
+    # The user's own words, as they wrote them: no bold title, no model in between.
+    assert notice["text"] == "Stretch\nStand up for a minute"
     # The bot hears it as one wake to follow the DM, where its follower renders the notice.
     (wake,) = delivered.bot_messages
     envelope = OutboundMessageEnvelope.model_validate(wake)
