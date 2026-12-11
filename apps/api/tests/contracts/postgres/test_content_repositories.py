@@ -270,6 +270,14 @@ class TestSupportRequests:
         assert await repo.delete_for_requester(user_id=USER, email="u@example.com") == 2
         assert await repo.get(kept.id) is not None
 
+    async def test_erasure_takes_a_request_by_the_users_id_whatever_email_it_carried(self, repo):
+        await repo.create(_request(user_email="old-address@example.com"))
+        await repo.create(_request(user_id=OTHER, user_email="u@example.com"))
+        kept = await repo.create(_request(user_id=OTHER, user_email="other@example.com"))
+
+        assert await repo.delete_for_requester(user_id=USER, email="u@example.com") == 2
+        assert await repo.get(kept.id) is not None
+
 
 class TestSearchUrls:
     async def test_a_url_is_cached_once_and_the_first_copy_wins(self, pg_engine):
