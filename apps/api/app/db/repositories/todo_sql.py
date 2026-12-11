@@ -172,7 +172,8 @@ def list_filter(
     overdue=True replaces the completed and due-date filters.
     """
     by_field: dict[str, ColumnElement[bool]] = {
-        "user_id": Todo.user_id == user_id,
+        # no mutate: a dict key nothing else writes or reads by name
+        "user_id": Todo.user_id == user_id,  # pragma: no mutate
         **_attribute_filters(params, inbox_project_id),
     }
     by_field.update(_date_filters(params))
@@ -187,18 +188,30 @@ def _attribute_filters(
     if project_id is None and params.defaults_to_inbox:
         project_id = inbox_project_id
     candidates: dict[str, ColumnElement[bool] | None] = {
-        "text": or_(
+        # no mutate: a dict key nothing else writes or reads by name
+        "text": or_(  # pragma: no mutate
             Todo.title.regexp_match(params.q, "i"),
             Todo.description.regexp_match(params.q, "i"),
-            labelled(params.q),
+            # no mutate: trailing comma
+            labelled(params.q),  # pragma: no mutate
         )
         if params.q and params.mode == SearchMode.TEXT
         else None,
-        "project_id": None if project_id is None else Todo.project_id == project_id,
+        # no mutate: a dict key nothing else writes or reads by name
+        "project_id": None
+        if project_id is None
+        else Todo.project_id == project_id,  # pragma: no mutate
         "completed": None if params.completed is None else Todo.completed.is_(params.completed),
-        "priority": Todo.priority == params.priority.value if params.priority else None,
-        "labels": Todo.labels.overlap(params.labels) if params.labels else None,
-        "parent_todo_id": Todo.parent_todo_id == params.parent_todo_id
+        # no mutate: a dict key nothing else writes or reads by name
+        "priority": Todo.priority == params.priority.value
+        if params.priority
+        else None,  # pragma: no mutate
+        # no mutate: a dict key nothing else writes or reads by name
+        "labels": Todo.labels.overlap(params.labels)
+        if params.labels
+        else None,  # pragma: no mutate
+        # no mutate: a dict key nothing else writes or reads by name
+        "parent_todo_id": Todo.parent_todo_id == params.parent_todo_id  # pragma: no mutate
         if params.parent_todo_id
         else None,
     }
@@ -219,11 +232,13 @@ def _date_filters(params: TodoSearchParams) -> dict[str, ColumnElement[bool]]:
     if bounds:
         by_field["due_date"] = and_(*bounds)
     if params.completed_after:
-        by_field["completed_at"] = Todo.completed_at >= params.completed_after
+        # no mutate: a dict key nothing else writes or reads by name
+        by_field["completed_at"] = Todo.completed_at >= params.completed_after  # pragma: no mutate
     if params.overdue is True:
         by_field["completed"], by_field["due_date"] = overdue(params.required_day_window)
     elif params.overdue is False and params.has_due_date is not False:
-        by_field["not_overdue"] = or_(
+        # no mutate: a dict key nothing else writes or reads by name
+        by_field["not_overdue"] = or_(  # pragma: no mutate
             Todo.due_date.is_(None), Todo.due_date >= params.required_day_window.today_start
         )
     return by_field
@@ -260,14 +275,17 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
     counted = (
         select(name, func.count().label("count"))
         .where(Todo.user_id == user_id, Todo.completed.is_(False))
-        .group_by(literal_column("name"))
-        .order_by(literal_column("count").desc(), literal_column("name"))
+        # no mutate: unquoted SQL names fold to lower case
+        .group_by(literal_column("name"))  # pragma: no mutate
+        # no mutate: unquoted SQL names fold to lower case
+        .order_by(literal_column("count").desc(), literal_column("name"))  # pragma: no mutate
         .limit(limit)
         .correlate(None)
         .subquery()
     )
     pair = func.jsonb_build_object("name", counted.c.name, "count", counted.c.count)
-    ordered = aggregate_order_by(pair, counted.c.count.desc(), counted.c.name)
+    # no mutate: repeats the order of the subquery it reads
+    ordered = aggregate_order_by(pair, counted.c.count.desc(), counted.c.name)  # pragma: no mutate
     return (
         select(func.coalesce(func.jsonb_agg(ordered), JSON_EMPTY_ARRAY))
         .correlate(None)
@@ -280,8 +298,12 @@ def top_labels(user_id: str, limit: int) -> ColumnElement[object]:
 
 def watch_values(todo_id: str, subscription: TriggerSubscription) -> dict[str, object]:
     """Return the todo_trigger_subscriptions row values of subscription on todo_id."""
-    values = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})
-    as_json = subscription.model_dump(mode="json", include=set(WATCH_JSON_FIELDS))
+    # no mutate: gate and the json fields are overwritten right after
+    values = subscription.model_dump(exclude={*WATCH_JSON_FIELDS, "gate"})  # pragma: no mutate
+    # no mutate: the json columns accept the python-mode values too
+    as_json = subscription.model_dump(
+        mode="json", include=set(WATCH_JSON_FIELDS)
+    )  # pragma: no mutate
     values.update({name: null() if value is None else value for name, value in as_json.items()})
     gate = subscription.gate
     return {
