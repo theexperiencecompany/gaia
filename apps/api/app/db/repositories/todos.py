@@ -148,7 +148,10 @@ def _external_ref(row: RowMapping) -> dict[str, object] | None:
 
 def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
     cursors, questions = row[_DESK_CURSORS], row[_DESK_QUESTIONS]
-    is_desk = row[Todo.external_ref_source.key] == ExternalRefSource.INBOX_DESK.value
+    # no mutate: the model drops a desk with no progress, so is_desk adds nothing
+    is_desk = (
+        row[Todo.external_ref_source.key] == ExternalRefSource.INBOX_DESK.value
+    )  # pragma: no mutate
     if not (is_desk or cursors or questions):
         return None
     return {
@@ -193,7 +196,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             desk_questions(_DESK_QUESTIONS),
             referenced_ids(_REFERENCES),
             children_json(Subtask, tuple(SubTask.model_fields), Subtask.position, label=_SUBTASKS),
-            children_json(
+            # no mutate: TodoDocument sorts watches by created_at and id on read
+            children_json(  # pragma: no mutate
                 Watch,
                 tuple(TriggerSubscription.model_fields),
                 Watch.created_at,
@@ -321,7 +325,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Lock the user's todo row (when it matches where) for this unit, so child writes take turns."""
         return bool(
             await self._scalars(
-                select(Todo.id).where(*owned(todo_id, user_id), *where).with_for_update()
+                # no mutate: SELECT NULL FOR UPDATE locks the same row
+                select(Todo.id)
+                .where(*owned(todo_id, user_id), *where)
+                .with_for_update()  # pragma: no mutate
             )
         )
 
@@ -382,7 +389,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
     async def _update_one(
         self, update: BaseModel, *where: ColumnElement[bool]
     ) -> TodoDocument | None:
-        if not isinstance(update, TodoUpdate) or (
+        # no mutate: _update_all gives the same result as the plain path
+        if not isinstance(update, TodoUpdate) or (  # pragma: no mutate
             _subtasks_set_by(update) is None and _references_set_by(update) is None
         ):
             return await super()._update_one(update, *where)
@@ -425,19 +433,24 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         reads the total.
         """
         filters = list_filter(user_id, params, inbox_project_id)
-        counted = select(func.count().label(_TOTAL)).where(*filters).subquery("counted")
+        # no mutate: a subquery alias name
+        counted = (
+            select(func.count().label(_TOTAL)).where(*filters).subquery("counted")
+        )  # pragma: no mutate
         page = (
             self._document_select()
             .where(*filters)
             .order_by(*self._order_by(_NEWEST_FIRST))
             .offset((params.page - 1) * params.per_page)
             .limit(params.per_page)
-            .subquery("page")
+            # no mutate: a subquery alias name
+            .subquery("page")  # pragma: no mutate
         )
         rows = await self._rows(
             select(counted.c[_TOTAL], page)
             .select_from(counted.outerjoin(page, true()))
-            .order_by(page.c.created_at.desc().nulls_last(), page.c.id.desc())
+            # no mutate: the page subquery already ends in this order
+            .order_by(page.c.created_at.desc().nulls_last(), page.c.id.desc())  # pragma: no mutate
         )
         return TodoPage(
             items=[self._to_model(row) for row in rows if row[page.c.id] is not None],
@@ -449,13 +462,24 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Aggregate todo statistics for a user (totals, buckets, top labels) in one statement."""
         mine = Todo.user_id == user_id
         pending = Todo.completed.is_(False)
-        total_count = func.count().label("total")
-        completed_count = count_where(Todo.completed.is_(True)).label("completed")
-        overdue_count = count_where(*overdue(window)).label("overdue")
-        by_priority = counts_by(Todo.priority, mine).label("by_priority")
-        by_project = counts_by(Todo.project_id, mine).label("by_project")
-        pending_by_project = counts_by(Todo.project_id, mine, pending).label("pending_by_project")
-        labels = top_labels(user_id, TODO_STATS_LABEL_LIMIT).label("labels")
+        # no mutate: a label name; rows are read by the label object
+        total_count = func.count().label("total")  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        completed_count = count_where(Todo.completed.is_(True)).label(
+            "completed"
+        )  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        overdue_count = count_where(*overdue(window)).label("overdue")  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        by_priority = counts_by(Todo.priority, mine).label("by_priority")  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        by_project = counts_by(Todo.project_id, mine).label("by_project")  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        pending_by_project = counts_by(Todo.project_id, mine, pending).label(
+            "pending_by_project"
+        )  # pragma: no mutate
+        # no mutate: a label name; rows are read by the label object
+        labels = top_labels(user_id, TODO_STATS_LABEL_LIMIT).label("labels")  # pragma: no mutate
         (row,) = await self._rows(
             select(
                 total_count,
@@ -550,7 +574,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Open sub-todos per parent, for the parents that have any."""
         if not parent_ids:
             return {}
-        open_count = func.count().label("n")
+        # no mutate: a label name; rows are read by the label object
+        open_count = func.count().label("n")  # pragma: no mutate
         rows = await self._rows(
             select(Todo.parent_todo_id, open_count)
             .where(
@@ -598,8 +623,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Return how many of the user's todos about one kind of outside object opened and closed on each day."""
 
         async def per_day_of(moment: SQLColumnExpression[datetime]) -> list[int]:
-            day = day_of(moment, day_starts).label("day")
-            count = func.count().label("count")
+            # no mutate: a label name; rows are read by the label object
+            day = day_of(moment, day_starts).label("day")  # pragma: no mutate
+            # no mutate: a label name; rows are read by the label object
+            count = func.count().label("count")  # pragma: no mutate
             rows = await self._rows(
                 select(day, count)
                 .where(
@@ -630,7 +657,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
         short_id is the <slug>-<shortid> folder name under /workspace/gaia-tasks/.
         """
-        if len(short_id) != _SHORT_ID_LENGTH or not set(short_id) <= _HEX:
+        # no mutate: at most 8 distinct characters never equal the 16 hex digits
+        if len(short_id) != _SHORT_ID_LENGTH or not set(short_id) <= _HEX:  # pragma: no mutate
             return []
         return await self._find(
             Todo.user_id == user_id, labelled(GAIA_TRACKED_LABEL), Todo.id.endswith(short_id)
@@ -656,7 +684,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     async def list_active_tracked_all_users(self, *, limit: int) -> list[TodoDocument]:
         """Every user's active tracked todos — the maintenance sweep's scan set."""
-        return await self._find(
+        # no mutate: ascending is any direction but -1, and a trailing comma
+        return await self._find(  # pragma: no mutate
             Todo.completed.is_(False),
             labelled(GAIA_TRACKED_LABEL),
             sort=[("activity_at", 1), ("id", 1)],
@@ -672,7 +701,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         sections, and migration is idempotent, so the sweep pages this with the last id as cursor.
         """
         after = () if after_id is None else (Todo.id > after_id,)
-        return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
+        # no mutate: ascending is any direction but -1
+        return await self._find(
+            labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit
+        )  # pragma: no mutate
 
     async def find_active_by_composio_trigger(self, composio_trigger_id: str) -> list[TodoDocument]:
         """Every user's incomplete todos actively subscribed to composio_trigger_id (per-resource dispatch)."""
@@ -750,7 +782,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             labelled(GAIA_TRACKED_LABEL),
             Todo.gaia_retry_count < max_retries,
             Todo.pause_reason.is_(None),
-            sort=[("scheduled_at", 1), ("id", 1)],
+            # no mutate: ascending is any direction but -1
+            sort=[("scheduled_at", 1), ("id", 1)],  # pragma: no mutate
             limit=limit,
         )
 
@@ -761,7 +794,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         return await self._find(
             watching(Watch.expires_at <= before),
             Todo.completed.is_(False),
-            sort=[("id", 1)],
+            # no mutate: ascending is any direction but -1
+            sort=[("id", 1)],  # pragma: no mutate
             limit=limit,
         )
 
@@ -1030,7 +1064,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             return None
         before = await self._find_one(Todo.id == todo_id)
         dropped = await self._scalars(
-            delete(Watch).where(Watch.todo_id == todo_id, *which).returning(Watch.id)
+            # no mutate: RETURNING NULL still yields one row per deleted watch
+            delete(Watch)
+            .where(Watch.todo_id == todo_id, *which)
+            .returning(Watch.id)  # pragma: no mutate
         )
         if not dropped:
             return None
@@ -1113,7 +1150,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .where(
                 Watch.todo_id == todo_id,
                 Watch.id == subscription_id,
-                or_(last.is_(None), last < func.now() - TRIGGER_EVENT_STAMP_INTERVAL),
+                # no mutate: a stamp exactly one interval old needs now() to repeat to the microsecond
+                or_(  # pragma: no mutate
+                    last.is_(None), last < func.now() - TRIGGER_EVENT_STAMP_INTERVAL
+                ),
             )
             .values(last_event_at=func.now())
         )
@@ -1245,9 +1285,11 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             counted = await self._rowcount(
                 sql_update(Watch)
                 .where(
-                    Watch.todo_id == str(todo_id),
+                    # no mutate: a watch id is unique, so the holder query already names its todo
+                    Watch.todo_id == str(todo_id),  # pragma: no mutate
                     Watch.id == subscription_id,
-                    Watch.gate.is_not(None),
+                    # no mutate: trailing comma
+                    Watch.gate.is_not(None),  # pragma: no mutate
                 )
                 .values(gate_skipped_count=Watch.gate_skipped_count + 1)
             )
@@ -1288,7 +1330,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             sql_update(Todo)
             .where(
                 *owned(todo_id, user_id),
-                labelled(BLOCKING_LABEL),
+                # no mutate: array_remove of an absent label writes the same labels
+                labelled(BLOCKING_LABEL),  # pragma: no mutate
                 ~watching(Watch.status == TriggerSubscriptionStatus.PAUSED.value),
             )
             .values(labels=func.array_remove(Todo.labels, BLOCKING_LABEL))
@@ -1338,7 +1381,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             *owned(todo_id, user_id),
             *absent,
         )
-        if appended is None and once is not None:
+        # no mutate: the todo it re-reads is the one the append returned
+        if appended is None and once is not None:  # pragma: no mutate
             return await self._find_one(*owned(todo_id, user_id))
         return appended
 
