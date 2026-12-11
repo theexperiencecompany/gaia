@@ -27,6 +27,7 @@ from app.models.workflow_models import (
     WorkflowWithIntegrations,
     public_workflow_steps,
 )
+from app.services.analytics_service import capture
 from app.services.briefing.errors import refuse_a_missing_brief
 from app.services.briefing.held import release_on_tell_me_now
 from app.services.integrations.integration_status import get_all_integrations_status
@@ -55,6 +56,8 @@ from app.utils.errors import AppError
 from app.utils.exceptions import TriggerRegistrationError
 from app.utils.schedule import validate_recurring_schedule
 from app.utils.trigger_utils import get_integration_for_trigger
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowExecuted
 from shared.py.utils.slugify import slugify
 from shared.py.wide_events import log
 
@@ -863,6 +866,7 @@ class WorkflowService:
                 workflow_id=workflow_id,
             )
 
+            capture(UserId(user_id), WorkflowExecuted())
             return WorkflowExecutionResponse(
                 execution_id=execution_id,
                 message="Workflow execution started",

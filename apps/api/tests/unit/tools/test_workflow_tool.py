@@ -4,6 +4,9 @@ from typing import Any, cast
 from unittest.mock import ANY, AsyncMock, MagicMock, patch
 from uuid import UUID
 
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.runtime import Runtime
 import pytest
 
 from app.constants.error_codes import BRIEFS_OFF
@@ -12,10 +15,18 @@ from app.constants.log_tags import LogTag
 from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.briefing_state import briefing_state_repository
+from app.models.agent_models import run_analytics_context
 from app.models.brief_settings_models import BriefingSchedule
 from app.models.trigger_config import TriggerSearchResult
 from app.models.workflow_card_models import WorkflowDraftData
-from app.models.workflow_models import TriggerType
+from app.models.workflow_models import (
+    TriggerConfig,
+    TriggerType,
+    Workflow,
+    WorkflowDocument,
+    WorkflowStep,
+)
+from app.override.langgraph_bigtool.dynamic_tool_node import DynamicToolNode
 from app.schemas.integrations.responses import (
     IntegrationTool,
     MyIntegrationItem,
@@ -26,9 +37,12 @@ from app.schemas.integrations.responses import (
 # workflow_tool -> workflow_utils -> workflow.subagent_output -> workflow.__init__ -> service -> workflow_utils
 import app.services.workflow.service  # noqa: F401  # side-effect import breaks the documented circular-dependency chain
 from shared.py.analytics import UserId
+from shared.py.analytics.catalog.attribution import Actor, Attribution, EntrySurface, Trigger
 from shared.py.analytics.catalog.workflows import WorkflowCreated
+from shared.py.analytics.context import AnalyticsContext, analytics_context
 from tests.brief_schedule_helpers import NO_BRIEFS, WEEKLY_ONLY
 from tests.briefing_helpers import briefs_on
+from tests.helpers import drain_at_most_once_sends
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -477,6 +491,68 @@ class TestExecuteWorkflow:
 
         assert result["success"] is True
         assert result["data"]["execution_id"] == "exec-1"
+
+    @pytest.mark.regression
+    async def test_a_run_the_agent_starts_is_counted_as_the_agents_not_the_users(
+        self, posthog_events: list[dict[str, Any]]
+    ) -> None:
+        from app.agents.tools.workflow_tool import execute_workflow
+
+        workflow = Workflow(
+            id="wf-1",
+            user_id=FAKE_USER_ID,
+            title="Weekly report",
+            description="",
+            prompt="Send the report",
+            delivery=WorkflowDelivery.NOW,
+            steps=[WorkflowStep(id="step_0", title="Send", description="Send it")],
+            trigger_config=TriggerConfig(type=TriggerType.MANUAL),
+        )
+        users_request = AnalyticsContext(
+            attribution=Attribution(
+                actor=Actor.USER, trigger=Trigger.INTERACTIVE, surface=EntrySurface.WEB
+            )
+        )
+        with (
+            analytics_context(users_request),
+            patch(f"{MODULE}.current_stream_writer", return_value=_writer_mock()),
+            patch(
+                "app.services.workflow.service.WorkflowService.get_workflow",
+                new=AsyncMock(return_value=workflow),
+            ),
+            patch(
+                "app.services.workflow.service.workflow_repository.touch",
+                new=AsyncMock(return_value=WorkflowDocument(**workflow.model_dump())),
+            ),
+            patch(
+                "app.services.workflow.service.WorkflowQueueService.queue_workflow_execution",
+                new=AsyncMock(return_value=True),
+            ),
+        ):
+            config = RunnableConfig(
+                configurable={
+                    **_make_config()["configurable"],
+                    "analytics_context": run_analytics_context({}).model_dump(mode="json"),
+                }
+            )
+            call = {
+                "name": "execute_workflow",
+                "args": {"workflow_id": "wf-1"},
+                "id": "c1",
+                "type": "tool_call",
+            }
+            state: dict[str, Any] = {"messages": [AIMessage(content="", tool_calls=[call])]}
+            result = await DynamicToolNode({"execute_workflow": execute_workflow})._afunc(
+                state, config, Runtime()
+            )
+        await drain_at_most_once_sends()
+
+        (message,) = result["messages"]
+        assert message.status == "success"
+        [counted] = [e for e in posthog_events if e["event"] == "workflow:executed"]
+        assert counted["distinct_id"] == FAKE_USER_ID
+        assert counted["properties"]["actor"] == "agent"
+        assert [e for e in posthog_events if e["event"] == "user:active"] == []
 
     async def test_execution_failure(self) -> None:
         """Execution failure returns error."""

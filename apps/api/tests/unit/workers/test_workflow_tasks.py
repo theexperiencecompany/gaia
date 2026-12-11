@@ -664,7 +664,7 @@ class TestExecuteWorkflowById:
     async def test_manual_execution_does_not_capture_workflow_executed(
         self, ctx, _no_real_analytics
     ):
-        # Manual runs are captured by the run-now endpoint at queue time, so
+        # WorkflowService.execute_workflow captures manual runs at queue time, so
         # the worker must not emit a duplicate event for them.
         workflow = _make_workflow()
         mock_execution = MagicMock()
@@ -2333,7 +2333,7 @@ class TestTheByIdTaskThreadsItsIdsThrough:
     async def test_an_unstamped_context_reads_as_a_manual_fire_and_is_not_captured(
         self, _no_real_analytics
     ):
-        """A manual fire is captured by the run-now endpoint at queue time, so capturing it again here would double-count every hand-run workflow."""
+        """WorkflowService.execute_workflow captures a manual run at queue time, so capturing it again here would double-count every hand-run workflow."""
         workflow = _make_workflow()
         seams = _FirePatches(workflow)
 
