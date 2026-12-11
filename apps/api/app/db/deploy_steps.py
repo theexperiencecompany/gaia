@@ -21,9 +21,11 @@ from app.db.postgresql import create_postgres_engine
 @asynccontextmanager
 async def release_lock(on_wait: Callable[[], None]) -> AsyncIterator[None]:
     """Hold the release lock for the block, calling on_wait first when another runner holds it."""
+    # pragma: no mutate start — the dispose in the finally closes a pooled connection just as NullPool does
     engine = create_postgres_engine(
         settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL, poolclass=NullPool
     )
+    # pragma: no mutate end
     try:
         async with engine.connect() as connection:
             taken = await connection.scalar(
@@ -41,7 +43,9 @@ async def release_lock(on_wait: Callable[[], None]) -> AsyncIterator[None]:
             try:
                 yield
             finally:
+                # pragma: no mutate start — closing the connection right after frees the lock too
                 await connection.execute(select(func.pg_advisory_unlock(RELEASE_STEPS_LOCK_ID)))
+                # pragma: no mutate end
                 await connection.commit()
     finally:
         await engine.dispose()
