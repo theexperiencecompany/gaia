@@ -105,6 +105,20 @@ async def test_the_first_account_becomes_the_primary_and_a_second_leaves_it_alon
     assert (await _record(user_id)).primary_account_id == first.account.id
 
 
+async def test_a_new_account_does_not_take_the_primary_from_a_younger_one(
+    make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    await _connect(user_id, integration, "ca_one")
+    chosen = await _connect(user_id, integration, "ca_two")
+    record = await _record(user_id)
+    await save_accounts(user_id, INTEGRATION_ID, record.accounts, chosen.account.id)
+
+    await _connect(user_id, integration, "ca_nameless")
+
+    assert (await _record(user_id)).primary_account_id == chosen.account.id
+
+
 async def test_a_new_account_is_announced_with_its_count_and_whether_it_has_an_identity(
     make_user: MakeUser, identities: Identities, integration: OAuthIntegration, capture: MagicMock
 ) -> None:
