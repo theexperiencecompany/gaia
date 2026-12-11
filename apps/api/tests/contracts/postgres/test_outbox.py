@@ -19,7 +19,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.contracts.postgres.test_payment_webhook_claim import _delivery
 
-from app.constants.outbox import OUTBOX_MAX_ATTEMPTS, OutboxEffect, OutboxOutcome
+from app.constants.outbox import (
+    OUTBOX_BATCH_SIZE,
+    OUTBOX_MAX_ATTEMPTS,
+    OutboxEffect,
+    OutboxOutcome,
+)
 from app.constants.payments import SubscriptionWorkflowSync
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.subscriptions import subscription_repository
@@ -497,3 +502,90 @@ def test_every_effect_and_outcome_series_exists_at_zero_after_startup() -> None:
     assert created == {
         (effect.value, outcome.value) for effect in OutboxEffect for outcome in OutboxOutcome
     }
+
+
+def _series(effect: OutboxEffect, outcome: OutboxOutcome) -> float:
+    return OUTBOX_EFFECT_TOTAL.labels(effect.value, outcome.value)._value.get()
+
+
+async def test_one_drain_claims_at_most_a_batch_of_due_rows(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    for n in range(OUTBOX_BATCH_SIZE + 1):
+        await outbox_repository.add(_support_emails(f"T-batch-{n}"), user_id=None)
+
+    assert await drain_outbox() == {OutboxOutcome.DONE: OUTBOX_BATCH_SIZE}
+    assert await drain_outbox() == {OutboxOutcome.DONE: 1}
+
+
+async def test_an_effect_that_outruns_its_timeout_is_retried_with_the_timeout_as_its_error(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    async def hangs(payload: object) -> None:
+        await asyncio.sleep(5)
+
+    ran.side_effect = hangs
+    await outbox_repository.add(_support_emails("T-slow"), user_id=None)
+
+    with patch("app.services.outbox.drain.OUTBOX_EFFECT_TIMEOUT", timedelta(milliseconds=50)):
+        assert await drain_outbox() == {OutboxOutcome.RETRIED: 1}
+
+    assert await _rows(pg_engine, "SELECT status, last_error FROM outbox") == [
+        ("pending", "TimeoutError: ")
+    ]
+
+
+async def test_a_finished_effect_is_counted_under_its_own_effect_and_logs_nothing(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    await outbox_repository.add(_support_emails("T-done"), user_id=None)
+    done_before = _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.DONE)
+
+    with patch("app.services.outbox.drain.log") as log:
+        await drain_outbox()
+
+    assert _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.DONE) == done_before + 1
+    log.warning.assert_not_called()
+
+
+async def test_an_effect_that_finishes_after_its_claim_lapsed_is_logged_with_its_row(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    async def lapses(payload: object) -> None:
+        async with pg_engine.begin() as connection:
+            await connection.execute(text("UPDATE outbox SET attempts = attempts + 1"))
+
+    ran.side_effect = lapses
+    await outbox_repository.add(_support_emails("T-lapsed"), user_id=None)
+    ((row_id,),) = await _rows(pg_engine, "SELECT id FROM outbox")
+
+    with patch("app.services.outbox.drain.log") as log:
+        await drain_outbox()
+
+    (call,) = log.warning.call_args_list
+    assert call.kwargs == {
+        "outbox_id": str(row_id),
+        "effect": OutboxEffect.SUPPORT_EMAILS.value,
+        "attempt": 1,
+    }
+
+
+async def test_a_failed_attempt_logs_its_row_attempt_and_error_and_counts_by_effect(
+    pg_engine: AsyncEngine, ran: AsyncMock
+) -> None:
+    ran.side_effect = RuntimeError("provider down")
+    await outbox_repository.add(_support_emails("T-fail"), user_id=None)
+    ((row_id,),) = await _rows(pg_engine, "SELECT id FROM outbox")
+    retried_before = _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.RETRIED)
+
+    with patch("app.services.outbox.drain.log") as log:
+        await drain_outbox()
+
+    (call,) = log.warning.call_args_list
+    assert call.kwargs == {
+        "outbox_id": str(row_id),
+        "effect": OutboxEffect.SUPPORT_EMAILS.value,
+        "attempt": 1,
+        "error": "RuntimeError: provider down",
+    }
+    assert _series(OutboxEffect.SUPPORT_EMAILS, OutboxOutcome.RETRIED) == retried_before + 1
