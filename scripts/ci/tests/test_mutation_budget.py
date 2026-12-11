@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 
+from lib import mutation_report
 import mutation
 import pytest
 import yaml
@@ -198,7 +199,7 @@ def test_a_part_killed_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> N
         mutation.ModuleRun(killed, exit_code=124, seconds=2.0),
         mutation.ModuleRun(finished, exit_code=0, seconds=300.0),
     ]
-    durations = tmp_path / f"shard{mutation.report.DURATIONS_SUFFIX}"
+    durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
 
     mutation.write_history([killed, finished], runs, [], durations)
 
