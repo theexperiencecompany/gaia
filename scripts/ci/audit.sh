@@ -168,7 +168,15 @@ NODE
 # Advisories pip-audit may ignore, each with no fixed release and a reason it
 # cannot reach us. Re-check on every release of the package; drop the line once
 # a fixed version exists.
-PIP_AUDIT_IGNORED=()
+PIP_AUDIT_IGNORED=(
+  # orjson: every release through 3.13.0 is affected and none fixes them. GAIA never
+  # imports orjson; it runs only inside langgraph's Postgres store, on items our own
+  # code wrote, and langsmith's tracing decorator, on our own trace payloads. No
+  # untrusted bytes reach orjson.loads or a nested array orjson.dumps. Re-check 2026-12-26.
+  "PYSEC-2026-4403"  # loads: colliding hashed keys swap a key (GHSA-8w9h-qcf8-jg86)
+  "PYSEC-2026-4405"  # loads: use-after-free on a released memoryview (GHSA-xx49-6mph-j9xm)
+  "PYSEC-2026-4406"  # dumps: heap overflow closing nested arrays (GHSA-x24x-6cph-g679)
+)
 
 cmd_pip() {
 
