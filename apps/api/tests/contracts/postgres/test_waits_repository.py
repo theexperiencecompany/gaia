@@ -413,6 +413,19 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
         assert [taken is not None for taken in (first, second)].count(True) == 1
         assert await repo.find_met(USER, QUESTION, "todo-chat") == []
 
+    async def test_taking_one_question_leaves_another_asked_at_the_same_instant(
+        self, repo: WaitsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        await _ask(repo, conversation_id="old-chat")
+        await _ask(repo, conversation_id="new-chat")
+        await _asked_ago(pg_engine, timedelta(minutes=5))
+        [kept] = await repo.find_met(USER, QUESTION, "old-chat")
+        [taken] = await repo.find_met(USER, QUESTION, "new-chat")
+
+        assert await repo.take(taken) == taken
+
+        assert await repo.find_met(USER, QUESTION, "old-chat") == [kept]
+
     async def test_taking_an_older_ask_leaves_the_newer_one_open(
         self, repo: WaitsRepository, pg_engine: AsyncEngine
     ) -> None:
