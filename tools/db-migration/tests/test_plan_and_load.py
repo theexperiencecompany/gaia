@@ -161,6 +161,18 @@ def test_every_table_the_transfer_truncates_is_named_only_by_tables_it_truncates
     assert blocking == []
 
 
+def test_no_table_the_transfer_leaves_unowned_keeps_a_child_table() -> None:
+    """Regression: todo_watch_repeat_claims, which no collection fills, kept todo_trigger_subscriptions."""
+    references = [
+        (table.name, key.column.table.name)
+        for table in Base.metadata.sorted_tables
+        for key in table.foreign_keys
+    ]
+    owned = set(writers_of(SPECS))
+    children = {table for spec in SPECS for table in spec.tables[1:]}
+    assert kept_tables(references, owned, DERIVED_TABLES) & children == set()
+
+
 def test_a_not_null_refusal_names_the_column_it_left_empty() -> None:
     refused = NotNullViolationError("null value in column")
     refused.table_name, refused.column_name = "conversations", "title"

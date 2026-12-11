@@ -32,6 +32,7 @@ from app.config.settings import settings
 from app.db.postgresql import create_postgres_engine
 from app.db.repositories.integrations import platform_upsert
 from app.db.schema_migrations import alembic_config, validate_constraints
+from app.db.tables.productivity import TodoWatchRepeatClaimRow
 from app.db.tables.vectors import CanvasEmbedding, DocumentEmbedding, TodoEmbedding
 from gaia_db_migration import load
 from gaia_db_migration.catchup import (
@@ -89,11 +90,13 @@ class SpecCounts:
     seconds: float = 0.0
 
 
-#: Vectors of the rows the transfer replaces: cleared with them, rebuilt by the vector catch-up.
+#: Tables no collection fills, cleared with the rows the transfer replaces: the vectors, rebuilt by
+#: the vector catch-up, and the watches' repeat holds, dropped by decision (todo_watch_holds_dropped).
 DERIVED_TABLES = (
     TodoEmbedding.__tablename__,
     CanvasEmbedding.__tablename__,
     DocumentEmbedding.__tablename__,
+    TodoWatchRepeatClaimRow.__tablename__,
 )
 
 
