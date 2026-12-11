@@ -42,6 +42,7 @@ from gaia_db_migration.mapping.conversations import (
     tool_data_empty_as_null,
 )
 from gaia_db_migration.mapping.identity import (
+    USER_SPECS,
     canonical_user_email,
     global_instructions,
     gmail_scan_as_column,
@@ -808,6 +809,32 @@ def test_no_platform_links_is_none() -> None:
     assert platform_link_times({"platform_links_connected_at": {}}) == {
         "platform_links_connected_at": None
     }
+
+
+def test_a_user_whose_standing_permission_stored_granted_at_as_text_still_moves() -> None:
+    """Regression: the app stored granted_at as ISO text, so the user and all their rows were quarantined."""
+    spec = next(s for s in USER_SPECS if s.name == "users")
+    stored: RawDocument = {
+        "_id": ObjectId("6812f0b3c9a14e2b7d5a9b01"),
+        "email": "a@b.com",
+        "created_at": T0,
+        "hil_preferences": {
+            "standing_permissions": [
+                {
+                    "id": "p1",
+                    "scope": "app",
+                    "tool": "send",
+                    "grant": "yes",
+                    "granted_at": "2026-01-02T03:04:05.761260Z",
+                }
+            ]
+        },
+    }
+    for normalise in spec.normalisers:
+        stored = normalise(stored)
+
+    (permission,) = spec.move(stored).rows["user_standing_permissions"]
+    assert permission["granted_at"] == T0.replace(microsecond=761260)
 
 
 def _user_with_hil_and_nurture() -> UserDocument:

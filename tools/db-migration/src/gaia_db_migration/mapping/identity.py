@@ -130,6 +130,23 @@ def platform_link_times(document: RawDocument) -> RawDocument:
     return {**document, "platform_links_connected_at": parsed}
 
 
+def standing_permission_times(document: RawDocument) -> RawDocument:
+    """Parse each standing permission's granted_at, which the app stored as ISO text, to a timestamp."""
+    preferences = document.get("hil_preferences")
+    if not isinstance(preferences, Mapping):
+        return document
+    permissions = preferences.get("standing_permissions")
+    if not isinstance(permissions, list):
+        return document
+    parsed = [
+        {**permission, "granted_at": parse_iso(permission.get("granted_at"), "granted_at")}
+        if isinstance(permission, Mapping) and "granted_at" in permission
+        else permission
+        for permission in permissions
+    ]
+    return {**document, "hil_preferences": {**preferences, "standing_permissions": parsed}}
+
+
 def retired_feature_flags(document: RawDocument) -> RawDocument:
     """Drop the feature flags the app retired; the model drops them on every read."""
     flags = document.get("feature_flags")
@@ -397,6 +414,7 @@ USER_SPECS: tuple[CollectionSpec, ...] = (
                 known_chat_channels,
                 platform_links_as_records,
                 platform_link_times,
+                standing_permission_times,
                 retired_feature_flags,
                 onboarding_today,
                 unprocessed_email_memory,
