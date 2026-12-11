@@ -15,3 +15,11 @@ STRIPE = 32
 STRIPE_BASE = DB_BLOCK_START - (DB_BLOCK_START % STRIPE)
 # Workers past this many wrap onto a DB another worker already flushes.
 DB_BLOCK_SIZE = STRIPE - (DB_BLOCK_START % STRIPE)
+
+
+def worker_db(configured_db: int, worker_num: int) -> int:
+    """Return worker_num's DB in this lane's block: distinct for the first DB_BLOCK_SIZE workers, never 0.
+
+    A pinned non-zero DB only shifts where the rotation starts, so two workers never share one.
+    """
+    return DB_BLOCK_START + (configured_db + worker_num) % DB_BLOCK_SIZE

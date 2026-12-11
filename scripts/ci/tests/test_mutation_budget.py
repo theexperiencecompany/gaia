@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import json
 from pathlib import Path
 import resource
 import subprocess
@@ -172,3 +173,33 @@ def test_mutant_children_never_outnumber_the_isolated_redis_dbs() -> None:
     assert mutation.isolated_children("64", 4) == str(block)
     assert mutation.isolated_children(None, 100) == str(block)
     assert mutation.isolated_children("3", 100) == "3"
+
+
+def test_every_worker_up_to_the_cap_gets_its_own_redis_db_even_on_a_pinned_url() -> None:
+    """Regression: a URL pinned to /20 sent workers 12 and 20 both to DB 8."""
+    spec = importlib.util.spec_from_file_location(
+        "redis_dbs", REPO_ROOT / mutation.REDIS_DBS_MODULE
+    )
+    assert spec is not None and spec.loader is not None
+    redis_dbs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(redis_dbs)
+
+    for pinned in (0, 1, 7, 8, 20, 31, 40):
+        dbs = {redis_dbs.worker_db(pinned, worker) for worker in range(redis_dbs.DB_BLOCK_SIZE)}
+        assert len(dbs) == redis_dbs.DB_BLOCK_SIZE, pinned
+        assert 0 not in dbs, pinned
+
+
+def test_a_part_killed_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> None:
+    """Regression: three parts timed out at a short cap recorded 2 s each, a -34 s module."""
+    killed = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="1-3", part=1, parts=2)
+    finished = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="4-9", part=2, parts=2)
+    runs = [
+        mutation.ModuleRun(killed, exit_code=124, seconds=2.0),
+        mutation.ModuleRun(finished, exit_code=0, seconds=300.0),
+    ]
+    durations = tmp_path / f"shard{mutation.report.DURATIONS_SUFFIX}"
+
+    mutation.write_history([killed, finished], runs, [], durations)
+
+    assert json.loads(durations.read_text()) == {finished.label: 300.0}

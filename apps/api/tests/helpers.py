@@ -192,12 +192,6 @@ def load_llm_stub_module(name: str) -> ModuleType:
     return module
 
 
-_TEST_REDIS_DB_BLOCK_START = redis_dbs.DB_BLOCK_START
-_TEST_REDIS_STRIPE = redis_dbs.STRIPE
-_TEST_REDIS_STRIPE_BASE = redis_dbs.STRIPE_BASE
-_TEST_REDIS_DB_BLOCK_SIZE = redis_dbs.DB_BLOCK_SIZE
-
-
 class LedgerFacts(TypedDict):
     """A ledger row's outcome and action, as ledger_facts sets them."""
 
@@ -231,10 +225,10 @@ async def published_broadcasts(pubsub: PubSub, user_id: str) -> list[dict[str, o
 def worker_redis_url(base_url: str) -> str:
     """Return a Redis URL with a per-xdist-worker DB number that is safe to flush.
 
-    The resolved DB is never 0 (the app's live DB); an unpinned or DB-0 URL is
-    relocated into a high-DB block of 24 DBs starting at GAIA_REDIS_DB_BASE
-    (default 8). Setting that to 8 + lane*32 gives each CI lane its own
-    32-DB stripe on one shared Redis (see scripts/ci/test-services.sh).
+    The resolved DB is never 0 (the app's live DB): every URL lands in a block of
+    24 DBs starting at GAIA_REDIS_DB_BASE (default 8), one per worker, a pinned DB
+    only shifting where the rotation starts. Setting the base to 8 + lane*32 gives
+    each CI lane its own 32-DB stripe on one shared Redis (scripts/ci/test-services.sh).
     """
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     try:
@@ -243,15 +237,7 @@ def worker_redis_url(base_url: str) -> str:
         worker_num = 0
     match = re.search(r"/(\d+)$", base_url)
     configured_db = int(match.group(1)) if match else 0
-    # The per-lane block is 24 DBs wide, room for 24 workers with no wrapping;
-    # wrapping only happens past 24 workers, a deliberate documented degradation.
-    if configured_db:
-        # Deliberate non-zero DB: offset per worker within this lane's stripe,
-        # but never land on the stripe's DB 0.
-        offset = (configured_db + worker_num) % _TEST_REDIS_STRIPE
-        db = _TEST_REDIS_STRIPE_BASE + offset if offset else _TEST_REDIS_DB_BLOCK_START
-    else:
-        db = _TEST_REDIS_DB_BLOCK_START + (worker_num % _TEST_REDIS_DB_BLOCK_SIZE)
+    db = redis_dbs.worker_db(configured_db, worker_num)
     if match:
         return re.sub(r"/\d+$", f"/{db}", base_url)
     return base_url.rstrip("/") + f"/{db}"

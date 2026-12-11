@@ -1064,7 +1064,14 @@ def write_history(
     A split module's parts run in different shards, so no one shard proves the module.
     """
     durations.write_text(
-        json.dumps({run.work.label: run.seconds for run in runs if not run.not_started})
+        json.dumps(
+            {
+                run.work.label: run.seconds
+                for run in runs
+                # A part killed at its cap measured the cap, not the part.
+                if not run.not_started and run.exit_code not in report.TIMEOUT_EXIT_CODES
+            }
+        )
     )
     whole = {entry.module: entry for entry in work if not entry.part_label}
     Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(

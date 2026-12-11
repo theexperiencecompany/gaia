@@ -51,6 +51,8 @@ def _base_env(slots_dir: Path, tokens: int) -> dict[str, str]:
         "RUNNER_NAME": "gaia-home-1",
         "GAIA_CPU_SLOTS_DIR": str(slots_dir),
         "GAIA_CPU_TOKENS": str(tokens),
+        # The worker cap reads the Redis DB block; pin it so the caller's lane cannot move it.
+        "GAIA_REDIS_DB_BASE": "8",
     }
 
 
