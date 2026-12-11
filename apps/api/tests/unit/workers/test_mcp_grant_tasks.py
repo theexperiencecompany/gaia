@@ -57,13 +57,15 @@ class TestRenewMcpGrants:
     async def test_grants_due_are_read_against_the_current_utc_time(self):
         due = _due()
         frozen = datetime(2026, 12, 10, 12, tzinfo=UTC)
+        clock = MagicMock(now=MagicMock(return_value=frozen))
         with (
             patch(f"{_MOD}.grants_due_for_renewal", due),
             patch(f"{_MOD}.RedisPoolManager.get_pool", AsyncMock(return_value=MagicMock())),
-            patch(f"{_MOD}.datetime", MagicMock(now=MagicMock(return_value=frozen))),
+            patch(f"{_MOD}.datetime", clock),
         ):
             await mcp_grant_tasks.renew_mcp_grants({})
 
+        clock.now.assert_called_once_with(UTC)
         due.assert_awaited_once_with(frozen)
 
 
