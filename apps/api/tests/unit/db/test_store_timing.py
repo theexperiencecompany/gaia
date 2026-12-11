@@ -3,6 +3,7 @@
 from collections.abc import Iterator
 import itertools
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 
 import fakeredis
@@ -12,6 +13,7 @@ import pytest
 from redis.asyncio import ConnectionPool
 from redis.exceptions import ResponseError
 from sqlalchemy import text
+from sqlalchemy.engine.interfaces import ExceptionContext
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 
@@ -110,6 +112,20 @@ async def test_a_failed_statement_is_counted_by_its_error_class_and_does_not_ske
     await engine.dispose()
 
     assert _sample("gaia_db_errors_total", {"sqlstate_class": "none"}) == errors_before + 1
+
+
+def test_an_error_with_no_statement_of_its_own_leaves_other_statements_start_times_alone() -> None:
+    started = [1.0]
+    context = SimpleNamespace(
+        is_pre_ping=False,
+        connection=SimpleNamespace(info={store_timing._PG_STARTED: started}),
+        execution_context=None,
+        original_exception=RuntimeError("connect failed"),
+    )
+
+    store_timing._statement_failed(cast(ExceptionContext, context))
+
+    assert started == [1.0]
 
 
 async def test_each_redis_command_is_one_round_trip() -> None:
