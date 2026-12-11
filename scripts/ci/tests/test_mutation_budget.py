@@ -11,6 +11,7 @@ runs a memory hog under the per-process cap a shard puts on mutmut.
 from __future__ import annotations
 
 import dataclasses
+import importlib.util
 from pathlib import Path
 import resource
 import subprocess
@@ -156,3 +157,18 @@ def test_a_measured_module_is_capped_from_its_measured_cost() -> None:
     assert measured.cost == 400.0
     assert measured.mutmut_cap == 1200
     assert mutation.ModuleWork.from_group(measured.to_group()) == measured
+
+
+def test_mutant_children_never_outnumber_the_isolated_redis_dbs() -> None:
+    # Worker k and k + block size share a Redis DB, and a child's teardown flushes it.
+    spec = importlib.util.spec_from_file_location(
+        "redis_dbs", REPO_ROOT / mutation.REDIS_DBS_MODULE
+    )
+    assert spec is not None and spec.loader is not None
+    redis_dbs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(redis_dbs)
+    block = redis_dbs.DB_BLOCK_SIZE
+
+    assert mutation.isolated_children("64", 4) == str(block)
+    assert mutation.isolated_children(None, 100) == str(block)
+    assert mutation.isolated_children("3", 100) == "3"

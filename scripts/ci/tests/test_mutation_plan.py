@@ -697,6 +697,31 @@ class TestAModuleOverTheBudgetIsSplitIntoParts:
 
         assert [int(p["mutants"]) for p in self._parts(outputs)] == sizes
 
+    def test_parts_are_the_fewest_that_fit_not_cut_at_the_average_weight(
+        self, harness: PlanRun
+    ) -> None:
+        # 2600 mutants over a 1333-mutant budget average to 3 parts, but 700+620 and 700+580 fit.
+        sizes = [700, 620, 700, 580]
+        lines = [[line, n] for line, n in zip((10, 12, 20, 40), sizes, strict=True)]
+        entry = self._entry() | {"mutants": sum(sizes), "mutant_lines": lines}
+
+        _, outputs = harness([entry])
+
+        assert [int(p["mutants"]) for p in self._parts(outputs)] == [1320, 1280]
+
+    def test_a_measured_module_is_cut_where_the_budget_runs_out(self, harness: PlanRun) -> None:
+        # 525 s measured over 5 mutants: lines 10 and 12 (3 mutants) fit 420 s, line 20 does not join.
+        entry = self._entry() | {
+            "mutants": 5,
+            "mutant_lines": [[10, 1], [12, 2], [20, 2]],
+            "changed_lines": [[10, 20]],
+        }
+
+        _, outputs = harness([entry], {"101": {self.MODULE: 525.0}})
+
+        parts = self._parts(outputs)
+        assert [json.loads(p["scope"]) for p in parts] == [[[10, 12]], [[13, 20]]]
+
     def test_a_module_split_on_an_earlier_run_is_planned_at_its_parts_total(
         self, harness: PlanRun
     ) -> None:

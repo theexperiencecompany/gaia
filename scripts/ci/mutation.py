@@ -71,6 +71,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from enum import StrEnum
 import fcntl
+import importlib.util
 import json
 import math
 import os
@@ -179,6 +180,8 @@ IN_TEST_DIR_ENV = "MUTMUT_IN_TEST_DIR"
 # scripts/test/mutmut_worker_slot.py locks one file here per running mutant child, which
 # becomes that child's xdist worker id: its own Redis DB, Mongo and Postgres databases.
 WORKER_SLOT_DIR = "worker-slots"
+# Sizes the suite's Redis DB block; a child count past it would share a DB.
+REDIS_DBS_MODULE = "apps/api/tests/redis_dbs.py"
 WORKER_SLOT_DIR_ENV = "MUTMUT_WORKER_SLOT_DIR"
 # ModuleWork.label of one part of a split module, as shard.durations.json keys it.
 _PART_LABEL = re.compile(r"(?P<module>\S+) \(part (?P<part>\d+)/(?P<parts>\d+)\)")
@@ -380,6 +383,19 @@ def _say(*lines: str) -> None:
         print(line, file=sys.stderr, flush=True)
 
 
+def isolated_children(requested: str | None, default: int) -> str:
+    """Return the mutant child count, held to the Redis DBs the suite isolates a worker in.
+
+    Past that many, worker k and k - DB_BLOCK_SIZE share a DB and one child's teardown
+    flushes the other's keys.
+    """
+    spec = importlib.util.spec_from_file_location("redis_dbs", REPO_ROOT / REDIS_DBS_MODULE)
+    assert spec is not None and spec.loader is not None
+    redis_dbs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(redis_dbs)
+    return str(min(int(requested or default), redis_dbs.DB_BLOCK_SIZE))
+
+
 def mutant_workers() -> int:
     """Return every thread, or half on the box, where three shards share 16 (clean, 2026-09-17)."""
     threads = os.cpu_count() or 2
@@ -498,14 +514,20 @@ def cmd_matrix(_args: list[str]) -> int:
     return 0
 
 
-def _line_groups(mutant_lines: Sequence[tuple[int, int]], count: int) -> list[list[int]]:
-    """Cut the changed lines, in order, into at most `count` runs of about equal mutants."""
-    total = sum(n for _line, n in mutant_lines)
+def _line_groups(
+    mutant_lines: Sequence[tuple[int, int]], seconds_per_mutant: float
+) -> list[list[int]]:
+    """Fill the changed lines, in order, into runs that each fit the shard budget.
+
+    A line is never cut, so a line over the budget on its own is a run of its own.
+    """
+    capacity = (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant
     groups: list[list[int]] = [[]]
     filled = 0
     for line, n in sorted(mutant_lines):
-        if groups[-1] and len(groups) < count and filled + n > total * len(groups) / count:
+        if groups[-1] and filled + n > capacity:
             groups.append([])
+            filled = 0
         groups[-1].append(line)
         filled += n
     return groups
@@ -556,14 +578,8 @@ def split(work: ModuleWork) -> list[ModuleWork]:
     """
     if work.cost <= SHARD_BUDGET_SECONDS or len(work.mutant_lines) < 2:
         return [work]
-    count = math.ceil(
-        (work.cost - MODULE_OVERHEAD_SECONDS) / (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS)
-    )
-    parts = _parts(work, _line_groups(work.mutant_lines, count))
-    while count < len(work.mutant_lines) and any(p.cost > SHARD_BUDGET_SECONDS for p in parts):
-        count += 1
-        parts = _parts(work, _line_groups(work.mutant_lines, count))
-    return parts
+    seconds_per_mutant = (work.cost - MODULE_OVERHEAD_SECONDS) / work.mutants
+    return _parts(work, _line_groups(work.mutant_lines, seconds_per_mutant))
 
 
 def _spread(work: Sequence[ModuleWork], count: int) -> list[tuple[ModuleWork, ...]]:
@@ -1001,7 +1017,7 @@ def cmd_shard(_args: list[str]) -> int:
     shutil.rmtree(record_dir, ignore_errors=True)
     record_dir.mkdir(parents=True)
 
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(mutant_workers())
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
     print(f"mutation shard: {children} mutant worker(s), {children} host CPU token(s)", flush=True)
     env = {
         **os.environ,
@@ -1133,7 +1149,7 @@ def _run_local(args: list[str]) -> int:
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
     jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(modules)), 4, budget), 1)
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(max(budget // jobs, 1))
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), max(budget // jobs, 1))
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
@@ -1361,7 +1377,7 @@ def run_mutmut(
     request: ModuleRequest, venv: Path, workdir: Path, deadline: float
 ) -> tuple[int, str]:
     """Run mutmut in its own session until `deadline` (monotonic), teed into mutmut.log."""
-    children = os.environ.get("MUTMUT_MAX_CHILDREN") or str(mutant_workers())
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers())
     (workdir / WORKER_SLOT_DIR).mkdir()
     env = {
         **os.environ,
@@ -1833,7 +1849,9 @@ def cmd_module(args: list[str]) -> int:
             _record(unrunnable, Outcome(Status.ERROR, str(exc).splitlines()[0]), Path(record_dir))
         return 2
     venv = venv_python()
-    os.environ.setdefault("MUTMUT_MAX_CHILDREN", str(mutant_workers()))
+    os.environ["MUTMUT_MAX_CHILDREN"] = isolated_children(
+        os.environ.get("MUTMUT_MAX_CHILDREN"), mutant_workers()
+    )
     workdir = workdir_base() / f".mutation-{os.getpid()}"
     signal.signal(signal.SIGTERM, _terminate)
     signal.signal(signal.SIGINT, _terminate)

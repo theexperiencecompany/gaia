@@ -89,6 +89,7 @@ from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
 from shared.py.wide_events import log, log_context
+from tests import redis_dbs
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
 TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://gaia.test")
@@ -191,20 +192,10 @@ def load_llm_stub_module(name: str) -> ModuleType:
     return module
 
 
-# Resolved DB is never 0 (the app's live DB, flushed by this helper's teardown).
-# GAIA_REDIS_DB_BASE (default 8) moves the high-DB block; CI lanes get 8 + r*32
-# (scripts/ci/test-services.sh runs Redis with --databases 448).
-try:
-    _TEST_REDIS_DB_BLOCK_START = int(os.environ.get("GAIA_REDIS_DB_BASE", "8"))
-except ValueError:
-    _TEST_REDIS_DB_BLOCK_START = 8
-# Each lane owns a 32-DB stripe, giving 24 flushable DBs (8-31 for base 8,
-# 40-63 for base 40, ...) with DB 0 of the server untouched.
-_TEST_REDIS_STRIPE = 32
-_TEST_REDIS_STRIPE_BASE = _TEST_REDIS_DB_BLOCK_START - (
-    _TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE
-)
-_TEST_REDIS_DB_BLOCK_SIZE = _TEST_REDIS_STRIPE - (_TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE)
+_TEST_REDIS_DB_BLOCK_START = redis_dbs.DB_BLOCK_START
+_TEST_REDIS_STRIPE = redis_dbs.STRIPE
+_TEST_REDIS_STRIPE_BASE = redis_dbs.STRIPE_BASE
+_TEST_REDIS_DB_BLOCK_SIZE = redis_dbs.DB_BLOCK_SIZE
 
 
 class LedgerFacts(TypedDict):
