@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.db.metrics import create_db_error_series
 from app.db.store_timing import instrument_postgres
 
 
@@ -46,3 +47,12 @@ async def test_a_statement_error_is_counted_by_its_own_class(pg_engine: AsyncEng
             await connection.execute(text("SELECT 1 / 0"))
 
     assert _errors("22") == before + 1
+
+
+def test_the_error_series_the_alerts_read_exist_at_zero_under_their_class_names() -> None:
+    create_db_error_series()
+
+    assert _errors("40") >= 0.0
+    assert REGISTRY.get_sample_value("gaia_db_errors_total", {"sqlstate_class": "40"}) is not None
+    assert REGISTRY.get_sample_value("gaia_db_errors_total", {"sqlstate_class": "none"}) is not None
+    assert REGISTRY.get_sample_value("gaia_db_errors_total", {"sqlstate_class": "None"}) is None

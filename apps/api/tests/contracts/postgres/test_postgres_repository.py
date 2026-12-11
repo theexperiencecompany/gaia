@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from pydantic import BaseModel
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.sql.expression import Executable
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import assert_num_db_calls
 
@@ -25,6 +27,7 @@ from app.db.repositories.notifications import notification_repository
 from app.db.repositories.plans import PlansRepository
 from app.db.repositories.postgres_base import PostgresRepository
 from app.db.repositories.processed_webhooks import ProcessedWebhooksRepository
+from app.db.repositories.reminders import RemindersRepository
 from app.db.tables.billing import ProcessedWebhookRow, SubscriptionPlanRow
 from app.models.document_models import StoredDocument
 from app.models.payment_models import (
@@ -161,8 +164,21 @@ class TestGlobalRepository:
         assert await repo.count() == 1
 
     async def test_upsert_refuses_a_malformed_identity(self) -> None:
-        with pytest.raises(MalformedIdError):
+        with pytest.raises(MalformedIdError) as caught:
             await PlansRepository().upsert("not-an-id", PlanUpdate(is_active=False))
+
+        assert str(caught.value) == (
+            "cannot upsert PlansRepository under the malformed id 'not-an-id'"
+        )
+
+    async def test_an_update_changes_only_the_row_it_names(self) -> None:
+        repo = PlansRepository()
+        target = await repo.create(_plan(name="Target"))
+        bystander = await repo.create(_plan(name="Bystander"))
+
+        await repo.update(target.id, PlanUpdate(amount=1))
+
+        assert (await repo.get(bystander.id)) == bystander
 
 
 class TestGlobalRepositoryPrimitives:
@@ -256,8 +272,11 @@ class TestErrors:
         repo = ProcessedWebhooksRepository()
         await repo.create(_webhook("wh_dup"))
 
-        with pytest.raises(AlreadyExistsError):
+        with pytest.raises(AlreadyExistsError) as caught:
             await repo.create(_webhook("wh_dup"))
+
+        assert str(caught.value).startswith("IntegrityError: ")
+        assert "duplicate key" in str(caught.value)
 
     async def test_a_missing_owner_is_a_repository_error_not_already_exists(self) -> None:
         with pytest.raises(RepositoryError) as caught:
@@ -265,6 +284,8 @@ class TestErrors:
 
         assert type(caught.value) is RepositoryError
         assert caught.value.__cause__ is not None
+        assert str(caught.value).startswith("IntegrityError: ")
+        assert "foreign key" in str(caught.value)
 
     async def test_an_unreachable_database_is_a_repository_error(
         self, monkeypatch: pytest.MonkeyPatch
@@ -277,6 +298,66 @@ class TestErrors:
         monkeypatch.setattr(postgresql_module, "get_postgresql_engine", accessor)
         with pytest.raises(RepositoryError):
             await PlansRepository().count()
+
+
+class TestDriverErrorTranslation:
+    async def test_a_repository_defined_later_translates_driver_errors_too(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _Plans(PlansRepository):
+            pass
+
+        dead = create_async_engine("postgresql+asyncpg://gaia:gaia@127.0.0.1:1/none")
+
+        async def accessor() -> AsyncEngine:
+            return dead
+
+        monkeypatch.setattr(postgresql_module, "get_postgresql_engine", accessor)
+        with pytest.raises(RepositoryError):
+            await _Plans().count()
+
+
+class TestInsertValues:
+    def test_a_business_keyed_document_without_its_key_is_refused_by_name(self) -> None:
+        keyless = ProcessedWebhookDocument.model_construct(
+            webhook_id="", event_type="x", status=CLAIMED_STATUS, processed_at=datetime.now(UTC)
+        )
+
+        with pytest.raises(MalformedIdError) as caught:
+            ProcessedWebhooksRepository()._insert_values(keyless)
+
+        assert str(caught.value) == (
+            "ProcessedWebhooksRepository cannot generate its webhook_id; "
+            "the document must carry one"
+        )
+
+    def test_created_at_is_the_statements_now_unless_the_caller_dated_the_row(self) -> None:
+        repo = CheckoutSessionsRepository()
+        dated = datetime(2026, 1, 1, tzinfo=UTC)
+
+        assert (
+            repo._insert_values(_session(new_object_id(), created_at=dated))["created_at"] == dated
+        )
+        assert not isinstance(
+            repo._insert_values(_session(new_object_id()))["created_at"], datetime
+        )
+
+
+class TestFindOne:
+    async def test_it_reads_at_most_one_row(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        repo = PlansRepository()
+        sent: list[Executable] = []
+
+        async def capture(statement: Executable) -> None:
+            sent.append(statement)
+
+        monkeypatch.setattr(repo, "_one", capture)
+        await repo._find_one(sort=[("amount", 1)])
+
+        compiled = sent[0].compile(  # type: ignore[attr-defined]
+            dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
+        )
+        assert str(compiled).rstrip().endswith("LIMIT 1")
 
 
 class TestUserScopedRepository:
@@ -315,6 +396,20 @@ class TestUserScopedRepository:
         assert await repo.count_for_user(other) == 1
         listed = await repo.list_for_user(owner)
         assert sorted(s.session_id for s in listed) == ["mine_1", "mine_2"]
+
+    async def test_a_delete_removes_only_the_owners_named_row(self, make_user: MakeUser) -> None:
+        repo = CheckoutSessionsRepository()
+        owner = await make_user(new_object_id())
+        other = await make_user(new_object_id())
+        gone = await repo.create(_session(owner, session_id="gone"))
+        kept = await repo.create(_session(owner, session_id="kept"))
+        theirs = await repo.create(_session(other, session_id="theirs"))
+
+        assert await repo.delete(gone.id, user_id=owner) is True
+
+        assert await repo.get(gone.id, user_id=owner) is None
+        assert await repo.get(kept.id, user_id=owner) == kept
+        assert await repo.get(theirs.id, user_id=other) == theirs
 
     async def test_list_for_user_sorts_and_pages(self, make_user: MakeUser) -> None:
         repo = CheckoutSessionsRepository()
@@ -385,6 +480,37 @@ class TestMisconfiguration:
                 update_model = PlanUpdate
                 uses_object_id = True
                 identity_field = "dodo_product_id"
+
+    def test_a_repository_missing_classvars_names_each_one_and_how_to_set_it(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Bad(PostgresRepository[PlanDocument, PlanUpdate]):
+                document_model = PlanDocument
+                update_model = PlanUpdate
+
+        assert caught.value.message == "_Bad is missing repository ClassVars: table, uses_object_id"
+        assert caught.value.fix == "set table, uses_object_id on _Bad"
+
+    def test_a_false_uses_object_id_is_set_not_missing(self) -> None:
+        class _NoObjectIds(PlansRepository):
+            uses_object_id = False
+
+        assert _NoObjectIds.uses_object_id is False
+
+    def test_a_table_that_maps_no_table_is_refused_by_name(self) -> None:
+        with pytest.raises(RepositoryMisconfiguredError) as caught:
+
+            class _Bad(PostgresRepository[PlanDocument, PlanUpdate]):
+                table = SimpleNamespace(__table__=object())  # type: ignore[assignment]
+                document_model = PlanDocument
+                update_model = PlanUpdate
+                uses_object_id = True
+
+        assert caught.value.message == "_Bad.table maps no Table"
+
+    def test_generated_columns_are_exactly_the_computed_ones(self) -> None:
+        assert RemindersRepository._generated_columns == frozenset(("title", "body"))
+        assert PlansRepository._generated_columns == frozenset()
 
     def test_extra_fields_error_names_the_model_and_the_table_and_how_to_fix(self) -> None:
         class Loose(StoredDocument, extra="allow"):
