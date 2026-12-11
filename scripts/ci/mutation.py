@@ -64,6 +64,7 @@ import dataclasses
 from dataclasses import dataclass, field
 from enum import StrEnum
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -136,6 +137,21 @@ CGROUP_ROOT = Path("/sys/fs/cgroup")
 DURATIONS_ARTIFACT = "mutation-durations"
 DURATIONS_FILE = "shard.durations.json"
 HISTORY_RUNS = 5
+# The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
+# plan reads them from the same history and does not mutate a module whose key is proven.
+PROOFS_SUFFIX = ".proofs.json"
+# Outside a module and its mapped tests, what still decides whether those tests kill a mutant:
+# the engine that grades mutants, and the shared test catalog and dependency pins.
+PROOF_SHARED_INPUTS = (
+    "scripts/ci/mutation.py",
+    "scripts/ci/lib/mutation_gap.py",
+    "scripts/ci/lib/mutation_report.py",
+    "scripts/test/mutation_classify.py",
+    "uv.lock",
+    "apps/api/pytest.ini",
+    "apps/api/tests/helpers.py",
+    "apps/api/tests/factories.py",
+)
 # Per-mutant pytest timeout; timeout_func_only keeps fixture setup (a 30-40 s
 # app build when cold sessions start together) off the test's own budget.
 MUTANT_TEST_TIMEOUT = 120
@@ -235,6 +251,29 @@ class ModuleWork:
         """Return mutmut's cap for this module, before the shard's deadline shrinks it."""
         scaled = max(CAP_FACTOR * self.cost, MUTMUT_CAP_FLOOR_SECONDS)
         return int(min(scaled, SHARD_DEADLINE_SECONDS - MODULE_WRAPUP_SECONDS))
+
+    def proof_key(self) -> str:
+        """Hash everything a clean verdict rests on: change any of it and the module is mutated again."""
+        tests = [API_ROOT / test for test in self.testfiles]
+        conftests = {
+            directory / "conftest.py"
+            for test in tests
+            for directory in test.parents
+            if directory.is_relative_to(API_ROOT / "tests")
+        }
+        inputs = sorted(
+            {
+                API_ROOT / self.module,
+                *tests,
+                *conftests,
+                *(REPO_ROOT / shared for shared in PROOF_SHARED_INPUTS),
+            }
+        )
+        digest = hashlib.sha256(self.ranges.encode())
+        for path in inputs:
+            digest.update(f"\0{path.relative_to(REPO_ROOT)}\0".encode())
+            digest.update(path.read_bytes() if path.is_file() else b"<absent>")
+        return digest.hexdigest()
 
     @classmethod
     def from_matrix(cls, item: dict[str, object]) -> ModuleWork:
@@ -525,6 +564,17 @@ def measured_durations(history: Path) -> dict[str, float]:
     return durations
 
 
+def proven_keys(history: Path) -> dict[str, set[str]]:
+    """Read every proof earlier runs of this PR recorded or carried forward."""
+    proven: dict[str, set[str]] = {}
+    if not history.is_dir():
+        return proven
+    for path in sorted(history.glob(f"*/*/*{PROOFS_SUFFIX}")):
+        for module, key in json.loads(path.read_text()).items():
+            proven.setdefault(module, set()).add(key)
+    return proven
+
+
 def cmd_history(_args: list[str]) -> int:
     """Land the durations this PR's earlier runs uploaded, one directory per run id."""
     out = Path(os.environ["MUTATION_HISTORY_DIR"])
@@ -569,12 +619,31 @@ def cmd_history(_args: list[str]) -> int:
     return 0
 
 
+def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]:
+    """Drop the modules an earlier run of this PR proved clean at the same proof key."""
+    proven = proven_keys(Path(history)) if history else {}
+    reused = {work.module: work.proof_key() for work in modules}
+    reused = {module: key for module, key in reused.items() if key in proven.get(module, set())}
+    carried = os.environ.get("MUTATION_PROOFS_OUT")
+    if carried:
+        # Re-published by this run, so a proof never ages out of the HISTORY_RUNS window.
+        Path(carried).write_text(json.dumps(reused))
+    if reused:
+        print(
+            f"{len(reused)} module(s) already proven clean on this PR, with the module, its "
+            "tests and this tool unchanged since — not mutated again:"
+        )
+        for module in sorted(reused):
+            print(f"  {module}")
+    return [work for work in modules if work.module not in reused]
+
+
 def cmd_plan(_args: list[str]) -> int:
     history = os.environ.get("MUTATION_HISTORY_DIR")
     measured = measured_durations(Path(history)) if history else {}
     modules = [
         dataclasses.replace(work, measured=measured.get(work.module))
-        for work in _parse_matrix(changed_matrix())
+        for work in unproven(_parse_matrix(changed_matrix()), history)
     ]
     shards = pack(modules)
     include = [shard.matrix_entry(n, len(shards)) for n, shard in enumerate(shards, start=1)]
@@ -779,6 +848,28 @@ def _without_log_suffix(path: Path) -> str:
     return text.removesuffix(".log")
 
 
+def write_history(
+    work: Sequence[ModuleWork],
+    runs: Sequence[ModuleRun],
+    verdicts: Sequence[report.ModuleVerdict],
+    durations: Path,
+) -> None:
+    """Record what the next plan reads: each started module's seconds, and each clean one's proof."""
+    durations.write_text(
+        json.dumps({run.module: run.seconds for run in runs if not run.not_started})
+    )
+    planned = {entry.module: entry for entry in work}
+    Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + PROOFS_SUFFIX).write_text(
+        json.dumps(
+            {
+                verdict.module: planned[verdict.module].proof_key()
+                for verdict in verdicts
+                if verdict.status == Status.PASS
+            }
+        )
+    )
+
+
 def cmd_shard(_args: list[str]) -> int:
     # The step's clock starts with this process, CPU-slot wait included.
     deadline = time.monotonic() + SHARD_DEADLINE_SECONDS
@@ -822,9 +913,6 @@ def cmd_shard(_args: list[str]) -> int:
         if base is not None:
             env["MUTMUT_SHARD_BASE"] = str(base)
         runs = [run_module(entry, log_path, env, deadline) for entry in work]
-    shard_durations.write_text(
-        json.dumps({run.module: run.seconds for run in runs if not run.not_started})
-    )
 
     # tail, never the whole file: a busy shard log is 13MB, and feeding that
     # through the runner's live-log pipe is where this step used to freeze.
@@ -854,6 +942,7 @@ def cmd_shard(_args: list[str]) -> int:
         verdicts, repo_root=REPO_ROOT, verdict_out=verdict_root(), out=shard_verdict
     )
     shutil.rmtree(record_dir)
+    write_history(work, runs, verdicts, shard_durations)
 
     failed = [run for run in runs if run.exit_code != 0]
     if not failed:

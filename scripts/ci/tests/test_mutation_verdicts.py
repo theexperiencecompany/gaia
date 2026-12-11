@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -472,6 +473,10 @@ def test_a_shard_reports_every_module_and_fails_on_any(tmp_path: Path) -> None:
     durations = json.loads((root / "shard.durations.json").read_text())
     assert sorted(durations) == [MODULE, second]
     assert all(isinstance(seconds, float) and seconds > 0 for seconds in durations.values())
+    # And the next plan skips only what this shard proved clean.
+    proofs = json.loads((root / "shard.proofs.json").read_text())
+    assert list(proofs) == [MODULE]
+    assert re.fullmatch(r"[0-9a-f]{64}", proofs[MODULE])
 
 
 def test_local_runs_each_module_as_its_own_shard_and_summarises(tmp_path: Path) -> None:
