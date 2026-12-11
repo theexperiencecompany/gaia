@@ -36,6 +36,7 @@ pytestmark = pytest.mark.usefixtures("pg_engine")
 
 SESSION_POLICY = CachePolicy(prefix="pgcache_sessions")
 PLAN_POLICY = CachePolicy(prefix="pgcache_plans")
+SHORT_POLICY = CachePolicy(prefix="pgcache_short", query_ttl=120)
 
 
 class CachedSessions(
@@ -51,6 +52,14 @@ class CachedSessions(
     async def list_cached(self, user_id: str) -> list[CheckoutSessionDocument]:
         return await self._find(CheckoutSessionRow.user_id == user_id)
 
+    @cached_query(CheckoutSessionDocument)
+    async def find_by_session_id(
+        self, user_id: str, *, session_id: str
+    ) -> CheckoutSessionDocument | None:
+        return await self._find_one(
+            CheckoutSessionRow.user_id == user_id, CheckoutSessionRow.session_id == session_id
+        )
+
 
 class CachedPlans(CachedPostgresRepository[PlanDocument, PlanUpdate]):
     table = SubscriptionPlanRow
@@ -59,8 +68,17 @@ class CachedPlans(CachedPostgresRepository[PlanDocument, PlanUpdate]):
     uses_object_id = True
     cache_policy = PLAN_POLICY
 
+    @cached_query(PlanDocument)
+    async def find_by_name(self, name: str) -> PlanDocument | None:
+        return await self._find_one(SubscriptionPlanRow.name == name)
+
+
+class ShortLivedSessions(CachedSessions):
+    cache_policy = SHORT_POLICY
+
 
 sessions = CachedSessions()
+short_lived_sessions = ShortLivedSessions()
 plans = CachedPlans()
 
 
@@ -304,3 +322,132 @@ class TestInsideAUnit:
         await create_and_list()
 
         assert len(await sessions.list_cached(owner)) == 2
+
+
+class TestQueryCache:
+    async def test_a_finder_is_served_from_the_cache_under_the_scopes_generation(
+        self, redis: Redis, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stored = await sessions.create(_session(owner))
+        generation = int(await redis.get(SESSION_POLICY.generation_key(owner)))
+
+        await sessions.find_by_session_id(owner, session_id=stored.session_id)
+
+        keys = [key async for key in redis.scan_iter(f"{SESSION_POLICY.scope_key(owner)}:q:*")]
+        assert len(keys) == 1
+        assert keys[0].startswith(f"pgcache_sessions:{owner}:q:{generation}:find_by_session_id:")
+        assert SESSION_POLICY.query_ttl - 60 < await redis.ttl(keys[0]) <= SESSION_POLICY.query_ttl
+
+    async def test_an_entry_expires_with_its_policys_query_ttl(
+        self, redis: Redis, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stored = await short_lived_sessions.create(_session(owner))
+
+        await short_lived_sessions.find_by_session_id(owner, session_id=stored.session_id)
+
+        keys = [key async for key in redis.scan_iter(f"{SHORT_POLICY.scope_key(owner)}:q:*")]
+        assert len(keys) == 1
+        assert 0 < await redis.ttl(keys[0]) <= SHORT_POLICY.query_ttl
+
+    async def test_a_second_call_is_served_from_the_cache_not_the_database(
+        self, pg_engine: AsyncEngine, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stored = await sessions.create(_session(owner))
+        assert await sessions.find_by_session_id(owner, session_id=stored.session_id) == stored
+
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text("DELETE FROM checkout_sessions WHERE id = :id"), {"id": stored.id}
+            )
+
+        assert await sessions.find_by_session_id(owner, session_id=stored.session_id) == stored
+
+    async def test_keyword_and_positional_calls_share_one_entry(
+        self, redis: Redis, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stored = await sessions.create(_session(owner))
+
+        await sessions.find_by_session_id(owner, session_id=stored.session_id)
+        await sessions.find_by_session_id(session_id=stored.session_id, user_id=owner)
+
+        keys = [key async for key in redis.scan_iter(f"{SESSION_POLICY.scope_key(owner)}:q:*")]
+        assert len(keys) == 1
+
+    async def test_different_arguments_get_different_entries(
+        self, redis: Redis, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        first = await sessions.create(_session(owner))
+        second = await sessions.create(_session(owner))
+
+        assert await sessions.find_by_session_id(owner, session_id=first.session_id) == first
+        assert await sessions.find_by_session_id(owner, session_id=second.session_id) == second
+
+        keys = [key async for key in redis.scan_iter(f"{SESSION_POLICY.scope_key(owner)}:q:*")]
+        assert len(keys) == 2
+
+    async def test_each_user_has_a_scope_of_their_own(
+        self, redis: Redis, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stranger = await make_user(new_object_id())
+        await sessions.create(_session(owner))
+
+        await sessions.list_cached(owner)
+
+        assert [
+            key async for key in redis.scan_iter(f"{SESSION_POLICY.scope_key(stranger)}:q:*")
+        ] == []
+
+    async def test_a_finder_without_a_user_caches_under_the_global_scope(
+        self, redis: Redis
+    ) -> None:
+        created = await plans.create(_plan(name=f"plan-{new_object_id()}"))
+
+        assert await plans.find_by_name(created.name) == created
+
+        keys = [key async for key in redis.scan_iter(f"{PLAN_POLICY.scope_key('global')}:q:*")]
+        assert any(":find_by_name:" in key for key in keys)
+
+    async def test_a_miss_is_never_cached(self, redis: Redis, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+
+        assert await sessions.find_by_session_id(owner, session_id="cks_absent") is None
+
+        assert [
+            key async for key in redis.scan_iter(f"{SESSION_POLICY.scope_key(owner)}:q:*")
+        ] == []
+
+    async def test_a_write_orphans_the_scopes_cached_queries(self, make_user: MakeUser) -> None:
+        owner = await make_user(new_object_id())
+        await sessions.create(_session(owner))
+        assert len(await sessions.list_cached(owner)) == 1
+
+        await sessions.create(_session(owner))
+
+        assert len(await sessions.list_cached(owner)) == 2
+
+    async def test_a_finder_still_answers_while_redis_is_down(
+        self, monkeypatch: pytest.MonkeyPatch, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        stored = await sessions.create(_session(owner))
+        monkeypatch.setattr(redis_cache, "redis", None)
+
+        assert await sessions.find_by_session_id(owner, session_id=stored.session_id) == stored
+
+    async def test_a_unit_that_wrote_the_scope_reads_past_the_cache_with_the_finders_arguments(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+
+        @unit_of_work
+        async def create_and_find() -> CheckoutSessionDocument | None:
+            created = await sessions.create(_session(owner))
+            return await sessions.find_by_session_id(owner, session_id=created.session_id)
+
+        assert await create_and_find() is not None

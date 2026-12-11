@@ -189,6 +189,32 @@ class _CachedFinderOwner(Protocol):
     cache_policy: CachePolicy
 
 
+async def read_through_query_cache(
+    result_model: type[object],
+    fn: Callable[..., Awaitable[Any]],
+    owner: _CachedFinderOwner,
+    call_args: dict[str, object],
+    args: tuple[object, ...],
+    kwargs: dict[str, object],
+) -> object:
+    """Serve one finder call from its scope's query cache, running the finder on a miss."""
+    policy = owner.cache_policy
+    scope = str(call_args.get(_SCOPE_ARGUMENT, REPO_GLOBAL_SCOPE))
+    if written_in_open_unit(policy.scope_key(scope)):
+        return await fn(owner, *args, **kwargs)
+    generation = await read_generation(policy, scope)
+    if generation is None:
+        return await fn(owner, *args, **kwargs)
+    key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
+    cached = await get_cache(key, model=result_model)
+    if cached is not None:
+        return cached
+    result = await fn(owner, *args, **kwargs)
+    if result is not None:
+        await set_cache(key, result, ttl=policy.query_ttl)
+    return result
+
+
 def cached_query(result_model: type[object]) -> Callable[[_TFinder], _TFinder]:
     """Cache a named finder's result under its scope's current generation.
 
@@ -198,31 +224,20 @@ def cached_query(result_model: type[object]) -> Callable[[_TFinder], _TFinder]:
     work that wrote the scope reads past the cache until it commits.
     """
 
+    # pragma: no mutate start — the decorator runs once at import, before mutmut picks a mutant
     def decorator(fn: _TFinder) -> _TFinder:
         finder_params = list(inspect.signature(fn).parameters.values())[1:]
         signature = inspect.Signature(finder_params)
 
         @functools.wraps(fn)
         async def wrapper(self: _CachedFinderOwner, *args: object, **kwargs: object) -> object:
-            policy = self.cache_policy
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
-            call_args = dict(bound.arguments)
-            scope = str(call_args.get(_SCOPE_ARGUMENT, REPO_GLOBAL_SCOPE))
-            if written_in_open_unit(policy.scope_key(scope)):
-                return await fn(self, *args, **kwargs)
-            generation = await read_generation(policy, scope)
-            if generation is None:
-                return await fn(self, *args, **kwargs)
-            key = policy.query_key(scope, generation, fn.__name__, query_arg_hash(call_args))
-            cached = await get_cache(key, model=result_model)
-            if cached is not None:
-                return cached
-            result = await fn(self, *args, **kwargs)
-            if result is not None:
-                await set_cache(key, result, ttl=policy.query_ttl)
-            return result
+            return await read_through_query_cache(
+                result_model, fn, self, dict(bound.arguments), args, kwargs
+            )
 
         return cast(_TFinder, wrapper)
 
     return decorator
+    # pragma: no mutate end
