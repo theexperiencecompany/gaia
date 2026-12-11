@@ -17,13 +17,13 @@ from gaia_db_migration.native_catchup import Diff, catch_up, diff
 import psycopg
 from psycopg.types.json import Jsonb
 import pytest
-from scripts.migrate_schema import migrate_schema
 from sqlalchemy.pool import NullPool
 from tests.helpers import worker_database_url
 
 from app.agents.core.graph_builder.checkpointer_manager import migrate_langgraph_tables
 from app.db.postgresql import create_postgres_engine
 from app.db.schema_migrations import validate_constraints
+from app.db.schema_release import migrate_schema
 
 USER = "6812f0b3c9a14e2b7d5a91cc"
 #: Native tables as the build before Alembic created them: varchar keys, entries as JSONB.

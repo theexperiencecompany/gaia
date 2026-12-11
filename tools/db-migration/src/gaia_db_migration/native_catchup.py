@@ -24,7 +24,6 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from psycopg import AsyncConnection, IsolationLevel, sql
-from scripts.migrate_schema import migrate_schema
 from sqlalchemy import Column, Connection as SyncConnection, Index, MetaData, Table
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncConnection as TargetConnection, create_async_engine
@@ -34,6 +33,7 @@ from sqlalchemy.schema import ForeignKeyConstraint
 from app.config.settings import settings
 from app.db.postgresql import Base
 from app.db.schema_migrations import alembic_config, validate_constraints
+from app.db.schema_release import migrate_schema
 from gaia_db_migration import load
 from gaia_db_migration.native_tables import (
     Connection,

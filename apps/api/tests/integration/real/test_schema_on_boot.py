@@ -8,7 +8,6 @@ from uuid import uuid4
 import psycopg
 import psycopg.errors
 import pytest
-from scripts.migrate_schema import migrate_schema
 from sqlalchemy import inspect
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import NullPool
@@ -17,6 +16,7 @@ from app.config.deployment import DeploymentKind, DeploymentProfile, baseline_pr
 from app.config.settings import Settings, settings
 from app.db.postgresql import bootstrap_schema, create_postgres_engine
 from app.db.schema_migrations import SchemaBehindError
+from app.db.schema_release import migrate_schema
 
 pytestmark = [pytest.mark.service]
 

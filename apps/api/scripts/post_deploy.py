@@ -29,6 +29,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.deploy_steps import deploy_steps_repository
 from app.db.role_timeouts import LOGIN_ROLE, apply_role_timeouts, role_timeouts
 from app.db.schema_migrations import not_valid_constraints, validate_constraints
+from app.db.schema_release import migrate_schema
 from app.db.tables.memory import MemoryRecord
 from app.db.vector.memory_fill import fill_memory_vectors
 from app.memory.pg_store._session import memory_session
@@ -37,7 +38,6 @@ from scripts._cli import apply_requested
 from scripts.backfill_last_active_at import backfill as backfill_last_active_at
 from scripts.clear_email_derived_names import clear_email_derived_names
 from scripts.drain_browser_jobs import migrate as drain_browser_jobs
-from scripts.migrate_schema import migrate_schema
 from scripts.provision_daily_briefings import rollout as provision_daily_briefings
 from scripts.reindex_vectors import run as fill_user_vectors
 

@@ -1,5 +1,9 @@
 from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
+import os
+from pathlib import Path
+import subprocess
+import sys
 from types import TracebackType
 from typing import cast
 
@@ -238,3 +242,18 @@ def test_a_catch_up_still_reports_the_earlier_quarantines_it_does_not_move_again
     kept = still_left_behind(earlier, incremental, delta)
 
     assert kept.entries == [Entry("conversation_entries", str(left), "broken")]
+
+
+def test_the_native_catch_up_imports_from_any_directory(tmp_path: Path) -> None:
+    """Regression: db-catchup-native imported scripts.migrate_schema, which only apps/api's cwd could see."""
+    env = {name: value for name, value in os.environ.items() if name != "PYTHONPATH"}
+    imported = subprocess.run(
+        [sys.executable, "-c", "import gaia_db_migration.native_catchup"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert imported.returncode == 0, imported.stderr[-600:]
