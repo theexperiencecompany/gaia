@@ -16,11 +16,13 @@ def appended_unique(
     array: QueryableAttribute[TextArray], values: Sequence[str]
 ) -> ColumnElement[TextArray]:
     """Return array with each of values it lacks appended in order, as $addToSet $each did."""
+    # pragma: no mutate start — the alias name and the column's Text type never reach the result
     fresh = (
         func.unnest(cast(list(dict.fromkeys(values)), ARRAY(Text)))
         .table_valued(column("value", Text), with_ordinality="position")
         .render_derived("fresh")
     )
+    # pragma: no mutate end
     # unnest already yields array order; ordering by position states it.
     in_order = aggregate_order_by(fresh.c.value, fresh.c.position)  # pragma: no mutate
     missing = (

@@ -12,12 +12,14 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from tests.contracts.postgres.conftest import MakeUser
 import time_machine
 
 from app.config.rate_limits import RateLimitPeriod
 from app.constants.llm import BackgroundCostChannel
 from app.db.repositories.llm_calls import DailyUsage, LLMCallsRepository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.llm_call_models import LLMCallDocument
 from app.services.cost_budget import get_cost
 from app.services.llm_metering import LLMCallContext, TokenUsage, record_llm_call
@@ -264,6 +266,18 @@ class TestCrossUserFigures:
         latest = await repo.latest_active_days()
 
         assert latest == {USER: "2026-03-04", OTHER: "2026-03-06", THIRD: "2026-03-04"}
+
+    async def test_the_latest_active_day_is_the_utc_day_whatever_zone_the_session_runs_in(
+        self, repo
+    ):
+        await _write(repo, _call(at=datetime(2026, 3, 4, 20, tzinfo=UTC)))
+
+        @unit_of_work
+        async def in_tokyo_session() -> dict[str, str]:
+            await current_unit().execute(text("SET LOCAL TIME ZONE 'Asia/Tokyo'"))
+            return await repo.latest_active_days()
+
+        assert (await in_tokyo_session())[USER] == "2026-03-04"
 
     async def test_the_latest_active_day_ignores_uncharged_and_userless_calls(self, repo):
         later = datetime(2026, 3, 9, 8, tzinfo=UTC)

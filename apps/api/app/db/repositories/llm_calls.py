@@ -260,10 +260,12 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
     def _charged_daily(since_day: calendar_date, zone: Timezone) -> _DailyUsageSelect:
         """Per-user charged usage per day in zone from since_day: the base of every figure above."""
         request = func.coalesce(LLMCallRow.root_request_id, LLMCallRow.id)
+        # pragma: no mutate start — func.date already returns a date through asyncpg; type_ only labels it
         day = func.date(
             func.timezone(literal(_zone_argument(zone)), LLMCallRow.created_at),
             type_=Date,
         ).label("day")
+        # pragma: no mutate end
         return (
             select(
                 LLMCallRow.user_id.label("user_id"),
