@@ -37,13 +37,34 @@ First-time setup, typed into a tab on the host:
 git clone --filter=blob:none https://github.com/theexperiencecompany/gaia.git ~/gaia-runner
 cd ~/gaia-runner && for f in $(git ls-files '*mise.toml'); do mise trust -q "$f"; done
 (cd apps/api && uv sync --frozen --group backend --group dev)
+pnpm install --frozen-lockfile
 ```
+
+`mise ci:local` needs the JS dependencies too. Repeat `pnpm install
+--frozen-lockfile` before a run whenever your patch changes `pnpm-lock.yaml`.
 
 Never move or rename the checkout after that: the virtualenv's scripts carry
 absolute paths, and `uv run pytest` then fails with `Failed to spawn: pytest`.
 Delete `.venv` and sync again if it was moved.
 
-## 3. Ship your work: a patch over `rex cp`
+## 3. Claim the host
+
+The checkout, `~/run.patch` and `~/run.log` are shared by every run on the host,
+so one agent at a time. Take the claim before you upload or touch any file, in
+your own tab (step 5 shows how to open one). `mkdir` is atomic, so only one
+agent wins:
+
+```bash
+mkdir ~/heavy-run.lock 2>/dev/null \
+  && echo "$(date -u +%FT%TZ) <agent and lane>" > ~/heavy-run.lock/owner \
+  && echo CLAIMED || { echo BUSY; cat ~/heavy-run.lock/owner; }
+```
+
+Hold it until you have read the result (step 5), then `rm -rf ~/heavy-run.lock`.
+On `BUSY`, wait and retry the claim, or use the other host. Do not touch the
+files. Remove a lock only when its owner's tab is gone and nothing is running.
+
+## 4. Ship your work: a patch over `rex cp`
 
 Send the diff from your merge-base, which covers both commits and uncommitted
 edits. Never push work in progress to a branch on GitHub just to move it: the
@@ -67,11 +88,13 @@ cd ~/gaia-runner && git fetch -q origin && git checkout -q -f -B run <base sha> 
 `.env.worktree`), so the installed dependencies survive between runs. It does
 delete untracked files, which is why the patch lives outside the checkout.
 
-## 4. Run it in a named tab, logged to a file
+## 5. Run it in a named tab, logged to a file
 
 ```bash
 rex -S "<host>" window new <Lane> -s <session> --focus=false   # Tests, Mutation-<pr>, ...
-rex -S "<host>" send -w <window> 'cd ~/gaia-runner && mise test:one:services <files> 2>&1 | tee ~/run.log; echo "EXIT=${pipestatus[1]}"'
+rex -S "<host>" send -w <window> 'exec bash'     # one known shell, so PIPESTATUS below is valid
+rex -S "<host>" send-key -w <window> enter
+rex -S "<host>" send -w <window> 'cd ~/gaia-runner && mise test:one:services <files> 2>&1 | tee ~/run.log; echo "EXIT=${PIPESTATUS[0]}"'
 rex -S "<host>" send-key -w <window> enter
 ```
 
@@ -79,16 +102,18 @@ Use the repo's own lane commands (`mise test:one:services`,
 `mise mutation:one`, `mise ci:local --only <lane>`). They start the host's
 own test services, isolated from anything else running there.
 
-## 5. Read the result
+## 6. Read the result
 
-Wait with a background Bash call that exits when the run prints `EXIT=`, not
-with a foreground sleep loop:
+Wait with a background Bash call that exits when the run prints `EXIT=` and a
+number (an empty code never counts), not with a foreground sleep loop:
 
 ```bash
-until rex -S "<host>" capture -w <window> --trim | grep -q '^EXIT='; do sleep 20; done
+until rex -S "<host>" capture -w <window> --trim | grep -Eq '^EXIT=[0-9]+'; do sleep 20; done
 rex -S "<host>" capture -w <window> --trim | tail -30
 rex -S "<host>" cp :run.log /tmp/run.log     # the whole log, when you need it
 ```
+
+Then release the claim (step 3) and close your tab.
 
 ## Never
 
