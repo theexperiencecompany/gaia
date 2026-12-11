@@ -131,6 +131,8 @@ class CollectionSpec:
     selects: Mapping[str, object] = field(default_factory=dict)
     #: Names this spec in counts when one collection feeds several specs.
     label: str = ""
+    #: False when a document becomes any number of rows of tables[0], so its count is not reconciled.
+    row_per_document: bool = True
     #: Builds one more normaliser from other source collections (applied after normalisers).
     context: Callable[[Database[RawDocument]], Normaliser] | None = None
     #: Rebuild the stored Mongo documents of parent rows, by row id (export-back).

@@ -1,6 +1,6 @@
 """Identity: users (with onboarding, steps and platform links), credentials, invites, settings."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from pydantic import ValidationError
@@ -31,11 +31,12 @@ from app.models.user_models import (
 from app.utils.email_utils import canonical_email
 from gaia_db_migration.build import Rules, Shape, collection
 from gaia_db_migration.mapping.integrations import current_spelling
-from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, USERS
+from gaia_db_migration.mapping.keys import CONVERSATIONS, INTEGRATIONS, TODOS, USERS
 from gaia_db_migration.normalise import drop_fields, null_empty, parse_iso
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import (
     CollectionSpec,
+    Moved,
     Normaliser,
     OnMissing,
     Reference,
@@ -46,6 +47,8 @@ from gaia_db_migration.spec import (
 
 ONBOARDING = "onboarding"
 PREFERENCES = "preferences"
+HIL_PREFERENCES = "hil_preferences"
+PERMISSIONS = "user_standing_permissions"
 #: Fields no code reads or writes (design note, users: dropped with the grep evidence).
 DEAD_USER_FIELDS = (
     "first_name",
@@ -402,50 +405,95 @@ def global_instructions(document: RawDocument) -> RawDocument:
     }
 
 
-USER_SPECS: tuple[CollectionSpec, ...] = (
-    collection(
-        "users",
-        user_repository,
-        Rules(
-            normalisers=(
-                drop_fields(*DEAD_USER_FIELDS),
-                null_empty("name", "picture"),
-                canonical_user_email,
-                known_chat_channels,
-                platform_links_as_records,
-                platform_link_times,
-                standing_permission_times,
-                retired_feature_flags,
-                onboarding_today,
-                unprocessed_email_memory,
-                gmail_scan_as_column,
-                inactive_email_count_from_sends,
-            ),
-            context=admin_role_from_credentials,
-            references=tuple(
-                Reference(
-                    (f"{ONBOARDING}.{column}",),
-                    CONVERSATIONS,
-                    OnMissing.NULL,
-                    deferred=column,
-                    deferred_table="user_onboarding",
-                )
-                for column in ONBOARDING_CONVERSATIONS
-            ),
+USERS_SPEC = collection(
+    "users",
+    user_repository,
+    Rules(
+        normalisers=(
+            drop_fields(*DEAD_USER_FIELDS),
+            null_empty("name", "picture"),
+            canonical_user_email,
+            known_chat_channels,
+            platform_links_as_records,
+            platform_link_times,
+            standing_permission_times,
+            retired_feature_flags,
+            onboarding_today,
+            unprocessed_email_memory,
+            gmail_scan_as_column,
+            inactive_email_count_from_sends,
         ),
-        Shape(
-            row_document=without_children,
-            children=user_children,
-            child_tables=(
-                "user_onboarding",
-                "user_onboarding_steps",
-                "user_platform_links",
-                "user_hil_tool_overrides",
-                "user_standing_permissions",
-                "user_nurture_events",
-            ),
+        context=admin_role_from_credentials,
+        references=tuple(
+            Reference(
+                (f"{ONBOARDING}.{column}",),
+                CONVERSATIONS,
+                OnMissing.NULL,
+                deferred=column,
+                deferred_table="user_onboarding",
+            )
+            for column in ONBOARDING_CONVERSATIONS
         ),
     ),
+    Shape(
+        row_document=without_children,
+        children=user_children,
+        # Standing permissions load in their own spec, after the todos a task-scoped one names.
+        child_tables=(
+            "user_onboarding",
+            "user_onboarding_steps",
+            "user_platform_links",
+            "user_hil_tool_overrides",
+            "user_nurture_events",
+        ),
+    ),
+)
+
+
+def _permissions_moved(document: RawDocument) -> Moved:
+    rows = USERS_SPEC.move(document).rows
+    return Moved(key=str(document["_id"]), rows={PERMISSIONS: rows[PERMISSIONS]})
+
+
+def _permissions_of(user: object) -> object:
+    """Return the standing permissions inside a user's canonical form."""
+    if not isinstance(user, Mapping):
+        raise TypeError("a user's canonical form is a mapping")
+    preferences = user.get(HIL_PREFERENCES)
+    return preferences.get("standing_permissions") if isinstance(preferences, Mapping) else None
+
+
+def _expect_permissions(document: RawDocument) -> tuple[str, object]:
+    key, user = USERS_SPEC.expect(document)
+    return key, _permissions_of(user)
+
+
+async def _read_permissions(keys: Sequence[str]) -> Mapping[str, object]:
+    users = await USERS_SPEC.read_back(keys)
+    return {key: _permissions_of(user) for key, user in users.items()}
+
+
+STANDING_PERMISSIONS_SPEC = CollectionSpec(
+    collection="users",
+    label="users.standing_permissions",
+    selects={f"{HIL_PREFERENCES}.standing_permissions.0": {"$exists": True}},
+    tables=(PERMISSIONS,),
+    normalisers=USERS_SPEC.normalisers,
+    context=USERS_SPEC.context,
+    references=(
+        Reference(("_id",), USERS, OnMissing.DROP),
+        Reference((f"{HIL_PREFERENCES}.standing_permissions.todo_id",), TODOS, OnMissing.DROP_ITEM),
+    ),
+    move=_permissions_moved,
+    expect=_expect_permissions,
+    read_back=_read_permissions,
+    key_column="user_id",
+    row_per_document=False,
+)
+
+USER_SPECS: tuple[CollectionSpec, ...] = (
+    USERS_SPEC,
+    STANDING_PERMISSIONS_SPEC,
     collection(
         "user_instructions",
         user_instructions_repository,

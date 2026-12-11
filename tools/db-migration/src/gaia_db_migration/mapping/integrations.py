@@ -241,6 +241,7 @@ INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
         expect=_expect_stub,
         read_back=_read_stubs,
         key_column="integration_id",
+        row_per_document=False,
     ),
     collection(
         "user_integrations",

@@ -138,6 +138,19 @@ def test_drop_item_removes_only_the_list_items_naming_a_missing_row() -> None:
     assert apply_references(document, [reference], known) == {
         "watches": [{"id": 1, "account_id": "a1"}, {"id": 3, "account_id": None}]
     }
+
+
+def test_drop_item_reaches_a_list_inside_a_sub_document_and_leaves_the_stored_one_alone() -> None:
+    todos = KeySet("todos", ("id",))
+    known = KeyIndex(keys={todos: {("t1",)}})
+    reference = Reference(("prefs.grants.todo_id",), todos, OnMissing.DROP_ITEM)
+    stored = {"prefs": {"mode": "ask", "grants": [{"todo_id": "t1"}, {"todo_id": "gone"}]}}
+    document = {**stored}
+
+    assert apply_references(document, [reference], known) == {
+        "prefs": {"mode": "ask", "grants": [{"todo_id": "t1"}]}
+    }
+    assert stored["prefs"]["grants"] == [{"todo_id": "t1"}, {"todo_id": "gone"}]
     assert known.resolved[reference.name] == 1
 
 

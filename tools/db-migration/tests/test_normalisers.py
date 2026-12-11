@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from typing import cast
 
 from bson import ObjectId
+from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.automation import (
     close_dead_run,
     disabled_integration_trigger_stays_off,
@@ -86,6 +87,7 @@ from gaia_db_migration.normalise import (
     parse_iso,
 )
 from gaia_db_migration.pipeline import prepare
+from gaia_db_migration.plan import load_order
 from gaia_db_migration.source import RawDocument
 from gaia_db_migration.spec import Quarantined, Superseded
 from pymongo.database import Database
@@ -835,6 +837,15 @@ def test_a_user_whose_standing_permission_stored_granted_at_as_text_still_moves(
 
     (permission,) = spec.move(stored).rows["user_standing_permissions"]
     assert permission["granted_at"] == T0.replace(microsecond=761260)
+
+
+def test_standing_permissions_load_after_the_todos_a_task_scoped_one_names() -> None:
+    """Regression: a task-scoped permission loaded with its user, before todos, and refused its batch."""
+    order = [spec.name for spec in load_order(SPECS)]
+    users = next(s for s in USER_SPECS if s.name == "users")
+
+    assert "user_standing_permissions" not in users.tables
+    assert order.index("users.standing_permissions") > order.index("todos")
 
 
 def _user_with_hil_and_nurture() -> UserDocument:

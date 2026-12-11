@@ -120,12 +120,19 @@ def resolve(document: RawDocument, reference: Reference, index: KeyIndex) -> Non
 
 
 def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyIndex) -> None:
-    """Remove the items of the list the reference's path starts at whose key names no row."""
+    """Remove the items of the first list along the reference's path whose key names no row.
+
+    The sub-documents above the list are copied, never changed in place: they are the stored ones.
+    """
     (path,) = reference.paths
-    list_field, _, key_path = path.partition(".")
-    items = document.get(list_field)
-    if not isinstance(items, list):
+    parts = path.split(".")
+    for depth in range(1, len(parts)):
+        items = get_path(document, ".".join(parts[:depth]))
+        if isinstance(items, list):
+            break
+    else:
         return
+    key_path = ".".join(parts[depth:])
     kept = []
     for item in items:
         key = get_path(item, key_path)
@@ -133,4 +140,15 @@ def drop_dangling_items(document: RawDocument, reference: Reference, index: KeyI
             kept.append(item)
     if len(kept) != len(items):
         index.resolved[reference.name] += len(items) - len(kept)
-        document[list_field] = kept
+        document[parts[0]] = _replaced(document, parts[:depth], kept)[parts[0]]
+
+
+def _replaced(node: Mapping[str, object], parts: list[str], value: object) -> dict[str, object]:
+    """Return a copy of node with value at the path parts, copying each sub-document on the way."""
+    head, *rest = parts
+    child = node[head]
+    if not rest:
+        return {**node, head: value}
+    if not isinstance(child, Mapping):
+        raise TypeError(f"{head} holds no sub-document")
+    return {**node, head: _replaced(child, rest, value)}

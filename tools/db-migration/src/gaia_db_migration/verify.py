@@ -240,7 +240,7 @@ async def table_counts(
     """Each spec's parent table holds exactly the rows its specs moved and the transfer seeded, no more."""
     owners: dict[str, list[CollectionSpec]] = {name: [] for name in seeded}
     for spec in specs:
-        if spec.label != "integrations.tools_stubs":
+        if spec.row_per_document:
             owners.setdefault(spec.tables[0], []).append(spec)
     for name, owning in sorted(owners.items()):
         results = [verdict.specs[spec.name] for spec in owning]
