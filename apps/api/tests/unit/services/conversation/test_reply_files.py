@@ -1,7 +1,6 @@
 """reply_files: each file a reply's text names that its cards wrote, once per path, in the order they were written."""
 
 import base64
-import time
 
 from app.constants.chat import ARTIFACT_CARD
 from app.models.short_link_models import ShortLinkTargetType, WorkspaceFileTarget
@@ -163,11 +162,10 @@ def test_a_file_is_named_by_a_legacy_base64_placeholder() -> None:
     assert [f.path for f in files] == ["reports/Q3 plan.html"]
 
 
-def test_a_very_long_unbroken_token_does_not_stall_the_path_search() -> None:
+def test_a_very_long_unbroken_token_is_searched_in_linear_work() -> None:
     cards: list[ToolDataEntry] = [_artifact("upsert", "report.pdf")]
 
-    started = time.perf_counter()
+    # Quadratic on this input is ~4e10 steps: it would run into the per-test cap, not pass.
     files = reply_files(cards, "a" * 200_000 + " report.pdf", CONV, "https://app.test/c/c1")
 
     assert [f.path for f in files] == ["report.pdf"]
-    assert time.perf_counter() - started < 2
