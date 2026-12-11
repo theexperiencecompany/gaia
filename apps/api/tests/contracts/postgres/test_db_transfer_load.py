@@ -103,6 +103,33 @@ async def test_an_upserted_collection_loads_every_batch_and_deletes_the_absent_o
     assert (run.counts["users"].moved, run.counts["users"].retried_batches) == (5, 1)
 
 
+async def test_a_refused_batch_retried_one_by_one_holds_a_bounded_number_of_locks(
+    pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: each retried document staged into its own temp table, and the transaction ran PlanetScale out of locks."""
+    monkeypatch.setattr(transfer, "FLUSH_ROWS", 300)
+    ids = [f"6a1008534efbb8df2f{n:06x}" for n in range(150)]
+    users = [_user(user_id, f"{user_id}@example.com") for user_id in ids]
+    users.append(_user(GONE, f"{ids[0]}@example.com"))
+    source = cast(
+        "Database[RawDocument]",
+        {"users": _Collection(users), "auth_credentials": _Collection([])},
+    )
+    run = transfer.Run(upserted={"users": load.Absent.KEEP})
+
+    async with pg_engine.begin() as connection:
+        await transfer.move_collection(connection, source, prepare(USERS, source), run)
+        held = (
+            await connection.execute(
+                text("SELECT count(*) FROM pg_locks WHERE pid = pg_backend_pid()")
+            )
+        ).scalar_one()
+
+    assert run.counts["users"].retried_batches == 1
+    assert run.counts["users"].moved == len(ids)
+    assert held < 40
+
+
 async def test_an_upserted_collection_refuses_only_rows_the_source_lacks(
     pg_engine: AsyncEngine, monkeypatch: pytest.MonkeyPatch
 ) -> None:

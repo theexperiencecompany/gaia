@@ -265,12 +265,15 @@ async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row]) ->
     key = row_key(target).name
     groups = record_groups(name, rows)
     staging_name = f"staging_{name}"
+    # One staging table per transaction, emptied per call: a dropped one keeps its locks to the end,
+    # and a refused batch retried document by document would hold thousands.
     await connection.execute(
         text(
-            f"CREATE TEMP TABLE {staging_name}"
-            f" (LIKE {target.name} INCLUDING DEFAULTS INCLUDING GENERATED)"
+            f"CREATE TEMP TABLE IF NOT EXISTS {staging_name}"
+            f" (LIKE {target.name} INCLUDING DEFAULTS INCLUDING GENERATED) ON COMMIT DROP"
         )
     )
+    await connection.execute(text(f"TRUNCATE {staging_name}"))
     driver = await _driver(connection)
     for group_columns, out in groups:
         await driver.copy_records_to_table(staging_name, records=out, columns=group_columns)
@@ -284,7 +287,6 @@ async def upsert(connection: AsyncConnection, name: str, rows: Sequence[Row]) ->
     )
     async with row_triggers_off(connection):
         await driver.execute(str(statement.compile(dialect=connection.dialect)))
-    await connection.execute(text(f"DROP TABLE {staging_name}"))
 
 
 async def settle_absent(
