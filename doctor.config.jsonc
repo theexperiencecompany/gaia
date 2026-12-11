@@ -37,6 +37,14 @@
       "apps/api/app/services/briefing/editions/explorer/js/**",
     ],
     "overrides": [
+      // Self-host data upgrades run in registry order: a later step reads what
+      // an earlier one wrote, and the first failure must stop the rest
+      // unrecorded. async-await-in-loop wants the awaits collected, but running
+      // them together would apply steps out of order against one database.
+      {
+        "files": ["packages/cli/src/upgrades/runner.ts"],
+        "rules": ["react-doctor/async-await-in-loop"]
+      },
       // The desktop app's bundled static pages (offline.html) load only in an
       // Electron BrowserWindow and are never server-rendered, so `window` and
       // `location` always exist when their inline script runs.
