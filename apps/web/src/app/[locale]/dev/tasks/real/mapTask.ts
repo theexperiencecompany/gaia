@@ -207,7 +207,8 @@ function pauseReasonOf(task: TaskResponse): Task["pauseReason"] {
 }
 
 function sourceOf(task: TaskResponse): TaskSource | undefined {
-  if (!task.external_ref) return undefined;
+  // Only an email thread is somewhere you can go back to; the desk itself is not.
+  if (task.external_ref?.source !== "gmail_thread") return undefined;
   return { app: "gmail", label: SOURCE_LABEL[task.external_ref.source] };
 }
 

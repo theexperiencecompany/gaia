@@ -12,6 +12,7 @@ import type { SubTask } from "@/types/features/todoTypes";
 import TaskCheckbox from "./TaskCheckbox";
 import { NEEDS } from "./taskIcons";
 import { needOf, type Task } from "./taskModel";
+import { checkDay } from "./whenModel";
 
 type Update = (patch: Partial<Task>) => void;
 
@@ -55,7 +56,17 @@ function stateOf(child: Task): { text: string; needsYou: boolean } | undefined {
   if (need) return { text: NEEDS[need].label, needsYou: true };
   if (child.state === "running") return { text: "Working", needsYou: false };
   if (child.state === "paused") return { text: "Stopped", needsYou: false };
-  if (child.status) return { text: child.status, needsYou: false };
+  // GAIA's own latest line is a note to itself, too long for a row; the row says where it stands.
+  if (child.state === "waiting") {
+    const next = child.nextCheck ? checkDay(child.nextCheck) : undefined;
+    const text =
+      child.waitingOn === "sub_todos"
+        ? "Waiting on its subtasks"
+        : next
+          ? `Waiting, checks again ${next}`
+          : "Waiting";
+    return { text, needsYou: false };
+  }
   if (child.state === "scheduled")
     return { text: "Scheduled", needsYou: false };
   return undefined;

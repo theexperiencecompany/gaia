@@ -42,11 +42,13 @@ export function Rows({
   all,
   onToggleDone,
   onOpen,
+  isNeedFirst = false,
 }: {
   tasks: Task[];
   all: Task[];
   onToggleDone: (task: Task) => void;
   onOpen: (task: Task) => void;
+  isNeedFirst?: boolean;
 }) {
   const selectedId = useContext(SelectedTask);
   return (
@@ -62,6 +64,7 @@ export function Rows({
             onOpen={onOpen}
             isSelected={task.id === selectedId}
             parentTitle={parent?.title}
+            isNeedFirst={isNeedFirst}
             subtasks={
               subtasks.length > 0
                 ? {
@@ -109,6 +112,7 @@ export function OwnerSection({
   draftRow?: ReactNode;
 }) {
   const [showEarlier, setShowEarlier] = useState(false);
+  const [showOff, setShowOff] = useState(false);
   const open = tasks.filter((task) => task.state !== "done").sort(byDate);
   const done = tasks.filter((task) => task.state === "done");
   const doneToday = done.filter((task) => task.doneToday);
@@ -116,11 +120,8 @@ export function OwnerSection({
   const repeating = splitRepeating
     ? open.filter((task) => isRepeating(task.when))
     : [];
-  // A disabled repeat goes to the bottom of its group; everything else keeps its order.
-  const orderedRepeating = [
-    ...repeating.filter((task) => task.state !== "paused"),
-    ...repeating.filter((task) => task.state === "paused"),
-  ];
+  const running = repeating.filter((task) => task.state !== "paused");
+  const turnedOff = repeating.filter((task) => task.state === "paused");
   const oneOff = open.filter((task) => !repeating.includes(task));
   // A new task has no date, so it is typed where undated tasks begin and lands exactly there.
   const dated = oneOff.filter((task) => task.when.order !== undefined);
@@ -182,11 +183,32 @@ export function OwnerSection({
       />
       {repeating.length > 0 && (
         <>
-          <h3 className="px-2 pb-1 pt-6 text-[13px] font-medium text-zinc-500">
-            Repeating workflows
-          </h3>
+          <div className="flex items-center justify-between px-2 pb-1 pt-6">
+            <h3 className="text-[13px] font-medium text-zinc-500">
+              Repeating workflows
+            </h3>
+            {turnedOff.length > 0 && running.length > 0 && (
+              <GaiaButton
+                size="sm"
+                variant="quiet"
+                tone="faint"
+                hoverTone="bright"
+                inset="tight"
+                aria-expanded={showOff}
+                onPress={() => setShowOff((shown) => !shown)}
+                className="h-7 min-w-0 text-[13px] leading-[1.5]"
+              >
+                {showOff ? "Hide disabled" : `${turnedOff.length} disabled`}
+              </GaiaButton>
+            )}
+          </div>
           <Rows
-            tasks={orderedRepeating}
+            tasks={
+              // With nothing running, the disabled ones are the whole list, so they show.
+              running.length === 0 || showOff
+                ? [...running, ...turnedOff]
+                : running
+            }
             all={all}
             onToggleDone={onToggleDone}
             onOpen={onOpen}

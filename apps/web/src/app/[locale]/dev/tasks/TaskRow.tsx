@@ -8,7 +8,7 @@ import type { Priority } from "@/types/features/todoTypes";
 import { IntegrationStack } from "./AppIcon";
 import { type ChipTone, MetaChip } from "./MetaChip";
 import TaskCheckbox from "./TaskCheckbox";
-import { GaiaMark, TaskIconTile } from "./TaskIconTile";
+import { TaskIconTile } from "./TaskIconTile";
 import { NEEDS } from "./taskIcons";
 import {
   isRepeating,
@@ -29,6 +29,8 @@ interface TaskRowProps {
   subtasks?: { done: number; total: number };
   /** Shown when a subtask surfaces outside its task, as in Needs you. */
   parentTitle?: string;
+  /** In Needs you a row says only what it needs; priority and counts wait in the task. */
+  isNeedFirst?: boolean;
 }
 
 const PRIORITY_TAG: Record<
@@ -79,7 +81,8 @@ function When({ task }: { task: Task }) {
 }
 
 export default function TaskRow(props: TaskRowProps) {
-  const { task, subtasks, parentTitle, onOpen, isSelected } = props;
+  const { task, subtasks, parentTitle, onOpen, isSelected, isNeedFirst } =
+    props;
   const isDone = task.state === "done";
   const need = needOf(task);
   const priority =
@@ -120,11 +123,6 @@ export default function TaskRow(props: TaskRowProps) {
           >
             {task.title}
           </p>
-          {task.assignee === "gaia" && task.parentId && (
-            <span title="GAIA" className="flex shrink-0 items-center">
-              <GaiaMark size={14} />
-            </span>
-          )}
           {parentTitle && (
             <span
               title={`in ${parentTitle}`}
@@ -133,7 +131,7 @@ export default function TaskRow(props: TaskRowProps) {
               in {parentTitle}
             </span>
           )}
-          {!isDone && (
+          {!isDone && !isNeedFirst && (
             <>
               {priority && (
                 <MetaChip

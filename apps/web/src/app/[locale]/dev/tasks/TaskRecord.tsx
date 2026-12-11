@@ -175,7 +175,7 @@ function Runs({ runs }: { runs: TaskRun[] }) {
           <GaiaButton
             size="sm"
             variant="text"
-            inset="tight"
+            inset="none"
             tone="faint"
             hoverTone="bright"
             aria-expanded={showAll}

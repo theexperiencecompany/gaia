@@ -176,6 +176,7 @@ export default function TasksBoard({
                 <Rows
                   tasks={needsYou}
                   all={tasks}
+                  isNeedFirst
                   onToggleDone={toggleDone}
                   onOpen={open}
                 />
