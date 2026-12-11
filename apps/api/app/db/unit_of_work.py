@@ -23,7 +23,7 @@ import functools
 from typing import ParamSpec, TypeVar
 
 from sqlalchemy import Executable, Result
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncTransaction
+from sqlalchemy.ext.asyncio import AsyncTransaction
 from tenacity import (
     AsyncRetrying,
     RetryCallState,
@@ -62,13 +62,12 @@ class UnitOfWork:
     """
 
     def __init__(self) -> None:
-        self._connection: AsyncConnection | None = None
         self._transaction: AsyncTransaction | None = None
         self._lock = asyncio.Lock()
         self._effects: list[AfterCommit] = []
-        self._discarded = False
+        self._discarded = False  # pragma: no mutate — read only as a truth test
         self._written: set[str] = set()
-        self.closed = False
+        self.closed = False  # pragma: no mutate — read only as a truth test
 
     def after_commit(self, effect: AfterCommit) -> None:
         """Run effect once this unit commits; dropped if it rolls back or is discarded."""
@@ -85,23 +84,20 @@ class UnitOfWork:
     async def execute(self, statement: Executable) -> Result[tuple[object, ...]]:
         """Run statement inside this unit's transaction, opening it on first use."""
         async with self._lock:
-            if self._connection is None:
+            if self._transaction is None:
                 engine = await postgresql.get_postgresql_engine()
-                self._connection = await engine.connect()
-                self._transaction = await self._connection.begin()
-            return await self._connection.execute(statement)
+                self._transaction = await (await engine.connect()).begin()
+            return await self._transaction.connection.execute(statement)
 
-    async def _finish(self, *, commit: bool) -> None:
+    async def _finish(self, end: Callable[[AsyncTransaction], Awaitable[None]]) -> None:
+        """Close the unit, ending its transaction with end (commit or rollback) if it opened one."""
         self.closed = True
-        if self._connection is None or self._transaction is None:
+        if self._transaction is None:
             return
         try:
-            if commit:
-                await self._transaction.commit()
-            else:
-                await self._transaction.rollback()
+            await end(self._transaction)
         finally:
-            await self._connection.close()
+            await self._transaction.connection.close()
 
     async def _run_effects(self) -> None:
         failures: list[Exception] = []
@@ -109,12 +105,14 @@ class UnitOfWork:
             try:
                 await effect()
             except Exception as error:
+                # pragma: no mutate start — log fields
                 log.error(
                     "[unit_of_work] side effect failed after commit",
                     effect=getattr(effect, "__qualname__", type(effect).__name__),
                     error=str(error),
                     error_type=type(error).__name__,
                 )
+                # pragma: no mutate end
                 failures.append(error)
         if failures:
             raise AfterCommitError("side effects failed after commit", failures)
@@ -131,14 +129,14 @@ async def _open_unit() -> AsyncIterator[UnitOfWork]:
     try:
         yield uow
     except BaseException:
-        await uow._finish(commit=False)
+        await uow._finish(AsyncTransaction.rollback)
         raise
     finally:
         _current.reset(token)
     if uow._discarded:
-        await uow._finish(commit=False)
+        await uow._finish(AsyncTransaction.rollback)
         return
-    await uow._finish(commit=True)
+    await uow._finish(AsyncTransaction.commit)
     await uow._run_effects()
 
 
@@ -158,6 +156,7 @@ def _conflict_sqlstate(error: BaseException | None) -> str | None:
 
 def _log_conflict_retry(state: RetryCallState) -> None:
     error = state.outcome.exception() if state.outcome is not None else None
+    # pragma: no mutate start — log fields
     log.warning(
         "[unit_of_work] transaction lost a conflict, re-running it from the start",
         sqlstate=_conflict_sqlstate(error),
@@ -165,6 +164,7 @@ def _log_conflict_retry(state: RetryCallState) -> None:
         retry_in_s=state.upcoming_sleep,
         error_type=type(error).__name__,
     )
+    # pragma: no mutate end
 
 
 # Iterate a .copy() per call: a tenacity controller carries per-call state.
