@@ -55,7 +55,7 @@ class StepClaimRepository(ConversationRepository):
 
     async def release_runner(self, conversation_id: str, *, user_id: str, epoch: int) -> bool:
         """Clear the step's holder, only while epoch holds it and nothing waking is unsettled."""
-        released = await self._scalars(
+        released = await self._rowcount(
             sql_update(_Head)
             .where(
                 *head_is(conversation_id, user_id),
@@ -63,9 +63,8 @@ class StepClaimRepository(ConversationRepository):
                 _Head.has_unsettled_waking.is_(False),
             )
             .values(runner_held_epoch=None)
-            .returning(_Head.conversation_id)
         )
-        return bool(released)
+        return released > 0
 
     async def set_log_comms(
         self, conversation_id: str, *, user_id: str, epoch: int, phase: CommsPhase
