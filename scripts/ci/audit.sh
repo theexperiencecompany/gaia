@@ -182,19 +182,30 @@ cmd_pip() {
   local allowed
   allowed="$(ALLOWLIST="${PIP_AUDIT_ALLOWLIST:-$REPO_ROOT/config/pip-audit-allowlist.json}" \
     TODAY="${PIP_AUDIT_TODAY:-$(date -u +%Y-%m-%d)}" python3 - <<'PY'
+from __future__ import annotations
+
+from datetime import date
 import json
 import os
-import re
 import sys
 
-today = os.environ["TODAY"]
+
+def calendar_date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text) if len(text) == 10 else None
+    except ValueError:
+        return None
+
+
+today = date.fromisoformat(os.environ["TODAY"])
 entries = json.loads(open(os.environ["ALLOWLIST"]).read())["allow"]
 expired = False
 for entry in entries:
-    if not entry.get("reason") or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", entry.get("expires", "")):
+    expires = calendar_date(entry.get("expires", ""))
+    if not entry.get("reason") or expires is None:
         print(f"::error::pip-audit: allowlist entry {entry.get('id')} needs a reason and expires (YYYY-MM-DD)", file=sys.stderr)
         expired = True
-    elif entry["expires"] < today:
+    elif expires < today:
         print(f"::error::pip-audit: allowlist entry {entry['id']} expired on {entry['expires']} ({entry['reason']})", file=sys.stderr)
         expired = True
     else:

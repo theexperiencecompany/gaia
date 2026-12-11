@@ -290,12 +290,15 @@ def _pip(
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     return subprocess.run(
         ["bash", str(SCRIPT), "pip"],
         env={
             "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
             "HOME": os.environ.get("HOME", "/tmp"),
             "RUNNER_TEMP": str(tmp_path),
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
             **env,
         },
         capture_output=True,
@@ -379,9 +382,15 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     subprocess.run(
         ["bash", str(SCRIPT), "pip"],
-        env={**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"},
+        env={
+            **os.environ,
+            "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
+        },
         cwd=repo_root,
         capture_output=True,
         check=True,
@@ -924,6 +933,24 @@ def test_pip_expired_allowlist_entry_fails_the_lane(tmp_path: Path) -> None:
 
 def test_pip_allowlist_entry_without_a_reason_fails_the_lane(tmp_path: Path) -> None:
     allow = _pip_allow(tmp_path, {"id": "GHSA-2", "expires": "2026-09-01"})
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "needs a reason and expires" in proc.stderr
+
+
+def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-13-45"}
+    )
 
     proc = _pip(
         tmp_path,
