@@ -28,7 +28,7 @@ from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_wit
 from app.db.schema_migrations import not_valid_constraints
 from gaia_db_migration import load
 from gaia_db_migration.catchup import read_since
-from gaia_db_migration.drift import STAMPS, DriftWindow
+from gaia_db_migration.drift import NO_EXPIRY, STAMPS, DriftWindow, Expiry, ttl_expiry
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.integrations import platform_integrations
@@ -202,26 +202,39 @@ async def verify_spec(
 
 
 def stray_lines(
-    table: str, key_column: str, rows: Iterable[Mapping[str, object]], window: DriftWindow | None
+    table: str,
+    key_column: str,
+    rows: Iterable[Mapping[str, object]],
+    window: DriftWindow | None,
+    expiry: Expiry = NO_EXPIRY,
 ) -> tuple[list[str], list[str]]:
-    """Name each target row the source no longer holds: drift only when the row postdates the read."""
+    """Name each target row the source no longer holds: drift only when the row postdates the read.
+
+    A row the source's TTL expires is also drift when its expiry fell after the read.
+    """
     failures: list[str] = []
     drift: list[str] = []
     for row in rows:
         line = f"{table} {row[key_column]}: {GONE}"
-        (drift if window is not None and window.wrote(row) else failures).append(line)
+        gone_after = window is not None and (window.wrote(row) or window.expired(row, expiry))
+        (drift if gone_after else failures).append(line)
     return failures, drift
 
 
 async def stray_rows(
-    connection: AsyncConnection, table: str, key_column: str, expected: set[str]
+    connection: AsyncConnection,
+    table: str,
+    key_column: str,
+    expected: set[str],
+    expiry: Expiry = NO_EXPIRY,
 ) -> list[dict[str, object]]:
     """Return the key and stamps of each row of table whose key no moved document reads back by."""
     target = load.table(table)
     key = target.c[key_column]
     held = {str(value) for value in await connection.scalars(select(key))}
     gone = sorted(held - expected)
-    stamps = [target.c[c] for c in (*STAMPS, "id") if c in target.c and c != key_column]
+    named = dict.fromkeys((*STAMPS, *expiry, "id"))
+    stamps = [target.c[c] for c in named if c in target.c and c != key_column]
     found: list[dict[str, object]] = []
     for start in range(0, len(gone), BATCH):
         batch = gone[start : start + BATCH]
@@ -236,6 +249,7 @@ async def table_counts(
     verdict: Verdict,
     seeded: Mapping[str, set[str]],
     window: DriftWindow | None = None,
+    expiries: Mapping[str, Expiry] | None = None,
 ) -> None:
     """Each spec's parent table holds exactly the rows its specs moved and the transfer seeded, no more."""
     owners: dict[str, list[CollectionSpec]] = {name: [] for name in seeded}
@@ -259,14 +273,26 @@ async def table_counts(
             continue
         (key_column,) = {spec.key_column for spec in owning}
         expected = set(seeded.get(name, ())).union(*(r.keys for r in results))
-        strays = await stray_rows(connection, name, key_column, expected)
-        failures, drift = stray_lines(name, key_column, strays, window)
+        expiry = (expiries or {}).get(name, NO_EXPIRY)
+        strays = await stray_rows(connection, name, key_column, expected, expiry)
+        failures, drift = stray_lines(name, key_column, strays, window, expiry)
         check = replace(check, strays=len(strays))
         verdict.table_counts += failures
         if window is not None and check.is_drift(stray_failures=len(failures)):
             verdict.table_drift[name] = [check.line, *drift]
         else:
             verdict.table_counts += [check.line, *drift]
+
+
+def source_expiries(
+    source: Database[RawDocument], specs: Sequence[CollectionSpec]
+) -> dict[str, Expiry]:
+    """Read each counted table's source TTL indexes, by table: a rehearsal's source keeps expiring rows."""
+    return {
+        spec.tables[0]: ttl_expiry(source, spec.collection)
+        for spec in specs
+        if spec.row_per_document
+    }
 
 
 async def foreign_keys(connection: AsyncConnection, verdict: Verdict) -> None:
@@ -326,6 +352,7 @@ async def verify(
             verdict,
             {INTEGRATIONS.table: {integration.id for integration in platform_integrations(source)}},
             window,
+            None if window is None else source_expiries(source, specs),
         )
         await foreign_keys(connection, verdict)
         await constraints_left_not_valid(connection, verdict)

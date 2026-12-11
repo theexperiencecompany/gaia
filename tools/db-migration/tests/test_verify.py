@@ -159,3 +159,24 @@ def test_a_count_off_by_a_row_the_source_still_holds_is_a_failure() -> None:
 
     assert not one_missing_unexplained.is_drift(stray_failures=0)
     assert not unidentified_extra.is_drift(stray_failures=0)
+
+
+def test_a_row_stamped_by_its_camel_case_or_last_seen_field_after_the_read_is_drift() -> None:
+    after = READ_AT + timedelta(minutes=2)
+
+    assert WINDOW.wrote({"_id": OLD_ID, "updatedAt": after})
+    assert WINDOW.wrote({"_id": OLD_ID, "last_seen": after})
+    assert not WINDOW.wrote({"_id": OLD_ID, "updatedAt": READ_AT - timedelta(hours=2)})
+
+
+def test_a_row_the_source_expired_by_its_ttl_after_the_read_is_drift() -> None:
+    ttl = {"created_at": timedelta(days=90)}
+    expired_after = {"id": "n1", "created_at": READ_AT - timedelta(days=90, minutes=-5)}
+    expired_before = {"id": "n2", "created_at": READ_AT - timedelta(days=91)}
+
+    failures, drift = stray_lines(
+        "notifications", "id", [expired_after, expired_before], WINDOW, ttl
+    )
+
+    assert drift == [f"notifications n1: {GONE}"]
+    assert failures == [f"notifications n2: {GONE}"]
