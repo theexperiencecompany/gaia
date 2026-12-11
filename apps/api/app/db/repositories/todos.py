@@ -148,11 +148,7 @@ def _external_ref(row: RowMapping) -> dict[str, object] | None:
 
 def _inbox_desk(row: RowMapping) -> dict[str, object] | None:
     cursors, questions = row[_DESK_CURSORS], row[_DESK_QUESTIONS]
-    # no mutate: the model drops a desk with no progress, so is_desk adds nothing
-    is_desk = (
-        row[Todo.external_ref_source.key] == ExternalRefSource.INBOX_DESK.value
-    )  # pragma: no mutate
-    if not (is_desk or cursors or questions):
+    if not (cursors or questions):
         return None
     return {
         "processed_at": cursors or {},
