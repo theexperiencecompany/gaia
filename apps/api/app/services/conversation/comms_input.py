@@ -31,6 +31,7 @@ from app.constants.conversation import (
     WORK_CARD_MAKER,
     WORK_CARDS_NOTE,
     WORK_DONE_NOTE,
+    WORK_FILES_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -201,6 +202,20 @@ def work_cards_note(finished: WorkFinished) -> str | None:
         for (name, maker), count in counts.items()
     ]
     return WORK_CARDS_NOTE.format(cards="\n".join(lines))
+
+
+def work_files_note(finished: WorkFinished) -> str | None:
+    """Return the note naming the files a work's result wrote and still holds; None when it wrote none."""
+    written: list[str] = []
+    for card in finished.tool_data:
+        if card["tool_name"] != ARTIFACT_CARD:
+            continue
+        artifact = ArtifactCard.model_validate(card["data"])
+        if artifact.event == "upsert" and artifact.path not in written:
+            written.append(artifact.path)
+        elif artifact.event != "upsert" and artifact.path in written:
+            written.remove(artifact.path)
+    return WORK_FILES_NOTE.format(paths=", ".join(written)) if written else None
 
 
 def _retracts_a_file(card: ToolDataEntry) -> bool:

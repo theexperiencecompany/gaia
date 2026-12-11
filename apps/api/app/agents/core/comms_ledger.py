@@ -135,18 +135,23 @@ def close(
 
 
 def attach_files(config: RunnableConfig, paths: Sequence[str]) -> None:
-    """Record files the model attached to its reply; a run with no ledger has no reply to carry them."""
-    ledger = _ledger_of(config)
+    """Record files the model attached to its reply, with or without a message open; a run the runner did not start has no reply to carry them."""
+    ledger = _run_ledger(config)
     if ledger is None:
         raise NotOpenError("there is no reply to attach files to in this run")
     ledger.attached.extend(paths)
 
 
-def _ledger_of(config: RunnableConfig) -> _Ledger | None:
-    """Return the ledger whose messages the run names; None when it has none or was given none to name."""
+def _run_ledger(config: RunnableConfig) -> _Ledger | None:
+    """Return the attempt's ledger; None for a run the conversation runner did not start."""
     configurable: AgentConfigurable = agent_configurable(config)
     run_id = configurable.get("comms_run")
-    ledger = _LEDGERS.get(run_id) if run_id is not None else None
+    return _LEDGERS.get(run_id) if run_id is not None else None
+
+
+def _ledger_of(config: RunnableConfig) -> _Ledger | None:
+    """Return the ledger whose messages the run names; None when it has none or was given none to name."""
+    ledger = _run_ledger(config)
     return ledger if ledger is not None and ledger.given else None
 
 

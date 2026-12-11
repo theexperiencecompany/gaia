@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolCal
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.agents.core.comms_ledger import Closing, attach_files, close
 from app.agents.llm.multimodal import extract_text_content
@@ -33,8 +33,14 @@ _ATTACH = "Paths of the files your work wrote that this reply sends the user. On
 
 
 class AnsweredArgs(BaseModel):
-    message_ids: list[int] = Field(min_length=1, description=_HANDLES)
+    message_ids: list[int] = Field(default_factory=list, description=_HANDLES)
     attach: list[str] = Field(default_factory=list, description=_ATTACH)
+
+    @model_validator(mode="after")
+    def _names_or_attaches(self) -> "AnsweredArgs":
+        if not self.message_ids and not self.attach:
+            raise ValueError("name the messages answered, attach files, or both")
+        return self
 
 
 class ReactArgs(BaseModel):
@@ -66,28 +72,31 @@ def reaction_refusal(emoji: str, config: RunnableConfig) -> str | None:
 
 @tool(ANSWERED_TOOL_NAME)
 async def answered(
-    message_ids: Annotated[list[int], _HANDLES],
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
+    message_ids: Annotated[list[int] | None, _HANDLES] = None,
     attach: Annotated[list[str] | None, _ATTACH] = None,
 ) -> str:
     """Name the user's messages your reply answers, and attach the files it sends.
 
     Name them when two or more are open; with one open, your reply answers it, and you call
     this only to attach files. A file your work wrote goes to the user only when you list its
-    path in attach.
+    path in attach; with no message open (a finished task's result), list no handles.
 
     Write the reply's words in this same message first: this only names them. Alone, it ends
     your turn; beside other calls (a lookup, a hand-off), the turn goes on. Example: "36" with
     answered([6]) beside the next lookup, while #4 stays open for the research.
     """
-    unworded = unanswered_in_words(messages, message_ids)
-    if unworded:
-        raise ToolException(
-            f"Nothing you wrote answers {', '.join(f'#{seq}' for seq in unworded)} yet. "
-            "Write the answer in your reply, then name it."
-        )
-    close(config, Closing.ANSWERED, message_ids)
+    if not message_ids and not attach:
+        raise ToolException("Name the messages you answered, attach files, or both.")
+    if message_ids:
+        unworded = unanswered_in_words(messages, message_ids)
+        if unworded:
+            raise ToolException(
+                f"Nothing you wrote answers {', '.join(f'#{seq}' for seq in unworded)} yet. "
+                "Write the answer in your reply, then name it."
+            )
+        close(config, Closing.ANSWERED, message_ids)
     if attach:
         attach_files(config, attach)
     return "Noted."
