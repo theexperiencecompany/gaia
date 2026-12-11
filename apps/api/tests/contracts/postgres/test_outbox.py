@@ -264,6 +264,11 @@ async def test_billing_writes_its_outbox_rows_with_the_change_and_the_drain_runs
         ("subscription_workflow_sync", SubscriptionWorkflowSync.RESUME_PAUSED.value, user_id),
     ]
 
+    [(pause_key,)] = await _rows(
+        pg_engine, "SELECT key FROM outbox WHERE payload ->> 'sync' = 'pause'"
+    )
+    assert str(pause_key).endswith(":2099-01-01T00:00:00Z:pause")
+
     moved = MagicMock()
     actions = {sync: AsyncMock(return_value=0) for sync in SubscriptionWorkflowSync}
     for sync, action in actions.items():
