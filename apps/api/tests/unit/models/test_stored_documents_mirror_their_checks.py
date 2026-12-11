@@ -89,21 +89,28 @@ def _step(step_id: str) -> WorkflowStep:
 
 
 def test_a_todo_is_completed_exactly_when_it_has_a_completion_time() -> None:
-    with pytest.raises(ValidationError):
+    together = value_error_match("completed and completed_at are set together")
+    with pytest.raises(ValidationError, match=together):
         TodoDocument(user_id=OWNER, title="t", completed=True)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match=together):
         TodoDocument(user_id=OWNER, title="t", completed_at=NOW)
     assert TodoDocument(user_id=OWNER, title="t", completed=True, completed_at=NOW).completed
 
 
 def test_a_todo_pause_time_needs_a_pause_reason() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("paused_at belongs to a system pause with a pause_reason"),
+    ):
         TodoDocument(user_id=OWNER, title="t", paused_at=NOW)
 
 
 def test_a_todo_lists_each_subtask_once() -> None:
     twice = [SubTask(id="a", title="x"), SubTask(id="a", title="y")]
-    with pytest.raises(ValidationError):
+    with pytest.raises(
+        ValidationError,
+        match=value_error_match("a todo lists each subtask and each watch once, by id"),
+    ):
         TodoDocument(user_id=OWNER, title="t", subtasks=twice)
 
 
