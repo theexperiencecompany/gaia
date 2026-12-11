@@ -17,6 +17,7 @@ from tests.helpers import ensure_postgres_conversation
 from app.db import postgresql
 from app.db.repositories.bot_sessions import BotSessionsRepository
 from app.models.bot_models import BotDelivery, MessageReaction, OwedReaction, PartialReply
+from app.utils.errors import AppError
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
 
@@ -109,6 +110,23 @@ class TestClaim:
         assert again.updated_at is not None and first.updated_at is not None
         assert again.updated_at > first.updated_at
 
+    async def test_a_claim_that_returns_no_row_raises_instead_of_inventing_a_session(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        async def no_row(_statement: object) -> None:
+            return None
+
+        monkeypatch.setattr(repo, "_one", no_row)
+
+        with pytest.raises(AppError, match="^bot session upsert returned no row$"):
+            await repo.claim_session(
+                session_key=_key(),
+                platform="telegram",
+                platform_user_id="u1",
+                channel_id=None,
+                candidate_conversation_id=await _conversation(),
+            )
+
     async def test_reads_never_mint_a_session(self) -> None:
         key = _key()
         assert await repo.get_by_session_key(key) is None
@@ -163,6 +181,20 @@ class TestLegacyDmSessionRepair:
         assert moved is not None
         assert (moved.conversation_id, moved.channel_id) == (conversation_id, user)
 
+    async def test_rename_leaves_every_other_session_alone(self) -> None:
+        user, other = uuid.uuid4().hex, uuid.uuid4().hex
+        legacy = f"telegram:{user}:dm"
+        await _claim(legacy, platform_user_id=user)
+        bystander = f"telegram:{other}:dm"
+        await _claim(bystander, platform_user_id=other)
+
+        await repo.rename_session_key(
+            session_key=legacy, new_session_key=f"telegram:{user}:{user}", channel_id=user
+        )
+
+        kept = await repo.get_by_session_key(bystander)
+        assert kept is not None and kept.channel_id is None
+
     async def test_rename_and_repoint_report_a_key_that_matched_nothing(self) -> None:
         user = uuid.uuid4().hex
         assert not await repo.rename_session_key(
@@ -187,6 +219,36 @@ class TestLegacyDmSessionRepair:
         row = await repo.get_by_session_key(key)
         assert row is not None
         assert (row.conversation_id, row.delivery) == (winner, None)
+
+    async def test_repoint_touches_only_the_named_session(self) -> None:
+        key, bystander_key = _key(), _key()
+        await _claim(key)
+        bystander = await _claim(bystander_key)
+        await repo.owe_reaction(
+            bystander, seq=2, reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)
+        )
+        winner = await _conversation()
+
+        await repo.repoint_conversation(session_key=key, conversation_id=winner)
+
+        kept = await repo.get_by_session_key(bystander_key)
+        assert kept is not None and kept.conversation_id == bystander
+        assert kept.delivery == BotDelivery(
+            delivered_seq=1,
+            owed_seq=0,
+            owed_reactions=[OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)],
+        )
+
+    async def test_repoint_drops_the_reactions_the_session_owed(self) -> None:
+        key = _key()
+        old = await _claim(key)
+        await repo.owe_reaction(
+            old, seq=4, reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)
+        )
+
+        await repo.repoint_conversation(session_key=key, conversation_id=await _conversation())
+
+        assert await repo.list_owed("telegram", 10) == []
 
 
 class TestDeleteAndList:
@@ -301,3 +363,109 @@ class TestDeliveryCursor:
 
         assert await repo.list_owed("telegram", 10) == []
         assert [s.conversation_id for s in await repo.list_owed("slack", 10)] == [slack]
+
+    async def test_a_later_owed_entry_advances_the_newest_logged_seq(self) -> None:
+        conversation_id = await _claim(_key())
+        await repo.owe_delivery(conversation_id, first_seq=1, last_seq=2)
+
+        advanced = await repo.owe_delivery(conversation_id, first_seq=3, last_seq=9)
+
+        assert advanced is not None and advanced.delivery == BotDelivery(
+            delivered_seq=0, owed_seq=9
+        )
+
+    async def test_owing_one_conversation_leaves_every_other_cursor_alone(self) -> None:
+        mine, bystander = await _claim(_key()), await _claim(_key())
+        await repo.owe_delivery(bystander, first_seq=1, last_seq=2)
+
+        await repo.owe_delivery(mine, first_seq=4, last_seq=9)
+
+        kept = await repo.get_by_conversation_id(bystander)
+        assert kept is not None and kept.delivery == BotDelivery(delivered_seq=0, owed_seq=2)
+
+    async def test_a_placed_reaction_settles_only_its_own_session_and_message(self) -> None:
+        mine, other = await _claim(_key()), await _claim(_key())
+        second = MessageReaction(message_id="m2", emoji="+1")
+        for conversation_id in (mine, other):
+            for reaction in (THUMBS, second):
+                await repo.owe_reaction(
+                    conversation_id,
+                    seq=1,
+                    reaction=OwedReaction(**reaction.model_dump(), owed_at=OWED_AT),
+                )
+
+        await repo.record_delivered(
+            mine,
+            platform="telegram",
+            delivered_seq=1,
+            partial_reply=None,
+            placed_reactions=[THUMBS],
+        )
+
+        left = await repo.get_by_conversation_id(mine)
+        untouched = await repo.get_by_conversation_id(other)
+        assert left is not None and left.delivery is not None
+        assert left.delivery.reactions_to_place == [second]
+        assert untouched is not None and untouched.delivery is not None
+        assert sorted(r.message_id for r in untouched.delivery.reactions_to_place) == ["m1", "m2"]
+
+    async def test_a_report_at_the_cursor_is_accepted_and_one_behind_is_refused(self) -> None:
+        conversation_id = await _claim(_key())
+        await repo.owe_delivery(conversation_id, first_seq=1, last_seq=5)
+        partial = PartialReply(reply_id="r1", bubbles=1, open_message_ids=["p1"])
+        await repo.record_delivered(
+            conversation_id, platform="telegram", delivered_seq=3, partial_reply=None
+        )
+
+        assert await repo.record_delivered(
+            conversation_id, platform="telegram", delivered_seq=3, partial_reply=partial
+        )
+        assert not await repo.record_delivered(
+            conversation_id, platform="telegram", delivered_seq=2, partial_reply=None
+        )
+
+        held = await repo.get_by_conversation_id(conversation_id)
+        assert held is not None and held.delivery is not None
+        assert (held.delivery.delivered_seq, held.delivery.partial_reply) == (3, partial)
+
+    async def test_a_report_for_another_platform_moves_nothing(self) -> None:
+        conversation_id = await _claim(_key())
+
+        assert not await repo.record_delivered(
+            conversation_id, platform="slack", delivered_seq=3, partial_reply=None
+        )
+
+    async def test_a_reaction_owed_exactly_at_the_cutoff_is_kept(self) -> None:
+        conversation_id = await _claim(_key())
+        await repo.owe_reaction(
+            conversation_id,
+            seq=1,
+            reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT),
+        )
+
+        assert await repo.drop_owed_reactions_before("telegram", OWED_AT) == 0
+        assert (
+            await repo.drop_owed_reactions_before("telegram", OWED_AT + timedelta(seconds=1)) == 1
+        )
+
+    async def test_it_lists_the_sessions_still_owed_entries_in_id_order_up_to_the_limit(
+        self,
+    ) -> None:
+        owing = [await _claim(_key()) for _ in range(3)]
+        caught_up = await _claim(_key())
+        untouched = await _claim(_key())
+        for conversation_id in owing:
+            await repo.owe_delivery(conversation_id, first_seq=1, last_seq=2)
+        await repo.owe_delivery(caught_up, first_seq=1, last_seq=2)
+        await repo.record_delivered(
+            caught_up, platform="telegram", delivered_seq=2, partial_reply=None
+        )
+
+        listed = await repo.list_owed("telegram", 10)
+        capped = await repo.list_owed("telegram", 2)
+
+        ids = [session.id for session in listed]
+        assert ids == sorted(ids)
+        assert {s.conversation_id for s in listed} == set(owing)
+        assert untouched not in {s.conversation_id for s in listed}
+        assert [s.id for s in capped] == ids[:2]

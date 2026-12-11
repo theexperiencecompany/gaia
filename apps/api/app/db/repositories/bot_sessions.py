@@ -24,10 +24,10 @@ from sqlalchemy import (
     tuple_,
     update as sql_update,
 )
-from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import RowMapping
 
-from app.db.repositories.postgres_base import PostgresRepository
+from app.db.repositories.postgres_base import ASCENDING, PostgresRepository
 from app.db.tables.conversations import BotSessionOwedReactionRow, BotSessionRow
 from app.db.unit_of_work import unit_of_work
 from app.models.bot_models import (
@@ -67,7 +67,7 @@ def _owed_reactions_subquery() -> ColumnElement[object]:
         "message_id", _Reaction.message_id, "emoji", _Reaction.emoji, "owed_at", _Reaction.owed_at
     )
     return (
-        select(func.jsonb_agg(reaction, type_=JSONB))
+        select(func.jsonb_agg(reaction))
         .where(_Reaction.session_id == _OUTER_SESSION_ID)
         .scalar_subquery()
         .label(_OWED_REACTIONS)
@@ -159,7 +159,6 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
                 id=new_object_id(),
                 session_key=session_key,
                 conversation_id=candidate_conversation_id,
-                created_at=func.now(),
                 **seen,
             )
             .on_conflict_do_update(index_elements=[BotSessionRow.session_key], set_=seen)
@@ -191,7 +190,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
         Anchored at the end of the key on purpose: a live Slack or Discord channel id can
         CONTAIN dm, and rewriting one of those would fork the very chat this repairs.
         """
-        where = [BotSessionRow.session_key.endswith(LEGACY_DM_SESSION_KEY_SUFFIX, autoescape=True)]
+        where = [BotSessionRow.session_key.endswith(LEGACY_DM_SESSION_KEY_SUFFIX)]
         if platform is not None:
             where.append(BotSessionRow.platform == platform)
         return await self._find(*where)
@@ -254,9 +253,9 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
                 ["session_id", "message_id", "emoji", "owed_at"],
                 select(
                     BotSessionRow.id,
-                    literal(reaction.message_id, _Reaction.message_id.type),
-                    literal(reaction.emoji, _Reaction.emoji.type),
-                    literal(reaction.owed_at, _Reaction.owed_at.type),
+                    literal(reaction.message_id),
+                    literal(reaction.emoji),
+                    literal(reaction.owed_at),
                 ).where(_sessions_of(conversation_id)),
             )
             .on_conflict_do_nothing()
@@ -330,7 +329,7 @@ class BotSessionsRepository(PostgresRepository[BotSessionDocument, BotSessionUpd
                 BotSessionRow.owed_seq > BotSessionRow.delivered_seq,
                 exists().where(_Reaction.session_id == BotSessionRow.id),
             ),
-            sort=[("id", 1)],
+            sort=[("id", ASCENDING)],
             limit=limit,
         )
 
