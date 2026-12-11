@@ -65,7 +65,6 @@ from app.models.conversation_frame_models import EntryFrame, state_frame
 from app.models.conversation_log_models import (
     PINNABLE_KINDS,
     TEXT_KINDS,
-    CommsPhase,
     ConversationState,
     EntryKind,
     LoggedEntry,
@@ -110,10 +109,6 @@ class Head:
     log_head: int
     # The fold at log_head: the stored state, or the empty one before the first entry.
     state: ConversationState
-    # The comms phase the head stored; None while it stores no state yet.
-    stored_comms: CommsPhase | None
-    holder: int | None
-    runner_epoch: int
 
     @property
     def conversation_id(self) -> str:
@@ -313,6 +308,7 @@ class ConversationRepository(
         self, user_id: str, since: datetime, *, limit: int
     ) -> list[BotReplyRow]:
         """Return the newest limit messages the user sent on a bot platform after since, newest first (the briefing's reply sync)."""
+        # pragma: no mutate start — surface is generated from a user message's body, so only user messages match it
         rows = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
@@ -321,6 +317,7 @@ class ConversationRepository(
             newest_first=True,
             limit=limit,
         )
+        # pragma: no mutate end
         return [
             BotReplyRow(source=entry.surface.value, text=entry.text)
             for row in rows
@@ -364,18 +361,21 @@ class ConversationRepository(
 
     async def find_owner_of_message(self, user_id: str, reply_id: str) -> str | None:
         """Return the conversation id owning GAIA's reply with this id."""
+        # pragma: no mutate start — reply_id is unique in its conversation and a settle names the same conversation, so neither the kind nor the limit changes the answer
         found = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.REPLY.value,
             ENTRIES.reply_id == reply_id,
             limit=1,
         )
+        # pragma: no mutate end
         return found[0].conversation_id if found else None
 
     async def find_user_message(
         self, user_id: str, conversation_id: str, message_id: str
     ) -> UserMessage | None:
         """Return the user message with this id in the user's conversation."""
+        # pragma: no mutate start — (conversation_id, entry_id) is unique, so neither the kind nor the limit changes the answer
         found = await self._find_entries(
             user_id,
             ENTRIES.kind == EntryKind.USER_MESSAGE.value,
@@ -383,11 +383,13 @@ class ConversationRepository(
             ENTRIES.entry_id == message_id,
             limit=1,
         )
+        # pragma: no mutate end
         entry = found[0].logged.entry if found else None
         return entry if isinstance(entry, UserMessage) else None
 
     async def find_workflow_conversation_id(self, user_id: str, workflow_id: str) -> str | None:
         """Return the id of the system-generated conversation a workflow's runs execute in."""
+        # pragma: no mutate start — the workflow foreign key is owned (workflow_id, user_id), so its chats are the user's own; found[0] makes the limit moot
         found = await self._scalars(
             select(_Head.conversation_id)
             .where(
@@ -397,6 +399,7 @@ class ConversationRepository(
             )
             .limit(1)
         )
+        # pragma: no mutate end
         return str(found[0]) if found else None
 
     async def find_system_conversation(
@@ -441,12 +444,14 @@ class ConversationRepository(
             "log_head": 0,
             "artifacts_unseeded": doc.artifacts_unseeded,
         }
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
         inserted = await self._scalars(
             pg_insert(_Head)
             .values(values)
             .on_conflict_do_nothing()
             .returning(_Head.conversation_id)
         )
+        # pragma: no mutate end
         if not inserted:
             await self._raise_held(doc)
         created = await self.get(doc.conversation_id, user_id=doc.user_id)
@@ -618,9 +623,7 @@ class ConversationRepository(
         )
 
     def _head_select(self) -> Select[tuple[object, ...]]:
-        return self._document_select().add_columns(
-            _Head.log_head, _Head.state, _Head.runner_held_epoch, _Head.runner_epoch
-        )
+        return self._document_select().add_columns(_Head.log_head, _Head.state)
 
     def _head_from_row(self, row: RowMapping) -> Head:
         log_head = int(row[_HEAD_COLUMNS.log_head] or 0)
@@ -630,9 +633,6 @@ class ConversationRepository(
             document=self._to_model(row),
             log_head=log_head,
             state=current_state(state, log_head),
-            stored_comms=None if state is None else state.comms,
-            holder=row[_HEAD_COLUMNS.runner_held_epoch],
-            runner_epoch=int(row[_HEAD_COLUMNS.runner_epoch]),
         )
 
     async def _read_heads(
@@ -665,12 +665,14 @@ class ConversationRepository(
         self, conversation_id: str, user_id: str, fields: dict[str, object]
     ) -> bool:
         uow = current_unit()
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
         changed = await self._scalars(
             sql_update(_Head)
             .where(*head_is(conversation_id, user_id))
             .values(**fields, activity_at=func.now())
             .returning(_Head.conversation_id)
         )
+        # pragma: no mutate end
         if changed:
             uow.after_commit(self._row_changed(conversation_id, user_id))
         return bool(changed)
@@ -837,9 +839,11 @@ class ConversationRepository(
             ENTRIES.user_id == user_id, *where
         )
         if counted is not None:
+            # pragma: no mutate start — the entries' foreign key to the head is the only join SQLAlchemy can infer
             statement = statement.join(
                 _Head, _Head.conversation_id == ENTRIES.conversation_id
             ).where(counted)
+            # pragma: no mutate end
         order = (ENTRIES.at, ENTRIES.seq)
         statement = statement.order_by(
             *(column.desc() for column in order) if newest_first else order

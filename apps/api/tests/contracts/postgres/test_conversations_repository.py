@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta, timezone
 import uuid
 
@@ -12,17 +13,29 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import local_timezone, shown_items
 
+from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
 from app.db.repositories import conversations as conversations_module
 from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversation_log import ConversationLogRepository
 from app.db.repositories.conversations import ConversationRepository
+from app.db.repositories.errors import AlreadyExistsError
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.chat_models import ConversationSource, ConversationSyncItem, SystemPurpose
-from app.models.conversation_log_models import Entry, Notice, Reply, ReplySettled, UserMessage
+from app.models.conversation_log_models import (
+    Entry,
+    Notice,
+    Reply,
+    ReplySettled,
+    StopBy,
+    StopRequested,
+    UserMessage,
+)
 from app.models.conversation_models import (
     ConversationDescriptionHit,
     ConversationDocument,
     ConversationSearchResults,
     LogPage,
+    StoredConversation,
 )
 from app.services.conversation.log_store import ConversationLogStore
 from app.utils.errors import (
@@ -1155,3 +1168,239 @@ async def test_a_bot_reply_cutoff_in_another_timezone_is_compared_in_utc(
         rows = await repo.list_bot_replies_since(bot_replies, _SINCE.astimezone(new_york), limit=10)
 
     assert len(rows) == 3
+
+
+# ---- the mutation contracts: scoping, ordering, errors and pushes ----
+
+
+async def test_the_starred_list_is_the_owners_alone(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    mine, theirs = _doc(owner, starred=True), _doc(other, starred=True)
+    for doc in (mine, theirs):
+        await repo.create(doc)
+
+    starred = await repo.list_starred_summaries(owner)
+
+    assert [s.conversation_id for s in starred] == [mine.conversation_id]
+
+
+async def test_a_conversation_bound_to_a_workflow_without_its_purpose_is_not_the_runs_chat(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    workflow_id = await _workflow(pg_engine, owner)
+    plain = _doc(owner)
+    await repo.create(plain)
+    await repo.set_workflow_binding(plain.conversation_id, user_id=owner, workflow_id=workflow_id)
+
+    assert await repo.find_workflow_conversation_id(owner, workflow_id) is None
+
+
+@unit_of_work
+async def _recent_by_a_scan_in_heap_order(
+    repo: ConversationRepository, user_id: str, limit: int
+) -> list[StoredConversation]:
+    """Read recent_for_user with the planner barred from the index that happens to sort by created_at."""
+    unit = current_unit()
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await unit.execute(text(f"SET LOCAL {setting} = off"))
+    return await repo.recent_for_user(user_id, limit=limit)
+
+
+async def test_recent_conversations_are_the_owners_newest_first_whatever_the_plan(
+    repo: ConversationRepository, owner: str, other: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(conversations_module, "SYNC_PAGE_READ_CONCURRENCY", 1)
+    newest, middle, old = (
+        _doc(owner, createdAt=f"2026-01-0{day}T00:00:00+00:00") for day in (3, 2, 1)
+    )
+    for doc in (old, middle, newest):
+        await repo.create(doc)
+    await repo.create(_doc(other, createdAt="2026-02-01T00:00:00+00:00"))
+
+    recent = await _recent_by_a_scan_in_heap_order(repo, owner, 2)
+
+    assert [doc.conversation_id for doc in recent] == [
+        newest.conversation_id,
+        middle.conversation_id,
+    ]
+
+
+async def test_a_conversation_deleted_as_it_was_created_says_so(
+    repo: ConversationRepository, owner: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc = _doc(owner)
+    read = repo.get
+
+    async def get_after_delete(
+        conversation_id: str, *, user_id: str
+    ) -> ConversationDocument | None:
+        await repo.delete(conversation_id, user_id=user_id)
+        return await read(conversation_id, user_id=user_id)
+
+    monkeypatch.setattr(repo, "get", get_after_delete)
+
+    with pytest.raises(ConversationAlreadyExistsError) as raised:
+        await repo.create(doc)
+
+    assert (raised.value.message, raised.value.meta) == (
+        f"conversation {doc.conversation_id} was deleted as it was created",
+        {"conversation_id": doc.conversation_id},
+    )
+
+
+async def test_a_second_chat_for_a_todo_says_which_todo_holds_one(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    todo_id = await _todo(pg_engine, owner)
+    await repo.create(_doc(owner, todo_id=todo_id))
+
+    with pytest.raises(AlreadyExistsError) as raised:
+        await repo.create(_doc(owner, todo_id=todo_id))
+
+    assert str(raised.value) == f"todo {todo_id} already has a conversation"
+
+
+async def test_search_ignores_case_in_messages_and_descriptions(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc = _doc(owner, description="Grocery List")
+    await repo.create(doc)
+    await _say(doc, _asked("Sunny WEATHER today", "u1"))
+
+    found_by_text = await repo.search(owner, pattern="weather")
+    found_by_description = await repo.search(owner, pattern="grocery")
+
+    assert [hit.item.id for hit in found_by_text.messages] == ["u1"]
+    assert [hit.conversation_id for hit in found_by_description.conversations] == [
+        doc.conversation_id
+    ]
+
+
+async def test_matching_descriptions_are_the_owners_newest_activity_first_up_to_the_limit(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    oldest, middle, newest = (
+        _doc(
+            owner,
+            conversation_id=f"c-{rank}",
+            description="plan",
+            updatedAt=base + timedelta(days=day),
+        )
+        for rank, day in ((1, 0), (2, 1), (3, 2))
+    )
+    await repo.create(_doc(other, description="plan", updatedAt=base + timedelta(days=9)))
+    for doc in (oldest, middle, newest):
+        await repo.create(doc)
+
+    found = await repo.search(owner, pattern="plan", limit=2)
+
+    assert [hit.conversation_id for hit in found.conversations] == ["c-3", "c-2"]
+
+
+async def test_descriptions_with_one_activity_time_list_by_conversation_id(
+    repo: ConversationRepository, owner: str
+) -> None:
+    at = datetime(2026, 1, 1, tzinfo=UTC)
+    for rank in (3, 2, 1):
+        await repo.create(
+            _doc(
+                owner,
+                conversation_id=f"c-{rank}",
+                description="plan",
+                updatedAt=at,
+                createdAt=(at + timedelta(days=rank)).isoformat(),
+            )
+        )
+
+    found = await repo.search(owner, pattern="plan")
+
+    assert [hit.conversation_id for hit in found.conversations] == ["c-1", "c-2", "c-3"]
+
+
+async def test_message_search_reads_only_the_kinds_that_carry_text(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    await _say(doc, _asked("needle", "u1"), StopRequested(id="s1", by=StopBy.USER))
+    await _execute(
+        pg_engine,
+        "UPDATE conversation_entries SET text = 'needle' WHERE entry_id = 's1'",
+    )
+
+    found = await repo.search(owner, pattern="needle", limit=1)
+
+    assert [hit.item.id for hit in found.messages] == ["u1"]
+
+
+async def test_a_list_row_write_pushes_the_conversation_to_its_owner_alone(
+    repo: ConversationRepository, owner: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    announced: list[tuple[str, dict[str, object]]] = []
+    spawned: list[tuple[str, dict[str, object]]] = []
+    tasks: list[asyncio.Task[object]] = []
+
+    async def announce(user_id: str, message: dict[str, object]) -> None:
+        announced.append((user_id, message))
+
+    def spawn(operation: str, coro: object, **context: object) -> asyncio.Task[object]:
+        spawned.append((operation, context))
+        tasks.append(asyncio.ensure_future(coro))
+        return tasks[-1]
+
+    monkeypatch.setattr(conversations_module.websocket_manager, "announce", announce)
+    monkeypatch.setattr(conversations_module, "spawn_logged_task", spawn)
+
+    assert await repo.set_starred(doc.conversation_id, user_id=owner, starred=True)
+    await asyncio.gather(*tasks)
+
+    assert spawned == [("conversation_list_push", {"conversation_id": doc.conversation_id})]
+    assert announced == [
+        (owner, {"type": CONVERSATION_LIST_CHANGED_EVENT, "conversation_id": doc.conversation_id})
+    ]
+
+
+async def test_a_fresh_conversation_reads_at_log_head_zero(
+    repo: ConversationRepository, owner: str
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+
+    fetched = await repo.get(doc.conversation_id, user_id=owner)
+
+    assert fetched is not None and fetched.state.head == 0
+
+
+async def test_find_updated_since_never_reads_another_users_conversation(
+    repo: ConversationRepository, owner: str, other: str
+) -> None:
+    mine, theirs = _doc(owner), _doc(other)
+    for doc in (mine, theirs):
+        await repo.create(doc)
+    items = [
+        ConversationSyncItem(conversation_id=doc.conversation_id, last_updated=None)
+        for doc in (mine, theirs)
+    ]
+
+    found = await repo.find_updated_since(owner, items)
+
+    assert [doc.conversation_id for doc in found] == [mine.conversation_id]
+
+
+async def test_pinned_messages_list_oldest_first(repo: ConversationRepository, owner: str) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    await _say(doc, _asked("first", "u1"), _asked("second", "u2"))
+    log_repository = ConversationLogRepository()
+    for reply_id in ("u1", "u2"):
+        assert await log_repository.set_pinned(
+            doc.conversation_id, user_id=owner, message_id=reply_id, pinned=True
+        )
+
+    pinned = await repo.list_pinned_messages(owner)
+
+    assert [hit.item.id for hit in pinned] == ["u1", "u2"]
