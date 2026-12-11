@@ -1,13 +1,8 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-09T03:04:33.609Z",
+  "createdAt": "2026-12-11T08:20:38.329Z",
   "payload": {
     "actions": [
-      {
-        "name": "scroll",
-        "summary": "scroll down",
-        "direction": "down"
-      },
       {
         "name": "tap",
         "summary": "tap button \"Engineering\" in \"Founder / CEO\"",
@@ -24,11 +19,6 @@
           "role": "button",
           "name": "Continue"
         }
-      },
-      {
-        "name": "scroll",
-        "summary": "scroll down",
-        "direction": "down"
       },
       {
         "name": "tap",
@@ -80,7 +70,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Onboarding accepted Engineering as the profession, Inbox out of control as the need, and Friend or colleague as the source; after each Continue the flow advanced, and the screen now shows the next onboarding question (monthly or yearly pricing, currently reporting no pricing plans available).",
+    "summary": "On /onboarding I answered step 1 with \"Engineering\" and pressed Continue, step 2 with \"Inbox out of control\" and pressed Continue, and step 3 with \"Friend or colleague\" and pressed Continue. Each selection was confirmed (chip shown as picked, Continue became enabled) before advancing.",
     "startPath": "/onboarding",
     "endPath": "/onboarding",
     "endAnchors": [
@@ -98,19 +88,20 @@
         "text": "So, monthly or yearly?"
       },
       {
-        "text": "Yearly"
-      },
-      {
-        "text": "No pricing plans available at the moment."
-      },
-      {
         "text": "v3.0.2"
       },
       {
         "text": "Standard"
+      },
+      {
+        "text": "Marker Color"
+      },
+      {
+        "role": "button",
+        "name": "Indigo"
       }
     ],
-    "endWaitMs": 10119,
+    "endWaitMs": 11792,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",
