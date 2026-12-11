@@ -15,6 +15,8 @@ from typing import Annotated, Final, Literal, Union, get_args
 
 from pydantic import BaseModel, Discriminator, Field, StringConstraints
 
+from app.constants.triggers import GAIA_EVENT_TRIGGERS
+
 # Upper bound for the Gmail polling interval. Allows day-scale intervals (e.g.
 # a weekly digest) while staying within a sane range Composio will accept.
 MAX_GMAIL_POLL_INTERVAL_MINUTES = 60 * 24 * 30  # 30 days
@@ -398,8 +400,8 @@ TriggerName = Annotated[
 #: Trigger name of a todo's subscription to one of its sandbox runs; no workflow can name it.
 SANDBOX_RUN_TRIGGER: Final = "sandbox_run"
 
-#: Every trigger a todo may subscribe to: the registry's, and its own sandbox runs.
-TODO_TRIGGER_NAMES = (*TRIGGER_CONFIG_CLASSES, SANDBOX_RUN_TRIGGER)
+#: Every trigger a todo may subscribe to: the registry's, its own sandbox runs, and GAIA's own events.
+TODO_TRIGGER_NAMES = (*TRIGGER_CONFIG_CLASSES, SANDBOX_RUN_TRIGGER, *sorted(GAIA_EVENT_TRIGGERS))
 
 #: A trigger name a todo's subscription may carry, the set its trigger_name CHECK admits.
 SubscriptionTriggerName = Annotated[

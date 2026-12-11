@@ -35,6 +35,7 @@ from app.db.tables.productivity import (
     TodoRow,
     TodoSubtaskRow,
     TodoTriggerSubscriptionRow,
+    TodoWatchRepeatClaimRow,
 )
 from app.models.todo_models import ExternalRef, SearchMode, TodoDayWindow, TodoSearchParams
 from app.models.trigger_subscription_models import TriggerSubscription, TriggerSubscriptionStatus
@@ -42,6 +43,7 @@ from app.models.trigger_subscription_models import TriggerSubscription, TriggerS
 Todo = TodoRow
 Subtask = TodoSubtaskRow
 Watch = TodoTriggerSubscriptionRow
+RepeatHold = TodoWatchRepeatClaimRow
 Reference = TodoReferenceRow
 DeskAccount = TodoInboxDeskAccountRow
 DeskQuestion = TodoInboxDeskQuestionRow
@@ -51,7 +53,7 @@ OUTER_TODO_ID: ColumnClause[str] = literal_column(f"{TodoRow.__tablename__}.id",
 JSON_EMPTY_OBJECT = cast(literal("{}"), JSONB)
 JSON_EMPTY_ARRAY = cast(literal("[]"), JSONB)
 #: The watch fields stored as JSONB, so written in JSON mode.
-WATCH_JSON_FIELDS = frozenset({"conditions", "trigger_data"})
+WATCH_JSON_FIELDS = frozenset({"conditions", "trigger_data", "repeat_cooldown"})
 
 
 def _json(value: object) -> ColumnElement[object]:
@@ -290,6 +292,11 @@ def watch_values(todo_id: str, subscription: TriggerSubscription) -> dict[str, o
     }
 
 
+def _repeat_cooldown_json(subscription: TriggerSubscription) -> ColumnElement[object] | None:
+    repeat = subscription.repeat_cooldown
+    return None if repeat is None else _json(to_jsonable_python(repeat))
+
+
 def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> ColumnElement[bool]:
     """Whether todo_id holds an active twin of subscription: the service's _same_watch, in SQL.
 
@@ -303,6 +310,7 @@ def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> Column
         Watch.action == subscription.action.value,
         Watch.match == subscription.match.value,
         Watch.cooldown_seconds == subscription.cooldown_seconds,
+        Watch.repeat_cooldown.is_not_distinct_from(_repeat_cooldown_json(subscription)),
         Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
         Watch.conditions.op("@>")(conditions),
         Watch.conditions.op("<@")(conditions),

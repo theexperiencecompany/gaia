@@ -23,7 +23,12 @@ from app.constants.trigger_gates import GATE_RECENT_SKIPS_KEPT, GateAuthor, Syst
 from app.constants.triggers import TRIGGER_EVENT_STAMP_INTERVAL
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.todos import TodosRepository
-from app.db.tables.productivity import TodoRow, TodoSubtaskRow, TodoTriggerSubscriptionRow
+from app.db.tables.productivity import (
+    TodoRow,
+    TodoSubtaskRow,
+    TodoTriggerSubscriptionRow,
+    TodoWatchRepeatClaimRow,
+)
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
@@ -41,6 +46,7 @@ from app.models.trigger_gate_models import AuthoredGate, GateSkipRecord, SystemG
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -136,6 +142,18 @@ async def _raw_rows(
     async with engine.connect() as connection:
         result = await connection.execute(select(row.__table__).where(key == todo_id))
         return [dict(found) for found in result.mappings()]
+
+
+async def _repeat_claims(engine: AsyncEngine, todo_id: str) -> list[tuple[str, str, datetime]]:
+    async with engine.connect() as connection:
+        result = await connection.execute(
+            select(
+                TodoWatchRepeatClaimRow.subscription_id,
+                TodoWatchRepeatClaimRow.subject,
+                TodoWatchRepeatClaimRow.claimed_at,
+            ).where(TodoWatchRepeatClaimRow.todo_id == todo_id)
+        )
+        return [tuple(found) for found in result.all()]
 
 
 async def _raw_todo_and_watches(engine: AsyncEngine, todo_id: str) -> list[dict[str, object]]:
@@ -1812,6 +1830,181 @@ class TestClaimSubscriptionFire:
         assert stored.trigger_subscriptions[0].fire_count == 0
 
 
+class TestClaimSubscriptionRepeat:
+    """The repeat claim is one claim row per subject that holds off its repeats for a while."""
+
+    HOLD = timedelta(days=5)
+
+    async def _claim(
+        self, repo, todo_id: str, watch: TriggerSubscription, now: datetime, subject: str = "acct-a"
+    ) -> bool:
+        return await repo.claim_subscription_repeat(
+            todo_id,
+            user_id=USER_U1,
+            subscription_id=watch.id,
+            subject=subject,
+            now=now,
+            holds_off=self.HOLD,
+        )
+
+    async def test_concurrent_events_about_one_subject_claim_it_once(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+
+        claims = await asyncio.gather(
+            *(self._claim(repo, created.id, watch, now) for _ in range(8))
+        )
+
+        assert claims.count(True) == 1
+
+    async def test_a_repeat_is_held_off_until_the_hold_has_passed(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+
+        assert await self._claim(repo, created.id, watch, first + self.HOLD - _ONE_MS) is False
+        assert await self._claim(repo, created.id, watch, first + self.HOLD) is True
+
+    async def test_another_subject_is_not_held_off(self, repo, make_doc):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        now = datetime.now(UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        assert await self._claim(repo, created.id, watch, now, subject="acct-b") is True
+
+    async def test_the_claim_is_kept_on_the_named_watch(self, repo, make_doc, pg_engine):
+        watch, other = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch, other]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+
+        await self._claim(repo, created.id, watch, now)
+
+        assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-a", now)]
+
+    async def test_another_users_todo_cannot_be_claimed(self, repo, make_doc, pg_engine):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U2, trigger_subscriptions=[watch]))
+
+        assert await self._claim(repo, created.id, watch, datetime.now(UTC)) is False
+        assert await _repeat_claims(pg_engine, created.id) == []
+
+    async def test_a_claim_that_can_no_longer_hold_anything_off_is_dropped(
+        self, repo, make_doc, pg_engine
+    ) -> None:
+        """Otherwise the table grows one row per account the user ever connected, forever."""
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+
+        later = first + self.HOLD
+        await self._claim(repo, created.id, watch, later, subject="acct-b")
+
+        assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-b", later)]
+
+    async def test_pruning_one_watch_leaves_another_watchs_claims_alone(
+        self, repo, make_doc, pg_engine
+    ):
+        """A claim past its hold on a different watch is that watch's to expire, not this one's."""
+        watch, other = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch, other]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, first)
+        await self._claim(repo, created.id, other, first)
+
+        later = first + self.HOLD
+        await self._claim(repo, created.id, watch, later, subject="acct-b")
+
+        assert sorted(await _repeat_claims(pg_engine, created.id)) == sorted(
+            [(watch.id, "acct-b", later), (other.id, "acct-a", first)]
+        )
+
+    async def test_a_held_repeat_does_not_touch_the_todo(self, repo, make_doc):
+        """Pruning runs before the claim is refused, so it must not read as fresh activity."""
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        assert await self._claim(repo, created.id, watch, first) is True
+        stored = await repo.get(created.id, user_id=USER_U1)
+        assert stored is not None
+
+        assert await self._claim(repo, created.id, watch, first + _ONE_MS) is False
+
+        after = await repo.get(created.id, user_id=USER_U1)
+        assert after is not None
+        assert (after.updated_at, after.activity_at) == (stored.updated_at, stored.activity_at)
+
+    async def test_a_claim_goes_with_its_watch(self, repo, make_doc, pg_engine):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        await self._claim(repo, created.id, watch, datetime.now(UTC))
+
+        await repo.remove_trigger_subscriptions(
+            created.id, user_id=USER_U1, subscription_ids=[watch.id]
+        )
+
+        assert await _repeat_claims(pg_engine, created.id) == []
+
+
+class TestReleaseSubscriptionRepeat:
+    """Giving a repeat slot back only undoes the claim the event that took it actually made."""
+
+    HOLD = timedelta(days=5)
+
+    @staticmethod
+    async def _claim(repo, todo_id: str, watch: TriggerSubscription, now: datetime) -> None:
+        assert (
+            await repo.claim_subscription_repeat(
+                todo_id,
+                user_id=USER_U1,
+                subscription_id=watch.id,
+                subject="acct-a",
+                now=now,
+                holds_off=TestReleaseSubscriptionRepeat.HOLD,
+            )
+            is True
+        )
+
+    async def _release(
+        self, repo, todo_id: str, watch: TriggerSubscription, at: datetime, user_id: str = USER_U1
+    ) -> bool:
+        return await repo.release_subscription_repeat(
+            todo_id, user_id=user_id, subscription_id=watch.id, subject="acct-a", claimed_at=at
+        )
+
+    async def test_the_event_that_took_the_slot_gives_it_back(self, repo, make_doc, pg_engine):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        assert await self._release(repo, created.id, watch, now) is True
+        assert await _repeat_claims(pg_engine, created.id) == []
+
+    async def test_a_slot_a_newer_event_holds_is_not_given_back(self, repo, make_doc, pg_engine):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        older = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, older)
+        newer = older + self.HOLD
+        await self._claim(repo, created.id, watch, newer)
+
+        assert await self._release(repo, created.id, watch, older) is False
+        assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-a", newer)]
+
+    async def test_another_user_cannot_give_the_slot_back(self, repo, make_doc, pg_engine):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, now)
+
+        assert await self._release(repo, created.id, watch, now, user_id=USER_U2) is False
+        assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-a", now)]
+
+
 class TestListWithExpiredSubscriptions:
     """The expiry safety net reads every user's open todos with a watch past its deadline."""
 
@@ -1880,6 +2073,22 @@ class TestAddTriggerSubscription:
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id]
         assert updated.updated_at == created.updated_at
+
+    async def test_a_twin_with_another_repeat_hold_is_another_watch(self, repo, make_doc):
+        held = _subscription(repeat_cooldown=RepeatCooldown(key_fields=["from"], seconds=3600))
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[held]))
+        unheld, same = _subscription(), _subscription(repeat_cooldown=held.repeat_cooldown)
+
+        await repo.add_trigger_subscription(created.id, user_id=USER_U1, subscription=unheld)
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=same
+        )
+
+        assert updated is not None
+        assert [(w.id, w.repeat_cooldown) for w in updated.trigger_subscriptions] == [
+            (held.id, held.repeat_cooldown),
+            (unheld.id, None),
+        ]
 
     @pytest.mark.regression
     async def test_a_paused_twin_is_not_a_duplicate(self, repo, make_doc):

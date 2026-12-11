@@ -12,14 +12,15 @@ from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.unit_of_work import unit_of_work
-from app.services.integrations.hooks import IntegrationHooks
+from app.services.integrations.hooks import IntegrationConnection, IntegrationHooks
 from app.utils.redis_utils import RedisPoolManager
 from app.workers.queue import enqueue_worker_job
 
 
-async def queue_scout_learn(user_id: str, integration_id: str) -> None:
+async def queue_scout_learn(connection: IntegrationConnection) -> None:
     """Enqueue a learn so the next brief already scouts a newly connected integration."""
     pool = await RedisPoolManager.get_pool()
+    user_id, integration_id = connection.user_id, connection.integration_id
     await enqueue_worker_job(
         pool,
         LEARN_SCOUT_TASK,

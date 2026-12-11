@@ -28,3 +28,9 @@ TRIGGER_OCCURRENCE_TTL_SECONDS: Final = 24 * 60 * 60
 #: How often a matched event may restamp a workflow's or a watch's last-event time: a busy
 #: trigger writes once per window.
 TRIGGER_EVENT_STAMP_INTERVAL: Final = timedelta(minutes=15)
+# A user's app account signed in (first time or back after a disconnect); GAIA emits it itself.
+INTEGRATION_CONNECTED_TRIGGER: Final = "integration_connected"
+# Subscribable events GAIA emits itself: no Composio trigger stands behind them.
+GAIA_EVENT_TRIGGERS: Final = frozenset({INTEGRATION_CONNECTED_TRIGGER})
+# The ARQ task that fans a fired trigger out to the todos subscribed to it.
+DISPATCH_TODO_SUBSCRIPTIONS_TASK: Final = "dispatch_todo_subscriptions"

@@ -1,5 +1,6 @@
 """Unit tests for OAuth service operations."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -14,6 +15,7 @@ from app.constants.log_tags import LogTag
 from app.models.integration_models import IntegrationAccount
 from app.models.user_models import BioStatus, UserDocument
 from app.services.email.signup_delivery import signup_email_job_id
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
@@ -628,7 +630,47 @@ class TestHandleOAuthConnection:
             )
 
         mock_record_account.assert_awaited_once_with("user123", config, "ca_new")
-        publish.assert_awaited_once_with("user123", "notion")
+        publish.assert_awaited_once_with(
+            IntegrationConnection(
+                user_id="user123",
+                integration_id="notion",
+                account=mock_record_account.return_value.account,
+                newly_connected=True,
+                reconnected=False,
+            )
+        )
+
+    @pytest.mark.parametrize(
+        ("outcome", "newly_connected", "reconnected"),
+        [
+            (AccountConnectOutcome.ADDED, True, False),
+            (AccountConnectOutcome.RECONNECTED, True, True),
+            (AccountConnectOutcome.ALREADY_CONNECTED, False, False),
+        ],
+    )
+    async def test_the_connect_tells_its_hooks_whether_the_account_is_new_or_back(
+        self,
+        mock_record_account: AsyncMock,
+        outcome: AccountConnectOutcome,
+        newly_connected: bool,
+        reconnected: bool,
+    ) -> None:
+        mock_record_account.return_value = replace(
+            mock_record_account.return_value, outcome=outcome
+        )
+        with patch("app.services.oauth.oauth_service.publish_connected") as publish:
+            await handle_oauth_connection(
+                user_id="user123",
+                integration_config=make_integration_config(integration_id="notion"),
+                background_tasks=MagicMock(),
+                connected_account_id="ca_new",
+            )
+
+        (connection,) = publish.await_args.args
+        assert (connection.newly_connected, connection.reconnected) == (
+            newly_connected,
+            reconnected,
+        )
 
     async def test_a_connect_over_the_account_limit_has_no_side_effects(self, mock_record_account):
         mock_record_account.return_value = AccountLimitReached(limit=5)

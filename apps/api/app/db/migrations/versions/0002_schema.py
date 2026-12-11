@@ -1424,6 +1424,7 @@ def upgrade() -> None:
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('parent_todo_id', sa.Text(), nullable=True),
     sa.Column('delivery', sa.Text(), server_default='now', nullable=False),
+    sa.Column('reads_only_from_apps', sa.Boolean(), server_default='false', nullable=False),
     sa.Column('pause_reason', sa.Text(), nullable=True),
     sa.Column('paused_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('waiting_on', sa.Text(), nullable=True),
@@ -1445,7 +1446,7 @@ def upgrade() -> None:
     sa.CheckConstraint("external_ref_id <> ''", name=op.f('todos_external_ref_id_not_empty_check')),
     sa.CheckConstraint('pause_reason IS NOT NULL OR paused_at IS NULL', name=op.f('todos_paused_at_only_while_paused_check')),
     sa.CheckConstraint('completed = (completed_at IS NOT NULL)', name=op.f('todos_completed_has_its_time_check')),
-    sa.CheckConstraint("external_ref_source IN ('gmail_thread', 'inbox_desk')", name=op.f('todos_external_ref_source_check')),
+    sa.CheckConstraint("external_ref_source IN ('app_learner', 'gmail_thread', 'inbox_desk')", name=op.f('todos_external_ref_source_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('todos_id_object_id_check')),
     sa.CheckConstraint("pause_reason IN ('integration_expired', 'integration_never_connected', 'invalid_schedule', 'member_removed', 'owner_not_found', 'subscription_lapsed', 'trigger_retired', 'user_dormant')", name=op.f('todos_pause_reason_check')),
     sa.CheckConstraint("priority IN ('high', 'low', 'medium', 'none')", name=op.f('todos_priority_check')),
@@ -1864,6 +1865,7 @@ def upgrade() -> None:
     sa.Column('match', sa.Text(), server_default='all', nullable=False),
     sa.Column('action', sa.Text(), nullable=False),
     sa.Column('cooldown_seconds', sa.Integer(), server_default='900', nullable=False),
+    sa.Column('repeat_cooldown', postgresql.JSONB(astext_type=sa.Text()), nullable=True, comment="Which payload fields name an event's subject and how long one subject's fire holds off its repeats, written whole; the holds are todo_watch_repeat_claims"),
     sa.Column('resolution', sa.Text(), nullable=False),
     sa.Column('composio_trigger_ids', postgresql.ARRAY(sa.Text()), server_default='{}', nullable=False),
     sa.Column('trigger_data', postgresql.JSONB(astext_type=sa.Text()), server_default='{}', nullable=False, comment="The trigger's provider-specific config, shaped by trigger_name, read whole"),
@@ -1878,7 +1880,7 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.CheckConstraint("action IN ('complete', 'execute', 'notify', 'unblock')", name=op.f('todo_trigger_subscriptions_action_check')),
     sa.CheckConstraint("match IN ('all', 'any')", name=op.f('todo_trigger_subscriptions_match_check')),
-    sa.CheckConstraint("trigger_name IN ('asana_task_trigger', 'calendar_event_created', 'calendar_event_starting_soon', 'github_commit_event', 'github_issue_added', 'github_pr_event', 'github_star_added', 'gmail_email_sent', 'gmail_new_message', 'gmail_poll_inbox', 'google_docs_document_deleted', 'google_docs_document_updated', 'google_docs_new_document', 'google_sheets_new_row', 'google_sheets_new_sheet', 'linear_comment_added', 'linear_issue_created', 'linear_issue_updated', 'notion_all_page_events', 'notion_new_page_in_db', 'notion_page_content_updated', 'notion_page_updated', 'sandbox_run', 'slack_channel_created', 'slack_new_message', 'todoist_new_task_created')", name=op.f('todo_trigger_subscriptions_trigger_name_check')),
+    sa.CheckConstraint("trigger_name IN ('asana_task_trigger', 'calendar_event_created', 'calendar_event_starting_soon', 'github_commit_event', 'github_issue_added', 'github_pr_event', 'github_star_added', 'gmail_email_sent', 'gmail_new_message', 'gmail_poll_inbox', 'google_docs_document_deleted', 'google_docs_document_updated', 'google_docs_new_document', 'google_sheets_new_row', 'google_sheets_new_sheet', 'integration_connected', 'linear_comment_added', 'linear_issue_created', 'linear_issue_updated', 'notion_all_page_events', 'notion_new_page_in_db', 'notion_page_content_updated', 'notion_page_updated', 'sandbox_run', 'slack_channel_created', 'slack_new_message', 'todoist_new_task_created')", name=op.f('todo_trigger_subscriptions_trigger_name_check')),
     sa.CheckConstraint("resolution IN ('account', 'trigger_id')", name=op.f('todo_trigger_subscriptions_resolution_check')),
     sa.CheckConstraint("status IN ('active', 'paused')", name=op.f('todo_trigger_subscriptions_status_check')),
     sa.CheckConstraint('cooldown_seconds >= 0', name=op.f('todo_trigger_subscriptions_cooldown_seconds_not_negative_check')),
@@ -1905,6 +1907,15 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id', name=op.f('todo_watch_gate_skips_pkey'))
     )
     op.create_index('ix_todo_watch_gate_skips_todo_id_subscription_id_id', 'todo_watch_gate_skips', ['todo_id', 'subscription_id', 'id'], unique=False)
+    op.create_table('todo_watch_repeat_claims',
+    sa.Column('todo_id', sa.Text(), nullable=False),
+    sa.Column('subscription_id', sa.Text(), nullable=False),
+    sa.Column('subject', sa.Text(), nullable=False, comment="Digest of the subject's key fields"),
+    sa.Column('claimed_at', sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("subject <> ''", name=op.f('todo_watch_repeat_claims_subject_nonblank_check')),
+    sa.ForeignKeyConstraint(['todo_id', 'subscription_id'], ['todo_trigger_subscriptions.todo_id', 'todo_trigger_subscriptions.id'], name=op.f('todo_watch_repeat_claims_todo_id_subscription_id_fkey'), ondelete='CASCADE'),
+    sa.PrimaryKeyConstraint('todo_id', 'subscription_id', 'subject', name=op.f('todo_watch_repeat_claims_pkey'))
+    )
     op.create_table('user_onboarding_steps',
     sa.Column('user_id', sa.Text(), nullable=False),
     sa.Column('step', sa.Text(), nullable=False),
@@ -2106,6 +2117,7 @@ def downgrade() -> None:
     op.drop_table('user_standing_permissions')
     op.drop_index('ix_todo_watch_gate_skips_todo_id_subscription_id_id', table_name='todo_watch_gate_skips')
     op.drop_table('todo_watch_gate_skips')
+    op.drop_table('todo_watch_repeat_claims')
     op.drop_index('ix_todo_trigger_subscriptions_trigger_name_status', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_id', table_name='todo_trigger_subscriptions')
     op.drop_index('ix_todo_trigger_subscriptions_expires_at', table_name='todo_trigger_subscriptions', postgresql_where=sa.text('expires_at IS NOT NULL'))

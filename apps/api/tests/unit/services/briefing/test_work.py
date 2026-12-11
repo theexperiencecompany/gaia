@@ -201,14 +201,18 @@ class TestReadWork:
         assert work.questions == {"c75de8c1b7c3ae5252091267": "Which database?"}
         assert (work.open_subjects.blocked, work.open_subjects.running) == (1, 1)
 
-    async def test_the_inbox_desk_is_reported_through_its_findings_not_as_work(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize(
+        "standing",
+        [
+            ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail"),
+            ExternalRef(source=ExternalRefSource.APP_LEARNER, id="connected_apps"),
+        ],
+        ids=["inbox-desk", "app-learner"],
+    )
+    async def test_a_todo_that_stands_open_is_reported_through_its_findings_not_as_work(
+        self, monkeypatch: pytest.MonkeyPatch, standing: ExternalRef
     ) -> None:
-        desk = make_todo(
-            "Inbox desk",
-            GAIA_TRACKED_LABEL,
-            external_ref=ExternalRef(source=ExternalRefSource.INBOX_DESK, id="gmail"),
-        )
+        desk = make_todo("Standing todo", GAIA_TRACKED_LABEL, external_ref=standing)
         monkeypatch.setattr(
             todo_repository,
             "list_active_tracked",

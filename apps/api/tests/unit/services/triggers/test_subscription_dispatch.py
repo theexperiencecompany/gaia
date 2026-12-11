@@ -6,8 +6,9 @@ trigger ids alone finds nothing there — and that is the entire reply-watching
 flow, failing silently.
 """
 
+import asyncio
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
 from types import SimpleNamespace
@@ -22,6 +23,7 @@ import time_machine
 from app.constants.notifications import NotificationKind
 from app.constants.todos import TodoActivityEvent, TodoCompleter
 from app.constants.trigger_gates import GateAuthor
+from app.db.repositories.errors import RepositoryError
 from app.models.notification.details_models import TodoTriggerFiredNotification
 from app.models.notification.notification_models import (
     NotificationSourceEnum,
@@ -33,6 +35,7 @@ from app.models.trigger_gate_models import AuthoredGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -42,6 +45,7 @@ from app.models.trigger_subscription_models import (
 )
 from app.services.triggers.subscription_dispatch import (
     dispatch_to_subscribed_todos,
+    dispatch_to_todo,
     fire_subscription,
 )
 from app.services.triggers.todo_trigger_window import TODO_TRIGGER_WINDOW_CLAIMED
@@ -130,6 +134,8 @@ def deps():
         repo.claim_subscription_fire = AsyncMock(return_value=1)
         repo.release_subscription_fire = AsyncMock(return_value=True)
         repo.note_watch_event = AsyncMock()
+        repo.claim_subscription_repeat = AsyncMock(return_value=True)
+        repo.release_subscription_repeat = AsyncMock(return_value=True)
         redis.redis = MagicMock(set=AsyncMock(return_value=True))
         hold.return_value = True
         hold_until.return_value = True
@@ -540,6 +546,253 @@ class TestGating:
         assert warning["error_type"] == "RedisError"
 
 
+class TestRepeatCooldown:
+    """A watch's repeat cooldown drops a second event about one subject, whatever else differs."""
+
+    _REPEAT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+    _NOW = datetime(2026, 12, 4, 9, 30, tzinfo=UTC)
+
+    @staticmethod
+    def _subjects(deps: SimpleNamespace) -> list[str]:
+        return [
+            call.kwargs["subject"] for call in deps.repo.claim_subscription_repeat.await_args_list
+        ]
+
+    async def test_a_subject_already_fired_within_the_cooldown_is_dropped(self, deps) -> None:
+        deps.repo.claim_subscription_repeat.return_value = False
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.enqueue.assert_not_awaited()
+        deps.hold.assert_not_awaited()
+
+    async def test_the_subject_is_claimed_on_the_watch_for_the_cooldown(self, deps) -> None:
+        sub = _subscription(repeat_cooldown=self._REPEAT)
+        todo = _todo(trigger_subscriptions=[sub])
+        deps.repo.find_active_by_user_and_trigger.return_value = [todo]
+
+        with time_machine.travel(self._NOW, tick=False):
+            await dispatch_to_subscribed_todos(
+                GMAIL, None, USER_ID, {"integration_id": "splitwise", "account_label": "ada"}
+            )
+
+        call = deps.repo.claim_subscription_repeat.await_args
+        assert call.args == (todo.id,)
+        assert {k: v for k, v in call.kwargs.items() if k != "subject"} == {
+            "user_id": USER_ID,
+            "subscription_id": sub.id,
+            "now": self._NOW,
+            "holds_off": timedelta(seconds=432_000),
+        }
+
+    async def test_a_failed_claim_fires_nothing(self, deps) -> None:
+        deps.repo.claim_subscription_repeat.side_effect = RepositoryError("mongo down")
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 0
+        deps.enqueue.assert_not_awaited()
+        deps.hold.assert_not_awaited()
+
+    async def test_events_share_a_subject_only_when_their_key_fields_match(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[_subscription(repeat_cooldown=self._REPEAT)])
+        ]
+        payloads: list[dict[str, object]] = [
+            {"integration_id": "splitwise", "account_label": "ada", "reconnected": False},
+            {"integration_id": "splitwise", "account_label": "ada", "reconnected": True},
+            {"integration_id": "splitwise", "account_label": "bob"},
+            {"integration_id": "todoist", "account_label": "ada"},
+        ]
+        for payload in payloads:
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, payload)
+
+        first, same_subject, other_account, other_app = self._subjects(deps)
+        assert first == same_subject
+        assert len({first, other_account, other_app}) == 3
+
+    async def test_a_watch_without_one_claims_no_repeat_slot(self, deps) -> None:
+        deps.repo.find_active_by_user_and_trigger.return_value = [_todo()]
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {}) == 1
+        deps.repo.claim_subscription_repeat.assert_not_awaited()
+
+
+_REPEAT_SLOT = RepeatCooldown(key_fields=["integration_id", "account_label"], seconds=432_000)
+_REPEAT_SUBJECT: dict[str, object] = {"integration_id": "splitwise", "account_label": "ada"}
+
+
+class TestRepeatClaimReleasedWhenNothingRan:
+    """A subject's slot is held only when its event actually ran; a suppressed one frees it again."""
+
+    @staticmethod
+    def _one_watch(deps: SimpleNamespace, **subscription: object) -> TriggerSubscription:
+        sub = _subscription(repeat_cooldown=_REPEAT_SLOT, **subscription)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+        return sub
+
+    @staticmethod
+    def _assert_gave_back_the_slot(deps: SimpleNamespace, watch: TriggerSubscription) -> None:
+        claim = deps.repo.claim_subscription_repeat.await_args
+        release = deps.repo.release_subscription_repeat.await_args
+        assert release.args == (TODO_ID,)
+        # The exact slot: releasing under another user or watch would leave this one held.
+        assert release.kwargs == {
+            "user_id": USER_ID,
+            "subscription_id": watch.id,
+            "subject": claim.kwargs["subject"],
+            "claimed_at": claim.kwargs["now"],
+        }
+
+    async def test_the_slot_is_given_back_when_the_cooldown_suppresses_the_action(
+        self, deps
+    ) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY, cooldown_seconds=60)
+        deps.redis.redis.set.return_value = None
+
+        async with captured_wide_event() as event:
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        # A suppressed repeat is a normal outcome, not a failure: releasing it must not error.
+        assert event.get("errors", []) == []
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_the_watch_has_no_fire_left(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY, max_fires=1)
+        deps.repo.claim_subscription_fire.return_value = None
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_the_action_raises(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}.fire_subscription", AsyncMock(side_effect=RuntimeError("app down"))):
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps, watch)
+
+    async def test_the_slot_is_given_back_when_cancelled_before_the_run_is_accepted(
+        self, deps
+    ) -> None:
+        """A worker deadline is not an Exception: without its own handler the claim strands."""
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}._coalesced_run", AsyncMock(side_effect=asyncio.CancelledError())):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_deciding_the_run_raises(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}._coalesced_run", AsyncMock(side_effect=RuntimeError("redis down"))):
+            assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 0
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_cancelled_inside_the_action(self, deps) -> None:
+        watch = self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        with patch(f"{_MOD}.fire_subscription", AsyncMock(side_effect=asyncio.CancelledError())):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        self._assert_gave_back_the_slot(deps, watch)
+        deps.notify.assert_not_awaited()
+
+    async def test_the_slot_stays_when_cancellation_lands_after_the_event_is_buffered(
+        self, deps
+    ) -> None:
+        """The buffer stored the event before the cancel: releasing would duplicate it on redelivery."""
+        watch = self._one_watch(deps)
+        deps.redis.redis.set.return_value = None
+        origin = TriggerOrigin(
+            subscription_id=watch.id, trigger_name=GMAIL, payload=_REPEAT_SUBJECT
+        )
+
+        with (
+            patch(
+                f"{_MOD}.buffer_todo_trigger_event",
+                AsyncMock(side_effect=asyncio.CancelledError()),
+            ),
+            patch(f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[origin])),
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        deps.repo.release_subscription_repeat.assert_not_awaited()
+
+    async def test_the_slot_is_given_back_when_cancellation_precedes_buffering(self, deps) -> None:
+        watch = self._one_watch(deps)
+        deps.redis.redis.set.return_value = None
+
+        other_origin = TriggerOrigin(
+            subscription_id=watch.id,
+            trigger_name=GMAIL,
+            payload={"integration_id": "other", "account_label": "ada"},
+        )
+        with (
+            patch(
+                f"{_MOD}.buffer_todo_trigger_event",
+                AsyncMock(side_effect=asyncio.CancelledError()),
+            ) as buffer,
+            patch(
+                f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[other_origin])
+            ) as held,
+        ):
+            with pytest.raises(asyncio.CancelledError):
+                await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT)
+        await asyncio.sleep(0)
+
+        assert buffer.await_args.args[0] == TODO_ID
+        held.assert_awaited_once_with(TODO_ID)
+        self._assert_gave_back_the_slot(deps, watch)
+
+    async def test_a_fire_keeps_the_slot(self, deps) -> None:
+        self._one_watch(deps, action=SubscriptionAction.NOTIFY)
+
+        assert await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, _REPEAT_SUBJECT) == 1
+
+        deps.repo.release_subscription_repeat.assert_not_awaited()
+        deps.notify.assert_awaited_once()
+
+
+class TestTheRepeatSubjectDigestsWhateverTheKeyFieldsHold:
+    """A key field can hold a value JSON has no encoder for — a timestamp is the one that happens."""
+
+    async def test_a_timestamp_in_a_key_field_still_takes_the_slot(self, deps) -> None:
+        sub = _subscription(repeat_cooldown=_REPEAT_SLOT, action=SubscriptionAction.NOTIFY)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[sub])
+        ]
+        when = datetime(2026, 1, 1, tzinfo=UTC)
+
+        fired = await dispatch_to_subscribed_todos(
+            GMAIL, None, USER_ID, {"integration_id": "splitwise", "account_label": when}
+        )
+
+        assert fired == 1
+        assert (
+            deps.repo.claim_subscription_repeat.await_args.kwargs["subject"]
+            == hashlib.sha256(json.dumps(["splitwise", when], default=str).encode()).hexdigest()
+        )
+
+
 class TestActions:
     async def test_a_fire_is_on_the_todos_timeline(self, deps) -> None:
         sub = _subscription()
@@ -924,16 +1177,31 @@ class TestAnalytics:
 
 
 class TestDispatchAttribution:
+    @staticmethod
+    def _recording(seen: list[AnalyticsContext]):
+        async def _record(*_args: object) -> bool:
+            seen.append(current_analytics_context())
+            return False
+
+        return patch(f"{_DISPATCH}._fire_if_matching", _record)
+
     async def test_the_fan_out_is_integration_triggered_agent_work(self) -> None:
         """Whatever request delivered the webhook, the todos it wakes are the trigger's."""
         seen: list[AnalyticsContext] = []
 
-        async def _record(*_args: object) -> list[TodoDocument]:
-            seen.append(current_analytics_context())
-            return []
-
-        with patch(f"{_DISPATCH}._resolve_subscribers", _record):
+        with (
+            patch(f"{_DISPATCH}._resolve_subscribers", AsyncMock(return_value=[_todo()])),
+            self._recording(seen),
+        ):
             await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, {})
+
+        assert seen == [worker_context(Trigger.INTEGRATION_TRIGGER)]
+
+    async def test_an_event_offered_to_one_todo_is_integration_triggered_agent_work(self) -> None:
+        seen: list[AnalyticsContext] = []
+
+        with self._recording(seen):
+            await dispatch_to_todo(_todo(), GMAIL, None, {})
 
         assert seen == [worker_context(Trigger.INTEGRATION_TRIGGER)]
 
@@ -1085,6 +1353,29 @@ class TestQuietHours:
         event, detail = deps.activity.await_args.args[2:]
         assert event is TodoActivityEvent.TRIGGER_FIRED
         assert detail.endswith("; held until your quiet hours end")
+
+    async def test_a_held_event_cancelled_after_buffering_keeps_its_repeat_slot(
+        self, deps, night: respx.Route
+    ) -> None:
+        night.mock(return_value=httpx.Response(200, json=_night_body(can_wait=1.0)))
+        watch = _subscription(gate=_GATE, repeat_cooldown=_REPEAT_SLOT)
+        deps.repo.find_active_by_user_and_trigger.return_value = [
+            _todo(trigger_subscriptions=[watch])
+        ]
+        deps.hold_until.side_effect = asyncio.CancelledError()
+        origin = TriggerOrigin(
+            subscription_id=watch.id, trigger_name=GMAIL, payload=dict(_NEW_THREAD)
+        )
+
+        with (
+            patch(f"{_MOD}.held_todo_trigger_events", AsyncMock(return_value=[origin])) as held,
+            pytest.raises(asyncio.CancelledError),
+        ):
+            await dispatch_to_subscribed_todos(GMAIL, None, USER_ID, dict(_NEW_THREAD))
+        await asyncio.sleep(0)
+
+        held.assert_awaited_once_with(TODO_ID)
+        deps.repo.release_subscription_repeat.assert_not_awaited()
 
     async def test_a_held_event_that_cannot_be_kept_runs_rather_than_drop(
         self, deps, night: respx.Route

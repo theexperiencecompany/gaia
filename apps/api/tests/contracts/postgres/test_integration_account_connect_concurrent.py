@@ -11,6 +11,7 @@ import pytest
 from tests.contracts.postgres.conftest import MakeUser
 
 from app.config.oauth_config import get_integration_by_id
+from app.constants.integrations import AccountConnectOutcome
 from app.constants.outbox import OutboxEffect
 from app.db.repositories.outbox import outbox_repository
 from app.db.repositories.user_integrations import user_integration_repository
@@ -90,3 +91,22 @@ async def test_a_reconnect_owes_the_replaced_account_a_revoke_with_the_swap(
     assert [(row.effect, row.payload) for row in owed] == [
         (OutboxEffect.PROVIDER_ACCOUNT_REVOKE, {"connected_account_id": "ca_one"})
     ]
+
+
+async def test_two_callbacks_for_one_new_account_add_it_once(
+    make_user: MakeUser, composio: AsyncMock
+) -> None:
+    user_id = await make_user(new_object_id())
+    integration = get_integration_by_id(INTEGRATION_ID)
+    assert integration is not None
+
+    outcomes = await asyncio.gather(
+        *(record_connected_account(user_id, integration, "ca_one") for _ in range(2))
+    )
+
+    assert sorted(o.outcome for o in outcomes if isinstance(o, AccountConnected)) == sorted(
+        [AccountConnectOutcome.ADDED, AccountConnectOutcome.ALREADY_CONNECTED]
+    )
+    record = await user_integration_repository.get_for_user(user_id, INTEGRATION_ID)
+    assert record is not None
+    assert [a.connected_account_id for a in record.accounts] == ["ca_one"]

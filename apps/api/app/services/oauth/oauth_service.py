@@ -8,6 +8,7 @@ from app.constants.email import SIGNUP_EMAIL_ENQUEUE_TIMEOUT_SECONDS
 from app.constants.integrations import (
     GMAIL_INTEGRATION_ID,
     GOOGLE_CALENDAR_INTEGRATION_ID,
+    AccountConnectOutcome,
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
@@ -17,6 +18,7 @@ from app.models.user_models import BioStatus, UserDocument, UserUpdate
 from app.services.analytics_service import track_login, track_signup
 from app.services.composio.composio_service import get_composio_service
 from app.services.email.signup_delivery import enqueue_signup_emails
+from app.services.integrations.hooks import IntegrationConnection
 from app.services.integrations.integration_account_lifecycle import (
     AccountConnected,
     AccountLimitReached,
@@ -337,7 +339,15 @@ async def handle_oauth_connection(
     if isinstance(connected, AccountLimitReached):
         return connected
     log.info(f"{LogTag.OAUTH} Recorded connected account for", id=integration_config.id)
-    await publish_connected(user_id, integration_config.id)
+    await publish_connected(
+        IntegrationConnection(
+            user_id=user_id,
+            integration_id=integration_config.id,
+            account=connected.account,
+            newly_connected=connected.outcome is not AccountConnectOutcome.ALREADY_CONNECTED,
+            reconnected=connected.outcome is AccountConnectOutcome.RECONNECTED,
+        )
+    )
 
     if integration_config.associated_triggers:
         _setup_account_triggers(user_id, integration_config, connected, background_tasks)

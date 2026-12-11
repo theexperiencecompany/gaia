@@ -46,6 +46,7 @@ MONGO_DOCUMENT_ID: dict[str, str] = {
     "todo_inbox_desk_questions": "todo_id",
     "todo_trigger_subscriptions": "todo_id",
     "todo_watch_gate_skips": "todo_id",
+    "todo_watch_repeat_claims": "todo_id",
     "notes": "id",
     "reminders": "id",
     "calendar": "user_id",

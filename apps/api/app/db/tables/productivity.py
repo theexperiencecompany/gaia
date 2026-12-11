@@ -107,6 +107,9 @@ class TodoRow(Base):
     expires_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     parent_todo_id: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[str] = mapped_column(Text, nullable=False, server_default="now")
+    reads_only_from_apps: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     pause_reason: Mapped[str | None] = mapped_column(Text)
     paused_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
     waiting_on: Mapped[str | None] = mapped_column(Text)
@@ -321,6 +324,11 @@ class TodoTriggerSubscriptionRow(Base):
     match: Mapped[str] = mapped_column(Text, nullable=False, server_default="all")
     action: Mapped[str] = mapped_column(Text, nullable=False)
     cooldown_seconds: Mapped[int] = mapped_column(Integer, nullable=False, server_default="900")
+    repeat_cooldown: Mapped[dict[str, object] | None] = mapped_column(
+        JSONB,
+        comment="Which payload fields name an event's subject and how long one subject's fire "
+        "holds off its repeats, written whole; the holds are todo_watch_repeat_claims",
+    )
     resolution: Mapped[str] = mapped_column(Text, nullable=False)
     composio_trigger_ids: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=False, server_default="{}"
@@ -400,6 +408,28 @@ class TodoTriggerSubscriptionGateSkipRow(Base):
             "todo_id",
             "subscription_id",
             "id",
+        ),
+    )
+
+
+class TodoWatchRepeatClaimRow(Base):
+    """When one subject last fired a watch with a repeat hold; a claim older than the hold is stale."""
+
+    __tablename__ = "todo_watch_repeat_claims"
+
+    todo_id: Mapped[str] = mapped_column(Text, nullable=False)
+    subscription_id: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(
+        Text, nullable=False, comment="Digest of the subject's key fields"
+    )
+    claimed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("todo_id", "subscription_id", "subject"),
+        ForeignKeyConstraint(
+            ["todo_id", "subscription_id"],
+            ["todo_trigger_subscriptions.todo_id", "todo_trigger_subscriptions.id"],
+            ondelete="CASCADE",
         ),
     )
 

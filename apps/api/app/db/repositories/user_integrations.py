@@ -8,7 +8,7 @@ user's cached record once its unit commits.
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 
 from sqlalchemy import (
     ColumnClause,
@@ -92,6 +92,15 @@ def _status_stamps(
     if status == IntegrationStatus.EXPIRED:
         return {"expired_at": now, "expired_reason": expired_reason}
     return {}
+
+
+class ConnectTransition(NamedTuple):
+    """What a CONNECTED write did to the record it wrote."""
+
+    #: Whether this write is the one that connected the record.
+    newly_connected: bool
+    #: Whether the record had been connected before, so this connect brings it back.
+    reconnected: bool
 
 
 class UserIntegrationsRepository(
@@ -353,6 +362,22 @@ class UserIntegrationsRepository(
         """
         await self._upsert(user_id, integration_id, _status_write(status, expired_reason))
         return True
+
+    @unit_of_work
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        """Write CONNECTED under the record's lock and report what that write changed.
+
+        A racing connect queues behind the lock and finds the record already connected, so two
+        callbacks landing together produce one transition, not two.
+        """
+        previous = await self.lock_record(user_id, integration_id)
+        reconnected = previous is not None and previous.connected_at is not None
+        if previous is not None and previous.status == IntegrationStatus.CONNECTED:
+            return ConnectTransition(newly_connected=False, reconnected=reconnected)
+        await self._upsert(
+            user_id, integration_id, _status_write(IntegrationStatus.CONNECTED, None)
+        )
+        return ConnectTransition(newly_connected=True, reconnected=reconnected)
 
     async def set_tools_setup(
         self,

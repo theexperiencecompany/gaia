@@ -9,17 +9,19 @@ repair (replace_note_fields with touch=False). SQL builders live in todo_sql.py.
 """
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
+    Text,
     Update,
     delete,
     func,
     insert,
+    literal,
     or_,
     select,
     true,
@@ -47,6 +49,7 @@ from app.db.repositories.todo_sql import (
     DeskAccount,
     DeskQuestion,
     Reference,
+    RepeatHold,
     Subtask,
     Todo,
     Watch,
@@ -70,6 +73,7 @@ from app.db.repositories.todo_sql import (
     watch_values,
     watching,
 )
+from app.db.tables.columns import AwareDateTime
 from app.db.tables.productivity import TodoRow
 from app.db.unit_of_work import unit_of_work
 from app.models.brief_pool_models import ThreadActivity
@@ -1128,6 +1132,67 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             Watch.fire_count > 0,
         )
         return released is not None
+
+    @unit_of_work
+    async def claim_subscription_repeat(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        subject: str,
+        now: datetime,
+        holds_off: timedelta,
+    ) -> bool:
+        """Stamp the watch's fire for subject unless one is within holds_off; False when it is held off.
+
+        A claim insert, so two concurrent events about one subject never both take it: the
+        second waits on the first's key and inserts nothing.
+        """
+        cutoff = now - holds_off
+        await self._rowcount(
+            delete(RepeatHold).where(
+                RepeatHold.todo_id == todo_id,
+                RepeatHold.subscription_id == subscription_id,
+                RepeatHold.claimed_at <= cutoff,
+            )
+        )
+        watch = (
+            select(
+                Watch.todo_id,
+                Watch.id,
+                literal(subject, Text),
+                literal(now, AwareDateTime()),
+            )
+            .join(Todo, Todo.id == Watch.todo_id)
+            .where(*owned(todo_id, user_id), Watch.id == subscription_id)
+        )
+        claimed = await self._rowcount(
+            pg_insert(RepeatHold)
+            .from_select(["todo_id", "subscription_id", "subject", "claimed_at"], watch)
+            .on_conflict_do_nothing()
+        )
+        return claimed > 0
+
+    async def release_subscription_repeat(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        subject: str,
+        claimed_at: datetime,
+    ) -> bool:
+        """Give back the repeat claim one event took, if it is still that event's; False once another owns it."""
+        released = await self._rowcount(
+            delete(RepeatHold).where(
+                RepeatHold.todo_id.in_(select(Todo.id).where(*owned(todo_id, user_id))),
+                RepeatHold.subscription_id == subscription_id,
+                RepeatHold.subject == subject,
+                RepeatHold.claimed_at == claimed_at,
+            )
+        )
+        return released > 0
 
     @unit_of_work
     async def pause_trigger_subscriptions(

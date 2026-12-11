@@ -541,6 +541,7 @@ class TodoService:
             expires_at=todo.expires_at,
             references=todo.references,
             delivery=todo.delivery,
+            reads_only_from_apps=todo.reads_only_from_apps,
             external_ref=external_ref,
             parent_todo_id=parent_todo_id,
         )

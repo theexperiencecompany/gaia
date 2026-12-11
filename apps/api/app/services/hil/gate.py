@@ -25,8 +25,10 @@ from pydantic_core import to_jsonable_python
 
 from app.agents.tools.core.registry import get_tool_registry
 from app.agents.tools.execute.dispatch import _validate_args
+from app.agents.tools.execute.resolver import resolve_tool
 from app.agents.tools.tool_integration import tool_integration_id
 from app.config.oauth_config import get_integration_by_tool_slug
+from app.constants.browser import BROWSER_TOOLS
 from app.constants.hil import (
     ASK_DRAFT_UNREADABLE,
     ASK_INSTRUCTIONS_UNREADABLE,
@@ -90,6 +92,7 @@ from app.services.hil.policy import (
 )
 from app.services.hil.preferences import get_hil_preferences
 from app.services.hil.prompts import (
+    APPS_READ_ONLY_REFUSAL_TEMPLATE,
     GATE_ERROR_TEMPLATE,
     READ_ONLY_GATED_REFUSAL_TEMPLATE,
     READ_ONLY_REFUSAL_TEMPLATE,
@@ -172,12 +175,8 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
     call = unpack_tool_call(request)
     # Before every exemption: a read-only run reads, whatever the tool or the run's identity.
     configurable: AgentConfigurable = configurable_of(request)
-    if configurable.get("read_only") and not await is_read_only(tool_of(request)):
-        log.error(
-            f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
-            tool_name=call.name,
-        )
-        return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+    if (refusal := await _read_only_refusal(request, configurable, call)) is not None:
+        return refusal
     if call.name in HIL_EXEMPT_TOOLS:
         return None
 
@@ -189,7 +188,41 @@ async def decide_tool_call(request: ToolCallRequest) -> ToolMessage | None:
             tool_name=call.name,
         )
         return _gate_error_message(call)
+    if (refusal := await _app_write_refusal(configurable, context, call)) is not None:
+        return refusal
+    return await _policy_verdict(request, configurable, context, call)
 
+
+async def _read_only_refusal(
+    request: ToolCallRequest, configurable: AgentConfigurable, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse any tool a read-only run has not classified read-only; None clears the call to run."""
+    if not configurable.get("read_only") or await is_read_only(tool_of(request)):
+        return None
+    log.error(
+        f"{LogTag.HIL} Read-only run refused a tool not classified read-only",
+        tool_name=call.name,
+    )
+    return _tool_message(call, READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _app_write_refusal(
+    configurable: AgentConfigurable, context: GateContext, call: GatedCall
+) -> ToolMessage | None:
+    """Refuse every call that could change an app when the run only reads from them; None clears it."""
+    if not configurable.get("apps_read_only") or not await _changes_an_app(context.user_id, call):
+        return None
+    log.info(f"{LogTag.HIL} Apps-read-only run refused an app write", tool_name=call.name)
+    return _tool_message(call, APPS_READ_ONLY_REFUSAL_TEMPLATE.format(tool=call.name), "denied")
+
+
+async def _policy_verdict(
+    request: ToolCallRequest,
+    configurable: AgentConfigurable,
+    context: GateContext,
+    call: GatedCall,
+) -> ToolMessage | None:
+    """Decide the rule and policy verdict for a call no run-level restriction refused."""
     if call.name in RULE_SETTING_TOOLS and not await _user_asked_for_a_rule(request, context, call):
         log.info(
             f"{LogTag.HIL} Run refused a standing rule the user never asked for",
@@ -594,6 +627,25 @@ def _judged_call(
             tool_schema=tool_schema(tool),
         )
     return draft_send_call(sent.draft, summary)
+
+
+async def _changes_an_app(user_id: str, call: GatedCall) -> bool:
+    """Whether the call could write to, send from or change an app the user connected.
+
+    A browser tool drives the user's signed-in web apps and its page actions never come
+    back through this gate, so a restricted run refuses every one of them. An app's own
+    tool (Composio or MCP) counts unless it is classified read-only; a name nothing
+    resolves cannot run either, so it changes nothing.
+    """
+    if call.name in BROWSER_TOOLS:
+        return True
+    resolved = await resolve_tool(user_id, call.name)
+    if resolved is None:
+        return False
+    # Resolution canonicalizes aliases such as browser-open, so the name it reports is the check.
+    return resolved.name in BROWSER_TOOLS or (
+        resolved.is_integration and not await is_read_only(resolved.tool)
+    )
 
 
 def _integration_of(tool: BaseTool | None, tool_name: str) -> str | None:

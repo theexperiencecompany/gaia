@@ -16,7 +16,7 @@ from app.agents.tools.integration_account_tools import rename_integration_accoun
 from app.constants.db import USER_INTEGRATION_ACCOUNTS_LOCK_CLASS
 from app.constants.integrations import IntegrationStatus
 from app.db.repositories.errors import RepositoryError
-from app.db.repositories.user_integrations import UserIntegrationsRepository
+from app.db.repositories.user_integrations import ConnectTransition, UserIntegrationsRepository
 from app.db.tables.integrations import UserIntegrationRow
 from app.db.unit_of_work import unit_of_work
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -99,6 +99,66 @@ class TestUserIntegrationsRepository:
     async def test_is_expired_is_scoped_to_the_user(self, repo):
         await repo.create(_ui(OWNER_ID, "gmail", status="expired"))
         assert await repo.is_expired(INTRUDER, "gmail") is False
+
+
+class TestMarkConnected:
+    """A CONNECTED write reports whether it connected the record, and whether it had been before."""
+
+    async def test_callbacks_with_no_record_at_all_produce_one_connect(self, repo):
+        transitions = await asyncio.gather(*(repo.mark_connected(U, "slack") for _ in range(6)))
+
+        # The losers find the record the winner connected, so theirs is a re-auth of it.
+        assert sorted(transitions) == [ConnectTransition(False, True)] * 5 + [
+            ConnectTransition(True, False)
+        ]
+        stored = await repo.get_for_user(U, "slack")
+        assert stored is not None and stored.status == IntegrationStatus.CONNECTED
+
+    async def test_callbacks_on_a_created_record_produce_one_connect(self, repo):
+        await repo.create(_ui(U, "slack"))
+
+        transitions = await asyncio.gather(*(repo.mark_connected(U, "slack") for _ in range(6)))
+
+        assert [t.newly_connected for t in transitions].count(True) == 1
+
+    async def test_a_later_connect_reports_a_reconnection_not_a_new_one(self, repo):
+        await repo.mark_connected(U, "slack")
+        await repo.set_status(
+            U, "slack", status=IntegrationStatus.EXPIRED, expired_reason="revoked"
+        )
+
+        assert await repo.mark_connected(U, "slack") == ConnectTransition(True, True)
+
+    async def test_a_connected_record_is_a_reauth_and_left_as_it_was(self, repo):
+        await repo.mark_connected(U, "slack")
+        before = await repo.get_for_user(U, "slack")
+
+        assert await repo.mark_connected(U, "slack") == ConnectTransition(False, True)
+        assert await repo.get_for_user(U, "slack") == before
+
+    async def test_the_connect_clears_the_expiry_and_stamps_the_record(self, repo):
+        await repo.create(
+            _ui(U, "slack", status="expired", expired_at=EXPIRED_AT, expired_reason="revoked")
+        )
+        started = datetime.now(UTC)
+
+        await repo.mark_connected(U, "slack")
+
+        stored = await repo.get_for_user(U, "slack")
+        assert stored is not None
+        assert (stored.status, stored.expired_at, stored.expired_reason) == (
+            IntegrationStatus.CONNECTED,
+            None,
+            None,
+        )
+        assert stored.connected_at is not None and stored.connected_at >= started
+
+    async def test_a_first_connect_is_seen_by_the_next_list(self, repo):
+        assert await repo.list_for_user(U) == []
+
+        await repo.mark_connected(U, "slack")
+
+        assert [d.integration_id for d in await repo.list_for_user(U)] == ["slack"]
 
 
 class TestSetStatusStamps:

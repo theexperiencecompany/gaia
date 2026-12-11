@@ -77,6 +77,20 @@ def todo_watch_asana(document: RawDocument) -> RawDocument:
     return {**document, "trigger_subscriptions": moved}
 
 
+def todo_watch_holds_dropped(document: RawDocument) -> RawDocument:
+    """Drop each watch's repeat_claims: a lost hold lets at most one repeat of its subject run after cutover."""
+    watches = document.get("trigger_subscriptions")
+    if not isinstance(watches, list):
+        return document
+    kept = [
+        {key: value for key, value in watch.items() if key != "repeat_claims"}
+        if isinstance(watch, Mapping)
+        else watch
+        for watch in watches
+    ]
+    return {**document, "trigger_subscriptions": kept}
+
+
 def todo_delivery_from_notify_flag(document: RawDocument) -> RawDocument:
     """Map the pre-delivery notify_on_run flag to delivery, then drop it (migrate_todo_delivery).
 
@@ -319,6 +333,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
                 null_empty("description", "activity_content"),
                 todo_delivery_from_notify_flag,
                 todo_watch_asana,
+                todo_watch_holds_dropped,
                 todo_watches_in_read_order,
                 todo_activity_at,
                 todo_completion_in_step,

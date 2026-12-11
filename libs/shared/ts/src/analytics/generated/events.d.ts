@@ -149,6 +149,7 @@ export type ServerEventName =
   | "subscription:lapsed"
   | "subscription:renewed"
   | "support:form_submitted"
+  | "todos:app_learner_provisioned"
   | "todos:chat_opened"
   | "todos:created"
   | "todos:deleted"
@@ -1608,6 +1609,11 @@ export interface EventProperties {
     "attachment_count": number;
   };
   "thanks:page_viewed": Record<string, never>;
+  "todos:app_learner_provisioned": {
+    "actor": "user" | "staff" | "agent";
+    "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
+    "surface": "web" | "desktop" | "bot" | "voice" | "worker";
+  };
   "todos:chat_opened": {
     "actor": "user" | "staff" | "agent";
     "trigger": "interactive" | "schedule" | "integration_trigger" | "webhook" | "system";
