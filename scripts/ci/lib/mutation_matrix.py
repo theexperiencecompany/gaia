@@ -9,10 +9,12 @@ when any test file imports it, imports from it, or names it in a string
 literal (patch target).
 
 Input:  changed app module paths on stdin (one per line, repo-root-relative).
-Output: [{"module": ..., "testfiles": [...], "changed_lines": [...], "mutants": N}, ...]
+Output: [{"module": ..., "testfiles": [...], "changed_lines": [...], "mutants": N,
+          "mutant_lines": [[line, n], ...]}, ...]
         Every test file referencing the module, not one — see with_unit_mirror.
         `mutants` estimates how many mutants mutmut will generate on the
-        changed lines; mutation.py plans its shards by it.
+        changed lines and `mutant_lines` how many start on each line;
+        mutation.py plans its shards by the first and splits a module by the second.
 Exit 1 with a ::error message when a changed module has no test file.
 A module `exclusion` names (data migrations, modules with no function) is
 skipped with a ::notice before any of that.
@@ -612,17 +614,18 @@ def _entry(module_rel: str, testfiles: list[str], merge_base: str) -> dict[str, 
     """
     path = f"apps/api/{module_rel}"
     ranges = _changed_line_ranges(path, merge_base)
-    mutants = estimate_mutants(Path(path).read_text(encoding="utf-8"), ranges) if ranges else 0
+    by_line = estimate_mutants(Path(path).read_text(encoding="utf-8"), ranges) if ranges else {}
     return {
         "module": module_rel,
         "testfiles": testfiles,
         "changed_lines": ranges,
-        "mutants": mutants,
+        "mutants": sum(by_line.values()),
+        "mutant_lines": sorted([line, count] for line, count in by_line.items()),
     }
 
 
-def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> int:
-    """Count the mutable nodes inside functions that start on a changed line."""
+def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> dict[int, int]:
+    """Count the mutable nodes inside functions that start on each changed line."""
     changed = {line for start, end in ranges for line in range(start, end + 1)}
     counted: set[ast.AST] = set()
     for function in ast.walk(ast.parse(source)):
@@ -633,7 +636,11 @@ def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> int:
             for node in ast.walk(function)
             if isinstance(node, MUTABLE_NODES) and getattr(node, "lineno", 0) in changed
         )
-    return len(counted)
+    by_line: dict[int, int] = {}
+    for node in counted:
+        line = getattr(node, "lineno", 0)
+        by_line[line] = by_line.get(line, 0) + 1
+    return by_line
 
 
 def _is_untracked(path: str) -> bool:

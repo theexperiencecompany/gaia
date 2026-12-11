@@ -33,9 +33,10 @@ from app.constants.outbox import OutboxEffect
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
-from app.db.repositories.user_integrations import user_integration_repository
+from app.db.repositories.user_integrations import ConnectTransition, user_integration_repository
 from app.models.integration_models import (
     Integration,
+    IntegrationAccount,
     UserIntegrationDocument,
 )
 from app.models.mcp_config import MCPConfig
@@ -74,6 +75,7 @@ from app.services.workflow.integration_pause import (
 from app.utils.errors import AppError
 from shared.py.ids import new_object_id
 from tests.helpers import drop_postgres_user, ensure_postgres_user
+from tests.integration_account_factories import with_nickname
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -172,6 +174,55 @@ class _FakeUserIntegrationRepo:
             fields["expired_reason"] = expired_reason
         self.docs[key] = UserIntegrationDocument.model_validate(fields)
         return True
+
+    async def mark_connected(self, user_id: str, integration_id: str) -> ConnectTransition:
+        existing = self.docs.get((user_id, integration_id))
+        if existing is not None and existing.status == IntegrationStatus.CONNECTED:
+            return ConnectTransition(
+                newly_connected=False, reconnected=existing.connected_at is not None
+            )
+        await self.set_status(user_id, integration_id, status=IntegrationStatus.CONNECTED)
+        return ConnectTransition(
+            newly_connected=True,
+            reconnected=existing is not None and existing.connected_at is not None,
+        )
+
+    async def save_accounts(
+        self,
+        user_id: str,
+        integration_id: str,
+        *,
+        accounts: list[IntegrationAccount],
+        primary_account_id: str | None,
+        status: IntegrationStatus,
+        expired_reason: str | None = None,
+    ) -> UserIntegrationDocument:
+        existing = self.docs.get((user_id, integration_id))
+        base = existing or UserIntegrationDocument(user_id=user_id, integration_id=integration_id)
+        now = datetime.now(UTC)
+        stamps: dict[str, Any] = {}
+        if status == IntegrationStatus.CONNECTED:
+            stamps = {"connected_at": now, "expired_at": None, "expired_reason": None}
+        elif status == IntegrationStatus.EXPIRED:
+            stamps = {"expired_at": now, "expired_reason": expired_reason}
+        doc = base.model_copy(
+            update={
+                "accounts": list(accounts),
+                "primary_account_id": primary_account_id,
+                "status": status,
+                **stamps,
+            }
+        )
+        self.docs[(user_id, integration_id)] = doc
+        return doc
+
+    async def set_account_nickname(
+        self, user_id: str, integration_id: str, account_id: str, nickname: str | None
+    ) -> UserIntegrationDocument | None:
+        doc = with_nickname(self.docs.get((user_id, integration_id)), account_id, nickname)
+        if doc is not None:
+            self.docs[(user_id, integration_id)] = doc
+        return doc
 
     async def get_for_user(
         self, user_id: str, integration_id: str

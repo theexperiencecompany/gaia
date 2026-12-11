@@ -316,6 +316,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_BRANCH: ${{ github.head_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
@@ -326,7 +327,19 @@ jobs:
         env:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
+          MUTATION_PROOFS_OUT: ${{ runner.temp }}/carried.proofs.json
         run: python3 scripts/ci/mutation.py plan
+
+      # The proofs the plan reused, re-published so they stay in the next plan's history window.
+      - name: Upload the mutation proofs this plan reused
+        if: always() && steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-durations-reused
+          path: ${{ runner.temp }}/carried.proofs.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
 
       - name: Upload the verdict
         if: always()
@@ -1571,8 +1584,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # mutation.py history reads these on the PR's next run; tiny, unlike the log.
+          # The proofs are the clean modules, which the next plan does not mutate again.
           name: mutation-durations-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/shard.durations.json
+          path: |
+            ${{ runner.temp }}/shard.durations.json
+            ${{ runner.temp }}/shard.proofs.json
           retention-days: 14
           if-no-files-found: ignore
       - name: Upload the verdict

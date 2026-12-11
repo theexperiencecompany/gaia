@@ -135,10 +135,23 @@ class ModuleVerdict:
     excluded: list[Excluded] = field(default_factory=list)
     gap_lines: list[int] = field(default_factory=list)
     reason: str | None = None
+    # "i/k" when plan split the module: this verdict covers only part i of its k.
+    part: str = ""
+
+    @property
+    def name(self) -> str:
+        """Return the module, and which part of it this verdict covers when it was split."""
+        return f"{self.module} (part {self.part})" if self.part else self.module
+
+    @property
+    def lane(self) -> str:
+        """Return the gate lane: one per module, or one per part, each of which must pass."""
+        return f"mutation/{self.module}{_part_suffix(self.part, '/')}"
 
     def to_dict(self) -> dict[str, object]:
         return {
             "module": self.module,
+            "part": self.part,
             "path": self.path,
             "status": self.status,
             "testfiles": list(self.testfiles),
@@ -149,12 +162,21 @@ class ModuleVerdict:
         }
 
 
-def record_name(module: str) -> str:
+def _part_suffix(part: str, separator: str) -> str:
+    """Return "<separator>part-i-of-k" for part "i/k", or nothing for a whole module."""
+    if not part:
+        return ""
+    index, _, total = part.partition("/")
+    return f"{separator}part-{index}-of-{total}"
+
+
+def record_name(module: str, part: str = "") -> str:
     """`app/services/x.py` -> `app_services_x.py.verdict.json`, a module record's file name.
 
     Always .verdict.json, so no module name can make its record read as a timing sidecar.
+    Each part of a split module has its own: two parts can share a shard.
     """
-    return f"{module.replace('/', '_')}.verdict.json"
+    return f"{module.replace('/', '_')}{_part_suffix(part, '.')}.verdict.json"
 
 
 def qualified_function(mutant_name: str) -> str:
@@ -447,7 +469,7 @@ def summary_line(verdict: ModuleVerdict) -> str:
         groups = len(group_by_line(verdict.survivors))
         text = (
             f"{len(verdict.survivors)} surviving mutant(s) on {groups} changed line(s) "
-            f"in {verdict.module} — the suite would not notice this code being wrong"
+            f"in {verdict.name} — the suite would not notice this code being wrong"
         )
         if verdict.excluded:
             # The exclusions have no field of their own in the contract, and an
@@ -455,10 +477,10 @@ def summary_line(verdict: ModuleVerdict) -> str:
             text += f" ({len(verdict.excluded)} survivor(s) excluded as equivalent/logging-only)"
         return text
     if verdict.status == "gap":
-        return f"{len(verdict.gap_lines)} changed line(s) no test reaches in {verdict.module}"
+        return f"{len(verdict.gap_lines)} changed line(s) no test reaches in {verdict.name}"
     if verdict.status == "pass":
-        return f"every mutant on the changed lines of {verdict.module} was killed"
-    return verdict.reason or f"{verdict.module}: {verdict.status}"
+        return f"every mutant on the changed lines of {verdict.name} was killed"
+    return verdict.reason or f"{verdict.name}: {verdict.status}"
 
 
 def advice(verdict: ModuleVerdict) -> list[str]:
@@ -514,7 +536,7 @@ def emit_command(
         str(repo_root / VERDICT_SCRIPT),
         "emit",
         "--lane",
-        f"mutation/{verdict.module}",
+        verdict.lane,
         "--status",
         CONTRACT_STATUS[verdict.status],
         "--summary",
@@ -555,7 +577,7 @@ def emit_shared_verdict(verdict: ModuleVerdict, repo_root: Path, out_dir: Path) 
         # with nothing pointing at the interpreter. A shard whose verdict did
         # not reach the gate must say exactly which call did not land.
         raise SystemExit(
-            f"mutation: reporting {verdict.module} to the gate failed (exit "
+            f"mutation: reporting {verdict.name} to the gate failed (exit "
             f"{result.returncode}) — the module's verdict never reached the gate.\n"
             f"  {' '.join(command)}"
         )
@@ -590,6 +612,7 @@ def from_dict(data: dict[str, object]) -> ModuleVerdict:
         ],
         gap_lines=[int(str(line)) for line in _as_list(data.get("gap_lines"))],
         reason=str(data["reason"]) if data.get("reason") else None,
+        part=str(data.get("part") or ""),
     )
 
 
@@ -677,10 +700,10 @@ def _module_head(verdict: ModuleVerdict) -> str:
     if verdict.status == "survivors":
         groups = group_by_line(verdict.survivors)
         return (
-            f"{verdict.module}  [{verdict.status}]  "
+            f"{verdict.name}  [{verdict.status}]  "
             f"{len(verdict.survivors)} mutant(s) on {len(groups)} line(s)"
         )
-    return f"{verdict.module}  [{verdict.status}]  {summary_line(verdict)}"
+    return f"{verdict.name}  [{verdict.status}]  {summary_line(verdict)}"
 
 
 def _survivor_block(
@@ -756,7 +779,7 @@ def step_summary(verdicts: list[ModuleVerdict]) -> str:
     for status in ("pass", "survivors", "gap", "skip", "timed_out", "error"):
         if counts.get(status):
             lines.append(f"| {status} | {counts[status]} |")
-    unusable = [verdict.module for verdict in verdicts if verdict.status in ("error", "timed_out")]
+    unusable = [verdict.name for verdict in verdicts if verdict.status in ("error", "timed_out")]
     if unusable:
         lines += [
             "",
@@ -852,19 +875,23 @@ def verdict_from_section(module: str, section: str, api_prefix: str) -> ModuleVe
 TIMEOUT_EXIT_CODES = frozenset({124, 137})
 
 
-def missing_record_verdict(module: str, exit_code: int, api_prefix: str) -> ModuleVerdict:
-    """Return the verdict of a module that ended without writing its record.
+def missing_record_verdict(
+    module: str, exit_code: int, api_prefix: str, part: str = ""
+) -> ModuleVerdict:
+    """Return the verdict of a module (or one part of it) that ended without writing its record.
 
     Read off the exit code alone, never the log: every path that reaches a
     verdict writes one, so a missing record means the module was killed or
     crashed, and neither proved anything.
     """
-    verdict = ModuleVerdict(module=module, status="error", path=f"{api_prefix}/{module}")
+    verdict = ModuleVerdict(module=module, status="error", path=f"{api_prefix}/{module}", part=part)
     if exit_code in TIMEOUT_EXIT_CODES:
         verdict.status = "timed_out"
         verdict.reason = f"killed at its timeout (exit {exit_code}) — nothing was proven here"
     else:
-        verdict.reason = f"{module} exited {exit_code} without writing a verdict — see shard.log"
+        verdict.reason = (
+            f"{verdict.name} exited {exit_code} without writing a verdict — see shard.log"
+        )
     return verdict
 
 
