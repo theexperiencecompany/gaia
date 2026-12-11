@@ -110,7 +110,8 @@ WORK_CARDS_NOTE = (
 WORK_FILES_NOTE = (
     "[The work above wrote these files: {paths}.\nThe user receives none of them unless you list "
     "its path in attach on an answered call in this same reply; a link or a path in your words is "
-    "not the file. Attach only what they asked for.]"
+    "not the file. Attach a file only when the user asked to be sent it; telling them what the work "
+    "did or changed is not asking, so then call no attach at all and describe it in words.]"
 )
 WORK_CARD_LINE = "- {name}: {count}{maker}"
 WORK_CARD_MAKER = ", made by {subagent}"
