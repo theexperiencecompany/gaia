@@ -45,6 +45,10 @@ services:
       # Declared here (not left to the env_file) so a worktree's .env.worktree
       # value wins over the fixed :3000 in apps/api/.env.
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # A worktree's own Mongo and Postgres databases (`mise dev:vm` sets both from
+      # .env.worktree), so one branch's rows never reach another branch's migrations. Unset
+      # in the main checkout: the API's own default Mongo database and `langgraph`.
+      MONGO_DB_NAME:
       LOG_FORMAT: json
       LOG_COLORIZE: "false"
       # Self-hosted SearXNG — the unlimited last-resort search fallback.
@@ -72,7 +76,7 @@ services:
       # feeds POSTGRES_URL straight to psycopg, and db/postgresql.py adapts
       # this same URL for the asyncpg SQLAlchemy engine. The +asyncpg dialect
       # form makes psycopg fail with: missing "=" after "postgresql+asyncpg://".
-      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/langgraph
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       REDIS_URL: redis://redis:6379/0
       MONGO_DB: mongodb://mongo:27017/
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
@@ -295,9 +299,10 @@ services:
       - GAIA_SERVICE_NAME=migrate
       - PYTHONPATH=/app/apps/api
       - UV_NO_SYNC=1
-      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
+      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       - REDIS_URL=redis://redis:6379/0
       - MONGO_DB=mongodb://mongo:27017/
+      - MONGO_DB_NAME
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     command: ["python", "-m", "scripts.post_deploy", "--apply"]
     restart: "no"
