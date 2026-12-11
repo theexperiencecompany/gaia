@@ -4,13 +4,16 @@ import { Search01Icon, SparklesIcon } from "@icons";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { GaiaButton } from "@/components/shared/GaiaButton";
-import { appName } from "../marketplace/appModel";
-import { AppIcon } from "../tasks/AppIcon";
+import { AppShelf } from "../marketplace/AppShelf";
+import { APPS } from "../marketplace/appModel";
+import { useMarketplace } from "../marketplace/useMarketplace";
+import { AppLens } from "./AppLens";
+import { AppStrip } from "./AppStrip";
 import { CatalogLayout } from "./CatalogLayout";
 import { CategoryBar } from "./CategoryBar";
 import { ExploreShelves } from "./ExploreShelves";
 import { EmptyState, LoadingRows } from "./ExploreStates";
-import { FilterSelect, SearchField } from "./FilterFields";
+import { SearchField } from "./FilterFields";
 import { atScale, TEMPLATES } from "./templateModel";
 import { ALL, type ExploreState, useExplore } from "./useExplore";
 
@@ -68,38 +71,36 @@ function Explore() {
     app: params.get("app") ?? ALL,
   });
   const { filters, setFilters } = explore;
-  const appOptions = explore.apps.map((app) => ({
-    id: app,
-    text: appName(app),
-    icon: <AppIcon id={app} size={16} />,
-  }));
-
+  const market = useMarketplace(APPS);
+  const lensApp =
+    filters.app === ALL
+      ? undefined
+      : APPS.find((app) => app.integrationId === filters.app);
   const search = (
-    <div className="flex gap-2">
-      <SearchField
-        value={filters.query}
-        onChange={(query) => setFilters({ query })}
-        placeholder="Search templates"
-        className="flex-1"
-      />
-      <FilterSelect
-        label="App"
-        anyLabel="Any app"
-        options={appOptions}
-        value={filters.app}
-        onChange={(app) => setFilters({ app })}
-        className="w-36 shrink-0 sm:w-44"
-      />
-    </div>
+    <SearchField
+      value={filters.query}
+      onChange={(query) => {
+        setFilters({ query });
+        market.setQuery(query);
+      }}
+      placeholder="Search templates and apps"
+      className="w-full"
+    />
   );
 
   return (
     <CatalogLayout
       title="Explore"
-      description="Ready-made tasks for GAIA. Use one as it is, or change it to fit."
+      description="Things GAIA can do for you, and the apps it does them in."
       filters={
         <>
           {search}
+          <AppStrip
+            apps={explore.apps}
+            value={filters.app}
+            onChange={(app) => setFilters({ app })}
+            allAppsHref="#apps"
+          />
           <CategoryBar
             categories={state === "loading" ? [] : explore.categories}
             value={filters.category}
@@ -108,11 +109,30 @@ function Explore() {
         </>
       }
     >
+      {lensApp && (
+        <AppLens app={lensApp} onClear={() => setFilters({ app: ALL })} />
+      )}
       <ExploreBody
         explore={explore}
         isLoading={state === "loading"}
         isEmpty={data.length === 0}
       />
+      {!lensApp && state !== "loading" && !market.isEmpty && (
+        <div id="apps" className="mt-16 scroll-mt-8 space-y-12">
+          <AppShelf
+            id="apps-gaia"
+            title="Apps"
+            description="Connect one and GAIA can read, write and act there."
+            apps={market.gaia}
+          />
+          <AppShelf
+            id="apps-community"
+            title="From the community"
+            description="Apps other people added to GAIA. Some ask for an access key from the app."
+            apps={market.community}
+          />
+        </div>
+      )}
     </CatalogLayout>
   );
 }
