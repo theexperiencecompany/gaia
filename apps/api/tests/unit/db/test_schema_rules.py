@@ -2,19 +2,35 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import (
     CheckConstraint,
+    Column,
+    ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     MetaData,
+    String,
     Table,
     Text,
+    UniqueConstraint,
     text as sql_text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.schema import SchemaItem
 
 from app.db.postgresql import NAMING_CONVENTION
-from app.db.tables.schema_rules import apply_schema_rules
+from app.db.tables.schema_rules import (
+    _add_foreign_key_indexes,
+    _add_key_checks,
+    _constrained_names,
+    _covers,
+    _is_text,
+    _key_columns,
+    _usable_for,
+    apply_schema_rules,
+)
 
 
 class _Base(DeclarativeBase):
@@ -57,7 +73,9 @@ class _Child(_Base):
     )
 
 
-apply_schema_rules(_Base, _Base.metadata)
+@pytest.fixture(scope="module", autouse=True)
+def _rules_applied() -> None:
+    apply_schema_rules(_Base, _Base.metadata)
 
 
 def _table(name: str) -> Table:
@@ -91,3 +109,142 @@ def test_a_foreign_key_nothing_leads_with_gets_an_index_on_its_columns() -> None
 def test_a_foreign_key_an_index_already_serves_gets_no_second_one() -> None:
     names = {str(i.name) for i in _table("children").indexes}
     assert "ix_children_sibling_id_user_id" not in names
+
+
+def _plain(name: str, *items: SchemaItem) -> Table:
+    return Table(name, MetaData(), *items)
+
+
+def test_text_means_postgres_text_and_nothing_else() -> None:
+    assert _is_text(Text())
+    assert _is_text(String().with_variant(Text(), "postgresql"))
+    assert not _is_text(String(20))
+    assert not _is_text(Integer())
+
+
+def test_constrained_names_collects_every_check_and_ignores_quoted_words() -> None:
+    table = _plain(
+        "t",
+        Column("a", Text),
+        Column("b", Text),
+        Column("c", Text),
+        Column("d", Text, primary_key=True),
+        CheckConstraint("a <> '' AND b <> 'c'", name="first"),
+        CheckConstraint("'it''s c' <> a OR d IS NOT NULL", name="second"),
+    )
+    assert _constrained_names(table) == {"a", "b", "d"}
+
+
+def test_constrained_names_skips_constraints_that_have_no_expression() -> None:
+    table = _plain("t", Column("a", Text, primary_key=True), UniqueConstraint("a"))
+    assert _constrained_names(table) == set()
+
+
+def test_key_columns_unions_primary_and_every_unique_constraint() -> None:
+    table = _plain(
+        "t",
+        Column("a", Text, primary_key=True),
+        Column("b", Text),
+        Column("c", Text),
+        Column("d", Text),
+        UniqueConstraint("b"),
+        UniqueConstraint("c", "d"),
+    )
+    assert _key_columns(table) == {"a", "b", "c", "d"}
+
+
+def test_key_checks_go_only_on_unconstrained_unreferenced_text_keys() -> None:
+    meta = MetaData()
+    Table("parents", meta, Column("id", Text, primary_key=True))
+    table = Table(
+        "t",
+        meta,
+        Column("id", Text, primary_key=True),
+        Column("ref", Text, ForeignKey("parents.id"), unique=True),
+        Column("shaped", Text, unique=True),
+        Column("number", Integer, unique=True),
+        Column("loose", Text),
+        Column("only_sql", String().with_variant(Text(), "postgresql"), unique=True),
+        CheckConstraint("shaped ~ '^a'", name="shaped_shape"),
+    )
+    _add_key_checks(table)
+    assert _check_names(table) == {"shaped_shape", "id_nonblank", "only_sql_nonblank"}
+    added = next(c for c in table.constraints if c.name == "id_nonblank")
+    assert isinstance(added, CheckConstraint)
+    assert str(added.sqltext) == "id <> ''"
+
+
+def _index(*columns: str, where: str | None = None) -> Index:
+    table = _plain("t", *(Column(name, Text) for name in ("a", "b", "c")))
+    options = {"postgresql_where": sql_text(where)} if where else {}
+    return Index("ix", *(table.c[name] for name in columns), **options)
+
+
+def test_an_index_with_no_predicate_serves_any_lookup() -> None:
+    assert _usable_for(_index("a"), ["a"])
+
+
+def test_a_partial_index_serves_a_lookup_only_when_its_predicate_is_not_null_on_the_key() -> None:
+    assert _usable_for(_index("a", where="a IS NOT NULL"), ["a"])
+    assert _usable_for(_index("a", "b", where="(a IS NOT NULL) AND (b IS NOT NULL)"), ["a", "b"])
+    assert not _usable_for(_index("a", where="c IS NOT NULL"), ["a"])
+    assert not _usable_for(_index("a", where="a IS NOT NULL OR b = 1"), ["a", "b"])
+    assert not _usable_for(_index("a", where="a > 1"), ["a"])
+    assert not _usable_for(_index("a", where="a IS NOT NULL and b IS NOT NULL"), ["a", "b"])
+
+
+def test_covers_needs_a_leading_key_column_of_the_primary_key_unique_or_usable_index() -> None:
+    table = _plain(
+        "t",
+        Column("a", Text, primary_key=True),
+        Column("b", Text),
+        Column("c", Text),
+        Column("d", Text),
+        Column("e", Text),
+        UniqueConstraint("b", "c"),
+        Index("ix_d", "d", "e"),
+        Index("ix_e", "e", postgresql_where=sql_text("e > 1")),
+    )
+    assert _covers(table, ["a"])
+    assert _covers(table, ["b"])
+    assert _covers(table, ["c", "b"])
+    assert _covers(table, ["d"])
+    assert not _covers(table, ["c"])
+    assert not _covers(table, ["e"])
+    assert not _covers(table, ["a", "z"])
+
+
+def test_a_covered_foreign_key_and_an_uncovered_one_are_told_apart() -> None:
+    meta = MetaData()
+    Table("parents", meta, Column("id", Text, primary_key=True), Column("tag", Text))
+    child = Table(
+        "kids",
+        meta,
+        Column("id", Text, primary_key=True),
+        Column("parent_id", Text),
+        Column("other_id", Text),
+        Column("tag", Text),
+        ForeignKeyConstraint(["id"], ["parents.id"]),
+        ForeignKeyConstraint(["parent_id", "tag"], ["parents.id", "parents.tag"]),
+        ForeignKeyConstraint(["other_id"], ["parents.id"]),
+    )
+    _add_foreign_key_indexes(child)
+    assert {str(i.name): [c.name for c in i.columns] for i in child.indexes} == {
+        "ix_kids_parent_id_tag": ["parent_id", "tag"],
+        "ix_kids_other_id": ["other_id"],
+    }
+
+
+def test_apply_schema_rules_refuses_a_class_mapped_to_something_other_than_a_table() -> None:
+    class Base(DeclarativeBase):
+        metadata = MetaData()
+
+    parents = Table("p", Base.metadata, Column("id", Text, primary_key=True))
+    kids = Table("k", Base.metadata, Column("kid_id", Text, primary_key=True))
+
+    class Joined:
+        pass
+
+    Base.registry.map_imperatively(Joined, parents.join(kids, parents.c.id == kids.c.kid_id))
+    with pytest.raises(TypeError, match="Joined maps something other than a table"):
+        apply_schema_rules(Base, Base.metadata)

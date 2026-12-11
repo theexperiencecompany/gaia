@@ -31,7 +31,9 @@ def _constrained_names(table: Table) -> set[str]:
         sqltext = getattr(constraint, "sqltext", None)
         if sqltext is None:
             continue
+        # pragma: no mutate start — any placeholder text drops the quoted words just the same
         words = set(re.findall(r"\w+", _STRING_LITERAL.sub("", str(sqltext))))
+        # pragma: no mutate end
         mentioned |= {column.name for column in table.columns if column.name in words}
     return mentioned
 
