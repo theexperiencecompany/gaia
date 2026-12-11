@@ -176,8 +176,11 @@ def test_key_checks_go_only_on_unconstrained_unreferenced_text_keys() -> None:
 
 def _index(*columns: str, where: str | None = None) -> Index:
     table = _plain("t", *(Column(name, Text) for name in ("a", "b", "c")))
-    options = {"postgresql_where": sql_text(where)} if where else {}
-    return Index("ix", *(table.c[name] for name in columns), **options)
+    return Index(
+        "ix",
+        *(table.c[name] for name in columns),
+        postgresql_where=sql_text(where) if where else None,
+    )
 
 
 def test_an_index_with_no_predicate_serves_any_lookup() -> None:

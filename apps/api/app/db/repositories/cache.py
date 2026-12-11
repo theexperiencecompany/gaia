@@ -191,7 +191,7 @@ class _CachedFinderOwner(Protocol):
 
 async def read_through_query_cache(
     result_model: type[object],
-    fn: Callable[..., Awaitable[Any]],
+    fn: Callable[..., Awaitable[object]],
     owner: _CachedFinderOwner,
     call_args: dict[str, object],
     args: tuple[object, ...],

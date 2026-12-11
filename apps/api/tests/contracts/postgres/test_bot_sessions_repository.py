@@ -246,7 +246,8 @@ class TestLegacyDmSessionRepair:
             old, seq=4, reaction=OwedReaction(**THUMBS.model_dump(), owed_at=OWED_AT)
         )
 
-        await repo.repoint_conversation(session_key=key, conversation_id=await _conversation())
+        fresh = await _conversation()
+        await repo.repoint_conversation(session_key=key, conversation_id=fresh)
 
         assert await repo.list_owed("telegram", 10) == []
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta, timezone
 import uuid
 
@@ -14,6 +15,7 @@ from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import local_timezone, shown_items
 
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
+from app.core.websocket_manager import websocket_manager
 from app.db.repositories import conversations as conversations_module
 from app.db.repositories.conversation_entries import ENTRIES
 from app.db.repositories.conversation_log import ConversationLogRepository
@@ -1347,12 +1349,14 @@ async def test_a_list_row_write_pushes_the_conversation_to_its_owner_alone(
     async def announce(user_id: str, message: dict[str, object]) -> None:
         announced.append((user_id, message))
 
-    def spawn(operation: str, coro: object, **context: object) -> asyncio.Task[object]:
+    def spawn(
+        operation: str, coro: Coroutine[object, object, object], **context: object
+    ) -> asyncio.Task[object]:
         spawned.append((operation, context))
         tasks.append(asyncio.ensure_future(coro))
         return tasks[-1]
 
-    monkeypatch.setattr(conversations_module.websocket_manager, "announce", announce)
+    monkeypatch.setattr(websocket_manager, "announce", announce)
     monkeypatch.setattr(conversations_module, "spawn_logged_task", spawn)
 
     assert await repo.set_starred(doc.conversation_id, user_id=owner, starred=True)

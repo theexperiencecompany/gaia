@@ -8,6 +8,7 @@ database; the migrations spell the same objects out, and mise db:check keeps the
 
 import inspect
 import re
+from typing import TypeVar
 
 from sqlalchemy import Index, MetaData, Table, UniqueConstraint
 from sqlalchemy.dialects import postgresql
@@ -16,11 +17,13 @@ from sqlalchemy.types import TypeEngine
 
 from app.db.tables.columns import not_blank
 
+_T = TypeVar("_T")
+
 _STRING_LITERAL = re.compile(r"'(?:[^']|'')*'")
 _NOT_NULL_TERM = re.compile(r"(\w+) IS NOT NULL")
 
 
-def _is_text(column_type: TypeEngine[object]) -> bool:
+def _is_text(column_type: TypeEngine[_T]) -> bool:
     return column_type.compile(dialect=postgresql.dialect()) == "TEXT"
 
 

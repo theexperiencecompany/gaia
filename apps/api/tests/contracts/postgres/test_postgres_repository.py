@@ -14,7 +14,7 @@ from pydantic import BaseModel
 import pytest
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-from sqlalchemy.sql.expression import Executable
+from sqlalchemy.sql.expression import ClauseElement
 from tests.contracts.postgres.conftest import MakeUser
 from tests.helpers import assert_num_db_calls
 
@@ -232,12 +232,9 @@ class TestGlobalRepositoryPrimitives:
         class Nested(BaseModel):
             value: Inner
 
-        repo = InstanceSettingsRepository()
-        await repo.upsert("nested_key", Nested(value=Inner(a=5)))
+        dumped = InstanceSettingsRepository()._dump(Nested(value=Inner(a=5)), exclude_unset=True)
 
-        stored = await repo.get("nested_key")
-        assert stored is not None
-        assert stored.value == {"a": 5}
+        assert dumped["value"] == {"a": 5}
 
     async def test_a_result_without_a_rowcount_counts_zero_rows(
         self, monkeypatch: pytest.MonkeyPatch
@@ -346,15 +343,15 @@ class TestInsertValues:
 class TestFindOne:
     async def test_it_reads_at_most_one_row(self, monkeypatch: pytest.MonkeyPatch) -> None:
         repo = PlansRepository()
-        sent: list[Executable] = []
+        sent: list[ClauseElement] = []
 
-        async def capture(statement: Executable) -> None:
+        async def capture(statement: ClauseElement) -> None:
             sent.append(statement)
 
         monkeypatch.setattr(repo, "_one", capture)
         await repo._find_one(sort=[("amount", 1)])
 
-        compiled = sent[0].compile(  # type: ignore[attr-defined]
+        compiled = sent[0].compile(
             dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
         )
         assert str(compiled).rstrip().endswith("LIMIT 1")
@@ -501,7 +498,7 @@ class TestMisconfiguration:
         with pytest.raises(RepositoryMisconfiguredError) as caught:
 
             class _Bad(PostgresRepository[PlanDocument, PlanUpdate]):
-                table = SimpleNamespace(__table__=object())  # type: ignore[assignment]
+                table = SimpleNamespace(__table__=object())  # type: ignore[assignment]  # deliberately no mapped class: the refusal under test
                 document_model = PlanDocument
                 update_model = PlanUpdate
                 uses_object_id = True

@@ -692,7 +692,7 @@ class TestCreatorJoin:
 class TestCommunityListings:
     async def test_a_search_reaches_every_field_and_only_the_integrations_own_tools(self) -> None:
         token = uuid.uuid4().hex
-        wanted = {
+        wanted: dict[str, dict[str, object]] = {
             _iid("name"): {"name": f"Name {token}"},
             _iid("desc"): {"description": f"about {token}"},
             _iid("tname"): {"tools": [StoredIntegrationTool(name=f"tool_{token}")]},
@@ -701,7 +701,9 @@ class TestCommunityListings:
             },
         }
         for iid, fields in wanted.items():
-            await repo.create(_integration(iid, **{"name": "Plain", "is_public": True, **fields}))
+            overrides: dict[str, object] = {"is_public": True, **fields}
+            name = str(overrides.pop("name", "Plain"))
+            await repo.create(_integration(iid, name, **overrides))
         await repo.create(
             _integration(
                 _iid("decoy"),
@@ -721,15 +723,16 @@ class TestCommunityListings:
         lookalike = f"{token}-zz"
         literal_hit = _iid("literal")
         await repo.create(_integration(literal_hit, f"has {token}%z", is_public=True))
-        for fields in (
+        lookalikes: tuple[dict[str, object], ...] = (
             {"name": lookalike},
             {"description": lookalike},
             {"tools": [StoredIntegrationTool(name=lookalike)]},
             {"tools": [StoredIntegrationTool(name="t", description=lookalike)]},
-        ):
-            await repo.create(
-                _integration(_iid("look"), **{"name": "Lookalike", "is_public": True, **fields})
-            )
+        )
+        for fields in lookalikes:
+            overrides = {"is_public": True, **fields}
+            name = str(overrides.pop("name", "Lookalike"))
+            await repo.create(_integration(_iid("look"), name, **overrides))
 
         found = await repo.community_search(f"{token}%z", "all", offset=0, limit=10)
 

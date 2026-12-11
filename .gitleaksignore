@@ -54,3 +54,9 @@ be6c3b0b61b164a34014efa8d703bba161a4ba75:apps/api/tests/integration/real/browser
 9a12410ad0633e8a91fb6fda9b6648479923b06b:apps/api/app/services/bot_service.py:generic-api-key:147
 22a7e463ab68e7d992f3860525c6af5347982e34:apps/api/tests/unit/services/test_bot_service.py:generic-api-key:318
 f15d08c55a83012e2d401533aa13d181d2b6c3a7:tools/db-migration/src/gaia_db_migration/anonymise.py:generic-api-key:27
+
+# generic-api-key reads the repoint_conversation kwargs
+# (session_key=key, conversation_id=await ...) as a key=value credential.
+# No secret is on the line; the current file binds the conversation first,
+# so only the original commit is reachable.
+728c6dbf2930427cb77c2c2d27e6844d12b2bdf6:apps/api/tests/contracts/postgres/test_bot_sessions_repository.py:generic-api-key:249

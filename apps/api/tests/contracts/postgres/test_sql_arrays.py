@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import ARRAY, Text, select, update as sql_update
+from sqlalchemy import ARRAY, Text, delete as sql_delete, insert, select, update as sql_update
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -36,8 +36,8 @@ async def _append(
     engine: AsyncEngine, stored: list[str] | None, values: list[str]
 ) -> list[str] | None:
     async with engine.begin() as connection:
-        await connection.execute(_Probe.__table__.delete())
-        await connection.execute(_Probe.__table__.insert().values(id=1, tags=stored))
+        await connection.execute(sql_delete(_Probe))
+        await connection.execute(insert(_Probe).values(id=1, tags=stored))
         await connection.execute(
             sql_update(_Probe).values(tags=appended_unique(_Probe.tags, values))
         )
