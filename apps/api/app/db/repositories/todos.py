@@ -16,7 +16,6 @@ from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import (
     ColumnElement,
     SQLColumnExpression,
-    Text,
     Update,
     delete,
     func,
@@ -73,7 +72,6 @@ from app.db.repositories.todo_sql import (
     watch_values,
     watching,
 )
-from app.db.tables.columns import AwareDateTime
 from app.db.tables.productivity import TodoRow
 from app.db.unit_of_work import unit_of_work
 from app.models.brief_pool_models import ThreadActivity
@@ -1161,10 +1159,10 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             select(
                 Watch.todo_id,
                 Watch.id,
-                literal(subject, Text),
-                literal(now, AwareDateTime()),
+                literal(subject),
+                literal(now),
             )
-            .join(Todo, Todo.id == Watch.todo_id)
+            .join(Todo)
             .where(*owned(todo_id, user_id), Watch.id == subscription_id)
         )
         claimed = await self._rowcount(

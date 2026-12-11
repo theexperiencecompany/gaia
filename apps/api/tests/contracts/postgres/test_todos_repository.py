@@ -29,6 +29,7 @@ from app.db.tables.productivity import (
     TodoTriggerSubscriptionRow,
     TodoWatchRepeatClaimRow,
 )
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models import todo_models
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
@@ -1937,6 +1938,34 @@ class TestClaimSubscriptionRepeat:
         assert after is not None
         assert (after.updated_at, after.activity_at) == (stored.updated_at, stored.activity_at)
 
+    async def test_pruning_leaves_another_todos_watch_of_the_same_id_alone(
+        self, repo, make_doc, pg_engine
+    ):
+        watch = _subscription()
+        mine = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        theirs = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        first = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, theirs.id, watch, first)
+
+        await self._claim(repo, mine.id, watch, first + self.HOLD)
+
+        assert await _repeat_claims(pg_engine, theirs.id) == [(watch.id, "acct-a", first)]
+
+    async def test_a_claim_stores_its_instant_whatever_the_session_zone(
+        self, repo, make_doc, pg_engine
+    ):
+        watch = _subscription()
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+
+        @unit_of_work
+        async def claim_in_kolkata() -> bool:
+            await current_unit().execute(text("SET LOCAL TIME ZONE 'Asia/Kolkata'"))
+            return await self._claim(repo, created.id, watch, now)
+
+        assert await claim_in_kolkata() is True
+        assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-a", now)]
+
     async def test_a_claim_goes_with_its_watch(self, repo, make_doc, pg_engine):
         watch = _subscription()
         created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
@@ -1994,6 +2023,28 @@ class TestReleaseSubscriptionRepeat:
 
         assert await self._release(repo, created.id, watch, older) is False
         assert await _repeat_claims(pg_engine, created.id) == [(watch.id, "acct-a", newer)]
+
+    async def test_only_that_watchs_claim_on_that_subject_is_given_back(
+        self, repo, make_doc, pg_engine
+    ):
+        watch, other = _subscription(), _subscription(trigger_name="slack_new_message")
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch, other]))
+        now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        await self._claim(repo, created.id, watch, now)
+        await self._claim(repo, created.id, other, now)
+        await repo.claim_subscription_repeat(
+            created.id,
+            user_id=USER_U1,
+            subscription_id=watch.id,
+            subject="acct-b",
+            now=now,
+            holds_off=self.HOLD,
+        )
+
+        assert await self._release(repo, created.id, watch, now) is True
+        assert sorted(await _repeat_claims(pg_engine, created.id)) == sorted(
+            [(watch.id, "acct-b", now), (other.id, "acct-a", now)]
+        )
 
     async def test_another_user_cannot_give_the_slot_back(self, repo, make_doc, pg_engine):
         watch = _subscription()
@@ -2155,6 +2206,38 @@ class TestAddTriggerSubscription:
 
         assert updated is not None
         assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id, "other"]
+
+    @pytest.mark.parametrize(
+        "narrower",
+        [
+            {"account_id": "acct_home"},
+            {"conditions": [_condition("thread_id", "t-1"), _condition("from", "a@b.c")]},
+            {"repeat_cooldown": RepeatCooldown(key_fields=["from"], seconds=3600)},
+        ],
+    )
+    async def test_a_watch_narrower_than_its_twin_is_another_watch(self, repo, make_doc, narrower):
+        existing = _subscription(conditions=[_condition("thread_id", "t-1")])
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[existing]))
+        other = existing.model_copy(update={"id": "other", **narrower})
+
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=other
+        )
+
+        assert updated is not None
+        assert [sub.id for sub in updated.trigger_subscriptions] == [existing.id, "other"]
+
+    async def test_a_twin_on_another_todo_is_not_a_duplicate(self, repo, make_doc):
+        watch = _subscription()
+        await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+        created = await repo.create(make_doc(user_id=USER_U1))
+
+        updated = await repo.add_trigger_subscription(
+            created.id, user_id=USER_U1, subscription=watch
+        )
+
+        assert updated is not None
+        assert [sub.id for sub in updated.trigger_subscriptions] == [watch.id]
 
     async def test_a_twin_that_ends_differently_is_the_same_watch(self, repo, make_doc):
         existing = _subscription(max_fires=1, expires_at=datetime(2030, 1, 1, 23, tzinfo=UTC))

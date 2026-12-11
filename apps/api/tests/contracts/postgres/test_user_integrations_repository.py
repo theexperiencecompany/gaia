@@ -604,20 +604,24 @@ class TestLockRecord:
     async def test_a_record_that_is_absent_reads_as_none(self, repo):
         assert await repo.lock_record(U, "gmail") is None
 
-    @unit_of_work
     async def test_a_read_after_the_lock_in_the_same_unit_sees_the_units_own_writes(
         self, repo, pg_engine
     ):
+        """The cache was warmed before the unit, so only the lock's mark keeps the read off it."""
         await repo.create(_ui(U, "gmail", status="connected"))
         assert (await repo.get_for_user(U, "gmail")).status == "connected"
 
-        await repo.lock_record(U, "gmail")
-        await repo._rowcount(
-            sql_update(UserIntegrationRow)
-            .where(UserIntegrationRow.user_id == U)
-            .values(status="expired")
-        )
-        assert (await repo.get_for_user(U, "gmail")).status == "expired"
+        @unit_of_work
+        async def lock_write_and_read() -> str:
+            await repo.lock_record(U, "gmail")
+            await repo._rowcount(
+                sql_update(UserIntegrationRow)
+                .where(UserIntegrationRow.user_id == U)
+                .values(status="expired")
+            )
+            return (await repo.get_for_user(U, "gmail")).status
+
+        assert await lock_write_and_read() == "expired"
 
 
 class TestWriteFailures:
