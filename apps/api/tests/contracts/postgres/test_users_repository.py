@@ -25,12 +25,16 @@ from app.constants.hil import PermissionScope
 from app.constants.user_activity import DORMANT_AFTER, IDLE_AFTER, ActivityStatus
 from app.db.repositories import users as users_module
 from app.db.repositories.cache import read_generation
-from app.db.repositories.errors import RepositoryError
+from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.users import UserRepository
 from app.models.first_steps_models import FirstStepsState
 from app.models.hil_models import HILPreferences, StandingPermission
 from app.models.nurture_models import NurtureState
-from app.models.onboarding_models import SocialProfile
+from app.models.onboarding_models import (
+    PersistedTriageSummary,
+    SocialProfile,
+    WritingStyleExampleBlocks,
+)
 from app.models.quiet_hours_models import QuietHours
 from app.models.user_activity_models import UserActivityDates, UserActivityRow
 from app.models.user_models import (
@@ -1221,6 +1225,12 @@ class TestANewUserCarriesNoChildRows:
         assert state.collapsed is True
         assert state.collapsed_at is not None
 
+    async def test_collapsing_reports_whether_the_user_existed(self, repo, new_user):
+        created = await repo.create(new_user())
+
+        assert await repo.set_first_steps_collapsed(created.id, True) is True
+        assert await repo.set_first_steps_collapsed(new_object_id(), True) is False
+
 
 class TestOnboardingWriteDetails:
     async def test_an_explicit_completion_instant_is_kept_and_none_is_now(self, repo, new_user):
@@ -1261,6 +1271,73 @@ class TestOnboardingWriteDetails:
 
         style = (await repo.get(created.id)).onboarding.writing_style
         assert style == {"summary": "Short and dry", "user_edited_summary": "Warm"}
+
+
+class _StampedExample(WritingStyleExampleBlocks):
+    """An example block with a field only JSON-mode dumping can store."""
+
+    at: datetime
+
+
+class _StampedTriage(PersistedTriageSummary):
+    """A triage summary with a field only JSON-mode dumping can store."""
+
+    at: datetime
+
+
+class TestWritingStyleAndTriageWrites:
+    async def test_an_example_lands_beside_the_summary_already_stored(self, repo, new_user):
+        created = await repo.create(new_user())
+        await repo.set_writing_style_and_triage(created.id, writing_style_summary="Short and dry")
+
+        await repo.set_writing_style_and_triage(
+            created.id, writing_style_example=WritingStyleExampleBlocks(greeting="Hi", body=["a"])
+        )
+
+        style = (await repo.get(created.id)).onboarding.writing_style
+        assert style == {
+            "summary": "Short and dry",
+            "example": {"greeting": "Hi", "body": ["a"], "name": "", "signoff": ""},
+        }
+
+    async def test_a_triage_summary_is_stored_as_its_json(self, repo, new_user):
+        created = await repo.create(new_user())
+
+        await repo.set_writing_style_and_triage(
+            created.id,
+            triage_summary=PersistedTriageSummary(total_scanned=3, summary="Quiet", patterns=["p"]),
+        )
+
+        triage = (await repo.get(created.id)).onboarding.triage_summary
+        assert triage == {
+            "total_scanned": 3,
+            "total_unread": 0,
+            "summary": "Quiet",
+            "patterns": ["p"],
+            "important_emails": [],
+        }
+
+    async def test_example_and_triage_are_dumped_as_json_not_python(self, repo, new_user):
+        created = await repo.create(new_user())
+        at = datetime(2026, 4, 1, 8, 0, tzinfo=UTC)
+
+        await repo.set_writing_style_and_triage(
+            created.id,
+            writing_style_example=_StampedExample(body=["a"], at=at),
+            triage_summary=_StampedTriage(at=at),
+        )
+
+        onboarding = (await repo.get(created.id)).onboarding
+        assert onboarding.writing_style["example"]["at"] == "2026-04-01T08:00:00Z"
+        assert onboarding.triage_summary["at"] == "2026-04-01T08:00:00Z"
+
+
+class TestAnIdClashOnSignup:
+    async def test_a_clash_on_the_id_is_an_error_not_a_swallowed_conflict(self, repo, new_user):
+        taken = await repo.create(new_user())
+
+        with pytest.raises(AlreadyExistsError):
+            await repo.get_or_create_by_email(new_user(id=taken.id))
 
 
 class TestHilWritesDetails:

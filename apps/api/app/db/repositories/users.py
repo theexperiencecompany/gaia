@@ -307,7 +307,11 @@ def _jsonb_merge(column: Column[object], patch: Mapping[str, object]) -> ColumnE
     return base.op("||")(cast(literal(dict(patch), JSONB), JSONB))
 
 
-def _json_fields(model: BaseModel, *, exclude_unset: bool = False) -> dict[str, object]:
+def _json_fields(
+    model: BaseModel,
+    *,
+    exclude_unset: bool = False,  # pragma: no mutate — no model written with the default has a defaulted field
+) -> dict[str, object]:
     """Dump model as the JSON its column stores."""
     # pragma: no mutate start — the models written here hold only strings and str enums
     return model.model_dump(mode="json", exclude_unset=exclude_unset)
@@ -479,10 +483,10 @@ class UserRepository(CachedPostgresRepository[UserDocument, UserUpdate]):
         The email's unique index arbitrates, so of two sign-ups racing on one address exactly
         one is told it created the user.
         """
-        # The target keeps an id clash an error; no test can mint one.
+        # The target keeps an id clash an error rather than a swallowed conflict.
         claim = (
             self._insert_statement(doc)
-            .on_conflict_do_nothing(index_elements=[UserRow.email])  # pragma: no mutate
+            .on_conflict_do_nothing(index_elements=[UserRow.email])
             .returning(*self._document_columns())
         )
         created = await self._one(claim)
