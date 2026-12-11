@@ -40,6 +40,7 @@ _USER_SAMPLE_BY_TYPE: tuple[tuple[str, object], ...] = (
 _USER_SAMPLE_BY_NAME: dict[str, object] = {
     "email": "sample@example.com",
     "chat_channel_priority": ["telegram", "slack"],
+    "timezone": "Asia/Kolkata",
 }
 
 

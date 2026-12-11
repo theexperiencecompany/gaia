@@ -11,6 +11,7 @@ Covers:
 from contextlib import ExitStack
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
+from psycopg.sql import SQL, Composed, Identifier
 import pytest
 
 from app.agents.core.background.executor_channel import drain_inbox_hook
@@ -23,7 +24,7 @@ from app.agents.tools.ask_user_tool import asks_user
 from app.config.deployment import DeploymentKind, baseline_profile
 from app.config.settings import Settings
 from app.constants.browser import BROWSER_SESSION_TOOLS, BrowserTool
-from app.constants.db import LANGGRAPH_SETUP_LOCK_ID
+from app.constants.db import LANGGRAPH_REDUNDANT_INDEXES, LANGGRAPH_SETUP_LOCK_ID
 from app.constants.general import ASK_USER_TOOL_NAME, FINISH_TASK_NAME
 
 _MOD = "app.agents.core.graph_builder.build_graph"
@@ -247,7 +248,7 @@ class TestCheckpointerManager:
         conn = self.lock_conn
         answers = iter(lock_answers)
 
-        def execute(sql: str, params: tuple[int, ...]) -> MagicMock:
+        def execute(sql: str | Composed, params: tuple[int, ...] | None = None) -> MagicMock:
             order.execute(sql, params)
             cursor = MagicMock()
             cursor.fetchone = AsyncMock(return_value=(next(answers, True),))
@@ -273,6 +274,12 @@ class TestCheckpointerManager:
         assert order.mock_calls == [
             call.execute("SELECT pg_try_advisory_lock(%s)", lock),
             call.saver_setup(),
+            *(
+                call.execute(
+                    SQL("DROP INDEX CONCURRENTLY IF EXISTS {}").format(Identifier(index)), None
+                )
+                for index in LANGGRAPH_REDUNDANT_INDEXES
+            ),
             call.execute("SELECT pg_advisory_unlock(%s)", lock),
         ]
 

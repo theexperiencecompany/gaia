@@ -7,13 +7,14 @@ from typing import Literal, TypeVar
 
 from pydantic import BaseModel
 import pytest
-from sqlalchemy import CheckConstraint, Column, DateTime, DefaultClause, MetaData, Table, Text
+from sqlalchemy import CheckConstraint, Column, DefaultClause, MetaData, Table, Text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import MappedColumn
 from sqlalchemy.sql import ClauseElement
 
 from app.db.tables.columns import (
     USERS_ID,
+    AwareDateTime,
     ClosedSet,
     EnumText,
     OnDelete,
@@ -172,7 +173,7 @@ def test_a_timestamp_column_is_zoned_required_and_stamped_by_the_database(
     column = _column(factory())
 
     assert column.nullable is False
-    assert isinstance(column.type, DateTime) and column.type.timezone is True
+    assert isinstance(column.type, AwareDateTime) and column.type.impl.timezone is True
     assert isinstance(column.server_default, DefaultClause)
     assert isinstance(column.server_default.arg, ClauseElement)
     assert str(column.server_default.arg.compile(dialect=DIALECT)) == "now()"

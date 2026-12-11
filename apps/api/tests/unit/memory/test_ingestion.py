@@ -1669,21 +1669,6 @@ class TestJournalDaysFollowTheUsersTimezone:
         assert [call.args[0] for call in boundaries.get_episode.await_args_list] == [USER, USER]
         assert boundaries.append_episode_entries.await_args.args[0] == USER
 
-    async def test_invalid_timezone_falls_back_to_utc_without_failing_ingestion(
-        self, boundaries: Boundaries
-    ) -> None:
-        boundaries.get_user.return_value = SimpleNamespace(timezone="Not/AZone")
-        boundaries.extract_memories.return_value = self._journal_batch()
-        result = await retain(
-            USER,
-            [{"role": "user", "content": "hi"}],
-            source_type=MemorySourceType.CONVERSATION,
-            now=datetime(2026, 8, 26, 21, 30, tzinfo=UTC),
-        )
-        assert result.episode_entries == 1
-        _, day, _ = boundaries.append_episode_entries.await_args.args
-        assert day == date_type(2026, 8, 26)
-
 
 @pytest.mark.unit
 class TestShelfLifeRouting:

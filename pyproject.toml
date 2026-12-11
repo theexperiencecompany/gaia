@@ -125,6 +125,7 @@ ignore_names = [
   "model_config",   # Pydantic v2 config attribute (set on every model)
   "Config",         # Pydantic v1-style inner config class (framework-reserved name)
   "dispatch",       # Starlette BaseHTTPMiddleware.dispatch override
+  "do_POST",        # http.server BaseHTTPRequestHandler hook, called per POST by the server
   "__getattr__",    # module-level dunder called by Python's import machinery
   "__instancecheck__",  # metaclass dunder called by isinstance()
   "wrap_tools",     # AgenticProvider abstract-method override (called by Composio SDK)

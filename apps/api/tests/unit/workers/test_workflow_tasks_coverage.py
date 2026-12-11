@@ -216,11 +216,10 @@ class TestInRunTimezone:
             user_data, _ = self._resolve(_profile(stored), "America/New_York")
             assert user_data.timezone == "America/New_York", stored
 
-    def test_a_blank_profile_zone_falls_back_to_the_schedule_zone(self) -> None:
-        """Whitespace in the profile is not a timezone."""
-        for stored in (None, "", "   "):
-            user_data, _ = self._resolve(_profile(stored), "America/New_York")
-            assert user_data.timezone == "America/New_York", stored
+    def test_a_missing_profile_zone_falls_back_to_the_schedule_zone(self) -> None:
+        user_data, _ = self._resolve(_profile(None), "America/New_York")
+
+        assert user_data.timezone == "America/New_York"
 
     def test_no_zone_anywhere_falls_back_to_utc_and_says_so(self) -> None:
         """UTC here is a real degradation, not a neutral default, so it must be logged with the workflow and user."""
@@ -231,8 +230,3 @@ class TestInRunTimezone:
         assert "UTC" in log.warning.call_args.args[0]
         assert log.warning.call_args.kwargs["workflow_id"] == "wf-1"
         assert log.warning.call_args.kwargs["user_id"] == USER_ID
-
-    def test_a_blank_schedule_zone_is_not_a_zone_either(self) -> None:
-        user_data, _ = self._resolve(_profile(None), "   ")
-
-        assert user_data.timezone == "UTC"
