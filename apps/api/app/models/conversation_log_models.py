@@ -367,6 +367,8 @@ class ReplySettled(_Entry):
     # The seqs of the inputs this reply answered, as its closures named them; None on a settle
     # written before, which settles every input through.
     answered_seqs: tuple[int, ...] | None = None
+    # The paths of the files the replying model attached; the reply sends exactly these.
+    attached: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _answers_unless_cut_short(self) -> "ReplySettled":

@@ -8,10 +8,12 @@ import pytest
 from app.agents.core.comms_ledger import (
     Closing,
     Closure,
+    NotOpenError,
     close_ledger,
     drain,
     open_ledger,
     still_open,
+    take_attached,
 )
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT
 from app.agents.tools.comms_turn_tools import (
@@ -79,6 +81,34 @@ async def test_answered_closes_messages_a_reply_written_after_them_answers(
         == "Noted."
     )
     assert drain(RUN) == [Closure(how=Closing.ANSWERED, seqs=(1,))]
+
+
+async def test_answered_carries_exactly_the_files_the_model_attached(
+    config: RunnableConfig,
+) -> None:
+    said = [asked(1), AIMessage(content="Here is the report.")]
+
+    await tool_coroutine(answered, str)(
+        message_ids=[1], attach=["report.pdf"], config=config, messages=said
+    )
+
+    assert take_attached(RUN) == ("report.pdf",)
+
+
+async def test_answered_without_attach_attaches_nothing(config: RunnableConfig) -> None:
+    said = [asked(1), AIMessage(content="36")]
+
+    await tool_coroutine(answered, str)(message_ids=[1], config=config, messages=said)
+
+    assert take_attached(RUN) == ()
+
+
+async def test_attaching_in_a_run_with_no_reply_to_carry_it_fails_loud() -> None:
+    said = [asked(1), AIMessage(content="36")]
+    with pytest.raises(NotOpenError, match="no reply to attach"):
+        await tool_coroutine(answered, str)(
+            message_ids=[1], attach=["a.pdf"], config={"configurable": {}}, messages=said
+        )
 
 
 async def test_answered_with_no_words_names_every_unanswered_message_and_closes_none(

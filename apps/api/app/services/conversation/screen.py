@@ -526,8 +526,7 @@ def _reply_item(
         ),
         files=reply_files(
             [*work_cards, *reply.tool_data],
-            reply.text,
-            conversation_id,
+            () if settle is None else settle.attached,
             links.conversation_page(conversation_id),
         ),
     )

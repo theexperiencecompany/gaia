@@ -50,6 +50,8 @@ class _Ledger:
     open: set[int] = field(default_factory=set)
     # Closed since the step last drained: one model step may close a message twice (react + hand-off).
     closed: list[Closure] = field(default_factory=list)
+    # Paths the model attached to its reply since the step last settled one.
+    attached: list[str] = field(default_factory=list)
 
 
 # In-process like the attempt feed: the attempt and its graph run share one event loop.
@@ -79,6 +81,16 @@ def drain(run_id: str) -> list[Closure]:
     closed = list(ledger.closed)
     ledger.closed.clear()
     return closed
+
+
+def take_attached(run_id: str) -> tuple[str, ...]:
+    """Return the paths attached since the last take; none when the ledger is already gone."""
+    ledger = _LEDGERS.get(run_id)
+    if ledger is None:
+        return ()
+    taken = tuple(dict.fromkeys(ledger.attached))
+    ledger.attached.clear()
+    return taken
 
 
 def still_open(run_id: str) -> dict[int, str]:
@@ -120,6 +132,14 @@ def close(
     ledger.open.difference_update(named)
     ledger.closed.append(Closure(how=how, seqs=named))
     return ids
+
+
+def attach_files(config: RunnableConfig, paths: Sequence[str]) -> None:
+    """Record files the model attached to its reply; a run with no ledger has no reply to carry them."""
+    ledger = _ledger_of(config)
+    if ledger is None:
+        raise NotOpenError("there is no reply to attach files to in this run")
+    ledger.attached.extend(paths)
 
 
 def _ledger_of(config: RunnableConfig) -> _Ledger | None:

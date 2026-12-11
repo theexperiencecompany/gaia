@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
 
-from app.agents.core.comms_ledger import Closing, close, still_open
+from app.agents.core.comms_ledger import Closing, attach_files, close, still_open
 from app.constants.hil import (
     DECISION_OUTCOME,
     HIL_ACK_APPROVED,
@@ -454,6 +454,7 @@ class Close:
     how: Closing = Closing.ANSWERED
     seqs: tuple[int, ...] | None = None
     emoji: str | None = None
+    attach: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -582,7 +583,9 @@ class ScriptedRun:
                 case Fail(error=error):
                     self._emit(error)
                     return True
-                case Close(how=how, seqs=seqs, emoji=emoji):
+                case Close(how=how, seqs=seqs, emoji=emoji, attach=attach):
+                    if attach:
+                        attach_files({"configurable": {"comms_run": self._ledger}}, attach)
                     self._close(how, seqs, emoji)
                 case Forgetful():
                     pass

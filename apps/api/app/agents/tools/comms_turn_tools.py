@@ -15,7 +15,7 @@ from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field, ValidationError
 
-from app.agents.core.comms_ledger import Closing, close
+from app.agents.core.comms_ledger import Closing, attach_files, close
 from app.agents.llm.multimodal import extract_text_content
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
@@ -29,10 +29,12 @@ from app.models.agent_config import read_agent_configurable
 from shared.py.analytics.catalog.properties import Emoji
 
 _HANDLES = "The [#n] handles of the user's messages, as numbers (#7 is 7)."
+_ATTACH = "Paths of the files your work wrote that this reply sends the user. Only these go; empty sends none."
 
 
 class AnsweredArgs(BaseModel):
     message_ids: list[int] = Field(min_length=1, description=_HANDLES)
+    attach: list[str] = Field(default_factory=list, description=_ATTACH)
 
 
 class ReactArgs(BaseModel):
@@ -67,8 +69,13 @@ async def answered(
     message_ids: Annotated[list[int], _HANDLES],
     config: RunnableConfig,
     messages: Annotated[list[AnyMessage], InjectedState("messages")],
+    attach: Annotated[list[str] | None, _ATTACH] = None,
 ) -> str:
-    """Name the user's messages your reply answers, when two or more are open; with one open, your reply answers it.
+    """Name the user's messages your reply answers, and attach the files it sends.
+
+    Name them when two or more are open; with one open, your reply answers it, and you call
+    this only to attach files. A file your work wrote goes to the user only when you list its
+    path in attach.
 
     Write the reply's words in this same message first: this only names them. Alone, it ends
     your turn; beside other calls (a lookup, a hand-off), the turn goes on. Example: "36" with
@@ -81,6 +88,8 @@ async def answered(
             "Write the answer in your reply, then name it."
         )
     close(config, Closing.ANSWERED, message_ids)
+    if attach:
+        attach_files(config, attach)
     return "Noted."
 
 
