@@ -80,7 +80,7 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Onboarding accepted Engineering as the profession, Inbox out of control as the need, and Friend or colleague as the source; after each Continue the flow advanced, and the screen now shows the next onboarding question (monthly or yearly pricing, currently reporting no pricing plans available).",
+    "summary": "Onboarding accepted Engineering as the profession, Inbox out of control as the need, and Friend or colleague as the source; after each Continue the flow advanced, and the screen now shows the plan step with the monthly price.",
     "startPath": "/onboarding",
     "endPath": "/onboarding",
     "endAnchors": [
@@ -98,16 +98,16 @@
         "text": "So, monthly or yearly?"
       },
       {
-        "text": "Yearly"
+        "text": "$"
       },
       {
-        "text": "No pricing plans available at the moment."
+        "text": "/ month"
       },
       {
-        "text": "v3.0.2"
+        "text": "Billed"
       },
       {
-        "text": "Standard"
+        "text": "monthly"
       }
     ],
     "endWaitMs": 10119,
