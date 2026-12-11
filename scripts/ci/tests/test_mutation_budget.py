@@ -61,7 +61,9 @@ def test_the_cap_shrinks_to_what_the_deadline_leaves() -> None:
 
 
 def test_a_module_the_deadline_has_no_room_for_is_not_started(tmp_path: Path) -> None:
-    run = mutation.run_module(_work(10), tmp_path / "shard.log", {}, deadline=time.monotonic())
+    run = mutation.run_module(
+        _work(10), tmp_path / "shard.log", {}, deadline=time.monotonic(), cap=None
+    )
 
     assert run.not_started
     assert run.exit_code == mutation.MUTMUT_TIMED_OUT
@@ -93,7 +95,7 @@ def test_preparation_time_comes_out_of_mutmuts_cap(
     monkeypatch.setattr(mutation, "run_mutmut", fake_mutmut)
 
     request = mutation.ModuleRequest(
-        module="app/x.py", testfiles=("tests/unit/test_x.py",), ranges=""
+        module="app/x.py", testfiles=("tests/unit/test_x.py",), ranges="", scope=""
     )
     outcome = mutation.mutate(request, tmp_path / "python", tmp_path / "work")
 

@@ -35,10 +35,12 @@ KILLED = "app.services.x.x_total__mutmut_1"
 OTHER = "app.services.x.x_total__mutmut_2"
 
 FAKE_VENV_PYTHON = f"""#!{sys.executable}
+import json
 import os
 from pathlib import Path
 import shutil
 import sys
+import time
 
 SCENARIOS = Path(os.environ["MUTATION_SCENARIOS"])
 REAL = {sys.executable!r}
@@ -66,12 +68,20 @@ if args[:1] == ["-c"]:
     module = os.environ["MUTMUT_SCOPED_MODULE"]
     Path(".scenario-module").write_text(slug(module))
     plan = SCENARIOS / slug(module)
+    # What mutmut was asked to do, for the test to read back.
+    seen = {{
+        name: os.environ.get(name)
+        for name in ("MUTMUT_CHANGED_RANGES", "MUTMUT_MAX_CHILDREN", "MUTMUT_WORKER_SLOT_DIR")
+    }}
+    seen["slot_dir_exists"] = Path(seen["MUTMUT_WORKER_SLOT_DIR"] or "/nonexistent").is_dir()
+    (plan / "seen.json").write_text(json.dumps(seen))
     sys.stdout.write(answer(plan, "mutmut.out"))
     if (plan / "mutants").is_dir():
         shutil.copytree(plan / "mutants", "mutants", dirs_exist_ok=True)
     # The markers come from the plugin mutation.py loads; no directory, no plugin.
     if (plan / "in-test").is_dir() and "MUTMUT_IN_TEST_DIR" in os.environ:
         shutil.copytree(plan / "in-test", os.environ["MUTMUT_IN_TEST_DIR"], dirs_exist_ok=True)
+    time.sleep(float(answer(plan, "sleep", "0")))
     sys.exit(int(answer(plan, "mutmut.rc", "0")))
 if args[:3] == ["-m", "mutmut", "results"]:
     plan = scenario(Path.cwd())
@@ -90,6 +100,7 @@ if args[:2] == ["-m", "pytest"]:
     sys.exit(int(answer(scenario(Path.cwd()), "plain.rc", "0")))
 if args and args[0].endswith("mutation_classify.py"):
     plan = scenario(Path(args[2]))
+    (plan / "classified-against").write_text(args[3])
     name = args[1].strip().rsplit(": ", 1)[0]
     verdicts = dict(row.split("\\t") for row in answer(plan, "classify").splitlines())
     verdict = verdicts.get(name, "")
@@ -123,6 +134,7 @@ class Run:
     plain_rc: int = 0
     raw_results: str | None = None
     killed_in_test: dict[str, str] = field(default_factory=dict)
+    sleep: float = 0
 
 
 @dataclass
@@ -164,6 +176,7 @@ def _write_scenario(root: Path, module: str, run: Run) -> None:
     (plan / "classify").write_text("".join(f"{k}\t{v}\n" for k, v in run.classify.items()))
     (plan / "gap").write_text(run.gap)
     (plan / "plain.rc").write_text(str(run.plain_rc))
+    (plan / "sleep").write_text(str(run.sleep))
     (plan / "in-test").mkdir()
     for mutant, test in run.killed_in_test.items():
         (plan / "in-test" / mutant).write_text(test)
@@ -492,6 +505,7 @@ def test_local_runs_each_module_as_its_own_shard_and_summarises(tmp_path: Path) 
             "testfiles": [f"tests/unit/test_{Path(m).stem}.py"],
             "changed_lines": [[2, 2]],
             "mutants": 1,
+            "mutant_lines": [[2, 1]],
         }
         for m in (MODULE, second)
     ]
@@ -524,6 +538,7 @@ def test_local_names_the_refusal_when_a_shard_never_ran(tmp_path: Path) -> None:
             "testfiles": [f"tests/contracts/test_{Path(MODULE).stem}.py"],
             "changed_lines": [[2, 2]],
             "mutants": 1,
+            "mutant_lines": [[2, 1]],
         }
     ]
     detector = root / "scripts" / "ci" / "lib" / "mutation_matrix.py"
@@ -623,3 +638,114 @@ def test_a_group_whose_testfiles_is_not_a_path_list_is_unreadable(tmp_path: Path
     )
     assert result.returncode == 1
     assert "could not read its GROUP" in result.stdout
+
+
+# --- a module split into parts, the services pool and the operator cap -------
+
+
+def _run_shard(tmp_path: Path, root: Path, group: list[dict[str, str]], **env: str) -> str:
+    result = subprocess.run(
+        _command(root, "shard"),
+        cwd=root,
+        env=_env(tmp_path, GROUP=json.dumps(group), SHARD_LOG=str(root / "shard.log"), **env),
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    return f"rc={result.returncode}\n{result.stdout}{result.stderr}"
+
+
+def _seen(tmp_path: Path) -> dict[str, object]:
+    return mapping(json.loads((tmp_path / "scenarios" / SLUG / "seen.json").read_text()))
+
+
+def test_a_part_mutates_only_its_lines_and_is_judged_against_the_whole_modules(
+    tmp_path: Path,
+) -> None:
+    root = _sandbox(tmp_path)
+    _write_scenario(
+        tmp_path / "scenarios",
+        MODULE,
+        Run(results=SURVIVOR, classify={OTHER: "CHANGED:2"}),
+    )
+    part = {
+        "module": MODULE,
+        "testfiles": json.dumps(["tests/unit/test_x.py"]),
+        "ranges": "[[1,2]]",
+        "scope": "[[2,2]]",
+        "part": "2/2",
+        "mutants": "1",
+    }
+    output = _run_shard(tmp_path, root, [part])
+    assert output.startswith("rc=1"), output
+    assert _seen(tmp_path)["MUTMUT_CHANGED_RANGES"] == "[[2,2]]"
+    assert (tmp_path / "scenarios" / SLUG / "classified-against").read_text() == "[[1,2]]"
+    lanes = Path(os.environ["GAIA_VERDICT_DIR"]) / "mutation" / MODULE
+    verdict = mapping(json.loads((lanes / "part-2-of-2.json").read_text()))
+    assert verdict["status"] == "fail"
+    # The whole module has no lane of its own: only its parts can pass it.
+    assert not (lanes.parent / f"{Path(MODULE).name}.json").exists()
+    assert json.loads((root / "shard.durations.json").read_text()).keys() == {
+        f"{MODULE} (part 2/2)"
+    }
+    replay = json.loads((root / "shard.verdict.json").read_text())
+    assert [m["part"] for m in replay["modules"]] == ["2/2"]
+
+
+def test_a_contract_mapped_module_gets_every_mutant_worker_on_its_own_slot(
+    tmp_path: Path,
+) -> None:
+    root = _sandbox(tmp_path)
+    contracts = root / "apps" / "api" / "tests" / "contracts"
+    contracts.mkdir()
+    (contracts / "test_x.py").write_text("def test_t():\n    assert True\n")
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
+    result = subprocess.run(
+        [*_command(root, "module"), MODULE, "tests/contracts/test_x.py", "[[2,2]]"],
+        cwd=root,
+        env=_env(tmp_path, MUTMUT_MAX_CHILDREN="6", MUTMUT_KEEP_WORKDIR="1"),
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    seen = _seen(tmp_path)
+    assert seen["MUTMUT_MAX_CHILDREN"] == "6"
+    assert seen["slot_dir_exists"] is True
+
+
+@pytest.mark.parametrize("cap", ["0", "-5", "ten", ""])
+def test_a_bad_operator_cap_stops_the_shard_before_any_module(tmp_path: Path, cap: str) -> None:
+    root = _sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
+    output = _run_shard(tmp_path, root, json.loads(_group(MODULE)), MUTMUT_CAP_SECONDS=cap)
+    assert output.startswith("rc=2"), output
+    assert "MUTMUT_CAP_SECONDS" in output
+    assert not (tmp_path / "scenarios" / SLUG / "seen.json").exists()
+
+
+def test_an_operator_cap_replaces_the_derived_one_past_the_ci_deadline(tmp_path: Path) -> None:
+    root = _sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
+    output = _run_shard(tmp_path, root, json.loads(_group(MODULE)), MUTMUT_CAP_SECONDS="14400")
+    assert output.startswith("rc=0"), output
+    assert "mutmut cap 14400s" in (root / "shard.log").read_text()
+
+
+def test_an_operator_cap_bounds_the_mutmut_run_itself(tmp_path: Path) -> None:
+    root = _sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}, sleep=5))
+    result = subprocess.run(
+        [*_command(root, "module"), MODULE, "tests/unit/test_x.py", "[[2,2]]"],
+        cwd=root,
+        env=_env(tmp_path, MUTMUT_CAP_SECONDS="1", MUTATION_VERDICT_DIR=str(tmp_path / "records")),
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert result.returncode != 0, result.stdout + result.stderr
+    record = (tmp_path / "records" / f"{MODULE.replace('/', '_')}.verdict.json").read_text()
+    assert "past its 1s cap" in record

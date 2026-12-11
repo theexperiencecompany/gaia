@@ -138,11 +138,13 @@ def harness(tmp_path: Path) -> PlanRun:
 def _entry(
     module: str, testfiles: list[str], changed_lines: list[int], mutants: int = 1
 ) -> dict[str, object]:
+    # Every mutant on one line, as the detector would put it: a module no split can cut.
     return {
         "module": module,
         "testfiles": testfiles,
         "changed_lines": changed_lines,
         "mutants": mutants,
+        "mutant_lines": [[changed_lines[0], mutants]] if changed_lines and mutants else [],
     }
 
 
@@ -611,6 +613,108 @@ class TestAModuleMeasuredOnAnEarlierRunIsPlannedAtThatCost:
 
         ((module,),) = _groups(outputs)
         assert module["seconds"] == "40.0"
+
+
+class TestAModuleOverTheBudgetIsSplitIntoParts:
+    """#2232: todos.py (1218 mutants) ran in one shard under one cap and could never finish.
+
+    A part mutates a slice of the changed lines and packs like a module; the module is
+    proven only when every part passes, each judged against all the module's lines.
+    """
+
+    MODULE = "app/big.py"
+    RANGES: ClassVar[list[list[int]]] = [[10, 12], [20, 40]]
+    # Four lines a budget's worth of mutants each, and lines 11 and 30 with none estimated.
+    PER_LINE = int((SHARD_BUDGET_SECONDS - OVERHEAD) / UNIT_RATE)
+    LINES: ClassVar[list[list[int]]] = [
+        [10, PER_LINE],
+        [12, PER_LINE],
+        [20, PER_LINE],
+        [40, PER_LINE],
+    ]
+
+    def _entry(self) -> dict[str, object]:
+        return {
+            "module": self.MODULE,
+            "testfiles": [UNIT_TEST],
+            "changed_lines": self.RANGES,
+            "mutants": 4 * self.PER_LINE,
+            "mutant_lines": self.LINES,
+        }
+
+    def _parts(self, outputs: dict[str, str]) -> list[dict[str, str]]:
+        return sorted(
+            (entry for group in _groups(outputs) for entry in group),
+            key=lambda entry: entry["part"],
+        )
+
+    def test_each_part_mutates_a_disjoint_slice_and_together_every_changed_line(
+        self, harness: PlanRun
+    ) -> None:
+        process, outputs = harness([self._entry()])
+
+        assert process.returncode == 0, process.stderr
+        parts = self._parts(outputs)
+        assert [p["part"] for p in parts] == ["1/4", "2/4", "3/4", "4/4"]
+        scopes = [json.loads(p["scope"]) for p in parts]
+        assert scopes == [[[10, 10]], [[11, 12]], [[20, 20]], [[21, 40]]]
+        lines = [line for scope in scopes for start, end in scope for line in range(start, end + 1)]
+        changed = [line for start, end in self.RANGES for line in range(start, end + 1)]
+        assert sorted(lines) == changed
+        # Survivors are judged against the module's lines, never a part's slice.
+        assert {p["ranges"] for p in parts} == {json.dumps(self.RANGES, separators=(",", ":"))}
+
+    def test_the_parts_run_on_shards_of_their_own_each_within_the_budget(
+        self, harness: PlanRun
+    ) -> None:
+        process, outputs = harness([self._entry()])
+
+        assert int(outputs["count"]) == 4
+        assert [item["label"] for item in _matrix(outputs)] == [
+            f"{self.MODULE} (part {n}/4)" for n in range(1, 5)
+        ]
+        assert all(int(p["mutants"]) == self.PER_LINE for p in self._parts(outputs))
+        assert "::warning::" not in process.stdout
+        assert f"{self.MODULE} is estimated over the" in process.stdout
+
+    def test_a_module_whose_mutants_start_on_one_line_stays_whole(self, harness: PlanRun) -> None:
+        entry = self._entry() | {"mutant_lines": [[10, 4 * self.PER_LINE]]}
+
+        _, outputs = harness([entry])
+
+        ((only,),) = _groups(outputs)
+        assert "part" not in only
+
+    def test_a_first_cut_that_leaves_a_part_over_the_budget_is_cut_finer(
+        self, harness: PlanRun
+    ) -> None:
+        # Two parts by cost, but lines 12 and 20 together are over a budget's worth.
+        sizes = [int(0.75 * self.PER_LINE), int(0.75 * self.PER_LINE), int(0.45 * self.PER_LINE)]
+        lines = [[line, n] for line, n in zip((10, 12, 20), sizes, strict=True)]
+        entry = self._entry() | {"mutants": sum(sizes), "mutant_lines": lines}
+
+        _, outputs = harness([entry])
+
+        assert [int(p["mutants"]) for p in self._parts(outputs)] == sizes
+
+    def test_a_module_split_on_an_earlier_run_is_planned_at_its_parts_total(
+        self, harness: PlanRun
+    ) -> None:
+        # Three parts measured 30 s each: the module costs 90 s less the setup two extra parts paid.
+        earlier = {f"{self.MODULE} (part {n}/3)": 30.0 for n in (1, 2, 3)}
+
+        _, outputs = harness([self._entry()], {"101": earlier})
+
+        ((module,),) = _groups(outputs)
+        assert float(module["seconds"]) == 90.0 - 2 * OVERHEAD
+
+    def test_a_run_that_measured_only_some_parts_measured_nothing(self, harness: PlanRun) -> None:
+        earlier = {f"{self.MODULE} (part {n}/3)": 30.0 for n in (1, 3)}
+
+        _, outputs = harness([self._entry()], {"101": earlier})
+
+        assert all("seconds" not in p for p in self._parts(outputs))
+        assert int(outputs["count"]) == 4
 
 
 GH_STUB = """#!/usr/bin/env python3
