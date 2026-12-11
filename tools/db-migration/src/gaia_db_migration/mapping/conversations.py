@@ -186,9 +186,19 @@ def _expect_head(document: RawDocument, doc: ConversationDocument) -> object:
 
 
 async def _read_heads(keys: Sequence[str]) -> Mapping[str, object]:
-    heads = await conversation_repository._read_heads(
-        ConversationRow.conversation_id.in_(list(keys))
-    )
+    named = ConversationRow.conversation_id.in_(list(keys))
+    heads = await conversation_repository._read_heads(named)
+    # The repository's head no longer carries the runner columns, so they are read beside it.
+    runners = {
+        row["conversation_id"]: row
+        for row in await conversation_repository._rows(
+            select(
+                ConversationRow.conversation_id,
+                ConversationRow.runner_held_epoch,
+                ConversationRow.runner_epoch,
+            ).where(named)
+        )
+    }
     return {
         head.document.conversation_id: canonical(
             as_stored(
@@ -196,8 +206,8 @@ async def _read_heads(keys: Sequence[str]) -> Mapping[str, object]:
                     document=head.document.model_copy(update={"awaiting_approval": False}),
                     log_head=head.log_head,
                     state=as_stored(head.state),
-                    holder=head.holder,
-                    runner_epoch=head.runner_epoch,
+                    holder=runners[head.conversation_id]["runner_held_epoch"],
+                    runner_epoch=runners[head.conversation_id]["runner_epoch"],
                 )
             )
         )
