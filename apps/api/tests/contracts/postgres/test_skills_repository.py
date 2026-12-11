@@ -117,8 +117,11 @@ class TestSkillsRepository:
         assert await repo.find_by_name(OTHER, "dup") is None
 
     async def test_find_by_name_returns_the_skill_of_that_name(self, repo):
-        await repo.create(_skill(name="other-name"))
+        for n in range(3):
+            await repo.create(_skill(name=f"before-{n}"))
         wanted = await repo.create(_skill(name="wanted"))
+        for n in range(3):
+            await repo.create(_skill(name=f"after-{n}"))
 
         assert await repo.find_by_name(USER, "wanted") == wanted
 

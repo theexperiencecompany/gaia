@@ -44,13 +44,19 @@ async def test_the_projected_journal_window_ends_on_the_users_today_not_utcs() -
     kolkata_user = SimpleNamespace(timezone="Asia/Kolkata")
     with (
         time_machine.travel(datetime(2026, 6, 14, 20, 0, tzinfo=UTC), tick=False),
-        patch.object(user_repository, "get", new=AsyncMock(return_value=kolkata_user)),
-        patch.object(pg_store, "get_documents", new=AsyncMock(return_value=[])),
+        patch.object(
+            user_repository,
+            "get",
+            new=AsyncMock(side_effect=lambda user_id: kolkata_user if user_id == "u1" else None),
+        ),
+        patch.object(pg_store, "get_documents", new=AsyncMock(return_value=[])) as documents,
         patch.object(pg_store, "get_episodes_range", new=AsyncMock(return_value=[])) as episodes,
-        patch.object(pg_store, "get_all_live_memories", new=AsyncMock(return_value=[])),
+        patch.object(pg_store, "get_all_live_memories", new=AsyncMock(return_value=[])) as memories,
     ):
         await memory_fs._fetch_projections("u1")
 
+    documents.assert_awaited_once_with("u1")
+    memories.assert_awaited_once_with("u1")
     episodes.assert_awaited_once_with(
         "u1", date(2026, 6, 15) - timedelta(days=PROJECTION_JOURNAL_DAYS - 1), date(2026, 6, 15)
     )

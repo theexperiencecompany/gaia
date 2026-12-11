@@ -198,14 +198,10 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
         self, fingerprint: str, conversation_id: str
     ) -> ApprovalLedgerDocument | None:
         """Return the live row for a fingerprint, or None; the live unique index allows one."""
-        statement = (
-            self._document_select()
-            .where(
-                ApprovalLedgerRow.conversation_id == conversation_id,
-                ApprovalLedgerRow.fingerprint == fingerprint,
-                APPROVAL_LIVE,
-            )
-            .limit(1)  # pragma: no mutate — the live unique index admits one row
+        statement = self._document_select().where(
+            ApprovalLedgerRow.conversation_id == conversation_id,
+            ApprovalLedgerRow.fingerprint == fingerprint,
+            APPROVAL_LIVE,
         )
         return await self._one(statement)
 
