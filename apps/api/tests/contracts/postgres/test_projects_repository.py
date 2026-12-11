@@ -115,7 +115,7 @@ class TestInbox:
         monkeypatch.setattr(repo, "get_default_inbox", AsyncMock(return_value=None))
 
         with pytest.raises(
-            RepositoryError, match="projects: the inbox insert conflicted, yet no inbox exists"
+            RepositoryError, match="^projects: the inbox insert conflicted, yet no inbox exists$"
         ):
             await repo.get_or_create_inbox(OWNER)
 
