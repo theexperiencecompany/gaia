@@ -74,8 +74,7 @@ async def export(since: datetime, out: Path) -> int:
     """Read every execution since `since` whose trace holds a write; a read only, never a write."""
     found = await workflow_executions_repository.find_calling_since(WRITE_TOOL, since)
     runs = [_ExportedRun.model_validate(execution.model_dump()) for execution in found]
-    with gzip.open(out, "wb") as handle:
-        handle.write(_EXPORTED_RUNS.dump_json(runs))
+    await asyncio.to_thread(out.write_bytes, gzip.compress(_EXPORTED_RUNS.dump_json(runs)))
     return len(runs)
 
 

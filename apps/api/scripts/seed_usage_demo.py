@@ -178,7 +178,8 @@ print(f"usage_snapshots: {len(snaps)} days (chat day limit={chat_day_limit})")
 
 # --- 3. subscription (pro => an active dev subscription; free => none) -----
 # Billing lives in Postgres: the one dev Pro grant (grant_pro_access.py) writes or cancels it.
-subprocess.run(
+# a local dev script, run by the operator on their own arguments
+subprocess.run(  # NOSONAR
     [sys.executable, "scripts/grant_pro_access.py", "--email", EMAIL]
     + ([] if PLAN == "pro" else ["--remove"]),
     check=True,

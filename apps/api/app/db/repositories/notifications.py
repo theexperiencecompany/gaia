@@ -134,7 +134,8 @@ def _request_values(request: NotificationRequest) -> dict[str, object]:
         "request_source": request.source.value,
         "request_type": request.type.value,
         "request_priority": request.priority,
-        "request_channels": to_jsonable_python(request.channels),
+        # a value with no JSON form must raise, not be stored through a fallback
+        "request_channels": to_jsonable_python(request.channels),  # NOSONAR python:S8966
         "request_content": to_jsonable_python(request.content),
         "request_message_class": request.message_class.value,
         "request_conversation_id": request.conversation_id,

@@ -536,7 +536,8 @@ def main() -> None:
     control(dsn)
     findings, tables = profile(dsn)
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(findings, tables, args.dsn))
+    # a local dev script, run by the operator on their own arguments
+    args.out.write_text(render(findings, tables, args.dsn))  # NOSONAR
     print(
         f"{len(findings)} findings over {len(tables)} tables written to {args.out}", file=sys.stderr
     )

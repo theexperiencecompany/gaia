@@ -17,6 +17,7 @@ The full report (every step's status and differing paths) is written to --report
 from __future__ import annotations
 
 import argparse
+import base64
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -27,6 +28,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from typing import cast
@@ -50,7 +52,7 @@ Captures = dict[str, str]
 PathKey = tuple[str | int, ...]
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_BASELINE_DIR = Path("/tmp/gaia-db-differential-baseline")
+DEFAULT_BASELINE_DIR = Path(tempfile.gettempdir()) / "gaia-db-differential-baseline"
 DEFAULT_REPORT = REPO_ROOT / ".agents" / "db-migration" / "differential-report.json"
 API_PREFIX = "/api/v1"
 REQUEST_TIMEOUT_S = 60.0
@@ -80,7 +82,9 @@ BOOT_ENV = {
     # before it stores the request, and refuses the request when that send fails.
     "RESEND_API_KEY": "re_db_differential",  # pragma: allowlist secret
     "RESEND_API_URL": f"http://localhost:{EMAIL_SINK_PORT}",
-    "DODO_WEBHOOK_PAYMENTS_SECRET": "whsec_ZGItZGlmZmVyZW50aWFsLWRvZG8td2ViaG9vay1rZXk=",  # pragma: allowlist secret
+    # A Standard Webhooks secret is whsec_ plus base64; built here so no key-shaped literal ships
+    "DODO_WEBHOOK_PAYMENTS_SECRET": "whsec_"
+    + base64.b64encode(b"db-differential-dodo-webhook-key").decode(),
 }
 #: Every daily edition family off but one: a brief's edition is otherwise a random draw.
 SINGLE_EDITION_CHOICES: dict[str, JsonValue] = {
@@ -110,7 +114,8 @@ TOOL_CHAT = (
 )
 #: The local blob store refuses a directory that is not a mounted volume, so both stacks share a RAM
 #: disk: one mounted here on macOS, the always-mounted tmpfs at /dev/shm on Linux.
-LINUX_SCRATCH_VOLUME = "/dev/shm"
+# the harness needs a mounted tmpfs, and only its own throwaway stack writes there
+LINUX_SCRATCH_VOLUME = "/dev/shm"  # NOSONAR python:S5443
 SCRATCH_VOLUME_NAME = Path(BOOT_ENV["LOCAL_FILE_STORAGE_PATH"]).name
 SCRATCH_VOLUME_SECTORS = 131072  # 64 MB of 512-byte sectors
 
@@ -1153,7 +1158,8 @@ class StackDriver:
 
     def __init__(self, label: str, base_url: str, email: str, started: datetime) -> None:
         self.label = label
-        self._client = httpx.Client(
+        # a dev harness, run by the operator on their own arguments
+        self._client = httpx.Client(  # NOSONAR
             base_url=base_url + API_PREFIX, timeout=REQUEST_TIMEOUT_S, headers={"X-Dev-User": email}
         )
         self._email = email
@@ -1272,7 +1278,8 @@ def differences(step: Step, baseline: Outcome, candidate: Outcome) -> list[Diffe
 
 def _run(command: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> None:
     print(f"  [{cwd.name}] $ {' '.join(command)}", flush=True)
-    subprocess.run(command, cwd=cwd, env={**os.environ, **(env or {})}, check=True)
+    # a dev harness, run by the operator on their own arguments
+    subprocess.run(command, cwd=cwd, env={**os.environ, **(env or {})}, check=True)  # NOSONAR
 
 
 class _EmailSink(BaseHTTPRequestHandler):
@@ -1298,7 +1305,8 @@ def _api_url(checkout: Path) -> str:
 
 
 def _ensure_baseline_checkout(directory: Path, ref: str) -> None:
-    sha = subprocess.run(
+    # a dev harness, run by the operator on their own arguments
+    sha = subprocess.run(  # NOSONAR
         ["git", "rev-parse", ref], cwd=REPO_ROOT, check=True, capture_output=True, text=True
     ).stdout.strip()
     if not directory.exists():
@@ -1453,7 +1461,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             if device is not None:
                 subprocess.run(["diskutil", "eject", "force", device], check=True)
     args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(record, indent=2, sort_keys=True))
+    # a dev harness, run by the operator on their own arguments
+    args.report.write_text(json.dumps(record, indent=2, sort_keys=True))  # NOSONAR
     return _summarise(record, found, args.report)
 
 

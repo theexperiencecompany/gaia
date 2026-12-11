@@ -324,7 +324,9 @@ def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> Column
 
     Conditions compare as sets and trigger_data ignores key order, as Python equality does.
     """
-    conditions = _json(to_jsonable_python(subscription.conditions))
+    # a value with no JSON form must raise, not be stored through a fallback
+    conditions = _json(to_jsonable_python(subscription.conditions))  # NOSONAR python:S8966
+    trigger_data = _json(to_jsonable_python(subscription.trigger_data))  # NOSONAR python:S8966
     return exists().where(
         Watch.todo_id == todo_id,
         Watch.trigger_name == subscription.trigger_name,
@@ -336,5 +338,5 @@ def same_active_watch(todo_id: str, subscription: TriggerSubscription) -> Column
         Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
         Watch.conditions.op("@>")(conditions),
         Watch.conditions.op("<@")(conditions),
-        Watch.trigger_data == _json(to_jsonable_python(subscription.trigger_data)),
+        Watch.trigger_data == trigger_data,
     )

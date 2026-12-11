@@ -89,7 +89,7 @@ async function runTool(
   const reports = reportsDir(install);
   fs.mkdirSync(reports, { recursive: true });
   // The tool runs as the image's own user, whatever owns the install on the host.
-  fs.chmodSync(reports, 0o777);
+  fs.chmodSync(reports, 0o777); // NOSONAR typescript:S2612 — the image user's uid is unknown here; the folder holds only this run's reports
   await runCommand(
     "docker",
     [

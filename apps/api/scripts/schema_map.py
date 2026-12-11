@@ -194,7 +194,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(args.dsn))
+    # a local dev script, run by the operator on their own arguments
+    args.out.write_text(render(args.dsn))  # NOSONAR
     print(f"schema map written to {args.out}")
 
 
