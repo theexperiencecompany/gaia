@@ -1,13 +1,14 @@
 "use client";
 
+import { PlusSignIcon } from "@icons";
 import { type ReactNode, useState } from "react";
 import RightSidebarPanel from "@/components/layout/sidebar/RightSidebarPanel";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { LinkButton } from "@/components/shared/LinkButton";
 import { toast } from "@/lib/toast";
 import { EXPLORE_PATH } from "../explore/TemplateRow";
-import { NewGaiaTask } from "./NewGaiaTask";
 import { blankTask, NewTodoRow } from "./NewTask";
-import NewTaskButton from "./NewTaskButton";
+import NewTaskPanel from "./NewTaskPanel";
 import type { AskAnswer } from "./TaskAsk";
 import { OwnerSection, Rows, SelectedTask } from "./TaskList";
 import TaskPanel from "./TaskPanel";
@@ -77,12 +78,22 @@ export default function TasksBoard({
       description: "Tasks people already made from it keep working.",
     });
   };
+  /** A to-do typed straight into your list, from that section's plus. */
   const startNew = (assignee: Assignee) => {
     setOpenTask(null);
+    setComposing(null);
     setCreating(assignee);
+  };
+  /** The full new-task panel in the sidebar: what, then who and when. */
+  const [composing, setComposing] = useState<Assignee | null>(null);
+  const compose = (assignee: Assignee) => {
+    setOpenTask(null);
+    setCreating(null);
+    setComposing(assignee);
   };
   const open = (task: Task) => {
     setCreating(null);
+    setComposing(null);
     setOpenTask(task);
   };
   const add = (task: Task) => setTasks((current) => [task, ...current]);
@@ -160,7 +171,15 @@ export default function TasksBoard({
                 >
                   Explore
                 </LinkButton>
-                <NewTaskButton onPick={startNew} />
+                <GaiaButton
+                  size="sm"
+                  variant="tertiary"
+                  tone="strong"
+                  onPress={() => compose("you")}
+                >
+                  <PlusSignIcon className="size-4" />
+                  New task
+                </GaiaButton>
               </div>
             </div>
 
@@ -220,7 +239,7 @@ export default function TasksBoard({
                   splitRepeating
                   onToggleDone={toggleDone}
                   onOpen={open}
-                  onNew={() => startNew("gaia")}
+                  onNew={() => compose("gaia")}
                 />
               </>
             )}
@@ -228,12 +247,13 @@ export default function TasksBoard({
         </main>
       </div>
 
-      {(opened || creating === "gaia") && (
+      {(opened || composing) && (
         <RightSidebarPanel
           mode="sidebar"
           onClose={() => {
             setOpenTask(null);
             setCreating(null);
+            setComposing(null);
           }}
         >
           {opened ? (
@@ -253,7 +273,9 @@ export default function TasksBoard({
               onUnpublish={() => unpublish(opened)}
             />
           ) : (
-            <NewGaiaTask
+            <NewTaskPanel
+              key={composing ?? "new"}
+              initialAssignee={composing ?? "you"}
               onCreate={(task) => {
                 add(task);
                 open(task);
