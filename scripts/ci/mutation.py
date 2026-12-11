@@ -35,7 +35,7 @@ Subcommands:
 
 Env contract:
   matrix  none directly; delegates the diff to `changes.sh files py`.
-  history GITHUB_REPOSITORY, PR_BRANCH, MUTATION_HISTORY_DIR, GH_TOKEN.
+  history GITHUB_REPOSITORY, PR_BRANCH, PR_NUMBER, MUTATION_HISTORY_DIR, GH_TOKEN.
   plan    GITHUB_OUTPUT (stdout-only when unset), MUTATION_HISTORY_DIR.
   shard   GROUP (required, compact JSON array of {module,testfiles,ranges,mutants});
           SHARD_LOG (shard.log), GITHUB_STEP_SUMMARY. Writes <shard>.verdict.json
@@ -151,7 +151,11 @@ PROOF_SHARED_INPUTS = (
     "apps/api/pytest.ini",
     "apps/api/tests/helpers.py",
     "apps/api/tests/factories.py",
+    "apps/api/tests/hypothesis_profiles.py",
+    "apps/api/tests/offline_env.py",
 )
+# The patches `run_mutmut` imports into every mutmut child: all of scripts/test/mutmut_*.py.
+MUTMUT_HELPERS_GLOB = "scripts/test/mutmut_*.py"
 # Per-mutant pytest timeout; timeout_func_only keeps fixture setup (a 30-40 s
 # app build when cold sessions start together) off the test's own budget.
 MUTANT_TEST_TIMEOUT = 120
@@ -267,6 +271,7 @@ class ModuleWork:
                 *tests,
                 *conftests,
                 *(REPO_ROOT / shared for shared in PROOF_SHARED_INPUTS),
+                *REPO_ROOT.glob(MUTMUT_HELPERS_GLOB),
             }
         )
         digest = hashlib.sha256(self.ranges.encode())
@@ -584,7 +589,9 @@ def cmd_history(_args: list[str]) -> int:
         print("mutation history: not a pull request — the plan uses the estimates")
         return 0
     repo = os.environ["GITHUB_REPOSITORY"]
-    # Same-repo runs only: a fork's run could upload any durations it liked.
+    pr_number = int(os.environ["PR_NUMBER"])
+    # Same-repo runs of this PR only: a fork's run could upload any durations it liked,
+    # and a reused branch name could carry another PR's proofs.
     listing = subprocess.run(
         [
             "gh",
@@ -592,7 +599,7 @@ def cmd_history(_args: list[str]) -> int:
             f"repos/{repo}/actions/workflows/ci.yml/runs?branch={branch}"
             f"&event=pull_request&per_page={HISTORY_RUNS}",
             "--jq",
-            f'[.workflow_runs[] | select(.head_repository.full_name == "{repo}") | .id]',
+            f'[.workflow_runs[] | select(.head_repository.full_name == "{repo}" and (.pull_requests | map(.number) | index({pr_number}))) | .id]',
         ],
         capture_output=True,
         text=True,

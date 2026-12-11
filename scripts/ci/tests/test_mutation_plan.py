@@ -654,6 +654,7 @@ def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) ->
             "GH_CALLS": str(calls),
             "GITHUB_REPOSITORY": "acme/gaia",
             "PR_BRANCH": "feat/x",
+            "PR_NUMBER": "2241",
             "MUTATION_HISTORY_DIR": str(history),
         },
     )
@@ -664,6 +665,8 @@ def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) ->
     assert [line.split()[2] for line in downloads] == ["9", "7", "5"]
     assert all("-p mutation-durations-*" in line for line in downloads)
     assert "branch=feat/x&event=pull_request" in calls.read_text()
+    # Runs are kept only when they belong to this PR, not to another that reused the branch name.
+    assert "index(2241)" in calls.read_text()
     assert "1 module(s) measured across 3 run(s)" in process.stdout
 
 
@@ -750,6 +753,10 @@ class TestReuse:
             "apps/api/tests/helpers.py",
             "uv.lock",
             "scripts/ci/lib/mutation_report.py",
+            "scripts/test/mutmut_decorated_patch.py",
+            "scripts/test/mutmut_diff_scope.py",
+            "scripts/test/mutmut_new_helper.py",
+            "apps/api/tests/hypothesis_profiles.py",
         ],
     )
     def test_a_change_to_anything_the_proof_rests_on_mutates_it_again(
