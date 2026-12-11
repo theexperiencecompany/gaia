@@ -62,6 +62,9 @@ WINDOW = DriftWindow.since(Timestamp(int(READ_AT.timestamp()), 7))
 OLD_ID = ObjectId.from_datetime(READ_AT - timedelta(days=30))
 NEW_ID = ObjectId.from_datetime(READ_AT + timedelta(minutes=3))
 GONE = "in the target, gone from the source"
+EXPIRED = "in the target, expired from the source by its TTL"
+CHECKED_AT = READ_AT + timedelta(minutes=10)
+TTL = {"created_at": timedelta(days=90)}
 
 
 class _Collection:
@@ -138,17 +141,18 @@ def test_a_target_row_whose_source_is_gone_is_drift_only_when_it_postdates_the_r
     fresh = {"id": str(NEW_ID), "updated_at": READ_AT + timedelta(minutes=3)}
     old = {"id": str(OLD_ID), "updated_at": READ_AT - timedelta(days=1)}
 
-    failures, drift = stray_lines("todos", "id", [fresh, old], WINDOW)
+    failures, drift, expired = stray_lines("todos", "id", [fresh, old], WINDOW, CHECKED_AT)
 
     assert drift == [f"todos {NEW_ID}: {GONE}"]
     assert failures == [f"todos {OLD_ID}: {GONE}"]
+    assert expired == []
 
 
 def test_a_count_off_only_by_drift_rows_is_drift() -> None:
     explained = CountCheck("todos", held=5, moved=6, missing=2, missing_drift=2, strays=1)
 
-    assert explained.is_drift(stray_failures=0)
-    assert not explained.is_drift(stray_failures=1)
+    assert explained.explained(stray_failures=0)
+    assert not explained.explained(stray_failures=1)
 
 
 def test_a_count_off_by_a_row_the_source_still_holds_is_a_failure() -> None:
@@ -157,8 +161,8 @@ def test_a_count_off_by_a_row_the_source_still_holds_is_a_failure() -> None:
     )
     unidentified_extra = CountCheck("todos", held=7, moved=6, missing=0, missing_drift=0, strays=0)
 
-    assert not one_missing_unexplained.is_drift(stray_failures=0)
-    assert not unidentified_extra.is_drift(stray_failures=0)
+    assert not one_missing_unexplained.explained(stray_failures=0)
+    assert not unidentified_extra.explained(stray_failures=0)
 
 
 def test_a_row_stamped_by_its_camel_case_or_last_seen_field_after_the_read_is_drift() -> None:
@@ -169,14 +173,21 @@ def test_a_row_stamped_by_its_camel_case_or_last_seen_field_after_the_read_is_dr
     assert not WINDOW.wrote({"_id": OLD_ID, "updatedAt": READ_AT - timedelta(hours=2)})
 
 
-def test_a_row_the_source_expired_by_its_ttl_after_the_read_is_drift() -> None:
-    ttl = {"created_at": timedelta(days=90)}
-    expired_after = {"id": "n1", "created_at": READ_AT - timedelta(days=90, minutes=-5)}
-    expired_before = {"id": "n2", "created_at": READ_AT - timedelta(days=91)}
+def test_a_gone_row_whose_ttl_expiry_has_passed_is_expected_even_in_the_real_window() -> None:
+    """Founder rule: the TTL monitor keeps deleting through the freeze; an expired row's absence is expected."""
+    expired_row = {"id": "n1", "created_at": CHECKED_AT - timedelta(days=90)}
+    alive_row = {"id": "n2", "created_at": CHECKED_AT - timedelta(days=90) + timedelta(seconds=1)}
 
-    failures, drift = stray_lines(
-        "notifications", "id", [expired_after, expired_before], WINDOW, ttl
+    failures, drift, expired = stray_lines(
+        "notifications", "id", [expired_row, alive_row], None, CHECKED_AT, TTL
     )
 
-    assert drift == [f"notifications n1: {GONE}"]
+    assert expired == [f"notifications n1: {EXPIRED}"]
     assert failures == [f"notifications n2: {GONE}"]
+    assert drift == []
+
+
+def test_a_count_off_only_by_expired_rows_is_explained_without_a_window() -> None:
+    assert CountCheck(
+        "notifications", held=6, moved=5, missing=0, missing_drift=0, strays=1
+    ).explained(stray_failures=0)

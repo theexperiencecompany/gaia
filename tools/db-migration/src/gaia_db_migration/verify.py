@@ -5,7 +5,8 @@ path), then read back from the target through the app's own repository and compa
 canonical form. Any difference fails, reported by collection, id and field path, never by value.
 Counts reconcile per spec: read = moved + quarantined + dropped by decision, and each parent
 table holds exactly the rows its specs moved; a table that does not names the rows the source no
-longer holds. Then every foreign key is checked row by row and no constraint may be left NOT VALID.
+longer holds; one whose own TTL expiry has passed is expected gone (ttl.py), in every run.
+Then every foreign key is checked row by row and no constraint may be left NOT VALID.
 A rehearsal, whose source keeps writing, passes the catch-up's read instant (--drift-after): a
 difference whose row says it changed after that instant is drift, reported apart, not a failure.
 """
@@ -15,7 +16,7 @@ import asyncio
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 
@@ -28,7 +29,7 @@ from app.db.postgresql import NUL_STAND_IN, Base, get_postgresql_engine, run_wit
 from app.db.schema_migrations import not_valid_constraints
 from gaia_db_migration import load
 from gaia_db_migration.catchup import read_since
-from gaia_db_migration.drift import NO_EXPIRY, STAMPS, DriftWindow, Expiry, ttl_expiry
+from gaia_db_migration.drift import STAMPS, DriftWindow
 from gaia_db_migration.fidelity import canonical
 from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.mapping.integrations import platform_integrations
@@ -40,9 +41,11 @@ from gaia_db_migration.references import KeyIndex
 from gaia_db_migration.source import RawDocument, connect_read_only
 from gaia_db_migration.spec import CollectionSpec, Quarantined, Superseded
 from gaia_db_migration.transfer import DEFAULT_REPORT, target_keys
+from gaia_db_migration.ttl import NO_EXPIRY, Expiry, expired, ttl_expiry
 
 DEFAULT_VERIFY_REPORT = Path(".agents/db-migration/verify-report.json")
 GONE = "in the target, gone from the source"
+EXPIRED = "in the target, expired from the source by its TTL"
 
 
 @dataclass
@@ -66,6 +69,10 @@ class Verdict:
     table_counts: list[str] = field(default_factory=list)
     #: Count and gone-row lines a table owes only to rows written after the catch-up read.
     table_drift: dict[str, list[str]] = field(default_factory=dict)
+    #: Rows the source's TTL deleted once their own expiry passed: expected gone, by table.
+    expired: dict[str, list[str]] = field(default_factory=dict)
+    #: Count lines every row of which is drift or expired.
+    explained_counts: list[str] = field(default_factory=list)
     foreign_keys: list[str] = field(default_factory=list)
     not_valid: list[str] = field(default_factory=list)
 
@@ -96,8 +103,8 @@ class CountCheck:
     def line(self) -> str:
         return f"{self.table}: holds {self.held} rows, the source moved {self.moved}"
 
-    def is_drift(self, stray_failures: int) -> bool:
-        """Tell whether every row the count is off by is named, and each one is drift."""
+    def explained(self, stray_failures: int) -> bool:
+        """Tell whether every row the count is off by is named, and each one is drift or expired."""
         named = self.held == self.moved - self.missing + self.strays
         return named and self.missing == self.missing_drift and stray_failures == 0
 
@@ -206,19 +213,24 @@ def stray_lines(
     key_column: str,
     rows: Iterable[Mapping[str, object]],
     window: DriftWindow | None,
+    checked_at: datetime,
     expiry: Expiry = NO_EXPIRY,
-) -> tuple[list[str], list[str]]:
-    """Name each target row the source no longer holds: drift only when the row postdates the read.
+) -> tuple[list[str], list[str], list[str]]:
+    """Sort each target row the source no longer holds into failures, drift and expired.
 
-    A row the source's TTL expires is also drift when its expiry fell after the read.
+    Expired: its own TTL expiry is at or before checked_at. Drift: it postdates the read.
     """
     failures: list[str] = []
     drift: list[str] = []
+    gone: list[str] = []
     for row in rows:
-        line = f"{table} {row[key_column]}: {GONE}"
-        gone_after = window is not None and (window.wrote(row) or window.expired(row, expiry))
-        (drift if gone_after else failures).append(line)
-    return failures, drift
+        if expired(row, expiry, checked_at):
+            gone.append(f"{table} {row[key_column]}: {EXPIRED}")
+        elif window is not None and window.wrote(row):
+            drift.append(f"{table} {row[key_column]}: {GONE}")
+        else:
+            failures.append(f"{table} {row[key_column]}: {GONE}")
+    return failures, drift, gone
 
 
 async def stray_rows(
@@ -251,6 +263,7 @@ async def table_counts(
     window: DriftWindow | None = None,
     expiries: Mapping[str, Expiry] | None = None,
 ) -> None:
+    checked_at = datetime.now(UTC)
     """Each spec's parent table holds exactly the rows its specs moved and the transfer seeded, no more."""
     owners: dict[str, list[CollectionSpec]] = {name: [] for name in seeded}
     for spec in specs:
@@ -275,19 +288,21 @@ async def table_counts(
         expected = set(seeded.get(name, ())).union(*(r.keys for r in results))
         expiry = (expiries or {}).get(name, NO_EXPIRY)
         strays = await stray_rows(connection, name, key_column, expected, expiry)
-        failures, drift = stray_lines(name, key_column, strays, window, expiry)
+        failures, drift, gone = stray_lines(name, key_column, strays, window, checked_at, expiry)
         check = replace(check, strays=len(strays))
         verdict.table_counts += failures
-        if window is not None and check.is_drift(stray_failures=len(failures)):
-            verdict.table_drift[name] = [check.line, *drift]
-        else:
-            verdict.table_counts += [check.line, *drift]
+        if gone:
+            verdict.expired[name] = gone
+        if drift:
+            verdict.table_drift[name] = drift
+        explained = check.explained(stray_failures=len(failures))
+        (verdict.explained_counts if explained else verdict.table_counts).append(check.line)
 
 
 def source_expiries(
     source: Database[RawDocument], specs: Sequence[CollectionSpec]
 ) -> dict[str, Expiry]:
-    """Read each counted table's source TTL indexes, by table: a rehearsal's source keeps expiring rows."""
+    """Read each counted table's source TTL indexes, by table: the TTL monitor deletes through the freeze."""
     return {
         spec.tables[0]: ttl_expiry(source, spec.collection)
         for spec in specs
@@ -352,7 +367,7 @@ async def verify(
             verdict,
             {INTEGRATIONS.table: {integration.id for integration in platform_integrations(source)}},
             window,
-            None if window is None else source_expiries(source, specs),
+            source_expiries(source, specs),
         )
         await foreign_keys(connection, verdict)
         await constraints_left_not_valid(connection, verdict)
@@ -369,6 +384,9 @@ def report(verdict: Verdict, window: DriftWindow | None) -> dict[str, object]:
         "drift_after": None if window is None else window.after.isoformat(),
         "drift": verdict.drift_counts(),
         "table_drift": verdict.table_drift,
+        "expired": {name: len(lines) for name, lines in verdict.expired.items()},
+        "expired_rows": verdict.expired,
+        "explained_counts": verdict.explained_counts,
         "foreign_keys": verdict.foreign_keys,
         "not_valid": verdict.not_valid,
     }
@@ -396,6 +414,9 @@ def main() -> None:
     if window is not None:
         listed = ", ".join(f"{name} {count}" for name, count in drift.items()) or "none"
         print(f"drift, written after {window.after.isoformat()}: {sum(drift.values())} ({listed})")
+    gone = {name: len(lines) for name, lines in verdict.expired.items()}
+    listed = ", ".join(f"{name} {count}" for name, count in gone.items()) or "none"
+    print(f"expired by the source's TTL, expected gone: {sum(gone.values())} ({listed})")
     failures = verdict.failures
     for failure in failures[:50]:
         print(f"  {failure}")
