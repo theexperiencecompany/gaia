@@ -277,6 +277,7 @@ def _pip(
     (stub / "uv").write_text(
         textwrap.dedent(f"""\
         #!/usr/bin/env bash
+        echo "$*" >> "{tmp_path / "uv-args"}"
         case " $* " in *" pip-audit "*) audit=1 ;; *) audit=0 ;; esac
         while [ "$#" -gt 0 ]; do
           if [ "$1" = -o ]; then
@@ -289,12 +290,15 @@ def _pip(
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     return subprocess.run(
         ["bash", str(SCRIPT), "pip"],
         env={
             "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
             "HOME": os.environ.get("HOME", "/tmp"),
             "RUNNER_TEMP": str(tmp_path),
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
             **env,
         },
         capture_output=True,
@@ -378,9 +382,15 @@ def test_pip_audits_every_package_an_image_installs(tmp_path: Path, dockerfile: 
         """)
     )
     (stub / "uv").chmod(0o755)
+    empty_allowlist = tmp_path / "pip-allow-empty.json"
+    empty_allowlist.write_text(json.dumps({"allow": []}))
     subprocess.run(
         ["bash", str(SCRIPT), "pip"],
-        env={**os.environ, "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}"},
+        env={
+            **os.environ,
+            "PATH": f"{stub}{os.pathsep}{os.environ['PATH']}",
+            "PIP_AUDIT_ALLOWLIST": str(empty_allowlist),
+        },
         cwd=repo_root,
         capture_output=True,
         check=True,
@@ -877,3 +887,79 @@ def test_semgrep_requires_a_lane(tmp_path: Path, semgrep_repo: Path) -> None:
     assert proc.returncode == 1
     assert "--lane <job>/<check> is required" in proc.stderr
     assert argv == []
+
+
+def _pip_allow(tmp_path: Path, *entries: dict[str, str]) -> str:
+    path = tmp_path / "pip-allow.json"
+    path.write_text(json.dumps({"allow": list(entries)}))
+    return str(path)
+
+
+def test_pip_allowlisted_advisory_in_date_is_suppressed(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-09-01"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "--ignore-vuln GHSA-2" in (tmp_path / "uv-args").read_text()
+
+
+def test_pip_expired_allowlist_entry_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-08-01"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "allowlist entry GHSA-2 expired on 2026-08-01" in proc.stderr
+
+
+def test_pip_allowlist_entry_without_a_reason_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(tmp_path, {"id": "GHSA-2", "expires": "2026-09-01"})
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "needs a reason and expires" in proc.stderr
+
+
+def test_pip_allowlist_entry_with_an_impossible_date_fails_the_lane(tmp_path: Path) -> None:
+    allow = _pip_allow(
+        tmp_path, {"id": "GHSA-2", "reason": "no fix; unreachable", "expires": "2026-13-45"}
+    )
+
+    proc = _pip(
+        tmp_path,
+        {"dependencies": []},
+        exit_code=0,
+        PIP_AUDIT_ROOT=str(tmp_path),
+        PIP_AUDIT_ALLOWLIST=allow,
+        PIP_AUDIT_TODAY="2026-08-29",
+    )
+
+    assert proc.returncode == 1
+    assert "needs a reason and expires" in proc.stderr
