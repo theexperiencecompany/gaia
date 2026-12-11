@@ -24,6 +24,7 @@ from sqlalchemy import (
     exists,
     func,
     insert,
+    literal,
     literal_column,
     null,
     or_,
@@ -36,7 +37,7 @@ from sqlalchemy.engine import RowMapping
 from app.constants.cache import INTEGRATION_CACHE_PREFIX
 from app.constants.db import INTEGRATION_SLUG_LOCK_CLASS, INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.cache import CachePolicy, cached_query
-from app.db.repositories.postgres_base import DESCENDING
+from app.db.repositories.postgres_base import ASCENDING, DESCENDING
 from app.db.repositories.postgres_cached_base import CachedPostgresRepository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.tables.identity import UserRow
@@ -65,7 +66,7 @@ _POPULAR_COMMUNITY_SORT: list[tuple[str, int]] = [
 _COMMUNITY_SORT: dict[str, list[tuple[str, int]]] = {
     "popular": _POPULAR_COMMUNITY_SORT,
     "recent": [("published_at", DESCENDING)],
-    "name": [("name", 1)],
+    "name": [("name", ASCENDING)],
 }
 _ALL_CATEGORIES = "all"
 _SLUG_SUFFIX_LIMIT = 100
@@ -106,7 +107,7 @@ def _tools_json() -> ColumnElement[object]:
     """Aggregate the grouped or correlated id's stored tools in stored order; [] when it has none."""
     tool = func.jsonb_build_object("name", _Tool.name, "description", _Tool.description)
     ordered = aggregate_order_by(tool, _Tool.position)
-    return func.coalesce(func.jsonb_agg(ordered, type_=JSONB), literal_column("'[]'::jsonb", JSONB))
+    return func.coalesce(func.jsonb_agg(ordered), literal([], JSONB))
 
 
 def _tools_subquery() -> ColumnElement[object]:
@@ -201,7 +202,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             if mcp[_MCP_OAUTH_METADATA] is None:
                 mcp[_MCP_OAUTH_METADATA] = null()
             values.update(mcp)
-        if isinstance(model, Integration) and (not exclude_unset or _COMPOSIO_CONFIG in sets):
+        if isinstance(model, Integration):
             values.update(
                 _prefixed_values(ComposioConfigDoc, _COMPOSIO_PREFIX, model.composio_config)
             )
@@ -291,7 +292,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 func.lower(IntegrationRow.name) == search.lower(),
             ),
             _is_custom(),
-            sort=[("created_at", 1)],
+            sort=[("created_at", ASCENDING)],
         )
 
     async def get_custom(self, integration_id: str) -> Integration | None:
@@ -370,9 +371,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             UserRow.id.label(_CREATOR_ID),
             UserRow.name.label(_CREATOR_NAME),
             UserRow.picture.label(_CREATOR_PICTURE),
-        ).select_from(
-            IntegrationRow.__table__.outerjoin(UserRow, UserRow.id == IntegrationRow.created_by)
-        )
+        ).select_from(IntegrationRow.__table__.outerjoin(UserRow))
 
     def _with_creator(self, row: RowMapping) -> IntegrationWithCreator:
         integration = self._to_model(row)
@@ -402,7 +401,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
     async def get_public_by_slug(self, slug: str) -> IntegrationWithCreator | None:
         """Return a published integration by exact slug, with its creator."""
         found = await self._find_with_creators(
-            IntegrationRow.slug == slug, IntegrationRow.is_public.is_(True), limit=1
+            IntegrationRow.slug == slug, IntegrationRow.is_public.is_(True)
         )
         return found[0] if found else None
 
@@ -411,8 +410,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
         found = await self._find_with_creators(
             IntegrationRow.integration_id.istartswith(short_id, autoescape=True),
             IntegrationRow.is_public.is_(True),
-            sort=[("created_at", 1)],
-            limit=1,
+            sort=[("created_at", ASCENDING)],
         )
         return found[0] if found else None
 
@@ -504,7 +502,6 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
             taken = await self._exists(
                 IntegrationRow.slug == candidate,
                 IntegrationRow.is_public.is_(True),
-                IntegrationRow.integration_id != integration_id,
             )
             if not taken:
                 return candidate
@@ -539,7 +536,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 "published_at": datetime.now(UTC),
                 "category": category,
                 "slug": slug,
-                "content": null() if content is None else content.model_dump(mode="json"),
+                "content": null() if content is None else content.model_dump(),
             },
             self._identity_is(integration_id),
             IntegrationRow.created_by == created_by,
@@ -596,11 +593,7 @@ class IntegrationsRepository(CachedPostgresRepository[Integration, IntegrationUp
                 IntegrationRow.icon_url,
                 _tools_json().label(_TOOLS),
             )
-            .select_from(
-                _Tool.__table__.join(
-                    IntegrationRow, IntegrationRow.integration_id == _Tool.integration_id
-                )
-            )
+            .select_from(_Tool.__table__.join(IntegrationRow))
             .group_by(_Tool.integration_id, IntegrationRow.name, IntegrationRow.icon_url)
         )
 

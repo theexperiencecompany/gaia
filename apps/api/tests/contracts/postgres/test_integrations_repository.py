@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import uuid
 
@@ -13,11 +15,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeIntegration, MakeUser
 
 from app.config.oauth_config import get_integration_by_id
+from app.constants.db import INTEGRATION_SLUG_LOCK_CLASS, INTEGRATION_TOOLS_LOCK_CLASS
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.integrations import IntegrationsRepository
+from app.db.repositories.postgres_base import ASCENDING
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
+from app.db.tables.integrations import IntegrationRow
 from app.db.unit_of_work import unit_of_work
+from app.helpers.slug_helpers import generate_integration_slug
 from app.models.integration_models import (
     ComposioConfigDoc,
     Integration,
@@ -62,6 +68,24 @@ async def _clone(make_user: MakeUser, integration_id: str, times: int = 1) -> No
                 user_id=user, integration_id=integration_id, created_at=datetime.now(UTC)
             )
         )
+
+
+@asynccontextmanager
+async def _holding_advisory_lock(
+    engine: AsyncEngine, lock_class: int, key: str
+) -> AsyncIterator[None]:
+    """Hold the transaction-scoped advisory lock the repository takes for this key until the block ends."""
+    async with engine.connect() as connection, connection.begin():
+        await connection.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_class, hashtext(:key))"),
+            {"lock_class": lock_class, "key": key},
+        )
+        yield
+
+
+async def _is_still_waiting(task: asyncio.Task[object]) -> bool:
+    await asyncio.sleep(0.3)
+    return not task.done()
 
 
 async def _scalar(engine: AsyncEngine, sql: str, **params: object) -> object:
@@ -139,6 +163,22 @@ class TestDocumentRoundTrip:
         assert updated.name == "After"
         assert updated.mcp_config == MCPConfig(server_url="https://new.example.com")
 
+    async def test_an_update_naming_other_fields_leaves_the_mcp_config(self) -> None:
+        iid = _iid("keep")
+        mcp = MCPConfig(
+            server_url="https://mcp.example.com/mcp",
+            requires_auth=True,
+            auth_type="oauth",
+            oauth_scopes=["read"],
+            oauth_metadata={"token_endpoint": "https://mcp.example.com/token"},
+        )
+        await repo.create(_integration(iid, "Before", mcp_config=mcp))
+
+        updated = await repo.update(iid, IntegrationUpdate(name="After"))
+
+        assert updated is not None and updated.name == "After"
+        assert updated.mcp_config == mcp
+
 
 class TestFinders:
     async def test_find_by_id_prefix_or_name(self) -> None:
@@ -158,6 +198,20 @@ class TestFinders:
 
         assert await repo.find_by_id_prefix_or_name("p%") is None
         assert await repo.find_by_id_prefix_or_name("p_ain") is None
+
+    @pytest.mark.usefixtures("scans_in_heap_order")
+    async def test_the_oldest_of_several_matches_is_resolved(self) -> None:
+        token = uuid.uuid4().hex
+        for month in (4, 2, 1, 3, 5, 6):
+            await repo.create(
+                _integration(
+                    f"{token}-{month}", "Match", created_at=datetime(2026, month, 1, tzinfo=UTC)
+                )
+            )
+
+        found = await repo.find_by_id_prefix_or_name(token)
+
+        assert found is not None and found.integration_id == f"{token}-1"
 
     async def test_the_cached_find_is_served_from_redis(self, pg_engine: AsyncEngine) -> None:
         iid = _iid("cached")
@@ -218,6 +272,7 @@ class TestFinders:
         platform = await make_integration(_iid("platform"))
         await repo.create(_integration(a, "A"))
         await repo.create(_integration(b, "B", is_public=True))
+        await repo.create(_integration(_iid("unasked"), "Unasked", is_public=True))
 
         found = await repo.find_by_ids([a, b, platform, "gmail", _iid("missing")])
         public = await repo.community_by_ids([a, b, platform])
@@ -225,30 +280,71 @@ class TestFinders:
         assert {i.integration_id for i in found} == {a, b}
         assert [i.integration_id for i in public] == [b]
 
+    async def test_get_by_creator_needs_the_id_as_well_as_the_creator(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        await repo.create(_integration(_iid("mine"), "Mine", created_by=owner))
+
+        assert await repo.get_by_creator(_iid("absent"), owner) is None
+
+    async def test_platform_rows_are_not_listed_deleted_or_found_as_custom(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        platform, custom = _iid("pl"), _iid("cu")
+        keyed = MCPConfig(server_url="https://host/mcp", server_url_normalized="https://host/mcp")
+        await repo.create(
+            _integration(
+                platform,
+                "Listed",
+                source="platform",
+                is_public=True,
+                created_by=owner,
+                mcp_config=keyed,
+            )
+        )
+        await repo.create(_integration(custom, "Custom", created_by=owner))
+        unpublished = _iid("up")
+        await repo.create(
+            _integration(unpublished, "Unpublished", source="platform", created_by=owner)
+        )
+
+        assert await repo.get_custom_for_user(platform, owner) is None
+        assert await repo.get_custom_for_user(_iid("absent"), owner) is None
+        assert await repo.find_custom_by_server_url("https://host/mcp", owner) is None
+        assert (
+            await repo.publish(
+                unpublished, created_by=owner, category="dev", name="Unpublished", content=None
+            )
+            is None
+        )
+        assert await repo.delete_custom(platform, owner) is False
+        assert await repo.get(platform) is not None
+        assert platform not in {i.integration_id for i in await repo.list_public_custom()}
+        assert platform in await repo.platform_ids()
+        assert custom not in await repo.platform_ids()
+
+    @pytest.mark.usefixtures("scans_in_heap_order")
     async def test_list_public_custom_newest_first_and_by_category(self) -> None:
-        await repo.create(
-            _integration(
-                _iid("old"),
-                "Old",
-                is_public=True,
-                category="dev",
-                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+        for month in (4, 2, 6, 3, 5, 1):
+            await repo.create(
+                _integration(
+                    _iid(f"m{month}"),
+                    f"M{month}",
+                    is_public=True,
+                    category="dev",
+                    created_at=datetime(2026, month, 1, tzinfo=UTC),
+                )
             )
-        )
-        await repo.create(
-            _integration(
-                _iid("new"),
-                "New",
-                is_public=True,
-                category="dev",
-                created_at=datetime(2026, 2, 1, tzinfo=UTC),
-            )
-        )
-        await repo.create(_integration(_iid("priv"), "Priv"))
+        await repo.create(_integration(_iid("priv"), "Priv", category="dev"))
         await repo.create(_integration(_iid("other"), "Other", is_public=True, category="comms"))
 
-        assert [i.name for i in await repo.list_public_custom("dev")] == ["New", "Old"]
-        assert {i.name for i in await repo.list_public_custom("all")} == {"New", "Old", "Other"}
+        in_dev = [i.name for i in await repo.list_public_custom("dev")]
+        everywhere = [i.name for i in await repo.list_public_custom("all")]
+
+        assert in_dev == ["M6", "M5", "M4", "M3", "M2", "M1"]
+        assert sorted(everywhere) == sorted([*in_dev, "Other"])
 
 
 class TestWrites:
@@ -318,6 +414,53 @@ class TestWrites:
 
         assert first_slug is not None
         assert second_slug == f"{first_slug}-2"
+
+    async def test_a_publish_waits_only_for_a_lock_held_on_its_own_slug(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        owner = await make_user(new_object_id())
+        held, free = _iid("lh"), _iid("lf")
+        await repo.create(_integration(held, "Held Name", created_by=owner))
+        await repo.create(_integration(free, "Free Name", created_by=owner))
+        publish_held = repo.publish(
+            held, created_by=owner, category="dev", name="Held Name", content=None
+        )
+
+        async with _holding_advisory_lock(
+            pg_engine, INTEGRATION_SLUG_LOCK_CLASS, generate_integration_slug("Held Name", "dev")
+        ):
+            waiting = asyncio.create_task(publish_held)
+            free_slug = await repo.publish(
+                free, created_by=owner, category="dev", name="Free Name", content=None
+            )
+            still_waiting = await _is_still_waiting(waiting)
+        held_slug = await asyncio.wait_for(waiting, timeout=5)
+
+        assert still_waiting
+        assert (free_slug, held_slug) == ("free-name-mcp-dev", "held-name-mcp-dev")
+
+    async def test_publish_falls_back_to_an_id_suffix_once_every_numbered_slug_is_taken(
+        self, make_user: MakeUser
+    ) -> None:
+        owner = await make_user(new_object_id())
+        category = uuid.uuid4().hex[:12]
+        base = generate_integration_slug("Crowded", category)
+        for slug in (base, *(f"{base}-{n}" for n in range(2, 100))):
+            await repo.create(
+                _integration(_iid("held"), "Held", is_public=True, category=category, slug=slug)
+            )
+        last, beyond = _iid("last"), _iid("beyond")
+        for iid in (last, beyond):
+            await repo.create(_integration(iid, "Crowded", created_by=owner))
+
+        slugs = [
+            await repo.publish(
+                iid, created_by=owner, category=category, name="Crowded", content=None
+            )
+            for iid in (last, beyond)
+        ]
+
+        assert slugs == [f"{base}-100", f"{base}-{beyond[:6]}"]
 
     async def test_publish_and_unpublish(self, make_user: MakeUser) -> None:
         owner = await make_user(new_object_id())
@@ -436,6 +579,46 @@ class TestCreatorJoin:
             is None
         )
 
+    async def test_each_listing_carries_its_own_creator_once(
+        self, make_user: MakeUser, pg_engine: AsyncEngine
+    ) -> None:
+        first, second = await make_user(new_object_id()), await make_user(new_object_id())
+        async with pg_engine.begin() as connection:
+            for user, name in ((first, "First"), (second, "Second")):
+                await connection.execute(
+                    text("UPDATE users SET name = :n WHERE id = :u"), {"n": name, "u": user}
+                )
+        iid, slug = _iid("owned"), f"owned-{uuid.uuid4().hex}"
+        await repo.create(_integration(iid, "Owned", is_public=True, slug=slug, created_by=second))
+
+        by_slug = await repo.get_public_by_slug(slug)
+        listed = await repo.community_by_ids([iid])
+
+        assert by_slug is not None and by_slug.creator is not None
+        assert by_slug.creator.name == "Second"
+        assert [i.creator.name for i in listed if i.creator] == ["Second"]
+        assert await repo.get_public_by_slug(f"unheld-{uuid.uuid4().hex}") is None
+
+    @pytest.mark.usefixtures("scans_in_heap_order")
+    async def test_a_public_id_prefix_is_matched_literally_and_resolves_the_oldest(self) -> None:
+        token = uuid.uuid4().hex
+        for month in (4, 2, 1, 3, 5, 6):
+            await repo.create(
+                _integration(
+                    f"{token}-{month}",
+                    "Match",
+                    is_public=True,
+                    created_at=datetime(2026, month, 1, tzinfo=UTC),
+                )
+            )
+        await repo.create(_integration(_iid("private"), "Private"))
+
+        found = await repo.get_public_by_id_prefix(token)
+
+        assert found is not None and found.integration_id == f"{token}-1"
+        assert await repo.get_public_by_id_prefix(f"{token[:4]}%") is None
+        assert await repo.get_public_by_id_prefix(f"{token[:2]}_{token[3:6]}") is None
+
     async def test_get_public_by_id_prefix_and_community_by_ids(self) -> None:
         a, b = f"AbCdEf-{uuid.uuid4().hex}", _iid("b")
         await repo.create(_integration(a, "A", is_public=True))
@@ -506,6 +689,116 @@ class TestCreatorJoin:
         assert [i.name for i in by_popular] == ["Alpha"]
 
 
+class TestCommunityListings:
+    async def test_a_search_reaches_every_field_and_only_the_integrations_own_tools(self) -> None:
+        token = uuid.uuid4().hex
+        wanted = {
+            _iid("name"): {"name": f"Name {token}"},
+            _iid("desc"): {"description": f"about {token}"},
+            _iid("tname"): {"tools": [StoredIntegrationTool(name=f"tool_{token}")]},
+            _iid("tdesc"): {
+                "tools": [StoredIntegrationTool(name="t", description=f"does {token}")]
+            },
+        }
+        for iid, fields in wanted.items():
+            await repo.create(_integration(iid, **{"name": "Plain", "is_public": True, **fields}))
+        await repo.create(
+            _integration(
+                _iid("decoy"),
+                "Decoy",
+                is_public=True,
+                tools=[StoredIntegrationTool(name="plain", description="nothing")],
+            )
+        )
+
+        found = await repo.community_search(token, "all", offset=0, limit=10)
+
+        assert await repo.count_community_search(token, "all") == 4
+        assert {i.integration_id for i in found} == set(wanted)
+
+    async def test_a_search_matches_wildcard_characters_literally_in_every_field(self) -> None:
+        token = f"x{uuid.uuid4().hex[:8]}"
+        lookalike = f"{token}-zz"
+        literal_hit = _iid("literal")
+        await repo.create(_integration(literal_hit, f"has {token}%z", is_public=True))
+        for fields in (
+            {"name": lookalike},
+            {"description": lookalike},
+            {"tools": [StoredIntegrationTool(name=lookalike)]},
+            {"tools": [StoredIntegrationTool(name="t", description=lookalike)]},
+        ):
+            await repo.create(
+                _integration(_iid("look"), **{"name": "Lookalike", "is_public": True, **fields})
+            )
+
+        found = await repo.community_search(f"{token}%z", "all", offset=0, limit=10)
+
+        assert await repo.count_community_search(f"{token}%z", "all") == 1
+        assert [i.integration_id for i in found] == [literal_hit]
+
+    async def test_search_and_browse_are_narrowed_to_one_category(self) -> None:
+        token = uuid.uuid4().hex
+        for category in ("dev", "dev", "comms"):
+            await repo.create(
+                _integration(
+                    _iid(category),
+                    f"Tool {token}",
+                    is_public=True,
+                    category=category,
+                    published_at=datetime(2026, 1, 1, tzinfo=UTC),
+                )
+            )
+
+        for category, expected in (("dev", 2), ("comms", 1), ("all", 3)):
+            searched = await repo.community_search(token, category, offset=0, limit=10)
+            assert len(searched) == expected
+            assert await repo.count_community_search(token, category) == expected
+        browsed = await repo.community_browse("name", "dev", offset=0, limit=10)
+        assert {i.category for i in browsed} == {"dev"}
+        assert await repo.count_community_browse("dev") == 2
+        assert await repo.count_community_browse("comms") == 1
+
+    async def test_search_and_browse_pages_honour_offset_and_limit(
+        self, make_user: MakeUser
+    ) -> None:
+        token = uuid.uuid4().hex
+        for name, clones in (("Low", 0), ("Mid", 1), ("Top", 2)):
+            iid = _iid(name)
+            await repo.create(
+                _integration(
+                    iid,
+                    f"{name} {token}",
+                    is_public=True,
+                    category=token,
+                    published_at=datetime(2026, 1, 1, tzinfo=UTC),
+                )
+            )
+            await _clone(make_user, iid, times=clones)
+
+        searched = await repo.community_search(token, token, offset=1, limit=1)
+        browsed = await repo.community_browse("popular", token, offset=0, limit=2)
+        unknown_sort = await repo.community_browse("no-such-sort", token, offset=0, limit=10)
+
+        assert [i.clone_count for i in searched] == [1]
+        assert [i.clone_count for i in browsed] == [2, 1]
+        assert [i.clone_count for i in unknown_sort] == [2, 1, 0]
+
+    async def test_listings_order_by_clone_count_in_either_direction(
+        self, make_user: MakeUser
+    ) -> None:
+        token = uuid.uuid4().hex
+        for name, clones in (("Two", 2), ("Zero", 0), ("One", 1)):
+            iid = _iid(name)
+            await repo.create(_integration(iid, name, is_public=True, category=token))
+            await _clone(make_user, iid, times=clones)
+
+        ascending = await repo._find_with_creators(
+            IntegrationRow.category == token, sort=[("clone_count", ASCENDING)]
+        )
+
+        assert [i.clone_count for i in ascending] == [0, 1, 2]
+
+
 class TestStoredTools:
     async def test_store_tools_replaces_and_keeps_order(
         self, make_integration: MakeIntegration
@@ -518,6 +811,54 @@ class TestStoredTools:
 
         assert await repo.get_tools(iid) == many
         assert await repo.get_tools(_iid("absent")) == []
+
+    async def test_tools_read_back_in_stored_position_wherever_they_are_read(
+        self, make_integration: MakeIntegration, pg_engine: AsyncEngine
+    ) -> None:
+        custom, platform = _iid("ordered"), await make_integration(_iid("ordered-pl"))
+        names = ["a", "b", "c"]
+        await repo.create(
+            _integration(custom, "Ordered", tools=[StoredIntegrationTool(name=n) for n in names])
+        )
+        await repo.store_tools(platform, [StoredIntegrationTool(name=n) for n in names])
+        async with pg_engine.begin() as connection:
+            await connection.execute(text("UPDATE integration_tools SET position = position + 10"))
+            await connection.execute(text("UPDATE integration_tools SET position = 12 - position"))
+
+        [document] = await repo.find_by_ids([custom])
+        [record] = await repo.tools_by_ids([platform])
+
+        assert [t.name for t in document.tools] == ["c", "b", "a"]
+        assert [t.name for t in record.tools] == ["c", "b", "a"]
+        assert [t.name for t in await repo.get_tools(platform)] == ["c", "b", "a"]
+
+    async def test_a_tools_store_waits_only_for_a_lock_held_on_its_own_integration(
+        self, make_integration: MakeIntegration, pg_engine: AsyncEngine
+    ) -> None:
+        held, free = await make_integration(_iid("held")), await make_integration(_iid("free"))
+        tool = [StoredIntegrationTool(name="t")]
+
+        async with _holding_advisory_lock(pg_engine, INTEGRATION_TOOLS_LOCK_CLASS, held):
+            waiting = asyncio.create_task(repo.store_tools(held, tool))
+            await repo.store_tools(free, tool)
+            still_waiting = await _is_still_waiting(waiting)
+        await asyncio.wait_for(waiting, timeout=5)
+
+        assert still_waiting
+        assert await repo.get_tools(held) == tool
+
+    async def test_a_batch_naming_one_id_twice_stores_the_later_tools(
+        self, make_integration: MakeIntegration
+    ) -> None:
+        iid = await make_integration(_iid("twice"))
+        first, second = (
+            [StoredIntegrationTool(name="first")],
+            [StoredIntegrationTool(name="second")],
+        )
+
+        await repo.store_tools_batch([(iid, first), (iid, second)])
+
+        assert await repo.get_tools(iid) == second
 
     async def test_a_store_racing_an_uncommitted_store_of_the_same_id_replaces_it(
         self, make_integration: MakeIntegration
