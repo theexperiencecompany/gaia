@@ -14,6 +14,7 @@ between those two — runs for real. Nothing here runs mutmut.
 """
 
 from collections.abc import Callable
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -99,13 +100,20 @@ def harness(tmp_path: Path) -> PlanRun:
     def run(
         matrix: list[dict[str, object]],
         measured: dict[str, dict[str, float]] | None = None,
+        proofs: dict[str, dict[str, str]] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
         # measured: run id -> {module: seconds}, as `history` lands earlier runs' shards.
+        # proofs: run id -> {module: proof key}, the clean modules those shards proved.
         history = tmp_path / "history"
+        shutil.rmtree(history, ignore_errors=True)
         for run_id, durations in (measured or {}).items():
             shard = history / run_id / "mutation-durations-0"
             shard.mkdir(parents=True)
             (shard / "shard.durations.json").write_text(json.dumps(durations))
+        for run_id, proven in (proofs or {}).items():
+            shard = history / run_id / "mutation-durations-1"
+            shard.mkdir(parents=True)
+            (shard / "shard.proofs.json").write_text(json.dumps(proven))
         # The changed-file list the real `matrix` filtering runs over: every
         # module in the fixture, under the apps/api/app/ prefix it selects on.
         _stub_changes(
@@ -125,6 +133,7 @@ def harness(tmp_path: Path) -> PlanRun:
                 "PATH": "/usr/bin:/bin",
                 "GITHUB_OUTPUT": str(github_output),
                 "MUTATION_HISTORY_DIR": str(history),
+                "MUTATION_PROOFS_OUT": str(tmp_path / "carried.proofs.json"),
             },
         )
         outputs = dict(
@@ -774,6 +783,7 @@ def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) ->
             "GH_CALLS": str(calls),
             "GITHUB_REPOSITORY": "acme/gaia",
             "PR_BRANCH": "feat/x",
+            "PR_NUMBER": "2241",
             "MUTATION_HISTORY_DIR": str(history),
         },
     )
@@ -784,4 +794,127 @@ def test_history_lands_the_durations_of_this_prs_earlier_runs(tmp_path: Path) ->
     assert [line.split()[2] for line in downloads] == ["9", "7", "5"]
     assert all("-p mutation-durations-*" in line for line in downloads)
     assert "branch=feat/x&event=pull_request" in calls.read_text()
+    # Runs are kept only when they belong to this PR, not to another that reused the branch name.
+    assert "index(2241)" in calls.read_text()
     assert "1 module(s) measured across 3 run(s)" in process.stdout
+
+
+# ---------------------------------------------------------------------------
+# Reuse — a module this PR already proved clean, at the same content, is not
+# mutated again. #2232 changed 513 modules: about 10 hours of mutation that
+# every push repeated in full, past what 24 shards can finish, so 121 modules
+# never reached a verdict at all.
+# ---------------------------------------------------------------------------
+
+REUSED_MODULE = "app/a.py"
+REUSED_TEST = "tests/unit/test_a.py"
+
+
+def _sandbox_key(tmp_path: Path, entry: dict[str, object]) -> str:
+    """Compute `entry`'s proof key with the sandboxed planner's own code."""
+    spec = importlib.util.spec_from_file_location(
+        "sandbox_mutation", tmp_path / "scripts" / "ci" / "mutation.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # Registered first: its dataclasses resolve their own module while they are built.
+    sys.modules[spec.name] = module
+    sys.path.insert(0, str(tmp_path / "scripts" / "ci"))
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(tmp_path / "scripts" / "ci"))
+        del sys.modules[spec.name]
+    return str(module.ModuleWork.from_matrix(entry).proof_key())
+
+
+def _write(tmp_path: Path, relative: str, text: str) -> None:
+    path = tmp_path / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+class TestReuse:
+    @pytest.fixture
+    def proven(self, tmp_path: Path, harness: PlanRun) -> dict[str, object]:
+        _write(tmp_path, f"apps/api/{REUSED_MODULE}", "def f():\n    return 1\n")
+        _write(tmp_path, f"apps/api/{REUSED_TEST}", "def test_f():\n    assert f() == 1\n")
+        _write(tmp_path, "apps/api/tests/conftest.py", "")
+        return _entry(REUSED_MODULE, [REUSED_TEST], [2])
+
+    def test_a_module_proven_at_the_same_content_is_not_mutated_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        process, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        assert process.returncode == 0, process.stderr
+        assert outputs["count"] == "0"
+        assert REUSED_MODULE in process.stdout
+
+    def test_a_reused_proof_is_carried_into_this_runs_artifact(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        carried = json.loads((tmp_path / "carried.proofs.json").read_text())
+        assert carried == {REUSED_MODULE: key}
+
+    def test_only_the_unproven_modules_are_planned(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+        fresh = _entry("app/b.py", [UNIT_TEST], [1])
+
+        _, outputs = harness([proven, fresh], proofs={"101": {REUSED_MODULE: key}})
+
+        assert [[m["module"] for m in group] for group in _groups(outputs)] == [["app/b.py"]]
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            f"apps/api/{REUSED_MODULE}",
+            f"apps/api/{REUSED_TEST}",
+            "apps/api/tests/conftest.py",
+            "apps/api/tests/helpers.py",
+            "uv.lock",
+            "scripts/ci/lib/mutation_report.py",
+            "scripts/test/mutmut_decorated_patch.py",
+            "scripts/test/mutmut_diff_scope.py",
+            "scripts/test/mutmut_new_helper.py",
+            "apps/api/tests/hypothesis_profiles.py",
+        ],
+    )
+    def test_a_change_to_anything_the_proof_rests_on_mutates_it_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object], changed: str
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+        target = tmp_path / changed
+        _write(tmp_path, changed, (target.read_text() if target.exists() else "") + "\n# edit\n")
+
+        _, outputs = harness([proven], proofs={"101": {REUSED_MODULE: key}})
+
+        assert outputs["count"] == "1"
+
+    def test_new_changed_lines_in_a_proven_module_mutate_it_again(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        _, outputs = harness(
+            [_entry(REUSED_MODULE, [REUSED_TEST], [1, 2])], proofs={"101": {REUSED_MODULE: key}}
+        )
+
+        assert outputs["count"] == "1"
+
+    def test_a_proof_for_another_module_proves_nothing(
+        self, tmp_path: Path, harness: PlanRun, proven: dict[str, object]
+    ) -> None:
+        key = _sandbox_key(tmp_path, proven)
+
+        _, outputs = harness([proven], proofs={"101": {"app/other.py": key}})
+
+        assert outputs["count"] == "1"
