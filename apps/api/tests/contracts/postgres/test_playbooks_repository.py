@@ -355,7 +355,12 @@ class TestHealAttemptsAndDeletes:
             WORKFLOW_ID, USER_ID, playbook_id=first.playbook_id, revision=first.revision
         )
 
+        current = await repo.increment_heal_attempts(
+            WORKFLOW_ID, USER_ID, playbook_id=second.playbook_id, revision=second.revision
+        )
+
         assert counted is not None and counted.heal_attempts == 1
+        assert current is not None and current.heal_attempts == 2
         assert stale is None
         assert (second.revision, second.heal_attempts) == (2, 1)
         assert (
