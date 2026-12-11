@@ -172,6 +172,11 @@ class TestCompleteOnboarding:
 
         assert response.status_code == 200
         assert log.set.call_args_list[0].kwargs["user"] == {"id": FAKE_USER_ID}
+        assert log.set.call_args_list[0].kwargs["onboarding"] == {
+            "operation": "complete",
+            "is_complete": True,
+            "timezone": "UTC",
+        }
         user_id, submitted = mock_complete.await_args.args
         assert user_id == FAKE_USER_ID
         assert submitted.profession == "Developer"

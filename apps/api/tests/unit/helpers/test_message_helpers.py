@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import SystemMessage
 import pytest
+import time_machine
 
 from app.agents.prompts.workflow_prompts import (
     TRIGGERED_ACCOUNT_SECTION,
@@ -15,6 +16,7 @@ from app.constants.waits import WAIT_MET_CONTEXT_KEY
 from app.constants.workflows import WorkflowDelivery
 from app.helpers.message_helpers import (
     _uploaded_file_lines,
+    build_current_time_message,
     create_system_message,
     format_calendar_event_context,
     format_files_list,
@@ -26,6 +28,24 @@ from app.models.calendar_models import GoogleCalendarEventDateTime
 from app.models.message_models import FileData, SelectedCalendarEventData, SelectedWorkflowData
 from app.models.workflow_models import WorkflowStep
 from shared.py.conversation_wire import ReplyToMessageData
+
+
+class TestBuildCurrentTimeMessage:
+    @time_machine.travel("2026-03-04T09:30:00+00:00", tick=False)
+    def test_states_the_utc_and_the_users_local_time_to_the_minute(self) -> None:
+        message = build_current_time_message("Pacific/Honolulu")
+
+        assert message.content == (
+            "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]\n"
+            "[User Local Time (Pacific/Honolulu): Tuesday, March 03, 2026, 23:30]"
+        )
+
+    @time_machine.travel("2026-03-04T09:30:00+00:00", tick=False)
+    def test_a_zone_it_cannot_resolve_leaves_only_the_utc_line(self) -> None:
+        message = build_current_time_message("Not/AZone")
+
+        assert message.content == "[Current UTC Time: Wednesday, March 04, 2026, 09:30 UTC]"
+
 
 # ---------------------------------------------------------------------------
 # create_system_message

@@ -185,6 +185,47 @@ class TestGetActivity:
 
         assert (await get_activity(USER, 5, UTC_ZONE)).streak == 2
 
+    async def test_an_idle_today_does_not_break_the_streak_running_up_to_yesterday(
+        self, rollups: AsyncMock
+    ) -> None:
+        rollups.return_value = [_row(date(2026, 3, 2), count=1), _row(date(2026, 3, 3), count=1)]
+
+        assert (await get_activity(USER, 5, UTC_ZONE)).streak == 2
+
+    async def test_a_zero_count_today_does_not_break_the_streak_running_up_to_yesterday(
+        self, rollups: AsyncMock
+    ) -> None:
+        rollups.return_value = [_row(date(2026, 3, 3), count=1), _row(TODAY, count=0)]
+
+        assert (await get_activity(USER, 5, UTC_ZONE)).streak == 1
+
+    async def test_a_utc_window_of_exactly_the_percentile_span_reuses_its_total(
+        self, rollups: AsyncMock
+    ) -> None:
+        rollups.return_value = [_row(TODAY, count=7)]
+
+        await get_activity(USER, 30, UTC_ZONE)
+
+        assert rollups.await_count == 1
+
+    async def test_the_percentile_window_starts_on_a_utc_day_whatever_zone_the_server_runs_in(
+        self, rollups: AsyncMock, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """09:30 UTC on Mar 4 is Mar 3 in Honolulu, yet the thirty-day UTC window still starts Feb 3."""
+        rollups.return_value = [_row(TODAY, count=100)]
+        monkeypatch.setenv("TZ", "Pacific/Honolulu")
+        time.tzset()
+        try:
+            with patch.object(
+                llm_calls_repository, "rank_thresholds", AsyncMock(return_value={})
+            ) as ranks:
+                await get_activity(USER, 365, UTC_ZONE)
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+        assert ranks.await_args.args[0] == date(2026, 2, 3)
+
     async def test_an_empty_window_is_a_zero_filled_grid(self, rollups: AsyncMock) -> None:
         result = await get_activity(USER, 4, UTC_ZONE)
 

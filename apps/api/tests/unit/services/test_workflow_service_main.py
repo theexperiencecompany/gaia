@@ -721,6 +721,13 @@ class TestCreateWorkflowStoresWhatWasAsked:
         assert stored.integration_ids == ["gmail"]
         self.filter_ids.assert_awaited_once_with(["gmail", "made-up"])
 
+    async def test_the_origin_the_caller_named_is_stored(self):
+        await WorkflowService.create_workflow(
+            _make_create_request(), USER_ID, created_via=WorkflowOrigin.CHAT_AGENT
+        )
+
+        assert self.create.await_args.args[0].created_via == WorkflowOrigin.CHAT_AGENT
+
     async def test_a_workflow_with_no_description_is_stored_with_an_empty_one(self):
         await _create(_make_create_request(description=None), USER_ID)
 
