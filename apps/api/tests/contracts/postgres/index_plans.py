@@ -146,12 +146,15 @@ class StatementRecorder:
             self.statements[statement] = IssuedStatement(finder, statement, parameters)
 
 
-def _scan_nodes(plan: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
-    yield plan
+def _scan_nodes(
+    plan: Mapping[str, object], merge_cond: str = ""
+) -> Iterator[tuple[Mapping[str, object], str]]:
+    """Yield every node with the merge condition of the merge join directly above it."""
+    yield plan, merge_cond
     children = plan.get("Plans", [])
     if isinstance(children, list):
         for child in children:
-            yield from _scan_nodes(child)
+            yield from _scan_nodes(child, str(plan.get("Merge Cond", "")))
 
 
 @dataclass(frozen=True)
@@ -173,6 +176,10 @@ class IndexCatalog:
         names = set(_WORD.findall(predicate))
         return not names & self.leading.get(str(node.get("Relation Name")), frozenset())
 
+    def serves_join(self, table: str, merge_cond: str) -> bool:
+        """Return whether a merge join walks this table's index for a key the index leads with."""
+        return bool(set(_WORD.findall(merge_cond)) & self.leading.get(table, frozenset()))
+
 
 def unindexed_scans(
     issued: IssuedStatement, plan: Mapping[str, object], catalog: IndexCatalog
@@ -181,13 +188,15 @@ def unindexed_scans(
     if issued.finder in UNJUDGED_FINDERS:
         return []
     found: list[UnindexedScan] = []
-    for node in _scan_nodes(plan):
+    for node, merge_cond in _scan_nodes(plan):
         kind = str(node.get("Node Type"))
         table = str(node.get("Relation Name"))
         predicate = node.get("Filter")
         if predicate is None or table in SMALL_TABLES:
             continue
         walked = kind in _INDEX_SCANS and "Index Cond" not in node
+        if walked and catalog.serves_join(table, merge_cond):
+            continue
         if kind == "Seq Scan" or (walked and catalog.walk_is_judged(node, str(predicate))):
             scan = kind if kind == "Seq Scan" else f"{kind} of {node.get('Index Name')}"
             found.append(UnindexedScan(issued.finder, table, scan, str(predicate), issued.sql))
