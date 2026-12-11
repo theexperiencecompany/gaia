@@ -1063,13 +1063,13 @@ def write_history(
 
     A split module's parts run in different shards, so no one shard proves the module.
     """
+    # A run stopped at its cap or the deadline measured the cap, not the module.
     durations.write_text(
         json.dumps(
             {
                 run.work.label: run.seconds
-                for run in runs
-                # A part killed at its cap measured the cap, not the part.
-                if not run.not_started and run.exit_code not in report.TIMEOUT_EXIT_CODES
+                for run, verdict in zip(runs, verdicts, strict=True)
+                if verdict.status != Status.TIMED_OUT
             }
         )
     )

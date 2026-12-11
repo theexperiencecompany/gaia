@@ -191,16 +191,22 @@ def test_every_worker_up_to_the_cap_gets_its_own_redis_db_even_on_a_pinned_url()
         assert 0 not in dbs, pinned
 
 
-def test_a_part_killed_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> None:
-    """Regression: three parts timed out at a short cap recorded 2 s each, a -34 s module."""
-    killed = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="1-3", part=1, parts=2)
-    finished = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="4-9", part=2, parts=2)
+def test_a_part_stopped_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> None:
+    """Regression: capped parts (exit 1, like survivors) still summed into the module's cost."""
+    capped = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="1-3", part=1, parts=3)
+    survived = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="4-6", part=2, parts=3)
+    clean = mutation.ModuleWork("app/x.py", (), "1-9", 9, scope="7-9", part=3, parts=3)
     runs = [
-        mutation.ModuleRun(killed, exit_code=124, seconds=2.0),
-        mutation.ModuleRun(finished, exit_code=0, seconds=300.0),
+        mutation.ModuleRun(capped, exit_code=1, seconds=2.0),
+        mutation.ModuleRun(survived, exit_code=1, seconds=250.0),
+        mutation.ModuleRun(clean, exit_code=0, seconds=300.0),
+    ]
+    verdicts = [
+        mutation_report.ModuleVerdict(module="app/x.py", status=status, path="apps/api/app/x.py")
+        for status in (mutation.Status.TIMED_OUT, mutation.Status.SURVIVORS, mutation.Status.PASS)
     ]
     durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
 
-    mutation.write_history([killed, finished], runs, [], durations)
+    mutation.write_history([capped, survived, clean], runs, verdicts, durations)
 
-    assert json.loads(durations.read_text()) == {finished.label: 300.0}
+    assert json.loads(durations.read_text()) == {survived.label: 250.0, clean.label: 300.0}
