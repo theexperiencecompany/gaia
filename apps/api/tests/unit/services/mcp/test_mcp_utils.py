@@ -583,6 +583,45 @@ class TestAnAuthFailureInsideAResult:
         )
 
     @pytest.mark.regression
+    async def test_an_unavailable_renewal_lock_keeps_the_grant_and_returns_the_result(self) -> None:
+        tool = self._posthog_tool(
+            AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))
+        )
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=MagicMock(),
+            reconnect_and_retry=AsyncMock(),
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(
+                side_effect=mcp_errors.OAuthGrantLockUnavailableError("posthog")
+            ),
+        )
+
+        assert await wrapped._arun() == self.REJECTION
+
+    @pytest.mark.regression
+    async def test_the_session_a_rejecting_reconnect_opened_is_evicted_before_the_renewal(
+        self,
+    ) -> None:
+        tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
+        evict = MagicMock()
+        reconnect = AsyncMock(
+            side_effect=[mcp_errors.McpToolResultError(self.REJECTION), "schema: events"]
+        )
+
+        wrapped = wrap_tool_with_null_filter(
+            tool,
+            on_connection_error=evict,
+            reconnect_and_retry=reconnect,
+            result_auth_error_codes=("INVALID_API_KEY",),
+            renew_rejected_grant=AsyncMock(return_value=True),
+        )
+        await wrapped._arun()
+
+        assert evict.call_count == 2
+
+    @pytest.mark.regression
     async def test_a_reconnect_after_a_connection_error_still_reads_declared_codes(self) -> None:
         tool = self._posthog_tool(AsyncMock(side_effect=Exception("connection closed")))
         reconnect = AsyncMock(side_effect=mcp_errors.McpToolResultError(self.REJECTION))

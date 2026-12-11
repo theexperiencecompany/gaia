@@ -24,6 +24,7 @@ from app.models.mcp_config import McpToolProvenance
 from app.services.mcp.mcp_errors import (
     MCPAuthorizationRequiredError,
     McpToolResultError,
+    OAuthGrantLockUnavailableError,
     response_status,
 )
 from app.utils.errors import IntegrationNotConnectedError
@@ -162,6 +163,8 @@ async def _renew_and_retry_rejected_result(
         renewed = await recovery.renew_grant()
     except MCPAuthorizationRequiredError as dead_grant:
         raise _sign_in_required(tool, rejection) from dead_grant
+    except OAuthGrantLockUnavailableError:
+        return rejection.content
     if not renewed:
         return rejection.content
     return await _retry_after_reconnect(tool, recovery.reconnect, filtered_kwargs, codes)
@@ -277,7 +280,7 @@ def wrap_tool_with_null_filter(
                         reconnect_and_retry,
                         filtered_kwargs,
                         result_auth_error_codes,
-                        renew_first=recovery._replace(evict=None),
+                        renew_first=recovery,
                     )
 
                 if is_auth_error:
