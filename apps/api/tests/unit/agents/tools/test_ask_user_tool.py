@@ -37,7 +37,6 @@ KEPT = WaitDocument(
     waiter=WaiterKind.TODO,
     waiter_id="todo-1",
     created_at=datetime(2026, 12, 5, tzinfo=UTC),
-    number=1,
 )
 
 

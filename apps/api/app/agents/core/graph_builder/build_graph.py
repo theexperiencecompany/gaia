@@ -39,6 +39,7 @@ from app.agents.tools.discovery_tools import search_public_workflows
 from app.agents.tools.executor_tool import call_executor, cancel_executor
 from app.agents.tools.finish_task_tool import finish_task
 from app.agents.tools.integration_tool import find_integrations
+from app.agents.tools.open_items_tool import answer_open_item
 from app.agents.tools.subagent_control_tool import (
     cancel_subagent,
     list_running_subagents,
@@ -321,11 +322,12 @@ def comms_tools() -> dict[str, BaseTool]:
 
     The discovery pair (find_integrations, search_public_workflows) are read-only catalogue lookups, so they do not breach
     "delegate every real ask". Connecting an integration is a real ask and
-    goes to the executor.
+    goes to the executor. answer_open_item records the user's own answer to what waits on them.
     """
     return {
         "call_executor": call_executor,
         "cancel_executor": cancel_executor,
+        answer_open_item.name: answer_open_item,
         "find_integrations": find_integrations,
         "search_public_workflows": search_public_workflows,
         **{lookup.name: lookup for lookup in COMMS_LOOKUPS},

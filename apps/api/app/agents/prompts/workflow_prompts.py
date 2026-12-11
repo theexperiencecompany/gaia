@@ -358,3 +358,20 @@ WORKFLOW_DELIVERY_SECTIONS: dict[WorkflowDelivery, str] = {
     WorkflowDelivery.BRIEF: WORKFLOW_BRIEF_NOTIFY_SECTION,
     WorkflowDelivery.SILENT: WORKFLOW_SILENT_NOTIFY_SECTION,
 }
+
+# =============================================================================
+# A DRAFT THE USER CONFIRMS
+# =============================================================================
+
+#: Told to the executor when a draft needs the user's yes: the approval is the confirmation.
+DRAFT_READY_INSTRUCTION = (
+    "The workflow is drafted but not created. Create it by calling {tool} with the draft's "
+    "fields exactly as given; that call asks the user to approve it, and the user can edit "
+    "the draft before approving. Do not describe it as created until that call succeeds."
+)
+#: Added for an integration trigger, whose settings the draft cannot know.
+DRAFT_TRIGGER_SETTINGS_INSTRUCTION = (
+    " Its trigger needs settings first: search_triggers lists the trigger's config fields. "
+    "Ask the user for each required one they have not given, then put them in "
+    "trigger_config.trigger_data (with its trigger_name) before calling it."
+)

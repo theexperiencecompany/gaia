@@ -6589,6 +6589,7 @@ export interface components {
          * @description Body for a button approval decision (approve/deny, with scope and feedback).
          */
         ApprovalDecisionRequest: {
+            args?: components["schemas"]["DraftedWorkflow"] | null;
             /**
              * Decision
              * @enum {string}
@@ -10063,11 +10064,6 @@ export interface components {
              */
             description?: string | null;
             /**
-             * Draft Id
-             * @description The chat draft this workflow was created from, so what waited on it resumes.
-             */
-            draft_id?: string | null;
-            /**
              * Generate Immediately
              * @description Generate steps immediately vs background
              * @default false
@@ -10085,7 +10081,7 @@ export interface components {
             icon_color?: string | null;
             /**
              * Integration Ids
-             * @description Integration ids this workflow uses — picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
              */
             integration_ids?: string[] | null;
             /**
@@ -10870,6 +10866,51 @@ export interface components {
             kind: "dormant_todos";
             /** Todo Count */
             todo_count: number;
+        };
+        /**
+         * DraftedWorkflow
+         * @description A workflow as the user reviews it before it is created: what an approval of a draft may carry.
+         */
+        DraftedWorkflow: {
+            /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
+            delivery: components["schemas"]["WorkflowDelivery"];
+            /**
+             * Description
+             * @description Short optional display description (1-2 sentences)
+             */
+            description?: string | null;
+            /**
+             * Icon
+             * @description User-chosen icon slug (gaia-icons component name)
+             */
+            icon?: string | null;
+            /**
+             * Icon Color
+             * @description Hex color for the user-chosen icon
+             */
+            icon_color?: string | null;
+            /**
+             * Integration Ids
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             */
+            integration_ids?: string[] | null;
+            /**
+             * Prompt
+             * @description Detailed execution instructions for the AI
+             */
+            prompt: string;
+            /**
+             * Runs Only When
+             * @description GAIA's drafted condition for an integration trigger, stored as GAIA's gate
+             */
+            runs_only_when?: string | null;
+            /**
+             * Title
+             * @description Title of the workflow
+             */
+            title: string;
+            /** @description Trigger configuration */
+            trigger_config: components["schemas"]["TriggerConfig"];
         };
         /**
          * EditionChoice
@@ -21683,7 +21724,7 @@ export interface components {
         };
         /**
          * WorkflowDraftData
-         * @description The workflow_draft card the user reviews before the workflow is created.
+         * @description A workflow_draft card from before drafts were asked as approvals; kept so old chats still render.
          */
         WorkflowDraftData: {
             /** Cron Expression */
@@ -21691,8 +21732,6 @@ export interface components {
             delivery: components["schemas"]["WorkflowDelivery"];
             /** Direct Create */
             direct_create: boolean;
-            /** Draft Id */
-            draft_id: string;
             /** Integration Ids */
             integration_ids: string[];
             /** Prompt */
@@ -22592,6 +22631,7 @@ export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
 export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
 export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
+export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
 export type EditionChoice = components['schemas']['EditionChoice'];
 export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];

@@ -9,6 +9,7 @@ from uuid import UUID
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
+from pydantic import ValidationError
 import pytest
 import time_machine
 
@@ -36,7 +37,7 @@ from app.schemas.hil_schemas import (
 )
 from app.services.conversation.screen import decided_status
 from app.services.conversation.work_log import DecisionTaken
-from app.services.hil import ledger_decide
+from app.services.hil import errors as hil_errors, ledger_decide
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -2338,6 +2339,65 @@ class TestDecideLedgerAlwaysToolScope:
         with pytest.raises(ToolAlwaysAsksError):
             await self._decide(repo, decision="approve", scope="always_tool")
         repo.settle.assert_not_awaited()
+
+
+_DRAFT = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestApproveWithEditedArgs:
+    """A drafted workflow's approval may carry the user's edit; no other tool's may."""
+
+    async def _decide(self, repo: MagicMock, **tap: Any) -> None:
+        with (
+            patch(f"{MODULE}.approval_ledger_repository", new=repo),
+            patch(f"{MODULE}._deliver_ticket", new=AsyncMock()),
+            patch(f"{MODULE}._deliver_verdict", new=AsyncMock()),
+            patch(f"{MODULE}._wake_agent", new=AsyncMock()),
+        ):
+            await ledger_decide.decide_ledger_card(
+                "ap_abc", user_id=USER_ID, tap=ApprovalDecisionRequest(**tap)
+            )
+
+    def _drafted_repo(self) -> MagicMock:
+        repo = _repo(_row(tool_name="create_drafted_workflow", args=dict(_DRAFT)))
+        repo.amend_args = AsyncMock(return_value=True)
+        return repo
+
+    async def test_the_edit_replaces_the_call_and_the_approval_commits(self) -> None:
+        repo = self._drafted_repo()
+        edited = {**_DRAFT, "title": "Evening digest"}
+        await self._decide(repo, decision="approve", args=edited)
+        [amended] = repo.amend_args.await_args_list
+        assert amended.args[0] == "ap_abc"
+        assert amended.args[1]["title"] == "Evening digest"
+        repo.settle.assert_awaited_once()
+
+    def test_an_edit_the_tool_would_refuse_is_refused_with_the_request(self) -> None:
+        with pytest.raises(ValidationError, match="title"):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": "approve", "args": {**_DRAFT, "title": "  "}}
+            )
+
+    @pytest.mark.regression
+    async def test_a_tool_that_takes_no_edits_refuses_changed_args(self) -> None:
+        repo = _repo(_row())
+        repo.amend_args = AsyncMock(return_value=True)
+        with pytest.raises(hil_errors.ApprovalArgsNotEditableError):
+            await self._decide(repo, decision="approve", args=_DRAFT)
+        repo.amend_args.assert_not_awaited()
+        repo.settle.assert_not_awaited()
+
+    @pytest.mark.parametrize(("decision", "scope"), [("deny", "once"), ("approve", "always_tool")])
+    def test_args_ride_only_a_one_time_approve(self, decision: str, scope: str) -> None:
+        with pytest.raises(ValueError, match=r"Value error, args ride only a one-time approve \["):
+            ApprovalDecisionRequest.model_validate(
+                {"decision": decision, "scope": scope, "args": _DRAFT}
+            )
 
 
 _UNLEDGERED = ApprovalRequested(

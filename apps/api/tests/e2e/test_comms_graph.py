@@ -77,6 +77,8 @@ class TestCommsToolSurface:
         [
             "call_executor",
             "cancel_executor",
+            # Records the user's own answer to what waits on them.
+            "answer_open_item",
             "add_memory",
             "search_memory",
             # The discovery pair. They read catalogues and never touch the

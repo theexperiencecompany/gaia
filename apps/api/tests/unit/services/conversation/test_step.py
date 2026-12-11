@@ -1,4 +1,4 @@
-"""The step itself, scenario by scenario: its heartbeat, recovery, batches, silent todo reports, workflow resets and typed approvals."""
+"""The step itself, scenario by scenario: its heartbeat, recovery, batches, silent todo reports, workflow resets and plain answers."""
 
 import asyncio
 from collections import Counter
@@ -28,14 +28,13 @@ from app.services.conversation.ports import (
     Finished,
     FoldPlan,
     ModelOutput,
-    Reacted,
     Replied,
     Streamed,
 )
 from app.utils.liveness import keep_proving
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import captured_wide_event
-from tests.unit.services.conversation.log_helpers import asked, fired, todo_run, user
+from tests.unit.services.conversation.log_helpers import fired, todo_run, user
 from tests.unit.services.conversation.runtime_doubles import (
     CONVERSATION,
     STEP_LIMIT_SECONDS,
@@ -202,9 +201,7 @@ async def test_recovering_a_dead_reply_fails_only_what_was_logged_below_it() -> 
     assert set(rt.frames.conversations) == {CONVERSATION}
 
 
-async def test_a_buttonless_message_with_no_approval_waiting_is_run_not_read_as_a_decision() -> (
-    None
-):
+async def test_a_message_with_no_approval_waiting_is_run_not_read_as_a_decision() -> None:
     rt = Runtime()
     rt.approvals.decision = "approve"
     rt.runner.script([Finished(Replied("hi"))])
@@ -288,53 +285,6 @@ async def test_a_fire_waiting_behind_a_message_is_neither_batched_nor_shown_to_i
     await run(rt)
     assert rt.runner.calls[0] == Started(batch=(1,), context=())
     assert [item.answers for item in await settles(rt)] == [("u1",), ("wf1",)]
-
-
-async def test_a_typed_approval_answer_is_resolved_with_the_recent_turns_it_follows() -> None:
-    rt = Runtime()
-    work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("u0",))
-    rt.runner.script([Do(lambda: send(rt, work)), Finished(Replied("on it"))])
-    await send(rt, user("u0"))
-    await run(rt)
-    for turn in range(8):
-        rt.runner.script([Finished(Reacted("👍") if turn == 3 else Replied(f"r{turn}"))])
-        await send(rt, user(f"m{turn}"))
-        await run(rt)
-    rt.approvals.decision = "approve"
-    typed = UserMessage(id="u6", text="yes do it", surface=ConversationSource.TELEGRAM)
-    await send(rt, asked("ask", "t1", "ap1"), typed)
-    entries = await rt.entries()
-    [first] = [item for item in entries if item.entry.id == "u6"]
-    calls = counting_log_calls(rt)
-    await run(rt)
-    window = [item for item in entries if first.seq - 1 - 20 < item.seq < first.seq]
-    expected = [
-        {"role": "user", "content": item.entry.text}
-        if isinstance(item.entry, UserMessage)
-        else {"role": "assistant", "content": item.entry.text}
-        for item in window
-        if isinstance(item.entry, UserMessage)
-        or (isinstance(item.entry, Reply) and item.entry.text)
-    ]
-    assert rt.approvals.histories == [expected]
-    assert len(expected) < len([item for item in entries if item.seq < first.seq]) // 2
-    # Served, so the step looks again before releasing: nothing is left, and it lets go.
-    assert (calls["unsettled"], calls["release"]) == (2, 1)
-
-
-@pytest.mark.parametrize("question_waits", [True, False])
-async def test_a_bot_reply_is_read_as_an_answer_only_while_a_question_waits_on_the_chat(
-    question_waits: bool,
-) -> None:
-    rt = Runtime()
-    rt.approvals.question_waits = question_waits
-    rt.approvals.decision = "approve"
-    rt.runner.script([Finished(Replied("hi"))])
-    await send(rt, UserMessage(id="u1", text="the tasks one", surface=ConversationSource.TELEGRAM))
-    await run(rt)
-    assert rt.approvals.asked == (["the tasks one"] if question_waits else [])
-    assert bool(rt.runner.calls) is not question_waits
-    assert rt.approvals.answer_checks == [(CONVERSATION, USER)]
 
 
 async def test_a_message_logged_during_an_attempt_is_found_by_the_next_serve() -> None:

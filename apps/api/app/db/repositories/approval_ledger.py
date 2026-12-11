@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
+from pydantic import JsonValue
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
@@ -109,6 +110,14 @@ class ApprovalLedgerRepository(MongoRepository[ApprovalLedgerDocument, ApprovalL
         return [
             ApprovalLedgerDocument.model_validate(raw) for raw in await cursor.to_list(length=200)
         ]
+
+    async def amend_args(self, approval_id: str, args: dict[str, JsonValue]) -> bool:
+        """Replace a pending row's args with the user's edit; False once the row is decided."""
+        result = await self._raw_collection().update_one(
+            {"approval_id": approval_id, "outcome": {"$type": "null"}},
+            {"$set": {"args": args}, "$inc": {"v": 1}},
+        )
+        return bool(result.modified_count)
 
     async def settle(
         self,

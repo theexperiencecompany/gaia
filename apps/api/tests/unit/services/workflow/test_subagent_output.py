@@ -1,4 +1,4 @@
-"""The workflow assistant's finalized draft, as the parser reads it and the draft card receives it."""
+"""The workflow assistant's finalized draft, as the parser reads it and the user reviews it."""
 
 import json
 
@@ -6,7 +6,9 @@ import pytest
 
 from app.constants.trigger_gates import TRIGGER_GATE_CONDITION_MAX_CHARS
 from app.constants.workflows import WorkflowDelivery
-from app.services.workflow.subagent_output import parse_subagent_response
+from app.models.workflow_models import DraftedWorkflow
+from app.services.workflow.subagent_output import FinalizedOutput, parse_subagent_response
+from app.services.workflow.workflow_utils import drafted_workflow
 
 pytestmark = pytest.mark.unit
 
@@ -28,12 +30,12 @@ def _reply(**fields: object) -> str:
 
 
 class TestRunsOnlyWhen:
-    def test_an_integration_draft_carries_its_condition_to_the_draft_card(self) -> None:
+    def test_an_integration_draft_carries_its_condition_to_the_drafted_workflow(self) -> None:
         result = parse_subagent_response(_reply(runs_only_when=BILLING))
 
         assert result.mode == "finalized"
         assert result.draft is not None
-        assert result.draft.to_card(WorkflowDelivery.NOW, "draft-1").runs_only_when == BILLING
+        assert _drafted(result.draft, WorkflowDelivery.NOW).runs_only_when == BILLING
 
     @pytest.mark.parametrize("fields", [{}, {"runs_only_when": None}], ids=["omitted", "null"])
     def test_a_draft_that_wants_every_event_carries_none(self, fields: dict[str, object]) -> None:
@@ -41,7 +43,7 @@ class TestRunsOnlyWhen:
 
         assert result.mode == "finalized"
         assert result.draft is not None
-        assert result.draft.to_card(WorkflowDelivery.NOW, "draft-1").runs_only_when is None
+        assert _drafted(result.draft, WorkflowDelivery.NOW).runs_only_when is None
 
     def test_a_condition_on_a_scheduled_draft_is_sent_back_for_correction(self) -> None:
         result = parse_subagent_response(
@@ -118,14 +120,18 @@ class TestReplyParsing:
         assert result.message == reply
 
 
-def test_the_draft_card_carries_the_agents_delivery() -> None:
+def _drafted(draft: FinalizedOutput, delivery: WorkflowDelivery) -> DraftedWorkflow:
+    return drafted_workflow(draft, delivery, "Asia/Kolkata")
+
+
+def test_the_drafted_workflow_carries_the_agents_delivery() -> None:
     result = parse_subagent_response(_reply())
 
     assert result.draft is not None
-    card = result.draft.to_card(WorkflowDelivery.BRIEF, "draft-1").model_dump(mode="json")
+    drafted = _drafted(result.draft, WorkflowDelivery.BRIEF)
 
-    assert card["delivery"] == "brief"
-    assert card["suggested_title"] == "Billing replies"
+    assert drafted.delivery is WorkflowDelivery.BRIEF
+    assert drafted.title == "Billing replies"
 
 
 @pytest.mark.parametrize(
@@ -134,39 +140,29 @@ def test_the_draft_card_carries_the_agents_delivery() -> None:
         (
             {},
             {
-                "trigger_type": "integration",
-                "trigger_slug": "GMAIL_NEW_GMAIL_MESSAGE",
+                "type": "integration",
+                "trigger_name": "GMAIL_NEW_GMAIL_MESSAGE",
                 "cron_expression": None,
             },
         ),
         (
             {"trigger_type": "scheduled", "trigger_slug": None, "cron_expression": "0 9 * * *"},
-            {"trigger_type": "schedule", "trigger_slug": None, "cron_expression": "0 9 * * *"},
+            {"type": "schedule", "trigger_name": None, "cron_expression": "0 9 * * *"},
         ),
     ],
     ids=["integration", "scheduled"],
 )
-def test_the_draft_card_carries_the_drafts_trigger(
+def test_the_drafted_workflow_carries_the_drafts_trigger(
     fields: dict[str, object], trigger: dict[str, object]
 ) -> None:
     result = parse_subagent_response(_reply(**fields))
 
     assert result.draft is not None
-    assert result.draft.to_card(WorkflowDelivery.NOW, "draft-1").model_dump(mode="json") == {
-        "suggested_title": "Billing replies",
-        "suggested_description": "Drafts a reply to customer billing emails",
-        "prompt": "1. Read the email\n2. Draft a reply in Gmail",
-        **trigger,
-        "integration_ids": ["gmail"],
-        "runs_only_when": None,
-        "direct_create": False,
-        "delivery": "now",
-        "draft_id": "draft-1",
-    }
-
-
-def test_the_draft_card_carries_the_draft_id_the_create_sends_back() -> None:
-    result = parse_subagent_response(_reply())
-
-    assert result.draft is not None
-    assert result.draft.to_card(WorkflowDelivery.NOW, "draft-1").draft_id == "draft-1"
+    drafted = _drafted(result.draft, WorkflowDelivery.NOW)
+    shown = drafted.trigger_config.model_dump(mode="json")
+    assert {key: shown[key] for key in trigger} == trigger
+    assert shown["timezone"] == "Asia/Kolkata"
+    assert (drafted.prompt, drafted.integration_ids) == (
+        "1. Read the email\n2. Draft a reply in Gmail",
+        ["gmail"],
+    )

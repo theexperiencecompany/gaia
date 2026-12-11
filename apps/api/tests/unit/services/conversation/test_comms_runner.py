@@ -33,7 +33,12 @@ from app.agents.tools.comms_turn_tools import react, stay_silent
 from app.agents.tools.core.registry import init_tool_registry
 from app.constants.chat import ConversationSource
 from app.constants.comms import ANSWERED_TOOL_NAME, REACT_TOOL_NAME, STAY_SILENT_TOOL_NAME
-from app.constants.conversation import ABSORBED_NOTE, LOG_SEQ, STILL_OPEN_NOTE_SUFFIX
+from app.constants.conversation import (
+    ABSORBED_NOTE,
+    DECIDED_NOTE_SUFFIX,
+    LOG_SEQ,
+    STILL_OPEN_NOTE_SUFFIX,
+)
 from app.constants.graphs import GraphName
 from app.core.lazy_loader import providers
 from app.models.agent_config import StepTurnRef
@@ -1118,6 +1123,19 @@ async def test_a_run_continuing_its_attempt_says_the_note_last_and_is_not_a_new_
     assert note.content == "you still owe #1 an answer"
     assert note.id == f"log:u1{STILL_OPEN_NOTE_SUFFIX}"
     assert [e["event"] for e in posthog_events if str(e["event"]).startswith("agent:")] == []
+
+
+async def test_an_instant_decision_reaches_the_model_after_the_message_it_decided(
+    conversation_id: str,
+) -> None:
+    model = gated("on it")
+    decided = batch(logged(1, user("u1"))).model_copy(update={"decided": "approved #1"})
+    async with comms_graph([], model=model) as graph:
+        with patched_graph(graph):
+            run = await runner(conversation_id).start(claim(conversation_id), decided, (), LEDGER)
+            await collect(run)
+    notes = [m for m in model.prompts[0] if m.id == f"log:u1{DECIDED_NOTE_SUFFIX}"]
+    assert [(type(m), m.content) for m in notes] == [(HumanMessage, "approved #1")]
 
 
 async def test_a_fresh_thread_plans_no_fold_and_reads_nothing_it_would_keep(

@@ -1,6 +1,7 @@
 """Attacks on the plain-language description of a gated call (app/services/hil/describe.py)."""
 
 from datetime import UTC, datetime
+from typing import Final
 
 import pytest
 
@@ -8,7 +9,7 @@ from app.constants.hil_descriptions import (
     HIL_DESCRIPTION_MAX_DETAILS,
 )
 from app.models.hil_models import ApprovalDescription, ApprovalDetail
-from app.services.hil.describe import describe_action, describe_call
+from app.services.hil.describe import describe_call
 from app.services.hil.when import UserClock, parse_moment, say_moment
 from app.utils.timezone import Timezone
 
@@ -223,13 +224,6 @@ class TestFallback:
     def test_the_fallback_confirm_verb_is_generic(self) -> None:
         assert describe("GMAIL_DELETE_LABEL", {}, "Gmail").confirm == "go ahead"
 
-    def test_the_action_keeps_the_integrations_own_case(self) -> None:
-        assert describe_action("GMAIL_DELETE_LABEL", "Gmail") == "Delete label in Gmail"
-        assert describe_action("create_todo", None) == "Add a todo"
-
-    def test_an_unmapped_tool_with_no_integration_names_only_its_action(self) -> None:
-        assert describe_action("archive_old_notes", None) == "Archive old notes"
-
 
 class TestWhen:
     @pytest.mark.parametrize(
@@ -354,3 +348,24 @@ def test_a_standing_permission_question_names_what_stops_being_asked() -> None:
     )
 
     assert asked.question == "OK to stop asking before gmail?"
+
+
+_DRAFTED_ARGS: Final[dict[str, object]] = {
+    "title": "Morning digest",
+    "prompt": "Summarize my unread email",
+    "trigger_config": {"type": "schedule", "cron_expression": "0 9 * * *"},
+    "delivery": "now",
+}
+
+
+class TestDraftedWorkflow:
+    def test_the_question_names_the_workflow_it_creates(self) -> None:
+        described = describe("create_drafted_workflow", _DRAFTED_ARGS)
+
+        assert described.question == f"Want me to create the workflow {quoted('Morning digest')}?"
+
+    def test_its_trigger_is_read_from_inside_the_trigger_config(self) -> None:
+        details = describe("create_drafted_workflow", _DRAFTED_ARGS).details
+
+        assert ApprovalDetail(label="Schedule", value="0 9 * * *") in details
+        assert ApprovalDetail(label="Trigger", value="schedule") in details

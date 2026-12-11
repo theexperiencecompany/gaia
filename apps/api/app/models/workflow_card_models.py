@@ -7,7 +7,7 @@ from app.schemas.common import ResponseModel
 
 
 class WorkflowDraftData(ResponseModel):
-    """The workflow_draft card the user reviews before the workflow is created."""
+    """A workflow_draft card from before drafts were asked as approvals; kept so old chats still render."""
 
     suggested_title: str
     suggested_description: str
@@ -19,8 +19,6 @@ class WorkflowDraftData(ResponseModel):
     runs_only_when: GateCondition | None
     direct_create: bool
     delivery: WorkflowDelivery
-    #: Sent back on create, so whatever waited on the user setting it up is picked back up.
-    draft_id: str
 
 
 class WorkflowCreatedTriggerConfig(ResponseModel):

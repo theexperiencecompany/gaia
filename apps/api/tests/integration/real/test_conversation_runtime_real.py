@@ -97,7 +97,7 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY
+from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
@@ -184,7 +184,6 @@ from app.services.conversation import (
     step as step_module,
     sweeper,
 )
-from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.comms_runner import (
     CommsGraphRunner,
@@ -207,8 +206,8 @@ from app.services.conversation.event_stream import (
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import (
+    AnswerPlainReply,
     Appended,
-    ApprovalReplies,
     EntryRejected,
     RuntimePorts,
 )
@@ -234,6 +233,13 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
+from app.services.hil.open_items import (
+    ItemAnswer,
+    answer_open_item,
+    answer_plain_reply,
+    open_items,
+)
+from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.notification.channels.conversation import (
     ConversationChannelAdapter,
     ConversationPayload,
@@ -408,7 +414,7 @@ class RigFactory(Protocol):
         history: Sequence[dict[str, str]] = (),
         build_turn: CommsTurnBuilder | None = None,
         tick: Callable[[], Awaitable[None]] = ...,
-        approvals: ApprovalReplies | None = None,
+        approvals: AnswerPlainReply | None = None,
     ) -> Awaitable[Rig]: ...
 
 
@@ -482,7 +488,7 @@ async def rig_for(
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
             tick: Callable[[], Awaitable[None]] = _quick_tick,
-            approvals: ApprovalReplies | None = None,
+            approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
             await make_conversation(user_id, conversation_id, messages=list(history))
@@ -4080,38 +4086,30 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(
     rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
 ) -> None:
     """Regression: after "yes 1" the server renumbered the rest, so "no 2" fell out of range and #2 waited forever."""
-    model = gated("on it", "unused", "unused")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    model = gated("on it")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     first = await _ask_on_a_bot(rig, model)
     second = await _ask_again_in_t1(rig, "bread")
 
-    with (
-        _jev_out_of_credit(),
-        patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
-    ):
-        await rig.send("m2", "yes 1", ConversationSource.TELEGRAM)
-        await rig.settle()
-        await rig.send("m3", "no 2", ConversationSource.TELEGRAM)
+    with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
+        assert await answer_open_item(
+            rig.user_id, rig.conversation_id, first, ItemAnswer(decision="approve")
+        )
         await rig.settle()
 
-    assert [(r.approval_id, r.number) for r in await rig.of(ApprovalRequested)] == [
-        (first, 1),
-        (second, 2),
-    ]
-    assert {d.approval_id: d.outcome for d in await rig.of(ApprovalDecided)} == {
-        first: ApprovalOutcome.APPROVED,
-        second: ApprovalOutcome.DENIED,
-    }
+    still_open = await open_items(rig.user_id, rig.conversation_id)
+    assert [(item.id, item.number) for item in still_open] == [(second, 2)]
     await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 @pytest.mark.parametrize("reply", ["yes", "Yes!"])
-async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_down(
+async def test_a_plain_yes_on_a_bot_decides_its_approval_and_sends_nothing_of_its_own(
     rig_for: RigFactory, edges: Edges, reply: str
 ) -> None:
-    model = gated("on it")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    """Regression: a plain yes got an acknowledgement before the work's result, two messages for one answer."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", reply, ConversationSource.TELEGRAM)
@@ -4119,9 +4117,44 @@ async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_dow
 
     [decided] = edges.logged.await_args_list
     assert decided.args[2:4] == (approval_id, ApprovalOutcome.APPROVED)
-    assert len(model._prompts) == 1  # the ack, not a comms run, answered it
-    [ack] = [r.text for r in await rig.of(Reply)][1:]
-    assert ack in HIL_ACKS_APPROVED_ONLY
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it"]
+
+
+@pytest.mark.service
+async def test_a_numbered_no_on_a_bot_declines_that_approval_and_never_approves_it(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    """Regression: "1 yes 2 no" left the AI to read it, and it approved #2."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    first = await _ask_on_a_bot(rig, model)
+    second = await _ask_again_in_t1(rig, "bread")
+    with _jev_out_of_credit():
+        await rig.send("m2", "1 yes 2 no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    decided = [call.args[2:4] for call in edges.logged.await_args_list]
+    assert sorted(decided) == sorted(
+        [(first, ApprovalOutcome.APPROVED), (second, ApprovalOutcome.DENIED)]
+    )
+
+
+@pytest.mark.service
+async def test_a_plain_no_on_a_bot_gets_one_reply_from_the_turn(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    model = gated("on it", "Okay, I won't add it.")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    approval_id = await _ask_on_a_bot(rig, model)
+    with _jev_out_of_credit():
+        await rig.send("m2", "no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    [decided] = edges.logged.await_args_list
+    assert decided.args[2:4] == (approval_id, ApprovalOutcome.DENIED)
+    told = INSTANT_DENY_FACT.format(summary="Create todo")
+    assert told in [message.content for message in model._prompts[-1]]
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it", "Okay, I won't add it."]
 
 
 @pytest.mark.service
@@ -4129,7 +4162,7 @@ async def test_a_new_request_on_a_bot_runs_with_the_classifier_down_and_the_appr
     rig_for: RigFactory, edges: Edges
 ) -> None:
     model = gated("on it", "added bread")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", "also add a todo called bread", ConversationSource.TELEGRAM)
