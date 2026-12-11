@@ -1307,6 +1307,16 @@ def test_a_start_or_end_inside_brackets_is_flagged(tmp_path: Path) -> None:
     assert _pragma_lines(tmp_path, src) == [2, 4]
 
 
+def test_an_end_with_no_open_start_is_flagged(tmp_path: Path) -> None:
+    src = "def f(a):\n    y = g(a, 1)\n    # pragma: no mutate end\n    return y\n"
+    assert _pragma_lines(tmp_path, src) == [3]
+
+
+def test_a_start_never_ended_is_flagged(tmp_path: Path) -> None:
+    src = "def f(a):\n    # pragma: no mutate start\n    return g(a, 1)\n"
+    assert _pragma_lines(tmp_path, src) == [2]
+
+
 def test_a_bare_comment_only_pragma_is_flagged(tmp_path: Path) -> None:
     src = "# pragma: no mutate -- the next line is a no-op\nx = g('a')\n"
     assert _pragma_lines(tmp_path, src) == [1]

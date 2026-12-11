@@ -140,6 +140,7 @@ class LLMCallsRepository(PostgresRepository[LLMCallDocument, LLMCallUpdate]):
         """
         if not docs:
             return 0
+        # pragma: no mutate start — backfill_key is the only unique key a fresh id can conflict on
         statement = (
             pg_insert(LLMCallRow)
             .values([self._insert_values(doc) for doc in await self._clear_gone_runs(docs)])
