@@ -8,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.agents.tools.integration_account_tools import rename_integration_account
-from app.db.repositories.user_integrations import UserIntegrationsRepository
+from app.constants.integrations import IntegrationStatus
+from app.db.repositories.user_integrations import ConnectTransition, UserIntegrationsRepository
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 
 
@@ -257,6 +258,106 @@ class TestConcurrentAccountWrites:
         ]
         assert named == await repo.get_for_user(OWNER_ID, "gmail")
 
+    async def test_two_callbacks_restoring_one_expired_account_transition_it_once(
+        self, repo, raw_collection
+    ):
+        """Of two racing restores exactly one wins; the other's guard matches nothing."""
+        await repo.save_accounts(
+            OWNER_ID,
+            "gmail",
+            accounts=[
+                IntegrationAccount(
+                    id="ca_1",
+                    connected_account_id="ca_1",
+                    label="a",
+                    status="expired",
+                    expired_at=datetime(2026, 1, 1, tzinfo=UTC),
+                    expired_reason="refresh_token_revoked",
+                ),
+                IntegrationAccount(id="ca_2", connected_account_id="ca_2", label="b"),
+            ],
+            primary_account_id="ca_1",
+            status="expired",
+            expired_reason="refresh_token_revoked",
+        )
+
+        async def _restore() -> UserIntegrationDocument | None:
+            return await repo.transition_account(
+                OWNER_ID,
+                "gmail",
+                "ca_1",
+                guard={"status": {"$ne": IntegrationStatus.CONNECTED}},
+                updates={
+                    "status": IntegrationStatus.CONNECTED,
+                    "expired_at": None,
+                    "expired_reason": None,
+                },
+            )
+
+        results = await asyncio.gather(_restore(), _restore())
+
+        assert [r is not None for r in results].count(True) == 1
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        restored = stored.find_account("ca_1")
+        assert restored is not None
+        assert restored.status == IntegrationStatus.CONNECTED
+        assert restored.expired_at is None and restored.expired_reason is None
+        # The other account is not rewritten by ca_1's transition.
+        assert stored.find_account("ca_2") is not None
+        # And the record itself reconnects: the stamps a rename would silently break.
+        (raw,) = await raw_collection.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert raw["status"] == "connected"
+        assert isinstance(raw["connected_at"], datetime)
+        assert raw["expired_at"] is None and raw["expired_reason"] is None
+
+    async def test_two_callbacks_for_one_new_account_append_it_once(self, repo, raw_collection):
+        """The conditional append stores one account; both callers see the winner's id."""
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_new", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_new", label="a")
+
+        results = await asyncio.gather(
+            repo.append_account_if_absent(OWNER_ID, "gmail", first),
+            repo.append_account_if_absent(OWNER_ID, "gmail", second),
+        )
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        (only,) = [a for a in stored.accounts if a.connected_account_id == "ca_new"]
+        assert all(r.find_provider_account("ca_new").id == only.id for r in results)
+        assert stored.primary_account_id == only.id
+        (raw,) = await raw_collection.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert raw["status"] == "connected"
+        assert raw["primary_account_id"] == only.id
+        assert isinstance(raw["created_at"], datetime)
+        assert isinstance(raw["connected_at"], datetime)
+        assert isinstance(raw["updated_at"], datetime)
+        assert raw["expired_at"] is None and raw["expired_reason"] is None
+
+    async def test_concurrent_new_accounts_are_both_appended(self, repo):
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_one", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_two", label="b")
+
+        await asyncio.gather(
+            repo.append_account_if_absent(OWNER_ID, "gmail", first),
+            repo.append_account_if_absent(OWNER_ID, "gmail", second),
+        )
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        assert {a.connected_account_id for a in stored.accounts} == {"ca_one", "ca_two"}
+
+    async def test_a_second_new_account_does_not_take_over_the_primary(self, repo):
+        first = IntegrationAccount(id="ca_a", connected_account_id="ca_one", label="a")
+        second = IntegrationAccount(id="ca_b", connected_account_id="ca_two", label="b")
+
+        await repo.append_account_if_absent(OWNER_ID, "gmail", first)
+        await repo.append_account_if_absent(OWNER_ID, "gmail", second)
+
+        stored = await repo.get_for_user(OWNER_ID, "gmail")
+        assert stored is not None
+        assert stored.primary_account_id == first.id
+
     async def test_naming_an_account_the_record_lacks_changes_nothing(self, repo):
         await repo.save_accounts(
             OWNER_ID,
@@ -269,6 +370,89 @@ class TestConcurrentAccountWrites:
         assert await repo.set_account_nickname(OWNER_ID, "gmail", "ca_gone", "X") is None
         assert await repo.set_account_nickname("stranger", "gmail", "ca_1", "X") is None
         assert (await repo.get_for_user(OWNER_ID, "gmail")).accounts[0].nickname is None
+
+
+class TestConcurrentConnects:
+    """Callbacks landing together connect once, so only one of them queues a learner run.
+
+    The unique index is what decides it: the loser's upsert becomes a duplicate-key
+    insert, which the repository reports as a re-auth. Every other test here runs on a
+    bare collection, so this class creates the index production has.
+    """
+
+    CALLBACKS = 8
+
+    @pytest.fixture
+    async def indexed(self, raw_collection):
+        await raw_collection.create_index(
+            [("user_id", 1), ("integration_id", 1)],
+            unique=True,
+            name="user_integration_unique",
+        )
+        return raw_collection
+
+    async def test_callbacks_on_a_created_record_produce_one_connect(self, repo, indexed) -> None:
+        await repo.create(_ui(OWNER_ID, "gmail", status="created"))
+
+        transitions = await asyncio.gather(
+            *(repo.mark_connected(OWNER_ID, "gmail") for _ in range(self.CALLBACKS))
+        )
+
+        assert [t.newly_connected for t in transitions].count(True) == 1
+        assert [t.reconnected for t in transitions].count(True) == self.CALLBACKS - 1
+        stored = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert len(stored) == 1
+        assert stored[0]["status"] == "connected"
+
+    async def test_callbacks_with_no_record_at_all_produce_one_connect(self, repo, indexed) -> None:
+        transitions = await asyncio.gather(
+            *(repo.mark_connected(OWNER_ID, "gmail") for _ in range(self.CALLBACKS))
+        )
+
+        assert [t.newly_connected for t in transitions].count(True) == 1
+        # Whichever callback Mongo ran first inserted the record; gather keeps argument
+        # order, so only the counts are deterministic, never which position won.
+        assert [t.reconnected for t in transitions].count(False) == 1
+        assert [t.reconnected for t in transitions].count(True) == self.CALLBACKS - 1
+        stored = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert len(stored) == 1
+
+    async def test_a_later_connect_reports_a_reconnection_not_a_new_one(
+        self, repo, indexed
+    ) -> None:
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        assert await repo.mark_connected(OWNER_ID, "gmail") == ConnectTransition(
+            newly_connected=False, reconnected=True
+        )
+
+    async def test_the_connect_clears_the_expiry_and_stamps_the_record(self, repo, indexed) -> None:
+        """A revival must not read as still broken, and a record this write creates is dated."""
+        await repo.create(
+            _ui(
+                OWNER_ID,
+                "gmail",
+                status="expired",
+                expired_at=datetime(2026, 1, 1, tzinfo=UTC),
+                expired_reason="refresh_token_revoked",
+            )
+        )
+
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        (stored,) = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        assert stored["status"] == "connected"
+        assert stored["expired_at"] is None
+        assert stored["expired_reason"] is None
+        assert isinstance(stored["created_at"], datetime)
+
+    async def test_a_record_the_write_creates_is_dated(self, repo, indexed) -> None:
+        await repo.mark_connected(OWNER_ID, "gmail")
+
+        (stored,) = await indexed.find({"user_id": OWNER_ID}).to_list(length=None)
+        # The key itself, not a model default: a renamed field would leave the record undated.
+        assert isinstance(stored["created_at"], datetime)
+        assert stored["status"] == "connected"
 
 
 class TestTheReadCache:
@@ -330,6 +514,16 @@ class TestTheReadCache:
         assert stored.primary_account_id == "acct_2"
         [listed] = await repo.list_for_user("u")
         assert listed.primary_account_id == "acct_2"
+
+    async def test_a_first_connect_insert_is_seen_by_the_next_list(self, repo):
+        """The BEFORE image of an insert is None, which must still drop cached lists."""
+        assert await repo.list_for_user("u") == []
+
+        await repo.mark_connected("u", "gmail")
+
+        [listed] = await repo.list_for_user("u")
+        assert listed.integration_id == "gmail"
+        assert listed.connected_at is not None
 
     async def test_a_page_of_the_list_is_cached_apart_from_the_whole_list(self, repo):
         for integration_id in ("github", "gmail", "notion"):

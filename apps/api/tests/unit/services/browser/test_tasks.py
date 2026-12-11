@@ -63,7 +63,6 @@ async def test_a_released_browser_is_recorded_with_every_field(
         update={
             "task": "find a keyboard",
             "source": ConversationSource.TELEGRAM,
-            "actions": 17,
             "user_step": UserStep(url="https://accounts.shopify.com/login"),
             "frames": [
                 BrowserTaskFrame(url="https://cdn/1.png", caption="Opening"),
@@ -91,11 +90,10 @@ async def test_a_released_browser_is_recorded_with_every_field(
         "find a keyboard",
         "sess1",
     )
-    assert (saved.status, saved.success, saved.steps, saved.actions) == (
+    assert (saved.status, saved.success, saved.steps) == (
         BrowserSessionStatus.FAILED,
         False,
         4,
-        17,
     )
     assert saved.step_goals == ["Opening", ""]
     assert saved.step_screenshots == ["https://cdn/1.png", "https://cdn/2.png"]

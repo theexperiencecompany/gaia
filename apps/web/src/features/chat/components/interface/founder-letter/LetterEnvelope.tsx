@@ -7,6 +7,13 @@ import Image from "next/image";
 const ENVELOPE_IMAGE = "/images/icons/sealed-envelope.webp";
 const ENVELOPE_WIDTH = 1536;
 const ENVELOPE_HEIGHT = 1024;
+const HOP_KEYFRAMES = [
+  "translateY(0px)",
+  "translateY(-16px)",
+  "translateY(0px)",
+  "translateY(-7px)",
+  "translateY(0px)",
+];
 
 interface LetterEnvelopeProps {
   /** Once the letter has been read, the envelope settles and offers dismissal. */
@@ -36,31 +43,33 @@ export function LetterEnvelope({
         initial={false}
         whileHover={reduceMotion ? undefined : { scale: 1.06 }}
         whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-        // A jump, not a float: two hops, then it sits still long enough to
-        // stop being noise.
-        // It jumps for attention until it has been read, then settles.
-        animate={still ? undefined : { y: [0, -16, 0, -7, 0] }}
-        transition={
-          still
-            ? undefined
-            : {
-                y: {
+      >
+        {/* Hops for attention until read. A transform string (not `y`) runs on
+            the compositor, so the loop costs no per-frame style recalcs. */}
+        <m.span
+          className="block"
+          initial={false}
+          animate={still ? undefined : { transform: HOP_KEYFRAMES }}
+          transition={
+            still
+              ? undefined
+              : {
                   duration: 1.1,
                   times: [0, 0.28, 0.52, 0.72, 0.9],
                   ease: "easeOut",
                   repeat: Number.POSITIVE_INFINITY,
                   repeatDelay: 2.6,
-                },
-              }
-        }
-      >
-        <Image
-          src={ENVELOPE_IMAGE}
-          alt=""
-          width={ENVELOPE_WIDTH}
-          height={ENVELOPE_HEIGHT}
-          className="block w-14 rotate-[-3deg] sm:w-20"
-        />
+                }
+          }
+        >
+          <Image
+            src={ENVELOPE_IMAGE}
+            alt=""
+            width={ENVELOPE_WIDTH}
+            height={ENVELOPE_HEIGHT}
+            className="block w-14 rotate-[-3deg] sm:w-20"
+          />
+        </m.span>
       </m.button>
       {hasOpened && (
         <button

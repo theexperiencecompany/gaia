@@ -589,6 +589,52 @@ def test_in_ci_only_the_commits_are_in_scope(
     assert mm._changed_line_ranges("mod.py", base_sha) == []
 
 
+@pytest.mark.parametrize(
+    ("in_ci", "source", "bystander"),
+    [
+        (True, "mod.py", None),
+        (False, "mod.py", None),
+        (True, "módulo.py", None),
+        (True, "mod.py", "notes\u2028old.txt"),
+    ],
+    ids=["ci", "local", "non-ascii-source", "line-separator-in-another-rename"],
+)
+def test_a_moved_module_is_scoped_to_its_edits_not_every_line(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    in_ci: bool,
+    source: str,
+    bystander: str | None,
+) -> None:
+    """A file moved with one edited line scopes to that line, not to the whole new path."""
+    if in_ci:
+        monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    else:
+        monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    body = "".join(f"v{n} = {n}\n" for n in range(20))
+    git = ["git", "-c", "user.email=t@e.x", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    if bystander:
+        # Unquoted, git prints the separator raw: what a line-based parse split on.
+        subprocess.run(["git", "config", "core.quotePath", "false"], cwd=tmp_path, check=True)
+        (tmp_path / bystander).write_text("unrelated notes\n" * 5)
+    (tmp_path / source).write_text(body)
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], cwd=tmp_path, check=True)
+    base_sha = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True
+    ).strip()
+    if bystander:
+        subprocess.run(["git", "mv", bystander, "notes.txt"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "mv", source, "moved.py"], cwd=tmp_path, check=True)
+    (tmp_path / "moved.py").write_text(body.replace("v3 = 3", "v3 = 33"))
+    subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    subprocess.run([*git, "commit", "-qm", "move"], cwd=tmp_path, check=True)
+    monkeypatch.chdir(tmp_path)
+
+    assert mm._changed_line_ranges("moved.py", base_sha) == [[4, 4]]
+
+
 def test_a_deletion_only_module_is_dropped_from_the_matrix(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -652,11 +698,11 @@ def untouched(value):
 def test_the_mutant_estimate_counts_only_changed_lines_inside_functions() -> None:
     # Compare on line 5; Return, BinOp and Constant on line 6; Return on line 7.
     # The module-level constant is no mutmut target, and line 11 is unchanged.
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == 5
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == {5: 1, 6: 3, 7: 1}
 
 
 def test_a_diff_touching_no_function_estimates_no_mutants() -> None:
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == 0
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == {}
 
 
 MIXED_SOURCE = """\
@@ -773,6 +819,25 @@ def test_an_excluded_module_is_skipped_before_the_test_file_requirement(
     out, err = capsys.readouterr()
     assert json.loads(out) == []
     assert "app/scripts/migrate_thing.py is outside the lane's scope" in err
+
+
+def test_a_matrix_with_no_base_to_diff_against_refuses_instead_of_planning_empty_scopes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    services = tmp_path / "apps/api/app/services"
+    services.mkdir(parents=True)
+    (services / "thing.py").write_text("def run():\n    return 1\n")
+    tests = tmp_path / "apps/api/tests/unit/services"
+    tests.mkdir(parents=True)
+    (tests / "test_thing.py").write_text("def test_run():\n    assert True\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(mm, "_merge_base", lambda: "")
+    monkeypatch.setattr("sys.stdin", io.StringIO("apps/api/app/services/thing.py\n"))
+
+    assert mm.main() == 1
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "no base commit to diff against" in err
 
 
 def test_a_single_module_run_skips_a_module_the_lane_excludes(

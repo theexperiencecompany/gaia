@@ -39,7 +39,9 @@ def _core_tools() -> Iterator[None]:
     registry = ToolRegistry()
     registry.setup()
     with patch(
-        "app.utils.agent_utils.get_tool_registry", new_callable=AsyncMock, return_value=registry
+        "app.agents.core.agent_utils.get_tool_registry",
+        new_callable=AsyncMock,
+        return_value=registry,
     ):
         yield
 

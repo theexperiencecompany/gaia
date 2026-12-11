@@ -150,7 +150,6 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("libs/shared/ts/src/index.ts", "web:build"),
         ("scripts/ci/smoke-worker.sh", "ci:web-bundle"),
         ("apps/desktop/src/main/index.ts", "desktop:build"),
-        ("apps/web/src/app/page.tsx", "desktop:build"),
         (".github/workflows/desktop-pr-build.yml", "ci:desktop-package"),
         # The images build.yml publishes: the Python lockfile and the bots' shared Dockerfile.
         ("uv.lock", "api:docker:build"),
@@ -161,7 +160,11 @@ def _run_commands_targets() -> dict[str, dict[str, Any]]:
         ("apps/web/src/features/chat/live/connection.ts", "web:e2e-screen"),
         ("libs/shared/ts/src/conversation/view.ts", "web:e2e-screen"),
         ("apps/api/app/services/conversation/step.py", "web:e2e-screen"),
-        ("apps/web/e2e/screen-over-time.spec.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "web:e2e-screen"),
+        ("tests/screen-over-time.e2e.ts", "ci:e2e-agentic"),
+        ("tests/screen-over-time.e2e.ts", "tests:type-check"),
+        ("tests/worker/hydrate.e2e.ts", "ci:web-bundle"),
+        ("e2e.worker.config.ts", "ci:web-bundle"),
         # The bot harness scenarios: the shared bot pipeline, the runtime and the scripts.
         ("libs/shared/ts/src/bots/conversation/follower.ts", "bot-harness:e2e"),
         ("apps/api/app/services/hil/conversational.py", "bot-harness:e2e"),
@@ -187,6 +190,7 @@ def test_detect_selects(path: str, task: str) -> None:
         ("apps/api/app/main.py", "ci:seo"),
         ("pnpm-lock.yaml", "api:test"),
         ("apps/api/app/main.py", "web:build"),
+        ("apps/web/src/app/page.tsx", "desktop:build"),
         ("scripts/ci/deploy.sh", "ci:desktop-package"),
         ("apps/api/CLAUDE.md", "api:docker:build"),
         ("pnpm-lock.yaml", "api:docker:build"),
@@ -230,8 +234,8 @@ SELFHOST_E2E = "cli:selfhost-e2e"
         # What the journey drives.
         "apps/api/app/api/v1/endpoints/setup.py",
         "apps/web/src/features/setup-wizard/constants.ts",
-        "apps/web/e2e/selfhost/selfhost-journey.spec.ts",
-        "apps/web/playwright.selfhost.config.ts",
+        "tests/selfhost/selfhost-journey.e2e.ts",
+        "e2e.selfhost.config.ts",
         "tools/llm-stub/server.py",
         # The lane's own harness.
         ".github/workflows/selfhost-smoke.yml",
@@ -319,9 +323,9 @@ def test_a_hung_selfhost_e2e_fails_on_its_own_cap_before_the_queue_gives_up() ->
 @pytest.mark.parametrize(
     ("path", "event", "packages"),
     [
-        # ts-build-test builds desktop:build on the PR; packaging what web reaches is the queue's.
+        # The app loads heygaia.io, so a web change never reaches the desktop package.
         ("apps/web/src/app/page.tsx", "pull_request", False),
-        ("apps/web/src/app/page.tsx", "merge_group", True),
+        ("apps/web/src/app/page.tsx", "merge_group", False),
         ("libs/shared/ts/src/index.ts", "pull_request", False),
         ("libs/shared/ts/src/index.ts", "merge_group", True),
         ("apps/desktop/src/main/index.ts", "pull_request", True),

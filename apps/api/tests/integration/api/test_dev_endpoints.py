@@ -174,8 +174,8 @@ def _ingestion_edges_stubbed(capture_metadata=None):
             return_value=None,
         ),
         patch("app.services.files.service.write_summary_sidecar", new_callable=AsyncMock),
-        patch("app.utils.file_utils.resolve_model", MagicMock()),
-        patch("app.utils.file_utils.with_llm_retry", MagicMock(return_value=llm)),
+        patch("app.services.files.file_utils.resolve_model", MagicMock()),
+        patch("app.services.files.file_utils.with_llm_retry", MagicMock(return_value=llm)),
     ):
         yield
 
@@ -803,11 +803,15 @@ class TestDevServiceLogic:
                 project_repository, "delete_all_for_user", new_callable=AsyncMock, return_value=1
             ),
             patch.object(briefing_state_repository, "delete", new_callable=AsyncMock) as state,
+            patch.object(
+                subscription_repository, "delete_all_for_user", new_callable=AsyncMock
+            ) as subscriptions,
             patch.object(user_repository, "delete", new_callable=AsyncMock, return_value=True),
         ):
             result = await dev_service.delete_dev_user(DEV_EMAIL)
 
         state.assert_awaited_once_with(user_id)
+        subscriptions.assert_awaited_once_with(user_id)
         assert result == DeleteDevUserResponse(
             email=DEV_EMAIL,
             user_id=user_id,

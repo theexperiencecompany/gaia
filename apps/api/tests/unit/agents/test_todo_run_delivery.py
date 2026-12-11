@@ -49,10 +49,10 @@ from app.models.user_models import AuthenticatedUser
 from app.models.workflow_models import TriggerType
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.links.placeholders import link_placeholder
+from app.services.notification.orchestrator import Notified
 from app.services.notification_service import notification_service
 from app.services.tracked_todo_service import CANVAS_TEMPLATE
 from app.utils import auth_utils
-from app.utils.notification.orchestrator import Notified
 from app.workers.tasks import tracked_todo_tasks
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import TodosRunResultDelivered
@@ -343,21 +343,31 @@ class TestARunThatFoundNothingForTheUser:
     NOTE = "Nothing needs the user now; the next briefing lists this open Stripe thread."
 
     @pytest.mark.parametrize(
-        "source",
-        [todo_models.ExternalRefSource.GMAIL_THREAD, todo_models.ExternalRefSource.INBOX_DESK],
+        ("source", "delivery"),
+        [
+            (todo_models.ExternalRefSource.GMAIL_THREAD, WorkflowDelivery.NOW),
+            (todo_models.ExternalRefSource.INBOX_DESK, WorkflowDelivery.NOW),
+            (todo_models.ExternalRefSource.APP_LEARNER, WorkflowDelivery.BRIEF),
+        ],
     )
     async def test_its_note_is_sent_nowhere_whatever_comms_would_have_said(
-        self, source: todo_models.ExternalRefSource
+        self, source: todo_models.ExternalRefSource, delivery: WorkflowDelivery
     ) -> None:
         """Regression, seen live: comms answered the note instead of silencing it, and the note was sent."""
-        todo = _todo(external_ref=todo_models.ExternalRef(source=source, id="ref-1"))
+        todo = _todo(
+            external_ref=todo_models.ExternalRef(source=source, id="ref-1"), delivery=delivery
+        )
         with _seams(
-            todo=todo, write_up="Nothing new.", sent_on=ConversationSource.TELEGRAM
+            todo=todo,
+            write_up="Nothing new.",
+            sent_on=ConversationSource.TELEGRAM,
+            daily_brief=_LIVE_BRIEF,
         ) as seams:
             await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
         seams.target.assert_not_called()
         seams.send.assert_not_awaited()
         seams.in_app.assert_not_awaited()
+        seams.hold.assert_not_awaited()
         assert seams.entry() == (
             f"result not sent: the run found nothing for the user (summary={self.NOTE!r})"
         )

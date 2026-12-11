@@ -36,7 +36,7 @@ from app.utils.errors import AppError
 from tests.factories import make_composio_not_found, make_composio_tool
 
 MODULE = "app.services.composio.langchain_composio_service"
-CHECKER = "app.utils.integration_checker"
+CHECKER = "app.services.integrations.integration_checker"
 ACCOUNTS = "app.services.integrations.integration_accounts"
 
 DEAD_ACCOUNT_BODY = {

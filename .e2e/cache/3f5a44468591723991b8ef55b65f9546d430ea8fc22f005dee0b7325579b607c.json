@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "trace-1",
+  "createdAt": "2026-12-06T11:04:47.188Z",
+  "payload": {
+    "actions": [
+      {
+        "name": "tap",
+        "summary": "tap button \"Select your profession\" in \"Identity\"",
+        "target": {
+          "role": "button",
+          "name": "Select your profession",
+          "within": "Identity"
+        }
+      },
+      {
+        "name": "tap",
+        "summary": "tap option \"Finance\" in \"Founder / CEO\"",
+        "target": {
+          "role": "option",
+          "name": "Finance",
+          "within": "Founder / CEO"
+        }
+      }
+    ],
+    "executor": {
+      "name": "e2e-default-agent",
+      "version": "2"
+    },
+    "recordedFor": {
+      "testId": "tests/flows/settings.e2e.ts::settings::keeps%20a%20changed%20profession%20after%20a%20reload",
+      "targetId": "web",
+      "instructionDigest": "cb64159c34171d01474e36bfb5c44d0c0bf81ae68d36c7d1988b34349a34d576",
+      "paramsDigest": "b66c8d4e473ba0d58ff7e65ca96c3ad65898c480ae27b99ee6f1793bb93e02f0",
+      "callIndex": 0,
+      "agent": "default"
+    },
+    "recordedBy": {
+      "provider": "opencode-go.chat",
+      "model": "deepseek-v4.1-flash"
+    },
+    "summary": "Changed the Profession setting to Finance via the profession selector; the control now shows \"Finance\" and the page status reads \"All changes saved.\"",
+    "startPath": "/settings/preferences",
+    "endPath": "/settings/preferences",
+    "endAnchors": [
+      {
+        "text": "Finance"
+      },
+      {
+        "text": "v3.0.2"
+      },
+      {
+        "text": "Standard"
+      },
+      {
+        "text": "Marker Color"
+      },
+      {
+        "role": "button",
+        "name": "Indigo"
+      },
+      {
+        "role": "button",
+        "name": "Blue"
+      },
+      {
+        "role": "button",
+        "name": "Cyan"
+      },
+      {
+        "role": "button",
+        "name": "Green"
+      }
+    ],
+    "goneAnchors": [
+      {
+        "text": "Select your profession"
+      },
+      {
+        "role": "button",
+        "name": "Select your profession"
+      }
+    ],
+    "endWaitMs": 23263,
+    "keyedBy": {
+      "cacheSchema": "trace-1",
+      "policyVersion": "conservative/6",
+      "project": "86713a63e9b505303bde1e5d8701669b4bc48fef18139f1fc2961cf61b8794fb",
+      "platform": "web",
+      "engineName": "web",
+      "engineSpiVersion": 1,
+      "appIdentity": "4d68b7a40b7d4ccde8eeab3e1ba12885ec18b02925748f8505e6c7468bc0abd3",
+      "agentContextDigest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

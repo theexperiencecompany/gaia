@@ -14,10 +14,12 @@ import httpx
 from pydantic import BaseModel
 import tiktoken
 
+from app.config.settings import settings
 from app.constants.memory import (
     HOSTED_EMBEDDING_BATCH_TEXTS,
     HOSTED_EMBEDDING_MAX_INPUT_TOKENS,
     HOSTED_EMBEDDING_MAX_REQUEST_TOKENS,
+    HOSTED_EMBEDDING_MODEL,
     HOSTED_EMBEDDING_RETRIES,
     HOSTED_EMBEDDING_TIMEOUT_SECONDS,
     MEMORY_VECTOR_MODEL,
@@ -25,7 +27,7 @@ from app.constants.memory import (
 from app.constants.providers import CredentialProviderName
 from app.services.providers.provider_credentials_service import is_usable, resolved_config
 
-_EMBEDDINGS_URL: Final = "https://api.openai.com/v1/embeddings"
+_OPENAI_BASE_URL: Final = "https://api.openai.com/v1"
 _RETRYABLE: Final = frozenset({429, 500, 502, 503, 504})
 _ERROR_BODY_CHARS: Final = 300
 
@@ -96,8 +98,14 @@ def _batches(texts: Sequence[str]) -> list[list[_Tokens]]:
 
 
 async def _post(inputs: list[_Tokens]) -> httpx.Response:
+    base_url = settings.OPENAI_EMBEDDINGS_BASE_URL or _OPENAI_BASE_URL
     return await _client().post(
-        _EMBEDDINGS_URL, json={"model": MEMORY_VECTOR_MODEL, "input": inputs}
+        f"{base_url.rstrip('/')}/embeddings",
+        json={
+            "model": MEMORY_VECTOR_MODEL,
+            "input": inputs,
+            "dimensions": HOSTED_EMBEDDING_MODEL.dims,
+        },
     )
 
 

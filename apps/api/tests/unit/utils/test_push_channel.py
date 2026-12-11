@@ -19,7 +19,7 @@ from app.models.notification.notification_models import (
     NotificationSourceEnum,
     NotificationStatus,
 )
-from app.utils.notification.channels.push import PushChannelAdapter, PushMessage
+from app.services.notification.channels.push import PushChannelAdapter, PushMessage
 
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
 NOW = datetime(2026, 11, 14, 12, 0, tzinfo=UTC)
@@ -54,7 +54,7 @@ def tokens() -> Iterator[MagicMock]:
     repository = MagicMock()
     repository.list_active_tokens = AsyncMock(return_value=[])
     repository.deactivate = AsyncMock()
-    with patch("app.utils.notification.channels.push.device_token_repository", repository):
+    with patch("app.services.notification.channels.push.device_token_repository", repository):
         yield repository
 
 

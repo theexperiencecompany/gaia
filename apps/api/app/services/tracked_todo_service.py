@@ -298,12 +298,15 @@ class TrackedTodoService:
         schedule: TodoUpdate | None = None,
         done_when: Sequence[str] = (),
         evidence: str | None = None,
+        reads_only_from_apps: bool = False,
+        reopen_completed: bool = True,
     ) -> TrackedTodoCreation:
         """Create a todo with its canvas (done_when / evidence in their sections), activity and log.
 
-        external_ref makes it that object's one open, watching todo; when the object's newest
-        todo is completed, that one is reopened instead. Raises OpenStateError, ExternalRefTakenError,
-        SubTodoParentError, CanvasShapeError and UnwatchedTodoKeptError (watch and rollback failed).
+        external_ref makes it that object's one open, watching todo; when that todo is completed
+        it is reopened instead, unless reopen_completed is False (then it stays closed and raises
+        ExternalRefTakenError). Raises OpenStateError, SubTodoParentError, CanvasShapeError and
+        UnwatchedTodoKeptError (watch and rollback failed).
         """
         if parent_todo_id is not None:
             await require_sub_todo_parent(user_id, parent_todo_id)
@@ -325,6 +328,8 @@ class TrackedTodoService:
             else None
         )
         if previous is not None and previous.completed:
+            if not reopen_completed:
+                raise ExternalRefTakenError(previous)
             # As on a new todo, a schedule field the create leaves out ends up empty; the
             # project, description, references and priority it does not give stay as they were.
             if project_id is not None:
@@ -343,6 +348,7 @@ class TrackedTodoService:
                     "title": title,
                     "labels": all_labels,
                     "delivery": delivery,
+                    "reads_only_from_apps": reads_only_from_apps,
                     "parent_todo_id": parent_todo_id,
                     **{field: value for field, value in given.items() if value is not None},
                 }
@@ -369,6 +375,7 @@ class TrackedTodoService:
             recurrence=schedule.recurrence,
             due_date=schedule.due_date,
             expires_at=schedule.expires_at,
+            reads_only_from_apps=reads_only_from_apps,
         )
         canvas_content = initial_canvas or CANVAS_TEMPLATE.format(title=title)
         # Models still compose an "## Activity Log" (or skip a section) inside

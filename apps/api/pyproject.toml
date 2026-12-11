@@ -1,6 +1,6 @@
 [project]
 name = "gaia"
-version = "0.27.0"
+version = "0.28.0"
 description = "Backend of GAIA - The personal AI assistant"
 readme = "../README.md"
 requires-python = ">=3.12"
@@ -207,16 +207,9 @@ backend = [
   "litellm>=1.103.1,<1.104",
   "prometheus-fastapi-instrumentator>=7.0.0",
   "prometheus-client>=0.20.0",
-  # Browser automation: the Browser-Use session, DOM and actions the executor's
-  # browser drives over gaia-browser-host (services/browser/driver/).
-  # Pinned to 0.11.13 — later releases exact-pin openai==2.16, which conflicts
-  # with litellm's openai>=2.20 requirement.
-  "browser-use==0.11.13",
-  # Pinned beside browser-use, which patches here reach into: run_lock rebinds
-  # bubus's event-bus lock, and the stalled-load watcher registers cdp-use events.
-  "bubus==1.5.6",
-  "cdp-use==1.4.5",
   "slack-sdk>=3.36.0",
+  # Reads a rendered edition PDF back (services/render/pdf.py); held on the 6.x line it shipped on.
+  "pypdf>=6.21.4,<7",
   "segno>=1.6.6",
   "python-barcode>=0.16.1",
   "pdf417gen>=0.8.1",
@@ -269,17 +262,6 @@ exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "if __name__ == .__mai
 # a module-scope one and counts both; those entries say so. Listing edges one at
 # a time rather than by wildcard is what keeps the contracts able to fail: a NEW
 # import from any of these packages is still red.
-# KNOWN HOLE, stated rather than hidden: app/services/ has no __init__.py, and
-# grimp only walks directories that are real packages — so nothing under
-# app.services is in the graph and no chain THROUGH a service is analysed.
-# "app.services" is therefore absent from the forbidden lists below (naming a
-# module grimp cannot see is an error, not a check). Adding the __init__.py
-# makes ruff's isort re-classify `mcp` as third-party for the six modules under
-# app/services/mcp/, and reformatting those files trips the PLR complexity
-# ratchet on grandfathered debt this change did not create. Worth revisiting
-# with that debt, not alongside it. Direct imports out of app.constants /
-# app.config / app.utils are all still checked, which is where the measured
-# cost actually came from.
 [tool.importlinter]
 root_packages = ["app"]
 include_external_packages = true
@@ -292,6 +274,7 @@ forbidden_modules = [
   "app.agents",
   "app.api",
   "app.db",
+  "app.services",
   "langchain_core",
   "langchain",
   "langgraph",
@@ -312,6 +295,7 @@ forbidden_modules = [
   "app.agents",
   "app.api",
   "app.db",
+  "app.services",
   "langchain_core",
   "langchain",
   "langgraph",
@@ -329,46 +313,15 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+# The browser host is its own deployable: the CDP gate and its rules run there,
+# and the API reads them through the host's HTTP routes and the sandbox wire.
+name = "app.browser_host never reaches the API's layers"
+type = "forbidden"
+source_modules = ["app.browser_host"]
+forbidden_modules = ["app.agents", "app.api", "app.db", "app.services"]
+
+[[tool.importlinter.contracts]]
 name = "app.utils never pulls the model stack"
 type = "forbidden"
 source_modules = ["app.utils"]
 forbidden_modules = ["langchain_core", "langchain", "langgraph", "transformers"]
-ignore_imports = [
-  # Utils that genuinely manipulate LangChain messages/runnables or a LangGraph
-  # runtime — for these the import IS the work.
-  "app.utils.agent_utils -> langchain_core",
-  "app.utils.chat_utils -> langchain_core",
-  "app.utils.file_utils -> langchain_core",
-  "app.utils.mcp_utils -> langchain_core",
-  "app.utils.multimodal -> langchain_core",
-  "app.utils.research_utils -> langchain_core",
-  "app.utils.workflow_utils -> langchain_core",
-  # Its whole job is a langchain value: stream_utils reshapes AIMessage. The
-  # type IS the input, so there is no shared piece to move down into a leaf.
-  "app.utils.stream_utils -> langchain_core",
-  "app.utils.workflow_utils -> langgraph",
-  # The chat-platform notification adapter posts into the user's DM conversation
-  # and records the message in that conversation's LangGraph thread, so the
-  # user's reply is answered with it in mind. The checkpoint write IS the work.
-  "app.utils.notification.channels.external -> app.agents.core.background.platform_chat",
-  "app.utils.integration_checker -> langgraph",
-  "app.utils.integration_checker -> app.models.agent_models",
-  "app.utils.composio_hooks.gmail_hooks -> app.models.agent_models",
-  "app.utils.composio_hooks.reddit_hooks -> app.models.agent_models",
-  "app.utils.composio_hooks.twitter_hooks -> app.models.agent_models",
-  "app.utils.device_onboarding -> app.models.agent_models",
-  # Reaches a langchain-typed model directly; the stack is below that edge.
-  "app.utils.workflow_utils -> app.models.agent_models",
-  # Utils that call the LLM client / vision helpers / tool registry outright —
-  # same family as the langchain_core entries above, one hop further out.
-  "app.utils.agent_utils -> app.agents.tools.core.registry",
-  "app.utils.chat_utils -> app.agents.llm.chatbot",
-  "app.utils.file_utils -> app.agents.llm.client",
-  # Catches the vision helper's not-configured error to degrade an image upload.
-  "app.utils.file_utils -> app.agents.llm.exceptions",
-  "app.utils.file_utils -> app.agents.llm.vision",
-  "app.utils.image_utils -> app.agents.llm.vision",
-  "app.utils.profile_card -> app.agents.llm.client",
-  "app.utils.research_utils -> app.agents.llm.client",
-  "app.utils.agent_utils -> app.models.stream_events",
-]

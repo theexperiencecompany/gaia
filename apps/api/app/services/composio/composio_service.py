@@ -47,6 +47,11 @@ from app.services.composio.error_detail import (
     composio_error_fields,
     is_auth_config_not_found,
 )
+from app.services.composio.hooks.registry import (
+    master_after_execute_hook,
+    master_before_execute_hook,
+    master_schema_modifier,
+)
 from app.services.composio.langchain_composio_service import (
     LangchainProvider,
     StructuredTool,
@@ -55,11 +60,6 @@ from app.services.mcp.mcp_tools_service import RawToolMetadata, store_mcp_tools
 from app.services.providers.provider_credentials_service import (
     ProviderConfig,
     resolved_config,
-)
-from app.utils.composio_hooks.registry import (
-    master_after_execute_hook,
-    master_before_execute_hook,
-    master_schema_modifier,
 )
 from app.utils.exceptions import ProviderNotConfiguredError
 from app.utils.query_utils import add_query_param

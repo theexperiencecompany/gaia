@@ -76,7 +76,15 @@ class NavigationCtaClicked(WebEvent):
     event: ClassVar[str] = "navigation:cta_clicked"
     budget_per_user_day: ClassVar[int] = 20
 
-    destination: Literal["workos_oauth", "github_releases", "download", "/login", "/signup", "/c"]
+    destination: Literal[
+        "workos_oauth",
+        "github_releases",
+        "download",
+        "/login",
+        "/desktop-login",
+        "/signup",
+        "/c",
+    ]
     location: Literal["desktop_login_page", "login_modal"] | None = None
     is_logged_in: bool | None = None
     os: Literal["mac", "windows", "linux"] | None = None

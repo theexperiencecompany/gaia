@@ -10,9 +10,10 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import type { DesktopAppIconOption } from "@gaia/shared/desktop-tools";
 import { app, nativeImage } from "electron";
+import { resourcePath } from "./resources";
 import {
   DEFAULT_APP_ICON,
   getDesktopSettings,
@@ -35,12 +36,6 @@ const APP_ICON_REGISTRY: AppIconEntry[] = [
   { id: "g3", label: "G3", file: "app-icons/g3.png" },
   { id: "retro", label: "Retro", file: "app-icons/retro.png" },
 ];
-
-function resourcePath(relative: string): string {
-  return app.isPackaged
-    ? join(process.resourcesPath, relative)
-    : join(__dirname, "../../resources", relative);
-}
 
 function iconFilePath(id: string): string | null {
   const entry = APP_ICON_REGISTRY.find((icon) => icon.id === id);

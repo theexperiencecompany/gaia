@@ -82,7 +82,6 @@ def get_todo_day_window(
 # Counts endpoint for efficient dashboard data
 @router.get("/todos/counts")
 async def get_todo_counts(
-    response: Response,
     user_id: Annotated[str, Depends(get_user_id)],
     window: Annotated[TodoDayWindow, Depends(get_todo_day_window)],
 ) -> TodoCounts:
@@ -90,7 +89,6 @@ async def get_todo_counts(
     Get all todo counts for dashboard/sidebar in a single efficient call.
     Returns inbox count, today count, upcoming count, and completed count.
     """
-    response.headers["Cache-Control"] = "private, max-age=10"
     log.set(user={"id": user_id}, todo={"operation": "counts"})
     try:
         return await user_todo_counts(user_id, window)

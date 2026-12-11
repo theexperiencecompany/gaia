@@ -16,6 +16,7 @@ from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.research_tool import ResearchSource, _fetch_source_contents
+from app.agents.tools.research_utils import RankedUrl
 from app.constants.cache import ONE_HOUR_TTL
 from app.constants.log_tags import LogTag
 from app.constants.search import (
@@ -25,7 +26,6 @@ from app.constants.search import (
 )
 from app.models.web_search_models import ResearchSearchResult, SearchResultItem
 from app.utils.crawl4ai_utils import CrawlBatchParams
-from app.utils.research_utils import RankedUrl
 
 MODULE = "app.agents.tools.research_tool"
 

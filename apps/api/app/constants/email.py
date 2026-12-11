@@ -71,7 +71,7 @@ EMAIL_ATTACHMENT_FAIL_LOG = "File attachment could not be resolved"
 EMAIL_ATTACHMENT_FAIL_WHY = "The file could not be read or uploaded."
 EMAIL_ATTACHMENT_FAIL_FIX = "Check the workspace path or URL is correct, then retry."
 
-# Gmail compose hooks (app/utils/composio_hooks/gmail_hooks.py) — same single-line
+# Gmail compose hooks (app/services/composio/hooks/gmail_hooks.py) — same single-line
 # rule as above. Import LogTag so the f-string prefix stays identical.
 GMAIL_TO_MAPPED_LOG = f"{LogTag.COMPOSIO} Mapped 'to' to 'recipient_email' for"
 GMAIL_SKIP_STREAM_LOG = f"{LogTag.COMPOSIO} Skipping streaming: missing fields"

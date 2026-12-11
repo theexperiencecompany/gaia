@@ -210,7 +210,7 @@ fi
 """
 
 
-def _install_playwright(
+def _install_chromium(
     tmp_path: Path, *, failures: int
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     bin_dir = tmp_path / "bin"
@@ -228,7 +228,7 @@ def _install_playwright(
         "INSTALL_RETRY_SECONDS": "0",
     }
     result = subprocess.run(
-        ["bash", str(SCRIPT), "install-playwright"],
+        ["bash", str(SCRIPT), "install-chromium"],
         env=env,
         capture_output=True,
         text=True,
@@ -237,17 +237,17 @@ def _install_playwright(
     return result, calls.read_text().splitlines() if calls.exists() else []
 
 
-def test_a_playwright_install_that_fails_once_is_run_again(tmp_path: Path) -> None:
+def test_a_chromium_install_that_fails_once_is_run_again(tmp_path: Path) -> None:
     # The Ubuntu mirror 404ed a package its index still named (run 139875169011).
-    result, calls = _install_playwright(tmp_path, failures=1)
+    result, calls = _install_chromium(tmp_path, failures=1)
 
     assert result.returncode == 0, result.stderr
-    assert calls == ["--filter ./apps/web exec playwright install --with-deps chromium"] * 2
+    assert calls == ["exec e2e-web install chromium --with-deps"] * 2
     assert "::warning::" in result.stderr
 
 
-def test_a_playwright_install_that_always_fails_fails_after_three_tries(tmp_path: Path) -> None:
-    result, calls = _install_playwright(tmp_path, failures=99)
+def test_a_chromium_install_that_always_fails_fails_after_three_tries(tmp_path: Path) -> None:
+    result, calls = _install_chromium(tmp_path, failures=99)
 
     assert result.returncode != 0
     assert len(calls) == 3

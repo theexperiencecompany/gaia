@@ -12,6 +12,7 @@ export type {
   DesktopToolName,
   DesktopToolRequest,
   DesktopToolResult,
+  DesktopUpdateState,
   DesktopWindowInfo,
   FolderAccessResult,
   ProtectedFolder,

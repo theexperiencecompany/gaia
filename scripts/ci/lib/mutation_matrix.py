@@ -9,10 +9,12 @@ when any test file imports it, imports from it, or names it in a string
 literal (patch target).
 
 Input:  changed app module paths on stdin (one per line, repo-root-relative).
-Output: [{"module": ..., "testfiles": [...], "changed_lines": [...], "mutants": N}, ...]
+Output: [{"module": ..., "testfiles": [...], "changed_lines": [...], "mutants": N,
+          "mutant_lines": [[line, n], ...]}, ...]
         Every test file referencing the module, not one — see with_unit_mirror.
         `mutants` estimates how many mutants mutmut will generate on the
-        changed lines; mutation.py plans its shards by it.
+        changed lines and `mutant_lines` how many start on each line;
+        mutation.py plans its shards by the first and splits a module by the second.
 Exit 1 with a ::error message when a changed module has no test file.
 A module `exclusion` names (data migrations, modules with no function) is
 skipped with a ::notice before any of that.
@@ -37,6 +39,10 @@ TESTS_DIR = Path("apps/api/tests")
 # The repo has one base branch (CLAUDE.md); local runs diff against it so a
 # local mutation run scopes exactly like the PR lane does.
 LOCAL_BASE_BRANCH = "master"
+NO_BASE_ERROR = (
+    "::error::mutation gate: no base commit to diff against — cannot "
+    "determine which lines this change owns (fetch origin/master)"
+)
 # The --scope answer for an excluded module; mutation.py reads it as "do not mutate".
 EXCLUDED_SCOPE = "excluded"
 # The nodes mutmut 3.7 rewrites, counted inside function bodies (it mutates
@@ -491,11 +497,7 @@ def scope(module_rel: str) -> int:
         return 0
     merge_base = _merge_base()
     if not merge_base:
-        print(
-            "::error::mutation gate: no base commit to diff against — cannot "
-            "determine which lines this change owns",
-            file=sys.stderr,
-        )
+        print(NO_BASE_ERROR, file=sys.stderr)
         return 1
     ranges = _changed_line_ranges(path, merge_base)
     if not ranges:
@@ -531,6 +533,10 @@ def main() -> int:
         rel = module.removeprefix("apps/api/")
         if skips_excluded(rel):
             continue
+        if not merge_base:
+            # Every module's line scope would be empty, and an empty scope passes unearned.
+            print(NO_BASE_ERROR, file=sys.stderr)
+            return 1
         # A comment-only diff has zero possible mutants — checked before the
         # test-file lookup, and regardless of whether a test file exists.
         # This isn't just about the "no test file" failure: even a module
@@ -597,17 +603,18 @@ def _entry(module_rel: str, testfiles: list[str], merge_base: str) -> dict[str, 
     """
     path = f"apps/api/{module_rel}"
     ranges = _changed_line_ranges(path, merge_base)
-    mutants = estimate_mutants(Path(path).read_text(encoding="utf-8"), ranges) if ranges else 0
+    by_line = estimate_mutants(Path(path).read_text(encoding="utf-8"), ranges) if ranges else {}
     return {
         "module": module_rel,
         "testfiles": testfiles,
         "changed_lines": ranges,
-        "mutants": mutants,
+        "mutants": sum(by_line.values()),
+        "mutant_lines": sorted([line, count] for line, count in by_line.items()),
     }
 
 
-def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> int:
-    """Count the mutable nodes inside functions that start on a changed line."""
+def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> dict[int, int]:
+    """Count the mutable nodes inside functions that start on each changed line."""
     changed = {line for start, end in ranges for line in range(start, end + 1)}
     counted: set[ast.AST] = set()
     for function in ast.walk(ast.parse(source)):
@@ -618,7 +625,11 @@ def estimate_mutants(source: str, ranges: Sequence[Sequence[int]]) -> int:
             for node in ast.walk(function)
             if isinstance(node, MUTABLE_NODES) and getattr(node, "lineno", 0) in changed
         )
-    return len(counted)
+    by_line: dict[int, int] = {}
+    for node in counted:
+        line = getattr(node, "lineno", 0)
+        by_line[line] = by_line.get(line, 0) + 1
+    return by_line
 
 
 def _is_untracked(path: str) -> bool:
@@ -628,6 +639,26 @@ def _is_untracked(path: str) -> bool:
         ).returncode
         != 0
     )
+
+
+@cache
+def _renamed_from(revisions: tuple[str, ...]) -> dict[str, str]:
+    """Map each path this diff renamed to the path it had on the base."""
+    try:
+        out = subprocess.check_output(
+            ["git", "diff", "-z", "--find-renames", "--name-status", "--diff-filter=R", *revisions],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"::error::mutation gate: could not list renames against {revisions[0]}: {exc}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from exc
+    # -z: NUL-separated status, old path, new path, so no path is quoted or split.
+    fields = out.split("\0")[:-1]
+    return {fields[i + 2]: fields[i + 1] for i in range(0, len(fields), 3)}
 
 
 def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
@@ -645,10 +676,13 @@ def _changed_line_ranges(path: str, merge_base: str) -> list[list[int]]:
     if not in_ci and _is_untracked(path):
         line_count = len(Path(path).read_text().splitlines())
         return [[1, line_count]] if line_count else []
-    revisions = [merge_base, "HEAD"] if in_ci else [merge_base]
+    revisions = (merge_base, "HEAD") if in_ci else (merge_base,)
+    # A moved module diffs against its old path, or every line would read as added.
+    source = _renamed_from(revisions).get(path)
+    pathspec = [source, path] if source else [path]
     try:
         out = subprocess.check_output(
-            ["git", "diff", "--unified=0", *revisions, "--", path],
+            ["git", "diff", "--unified=0", "--find-renames", *revisions, "--", *pathspec],
             text=True,
             stderr=subprocess.DEVNULL,
         )

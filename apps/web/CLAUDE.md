@@ -1,6 +1,6 @@
 # Web App (GAIA Frontend)
 
-Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, todos, calendar, workflows, integrations, etc.), and is also bundled into the Electron desktop app via standalone output.
+Next.js 16 frontend for GAIA — the proactive personal AI assistant. Handles the marketing site, authenticated app (chat, todos, calendar, workflows, integrations, etc.), and is what the Electron desktop app loads from heygaia.io.
 
 ## Key Commands
 
@@ -199,9 +199,9 @@ Two lint checks hold this, and each names the fix when it fails:
 - `node scripts/ci/checks.mjs heroui-style-overrides` rejects a `className`/`style` on a HeroUI component or GAIA wrapper that sets colour, background, border colour, `rounded-*` or padding, written inline or held in a constant (same file or imported). Overrides that predate it are in `scripts/ci/baselines/heroui-style-overrides.txt`, each group with its reason; the file only shrinks.
 - `node scripts/ci/checks.mjs heroui-usage` rejects v2 HeroUI APIs (`@heroui/<component>` imports, `isLoading`/`onClick`/`startContent`/`endContent`/`radius`/`color` on Button, `classNames`, `labelPlacement` as a prop, the v2 variant names, `useDisclosure`/`HeroUIProvider`), a self-closing `Switch` or `Checkbox`, and a bare `Button`, `Select.Value` or `ListBox.Item` where a GAIA wrapper replaces it.
 
-`src/__tests__/css-token-completeness.test.ts` compiles `base.css` plus each area sheet and fails on any fallback-less `var(--x)` with no definition in both light and dark: a new token goes in `app/styles/tokens.css`; one HeroUI's react-aria layer sets inline is listed, with its source, in `HEROUI_RUNTIME_TOKENS`. `src/__tests__/tailwind-source-globs.test.ts` fails when `styles/generated/*.css` is stale (run `pnpm area-css`) or a page imports no area stylesheet or two. `base.css` takes its sources the same way, from what the root `not-found`, `global-error` and `layout` reach (`generated/base.css`), so no stylesheet holds a hand-written `@source` file list. The built worker is checked for the result, whatever built the lists: `e2e/worker/worker.spec.ts` loads the key pages and a URL no page answers, and fails on a rendered class that Tailwind compiles to a utility and no stylesheet on the page defines.
+`src/__tests__/css-token-completeness.test.ts` compiles `base.css` plus each area sheet and fails on any fallback-less `var(--x)` with no definition in both light and dark: a new token goes in `app/styles/tokens.css`; one HeroUI's react-aria layer sets inline is listed, with its source, in `HEROUI_RUNTIME_TOKENS`. `src/__tests__/tailwind-source-globs.test.ts` fails when `styles/generated/*.css` is stale (run `pnpm area-css`) or a page imports no area stylesheet or two. `base.css` takes its sources the same way, from what the root `not-found`, `global-error` and `layout` reach (`generated/base.css`), so no stylesheet holds a hand-written `@source` file list. The built worker is checked for the result, whatever built the lists: `tests/worker` (via `e2e.worker.config.ts`) loads the key pages and a URL no page answers, and fails on a rendered class that Tailwind compiles to a utility and no stylesheet on the page defines.
 
-**Before merging a UI-heavy change, run the whole-app visual review:** `mise web:visual:review <base-ref> [head-ref]` (head defaults to `HEAD`). It seeds one local API, production-builds both refs, screenshots every app route and UI state, and writes `review.html` with each diff. It wraps the review harness's `run.sh`, and needs the full stack (run it on the M4, not a throttled laptop). `mise web:visual` is the narrower marketing-page pixel diff on the Cloudflare worker build.
+**Before merging a UI-heavy change, run the whole-app visual review:** `mise web:visual:review <base-ref> [head-ref]` (head defaults to `HEAD`). It seeds one local API, production-builds both refs, screenshots every app route and UI state, and writes `review.html` with each diff. It wraps the review harness's `run.sh`, and needs the full stack (run it on the M4, not a throttled laptop).
 
 **OpenUI components** must render **outside** the `imessage-bubble` wrapper, never inside it. Both use `bg-zinc-800`, so rendering inside makes them invisible against the bubble. See `apps/web/src/config/openui/CLAUDE.md` for the full OpenUI lifecycle and component checklist.
 
@@ -225,7 +225,7 @@ Use `loadFeatureTranslations` to lazy-load per-feature message files rather than
 
 **Icons** — import from `@icons` (aliased to `@theexperiencecompany/gaia-icons/solid-rounded`). The alias is set in both `next.config.mjs` (webpack + turbopack) and `tsconfig.json`. To swap the icon variant globally, change the alias value in `next.config.mjs` — one place changes everything. Exception: use `ChevronRight` from `@/components/shared/icons` for chevron indicators — `@icons` does not have a chevron-right equivalent.
 
-**Standalone output** — `output: "standalone"` is required so the Electron desktop app can bundle the Next.js build. Do not remove it.
+**Standalone output** — `output: "standalone"` is required by the Docker image (`apps/web/Dockerfile`). Do not remove it.
 
 **Sentry** — auto-instrumentation is intentionally disabled (`autoInstrumentServerFunctions: false`, etc.) to prevent OpenTelemetry leaking into the bundle. Do not re-enable without checking bundle impact.
 
@@ -248,6 +248,7 @@ Use `loadFeatureTranslations` to lazy-load per-feature message files rather than
 - No inline imports — all imports at the top of the file.
 - Never use the `any` type.
 - Tests are first-class: new features and refactors ship a test at the right tier; every bug ships a failing-then-passing test (see the repo root CLAUDE.md Testing section).
+- **E2E is quality, not coverage.** `tests/**/*.e2e.ts` at the repo root is the e2e suite (read `.agents/skills/e2e/SKILL.md` before writing one). Add a test only for a user-visible regression or a release-critical flow; never port a spec that is red in Playwright, and never port harness, screenshot, build-output or infrastructure journeys — they keep their own harness. User flows are `agent.act` steps on a fresh per-test account, and every test ends in a locator assertion, which is the gate. The replay cache (`.e2e/cache`) is committed: re-record it locally when a flow's UI changes. The old integration-tool-chip computed-style check is a deliberate cut; its white-ring regression has no e2e replacement.
 - **Do not run `nx build web` or `pnpm build`** unless explicitly asked — builds are slow and not needed during development.
 - Biome handles both linting and formatting — do not add ESLint or Prettier config.
 - Lint warnings are debt, not noise — fix each one in the change that surfaces it (decompose the over-complex function, name the empty block, drop the dead re-export). Never leave a Biome warning behind, downgrade a rule, or suppress what is fixable. A targeted `// biome-ignore` with a reason, or a file-scoped config override, is allowed ONLY when the warning is provably unfixable (e.g. an authed dynamic `<img>` next/image cannot optimize, an override stylesheet whose job is beating inline styles, re-exporting an external package's surface) — the justification must live at the suppression site.

@@ -65,6 +65,7 @@ from directives import (
     resolve_text_response,
     unanswered_tool_calls,
 )
+from embeddings import EmbeddingsRequestError, build_embeddings_response
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from responses_wire import build_response, response_sse_lines
@@ -223,10 +224,24 @@ async def _decisions(request: Request) -> JSONResponse:
     return JSONResponse(status_code=answer.status, content=answer.body)
 
 
+# evlog-map-disable-next-line wide-event, error-handling -- dev-only stub, never deployed; see _complete
+async def _embed(request: Request) -> JSONResponse:
+    """OpenAI's embeddings route: deterministic vectors, so memories work with no key."""
+    try:
+        body = build_embeddings_response(await request.json())
+    except EmbeddingsRequestError as exc:
+        return JSONResponse(
+            status_code=400, content={"error": {"message": str(exc), "type": "invalid_request"}}
+        )
+    return JSONResponse(content=body)
+
+
 app.add_api_route("/chat/completions", _complete, methods=["POST"], response_model=None)
 app.add_api_route("/api/v1/chat/completions", _complete, methods=["POST"], response_model=None)
 app.add_api_route("/responses", _respond, methods=["POST"], response_model=None)
 app.add_api_route("/api/v1/responses", _respond, methods=["POST"], response_model=None)
+app.add_api_route("/embeddings", _embed, methods=["POST"], response_model=None)
+app.add_api_route("/api/v1/embeddings", _embed, methods=["POST"], response_model=None)
 # OpenRouter serves Decisions beside v1 under /api; GAIA derives it from OPENROUTER_BASE_URL.
 app.add_api_route("/api/alpha/decisions", _decisions, methods=["POST"], response_model=None)
 
