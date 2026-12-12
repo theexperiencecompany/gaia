@@ -98,6 +98,10 @@
   color: "D946A8"
   description: "Set when users see the change; the PR needs before/after screenshots"
   group: "flag"
+- name: "e2e-explore"
+  color: "5319E7"
+  description: "Set to have the e2e agent explore what the PR changed; costs model calls on each push"
+  group: "flag"
 
 - name: "dependencies"
   color: "0366d6"
