@@ -1661,7 +1661,6 @@ def upgrade() -> None:
     sa.Column('subject_integration_id', sa.Text(), nullable=True),
     sa.Column('subject_workflow_id', sa.Text(), nullable=True),
     sa.Column('subject_conversation_id', sa.Text(), nullable=True),
-    sa.Column('subject_draft_id', sa.Text(), nullable=True, comment='The id of a workflow draft card; those are not rows'),
     sa.Column('subject_name', sa.Text(), nullable=False),
     sa.Column('waiter', sa.Text(), nullable=False),
     sa.Column('waiter_conversation_id', sa.Text(), nullable=True),
@@ -1670,15 +1669,14 @@ def upgrade() -> None:
     sa.Column('stream_id', sa.Text(), nullable=True, comment='The id of an agent run; those are not rows'),
     sa.Column('claimed_by', sa.Text(), nullable=True),
     sa.Column('claimed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('number', sa.Integer(), nullable=True),
     sa.Column('reply_to', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.CheckConstraint("condition IN ('draft_trigger_configured', 'integration_connected', 'question_answered', 'workflow_trigger_configured')", name=op.f('waits_condition_check')),
+    sa.CheckConstraint("condition IN ('integration_connected', 'question_answered', 'workflow_trigger_configured')", name=op.f('waits_condition_check')),
     sa.CheckConstraint("id ~ '^[0-9a-f]{24}$'", name=op.f('waits_id_object_id_check')),
     sa.CheckConstraint("waiter IN ('chat', 'todo', 'workflow')", name=op.f('waits_waiter_check')),
     sa.CheckConstraint('(claimed_by IS NULL) = (claimed_at IS NULL)', name=op.f('waits_claim_whole_check')),
-    sa.CheckConstraint("num_nonnulls(subject_integration_id, subject_workflow_id, subject_draft_id, subject_conversation_id) = 1 AND (condition = 'integration_connected' OR subject_integration_id IS NULL) AND (condition = 'workflow_trigger_configured' OR subject_workflow_id IS NULL) AND (condition = 'draft_trigger_configured' OR subject_draft_id IS NULL) AND (condition = 'question_answered' OR subject_conversation_id IS NULL)", name=op.f('waits_subject_shape_check')),
+    sa.CheckConstraint("num_nonnulls(subject_integration_id, subject_workflow_id, subject_conversation_id) = 1 AND (condition = 'integration_connected' OR subject_integration_id IS NULL) AND (condition = 'workflow_trigger_configured' OR subject_workflow_id IS NULL) AND (condition = 'question_answered' OR subject_conversation_id IS NULL)", name=op.f('waits_subject_shape_check')),
     sa.CheckConstraint("num_nonnulls(waiter_conversation_id, waiter_todo_id, waiter_workflow_id) = 1 AND (waiter = 'chat' OR waiter_conversation_id IS NULL) AND (waiter = 'todo' OR waiter_todo_id IS NULL) AND (waiter = 'workflow' OR waiter_workflow_id IS NULL)", name=op.f('waits_waiter_shape_check')),
     sa.ForeignKeyConstraint(['subject_conversation_id', 'user_id'], ['conversations.conversation_id', 'conversations.user_id'], name=op.f('waits_subject_conversation_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['subject_integration_id'], ['integrations.integration_id'], name=op.f('waits_subject_integration_id_fkey'), ondelete='CASCADE'),
@@ -1688,12 +1686,11 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['waiter_todo_id', 'user_id'], ['todos.id', 'todos.user_id'], name=op.f('waits_waiter_todo_id_user_id_fkey'), ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['waiter_workflow_id', 'user_id'], ['workflows.id', 'workflows.user_id'], name=op.f('waits_waiter_workflow_id_user_id_fkey'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('waits_pkey')),
-    sa.UniqueConstraint('user_id', 'condition', 'subject_integration_id', 'subject_workflow_id', 'subject_draft_id', 'subject_conversation_id', 'waiter', 'waiter_conversation_id', 'waiter_todo_id', 'waiter_workflow_id', name='waits_key', postgresql_nulls_not_distinct=True)
+    sa.UniqueConstraint('user_id', 'condition', 'subject_integration_id', 'subject_workflow_id', 'subject_conversation_id', 'waiter', 'waiter_conversation_id', 'waiter_todo_id', 'waiter_workflow_id', name='waits_key', postgresql_nulls_not_distinct=True)
     )
     op.create_index('ix_waits_created_at', 'waits', ['created_at'], unique=False)
     op.create_index('ix_waits_user_id_subject_integration_id', 'waits', ['user_id', 'subject_integration_id'], unique=False, postgresql_where=sa.text('subject_integration_id IS NOT NULL'))
     op.create_index('ix_waits_user_id_subject_workflow_id', 'waits', ['user_id', 'subject_workflow_id'], unique=False, postgresql_where=sa.text('subject_workflow_id IS NOT NULL'))
-    op.create_index('ix_waits_user_id_subject_draft_id', 'waits', ['user_id', 'subject_draft_id'], unique=False, postgresql_where=sa.text('subject_draft_id IS NOT NULL'))
     op.create_index('ix_waits_user_id_subject_conversation_id', 'waits', ['user_id', 'subject_conversation_id'], unique=False, postgresql_where=sa.text('subject_conversation_id IS NOT NULL'))
     op.create_index('ix_waits_user_id_waiter_conversation_id', 'waits', ['user_id', 'waiter_conversation_id'], unique=False, postgresql_where=sa.text('waiter_conversation_id IS NOT NULL'))
     op.create_index('ix_waits_user_id_waiter_todo_id', 'waits', ['user_id', 'waiter_todo_id'], unique=False, postgresql_where=sa.text('waiter_todo_id IS NOT NULL'))
@@ -2154,7 +2151,6 @@ def downgrade() -> None:
     op.drop_index('ix_waits_user_id_waiter_todo_id', table_name='waits', postgresql_where=sa.text('waiter_todo_id IS NOT NULL'))
     op.drop_index('ix_waits_user_id_waiter_conversation_id', table_name='waits', postgresql_where=sa.text('waiter_conversation_id IS NOT NULL'))
     op.drop_index('ix_waits_user_id_subject_conversation_id', table_name='waits', postgresql_where=sa.text('subject_conversation_id IS NOT NULL'))
-    op.drop_index('ix_waits_user_id_subject_draft_id', table_name='waits', postgresql_where=sa.text('subject_draft_id IS NOT NULL'))
     op.drop_index('ix_waits_user_id_subject_workflow_id', table_name='waits', postgresql_where=sa.text('subject_workflow_id IS NOT NULL'))
     op.drop_index('ix_waits_user_id_subject_integration_id', table_name='waits', postgresql_where=sa.text('subject_integration_id IS NOT NULL'))
     op.drop_index('ix_waits_created_at', table_name='waits')

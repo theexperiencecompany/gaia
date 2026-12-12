@@ -350,6 +350,8 @@ class TestCreateDraftedWorkflow:
     async def test_running_it_creates_the_drafted_workflow(self) -> None:
         from app.agents.tools.workflow_tool import create_drafted_workflow
 
+        config = _make_config()
+        config["configurable"]["conversation_id"] = "conv-src"
         created = {"success": True, "data": {"status": "created", "workflow_id": "wf-1"}}
         writer = _writer_mock()
         with (
@@ -357,7 +359,7 @@ class TestCreateDraftedWorkflow:
             patch(f"{MODULE}.create_drafted", new_callable=AsyncMock, return_value=created) as make,
         ):
             result = await create_drafted_workflow.coroutine(  # type: ignore[attr-defined]  # langchain BaseTool exposes .coroutine only at runtime
-                config=_make_config(),
+                config=config,
                 title="Morning digest",
                 prompt="Summarize my unread email",
                 trigger_config={"type": "schedule", "cron_expression": "0 9 * * *"},
@@ -366,7 +368,7 @@ class TestCreateDraftedWorkflow:
 
         assert result == created
         drafted, user_id, wrote_to, user_timezone = make.await_args.args
-        assert make.await_args.kwargs == {"source_conversation_id": None}
+        assert make.await_args.kwargs == {"source_conversation_id": "conv-src"}
         assert isinstance(drafted, DraftedWorkflow)
         assert (user_id, wrote_to) == (FAKE_USER_ID, writer)
         assert user_timezone == home_timezone_from_config(_make_config()).value
