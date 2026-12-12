@@ -162,20 +162,27 @@ class TestFindQuestions:
             {"_id": ObjectId(WAIT_ID)}, {"$set": {"reply_to": "telegram:u"}}
         )
 
-    async def test_the_questions_queued_for_the_user_are_read_oldest_first(
+    async def test_a_queued_ask_is_taken_by_the_write_that_marks_it_told(
         self, collection: MagicMock
     ) -> None:
-        await WaitsRepository().find_to_announce(USER)
+        collection.find_one_and_update = AsyncMock(side_effect=[_raw(), None])
 
-        collection.find.assert_called_once_with(
-            {
-                "user_id": USER,
-                "condition": "question_answered",
-                "announcement": "pending",
-                "created_at": {"$gte": NOW - QUESTION_TTL},
-            }
+        taken = await WaitsRepository().claim_announcements(USER)
+
+        assert [w.id for w in taken] == [WAIT_ID]
+        [(filter_, update), _end] = (c.args for c in collection.find_one_and_update.await_args_list)
+        assert filter_["user_id"] == USER
+        assert filter_["announcement"] == "pending"
+        assert update == {"$set": {"announcement": "sent"}}
+
+    async def test_asks_a_failed_batch_took_are_queued_again(self, collection: MagicMock) -> None:
+        collection.update_many = AsyncMock()
+
+        await WaitsRepository().release_announcements([WAIT_ID])
+
+        collection.update_many.assert_awaited_once_with(
+            {"_id": {"$in": [ObjectId(WAIT_ID)]}}, {"$set": {"announcement": "pending"}}
         )
-        collection.find.return_value.sort.assert_called_once_with([("created_at", 1)])
 
 
 class TestClaim:

@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from arq.connections import ArqRedis
+from fakeredis.aioredis import FakeRedis
 import pytest
 
 from app.constants.briefing import BriefItemSource
@@ -16,7 +18,7 @@ from app.constants.workflows import WorkflowDelivery
 from app.models.notification.notification_models import notification_id
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel
-from app.services.hil.notify import PendingHandoffAsk
+from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
 from app.utils.artifact_utils import FILE_LINKS
 from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 
@@ -49,6 +51,8 @@ class World:
     notify: AsyncMock = field(default_factory=AsyncMock)
     hold: AsyncMock = field(default_factory=AsyncMock)
     announced: list[str] = field(default_factory=list)
+    released: list[str] = field(default_factory=list)
+    marks_cleared: int = 0
     address: AsyncMock = field(default_factory=AsyncMock)
     carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
 
@@ -57,12 +61,23 @@ class World:
 def world() -> Iterator[World]:
     state = World()
 
-    async def find_to_announce(user_id: str) -> list[WaitDocument]:
+    async def claim_announcements(user_id: str) -> list[WaitDocument]:
         assert user_id == USER
-        return [ask for ask in state.asks if ask.id not in state.announced]
+        taken = [ask for ask in state.asks if ask.id not in state.announced]
+        state.announced.extend(ask.id for ask in taken)
+        return taken
 
-    async def mark_announced(wait_ids: list[str]) -> None:
-        state.announced.extend(wait_ids)
+    async def release_announcements(wait_ids: list[str]) -> None:
+        state.released.extend(wait_ids)
+        state.announced[:] = [wait_id for wait_id in state.announced if wait_id not in wait_ids]
+
+    async def find_open(user_id: str, condition: WaitCondition) -> list[WaitDocument]:
+        assert (user_id, condition) == (USER, WaitCondition.INTEGRATION_CONNECTED)
+        return [ask for ask in state.asks if ask.condition is condition]
+
+    async def clear_mark(user_id: str) -> None:
+        assert user_id == USER
+        state.marks_cleared += 1
 
     async def get_todo(todo_id: str, *, user_id: str) -> SimpleNamespace:
         assert user_id == USER
@@ -88,8 +103,10 @@ def world() -> Iterator[World]:
         return CHAT
 
     with (
-        patch(f"{MODULE}.wait_repository.find_to_announce", new=find_to_announce),
-        patch(f"{MODULE}.wait_repository.mark_announced", new=mark_announced),
+        patch(f"{MODULE}.wait_repository.claim_announcements", new=claim_announcements),
+        patch(f"{MODULE}.wait_repository.release_announcements", new=release_announcements),
+        patch(f"{MODULE}.wait_repository.find_open", new=find_open),
+        patch(f"{MODULE}.clear_ask_batch_mark", new=clear_mark),
         patch(f"{MODULE}.wait_repository.address", new=state.address),
         patch(f"{MODULE}.todo_repository.get", new=get_todo),
         patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
@@ -303,3 +320,121 @@ async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
     result = await deliver_ask_batch({}, USER)
 
     assert result == f"ask batch {USER}: sent 0, held 2"
+
+
+def _signed_out(n: int) -> WaitDocument:
+    return _ask(n).model_copy(
+        update={
+            "id": f"s{n}",
+            "condition": WaitCondition.INTEGRATION_CONNECTED,
+            "subject_id": "posthog",
+            "subject_name": "PostHog",
+        }
+    )
+
+
+async def test_three_runs_hitting_the_same_signed_out_integration_are_one_item_and_one_line(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(n) for n in (1, 2, 3)]
+    world.delivery = {f"todo-{n}": WorkflowDelivery.NOW for n in (1, 2, 3)}
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert message.count("PostHog has signed out") == 1
+    assert "One thing needs you" in message
+    assert "/integrations?connect=posthog" in message
+    assert sorted(world.announced) == ["s1", "s2", "s3"]
+
+
+async def test_a_signed_out_integration_already_told_and_still_open_is_not_told_again(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(1), _signed_out(2)]
+    world.announced = ["s1"]
+
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()
+
+
+async def test_a_question_about_a_runs_own_sign_in_is_not_a_second_item(world: World) -> None:
+    world.asks = [_ask(1), _signed_out(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "PostHog has signed out" in message
+    assert "Question 1?" not in message
+    assert "One thing needs you" in message
+
+
+async def test_an_ask_queued_while_the_batch_sends_is_left_for_the_next_batch(
+    world: World, fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    """The batch took its asks before sending; one queued during the send was not marked told and schedules a job."""
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    late = _ask(2)
+    await schedule_ask_batch(USER)
+
+    async def a_late_ask_arrives(_request: object) -> None:
+        world.asks.append(late)
+        await schedule_ask_batch(USER)
+
+    world.notify.side_effect = a_late_ask_arrives
+    with patch(f"{MODULE}.clear_ask_batch_mark", new=clear_ask_batch_mark):
+        await deliver_ask_batch({}, USER)
+
+    assert world.announced == ["w1"]
+    assert len(await arq_queue.queued_jobs()) == 2
+
+    world.notify.side_effect = None
+    await deliver_ask_batch({}, USER)
+    assert "Question 2?" in world.notify.await_args.args[0].message
+    assert world.announced == ["w1", "w2"]
+
+
+async def test_a_batch_that_fails_to_send_queues_what_it_took_again(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    world.notify.side_effect = RuntimeError("delivery down")
+
+    with pytest.raises(RuntimeError, match="delivery down"):
+        await deliver_ask_batch({}, USER)
+
+    assert sorted(world.released) == ["w1", "w2"]
+    assert world.announced == []
+
+
+async def test_the_batch_says_no_job_is_waiting_before_it_takes_anything(world: World) -> None:
+    await deliver_ask_batch({}, USER)
+
+    assert world.marks_cleared == 1
+
+
+async def test_two_signed_out_integrations_are_two_items(world: World) -> None:
+    other = _signed_out(2).model_copy(update={"subject_id": "notion", "subject_name": "Notion"})
+    world.asks = [_signed_out(1), other]
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "2 things need you" in message
+    assert "PostHog has signed out" in message and "Notion has signed out" in message
+
+
+async def test_the_question_a_browser_step_stands_for_is_addressed_to_the_chat_app(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {
+        "h1": PendingHandoffAsk(conversation_id="chat-1", text="Sign in", link="[Open](u)")
+    }
+
+    await deliver_ask_batch({}, USER)
+
+    world.address.assert_awaited_once_with("w1", reply_to=f"telegram:{USER}")

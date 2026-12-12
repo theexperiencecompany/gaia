@@ -412,10 +412,9 @@ class TestAQuestionIsToldToTheUserOnce:
 
         assert await repo.queue_announcement(asked) is True
         assert await repo.queue_announcement(asked) is False
-        [queued] = await repo.find_to_announce(USER)
+        [queued] = await repo.claim_announcements(USER)
         assert queued.id == asked.id
-
-        await repo.mark_announced([asked.id])
+        assert await repo.claim_announcements(USER) == []
         # The run asks again, perhaps reworded: the wait was told already.
         await repo.keep(
             _key(
@@ -428,17 +427,43 @@ class TestAQuestionIsToldToTheUserOnce:
         )
         [again] = await repo.find_open(USER, QUESTION)
         assert await repo.queue_announcement(again) is False
-        assert await repo.find_to_announce(USER) == []
+        assert await repo.claim_announcements(USER) == []
 
-    async def test_only_the_users_own_live_queued_questions_are_found(
+    async def test_only_the_users_own_live_queued_asks_are_taken_oldest_first(
         self, repo: WaitsRepository, raw_collection: WaitsCollection
     ) -> None:
         await _ask(repo)
         await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
-        [first, _second] = await repo.find_open(USER, QUESTION)
+        await _keep(repo)
+        [first, second] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(second)
         await repo.queue_announcement(first)
 
-        assert [w.id for w in await repo.find_to_announce(USER)] == [first.id]
-        assert await repo.find_to_announce(OTHER) == []
+        assert await repo.claim_announcements(OTHER) == []
+        assert [w.id for w in await repo.claim_announcements(USER)] == [first.id, second.id]
+
+    async def test_an_ask_queued_after_the_batch_took_the_others_stays_queued(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        [first] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(first)
+        await repo.claim_announcements(USER)
+
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        late = next(w for w in await repo.find_open(USER, QUESTION) if w.id != first.id)
+        await repo.queue_announcement(late)
+
+        assert [w.id for w in await repo.claim_announcements(USER)] == [late.id]
+        await repo.release_announcements([late.id])
+        assert [w.id for w in await repo.claim_announcements(USER)] == [late.id]
+
+    async def test_an_expired_ask_is_not_taken(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(asked)
         await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
-        assert await repo.find_to_announce(USER) == []
+
+        assert await repo.claim_announcements(USER) == []

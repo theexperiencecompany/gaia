@@ -51,11 +51,16 @@ ASKS_HEADING_MANY: Final = "{count} things need you"
 ASK_CHAT_LINK_LABEL: Final = "Open the chat"
 #: The link under a step the user takes in the live browser.
 ASK_BROWSER_LINK_LABEL: Final = "Open the browser"
+#: The link under a signed-out integration, which opens its sign-in, and the line saying it.
+ASK_SIGN_IN_LINK_LABEL: Final = "Sign in again"
+ASK_SIGN_IN_LINE: Final = "{name} has signed out. Sign in again so GAIA can use it."
 #: How long asks from GAIA's own work gather before they go out as one message.
 ASK_BATCH_WINDOW: Final = timedelta(minutes=5)
-#: The worker job that sends a user's gathered asks, and the prefix of its per-user job id.
+#: The worker job that sends a user's gathered asks, and the prefix of the key marking one waiting.
 ASK_BATCH_TASK: Final = "deliver_ask_batch"
-ASK_BATCH_JOB_PREFIX: Final = "ask-batch:"
+ASK_BATCH_SCHEDULED_KEY_PREFIX: Final = "ask-batch-scheduled:"
+#: A scheduled mark outlives its job by this much, so a lost job cannot silence the user's asks for good.
+ASK_BATCH_SCHEDULED_MARGIN: Final = timedelta(minutes=5)
 #: Where a user's browser asks wait for the batch, and how long one waits before it lapses.
 ASK_HANDOFFS_KEY_PREFIX: Final = "ask_handoffs:"
 ASK_HANDOFFS_TTL_SECONDS: Final = 24 * 60 * 60

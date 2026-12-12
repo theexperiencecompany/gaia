@@ -108,24 +108,31 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         )
         return queued is not None
 
-    async def find_to_announce(self, user_id: str) -> list[WaitDocument]:
-        """Return the user's live questions queued to be told, oldest first."""
-        condition = WaitCondition.QUESTION_ANSWERED
-        return await self._find(
-            {
-                "user_id": user_id,
-                "condition": condition.value,
-                "announcement": AskAnnouncement.PENDING.value,
-                **_live(condition),
-            },
-            sort=[("created_at", 1)],
-        )
+    async def claim_announcements(self, user_id: str) -> list[WaitDocument]:
+        """Take every live ask queued for the user, oldest first, marking each told as it is taken.
 
-    async def mark_announced(self, wait_ids: Sequence[str]) -> None:
-        """Record that the user was told these questions, or that the brief carries them."""
+        One document at a time, each by its own atomic write: an ask queued while the rest
+        are taken stays queued for the next batch instead of being marked told unseen.
+        """
+        claimed: list[WaitDocument] = []
+        while (
+            wait := await self._apply_raw_update(
+                {
+                    "user_id": user_id,
+                    "announcement": AskAnnouncement.PENDING.value,
+                    "$or": _live_by_condition(),
+                },
+                {"$set": {"announcement": AskAnnouncement.SENT.value}},
+            )
+        ) is not None:
+            claimed.append(wait)
+        return sorted(claimed, key=lambda wait: wait.created_at)
+
+    async def release_announcements(self, wait_ids: Sequence[str]) -> None:
+        """Queue claimed asks again after the batch that took them failed to tell the user."""
         await self._raw_collection().update_many(
             {"_id": {"$in": [self._id_value(wait_id) for wait_id in wait_ids]}},
-            {"$set": {"announcement": AskAnnouncement.SENT.value}},
+            {"$set": {"announcement": AskAnnouncement.PENDING.value}},
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:

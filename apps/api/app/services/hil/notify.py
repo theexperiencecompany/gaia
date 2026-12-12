@@ -17,7 +17,8 @@ from pydantic import BaseModel
 from app.constants.notifications import (
     APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
-    ASK_BATCH_JOB_PREFIX,
+    ASK_BATCH_SCHEDULED_KEY_PREFIX,
+    ASK_BATCH_SCHEDULED_MARGIN,
     ASK_BATCH_TASK,
     ASK_BATCH_WINDOW,
     ASK_HANDOFFS_KEY_PREFIX,
@@ -74,11 +75,15 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
 
 
 async def notify_question_pending(asked: WaitDocument) -> None:
-    """Queue a question GAIA's own work asked for the user's next ask batch; once per wait, however often it is asked."""
-    if not await is_unwatched(asked.user_id, asked.subject_id):
-        return
-    if await wait_repository.queue_announcement(asked):
-        await schedule_ask_batch(asked.user_id)
+    """Queue a question GAIA's own work asked for the user's next ask batch; none for a chat someone follows."""
+    if await is_unwatched(asked.user_id, asked.subject_id):
+        await queue_for_ask_batch(asked)
+
+
+async def queue_for_ask_batch(wait: WaitDocument) -> None:
+    """Queue an ask for the user's next ask batch; once per wait, however often it is asked."""
+    if await wait_repository.queue_announcement(wait):
+        await schedule_ask_batch(wait.user_id)
 
 
 async def queue_handoff_ask(user_id: str, handoff_id: str, ask: PendingHandoffAsk) -> None:
@@ -105,15 +110,30 @@ async def clear_handoff_asks(user_id: str, handoff_ids: list[str]) -> None:
 
 
 async def schedule_ask_batch(user_id: str) -> None:
-    """Send the user's queued asks once ASK_BATCH_WINDOW has passed; asks queued meanwhile join the one job."""
-    pool = await RedisPoolManager.get_pool()
-    await enqueue_worker_job(
-        pool,
-        ASK_BATCH_TASK,
-        user_id,
-        _job_id=f"{ASK_BATCH_JOB_PREFIX}{user_id}",
-        _defer_by=ASK_BATCH_WINDOW,
+    """Send the user's queued asks once ASK_BATCH_WINDOW has passed; asks queued meanwhile join that one job.
+
+    The mark says a job is waiting and has not started. The job clears it before it takes
+    the queued asks, so an ask queued after that finds no mark and schedules the next job.
+    """
+    marked = await redis_cache.client.set(
+        f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{user_id}",
+        "1",
+        nx=True,
+        ex=int((ASK_BATCH_WINDOW + ASK_BATCH_SCHEDULED_MARGIN).total_seconds()),
     )
+    if not marked:
+        return
+    try:
+        pool = await RedisPoolManager.get_pool()
+        await enqueue_worker_job(pool, ASK_BATCH_TASK, user_id, _defer_by=ASK_BATCH_WINDOW)
+    except Exception:
+        await clear_ask_batch_mark(user_id)
+        raise
+
+
+async def clear_ask_batch_mark(user_id: str) -> None:
+    """Say no ask batch job is waiting for the user: it started, or it could not be queued."""
+    await redis_cache.client.delete(f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{user_id}")
 
 
 def _asked_in(conversation_id: str, question: str, link_label: str) -> str:
