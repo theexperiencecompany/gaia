@@ -236,12 +236,14 @@ class ConversationRepository(
         self, conversation_id: str, *, user_id: str, workflow_id: str
     ) -> bool:
         """Bind an existing conversation to a workflow; does not advance its activity time."""
+        # pragma: no mutate start — RETURNING NULL yields the same rows as RETURNING the id
         bound = await self._scalars(
             sql_update(_Head)
             .where(*head_is(conversation_id, user_id))
             .values(source=ConversationSource.WORKFLOW_SYSTEM.value, workflow_id=workflow_id)
             .returning(_Head.conversation_id)
         )
+        # pragma: no mutate end
         return bool(bound)
 
     async def artifacts_state(
@@ -635,8 +637,12 @@ class ConversationRepository(
             state=current_state(state, log_head),
         )
 
+    # The unordered default is a sync read, which promises no order; newest_first=True is the pinned one.
     async def _read_heads(
-        self, *where: ColumnElement[bool], newest_first: bool = False, limit: int = 0
+        self,
+        *where: ColumnElement[bool],
+        newest_first: bool = False,  # pragma: no mutate
+        limit: int = 0,
     ) -> list[Head]:
         statement = self._head_select().where(*where)
         if newest_first:

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta, timezone
 import uuid
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 from tests.contracts.postgres.conftest import MakeUser
@@ -386,17 +387,63 @@ async def test_the_active_list_leaves_out_starred_and_bot_chats(
 
 
 async def test_the_active_list_pages_by_skip_and_limit(
-    repo: ConversationRepository, owner: str
+    repo: ConversationRepository, owner: str, scans_in_heap_order: None
 ) -> None:
-    for _ in range(3):
-        await repo.create(_doc(owner, source=ConversationSource.WEB))
+    base = datetime(2026, 1, 1, tzinfo=UTC)
+    docs = {
+        label: _doc(owner, createdAt=(base + timedelta(hours=hours)).isoformat())
+        for label, hours in (("mid", 1), ("new", 2), ("old", 0))
+    }
+    for doc in docs.values():
+        await repo.create(doc)
 
-    assert len(await repo.list_active_summaries(owner, skip=1, limit=1)) == 1
+    second = await repo.list_active_summaries(owner, skip=1, limit=1)
+    last_two = await repo.list_active_summaries(owner, skip=1, limit=10)
+
+    assert [s.conversation_id for s in second] == [docs["mid"].conversation_id]
+    assert [s.conversation_id for s in last_two] == [
+        docs["mid"].conversation_id,
+        docs["old"].conversation_id,
+    ]
     assert await repo.count_active(owner) == 3
 
 
-async def test_both_summary_lists_are_newest_first(
+async def test_a_summary_carries_the_list_row_the_sidebar_shows(
     repo: ConversationRepository, owner: str
+) -> None:
+    created = datetime(2026, 3, 4, 5, 6, 7, tzinfo=UTC)
+    shown = _doc(
+        owner,
+        description="Trip plan",
+        source=ConversationSource.DESKTOP,
+        createdAt=created.isoformat(),
+    )
+    pinned = _doc(owner, description="Pinned", starred=True, source=ConversationSource.MOBILE)
+    for doc in (shown, pinned):
+        await repo.create(doc)
+    await repo.set_unread(shown.conversation_id, user_id=owner, unread=True)
+
+    (active,) = await repo.list_active_summaries(owner, skip=0, limit=10)
+    (starred,) = await repo.list_starred_summaries(owner)
+
+    assert (active.description, active.starred, active.is_unread, active.source) == (
+        "Trip plan",
+        False,
+        True,
+        ConversationSource.DESKTOP,
+    )
+    assert datetime.fromisoformat(active.createdAt or "") == created
+    assert active.updatedAt is not None and active.updatedAt > created
+    assert (starred.description, starred.starred, starred.is_unread, starred.source) == (
+        "Pinned",
+        True,
+        False,
+        ConversationSource.MOBILE,
+    )
+
+
+async def test_both_summary_lists_are_newest_first(
+    repo: ConversationRepository, owner: str, scans_in_heap_order: None
 ) -> None:
     base = datetime(2026, 1, 1, tzinfo=UTC)
     ids: dict[str, str] = {}
@@ -699,6 +746,34 @@ async def test_cross_conversation_reads_span_every_chat_and_skip_generated_messa
         (second.conversation_id, "b2"),
         (workflow.conversation_id, "w1"),
     }
+
+
+async def test_has_sent_message_reads_one_entry_however_many_were_sent(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    await _say(doc, _asked("a", "u1"), _asked("b", "u2"))
+    issued: list[tuple[str, Sequence[object]]] = []
+
+    def record(
+        _conn: object,
+        _cursor: object,
+        statement: str,
+        parameters: Sequence[object],
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        issued.append((statement, parameters))
+
+    event.listen(pg_engine.sync_engine, "before_cursor_execute", record)
+    try:
+        assert await repo.has_sent_message(owner) is True
+    finally:
+        event.remove(pg_engine.sync_engine, "before_cursor_execute", record)
+
+    (reads,) = [params for sql, params in issued if "FROM conversation_entries" in sql]
+    assert reads[-1] == 1
 
 
 async def test_a_bounded_cross_conversation_read_takes_at_most_its_limit(
@@ -1025,6 +1100,35 @@ async def test_retitling_todos_retitles_only_their_chats_and_marks_them_for_sync
         assert kept is not None and kept.description == doc.description
     kept_foreign = await repo.get(foreign.conversation_id, user_id=other)
     assert kept_foreign is not None and kept_foreign.description == "Watch staging"
+
+
+async def test_retitling_todos_never_touches_a_todo_the_user_does_not_own(
+    repo: ConversationRepository, owner: str, other: str, pg_engine: AsyncEngine
+) -> None:
+    theirs = _doc(other, todo_id=await _todo(pg_engine, other), description="Their chat")
+    await repo.create(theirs)
+
+    await repo.retitle_todo_chats(owner, [theirs.todo_id or ""], "Mine now")
+
+    kept = await repo.get(theirs.conversation_id, user_id=other)
+    assert kept is not None and kept.description == "Their chat"
+
+
+async def test_retitling_a_todo_chat_pushes_its_new_title_to_the_owner(
+    repo: ConversationRepository,
+    owner: str,
+    pg_engine: AsyncEngine,
+    list_pushes: ListPushes,
+) -> None:
+    bound = _doc(owner, todo_id=await _todo(pg_engine, owner), description="Old title")
+    await repo.create(bound)
+    await list_pushes.settle()
+    list_pushes.announced.clear()
+
+    await repo.retitle_todo_chats(owner, [bound.todo_id or ""], "New title")
+    await list_pushes.settle()
+
+    assert list_pushes.announced == [_list_changed(owner, bound.conversation_id)]
 
 
 # ---- system conversations ----
@@ -1354,35 +1458,54 @@ async def test_message_search_reads_only_the_kinds_that_carry_text(
     assert [hit.item.id for hit in found.messages] == ["u1"]
 
 
-async def test_a_list_row_write_pushes_the_conversation_to_its_owner_alone(
-    repo: ConversationRepository, owner: str, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    doc = _doc(owner)
-    await repo.create(doc)
-    announced: list[tuple[str, dict[str, object]]] = []
-    spawned: list[tuple[str, dict[str, object]]] = []
-    tasks: list[asyncio.Task[object]] = []
+@dataclass
+class ListPushes:
+    """The conversation-list pushes a repository write queued: what was spawned and what was announced."""
+
+    spawned: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+    announced: list[tuple[str, dict[str, object]]] = field(default_factory=list)
+    tasks: list[asyncio.Task[object]] = field(default_factory=list)
+
+    async def settle(self) -> None:
+        await asyncio.gather(*self.tasks)
+
+
+@pytest.fixture
+def list_pushes(monkeypatch: pytest.MonkeyPatch) -> ListPushes:
+    pushes = ListPushes()
 
     async def announce(user_id: str, message: dict[str, object]) -> None:
-        announced.append((user_id, message))
+        pushes.announced.append((user_id, message))
 
     def spawn(
         operation: str, coro: Coroutine[object, object, object], **context: object
     ) -> asyncio.Task[object]:
-        spawned.append((operation, context))
-        tasks.append(asyncio.ensure_future(coro))
-        return tasks[-1]
+        pushes.spawned.append((operation, context))
+        pushes.tasks.append(asyncio.ensure_future(coro))
+        return pushes.tasks[-1]
 
     monkeypatch.setattr(websocket_manager, "announce", announce)
     monkeypatch.setattr(conversations_module, "spawn_logged_task", spawn)
+    return pushes
+
+
+def _list_changed(user_id: str, conversation_id: str) -> tuple[str, dict[str, object]]:
+    return (user_id, {"type": CONVERSATION_LIST_CHANGED_EVENT, "conversation_id": conversation_id})
+
+
+async def test_a_list_row_write_pushes_the_conversation_to_its_owner_alone(
+    repo: ConversationRepository, owner: str, list_pushes: ListPushes
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
 
     assert await repo.set_starred(doc.conversation_id, user_id=owner, starred=True)
-    await asyncio.gather(*tasks)
+    await list_pushes.settle()
 
-    assert spawned == [("conversation_list_push", {"conversation_id": doc.conversation_id})]
-    assert announced == [
-        (owner, {"type": CONVERSATION_LIST_CHANGED_EVENT, "conversation_id": doc.conversation_id})
+    assert list_pushes.spawned == [
+        ("conversation_list_push", {"conversation_id": doc.conversation_id})
     ]
+    assert list_pushes.announced == [_list_changed(owner, doc.conversation_id)]
 
 
 async def test_a_fresh_conversation_reads_at_log_head_zero(

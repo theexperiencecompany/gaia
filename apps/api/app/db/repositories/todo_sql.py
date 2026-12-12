@@ -198,18 +198,18 @@ def _attribute_filters(
         if params.q and params.mode == SearchMode.TEXT
         else None,
         # no mutate: a dict key nothing else writes or reads by name
-        "project_id": None
+        "project_id": None  # pragma: no mutate
         if project_id is None
-        else Todo.project_id == project_id,  # pragma: no mutate
+        else Todo.project_id == project_id,
         "completed": None if params.completed is None else Todo.completed.is_(params.completed),
         # no mutate: a dict key nothing else writes or reads by name
-        "priority": Todo.priority == params.priority.value
+        "priority": Todo.priority == params.priority.value  # pragma: no mutate
         if params.priority
-        else None,  # pragma: no mutate
+        else None,
         # no mutate: a dict key nothing else writes or reads by name
-        "labels": Todo.labels.overlap(params.labels)
+        "labels": Todo.labels.overlap(params.labels)  # pragma: no mutate
         if params.labels
-        else None,  # pragma: no mutate
+        else None,
         # no mutate: a dict key nothing else writes or reads by name
         "parent_todo_id": Todo.parent_todo_id == params.parent_todo_id  # pragma: no mutate
         if params.parent_todo_id
