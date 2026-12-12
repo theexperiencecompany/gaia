@@ -368,9 +368,7 @@ class _PostgresBase(Generic[TDoc, TUpdate]):
         return int(str(counted[0]))
 
     async def _exists(self, *where: ColumnElement[bool]) -> bool:
-        found = await self._scalars(
-            select(self._column(self.identity_field)).where(*where).limit(1)
-        )
+        (found,) = await self._scalars(select(select(self._table).where(*where).exists()))
         return bool(found)
 
     async def _distinct(self, field: str, *where: ColumnElement[bool]) -> list[str]:

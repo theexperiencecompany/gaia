@@ -1526,7 +1526,9 @@ jobs:
     # Above the step timeout below, so a slow shard is failed by the step (which
     # keeps its log artifact) rather than cancelled by the job (which retains
     # nothing).
-    timeout-minutes: 35
+    # TEMPORARY for #2232 only (revert before merge): a gaia-mac shard spends ~11 min on
+    # checkout and a fresh install before its 28-minute deadline starts.
+    timeout-minutes: ${{ strategy.job-index >= 18 && 50 || 35 }}
     strategy:
       # Every module reports: this gate's value is the complete list.
       fail-fast: false
