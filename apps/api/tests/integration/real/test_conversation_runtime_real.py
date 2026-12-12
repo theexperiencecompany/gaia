@@ -62,7 +62,6 @@ from app.agents.core.background.todo_run import (
     TodoRunRequest,
     run_todo_on_executor,
 )
-from app.agents.core.background.todo_run_delivery import report_form_of
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
@@ -97,7 +96,7 @@ from app.constants.conversation import (
     STEP_TICK_SECONDS,
 )
 from app.constants.graphs import GraphName
-from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME, HIL_ACKS_APPROVED_ONLY
+from app.constants.hil import APPROVAL_REQUEST_TOOL_NAME
 from app.constants.todos import TodoWakeKind
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
@@ -184,7 +183,6 @@ from app.services.conversation import (
     step as step_module,
     sweeper,
 )
-from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.bot_followers import list_active_bot_conversations
 from app.services.conversation.comms_runner import (
     CommsGraphRunner,
@@ -207,8 +205,8 @@ from app.services.conversation.event_stream import (
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.mongo_log import MongoConversationLog
 from app.services.conversation.ports import (
+    AnswerPlainReply,
     Appended,
-    ApprovalReplies,
     EntryRejected,
     RuntimePorts,
 )
@@ -234,6 +232,13 @@ from app.services.delivery.chat_channel import ChatChannel
 from app.services.hil import jev_client, ledger_decide
 from app.services.hil.gate import GateContext, read_gate_context
 from app.services.hil.jev_client import decisions_url
+from app.services.hil.open_items import (
+    ItemAnswer,
+    answer_open_item,
+    answer_plain_reply,
+    open_items,
+)
+from app.services.hil.prompts import INSTANT_DENY_FACT
 from app.services.notification.channels.conversation import (
     ConversationChannelAdapter,
     ConversationPayload,
@@ -408,7 +413,7 @@ class RigFactory(Protocol):
         history: Sequence[dict[str, str]] = (),
         build_turn: CommsTurnBuilder | None = None,
         tick: Callable[[], Awaitable[None]] = ...,
-        approvals: ApprovalReplies | None = None,
+        approvals: AnswerPlainReply | None = None,
     ) -> Awaitable[Rig]: ...
 
 
@@ -482,7 +487,7 @@ async def rig_for(
             history: Sequence[dict[str, str]] = (),
             build_turn: CommsTurnBuilder | None = None,
             tick: Callable[[], Awaitable[None]] = _quick_tick,
-            approvals: ApprovalReplies | None = None,
+            approvals: AnswerPlainReply | None = None,
         ) -> Rig:
             conversation_id = f"convrt-{uuid4().hex[:10]}"
             await make_conversation(user_id, conversation_id, messages=list(history))
@@ -2210,8 +2215,8 @@ async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
 # ---- tracked todo runs on the step ----
 
 
-def _todo_doc(user_id: str, *, as_written: bool = False) -> TodoDocument:
-    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if as_written else None
+def _todo_doc(user_id: str, *, thread: bool = False) -> TodoDocument:
+    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if thread else None
     return TodoDocument.model_validate(
         {
             "id": "todo_acme",
@@ -2299,7 +2304,6 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
             wake=TodoRunWake(
                 kind=TodoWakeKind.TRIGGER, trigger_names=["gmail"], approval_summary=None
             ),
-            report_form=report_form_of(todo),
             attribution=worker_context(Trigger.INTEGRATION_TRIGGER).attribution,
         ),
         task="Check the Acme thread for a reply",
@@ -2338,6 +2342,25 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
     assert "result sent on telegram" in delivery.finished.await_args.args[3]
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
+
+
+@pytest.mark.service
+@pytest.mark.regression
+async def test_a_thread_todos_raw_report_never_reaches_the_user(rig_for: RigFactory) -> None:
+    """Regression, Dec 10: a Gmail thread todo's run report reached Telegram as written, ids and all."""
+    report = (
+        "Relevant event: duplicate github_pr_event payloads for PR 55, CI run 48468047788. "
+        "No reply is needed on the Vercel alert threads."
+    )
+    model = gated("The Vercel build on PR 55 is still running; lint and types passed")
+    todo = _todo_doc("owner", thread=True)
+    async with _todo_rig(rig_for, model, todo, _fake_executor(report)) as (rig, delivery):
+        await run_todo_on_executor(_todo_request(rig, todo))
+        await rig.settle()
+    delivery.sent.assert_awaited_once()
+    request = delivery.sent.await_args.args[0]
+    assert request.message == "The Vercel build on PR 55 is still running; lint and types passed"
+    assert report not in (request.message, request.content.body)
 
 
 #: A run's lock from a worker that exited mid-run: old enough to judge, its liveness lapsed.
@@ -2431,7 +2454,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     rig_for: RigFactory,
 ) -> None:
     model = gated()
-    todo = _todo_doc("owner", as_written=True)
+    todo = _todo_doc("owner", thread=True)
     executor = _fake_executor("No new mail on the thread", nothing_for_user=True)
     async with _todo_rig(rig_for, model, todo, executor) as (rig, delivery):
         await run_todo_on_executor(_todo_request(rig, todo))
@@ -4080,38 +4103,30 @@ async def test_approval_numbers_stay_put_when_one_of_them_is_decided(
     rig_for: RigFactory, mongo_db: AsyncIOMotorDatabase[dict[str, object]]
 ) -> None:
     """Regression: after "yes 1" the server renumbered the rest, so "no 2" fell out of range and #2 waited forever."""
-    model = gated("on it", "unused", "unused")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    model = gated("on it")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     first = await _ask_on_a_bot(rig, model)
     second = await _ask_again_in_t1(rig, "bread")
 
-    with (
-        _jev_out_of_credit(),
-        patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn),
-    ):
-        await rig.send("m2", "yes 1", ConversationSource.TELEGRAM)
-        await rig.settle()
-        await rig.send("m3", "no 2", ConversationSource.TELEGRAM)
+    with patch.object(executor_runner, "_spawn_detached_run", _Spawned(rig).spawn):
+        assert await answer_open_item(
+            rig.user_id, rig.conversation_id, first, ItemAnswer(decision="approve")
+        )
         await rig.settle()
 
-    assert [(r.approval_id, r.number) for r in await rig.of(ApprovalRequested)] == [
-        (first, 1),
-        (second, 2),
-    ]
-    assert {d.approval_id: d.outcome for d in await rig.of(ApprovalDecided)} == {
-        first: ApprovalOutcome.APPROVED,
-        second: ApprovalOutcome.DENIED,
-    }
+    still_open = await open_items(rig.user_id, rig.conversation_id)
+    assert [(item.id, item.number) for item in still_open] == [(second, 2)]
     await mongo_db["approval_ledger"].delete_many({"conversation_id": rig.conversation_id})
 
 
 @pytest.mark.service
 @pytest.mark.parametrize("reply", ["yes", "Yes!"])
-async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_down(
+async def test_a_plain_yes_on_a_bot_decides_its_approval_and_sends_nothing_of_its_own(
     rig_for: RigFactory, edges: Edges, reply: str
 ) -> None:
-    model = gated("on it")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    """Regression: a plain yes got an acknowledgement before the work's result, two messages for one answer."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", reply, ConversationSource.TELEGRAM)
@@ -4119,9 +4134,44 @@ async def test_a_plain_yes_on_a_bot_decides_its_approval_with_the_classifier_dow
 
     [decided] = edges.logged.await_args_list
     assert decided.args[2:4] == (approval_id, ApprovalOutcome.APPROVED)
-    assert len(model._prompts) == 1  # the ack, not a comms run, answered it
-    [ack] = [r.text for r in await rig.of(Reply)][1:]
-    assert ack in HIL_ACKS_APPROVED_ONLY
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it"]
+
+
+@pytest.mark.service
+async def test_a_numbered_no_on_a_bot_declines_that_approval_and_never_approves_it(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    """Regression: "1 yes 2 no" left the AI to read it, and it approved #2."""
+    model = gated("on it", "done")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    first = await _ask_on_a_bot(rig, model)
+    second = await _ask_again_in_t1(rig, "bread")
+    with _jev_out_of_credit():
+        await rig.send("m2", "1 yes 2 no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    decided = [call.args[2:4] for call in edges.logged.await_args_list]
+    assert sorted(decided) == sorted(
+        [(first, ApprovalOutcome.APPROVED), (second, ApprovalOutcome.DENIED)]
+    )
+
+
+@pytest.mark.service
+async def test_a_plain_no_on_a_bot_gets_one_reply_from_the_turn(
+    rig_for: RigFactory, edges: Edges
+) -> None:
+    model = gated("on it", "Okay, I won't add it.")
+    rig = await rig_for(model, approvals=answer_plain_reply)
+    approval_id = await _ask_on_a_bot(rig, model)
+    with _jev_out_of_credit():
+        await rig.send("m2", "no", ConversationSource.TELEGRAM)
+        await rig.settle()
+
+    [decided] = edges.logged.await_args_list
+    assert decided.args[2:4] == (approval_id, ApprovalOutcome.DENIED)
+    told = INSTANT_DENY_FACT.format(summary="Create todo")
+    assert told in [message.content for message in model._prompts[-1]]
+    assert [r.text for r in await rig.of(Reply) if r.text] == ["on it", "Okay, I won't add it."]
 
 
 @pytest.mark.service
@@ -4129,7 +4179,7 @@ async def test_a_new_request_on_a_bot_runs_with_the_classifier_down_and_the_appr
     rig_for: RigFactory, edges: Edges
 ) -> None:
     model = gated("on it", "added bread")
-    rig = await rig_for(model, approvals=HilApprovalReplies())
+    rig = await rig_for(model, approvals=answer_plain_reply)
     approval_id = await _ask_on_a_bot(rig, model)
     with _jev_out_of_credit():
         await rig.send("m2", "also add a todo called bread", ConversationSource.TELEGRAM)

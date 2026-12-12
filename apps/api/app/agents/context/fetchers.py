@@ -29,9 +29,11 @@ from app.agents.context.text import (
     MEMORY_RECALL_HEADER,
     MULTI_ACCOUNT_INSTRUCTION,
 )
+from app.agents.context.tiers import AgentTier
 from app.agents.prompts.new_user_prompts import NewUserFacts, build_new_user_guidance
 from app.agents.workspace.paths import session_dir
 from app.config.oauth_config import get_integration_by_id
+from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.log_tags import LogTag
 from app.constants.memory import MEMORY_RECALL_BLOCK_LIMIT
 from app.constants.tool_labels import humanize_tool_name
@@ -49,7 +51,12 @@ from app.models.user_models import BioStatus, OnboardingNeed, OnboardingSubdocum
 from app.services.device.device_service import (
     get_device_manifest,
 )
-from app.services.hil.pending import pending_approvals
+from app.services.hil.open_items import open_items
+from app.services.hil.prompts import (
+    OPEN_ITEMS_ANSWER_LINE,
+    OPEN_ITEMS_HEADER,
+    OPEN_ITEMS_REVOKE_LINE,
+)
 from app.services.integrations.integration_accounts import (
     describe_account,
     get_account_record,
@@ -607,46 +614,48 @@ async def build_provider_metadata_block(integration_id: str, user_id: str) -> st
     return f"USER'S {title} ACCOUNTS:\n{lines}\n{MULTI_ACCOUNT_INSTRUCTION}"
 
 
-async def build_open_pendings_block(ctx: SectionContext) -> str:
-    """Approvals this conversation's log has waiting on the user, oldest first.
+async def build_open_items_block(ctx: SectionContext) -> str:
+    """List what waits on the user in this conversation (open_items.py), oldest first, and how this tier acts on it.
 
-    Without this a future turn never sees what past turns left undecided, and "revoke
-    anything stale" never fires. Degrades to nothing (with a warning) rather than failing
-    the turn over an enrichment block. Cap keeps a hoarding conversation out of the cache prefix.
+    Without this a turn never sees what past turns left undecided: comms could not read
+    "1 yes 2 no" against it, and a worker could not withdraw a step no longer needed. A failed
+    read is logged as an error and the turn goes on without it. Capped to keep a hoarding
+    conversation out of the cache prefix.
     """
     if not ctx.conversation_id or not ctx.user_id:
         return ""
     try:
-        pendings = await pending_approvals(ctx.conversation_id, ctx.user_id)
+        items = await open_items(ctx.user_id, ctx.conversation_id)
     except Exception as e:
-        log.warning(
-            "open_pendings_fetch_failed",
+        log.error(
+            "open_items_fetch_failed",
             error_type=type(e).__name__,
+            error=str(e),
+            conversation_id=ctx.conversation_id,
         )
         return ""
-    if not pendings:
+    if not items:
         return ""
-    shown = pendings[:10]
+    shown = items[:OPEN_ITEMS_SHOWN]
     lines = [
-        f"- {row.approval_id} | {row.tool_name} | {_pending_age(row.created_at)} | {row.summary}"
-        for row in (pending.row for pending in shown)
+        f"- {'' if item.number is None else f'[{item.number}] '}id={item.id} | {item.kind} | "
+        f"asked {_pending_age(item.created_at)} | {item.summary}"
+        for item in shown
     ]
-    if len(pendings) > len(shown):
-        lines.append(f"(+{len(pendings) - len(shown)} more open)")
-    lines.append(
-        'If a step is no longer needed, withdraw it with execute(tool_name="revoke", data={"id": "<id>"}).'
-    )
-    return "OPEN PENDINGS (awaiting the user's decision):\n" + "\n".join(lines)
+    if len(items) > len(shown):
+        lines.append(f"(+{len(items) - len(shown)} more open)")
+    lines.append(OPEN_ITEMS_ANSWER_LINE if ctx.tier is AgentTier.COMMS else OPEN_ITEMS_REVOKE_LINE)
+    return OPEN_ITEMS_HEADER + "\n" + "\n".join(lines)
 
 
-def _pending_age(created_at: object) -> str:
-    """Coarse age bucket for a pending row; unknown when the timestamp is absent.
+def _pending_age(created_at: datetime | None) -> str:
+    """Coarse age bucket for an open item; unknown when the timestamp is absent.
 
-    Bucketed to the day so the open-pendings block stays byte-stable inside
+    Bucketed to the day so the open-items block stays byte-stable inside
     the cache-stable context slot (per-minute ages would bust the prompt-cache
     prefix every minute while a pending sits open).
     """
-    if not isinstance(created_at, datetime):
+    if created_at is None:
         return "?"
     delta = datetime.now(UTC) - created_at
     if delta.days > 0:

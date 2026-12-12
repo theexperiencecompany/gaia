@@ -10,6 +10,7 @@ from app.constants.delivery_alerts import (
     REFRESH_DELIVERY_INCIDENT_TASK,
 )
 from app.constants.email import SIGNUP_EMAIL_TASK
+from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
     DEFERRED_CHAT_MESSAGE_TASK,
 )
@@ -20,6 +21,7 @@ from app.constants.scouts import FORGET_SCOUT_TASK, LEARN_SCOUT_TASK
 from app.constants.todos import (
     EXECUTE_TRACKED_TODO_TASK,
     EXPIRE_TRIGGER_SUBSCRIPTION_TASK,
+    PROVISION_APP_LEARNER_TASK,
     PROVISION_INBOX_DESK_TASK,
     TODO_RUN_FINISH_MAX_TRIES,
     TODO_RUN_FINISH_TASK,
@@ -53,6 +55,7 @@ from app.workers.tasks import (
     sweep_idle_sandboxes,
     sweep_undelivered_signup_emails,
 )
+from app.workers.tasks.app_learner_tasks import provision_app_learner_task
 from app.workers.tasks.briefing_retention_tasks import sweep_expired_briefings
 from app.workers.tasks.conversation_retention_tasks import drop_expired_tool_outputs
 from app.workers.tasks.conversation_sweep_tasks import (
@@ -70,6 +73,7 @@ from app.workers.tasks.inbox_desk_tasks import (
     provision_inbox_desk_task,
 )
 from app.workers.tasks.maintenance_sweep_tasks import maintenance_sweep_tracked_todos
+from app.workers.tasks.mcp_grant_tasks import renew_mcp_grant, renew_mcp_grants
 from app.workers.tasks.paid_person_tasks import sync_paid_person_properties_task
 from app.workers.tasks.proactive_delivery_tasks import (
     deliver_deferred_chat_message,
@@ -123,10 +127,20 @@ _backfill_user_memories = arq_task(backfill_user_memories)
 _sweep_idle_sandboxes = arq_task(sweep_idle_sandboxes)
 _refresh_lab_sandboxes = arq_task(refresh_lab_sandboxes)
 _prune_inactive_sessions = arq_task(prune_inactive_sessions)
+_renew_mcp_grants = arq_task(renew_mcp_grants)
+# max_tries=1: the hourly job queues it again, and a repeat would spend a rotating refresh token twice.
+# keep_result=0: the per-grant job id would otherwise block that next hour's re-queue.
+_renew_mcp_grant = func(
+    arq_task(renew_mcp_grant),
+    name=RENEW_MCP_GRANT_TASK,
+    max_tries=1,
+    keep_result=0,
+)
 _prune_checkpoint_versions = arq_task(prune_checkpoint_versions)
 # Named from the constant its per-occurrence job ids are built from.
 _execute_tracked_todo = func(arq_task(execute_tracked_todo), name=EXECUTE_TRACKED_TODO_TASK)
 _provision_inbox_desk = func(arq_task(provision_inbox_desk_task), name=PROVISION_INBOX_DESK_TASK)
+_provision_app_learner = func(arq_task(provision_app_learner_task), name=PROVISION_APP_LEARNER_TASK)
 # Named from the constant the connect path enqueues by.
 _learn_scout = func(arq_task(learn_scout_task), name=LEARN_SCOUT_TASK)
 _forget_scout = func(arq_task(forget_scout_task), name=FORGET_SCOUT_TASK)
@@ -213,6 +227,8 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sweep_idle_sandboxes,
     _refresh_lab_sandboxes,
     _prune_inactive_sessions,
+    _renew_mcp_grants,
+    _renew_mcp_grant,
     _prune_checkpoint_versions,
     _execute_tracked_todo,
     _resume_tracked_todo,
@@ -238,6 +254,7 @@ TASK_FUNCTIONS: list[WorkerFunction] = [
     _sync_workflows_for_subscription_state,
     _sync_paid_person_properties,
     _provision_inbox_desk,
+    _provision_app_learner,
     _learn_scout,
     _forget_scout,
     _resume_waiter,
@@ -291,6 +308,12 @@ WorkerSettings.cron_jobs = [
     cron(
         cast(WorkerCoroutine, _sweep_abandoned_imessage_registrations),
         minute=20,
+        second=0,
+    ),
+    # Hourly: a grant is refreshed before its access token dies, not by the call that finds it dead.
+    cron(
+        cast(WorkerCoroutine, _renew_mcp_grants),
+        minute=35,
         second=0,
     ),
     cron(

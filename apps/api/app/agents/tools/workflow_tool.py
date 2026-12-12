@@ -15,19 +15,21 @@ always require confirmation due to config_fields (calendar_ids, channel_ids, etc
 """
 
 from typing import Annotated
-from uuid import uuid4
 
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import tool
 
+from app.agents.prompts.workflow_prompts import (
+    DRAFT_READY_INSTRUCTION,
+    DRAFT_TRIGGER_SETTINGS_INSTRUCTION,
+)
 from app.agents.tools.workflow_shared_tools import (
     SUBAGENT_WORKFLOW_TOOLS as _SUBAGENT_WORKFLOW_TOOLS,
     list_workflows,
     search_triggers,
 )
 from app.constants.log_tags import LogTag
-from app.constants.waits import WaitCondition
-from app.constants.workflows import WorkflowDelivery
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL, WorkflowDelivery
 from app.decorators import with_rate_limiting
 from app.models.agent_models import (
     agent_configurable,
@@ -35,8 +37,10 @@ from app.models.agent_models import (
     get_user_id,
     read_agent_configurable,
 )
-from app.models.tool_card_registry import tool_card
-from app.models.workflow_models import WorkflowExecutionRequest
+from app.models.workflow_models import (
+    DraftedWorkflow,
+    WorkflowExecutionRequest,
+)
 from app.models.workflow_tool_models import (
     JsonObject,
     WorkflowActivationState,
@@ -45,9 +49,7 @@ from app.models.workflow_tool_models import (
     WorkflowToolError,
     WorkflowToolSuccess,
 )
-from app.services.analytics_service import capture
 from app.services.briefing.errors import BriefsOffError, refuse_a_missing_brief
-from app.services.wait_service import wait_for_user
 from app.services.workflow.service import WorkflowService
 from app.services.workflow.subagent_output import parse_subagent_response
 from app.services.workflow.workflow_subagent import SubagentRunContext, WorkflowSubagentRunner
@@ -56,14 +58,14 @@ from app.services.workflow.workflow_utils import (
     build_edit_workflow_task,
     build_new_workflow_task,
     can_create_directly,
+    create_drafted,
     create_workflow_directly,
+    drafted_workflow,
     error_response,
     get_thread_id,
     success_response,
 )
 from app.utils.timezone import home_timezone_from_config
-from shared.py.analytics import UserId
-from shared.py.analytics.catalog.workflows import WorkflowCreated
 from shared.py.wide_events import log
 
 SUBAGENT_WORKFLOW_TOOLS = _SUBAGENT_WORKFLOW_TOOLS
@@ -182,14 +184,6 @@ async def create_workflow(
                 )
 
                 if direct_result is not None:
-                    capture(
-                        UserId(user_id),
-                        WorkflowCreated(
-                            origin="chat_agent",
-                            trigger_type=draft.backend_trigger_type.value,
-                            delivery=delivery.value,
-                        ),
-                    )
                     return direct_result
 
                 # Fall through to draft card if direct creation failed
@@ -197,24 +191,16 @@ async def create_workflow(
                     f"{LogTag.TOOL} create_workflow: Direct creation failed, falling back to draft"
                 )
 
-            # Stream workflow draft to frontend for user confirmation
-            draft_id = str(uuid4())
-            if result.draft.trigger_type == "integration":
-                await wait_for_user(
-                    read_agent_configurable(config),
-                    user_id,
-                    WaitCondition.WORKFLOW_TRIGGER_CONFIGURED,
-                    draft_id,
-                    result.draft.title,
-                )
-            writer(tool_card("workflow_draft", result.draft.to_card(delivery, draft_id)))
-            log.info(
-                f"{LogTag.TOOL} create_workflow: streamed draft", draft_title=result.draft.title
-            )
-
+            drafted = drafted_workflow(draft, delivery, user_timezone)
+            log.info(f"{LogTag.TOOL} create_workflow: drafted", draft_title=draft.title)
             return success_response(
-                {"status": "draft_sent"},
-                "Workflow draft sent to user for confirmation.",
+                {"status": "drafted", "draft": drafted.model_dump(mode="json")},
+                DRAFT_READY_INSTRUCTION.format(tool=CREATE_DRAFTED_WORKFLOW_TOOL)
+                + (
+                    DRAFT_TRIGGER_SETTINGS_INSTRUCTION
+                    if draft.trigger_type == "integration"
+                    else ""
+                ),
             )
 
         if result.mode == "clarifying":
@@ -252,6 +238,22 @@ async def create_workflow(
             f"{LogTag.TOOL} create_workflow: exception", error_type=type(e).__name__, exc_info=True
         )
         return error_response("subagent_failed", str(e))
+
+
+@tool(CREATE_DRAFTED_WORKFLOW_TOOL, args_schema=DraftedWorkflow)
+@with_rate_limiting("workflow_operations")
+async def create_drafted_workflow(
+    config: RunnableConfig, **fields: object
+) -> WorkflowToolSuccess[WorkflowStatusData]:
+    """Create a workflow create_workflow drafted, with the draft's fields exactly as it gave them.
+
+    It always asks the user first; they may edit the draft before approving.
+    """
+    log.set(tool={"name": CREATE_DRAFTED_WORKFLOW_TOOL, "action": "create"})
+    user_id = get_user_id(config)
+    drafted = DraftedWorkflow.model_validate(fields)
+    user_timezone = home_timezone_from_config(config).value
+    return await create_drafted(drafted, user_id, current_stream_writer(), user_timezone)
 
 
 @tool
@@ -489,6 +491,7 @@ async def edit_workflow(
 EXECUTOR_WORKFLOW_TOOLS = [
     search_triggers,
     create_workflow,
+    create_drafted_workflow,
     list_workflows,
     get_workflow,
     execute_workflow,

@@ -356,14 +356,14 @@ class TestAQuestionIsAWaitThatLivesThreeDays:
 
         assert [wait.subject_id for wait in waiting] == ["new-chat", "old-chat"]
 
-    async def test_a_kept_question_comes_back_with_its_number(self, repo: WaitsRepository) -> None:
+    async def test_a_kept_question_comes_back_as_asked(self, repo: WaitsRepository) -> None:
         kept = await repo.keep(
             _key(condition=QUESTION, subject_id="todo-chat", waiter=WaiterKind.TODO),
-            WaitUpdate(subject_name="Which database?", stream_id=None, number=3),
+            WaitUpdate(subject_name="Which database?", stream_id=None),
         )
 
         assert kept is not None
-        assert (kept.subject_name, kept.number, kept.reply_to) == ("Which database?", 3, None)
+        assert (kept.subject_name, kept.reply_to) == ("Which database?", None)
         assert await repo.find_waiting(USER, QUESTION, WaiterKind.TODO, kept.waiter_id) == [kept]
 
 

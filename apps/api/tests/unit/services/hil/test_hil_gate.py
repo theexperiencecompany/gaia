@@ -15,7 +15,9 @@ from unittest.mock import AsyncMock, patch
 from langchain_core.messages import ToolMessage
 import pytest
 
-from app.constants.hil import HIL_STATUS_KWARG
+from app.agents.tools.execute.resolver import ResolvedTool
+from app.constants.browser import BrowserTool
+from app.constants.hil import COMPOSIO_TAGS_METADATA_KEY, HIL_STATUS_KWARG
 from app.services.hil.gate import (
     _integration_name_for,
     read_gate_context,
@@ -163,6 +165,133 @@ class TestGateBypasses:
         handler = _Handler()
         with patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")):
             await run_through_gate(make_request(), handler)
+        assert handler.ran is True
+
+
+class TestAnAppsReadOnlyRun:
+    """A run that only reads from apps never writes to one, while GAIA's own tools still run."""
+
+    _WRITE = make_tool(
+        name="SPLITWISE_CREATE_EXPENSE", metadata={COMPOSIO_TAGS_METADATA_KEY: ["createHint"]}
+    )
+    _READ = make_tool(
+        name="SPLITWISE_GET_EXPENSES", metadata={COMPOSIO_TAGS_METADATA_KEY: ["readOnlyHint"]}
+    )
+    _OWN = make_tool(name="add_memory", description="Remember a fact about the user.")
+
+    @staticmethod
+    def _request(tool_name: str, *, apps_read_only: bool = True) -> Any:
+        return make_request(
+            name=tool_name,
+            configurable={
+                "stream_id": STREAM_ID,
+                "user_id": USER_ID,
+                "conversation_id": CONVERSATION_ID,
+                "apps_read_only": apps_read_only,
+            },
+        )
+
+    @staticmethod
+    def _resolving(*resolved: ResolvedTool) -> AsyncMock:
+        async def _resolve(user_id: str | None, name: str) -> ResolvedTool | None:
+            return next((r for r in resolved if user_id == USER_ID and r.name == name), None)
+
+        return AsyncMock(side_effect=_resolve)
+
+    async def _run(self, request: Any, *resolved: ResolvedTool) -> tuple[_Handler, Any]:
+        handler = _Handler()
+        with (
+            patch(f"{MODULE}.resolve_tool", new=self._resolving(*resolved)),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
+        ):
+            result = await run_through_gate(request, handler)
+        return handler, result
+
+    async def test_an_app_write_is_refused(self) -> None:
+        handler, result = await self._run(
+            self._request(self._WRITE.name), ResolvedTool(self._WRITE.name, self._WRITE, True)
+        )
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+        assert self._WRITE.name in result.content
+
+    async def test_an_app_write_through_the_execute_proxy_is_refused(self) -> None:
+        request = make_request(
+            name="execute",
+            args={"task_description": "log it", "tool_name": self._WRITE.name, "data": {}},
+            configurable={
+                "stream_id": STREAM_ID,
+                "user_id": USER_ID,
+                "conversation_id": CONVERSATION_ID,
+                "apps_read_only": True,
+            },
+        )
+        handler, result = await self._run(
+            request, ResolvedTool(self._WRITE.name, self._WRITE, True)
+        )
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+
+    async def test_an_app_read_runs(self) -> None:
+        handler, _ = await self._run(
+            self._request(self._READ.name), ResolvedTool(self._READ.name, self._READ, True)
+        )
+
+        assert handler.ran is True
+
+    async def test_gaias_own_tool_runs(self) -> None:
+        handler, _ = await self._run(
+            self._request(self._OWN.name), ResolvedTool(self._OWN.name, self._OWN, False)
+        )
+
+        assert handler.ran is True
+
+    async def test_a_browser_tool_is_refused_since_its_pages_never_come_back_here(self) -> None:
+        """A browser drives the user's signed-in apps; its page actions never pass through this gate."""
+        browser = make_tool(name=BrowserTool.SUBMIT.value)
+
+        handler, result = await self._run(self._request(browser.name))
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+
+    async def test_a_browser_tool_under_an_alias_name_is_refused(self) -> None:
+        """The model may spell it browser-open; resolution canonicalizes it, and so must the check."""
+        browser = make_tool(name=BrowserTool.OPEN.value)
+        handler = _Handler()
+        with (
+            patch(
+                f"{MODULE}.resolve_tool",
+                AsyncMock(return_value=ResolvedTool(browser.name, browser, False)),
+            ),
+            patch(f"{MODULE}.resolve_policy", new=AsyncMock(return_value="allow")),
+        ):
+            result = await run_through_gate(self._request("browser-open"), handler)
+
+        assert handler.ran is False
+        assert result.additional_kwargs[HIL_STATUS_KWARG] == "denied"
+
+    async def test_a_tool_nothing_resolves_is_not_an_app_write(self) -> None:
+        """An unknown name cannot run at all, so the read-only refusal has nothing to refuse."""
+        handler, _ = await self._run(self._request("no_such_tool_anywhere"))
+
+        assert handler.ran is True
+
+    async def test_the_same_browser_tool_runs_in_a_run_without_the_flag(self) -> None:
+        browser = make_tool(name=BrowserTool.SUBMIT.value)
+
+        handler, _ = await self._run(self._request(browser.name, apps_read_only=False))
+
+        assert handler.ran is True
+
+    async def test_the_same_write_runs_in_a_run_without_the_flag(self) -> None:
+        handler, _ = await self._run(
+            self._request(self._WRITE.name, apps_read_only=False),
+            ResolvedTool(self._WRITE.name, self._WRITE, True),
+        )
+
         assert handler.ran is True
 
 

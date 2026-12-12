@@ -2,7 +2,7 @@
 
 Real gate, grant tool, permissions service and HIL preferences over the in-memory
 conversation log; the user store, the tool catalog and the intent judge's model are the
-seams. Which reply answers the question is hil.conversational's, tested there.
+seams. Which reply answers the question is hil.open_items', tested there.
 """
 
 from collections.abc import Iterator

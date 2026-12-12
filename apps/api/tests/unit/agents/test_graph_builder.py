@@ -442,6 +442,7 @@ class TestBuildCommsGraph:
             assert kwargs["tools_config"].initial_tool_ids == [
                 "call_executor",
                 "cancel_executor",
+                "answer_open_item",
                 "find_integrations",
                 "search_public_workflows",
                 web_search_tool.name,

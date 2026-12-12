@@ -6589,6 +6589,7 @@ export interface components {
          * @description Body for a button approval decision (approve/deny, with scope and feedback).
          */
         ApprovalDecisionRequest: {
+            args?: components["schemas"]["DraftedWorkflow"] | null;
             /**
              * Decision
              * @enum {string}
@@ -10063,11 +10064,6 @@ export interface components {
              */
             description?: string | null;
             /**
-             * Draft Id
-             * @description The chat draft this workflow was created from, so what waited on it resumes.
-             */
-            draft_id?: string | null;
-            /**
              * Generate Immediately
              * @description Generate steps immediately vs background
              * @default false
@@ -10085,7 +10081,7 @@ export interface components {
             icon_color?: string | null;
             /**
              * Integration Ids
-             * @description Integration ids this workflow uses — picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
              */
             integration_ids?: string[] | null;
             /**
@@ -10870,6 +10866,51 @@ export interface components {
             kind: "dormant_todos";
             /** Todo Count */
             todo_count: number;
+        };
+        /**
+         * DraftedWorkflow
+         * @description A workflow as the user reviews it before it is created: what an approval of a draft may carry.
+         */
+        DraftedWorkflow: {
+            /** @description How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly. */
+            delivery: components["schemas"]["WorkflowDelivery"];
+            /**
+             * Description
+             * @description Short optional display description (1-2 sentences)
+             */
+            description?: string | null;
+            /**
+             * Icon
+             * @description User-chosen icon slug (gaia-icons component name)
+             */
+            icon?: string | null;
+            /**
+             * Icon Color
+             * @description Hex color for the user-chosen icon
+             */
+            icon_color?: string | null;
+            /**
+             * Integration Ids
+             * @description Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.
+             */
+            integration_ids?: string[] | null;
+            /**
+             * Prompt
+             * @description Detailed execution instructions for the AI
+             */
+            prompt: string;
+            /**
+             * Runs Only When
+             * @description GAIA's drafted condition for an integration trigger, stored as GAIA's gate
+             */
+            runs_only_when?: string | null;
+            /**
+             * Title
+             * @description Title of the workflow
+             */
+            title: string;
+            /** @description Trigger configuration */
+            trigger_config: components["schemas"]["TriggerConfig"];
         };
         /**
          * EditionChoice
@@ -17299,6 +17340,22 @@ export interface components {
          */
         RenderMode: "frame_active" | "image" | "image_svg" | "pdf" | "text" | "media" | "download";
         /**
+         * RepeatCooldown
+         * @description Hold off a repeat of one subject: an event whose key fields match one that fired within seconds.
+         */
+        RepeatCooldown: {
+            /**
+             * Key Fields
+             * @description Payload fields from the trigger's matchable catalog that name what an event is about
+             */
+            key_fields: string[];
+            /**
+             * Seconds
+             * @description How long one subject's fire holds off its repeats
+             */
+            seconds: number;
+        };
+        /**
          * ReplyDeltaFrame
          * @description Streamed content of one comms attempt; reply_id is None until its reply entry exists.
          */
@@ -19551,6 +19608,12 @@ export interface components {
              */
             project_id?: string | null;
             /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps?: boolean;
+            /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
              */
@@ -19743,6 +19806,12 @@ export interface components {
              * @description Project ID the todo belongs to
              */
             project_id: string | null;
+            /**
+             * Reads Only From Apps
+             * @description On a tracked todo, its runs only read from the user's apps: every tool that could write to, send from or change one is refused.
+             * @default false
+             */
+            reads_only_from_apps: boolean;
             /**
              * Recurrence
              * @description On a tracked todo, its run schedule: 'daily', 'weekly', 'every_4h', 'every_1h', or a 5-field cron that fires at most once an hour, evaluated in the user's current timezone (user.timezone). On a plain todo, display-only recurrence (e.g. an RRULE) that nothing runs.
@@ -20422,6 +20491,15 @@ export interface components {
              * @description The subscription ends after this many fires; None for no limit
              */
             max_fires: number | null;
+            /**
+             * Repeat Claims
+             * @description When each subject last fired, by subject digest; written only by the atomic repeat claim
+             */
+            repeat_claims: {
+                [key: string]: string;
+            };
+            /** @description Drops an event about a subject that already fired this watch recently */
+            repeat_cooldown: components["schemas"]["RepeatCooldown"] | null;
             resolution: components["schemas"]["SubscriptionResolution"];
             /** @default active */
             status: components["schemas"]["TriggerSubscriptionStatus"];
@@ -21646,7 +21724,7 @@ export interface components {
         };
         /**
          * WorkflowDraftData
-         * @description The workflow_draft card the user reviews before the workflow is created.
+         * @description A workflow_draft card from before drafts were asked as approvals; kept so old chats still render.
          */
         WorkflowDraftData: {
             /** Cron Expression */
@@ -21654,8 +21732,6 @@ export interface components {
             delivery: components["schemas"]["WorkflowDelivery"];
             /** Direct Create */
             direct_create: boolean;
-            /** Draft Id */
-            draft_id: string;
             /** Integration Ids */
             integration_ids: string[];
             /** Prompt */
@@ -22555,6 +22631,7 @@ export type DispatchErrorKind = components['schemas']['DispatchErrorKind'];
 export type DisplayState = components['schemas']['DisplayState'];
 export type DodoWebhookAckResponse = components['schemas']['DodoWebhookAckResponse'];
 export type DormantTodosNotification = components['schemas']['DormantTodosNotification'];
+export type DraftedWorkflow = components['schemas']['DraftedWorkflow'];
 export type EditionChoice = components['schemas']['EditionChoice'];
 export type EditionFamily = components['schemas']['EditionFamily'];
 export type EditionImage = components['schemas']['EditionImage'];
@@ -22909,6 +22986,7 @@ export type RegistrationPolicyResponse = components['schemas']['RegistrationPoli
 export type ReminderNotification = components['schemas']['ReminderNotification'];
 export type ReminderResponse = components['schemas']['ReminderResponse'];
 export type RenderMode = components['schemas']['RenderMode'];
+export type RepeatCooldown = components['schemas']['RepeatCooldown'];
 export type ReplyDeltaFrame = components['schemas']['ReplyDeltaFrame'];
 export type ReplyFile = components['schemas']['ReplyFile'];
 export type ReplyItem = components['schemas']['ReplyItem'];

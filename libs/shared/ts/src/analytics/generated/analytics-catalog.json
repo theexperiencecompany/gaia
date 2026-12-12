@@ -8638,6 +8638,24 @@
       }
     },
     {
+      "event": "todos:app_learner_provisioned",
+      "class": "TodosAppLearnerProvisioned",
+      "owner": "server",
+      "domain": "todos",
+      "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
+      "previous_names": [],
+      "budget_per_user_day": 2,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "The user's app learner tracked todo exists and watches for app accounts connecting.",
+        "properties": {},
+        "title": "TodosAppLearnerProvisioned",
+        "type": "object"
+      }
+    },
+    {
       "event": "todos:chat_opened",
       "class": "TodosChatOpened",
       "owner": "server",

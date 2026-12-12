@@ -17,6 +17,10 @@
 #                   INSTALL_ATTEMPTS times, INSTALL_RETRY_SECONDS apart: an Ubuntu
 #                   mirror that 404s a package its index still names clears itself
 #                   within seconds. The last attempt's error fails the lane.
+#   install-playwright-chromium PYTHON
+#                   Install the headless Chromium shell of the Playwright that PYTHON
+#                   imports, with the same retries. regression-proof uses it for a
+#                   base venv whose Playwright differs from the head's.
 #
 # Env contract:
 #   locate        RUNNER_TEMP, GITHUB_ENV; CADDY_RELEASE_URL / CADDY_SHA512 and
@@ -109,8 +113,21 @@ cmd_install_chromium() {
   ci_die "chromium install failed after ${INSTALL_ATTEMPTS} attempts"
 }
 
+cmd_install_playwright_chromium() {
+  local python="${1:?usage: browser.sh install-playwright-chromium <python>}" attempt
+  for ((attempt = 1; attempt <= INSTALL_ATTEMPTS; attempt++)); do
+    if "$python" -m playwright install chromium-headless-shell; then
+      return 0
+    fi
+    [ "$attempt" -lt "$INSTALL_ATTEMPTS" ] || break
+    ci_warn "playwright chromium install ${attempt}/${INSTALL_ATTEMPTS} failed, retrying in ${INSTALL_RETRY_SECONDS}s"
+    sleep "$INSTALL_RETRY_SECONDS"
+  done
+  ci_die "playwright chromium install failed after ${INSTALL_ATTEMPTS} attempts"
+}
+
 usage() {
-  sed -n '2,24p' "$0" >&2
+  sed -n '2,28p' "$0" >&2
 }
 
 main() {
@@ -119,6 +136,7 @@ main() {
   case "$sub" in
     locate) cmd_locate "$@" ;;
     install-chromium) cmd_install_chromium "$@" ;;
+    install-playwright-chromium) cmd_install_playwright_chromium "$@" ;;
     *)
       echo "browser.sh: unknown subcommand '${sub}'" >&2
       usage

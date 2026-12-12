@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef } from "react";
+import { createElement, useCallback, useEffect, useRef } from "react";
 import { useCurrentUser } from "@/features/auth/hooks/useCurrentUser";
+import { MarkdownRenderer } from "@/features/chat";
 import { notificationKeys } from "@/features/notification/api/queryKeys";
 import { toast } from "@/lib/toast";
 import { isSafeInternalPath } from "@/lib/url-safety";
@@ -78,7 +79,14 @@ function showDeliveredToast(notification: NotificationView, router: AppRouter) {
   const toastFn = resolveToastFn(notifType);
 
   toastFn(notification.content.title, {
-    description: notification.content.body || "New notification received",
+    // The body is markdown, as the notification card renders it: links, lists, emphasis.
+    description: notification.content.body
+      ? createElement(MarkdownRenderer, {
+          content: notification.content.body,
+          className: "text-sm",
+          hideCodeToolbar: true,
+        })
+      : "New notification received",
     duration: notifType === NotificationType.ERROR ? 15000 : 10000,
     action: buildRedirectAction(redirectAction, router),
   });

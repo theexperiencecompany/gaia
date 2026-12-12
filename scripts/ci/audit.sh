@@ -35,7 +35,9 @@
 #                     PNPM_AUDIT_TODAY (tests), PNPM_AUDIT_ROOT (tests).
 #                     Exit: 0 clean / all allowlisted; 1 findings or expired
 #                     entries; 2 the audit itself could not run.
-#   pip               PIP_AUDIT_ROOT (tests), RUNNER_TEMP. Exit codes as pnpm's.
+#   pip               PIP_AUDIT_ALLOWLIST (config/pip-audit-allowlist.json),
+#                     PIP_AUDIT_TODAY (tests), PIP_AUDIT_ROOT (tests), RUNNER_TEMP.
+#                     Exit codes as pnpm's.
 #   playwright-pin    none.
 #   model-pin         none.
 #   alert-rule-tools  RUNNER_TEMP (required), GITHUB_PATH.
@@ -165,11 +167,6 @@ else console.log(`pnpm-audit: OK (${suppressed.length} allowlisted, threshold ${
 NODE
 }
 
-# Advisories pip-audit may ignore, each with no fixed release and a reason it
-# cannot reach us. Re-check on every release of the package; drop the line once
-# a fixed version exists.
-PIP_AUDIT_IGNORED=()
-
 cmd_pip() {
 
   local ROOT ignore=() pip_exit
@@ -181,7 +178,42 @@ cmd_pip() {
 
   # Every package uv.lock resolves, so no image's group (the api's backend) goes unaudited.
   (cd "$ROOT" && uv export --frozen --all-packages --all-groups --no-emit-workspace -o "$tmp/requirements.txt" > /dev/null)
-  for id in ${PIP_AUDIT_IGNORED[@]+"${PIP_AUDIT_IGNORED[@]}"}; do ignore+=(--ignore-vuln "$id"); done
+  # Every allowlist id still in date becomes --ignore-vuln; an expired one fails the lane here.
+  local allowed
+  allowed="$(ALLOWLIST="${PIP_AUDIT_ALLOWLIST:-$REPO_ROOT/config/pip-audit-allowlist.json}" \
+    TODAY="${PIP_AUDIT_TODAY:-$(date -u +%Y-%m-%d)}" python3 - <<'PY'
+from __future__ import annotations
+
+from datetime import date
+import json
+import os
+import sys
+
+
+def calendar_date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text) if len(text) == 10 else None
+    except ValueError:
+        return None
+
+
+today = date.fromisoformat(os.environ["TODAY"])
+entries = json.loads(open(os.environ["ALLOWLIST"]).read())["allow"]
+expired = False
+for entry in entries:
+    expires = calendar_date(entry.get("expires", ""))
+    if not entry.get("reason") or expires is None:
+        print(f"::error::pip-audit: allowlist entry {entry.get('id')} needs a reason and expires (YYYY-MM-DD)", file=sys.stderr)
+        expired = True
+    elif expires < today:
+        print(f"::error::pip-audit: allowlist entry {entry['id']} expired on {entry['expires']} ({entry['reason']})", file=sys.stderr)
+        expired = True
+    else:
+        print(entry["id"])
+sys.exit(1 if expired else 0)
+PY
+  )" || return 1
+  for id in $allowed; do ignore+=(--ignore-vuln "$id"); done
   # pip-audit exits 1 whenever it found anything; the verdict is decided below.
   set +e
   uv run --frozen --no-build --isolated --only-group lint pip-audit --strict --skip-editable --disable-pip ${ignore[@]+"${ignore[@]}"} \
@@ -222,7 +254,7 @@ if failing:
 if os.environ["PIP_EXIT"] != "0":
     # --strict failures (a dependency it could not audit) leave no vulns at all.
     fail(f"pip-audit exited {os.environ['PIP_EXIT']} with no advisory to show for it:\n{err}", 2)
-print("pip-audit: OK (no advisory outside PIP_AUDIT_IGNORED)")
+print("pip-audit: OK (no advisory outside config/pip-audit-allowlist.json)")
 PY
 }
 

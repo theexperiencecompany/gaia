@@ -21,12 +21,13 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from app.constants.todos import FUTURE_TIME_FORMAT_HINT, TodoActivityEvent
-from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS
+from app.constants.triggers import DEFAULT_COOLDOWN_SECONDS, GAIA_EVENT_TRIGGERS
 from app.db.repositories.todos import todo_repository
 from app.models.todo_models import ExternalRef, TodoDocument
 from app.models.trigger_gate_models import TriggerGate
 from app.models.trigger_subscription_models import (
     ConditionMatch,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     SubscriptionResolution,
@@ -38,10 +39,12 @@ from app.services.analytics_service import capture
 from app.services.todo_activity import record_todo_activity
 from app.services.todos.ref_watch_spec import ref_watch
 from app.services.triggers import get_handler_by_name
+from app.services.triggers.base import TriggerHandler
 from app.services.triggers.subscription_lifetime import schedule_expiry
 from app.services.triggers.subscription_validation import (
     ValidationOutcome,
     validate_conditions,
+    validate_repeat_cooldown,
 )
 from app.services.workflow.trigger_service import ResyncOutcome, TriggerService
 from app.utils.exceptions import TriggerRegistrationError
@@ -90,9 +93,11 @@ async def register_subscription(
     gate: TriggerGate | None = None,
     max_fires: int | None = None,
     expires_at: datetime | None = None,
+    repeat_cooldown: RepeatCooldown | None = None,
 ) -> tuple[TriggerSubscription, ValidationOutcome, bool]:
     """Validate, register with Composio, and store one subscription on todo_id.
 
+    An event GAIA emits itself (GAIA_EVENT_TRIGGERS) has nothing upstream to register.
     Returns the stored row, the validation outcome, and whether this call stored
     it — a concurrent winner's row must not be treated as this call's own.
     """
@@ -108,8 +113,8 @@ async def register_subscription(
         capture(UserId(user_id), TodosSubscriptionFailed(trigger_name=trigger_name, reason=reason))
         return SubscriptionError(message)
 
-    handler = get_handler_by_name(trigger_name)
-    if handler is None:
+    handler = None if trigger_name in GAIA_EVENT_TRIGGERS else get_handler_by_name(trigger_name)
+    if handler is None and trigger_name not in GAIA_EVENT_TRIGGERS:
         raise _fail(
             "unknown_trigger",
             f"'{trigger_name}' has no trigger handler and cannot be watched.",
@@ -122,18 +127,8 @@ async def register_subscription(
     outcome = validate_conditions(trigger_name, conditions)
     if not outcome.ok:
         raise _fail("invalid_conditions", " ".join(outcome.errors))
-
-    # Registration config (a calendar's reminder window, a channel id) is validated
-    # by the discriminated union, and an out-of-range value must come back as
-    # something the caller can act on rather than a raw pydantic traceback.
-    try:
-        config = build_trigger_config(trigger_name, trigger_data)
-    except ValidationError as e:
-        first_error: ErrorDetails = e.errors()[0]
-        raise _fail(
-            "invalid_config",
-            f"Invalid configuration for '{trigger_name}': {first_error['msg']}",
-        ) from e
+    if repeat_errors := validate_repeat_cooldown(trigger_name, repeat_cooldown):
+        raise _fail("invalid_conditions", " ".join(repeat_errors))
 
     # Built before Composio is called: a row its own rules refuse (a gate on a
     # watch that starts no run) must leave no trigger instance upstream.
@@ -145,9 +140,10 @@ async def register_subscription(
             match=match,
             action=action,
             cooldown_seconds=cooldown_seconds,
+            repeat_cooldown=repeat_cooldown,
             resolution=(
                 SubscriptionResolution.TRIGGER_ID
-                if handler.registers_instances
+                if handler is not None and handler.registers_instances
                 else SubscriptionResolution.ACCOUNT
             ),
             trigger_data=dict(trigger_data or {}),
@@ -160,22 +156,11 @@ async def register_subscription(
         raise _fail("invalid_subscription", f"Invalid subscription: {refusal['msg']}") from e
     if (refused := _storing_refusal(todo, subscription)) is not None:
         raise _fail(*refused)
-
-    try:
-        trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
-    except TriggerRegistrationError as e:
-        raise _fail("registration_failed", f"Could not register '{trigger_name}': {e}") from e
-
-    # An account-level trigger returning nothing is success. A per-resource one
-    # returning nothing registered nothing, so the subscription could never fire —
-    # storing it would be a watch that silently does nothing forever.
-    if handler.registers_instances and not trigger_ids:
-        raise _fail(
-            "no_trigger_instance",
-            f"Registering '{trigger_name}' returned no trigger instance, so the "
-            "subscription would never fire. Check the trigger configuration.",
-        )
-    subscription.composio_trigger_ids = trigger_ids
+    if handler is not None:
+        upstream = await _register_upstream(handler, subscription, user_id, todo_id)
+        if isinstance(upstream, tuple):
+            raise _fail(*upstream)
+        subscription.composio_trigger_ids = upstream
 
     stored = await store_subscription(
         todo,
@@ -197,6 +182,38 @@ async def register_subscription(
         # redundant.
         await _release_unstored_registration(todo_id, user_id, subscription)
     return row, outcome, created
+
+
+async def _register_upstream(
+    handler: TriggerHandler,
+    subscription: TriggerSubscription,
+    user_id: str,
+    todo_id: str,
+) -> list[str] | tuple[SubscriptionFailureReason, str]:
+    """Register the watch's Composio trigger; return its instance ids, or why it could not be."""
+    trigger_name, trigger_data = subscription.trigger_name, subscription.trigger_data
+    # Registration config (a calendar's reminder window, a channel id) is validated
+    # by the discriminated union, and an out-of-range value must come back as
+    # something the caller can act on rather than a raw pydantic traceback.
+    try:
+        config = build_trigger_config(trigger_name, trigger_data)
+    except ValidationError as e:
+        first_error: ErrorDetails = e.errors()[0]
+        return "invalid_config", f"Invalid configuration for '{trigger_name}': {first_error['msg']}"
+    try:
+        trigger_ids = await TriggerService.register_triggers(user_id, todo_id, trigger_name, config)
+    except TriggerRegistrationError as e:
+        return "registration_failed", f"Could not register '{trigger_name}': {e}"
+    # An account-level trigger returning nothing is success. A per-resource one
+    # returning nothing registered nothing, so the subscription could never fire —
+    # storing it would be a watch that silently does nothing forever.
+    if handler.registers_instances and not trigger_ids:
+        return (
+            "no_trigger_instance",
+            f"Registering '{trigger_name}' returned no trigger instance, so the "
+            "subscription would never fire. Check the trigger configuration.",
+        )
+    return trigger_ids
 
 
 def _storing_refusal(
@@ -241,6 +258,7 @@ def _same_watch(left: TriggerSubscription, right: TriggerSubscription) -> bool:
         and left.match == right.match
         and set(left.conditions) == set(right.conditions)
         and left.cooldown_seconds == right.cooldown_seconds
+        and left.repeat_cooldown == right.repeat_cooldown
         and left.trigger_data == right.trigger_data
         # A paused row is resync-owned: returning it as the duplicate would hand
         # back a watch that cannot fire, so only active rows dedupe.

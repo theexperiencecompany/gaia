@@ -612,7 +612,7 @@ class TestMCPConnectionFlow:
     # ------------------------------------------------------------------
 
     async def test_token_refresh_on_401(self):
-        """Retries once via the _retry_<integration_id> flag in _do_connect() after a 401 triggers _try_refresh_token()."""
+        """Retries once via the _retry_<integration_id> flag in _do_connect() after a 401 triggers refresh_oauth_grant()."""
         oauth_token_after_refresh = "refreshed-oauth-token"  # nosec B105
 
         resolved = MagicMock()
@@ -675,13 +675,13 @@ class TestMCPConnectionFlow:
             client.token_store.get_bearer_token = AsyncMock(return_value=None)
             client.token_store.get_oauth_token = AsyncMock(return_value=oauth_token_after_refresh)
 
-            # Patch _try_refresh_token directly on the instance to avoid the real
+            # Patch refresh_oauth_grant directly on the instance to avoid the real
             # OAuth discovery HTTP call while still exercising the retry branch.
             async def _mock_refresh(_integration_id, _mcp_cfg):
                 # Simulate successful refresh: token store now has a new token
                 return True
 
-            client._try_refresh_token = _mock_refresh
+            client.refresh_oauth_grant = _mock_refresh
 
             tools = await client.connect("auth-integration")
 

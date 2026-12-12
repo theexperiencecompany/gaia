@@ -22,6 +22,8 @@ const endless: TriggerSubscriptionView = {
   trigger_data: {},
   max_fires: null,
   fire_count: 0,
+  repeat_claims: {},
+  repeat_cooldown: null,
   expires_at: null,
 };
 

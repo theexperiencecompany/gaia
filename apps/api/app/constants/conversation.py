@@ -79,6 +79,8 @@ STILL_OPEN_NOTE = (
 STILL_OPEN_LINE = '#{seq} "{text}"'
 #: Suffix of the id of the still-open note, after the batch's anchor.
 STILL_OPEN_NOTE_SUFFIX = ":still-open"
+#: Suffix of the id of the note saying what the batch's plain yes or no already decided.
+DECIDED_NOTE_SUFFIX = ":decided"
 
 #: How much of an open message the still-open note quotes.
 STILL_OPEN_QUOTE_CHARS = 80

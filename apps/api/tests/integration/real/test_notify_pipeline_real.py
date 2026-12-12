@@ -19,13 +19,12 @@ import pytest
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish_todo_run
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
-from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.waits import wait_repository
-from app.models.conversation_log_models import TodoReportForm
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.models.scheduler_models import ScheduledTaskStatus
 from app.models.todo_models import TodoDocument
@@ -213,7 +212,8 @@ async def test_a_retried_reminder_sends_one_notification_one_bot_notice_and_no_p
     (stored,) = await _notifications(mongo_db, str(LINKED_OID))
     assert stored["status"] == "delivered"
     (notice,) = await _notices(mongo_db)
-    assert notice["text"] == "**Stretch**\nStand up for a minute"
+    # The user's own words, as they wrote them: no bold title, no model in between.
+    assert notice["text"] == "Stretch\nStand up for a minute"
     # The bot hears it as one wake to follow the DM, where its follower renders the notice.
     (wake,) = delivered.bot_messages
     envelope = OutboundMessageEnvelope.model_validate(wake)
@@ -269,7 +269,6 @@ async def test_a_todo_run_result_is_delivered_once_on_the_users_channel(
         user_id=str(oid),
         conversation_id="todo-conv-1",
         trigger_type=TriggerType.SCHEDULE,
-        report_form=TodoReportForm.WRITE_UP,
         result_text="Fares dropped 12%.",
         write_up="Fares to Lisbon dropped 12%.",
         reply=ReplyOutcome.ANSWERED,
@@ -373,7 +372,7 @@ async def _asked(oid: ObjectId, conversation_id: str) -> WaitDocument:
             waiter=WaiterKind.TODO,
             waiter_id="todo-1",
         ),
-        WaitUpdate(subject_name=QUESTION, stream_id=None, number=2),
+        WaitUpdate(subject_name=QUESTION, stream_id=None),
     )
     assert kept is not None
     return kept
@@ -391,9 +390,7 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
         await notify_question_pending(asked, "call-ask-1")
 
     link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(mongo_db)] == [
-        f"**2. {QUESTION}**\n\n{QUESTION_REPLY_PROMPT}\n\n{link}"
-    ]
+    assert [n["text"] for n in await _notices(mongo_db)] == [f"**{QUESTION}**\n\n{link}"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [

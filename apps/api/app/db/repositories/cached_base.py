@@ -154,6 +154,9 @@ class _CachedRepository(_BaseRepository[TDoc, TUpdate], abstract=True):
         )
         if doc is None:
             await self._evict_targeted(scope, filter_)
+            if upsert:
+                # A BEFORE image of an insert is None: the record is new, so cached lists go too.
+                await self._invalidate(scope)
             return None
         if return_document:
             return await self._stored(scope, doc)

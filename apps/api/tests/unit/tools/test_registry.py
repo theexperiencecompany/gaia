@@ -435,6 +435,8 @@ _EXPECTED_ALWAYS_GATE_TOOL_NAMES = {
     "revoke_standing_permission",
     "publish_integration",
     "unpublish_integration",
+    # Every drafted workflow is created by approving its draft.
+    "create_drafted_workflow",
 }
 
 
@@ -1066,6 +1068,8 @@ class TestInitializedCategoryContract:
         assert workflows == {
             "search_triggers": False,
             "create_workflow": False,
+            # Always asks: the approval is the user confirming the draft.
+            "create_drafted_workflow": False,
             "list_workflows": False,
             "get_workflow": False,
             "execute_workflow": True,

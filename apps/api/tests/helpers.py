@@ -47,9 +47,10 @@ from langchain_core.language_models.fake_chat_models import (
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
 from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
-from motor.motor_asyncio import AsyncIOMotorCollection
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
+from pymongo.periodic_executor import PeriodicExecutor
 from redis.asyncio.client import PubSub
 import respx
 from starlette.exceptions import HTTPException
@@ -89,6 +90,7 @@ from app.utils.timezone import Timezone
 from shared.py.approvals import ActionResult, ApprovalOutcome
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyItem, ReplyOutcome, ToolDataEntry
 from shared.py.wide_events import log, log_context
+from tests import redis_dbs
 
 #: Where a test deployment serves and opens files: a screen resolves every sandbox path against it.
 TEST_FILE_LINKS = FileLinks(api_host="https://api.gaia.test", web_app="https://gaia.test")
@@ -191,22 +193,6 @@ def load_llm_stub_module(name: str) -> ModuleType:
     return module
 
 
-# Resolved DB is never 0 (the app's live DB, flushed by this helper's teardown).
-# GAIA_REDIS_DB_BASE (default 8) moves the high-DB block; CI lanes get 8 + r*32
-# (scripts/ci/test-services.sh runs Redis with --databases 448).
-try:
-    _TEST_REDIS_DB_BLOCK_START = int(os.environ.get("GAIA_REDIS_DB_BASE", "8"))
-except ValueError:
-    _TEST_REDIS_DB_BLOCK_START = 8
-# Each lane owns a 32-DB stripe, giving 24 flushable DBs (8-31 for base 8,
-# 40-63 for base 40, ...) with DB 0 of the server untouched.
-_TEST_REDIS_STRIPE = 32
-_TEST_REDIS_STRIPE_BASE = _TEST_REDIS_DB_BLOCK_START - (
-    _TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE
-)
-_TEST_REDIS_DB_BLOCK_SIZE = _TEST_REDIS_STRIPE - (_TEST_REDIS_DB_BLOCK_START % _TEST_REDIS_STRIPE)
-
-
 class LedgerFacts(TypedDict):
     """A ledger row's outcome and action, as ledger_facts sets them."""
 
@@ -240,10 +226,10 @@ async def published_broadcasts(pubsub: PubSub, user_id: str) -> list[dict[str, o
 def worker_redis_url(base_url: str) -> str:
     """Return a Redis URL with a per-xdist-worker DB number that is safe to flush.
 
-    The resolved DB is never 0 (the app's live DB); an unpinned or DB-0 URL is
-    relocated into a high-DB block of 24 DBs starting at GAIA_REDIS_DB_BASE
-    (default 8). Setting that to 8 + lane*32 gives each CI lane its own
-    32-DB stripe on one shared Redis (see scripts/ci/test-services.sh).
+    The resolved DB is never 0 (the app's live DB): every URL lands in a block of
+    24 DBs starting at GAIA_REDIS_DB_BASE (default 8), one per worker, a pinned DB
+    only shifting where the rotation starts. Setting the base to 8 + lane*32 gives
+    each CI lane its own 32-DB stripe on one shared Redis (scripts/ci/test-services.sh).
     """
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     try:
@@ -252,15 +238,7 @@ def worker_redis_url(base_url: str) -> str:
         worker_num = 0
     match = re.search(r"/(\d+)$", base_url)
     configured_db = int(match.group(1)) if match else 0
-    # The per-lane block is 24 DBs wide, room for 24 workers with no wrapping;
-    # wrapping only happens past 24 workers, a deliberate documented degradation.
-    if configured_db:
-        # Deliberate non-zero DB: offset per worker within this lane's stripe,
-        # but never land on the stripe's DB 0.
-        offset = (configured_db + worker_num) % _TEST_REDIS_STRIPE
-        db = _TEST_REDIS_STRIPE_BASE + offset if offset else _TEST_REDIS_DB_BLOCK_START
-    else:
-        db = _TEST_REDIS_DB_BLOCK_START + (worker_num % _TEST_REDIS_DB_BLOCK_SIZE)
+    db = redis_dbs.worker_db(configured_db, worker_num)
     if match:
         return re.sub(r"/\d+$", f"/{db}", base_url)
     return base_url.rstrip("/") + f"/{db}"
@@ -500,6 +478,40 @@ def worker_mongo_db_name(base_name: str | None = None) -> str:
     base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     return f"{base}_{worker}"
+
+
+#: pymongo's monitor threads notice a stop on their next 0.5 s tick; a client still running past this is stuck.
+MOTOR_CLIENT_STOP_SECONDS = 2.0
+
+
+def _still_running(executor: PeriodicExecutor) -> bool:
+    """Say whether a pymongo executor's thread is alive; its handle is a weakref that dies with the thread."""
+    try:
+        return executor._thread is not None and executor._thread.is_alive()
+    except ReferenceError:
+        return False
+
+
+def close_motor_client(client: AsyncIOMotorClient) -> None:
+    """Close a per-test Motor client and wait for its background threads, failing when one keeps running.
+
+    A closed client's 3 threads outlive it by up to 0.5 s; at a few milliseconds a test, hundreds
+    pile up, and under the mutation lane's data cap the next one cannot start.
+    """
+    delegate = client.delegate
+    executors = [delegate._kill_cursors_executor]
+    for server in delegate._topology._servers.values():
+        executors += [server._monitor._executor, server._monitor._rtt_monitor._executor]
+    client.close()
+    deadline = time.monotonic() + MOTOR_CLIENT_STOP_SECONDS
+    for executor in executors:
+        executor.join(max(deadline - time.monotonic(), 0))
+    running = [executor for executor in executors if _still_running(executor)]
+    if running:
+        raise RuntimeError(
+            f"{len(running)} Motor client thread(s) still running "
+            f"{MOTOR_CLIENT_STOP_SECONDS}s after close: {running}"
+        )
 
 
 def worker_rabbitmq_url(base_url: str) -> str:

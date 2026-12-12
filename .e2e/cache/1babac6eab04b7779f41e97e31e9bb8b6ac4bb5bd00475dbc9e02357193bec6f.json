@@ -1,6 +1,6 @@
 {
   "schemaVersion": "trace-1",
-  "createdAt": "2026-12-06T11:55:39.917Z",
+  "createdAt": "2026-12-11T09:01:02.295Z",
   "payload": {
     "actions": [
       {
@@ -19,7 +19,7 @@
     "recordedFor": {
       "testId": "tests/todos.e2e.ts::todos::completes%20a%20todo%20and%20leaves%20its%20neighbor%20active",
       "targetId": "web",
-      "instructionDigest": "cf6c45d42fb307f4493d4a85356c4d6197cb61734d7797855e0fb79417bc0357",
+      "instructionDigest": "058cf0c631d36ac452d9d014a85098581fe0aff86c74081e5f2fd99eb83747cc",
       "paramsDigest": "6412129310938f71b5ad39ae9716ac10b8d3d74e7004a41c993823f69c370a9b",
       "callIndex": 0,
       "agent": "default"
@@ -28,19 +28,12 @@
       "provider": "opencode-go.chat",
       "model": "deepseek-v4.1-flash"
     },
-    "summary": "Tapped the \"Mark Renew the passport complete\" checkbox on /todos. The task's checkbox is now checked and the header count dropped from \"2 tasks\" to \"1 task\", while its neighbor \"Book the dentist\" remains in the list with its checkbox unchecked (active).",
+    "summary": "Checked \"Mark Renew the passport complete\"; the todo left the active list (Inbox 2→1, Completed 0→1) while neighbor \"Book the dentist\" remains active. 1 task shown.",
     "startPath": "/todos",
     "endPath": "/todos",
     "endAnchors": [
       {
         "text": "1 task"
-      },
-      {
-        "role": "checkbox",
-        "name": "Mark Renew the passport complete",
-        "states": [
-          "checked"
-        ]
       },
       {
         "role": "heading",
@@ -60,6 +53,9 @@
       },
       {
         "text": "Link a messaging app"
+      },
+      {
+        "text": "Chat from WhatsApp or Slack"
       }
     ],
     "goneAnchors": [
@@ -67,11 +63,32 @@
         "text": "2 tasks"
       },
       {
+        "role": "button",
+        "name": "Open todo Renew the passport"
+      },
+      {
         "role": "checkbox",
         "name": "Mark Renew the passport complete"
+      },
+      {
+        "text": "Renew the passport"
+      },
+      {
+        "role": "button",
+        "name": "Inbox 2",
+        "text": "Inbox"
+      },
+      {
+        "role": "button",
+        "name": "Completed 0",
+        "text": "Completed"
+      },
+      {
+        "role": "heading",
+        "name": "Renew the passport"
       }
     ],
-    "endWaitMs": 21605,
+    "endWaitMs": 16626,
     "keyedBy": {
       "cacheSchema": "trace-1",
       "policyVersion": "conservative/6",

@@ -42,6 +42,7 @@ from app.core.websocket_manager import websocket_manager
 from app.db.repositories.errors import AlreadyExistsError, RepositoryError
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
+from app.db.repositories.user_integrations import ConnectTransition
 from app.helpers.mcp_helpers import get_api_base_url
 from app.models.integration_models import (
     CreateCustomIntegrationRequest,
@@ -623,7 +624,7 @@ class TestFormatCommunityIntegrations:
 
 
 class TestUpdateUserIntegrationStatus:
-    """The service delegates to repo.set_status; the upsert shape is the repository's concern."""
+    """The service delegates the write; the upsert shape and the transition are the repository's concern."""
 
     @pytest.fixture(autouse=True)
     def _connect_hooks(self) -> Iterator[AsyncMock]:
@@ -636,7 +637,7 @@ class TestUpdateUserIntegrationStatus:
     @patch("app.services.integrations.user_integration_status.schedule_user_integrations_sync")
     @patch("app.services.integrations.user_integration_status.user_integration_repository")
     async def test_update_status_connected_success(self, mock_repo, mock_sched, mock_ws):
-        mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.mark_connected = AsyncMock(return_value=ConnectTransition(True, False))
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(
@@ -644,12 +645,9 @@ class TestUpdateUserIntegrationStatus:
         )
 
         assert result is True
-        mock_repo.set_status.assert_awaited_once_with(
-            USER_ID,
-            INTEGRATION_ID,
-            status=IntegrationStatus.CONNECTED,
-            expired_reason=None,
-        )
+        mock_repo.mark_connected.assert_awaited_once_with(USER_ID, INTEGRATION_ID)
+        # A connect is decided by its own conditional write, never by a plain status upsert.
+        mock_repo.set_status.assert_not_called()
         mock_sched.assert_called_once_with(USER_ID)
         # The connected transition pushes a live status update so an open card
         # flips without a reload (this is what makes the inline chat card live).
@@ -664,7 +662,7 @@ class TestUpdateUserIntegrationStatus:
         # Best-effort: status is already persisted, client recovers on next catalog
         # read, so a broadcast failure (Redis down) mustn't fail the connection —
         # but it must still show in the wide event; silent swallowing is the risk.
-        mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.mark_connected = AsyncMock(return_value=ConnectTransition(True, False))
 
         with patch.object(
             websocket_manager, "broadcast_to_user", AsyncMock(side_effect=RedisError("redis down"))
@@ -688,6 +686,7 @@ class TestUpdateUserIntegrationStatus:
         self, mock_repo, mock_sched, mock_ws
     ):
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(USER_ID, INTEGRATION_ID, "created")
@@ -715,6 +714,7 @@ class TestUpdateUserIntegrationStatus:
         # The expiry transition owns the VFS resync itself, so this chokepoint
         # must keep scheduling it only on connect.
         mock_repo.set_status = AsyncMock(return_value=True)
+        mock_repo.get_for_user = AsyncMock(return_value=None)
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(
@@ -747,7 +747,7 @@ class TestUpdateUserIntegrationStatus:
         mock_ws.announce = AsyncMock()
 
         result = await _uncached(update_user_integration_status)(
-            USER_ID, INTEGRATION_ID, IntegrationStatus.CONNECTED
+            USER_ID, INTEGRATION_ID, IntegrationStatus.EXPIRED
         )
 
         assert result is False
