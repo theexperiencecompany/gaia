@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.29.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.28.0...api-v0.29.0) (2026-12-12)
+
+
+### Features
+
+* **bots:** remove web search widget and Gmail thread view from all bots (web only), prefer direct tools over browser ([#2257](https://github.com/theexperiencecompany/gaia/issues/2257)) ([42500e1](https://github.com/theexperiencecompany/gaia/commit/42500e1d30d7b2ae240380d0db21592fa10bb94e))
+* **hil:** replies reach the right open item; drafted workflows are created by approving them ([#2237](https://github.com/theexperiencecompany/gaia/issues/2237)) ([f47c798](https://github.com/theexperiencecompany/gaia/commit/f47c798159e137f4864ad7deb750c9305b2db5b8))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+
+
+### Bug Fixes
+
+* **agents:** a winding-down call leaves pending work for the run that carries it ([0a1162b](https://github.com/theexperiencecompany/gaia/commit/0a1162b53e362734fe73b3fa7099e68e6319f5e5))
+* **agents:** an approval's change is never lost to a run's tool-less last call ([#2225](https://github.com/theexperiencecompany/gaia/issues/2225)) ([0a1162b](https://github.com/theexperiencecompany/gaia/commit/0a1162b53e362734fe73b3fa7099e68e6319f5e5))
+* **ci:** split a mutation module over the shard budget into parts, run contract mutants in parallel ([#2243](https://github.com/theexperiencecompany/gaia/issues/2243)) ([e91f233](https://github.com/theexperiencecompany/gaia/commit/e91f2339995740082b1ed95487fbc1f0a139c915))
+* **dev:** the sim stack embeds memories on the scripted stub ([#2171](https://github.com/theexperiencecompany/gaia/issues/2171)) ([fe37b71](https://github.com/theexperiencecompany/gaia/commit/fe37b718293c5435cd6e02d7b237ace03523a72b))
+* **hil:** a plain yes or no with several approvals open is left to the chat agent ([#2253](https://github.com/theexperiencecompany/gaia/issues/2253)) ([f7b8e40](https://github.com/theexperiencecompany/gaia/commit/f7b8e40f59b422105f9a3b0ec4f0a045238e5607))
+* **mcp:** renew OAuth grants before they die, treat declared in-body auth errors as a 401 ([#2235](https://github.com/theexperiencecompany/gaia/issues/2235)) ([8f07a51](https://github.com/theexperiencecompany/gaia/commit/8f07a519bcb9fa0c4173fb8a10d39dd681945e17))
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+* **tests:** a contract test waits for its Motor client's threads before the next one starts ([#2250](https://github.com/theexperiencecompany/gaia/issues/2250)) ([b0710a6](https://github.com/theexperiencecompany/gaia/commit/b0710a659c69ae088942a98a72c4b65839900e31))
+* **tests:** the oauth lifecycle fake matches the repository [#2223](https://github.com/theexperiencecompany/gaia/issues/2223) changed ([#2246](https://github.com/theexperiencecompany/gaia/issues/2246)) ([136f9fc](https://github.com/theexperiencecompany/gaia/commit/136f9fcd182fa13130c0e59211878bb06b803304))
+
 ## [0.28.0](https://github.com/theexperiencecompany/gaia/compare/api-v0.27.0...api-v0.28.0) (2026-12-08)
 
 

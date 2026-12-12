@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.30.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.29.0...web-v0.30.0) (2026-12-12)
+
+
+### Features
+
+* **hil:** replies reach the right open item; drafted workflows are created by approving them ([#2237](https://github.com/theexperiencecompany/gaia/issues/2237)) ([f47c798](https://github.com/theexperiencecompany/gaia/commit/f47c798159e137f4864ad7deb750c9305b2db5b8))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+
+
+### Bug Fixes
+
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+* **web:** upgrade livekit-client to 2.26.3 before Chrome 160 ([#2256](https://github.com/theexperiencecompany/gaia/issues/2256)) ([d5f3a37](https://github.com/theexperiencecompany/gaia/commit/d5f3a37b747d35d852ca8c45e895178e6675478e))
+* **web:** upgrade livekit-client to 2.26.3 before Chrome 160 breaks media subscription ([d5f3a37](https://github.com/theexperiencecompany/gaia/commit/d5f3a37b747d35d852ca8c45e895178e6675478e))
+
 ## [0.29.0](https://github.com/theexperiencecompany/gaia/compare/web-v0.28.0...web-v0.29.0) (2026-12-08)
 
 
