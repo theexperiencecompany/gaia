@@ -39,7 +39,7 @@ def spec(name: str, *references: Reference) -> CollectionSpec:
         move=lambda _doc: Moved(key="", rows={}),
         expect=lambda _doc: ("", None),
         read_back=_nothing,
-        key_column="id",
+        key_columns=("id",),
     )
 
 

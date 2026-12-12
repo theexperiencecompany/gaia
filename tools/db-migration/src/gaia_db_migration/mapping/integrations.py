@@ -240,7 +240,7 @@ INTEGRATION_SPECS: tuple[CollectionSpec, ...] = (
         move=_move_stub,
         expect=_expect_stub,
         read_back=_read_stubs,
-        key_column="integration_id",
+        key_columns=("integration_id",),
         row_per_document=False,
     ),
     collection(

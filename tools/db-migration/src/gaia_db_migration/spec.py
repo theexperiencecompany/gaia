@@ -93,6 +93,20 @@ class Quarantined(Exception):
         self.reason = reason
 
 
+#: Joins a key's column values, the owner's id first: an ObjectId's hex never holds it.
+KEY_SEPARATOR = "/"
+
+
+def joined_key(values: Sequence[object]) -> str:
+    """Return the key a row is verified by from its key columns' values."""
+    return KEY_SEPARATOR.join(str(value) for value in values)
+
+
+def split_key(key: str, columns: int) -> tuple[str, ...]:
+    """Return a joined key's column values; only the last may hold the separator."""
+    return tuple(key.split(KEY_SEPARATOR, columns - 1))
+
+
 @dataclass(frozen=True)
 class Moved:
     """A document ready to load: the key the verifier reads it back by, and its rows."""
@@ -124,8 +138,8 @@ class CollectionSpec:
     expect: Callable[[RawDocument], tuple[str, object]]
     #: Read documents back through the app's repository: canonical form by key.
     read_back: Callable[[Sequence[str]], Awaitable[Mapping[str, object]]]
-    #: The parent table's column read_back looks a document's key up by.
-    key_column: str
+    #: The parent table's columns a document's key names, the owner first; one key is one row.
+    key_columns: tuple[str, ...]
     dedupe: Dedupe | None = None
     #: Mongo filter for the documents this spec moves, when another spec moves the rest.
     selects: Mapping[str, object] = field(default_factory=dict)

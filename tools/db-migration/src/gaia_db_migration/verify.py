@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 
 from pymongo.database import Database
-from sqlalchemy import and_, exists, func, select
+from sqlalchemy import and_, exists, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.config.settings import settings
@@ -39,7 +39,13 @@ from gaia_db_migration.pipeline import BATCH, Prepared, prepare
 from gaia_db_migration.plan import load_order, referenced_keys
 from gaia_db_migration.references import KeyIndex
 from gaia_db_migration.source import RawDocument, connect_read_only
-from gaia_db_migration.spec import CollectionSpec, Quarantined, Superseded
+from gaia_db_migration.spec import (
+    CollectionSpec,
+    Quarantined,
+    Superseded,
+    joined_key,
+    split_key,
+)
 from gaia_db_migration.transfer import DEFAULT_REPORT, target_keys
 from gaia_db_migration.ttl import NO_EXPIRY, Expiry, expired, ttl_expiry
 
@@ -210,7 +216,7 @@ async def verify_spec(
 
 def stray_lines(
     table: str,
-    key_column: str,
+    key_columns: Sequence[str],
     rows: Iterable[Mapping[str, object]],
     window: DriftWindow | None,
     checked_at: datetime,
@@ -224,33 +230,36 @@ def stray_lines(
     drift: list[str] = []
     gone: list[str] = []
     for row in rows:
+        key = joined_key([row[column] for column in key_columns])
         if expired(row, expiry, checked_at):
-            gone.append(f"{table} {row[key_column]}: {EXPIRED}")
+            gone.append(f"{table} {key}: {EXPIRED}")
         elif window is not None and window.wrote(row):
-            drift.append(f"{table} {row[key_column]}: {GONE}")
+            drift.append(f"{table} {key}: {GONE}")
         else:
-            failures.append(f"{table} {row[key_column]}: {GONE}")
+            failures.append(f"{table} {key}: {GONE}")
     return failures, drift, gone
 
 
 async def stray_rows(
     connection: AsyncConnection,
     table: str,
-    key_column: str,
+    key_columns: Sequence[str],
     expected: set[str],
     expiry: Expiry = NO_EXPIRY,
 ) -> list[dict[str, object]]:
     """Return the key and stamps of each row of table whose key no moved document reads back by."""
     target = load.table(table)
-    key = target.c[key_column]
-    held = {str(value) for value in await connection.scalars(select(key))}
-    gone = sorted(held - expected)
+    columns = [target.c[c] for c in key_columns]
+    held = {joined_key(row) for row in await connection.execute(select(*columns))}
+    gone = [split_key(key, len(columns)) for key in sorted(held - expected)]
     named = dict.fromkeys((*STAMPS, *expiry, "id"))
-    stamps = [target.c[c] for c in named if c in target.c and c != key_column]
+    stamps = [target.c[c] for c in named if c in target.c and c not in key_columns]
     found: list[dict[str, object]] = []
     for start in range(0, len(gone), BATCH):
         batch = gone[start : start + BATCH]
-        rows = await connection.execute(select(key, *stamps).where(key.in_(batch)))
+        rows = await connection.execute(
+            select(*columns, *stamps).where(tuple_(*columns).in_(batch))
+        )
         found += [dict(row) for row in rows.mappings()]
     return found
 
@@ -284,11 +293,11 @@ async def table_counts(
         )
         if held == check.moved:
             continue
-        (key_column,) = {spec.key_column for spec in owning}
+        (key_columns,) = {spec.key_columns for spec in owning}
         expected = set(seeded.get(name, ())).union(*(r.keys for r in results))
         expiry = (expiries or {}).get(name, NO_EXPIRY)
-        strays = await stray_rows(connection, name, key_column, expected, expiry)
-        failures, drift, gone = stray_lines(name, key_column, strays, window, checked_at, expiry)
+        strays = await stray_rows(connection, name, key_columns, expected, expiry)
+        failures, drift, gone = stray_lines(name, key_columns, strays, window, checked_at, expiry)
         check = replace(check, strays=len(strays))
         verdict.table_counts += failures
         if gone:
