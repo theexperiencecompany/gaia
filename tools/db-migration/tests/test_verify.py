@@ -5,8 +5,10 @@ from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from bson import ObjectId, Timestamp
+from gaia_db_migration import load
 from gaia_db_migration.drift import DriftWindow
 from gaia_db_migration.fidelity import canonical
+from gaia_db_migration.mapping import SPECS
 from gaia_db_migration.pipeline import Prepared
 from gaia_db_migration.references import KeyIndex
 from gaia_db_migration.source import RawDocument
@@ -90,7 +92,7 @@ def _todos(target: Mapping[str, object]) -> Prepared:
         move=lambda _doc: Moved(key="", rows={}),
         expect=lambda doc: (str(doc["_id"]), canonical({"title": doc["title"]})),
         read_back=read_back,
-        key_column="id",
+        key_columns=("id",),
     )
     return Prepared(spec=spec, normalisers=(), keep=None)
 
@@ -141,7 +143,7 @@ def test_a_target_row_whose_source_is_gone_is_drift_only_when_it_postdates_the_r
     fresh = {"id": str(NEW_ID), "updated_at": READ_AT + timedelta(minutes=3)}
     old = {"id": str(OLD_ID), "updated_at": READ_AT - timedelta(days=1)}
 
-    failures, drift, expired = stray_lines("todos", "id", [fresh, old], WINDOW, CHECKED_AT)
+    failures, drift, expired = stray_lines("todos", ("id",), [fresh, old], WINDOW, CHECKED_AT)
 
     assert drift == [f"todos {NEW_ID}: {GONE}"]
     assert failures == [f"todos {OLD_ID}: {GONE}"]
@@ -185,7 +187,7 @@ def test_a_gone_row_whose_ttl_expiry_has_passed_is_expected_even_in_the_real_win
     alive_row = {"id": "n2", "created_at": CHECKED_AT - timedelta(days=90) + timedelta(seconds=1)}
 
     failures, drift, expired = stray_lines(
-        "notifications", "id", [expired_row, alive_row], None, CHECKED_AT, TTL
+        "notifications", ("id",), [expired_row, alive_row], None, CHECKED_AT, TTL
     )
 
     assert expired == [f"notifications n1: {EXPIRED}"]
@@ -197,3 +199,21 @@ def test_a_count_off_only_by_expired_rows_is_explained_without_a_window() -> Non
     assert CountCheck(
         "notifications", held=6, moved=5, missing=0, missing_drift=0, strays=1
     ).explained(stray_failures=0)
+
+
+def test_two_users_verdicts_on_one_message_are_two_rows_to_verify() -> None:
+    """Regression: rehearsal r2 counted 579 verdicts against 520 rows; keyed by message_id alone, users collided."""
+    (spec,) = [spec for spec in SPECS if spec.collection == "email_verdicts"]
+    verdict = {"message_id": "1a25cc4ff489b744", "answers": {}, "created_at": READ_AT}
+
+    first, _ = spec.expect({**verdict, "_id": OLD_ID, "user_id": str(OLD_ID)})
+    second, _ = spec.expect({**verdict, "_id": NEW_ID, "user_id": str(NEW_ID)})
+
+    assert first != second
+
+
+def test_every_counted_table_is_verified_by_its_whole_primary_key() -> None:
+    for spec in SPECS:
+        if spec.row_per_document:
+            primary_key = {c.name for c in load.table(spec.tables[0]).primary_key.columns}
+            assert set(spec.key_columns) == primary_key, spec.name

@@ -37,6 +37,8 @@ from gaia_db_migration.spec import (
     Reference,
     Row,
     TableRows,
+    joined_key,
+    split_key,
 )
 from shared.py.ids import is_object_id, object_id_time
 
@@ -106,6 +108,8 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
         self.model: type[TDoc] = repository.document_model
         self.table = repository.table.__tablename__
         self.identity = repository.identity_field
+        #: The columns one row is verified by: the identity, after the owner when the key holds one.
+        self.key_columns = document_key(repository._table)
         #: The column a row is exported and tombstoned by: the Mongo _id when the row keeps one.
         self.row_key = ID if ID in repository._columns else self.identity
         # The table's updated_at is the model's when it has one; otherwise the row keeps the stored one.
@@ -119,7 +123,9 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
 
     def key_of(self, doc: TDoc) -> str:
         key = self.shape.key
-        return key(doc) if key is not None else str(getattr(doc, self.identity))
+        if key is not None:
+            return key(doc)
+        return joined_key([getattr(doc, column) for column in self.key_columns])
 
     def parsed(self, document: RawDocument) -> TDoc:
         try:
@@ -167,7 +173,9 @@ class _RepositoryMove(Generic[TDoc, TUpdate]):
 
     async def read_back(self, keys: Sequence[str]) -> dict[str, object]:
         repository = self.repository
-        docs = await repository._find(repository._column(self.identity).in_(list(keys)))
+        columns = tuple_(*(repository._column(c) for c in self.key_columns))
+        named = [split_key(key, len(self.key_columns)) for key in keys]
+        docs = await repository._find(columns.in_(named))
         return {self.key_of(doc): self.compared(doc) for doc in docs}
 
     async def export(self, keys: Sequence[DocumentKey]) -> dict[DocumentKey, RawDocument]:
@@ -218,7 +226,7 @@ def collection(
         move=moving.move,
         expect=moving.expect,
         read_back=moving.read_back,
-        key_column=moving.identity,
+        key_columns=moving.key_columns,
         dedupe=rules.dedupe,
         selects=dict(rules.selects),
         label=rules.label,

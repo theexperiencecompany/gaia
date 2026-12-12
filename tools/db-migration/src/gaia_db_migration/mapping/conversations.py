@@ -379,7 +379,7 @@ ENTRY_SPEC = CollectionSpec(
     move=_move_entry,
     expect=_expect_entry,
     read_back=_read_entries,
-    key_column="id",
+    key_columns=("id",),
     export=_export_entries,
 )
 

@@ -487,7 +487,7 @@ STANDING_PERMISSIONS_SPEC = CollectionSpec(
     move=_permissions_moved,
     expect=_expect_permissions,
     read_back=_read_permissions,
-    key_column="user_id",
+    key_columns=("user_id",),
     row_per_document=False,
 )
 
