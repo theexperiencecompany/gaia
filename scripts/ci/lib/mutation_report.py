@@ -80,13 +80,15 @@ _SHOW_HEADER = re.compile(r"^# (?P<name>[\w.ǁ]+): (?P<status>[a-z ]+)$")
 _DIFF_BODY = re.compile(r"^(---|\+\+\+|@@|[ +-])")
 _MODULE_MARKER = re.compile(r"^=== (?P<module>\S+\.py) ===$")
 # The runner ran out of threads, processes, memory or file handles: the box, never the code.
-_RUNNER_FAULT = re.compile(
-    r"^[\s|]*(?P<error>RuntimeError: can't start new thread"
+_RUNNER_FAULT_ERROR = (
+    r"RuntimeError: can't start new thread"
     r"|BlockingIOError: \[Errno 11\][^\n]*"
     r"|OSError: \[Errno (?:11|12|24)\][^\n]*"
-    r"|MemoryError)\s*$",
-    re.MULTILINE,
+    r"|MemoryError"
 )
+_RUNNER_FAULT = re.compile(rf"^[\s|]*(?P<error>{_RUNNER_FAULT_ERROR})\s*$", re.MULTILINE)
+# pytest's short summary: one line per failed or errored test, with why.
+_SUMMARY_FAILURE = re.compile(r"^(?:FAILED|ERROR) (?P<test>\S+::\S+) - (?P<why>.*)$", re.MULTILINE)
 _MUTATING_LINE = re.compile(r"^mutating (?P<module>\S+) \(tests: (?P<tests>.*)\) \.\.\.$")
 _MUTANT_SUFFIX = re.compile(r"__mutmut_\d+$")
 _GAP_LINES = re.compile(r"^\s*line\(s\) (?P<lines>[\d ]+)$", re.MULTILINE)
@@ -1212,3 +1214,13 @@ def runner_fault(log: str) -> str | None:
     """Return the first error in log that says the runner ran out of a resource, or None."""
     found = _RUNNER_FAULT.search(log)
     return found.group("error") if found else None
+
+
+def failures_beside_runner_fault(log: str) -> list[str]:
+    """Return, in order, the tests the summary fails for something other than a runner fault.
+
+    A test whose setup or teardown hit the fault is the fault's, whatever else its lines say.
+    """
+    lines = list(_SUMMARY_FAILURE.finditer(log))
+    faulted = {line["test"] for line in lines if re.search(_RUNNER_FAULT_ERROR, line["why"])}
+    return list(dict.fromkeys(line["test"] for line in lines if line["test"] not in faulted))

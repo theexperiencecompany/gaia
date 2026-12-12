@@ -1651,6 +1651,13 @@ def no_state_outcome(module: str, workdir: Path, log: str) -> Outcome | None:
             "per-test timeout before mutmut graded a mutant, so no survivors were measured",
         )
     if fault := report.runner_fault(log):
+        if beside := report.failures_beside_runner_fault(log):
+            return Outcome(
+                Status.ERROR,
+                f"{module} reached no verdict: {len(beside)} test(s) fail on the unmutated code "
+                f"(first: {beside[0]}) beside a runner fault ({fault}); fix that test, "
+                "not a survivor",
+            )
         return Outcome(
             Status.ERROR,
             f"{module} reached no verdict: a runner fault ({fault}) broke the clean run "

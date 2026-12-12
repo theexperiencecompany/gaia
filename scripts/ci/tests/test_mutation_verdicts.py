@@ -453,6 +453,31 @@ def test_a_no_state_run_broken_by_the_runner_is_safe_to_rerun(tmp_path: Path) ->
     assert "fix that test" not in summary
 
 
+def test_an_assertion_failure_beside_a_runner_fault_is_still_named(tmp_path: Path) -> None:
+    """A failing test must not be filed under the runner fault its teardown also hit."""
+    outcome = _shard(
+        tmp_path,
+        Run(
+            output=(
+                "tests/unit/test_x.py::test_kinds FAILED [ 40%]\n"
+                "tests/contracts/test_m.py::test_a_card ERROR [ 88%]\n"
+                "RuntimeError: can't start new thread\n"
+                "FAILED tests/unit/test_x.py::test_kinds - assert [] == ['unknown']\n"
+                "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+                "ERROR tests/contracts/test_m.py::test_a_card - ExceptionGroup: errors while tearing down\n"
+            ),
+            rc=1,
+            mutants={"x": ""},
+        ),
+    )
+    summary = str(outcome.verdict["summary"])
+    assert (
+        "1 test(s) fail on the unmutated code (first: tests/unit/test_x.py::test_kinds)" in summary
+    )
+    assert "beside a runner fault" in summary
+    assert "re-run once" not in summary
+
+
 def test_a_skip_carries_its_reason(tmp_path: Path) -> None:
     outcome = _shard(tmp_path, Run(output="could not find any test case for any mutant\n", rc=1))
     assert "nothing on the changed lines for a test to pin" in str(outcome.verdict["summary"])
