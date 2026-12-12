@@ -72,7 +72,13 @@ if args[:1] == ["-c"]:
     # What mutmut was asked to do, for the test to read back.
     seen = {{
         name: os.environ.get(name)
-        for name in ("MUTMUT_CHANGED_RANGES", "MUTMUT_MAX_CHILDREN", "MUTMUT_WORKER_SLOT_DIR")
+        for name in (
+            "MUTMUT_CHANGED_RANGES",
+            "MUTMUT_MAX_CHILDREN",
+            "MUTMUT_WORKER_SLOT_DIR",
+            "OPENBLAS_NUM_THREADS",
+            "OMP_NUM_THREADS",
+        )
     }}
     seen["slot_dir_exists"] = Path(seen["MUTMUT_WORKER_SLOT_DIR"] or "/nonexistent").is_dir()
     (plan / "seen.json").write_text(json.dumps(seen))
@@ -426,6 +432,27 @@ def test_a_no_state_run_names_the_test_that_fails_on_unmutated_code(tmp_path: Pa
     assert "tests/unit/test_x.py::test_kinds_are_the_apps_own_terms" in summary
 
 
+def test_a_no_state_run_broken_by_the_runner_is_safe_to_rerun(tmp_path: Path) -> None:
+    """Regression: PR #2236's runner ran out of threads; the verdict said to fix the test."""
+    outcome = _shard(
+        tmp_path,
+        Run(
+            output=(
+                "tests/contracts/test_m.py::test_a_card ERROR [ 88%]\n"
+                "    _start_new_thread(self._bootstrap, ())\n"
+                "RuntimeError: can't start new thread\n"
+                "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+            ),
+            rc=1,
+            mutants={"x": ""},
+        ),
+    )
+    summary = str(outcome.verdict["summary"])
+    assert "runner fault (RuntimeError: can't start new thread)" in summary
+    assert "re-run once, and if it repeats the tests are leaking that resource" in summary
+    assert "fix that test" not in summary
+
+
 def test_a_skip_carries_its_reason(tmp_path: Path) -> None:
     outcome = _shard(tmp_path, Run(output="could not find any test case for any mutant\n", rc=1))
     assert "nothing on the changed lines for a test to pin" in str(outcome.verdict["summary"])
@@ -722,6 +749,16 @@ def test_a_contract_mapped_module_gets_every_mutant_worker_on_its_own_slot(
     seen = _seen(tmp_path)
     assert seen["MUTMUT_MAX_CHILDREN"] == "6"
     assert seen["slot_dir_exists"] is True
+
+
+def test_mutmut_runs_with_single_threaded_native_math_pools(tmp_path: Path) -> None:
+    """Regression: PR #2236's stats run hit RLIMIT_DATA on OpenBLAS's reserved, never-used pools."""
+    root = _sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
+    output = _run_shard(tmp_path, root, json.loads(_group(MODULE)), OPENBLAS_NUM_THREADS="8")
+    assert output.startswith("rc=0"), output
+    seen = _seen(tmp_path)
+    assert (seen["OPENBLAS_NUM_THREADS"], seen["OMP_NUM_THREADS"]) == ("1", "1")
 
 
 @pytest.mark.parametrize("cap", ["0", "-5", "ten", ""])
