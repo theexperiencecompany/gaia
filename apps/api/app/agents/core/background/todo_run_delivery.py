@@ -37,7 +37,7 @@ from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
 from app.db.repositories.errors import RepositoryError
 from app.db.repositories.todos import todo_repository
 from app.models.chat_models import ConversationSource
-from app.models.conversation_log_models import TodoRun
+from app.models.conversation_log_models import TodoReportForm, TodoRun
 from app.models.notification.details_models import TodoNotification
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -110,6 +110,9 @@ class FinishedTodoRun(BaseModel):
     #: The reply that reported the run, and how it settled.
     write_up: str
     reply: ReplyOutcome
+    # Retired: every report is a write-up. Still written, as write_up, so a worker from before
+    # that change (which requires it) delivers a finish job queued during a rollout.
+    report_form: TodoReportForm = TodoReportForm.WRITE_UP
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
     #: The run ended waiting on the user's answer to its question, which reached them on its own.

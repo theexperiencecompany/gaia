@@ -876,3 +876,8 @@ class TestABriefTodoFeedsTheMorningBrief:
 
         seams.send.assert_awaited_once()
         seams.hold.assert_not_awaited()
+
+
+def test_a_queued_finish_still_carries_the_form_a_worker_from_before_the_change_requires() -> None:
+    """A rollout runs old workers beside new ones; they reject a finish job with no report_form."""
+    assert _finished().model_dump(mode="json")["report_form"] == "write_up"

@@ -200,6 +200,7 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
         return notify.await_args.args[0]
 
+    @pytest.mark.regression
     async def test_it_names_the_workflow_and_links_every_app_it_waits_on(self) -> None:
         """Regression: the f-string said "needs Gmail, Notion, which isn't connected", with no link."""
         request = await self._sent(GMAIL_AND_NOTION)
