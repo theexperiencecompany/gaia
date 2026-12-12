@@ -619,7 +619,7 @@ class Hold:
 class PromptReadingModel(StreamingScriptedModel):
     """A scripted model that reads its prompt as a real one does: for an approval id, and to wait.
 
-    A redeem scripted with READ_APPROVAL_ID carries the id the ticket names; a
+    A redeem scripted with READ_APPROVAL_ID carries the id the newest ticket names; a
     call whose prompt holds a held phrase waits for the test, the way a slow
     model call keeps a run, and the chat's executor lock, held.
     """
@@ -646,9 +646,10 @@ class PromptReadingModel(StreamingScriptedModel):
         for tool_call in result.generations[0].message.tool_calls:
             data = tool_call["args"].get("data")
             if isinstance(data, dict) and data.get("id") == READ_APPROVAL_ID:
-                ticket = APPROVAL_READY.search(_prompt_text(messages))
-                assert ticket, "a redeem was scripted, but no APPROVAL_READY reached the model"
-                data["id"] = ticket.group(1)
+                # The newest ticket is the one this run was just handed.
+                tickets = APPROVAL_READY.findall(_prompt_text(messages))
+                assert tickets, "a redeem was scripted, but no APPROVAL_READY reached the model"
+                data["id"] = tickets[-1]
         return result
 
 
