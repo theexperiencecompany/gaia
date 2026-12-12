@@ -46,7 +46,8 @@ Env contract:
           module gets this cap and the shard deadline becomes their sum);
           SHARD_LOG (shard.log), GITHUB_STEP_SUMMARY. Writes <shard>.verdict.json
           beside the log (the replay artifact), <shard>.durations.json (each
-          started module's seconds, which the next plan reads) and one verdict per module through
+          finished module's seconds, which the next plan reads), <shard>.lower-bounds.json
+          (the cap each module stopped at its own cap ran for) and one verdict per module through
           `verdict.py emit` into the directory `verdict.py dir` reports.
   module  MUTMUT_WORKDIR_BASE, MUTMUT_MAX_CHILDREN, MUTMUT_KEEP_WORKDIR,
           MUTATION_VERDICT_DIR (where the module RECORD lands),
@@ -148,6 +149,9 @@ HISTORY_RUNS = 5
 # The clean modules a shard proved, keyed by what the proof rests on (ModuleWork.proof_key):
 # plan reads them from the same history and does not mutate a module whose key is proven.
 PROOFS_SUFFIX = ".proofs.json"
+# A run stopped at its own derived cap measured only a floor: {label: {seconds, mutants}}.
+# plan costs the module at no less than that rate, so the next split cuts it finer.
+LOWER_BOUNDS_SUFFIX = ".lower-bounds.json"
 # Outside a module and its mapped tests, what still decides whether those tests kill a mutant:
 # the engine that grades mutants, and the shared test catalog and dependency pins.
 PROOF_SHARED_INPUTS = (
@@ -230,6 +234,10 @@ class Status(StrEnum):
     ERROR = "error"
 
 
+# The outcomes of a run that graded its mutants: only their seconds are the module's cost.
+GRADED = frozenset({Status.PASS, Status.SURVIVORS, Status.GAP})
+
+
 class RunFailure(StrEnum):
     """Why a non-zero mutmut run ended, as mutmut itself prints it."""
 
@@ -249,6 +257,8 @@ class ModuleWork:
     mutants: int
     # Seconds an earlier run of this PR took on the module; None plans from the estimate.
     measured: float | None = None
+    # Seconds an earlier run stopped at its cap shows this takes at least; cost never goes below it.
+    at_least: float | None = None
     # Estimated mutants starting on each changed line, (line, count): what `split` cuts by.
     mutant_lines: tuple[tuple[int, int], ...] = ()
     # A split module's part mutates only the changed lines in `scope`, a disjoint slice of
@@ -272,7 +282,11 @@ class ModuleWork:
 
     @property
     def cost(self) -> float:
-        """Return the shard seconds this module takes: as measured, else estimated."""
+        """Return the shard seconds this module takes: as measured, else estimated, never under at_least."""
+        return max(self._base_cost, self.at_least or 0.0)
+
+    @property
+    def _base_cost(self) -> float:
         if self.measured is not None:
             return self.measured
         if not self.needs_services:
@@ -340,6 +354,7 @@ class ModuleWork:
             ranges=item["ranges"],
             mutants=int(item["mutants"]),
             measured=float(item["seconds"]) if "seconds" in item else None,
+            at_least=float(item["at_least"]) if "at_least" in item else None,
             scope=item.get("scope", ""),
             part=part,
             parts=parts,
@@ -354,6 +369,8 @@ class ModuleWork:
         }
         if self.measured is not None:
             group["seconds"] = str(self.measured)
+        if self.at_least is not None:
+            group["at_least"] = str(self.at_least)
         if self.part_label:
             group["scope"] = self.scope
             group["part"] = self.part_label
@@ -393,6 +410,8 @@ class ModuleRun:
     # Why the shard never started the module: its deadline left no room.
     not_started: str = ""
     seconds: float = 0.0
+    # The cap the shard derived from the module's cost; None when the operator's cap ran it.
+    derived_cap: int | None = None
 
 
 @dataclass
@@ -583,28 +602,31 @@ def _clip(ranges: Sequence[Sequence[int]], low: float, high: float) -> list[list
     return [[int(start), int(end)] for start, end in clipped if start <= end]
 
 
+def _share(seconds: float | None, mutants: int, total: int) -> float | None:
+    """Return a part's share of a module's seconds by mutants, the part paying the setup again."""
+    if seconds is None:
+        return None
+    return MODULE_OVERHEAD_SECONDS + (seconds - MODULE_OVERHEAD_SECONDS) * mutants / total
+
+
 def _parts(work: ModuleWork, groups: list[list[int]]) -> list[ModuleWork]:
     """Return one part per group of lines, each mutating the changed lines from the last part's end.
 
-    A measured module's seconds are shared out by mutants, each part paying the setup again.
+    A measured or bounded module's seconds are shared out by mutants.
     """
     ranges = json.loads(work.ranges)
     bounds = [0, *(group[-1] for group in groups[:-1]), math.inf]
     parts = []
     for index, group in enumerate(groups):
         mutants = sum(n for line, n in work.mutant_lines if line in group)
-        share = (
-            None
-            if work.measured is None
-            else MODULE_OVERHEAD_SECONDS
-            + (work.measured - MODULE_OVERHEAD_SECONDS) * mutants / work.mutants
-        )
+
         scope = _clip(ranges, bounds[index] + 1, bounds[index + 1])
         parts.append(
             dataclasses.replace(
                 work,
                 mutants=mutants,
-                measured=share,
+                measured=_share(work.measured, mutants, work.mutants),
+                at_least=_share(work.at_least, mutants, work.mutants),
                 scope=_compact(scope),
                 part=index + 1,
                 parts=len(groups),
@@ -718,6 +740,35 @@ def measured_durations(history: Path) -> dict[str, float]:
     return durations
 
 
+def _run_floor_rates(run: Path) -> dict[str, float]:
+    """Return the seconds per mutant each module took at least in one run: its slowest capped part's."""
+    rates: dict[str, float] = {}
+    for path in sorted(run.glob(f"*/*{LOWER_BOUNDS_SUFFIX}")):
+        for label, bound in json.loads(path.read_text()).items():
+            match = _PART_LABEL.fullmatch(label)
+            module = label if match is None else match["module"]
+            rate = (float(bound["seconds"]) - MODULE_OVERHEAD_SECONDS) / max(
+                int(bound["mutants"]), 1
+            )
+            rates[module] = max(rates.get(module, 0.0), rate)
+    return rates
+
+
+def floor_rates(history: Path) -> dict[str, float]:
+    """Read the per-mutant floor of each module the runs since its newest measurement were capped on."""
+    floors: dict[str, float] = {}
+    if not history.is_dir():
+        return floors
+    measured: set[str] = set()
+    runs = sorted((d for d in history.iterdir() if d.name.isdigit()), key=lambda d: -int(d.name))
+    for run in runs:
+        for module, rate in _run_floor_rates(run).items():
+            if module not in measured:
+                floors[module] = max(floors.get(module, 0.0), rate)
+        measured |= _run_durations(run).keys()
+    return floors
+
+
 def proven_keys(history: Path) -> dict[str, set[str]]:
     """Read every proof earlier runs of this PR recorded or carried forward."""
     proven: dict[str, set[str]] = {}
@@ -797,8 +848,17 @@ def unproven(modules: list[ModuleWork], history: str | None) -> list[ModuleWork]
 def cmd_plan(_args: list[str]) -> int:
     history = os.environ.get("MUTATION_HISTORY_DIR")
     measured = measured_durations(Path(history)) if history else {}
+    floors = floor_rates(Path(history)) if history else {}
     modules = [
-        dataclasses.replace(work, measured=measured.get(work.module))
+        dataclasses.replace(
+            work,
+            measured=measured.get(work.module),
+            at_least=(
+                MODULE_OVERHEAD_SECONDS + floors[work.module] * work.mutants
+                if work.module in floors
+                else None
+            ),
+        )
         for work in unproven(_parse_matrix(changed_matrix()), history)
     ]
     entries = [part for work in modules for part in split(work)]
@@ -981,6 +1041,7 @@ def run_module(
 
     A given cap is the operator's and is used as is; None derives it from the module's cost.
     """
+    derived = cap is None
     if cap is None:
         cap = module_cap(work, deadline - time.monotonic())
     if cap is None:
@@ -1028,7 +1089,7 @@ def run_module(
             f"::error::mutation for {work.label} exceeded its timeout and was killed "
             "— see the log for the last phase reached"
         )
-    return ModuleRun(work, rc, seconds=seconds)
+    return ModuleRun(work, rc, seconds=seconds, derived_cap=cap if derived else None)
 
 
 def _without_log_suffix(path: Path) -> str:
@@ -1059,17 +1120,22 @@ def write_history(
     verdicts: Sequence[report.ModuleVerdict],
     durations: Path,
 ) -> None:
-    """Record what the next plan reads: each started run's seconds, and each clean whole module's proof.
+    """Record what the next plan reads: run seconds, capped runs' floors, clean whole modules' proofs.
 
-    A split module's parts run in different shards, so no one shard proves the module.
+    Only a run that graded its mutants measured the module. A run stopped at its own cap took
+    at least that cap; an error, the operator's cap or a run never started says nothing. A split module's parts run in different shards, so no one
+    shard proves the module.
     """
-    # A run stopped at its cap or the deadline measured the cap, not the module.
+    pairs = list(zip(runs, verdicts, strict=True))
     durations.write_text(
+        json.dumps({run.work.label: run.seconds for run, v in pairs if v.status in GRADED})
+    )
+    Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + LOWER_BOUNDS_SUFFIX).write_text(
         json.dumps(
             {
-                run.work.label: run.seconds
-                for run, verdict in zip(runs, verdicts, strict=True)
-                if verdict.status != Status.TIMED_OUT
+                run.work.label: {"seconds": run.derived_cap, "mutants": run.work.mutants}
+                for run, v in pairs
+                if v.status == Status.TIMED_OUT and run.derived_cap is not None
             }
         )
     )

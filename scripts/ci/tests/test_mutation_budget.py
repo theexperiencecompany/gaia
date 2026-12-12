@@ -210,3 +210,47 @@ def test_a_part_stopped_at_its_cap_leaves_no_duration_behind(tmp_path: Path) -> 
     mutation.write_history([capped, survived, clean], runs, verdicts, durations)
 
     assert json.loads(durations.read_text()) == {survived.label: 250.0, clean.label: 300.0}
+
+
+def _capped_part_bounds(tmp_path: Path, derived_cap: int | None) -> object:
+    part = mutation.ModuleWork("app/x.py", (), "1-9", 300, scope="1-3", part=1, parts=8)
+    run = mutation.ModuleRun(part, exit_code=1, seconds=1080.4, derived_cap=derived_cap)
+    verdict = mutation_report.ModuleVerdict(
+        module="app/x.py", status=mutation.Status.TIMED_OUT, path="apps/api/app/x.py"
+    )
+    durations = tmp_path / f"shard{mutation_report.DURATIONS_SUFFIX}"
+    mutation.write_history([part], [run], [verdict], durations)
+    return json.loads((tmp_path / f"shard{mutation.LOWER_BOUNDS_SUFFIX}").read_text())
+
+
+def test_a_part_stopped_at_its_own_cap_records_the_cap_as_a_lower_bound(tmp_path: Path) -> None:
+    """#2232: postgresql.py part 1/8 hit its 1075 s cap, and the next plan packed it the same way."""
+    bounds = _capped_part_bounds(tmp_path, derived_cap=1075)
+
+    assert bounds == {"app/x.py (part 1/8)": {"seconds": 1075, "mutants": 300}}
+
+
+def test_a_run_that_graded_nothing_keeps_an_earlier_floor(tmp_path: Path) -> None:
+    """Review on #2254: a clean-test ERROR wrote its short seconds and replaced a timeout's floor."""
+    capped = mutation.ModuleWork("app/x.py", (), "1-9", 300, scope="1-3", part=1, parts=8)
+    errored = mutation.ModuleWork("app/x.py", (), "1-9", 300)
+    for run_id, work, status, cap in (
+        ("101", capped, mutation.Status.TIMED_OUT, 1075),
+        ("205", errored, mutation.Status.ERROR, None),
+    ):
+        shard = tmp_path / run_id / "mutation-durations-0"
+        shard.mkdir(parents=True)
+        verdict = mutation_report.ModuleVerdict(
+            module="app/x.py", status=status, path="apps/api/app/x.py"
+        )
+        run = mutation.ModuleRun(work, exit_code=1, seconds=4.0, derived_cap=cap)
+        mutation.write_history([work], [run], [verdict], shard / mutation.DURATIONS_FILE)
+
+    assert mutation.measured_durations(tmp_path) == {}
+    floor = (1075 - mutation.MODULE_OVERHEAD_SECONDS) / 300
+    assert mutation.floor_rates(tmp_path) == {"app/x.py": floor}
+
+
+def test_a_part_stopped_at_the_operators_cap_records_no_bound(tmp_path: Path) -> None:
+    # A short MUTMUT_CAP_SECONDS is what the operator allowed, not what the part costs.
+    assert _capped_part_bounds(tmp_path, derived_cap=None) == {}
