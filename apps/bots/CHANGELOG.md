@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.2.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.1.0...bots-v2.2.0) (2026-12-12)
+
+
+### Features
+
+* **bots:** remove web search widget and Gmail thread view from all bots (web only), prefer direct tools over browser ([#2257](https://github.com/theexperiencecompany/gaia/issues/2257)) ([42500e1](https://github.com/theexperiencecompany/gaia/commit/42500e1d30d7b2ae240380d0db21592fa10bb94e))
+* **integrations:** learn the user from every connected app account ([#2223](https://github.com/theexperiencecompany/gaia/issues/2223)) ([16a229f](https://github.com/theexperiencecompany/gaia/commit/16a229fde3468929d7c4691d95737d286df0d8e5))
+
+
+### Bug Fixes
+
+* **hil:** a plain yes or no with several approvals open is left to the chat agent ([#2253](https://github.com/theexperiencecompany/gaia/issues/2253)) ([f7b8e40](https://github.com/theexperiencecompany/gaia/commit/f7b8e40f59b422105f9a3b0ec4f0a045238e5607))
+* **notifications:** todo run reports reach the user only as the AI write-up; reminders and pause notices are plain ([#2236](https://github.com/theexperiencecompany/gaia/issues/2236)) ([d179e27](https://github.com/theexperiencecompany/gaia/commit/d179e27dc5ba44a6c8739ec0a0fe8aaf9f7504be))
+
 ## [2.1.0](https://github.com/theexperiencecompany/gaia/compare/bots-v2.0.0...bots-v2.1.0) (2026-12-06)
 
 
