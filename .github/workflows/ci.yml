@@ -328,7 +328,19 @@ jobs:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
           MUTATION_PROOFS_OUT: ${{ runner.temp }}/carried.proofs.json
+          MUTATION_PLAN_OUT: ${{ runner.temp }}/mutation-plan.json
         run: python3 scripts/ci/mutation.py plan
+
+      # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
+      - name: Upload the mutation plan
+        if: steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/mutation-plan.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       # The proofs the plan reused, re-published so they stay in the next plan's history window.
       - name: Upload the mutation proofs this plan reused
@@ -1474,12 +1486,17 @@ jobs:
       - name: Sync Python dependencies
         if: env.SHARD_POOL != 'services'
         run: uv sync --frozen --package gaia --group backend --group dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/mutation-plan
       - name: Mutation check (zero survivors required)
         # STEP-level timeout so a stuck shard fails as a step and its log
         # artifact still uploads; a cancelled job retains nothing.
         timeout-minutes: 30
         env:
-          GROUP: ${{ fromJSON(needs.detect.outputs.mutation_shard_defs)[matrix.shard].group }}
+          MUTATION_PLAN: ${{ runner.temp }}/mutation-plan/mutation-plan.json
+          SHARD_LABEL: ${{ matrix.shard }}
           SHARD_LANE: mutation/shard-${{ strategy.job-index }}
           # Under the job's own temp dir: the home runner keeps the checkout, so
           # a shard file there could be an earlier job's.

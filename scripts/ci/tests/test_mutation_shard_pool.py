@@ -130,3 +130,19 @@ def test_a_unit_only_shard_drops_an_inherited_services_flag(tmp_path: Path) -> N
     combined = process.stdout + process.stderr
     assert "unsetting USE_REAL_SERVICES" in combined
     assert "unreachable" not in combined
+
+
+def test_a_shard_reads_its_modules_from_the_plan_file_by_label(tmp_path: Path) -> None:
+    plan = tmp_path / "mutation-plan.json"
+    plan.write_text(json.dumps({"shard 1/1 (2 modules)": _group("tests/contracts/test_repo.py")}))
+
+    process = _shard(
+        tmp_path,
+        "tests/unit/unused.py",
+        GROUP="",
+        MUTATION_PLAN=str(plan),
+        SHARD_LABEL="shard 1/1 (2 modules)",
+    )
+
+    assert process.returncode != 0
+    assert "USE_REAL_SERVICES" in process.stdout + process.stderr
