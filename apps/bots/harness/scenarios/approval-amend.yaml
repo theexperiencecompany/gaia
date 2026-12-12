@@ -31,4 +31,6 @@ turns:
     expect:
       - bubbles: ["Added am-changed."]
       - excludes: ["am-plain"]
+      # The call as it stood never runs, even silently: no am-plain todo exists after the yes.
+      - noTodosTitled: ["am-plain"]
       - noTakeBacks: true

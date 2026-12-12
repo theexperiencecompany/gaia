@@ -57,6 +57,11 @@ export interface ScenarioAssertion {
   noTakeBacks?: boolean;
   /** No delivered message's final text contains any of these substrings. */
   excludes?: string[];
+  /**
+   * Titles no todo created during this run may have, read from the user's todos
+   * after the turn settles: a call can run with nothing in the chat to show it.
+   */
+  noTodosTitled?: string[];
 }
 
 /** One message of a {@link ScenarioTurn.burst}. */

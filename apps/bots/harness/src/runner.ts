@@ -9,7 +9,7 @@
  * against.
  */
 
-import type { QuietHours } from "@gaia/shared/api/generated";
+import type { QuietHours, TodoListResponse } from "@gaia/shared/api/generated";
 import { allCommands, type PlatformName, withTimeout } from "@gaia/shared/bots";
 import { HarnessAdapter } from "./adapter";
 import { isEmulatablePlatform, resolveEmulation } from "./emulation";
@@ -131,6 +131,31 @@ async function asDevUser<T>(
     );
   }
   return (await res.json()) as T;
+}
+
+/** One failure per todo created since `since` whose title is one of `titles`. */
+async function todosTitled(
+  apiUrl: string,
+  email: string,
+  since: Date,
+  titles: readonly string[],
+): Promise<string[]> {
+  if (titles.length === 0) return [];
+  const todos = await asDevUser<TodoListResponse>(
+    apiUrl,
+    email,
+    "GET",
+    "/api/v1/todos?per_page=100",
+  );
+  return todos.data
+    .filter(
+      (todo) =>
+        titles.includes(todo.title) && new Date(todo.created_at) >= since,
+    )
+    .map(
+      (todo) =>
+        `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
+    );
 }
 
 /**
@@ -309,6 +334,8 @@ export async function runScenario(
   let adapter = await bootAdapter(platform, apiUrl, transcript);
   const cutShort = terminationRequested();
   const failures: string[] = [];
+  // A scenario user keeps the todos of earlier runs; only this run's are its evidence.
+  const runStartedAt = new Date();
 
   try {
     // A fresh session, as /new gives the user: no earlier run's turns in the scenario's context.
@@ -344,7 +371,16 @@ export async function runScenario(
       );
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
-        for (const failure of evaluateAssertion(turnEvents, assertion)) {
+        const todoFailures = await todosTitled(
+          apiUrl,
+          user.email,
+          runStartedAt,
+          assertion.noTodosTitled ?? [],
+        );
+        for (const failure of [
+          ...evaluateAssertion(turnEvents, assertion),
+          ...todoFailures,
+        ]) {
           failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${failure}`);
         }
       }
