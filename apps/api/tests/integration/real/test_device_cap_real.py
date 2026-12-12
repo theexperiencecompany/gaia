@@ -18,8 +18,8 @@ import pytest
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
 from app.db.postgresql import get_db_session
 from app.models.device import Device, DeviceStatus
-from app.services.device.device_auth import hash_refresh_token
 from app.services.device.device_service import _create_device
+from app.services.refresh_credential import hash_refresh_token
 from app.utils.errors import AppError
 
 

@@ -878,7 +878,7 @@ class TestRefreshTokenReuseDetection:
             rotated_token = first_exchange.json()["refresh_token"]
 
             token_hash = hashlib.sha256(original_token.encode()).hexdigest()
-            await real_redis.delete(f"device:refreshretry:{token_hash}")
+            await real_redis.delete(f"{device_bridge.DEVICE_REFRESH_RETRY_PREFIX}{token_hash}")
 
             replay = await anon.post("/api/v1/device/token", json={"refresh_token": original_token})
             assert replay.status_code == 401, replay.text

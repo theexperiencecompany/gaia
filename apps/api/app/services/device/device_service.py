@@ -24,7 +24,6 @@ from app.constants.device_bridge import (
     DEVICE_CATEGORY,
     DEVICE_CODE_BYTES,
     DEVICE_PAIRING_PREFIX,
-    DEVICE_REFRESH_RETRY_PREFIX,
     DEVICE_TRANSPORT,
     DEVICE_USER_CODE_PREFIX,
     DEVICE_WARMUP_COALESCE_PREFIX,
@@ -33,7 +32,6 @@ from app.constants.device_bridge import (
     MAX_ACTIVE_DEVICES_PER_USER,
     PAIRING_POLL_INTERVAL_SECONDS,
     PAIRING_TTL_SECONDS,
-    REFRESH_TOKEN_RETRY_GRACE_SECONDS,
     USER_CODE_ALPHABET,
     USER_CODE_LENGTH,
     DeviceServerKind,
@@ -57,14 +55,17 @@ from app.models.mcp_config import MCPConfig
 from app.schemas.device.manifest import DeviceManifestEntry
 from app.schemas.device.responses import PollPairingResponse, StartPairingResponse
 from app.services.device.bridge import request_revoke, send_down
-from app.services.device.device_auth import (
-    generate_refresh_token,
-    hash_refresh_token,
-)
 from app.services.integrations.user_integrations import (
     add_user_integration,
     invalidate_user_integration_caches,
     remove_user_integration,
+)
+from app.services.refresh_credential import (
+    CredentialRevoked,
+    InvalidRefreshToken,
+    generate_refresh_token,
+    hash_refresh_token,
+    rotate_refresh_credential,
 )
 from app.utils.errors import create_error
 from app.utils.redis_utils import RedisPoolManager
@@ -100,24 +101,12 @@ class _UserCodeMapping(TypedDict, total=False):
     device_code: str
 
 
-class _RefreshRetryRecord(TypedDict, total=False):
-    """The replacement rotate_refresh_token hands a lost-response retry of the same token."""
-
-    device_id: str
-    user_id: str
-    new_token: str
-
-
 def _pairing_key(device_code: str) -> str:
     return f"{DEVICE_PAIRING_PREFIX}{device_code}"
 
 
 def _user_code_key(user_code: str) -> str:
     return f"{DEVICE_USER_CODE_PREFIX}{user_code}"
-
-
-def _refresh_retry_key(token_hash: str) -> str:
-    return f"{DEVICE_REFRESH_RETRY_PREFIX}{token_hash}"
 
 
 def _generate_user_code() -> str:
@@ -312,92 +301,31 @@ async def poll_pairing(device_code: str) -> PollPairingResponse:
     )
 
 
+async def _revoke_replayed_device(session: AsyncSession, device: Device) -> None:
+    """Revoke a device whose already-rotated refresh token was replayed."""
+    device_id, user_id = device.id, device.user_id
+    await _revoke_loaded_device(session, device)
+    log.warning(
+        f"{LogTag.API} Device refresh-token reuse detected — revoking device",
+        device_id=device_id,
+    )
+    log.audit(
+        "device revoked",
+        actor=user_id,
+        resource=device_id,
+        reason="refresh_token_reuse",
+    )
+
+
 async def rotate_refresh_token(refresh_token: str) -> tuple[str, str, str]:
-    """Validate + rotate a refresh credential. Returns (device_id, user_id, new_refresh_token).
-
-    A token matching previous_refresh_token_hash means it was captured and
-    replayed — the device is revoked and the exchange rejected. Within a brief
-    post-rotation grace window (REFRESH_TOKEN_RETRY_GRACE_SECONDS), a lost HTTP
-    response is instead handed the same replacement rather than bricking the device.
-    """
-    token_hash = hash_refresh_token(refresh_token)
-
-    # Lost-response retry, keyed by the consumed token's hash; expires after the
-    # grace window, after which a match below is treated as genuine reuse.
-    cached = await get_cache(_refresh_retry_key(token_hash))
-    retry: _RefreshRetryRecord = (
-        cast(_RefreshRetryRecord, cached) if isinstance(cached, dict) else {}
-    )
-    if retry.get("new_token"):
-        device_id = str(retry["device_id"])
-        # Enforce revocation on the retry path too: a device revoked inside the
-        # grace window must be rejected here, not handed the idempotent replay.
-        if await get_active_device(device_id) is None:
-            raise PairingError("Device has been revoked")
-        return device_id, str(retry["user_id"]), str(retry["new_token"])
-
-    async with get_db_session() as session:
-        current = (
-            await session.execute(select(Device).where(Device.refresh_token_hash == token_hash))
-        ).scalar_one_or_none()
-
-        if current is None:
-            replayed = (
-                await session.execute(
-                    select(Device).where(Device.previous_refresh_token_hash == token_hash)
-                )
-            ).scalar_one_or_none()
-            if replayed is not None and replayed.status == DeviceStatus.ACTIVE:
-                # Capture before commit: session.commit() expires every mapped
-                # attribute, and a post-commit access would raise MissingGreenlet
-                # rather than transparently refetch.
-                replayed_id = replayed.id
-                replayed_user_id = replayed.user_id
-                replayed.status = DeviceStatus.REVOKED
-                integration_ids = await _device_server_integration_ids(session, replayed_id)
-                await session.commit()
-                # Same teardown as an explicit revoke: otherwise the device drops
-                # out of the ACTIVE-only list with its integrations left dangling
-                # and any live tunnel stays up until the connect JWT expires.
-                await _invalidate_device_manifest(replayed_user_id)
-                await _teardown_revoked_device(replayed_user_id, replayed_id, integration_ids)
-                log.warning(
-                    f"{LogTag.API} Device refresh-token reuse detected — revoking device",
-                    device_id=replayed_id,
-                )
-                # Audited here, not in the route: this is where the revocation
-                # lands. The caller only sees a generic PairingError, so a
-                # handler-level record could not tell reuse from an unknown token.
-                log.audit(
-                    "device revoked",
-                    actor=replayed_user_id,
-                    resource=replayed_id,
-                    reason="refresh_token_reuse",
-                )
-            raise PairingError("Refresh token is invalid")
-
-        if current.status != DeviceStatus.ACTIVE:
-            raise PairingError("Device has been revoked")
-
-        new_token = generate_refresh_token()
-        current.previous_refresh_token_hash = current.refresh_token_hash
-        current.refresh_token_hash = hash_refresh_token(new_token)
-        current.last_seen_at = datetime.now(UTC)
-        # Capture identifiers while the row is still loaded; commit expires the
-        # instance, and the caller only needs these two fields — so we avoid the
-        # extra full-row SELECT that session.refresh() would issue.
-        device_id, user_id = current.id, current.user_id
-        await session.commit()
-
-    retry_record: _RefreshRetryRecord = {
-        "device_id": device_id,
-        "user_id": user_id,
-        "new_token": new_token,
-    }
-    await set_cache(
-        _refresh_retry_key(token_hash), retry_record, ttl=REFRESH_TOKEN_RETRY_GRACE_SECONDS
-    )
-    return device_id, user_id, new_token
+    """Validate + rotate a refresh credential. Returns (device_id, user_id, new_refresh_token)."""
+    try:
+        rotated = await rotate_refresh_credential(Device, refresh_token, _revoke_replayed_device)
+    except InvalidRefreshToken as e:
+        raise PairingError("Refresh token is invalid") from e
+    except CredentialRevoked as e:
+        raise PairingError("Device has been revoked") from e
+    return rotated.credential_id, rotated.user_id, rotated.refresh_token
 
 
 async def get_active_device(device_id: str) -> Device | None:
@@ -779,6 +707,16 @@ async def _teardown_revoked_device(
     await request_revoke(device_id)
 
 
+async def _revoke_loaded_device(session: AsyncSession, device: Device) -> None:
+    """Mark a loaded device revoked, then tear down its server integrations and live socket."""
+    device_id, user_id = device.id, device.user_id
+    device.status = DeviceStatus.REVOKED
+    integration_ids = await _device_server_integration_ids(session, device_id)
+    await session.commit()
+    await _invalidate_device_manifest(user_id)
+    await _teardown_revoked_device(user_id, device_id, integration_ids)
+
+
 async def revoke_device(user_id: str, device_id: str) -> bool:
     """Revoke a device: mark revoked, tear down its server integrations, drop its socket."""
     async with get_db_session() as session:
@@ -789,11 +727,6 @@ async def revoke_device(user_id: str, device_id: str) -> bool:
         ).scalar_one_or_none()
         if device is None:
             return False
-        device.status = DeviceStatus.REVOKED
-        integration_ids = await _device_server_integration_ids(session, device_id)
-        await session.commit()
-
-    await _invalidate_device_manifest(user_id)
-    await _teardown_revoked_device(user_id, device_id, integration_ids)
+        await _revoke_loaded_device(session, device)
     log.set(device={"operation": "revoke", "device_id": device_id}, user={"id": user_id})
     return True

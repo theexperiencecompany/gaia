@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from enum import Enum
+from typing import ClassVar
 
 from sqlalchemy import (
     DateTime,
@@ -15,7 +16,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
+from app.constants.device_bridge import DEVICE_REFRESH_RETRY_PREFIX
 from app.db.postgresql import Base
+from app.models.refresh_credential import RefreshCredentialMixin
 
 
 class DeviceStatus(str, Enum):
@@ -32,19 +35,12 @@ class DeviceServerStatus(str, Enum):
     ERROR = "error"
 
 
-class Device(Base):
-    """A user's paired machine running the ``gaia bridge`` daemon.
-
-    ``refresh_token_hash`` holds the SHA-256 of the current long-lived refresh
-    credential (never the plaintext). ``previous_refresh_token_hash`` retains the
-    just-rotated value so a replay of an already-rotated token is detectable and
-    triggers revocation (refresh-token reuse detection).
-    """
+class Device(RefreshCredentialMixin, Base):
+    """A user's paired machine running the ``gaia bridge`` daemon."""
 
     __tablename__ = "bridge_devices"
+    refresh_retry_prefix: ClassVar[str] = DEVICE_REFRESH_RETRY_PREFIX
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    user_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     platform: Mapped[str | None] = mapped_column(String(60), nullable=True)
     daemon_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -56,17 +52,16 @@ class Device(Base):
         nullable=False,
         default=DeviceStatus.ACTIVE,
     )
-    refresh_token_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    previous_refresh_token_hash: Mapped[str | None] = mapped_column(
-        String(64), nullable=True, index=True
-    )
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=func.now(), onupdate=func.now(), nullable=False
     )
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == DeviceStatus.ACTIVE
 
 
 class DeviceMCPServer(Base):
