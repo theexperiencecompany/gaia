@@ -197,26 +197,21 @@ class LiveViewCloseCode(IntEnum):
 # How a decision taken on the handoff card reads as the user's message in the
 # conversation, so the reply it later voices knows the user changed course.
 BROWSER_HANDOFF_CARD_DECISION = "[From the browser handoff card] {decision}"
-#: The push title of a step a background run's browser waits for the user to take.
-BROWSER_HANDOFF_PUSH_TITLE = "GAIA needs you in the browser"
 #: What every chat app says under a sign-in's ask whose login is kept (the card's login_note).
 BROWSER_LOGIN_SAVED_NOTE = (
     "Once you're signed in, I'll save this site's session, encrypted, so I can skip the login "
     "next time. You can remove saved sites anytime in your Browser settings."
 )
-#: A background run's ask in the user's chat app, one bubble each: the step, where to take it, how to settle it.
+#: A followed chat's ask, one bubble each: the step, where to take it, how to settle it.
 BROWSER_LIVE_VIEW_LINE = "Open the live browser: {link}"
-#: A reply in the chat app reaches no background run: its live page's Done answers it.
-BROWSER_HANDOFF_DONE_ON_PAGE_PROMPT = "Press Done on the live page when you're done, or Stop there."
-BROWSER_HANDOFF_ANSWER_IN_CHAT_LINE = "Answer it in GAIA: {link}"
 #: Where a followed chat's ask is answered: in a DM the reply reaches the run; a group's
 #: ask reaches the requester's DM, so it sends them back to the group that asked.
-BROWSER_HANDOFF_DONE_PROMPT = "Reply here when you're done, or tell me to stop."
-BROWSER_HANDOFF_ANSWER_PROMPT = "Reply here, or tell me to stop."
+BROWSER_HANDOFF_DONE_PROMPT = "Tell me here when you've finished, or say stop."
+BROWSER_HANDOFF_ANSWER_PROMPT = "Answer here, or say stop."
 BROWSER_HANDOFF_DONE_IN_GROUP_PROMPT = (
-    "Press Done on the live page when you're done, or reply in the group that asked."
+    "Press Done on the live page when you've finished, or answer in the group that asked."
 )
-BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT = "Reply in the group that asked, or tell me to stop there."
+BROWSER_HANDOFF_ANSWER_IN_GROUP_PROMPT = "Answer in the group that asked, or say stop there."
 
 # ---------------------------------------------------------------------------
 # Observability: the reason codes a run's and a host request's wide event carry.

@@ -45,6 +45,7 @@ from app.services.question_service import questions_sent_to
 from app.services.workflow.notifications import WorkflowRunResult, notify_workflow_result
 from app.tasks.reminder_tasks import _execute_static_reminder
 from app.utils.artifact_utils import FILE_LINKS
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
 from shared.py.conversation_wire import ReplyOutcome
 from tests.helpers import quiet_hours_excluding_now
 from tests.unit.services.conversation.runtime_doubles import (
@@ -388,10 +389,14 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
 
     # A run resumed after a crash replays the same ask call.
     for _ in range(2):
-        await notify_question_pending(asked, "call-ask-1")
+        await notify_question_pending(asked)
+    await deliver_ask_batch({}, str(LINKED_OID))
+    await deliver_ask_batch({}, str(LINKED_OID))
 
-    link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(mongo_db)] == [f"**{QUESTION}**\n\n{link}"]
+    link = f"[Open the chat]({FILE_LINKS.conversation_page(todo_chat)})"
+    assert [n["text"] for n in await _notices(mongo_db)] == [
+        f"One thing needs you:\n\n**{QUESTION}**\n{link}"
+    ]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [
@@ -406,7 +411,8 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     todo_chat = await get_or_create_todo_conversation(str(UNLINKED_OID), "todo-1", "Sync Notion")
     asked = await _asked(UNLINKED_OID, todo_chat)
 
-    await notify_question_pending(asked, "call-ask-1")
+    await notify_question_pending(asked)
+    await deliver_ask_batch({}, str(UNLINKED_OID))
 
     assert delivered.bot_messages == []
     (open_question,) = await wait_repository.find_open(
@@ -425,7 +431,8 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     """The reply that asks it is already in the user's Telegram chat."""
     await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
 
-    await notify_question_pending(await _asked(LINKED_OID, "conv-9"), "call-ask-1")
+    await notify_question_pending(await _asked(LINKED_OID, "conv-9"))
+    await deliver_ask_batch({}, str(LINKED_OID))
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []

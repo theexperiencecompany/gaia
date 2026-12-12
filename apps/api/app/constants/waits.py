@@ -29,6 +29,13 @@ class WaiterKind(StrEnum):
     WORKFLOW = "workflow"
 
 
+class AskAnnouncement(StrEnum):
+    """Where a question stands in reaching the user: queued for the next ask batch, or told already."""
+
+    PENDING = "pending"
+    SENT = "sent"
+
+
 #: How long an unanswered ask to do something (connect, configure) keeps its waiter.
 ASK_TTL: Final = timedelta(days=7)
 #: How long an unanswered question holds its owner's schedule before it expires quietly.

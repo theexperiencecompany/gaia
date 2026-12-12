@@ -401,3 +401,44 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
         assert await repo.find_open(USER, QUESTION, reply_to="whatsapp:u1") == []
         await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
         assert await repo.find_open(USER, QUESTION, reply_to="telegram:u1") == []
+
+
+class TestAQuestionIsToldToTheUserOnce:
+    async def test_a_question_is_queued_once_and_a_repeat_ask_of_it_is_not_queued_again(
+        self, repo: WaitsRepository
+    ) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+
+        assert await repo.queue_announcement(asked) is True
+        assert await repo.queue_announcement(asked) is False
+        [queued] = await repo.find_to_announce(USER)
+        assert queued.id == asked.id
+
+        await repo.mark_announced([asked.id])
+        # The run asks again, perhaps reworded: the wait was told already.
+        await repo.keep(
+            _key(
+                condition=QUESTION,
+                subject_id="todo-chat",
+                waiter=WaiterKind.TODO,
+                waiter_id="todo-1",
+            ),
+            WaitUpdate(subject_name="Which database, then?", stream_id="stream-2"),
+        )
+        [again] = await repo.find_open(USER, QUESTION)
+        assert await repo.queue_announcement(again) is False
+        assert await repo.find_to_announce(USER) == []
+
+    async def test_only_the_users_own_live_queued_questions_are_found(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        [first, _second] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(first)
+
+        assert [w.id for w in await repo.find_to_announce(USER)] == [first.id]
+        assert await repo.find_to_announce(OTHER) == []
+        await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
+        assert await repo.find_to_announce(USER) == []

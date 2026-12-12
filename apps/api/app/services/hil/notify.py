@@ -4,21 +4,29 @@ The approval's entry in the conversation log is its record: open clients render
 it off the events stream and a bot's conversation follower asks about it. The
 phone is woken by a push. An approval asked in GAIA's own work (a todo's or a
 workflow's chat) has no follower, so it also goes to the chat app that work's
-results go to, as its question and a link to that chat. A run's question takes
-the same path, and only from GAIA's own work: in a chat someone follows, the reply
-that asks it is already in front of them. One notification keyed by what waits,
-so a replayed gate or a replayed ask call sends nothing twice.
+results go to, as its question and a link to that chat.
+
+A question or a browser step from GAIA's own work is not sent when it is made: it
+is queued, and the ask batch (ask_batch_tasks.py) sends everything queued for the user
+inside ASK_BATCH_WINDOW as one message, or holds it for the brief when its todo reports
+there. In a chat someone follows, the reply that asks it is already in front of them.
 """
+
+from pydantic import BaseModel
 
 from app.constants.notifications import (
     APPROVAL_CHAT_LINK_LABEL,
     APPROVAL_PUSH_TITLE,
-    QUESTION_CHAT_LINK_LABEL,
-    QUESTION_TITLE,
+    ASK_BATCH_JOB_PREFIX,
+    ASK_BATCH_TASK,
+    ASK_BATCH_WINDOW,
+    ASK_HANDOFFS_KEY_PREFIX,
+    ASK_HANDOFFS_TTL_SECONDS,
     NotificationKind,
 )
+from app.db.redis import redis_cache
 from app.db.repositories.waits import wait_repository
-from app.models.notification.details_models import ApprovalNotification, QuestionNotification
+from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
     NotificationContent,
     NotificationRequest,
@@ -26,11 +34,21 @@ from app.models.notification.notification_models import (
     notification_id,
 )
 from app.models.wait_models import WaitDocument
-from app.services.delivery.chat_channel import bot_chat_address
 from app.services.delivery.unwatched import is_unwatched, unwatched_chat, waiting_channels
 from app.services.hil.utils import GatedApproval
 from app.services.notification_service import notification_service
 from app.utils.artifact_utils import FILE_LINKS
+from app.utils.redis_utils import RedisPoolManager
+from app.workers.queue import enqueue_worker_job
+
+
+class PendingHandoffAsk(BaseModel):
+    """A browser step waiting on the user, as the ask batch tells it: the step, and where to take it."""
+
+    conversation_id: str
+    text: str
+    #: A ready link line: its label and where it opens.
+    link: str
 
 
 async def notify_approval_pending(approval: GatedApproval) -> None:
@@ -55,27 +73,46 @@ async def notify_approval_pending(approval: GatedApproval) -> None:
     )
 
 
-async def notify_question_pending(asked: WaitDocument, asked_by: str) -> None:
-    """Send a question GAIA's own work asked to the user's chat app, answerable there, or to the app, with a link to its chat."""
-    user_id, conversation_id, question = asked.user_id, asked.subject_id, asked.subject_name
-    if not await is_unwatched(user_id, conversation_id):
+async def notify_question_pending(asked: WaitDocument) -> None:
+    """Queue a question GAIA's own work asked for the user's next ask batch; once per wait, however often it is asked."""
+    if not await is_unwatched(asked.user_id, asked.subject_id):
         return
-    chat = await unwatched_chat(user_id, conversation_id)
-    if chat is not None:
-        # A reply in that chat answers it: it is one of that chat's open items (open_items.py).
-        await wait_repository.address(asked.id, reply_to=bot_chat_address(chat.source, user_id))
-    await notification_service.notify(
-        NotificationRequest(
-            id=notification_id(user_id, "question", conversation_id, asked_by),
-            user_id=user_id,
-            source=NotificationSourceEnum.AI_AGENT,
-            channels=waiting_channels(chat),
-            content=NotificationContent(title=QUESTION_TITLE, body=question),
-            details=QuestionNotification(
-                kind=NotificationKind.QUESTION, conversation_id=conversation_id
-            ),
-            message=_asked_in(conversation_id, question, QUESTION_CHAT_LINK_LABEL),
-        )
+    if await wait_repository.queue_announcement(asked):
+        await schedule_ask_batch(asked.user_id)
+
+
+async def queue_handoff_ask(user_id: str, handoff_id: str, ask: PendingHandoffAsk) -> None:
+    """Queue a browser step a background run waits on for the user's next ask batch."""
+    key = f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}"
+    await redis_cache.client.hset(key, mapping={handoff_id: ask.model_dump_json()})
+    await redis_cache.client.expire(key, ASK_HANDOFFS_TTL_SECONDS)
+    await schedule_ask_batch(user_id)
+
+
+async def pending_handoff_asks(user_id: str) -> dict[str, PendingHandoffAsk]:
+    """Return the user's queued browser asks by handoff id."""
+    raw = await redis_cache.client.hgetall(f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}")
+    return {
+        handoff_id: PendingHandoffAsk.model_validate_json(value)
+        for handoff_id, value in raw.items()
+    }
+
+
+async def clear_handoff_asks(user_id: str, handoff_ids: list[str]) -> None:
+    """Drop browser asks the batch has told or folded into the question about them."""
+    if handoff_ids:
+        await redis_cache.client.hdel(f"{ASK_HANDOFFS_KEY_PREFIX}{user_id}", *handoff_ids)
+
+
+async def schedule_ask_batch(user_id: str) -> None:
+    """Send the user's queued asks once ASK_BATCH_WINDOW has passed; asks queued meanwhile join the one job."""
+    pool = await RedisPoolManager.get_pool()
+    await enqueue_worker_job(
+        pool,
+        ASK_BATCH_TASK,
+        user_id,
+        _job_id=f"{ASK_BATCH_JOB_PREFIX}{user_id}",
+        _defer_by=ASK_BATCH_WINDOW,
     )
 
 

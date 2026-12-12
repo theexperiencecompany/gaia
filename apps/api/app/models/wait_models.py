@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.constants.waits import WaitCondition, WaiterKind
+from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
 
 
@@ -35,6 +35,8 @@ class WaitDocument(UserScopedDocument):
     created_at: datetime
     #: The bot chat a question was sent to (bot_chat_address), where a reply answers it.
     reply_to: str | None = None
+    #: Set once a question is queued for the user; it stays through repeat asks, so one wait is told once.
+    announcement: AskAnnouncement | None = None
 
 
 class WaitUpdate(BaseModel):

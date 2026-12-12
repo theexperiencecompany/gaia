@@ -162,6 +162,21 @@ class TestFindQuestions:
             {"_id": ObjectId(WAIT_ID)}, {"$set": {"reply_to": "telegram:u"}}
         )
 
+    async def test_the_questions_queued_for_the_user_are_read_oldest_first(
+        self, collection: MagicMock
+    ) -> None:
+        await WaitsRepository().find_to_announce(USER)
+
+        collection.find.assert_called_once_with(
+            {
+                "user_id": USER,
+                "condition": "question_answered",
+                "announcement": "pending",
+                "created_at": {"$gte": NOW - QUESTION_TTL},
+            }
+        )
+        collection.find.return_value.sort.assert_called_once_with([("created_at", 1)])
+
 
 class TestClaim:
     async def test_leases_the_users_live_wait_to_the_job(self, collection: MagicMock) -> None:
