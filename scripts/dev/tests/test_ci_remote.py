@@ -2547,3 +2547,26 @@ def test_a_terminated_read_under_json_says_so_on_stdout(
         signal.signal(signal.SIGTERM, previous)
     assert code == 143
     assert "SIGTERM" in json.loads(capsys.readouterr().out)["error"]
+
+
+# PR #2236, run 48911647478: the runner ran out of threads while a contract test set up its
+# Mongo client, so the clean stats run "failed" on two errors that are the box, not the code.
+RUNNER_FAULT_LOG = (
+    "tests/contracts/test_conversation_entries_migration.py::test_a_card ERROR [ 88%]\n"
+    "    _start_new_thread(self._bootstrap, ())\n"
+    "RuntimeError: can't start new thread\n"
+    "ERROR tests/contracts/test_conversation_entries_migration.py::test_a_card"
+    " - RuntimeError: can't start new thread\n"
+    "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+)
+
+
+def test_no_state_from_a_runner_fault_is_safe_to_rerun(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wire_shard_record(wire, [ERROR_MODULE], RUNNER_FAULT_LOG)
+    assert run_cli(monkeypatch, []) == 1
+    out = capsys.readouterr().out
+    assert "runner fault (RuntimeError: can't start new thread)" in out
+    assert "re-run once, and if it repeats the tests are leaking that resource" in out
+    assert "a re-run will not help" not in out

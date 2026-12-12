@@ -426,6 +426,27 @@ def test_a_no_state_run_names_the_test_that_fails_on_unmutated_code(tmp_path: Pa
     assert "tests/unit/test_x.py::test_kinds_are_the_apps_own_terms" in summary
 
 
+def test_a_no_state_run_broken_by_the_runner_is_safe_to_rerun(tmp_path: Path) -> None:
+    """Regression: PR #2236's runner ran out of threads; the verdict said to fix the test."""
+    outcome = _shard(
+        tmp_path,
+        Run(
+            output=(
+                "tests/contracts/test_m.py::test_a_card ERROR [ 88%]\n"
+                "    _start_new_thread(self._bootstrap, ())\n"
+                "RuntimeError: can't start new thread\n"
+                "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+            ),
+            rc=1,
+            mutants={"x": ""},
+        ),
+    )
+    summary = str(outcome.verdict["summary"])
+    assert "runner fault (RuntimeError: can't start new thread)" in summary
+    assert "re-run once, and if it repeats the tests are leaking that resource" in summary
+    assert "fix that test" not in summary
+
+
 def test_a_skip_carries_its_reason(tmp_path: Path) -> None:
     outcome = _shard(tmp_path, Run(output="could not find any test case for any mutant\n", rc=1))
     assert "nothing on the changed lines for a test to pin" in str(outcome.verdict["summary"])

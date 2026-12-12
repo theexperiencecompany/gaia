@@ -79,6 +79,14 @@ CONTRACT_STATUS = {
 _SHOW_HEADER = re.compile(r"^# (?P<name>[\w.ǁ]+): (?P<status>[a-z ]+)$")
 _DIFF_BODY = re.compile(r"^(---|\+\+\+|@@|[ +-])")
 _MODULE_MARKER = re.compile(r"^=== (?P<module>\S+\.py) ===$")
+# The runner ran out of threads, processes, memory or file handles: the box, never the code.
+_RUNNER_FAULT = re.compile(
+    r"^[\s|]*(?P<error>RuntimeError: can't start new thread"
+    r"|BlockingIOError: \[Errno 11\][^\n]*"
+    r"|OSError: \[Errno (?:11|12|24)\][^\n]*"
+    r"|MemoryError)\s*$",
+    re.MULTILINE,
+)
 _MUTATING_LINE = re.compile(r"^mutating (?P<module>\S+) \(tests: (?P<tests>.*)\) \.\.\.$")
 _MUTANT_SUFFIX = re.compile(r"__mutmut_\d+$")
 _GAP_LINES = re.compile(r"^\s*line\(s\) (?P<lines>[\d ]+)$", re.MULTILINE)
@@ -1198,3 +1206,9 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+
+
+def runner_fault(log: str) -> str | None:
+    """Return the first error in log that says the runner ran out of a resource, or None."""
+    found = _RUNNER_FAULT.search(log)
+    return found.group("error") if found else None

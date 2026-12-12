@@ -1646,6 +1646,13 @@ def no_state_outcome(module: str, workdir: Path, log: str) -> Outcome | None:
             f"{module} reached no verdict: {timed_out} test(s) hit the {MUTANT_TEST_TIMEOUT}s "
             "per-test timeout before mutmut graded a mutant, so no survivors were measured",
         )
+    if fault := report.runner_fault(log):
+        return Outcome(
+            Status.ERROR,
+            f"{module} reached no verdict: a runner fault ({fault}) broke the clean run "
+            "before mutmut graded a mutant, not a failing assertion; re-run once, and if it "
+            "repeats the tests are leaking that resource",
+        )
     if failed := _FAILED_TEST.findall(log):
         return Outcome(
             Status.ERROR,
