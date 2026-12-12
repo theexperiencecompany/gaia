@@ -3484,6 +3484,12 @@ class TestActivityAndScopeOfChildWrites:
                     now=datetime.now(UTC),
                 ),
             ),
+            "resume_trigger_subscriptions": (
+                todo.id,
+                lambda: repo.resume_trigger_subscriptions(
+                    todo.id, user_id=USER_U1, trigger_ids={watch.id: ["ti_resumed"]}
+                ),
+            ),
         }
 
         for name, (todo_id, write) in writes.items():
@@ -3492,6 +3498,15 @@ class TestActivityAndScopeOfChildWrites:
             stored = await repo.get_by_id(todo_id)
             assert stored is not None and stored.activity_at is not None
             assert stored.activity_at > _LONG_AGO, name
+
+    async def test_update_if_completed_writes_a_completed_todo(self, repo, make_doc):
+        created = await repo.create(make_doc(user_id=USER_U1, title="before", completed=True))
+
+        written = await repo.update_if_completed(
+            created.id, USER_U1, update=TodoUpdate(title="after")
+        )
+
+        assert written is not None and written.title == "after"
 
     async def test_a_refused_compare_and_set_refreshes_the_cached_copy(
         self, repo, make_doc, pg_engine

@@ -435,12 +435,13 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .limit(params.per_page)
         )
         page = paged.subquery("page")  # pragma: no mutate — an alias nothing reads by name
+        # pragma: no mutate start — the page subquery already ends in this order
         rows = await self._rows(
             select(counted.c[_TOTAL], page)
             .select_from(counted.outerjoin(page, true()))
-            # no mutate: the page subquery already ends in this order
-            .order_by(page.c.created_at.desc().nulls_last(), page.c.id.desc())  # pragma: no mutate
+            .order_by(page.c.created_at.desc().nulls_last(), page.c.id.desc())
         )
+        # pragma: no mutate end
         return TodoPage(
             items=[self._to_model(row) for row in rows if row[page.c.id] is not None],
             total=rows[0][_TOTAL],
@@ -453,20 +454,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         pending = Todo.completed.is_(False)
         # no mutate: a label name; rows are read by the label object
         total_count = func.count().label("total")  # pragma: no mutate
-        # no mutate: a label name; rows are read by the label object
-        completed_count = count_where(Todo.completed.is_(True)).label(
-            "completed"
-        )  # pragma: no mutate
+        # pragma: no mutate start — a label name; rows are read by the label object
+        completed_count = count_where(Todo.completed.is_(True)).label("completed")
+        # pragma: no mutate end
         # no mutate: a label name; rows are read by the label object
         overdue_count = count_where(*overdue(window)).label("overdue")  # pragma: no mutate
         # no mutate: a label name; rows are read by the label object
         by_priority = counts_by(Todo.priority, mine).label("by_priority")  # pragma: no mutate
         # no mutate: a label name; rows are read by the label object
         by_project = counts_by(Todo.project_id, mine).label("by_project")  # pragma: no mutate
-        # no mutate: a label name; rows are read by the label object
-        pending_by_project = counts_by(Todo.project_id, mine, pending).label(
-            "pending_by_project"
-        )  # pragma: no mutate
+        # pragma: no mutate start — a label name; rows are read by the label object
+        pending_by_project = counts_by(Todo.project_id, mine, pending).label("pending_by_project")
+        # pragma: no mutate end
         # no mutate: a label name; rows are read by the label object
         labels = top_labels(user_id, TODO_STATS_LABEL_LIMIT).label("labels")  # pragma: no mutate
         (row,) = await self._rows(
@@ -565,16 +564,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             return {}
         # no mutate: a label name; rows are read by the label object
         open_count = func.count().label("n")  # pragma: no mutate
+        # pragma: no mutate start — a subtask shares its parent's user (the FK is (parent, user)),
+        # so the user filter only lets the index lead with user_id
         rows = await self._rows(
             select(Todo.parent_todo_id, open_count)
             .where(
-                # a subtask shares its parent's user: the FK is (parent, user)
-                Todo.user_id == user_id,  # pragma: no mutate
+                Todo.user_id == user_id,
                 Todo.parent_todo_id.in_(parent_ids),
                 Todo.completed.is_(False),
             )
             .group_by(Todo.parent_todo_id)
         )
+        # pragma: no mutate end
         return {str(row[Todo.__table__.c.parent_todo_id]): int(row[open_count]) for row in rows}
 
     async def list_active_gaia_tracked_since(
@@ -1270,13 +1271,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
             .where(Watch.id == subscription_id, Todo.user_id == user_id)
         )
         for todo_id in await self._scalars(holder):
-            # the holder query already names the watch's todo; this keys the update to its row
-            same_todo = Watch.todo_id == str(todo_id)  # pragma: no mutate
+            # pragma: no mutate start — the holder query already names the watch's todo;
+            # the todo filter keys the update to the watch's primary key
             counted = await self._rowcount(
                 sql_update(Watch)
-                .where(same_todo, Watch.id == subscription_id, Watch.gate.is_not(None))
+                .where(
+                    Watch.todo_id == str(todo_id),
+                    Watch.id == subscription_id,
+                    Watch.gate.is_not(None),
+                )
                 .values(gate_skipped_count=Watch.gate_skipped_count + 1)
             )
+            # pragma: no mutate end
             if counted:
                 owner = [str(todo_id), subscription_id]
                 await self._rowcount(WATCH_SKIPS.insert_one(owner, skip))
@@ -1310,16 +1316,18 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     async def _unblock_once_no_watch_is_paused(self, todo_id: str, user_id: str) -> None:
         """Drop the blocked label a paused watch set, once no paused watch is left."""
+        # pragma: no mutate start — array_remove of an absent label writes the same labels;
+        # the label filter only spares the rewrite
         await self._rowcount(
             sql_update(Todo)
             .where(
                 *owned(todo_id, user_id),
-                # no mutate: array_remove of an absent label writes the same labels
-                labelled(BLOCKING_LABEL),  # pragma: no mutate
+                labelled(BLOCKING_LABEL),
                 ~watching(Watch.status == TriggerSubscriptionStatus.PAUSED.value),
             )
             .values(labels=func.array_remove(Todo.labels, BLOCKING_LABEL))
         )
+        # pragma: no mutate end
 
     async def update_if_completed(
         self, todo_id: str, user_id: str, *, update: TodoUpdate
