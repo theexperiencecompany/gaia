@@ -227,6 +227,9 @@ set_topology() {
 # buys nothing and fsync costs real time — Postgres in particular is
 # commit-latency bound under a 16-way xdist run. The shared set is sized larger
 # because one Postgres now holds every lane's database at the same time.
+# autovacuum is off so no background ANALYZE changes table statistics mid-suite: the
+# contract suite EXPLAINs every statement (index_plans.py) and a plan on near-empty
+# tables follows those statistics, which made a green test fail only on a slow run.
 #
 # CONFIG FINGERPRINT: every container is labelled with a hash of the exact image
 # digest and flags it was started with. `up` recreates a running container whose
@@ -254,9 +257,9 @@ _pg_image_spec() { echo "${POSTGRES_IMAGE}@$(sha256sum "${POSTGRES_BUILD_DIR}/Do
 
 _pg_spec() {
   if ci_on_the_box; then
-    echo "$(_pg_image_spec)|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|tmpfs=6g"
+    echo "$(_pg_image_spec)|shared|${POSTGRES_PORT}|max_connections=${PG_MAX_CONNECTIONS}|shared_buffers=${PG_SHARED_BUFFERS}|autovacuum=off|tmpfs=6g"
   else
-    echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|tmpfs=2g"
+    echo "$(_pg_image_spec)|perjob|${POSTGRES_PORT}|max_connections=${PERJOB_PG_MAX_CONNECTIONS}|autovacuum=off|tmpfs=2g"
   fi
 }
 
@@ -267,7 +270,7 @@ start_postgres() {
       -e PGDATA=/var/lib/postgresql/data/pgdata \
       --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=6g \
       -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off \
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off \
       -c "max_connections=${PG_MAX_CONNECTIONS}" -c "shared_buffers=${PG_SHARED_BUFFERS}"
   else
     _run_labelled "$PG_NAME" "$(_pg_spec)" \
@@ -276,7 +279,7 @@ start_postgres() {
       --tmpfs /var/lib/postgresql/data:rw,noexec,nosuid,size=2g \
       -p "127.0.0.1:${POSTGRES_PORT}:5432" "$POSTGRES_IMAGE" \
       -c "max_connections=${PERJOB_PG_MAX_CONNECTIONS}" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c autovacuum=off
   fi
 }
 
