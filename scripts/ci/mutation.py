@@ -124,6 +124,10 @@ SHARD_DEADLINE_SECONDS = 1680
 # What the plan aims to fit in one shard: setup plus 420 s ends a shard before
 # ts-build-test (616 s median on a PR). Replaying #1799, 600 s kept the worst at 1133 s.
 SHARD_BUDGET_SECONDS = 420
+# Every part pays mutmut's stats and clean-test passes again (~550 s on a 24-file
+# contract module), so cutting a module finer past this only adds setup: todos.py went
+# 49 parts, then 174, on #2232, each part a few mutants behind 9 minutes of setup.
+MAX_PARTS = 12
 # mutmut's cap inside a module: CAP_FACTOR x its estimate, never under the old
 # fixed 720 s, never past what the deadline leaves after wrap-up.
 CAP_FACTOR = 3
@@ -603,7 +607,11 @@ def _line_groups(
 
     A line is never cut, so a line over the budget on its own is a run of its own.
     """
-    capacity = (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant
+    capacity = max(
+        (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant,
+        # every closed run then holds over total / MAX_PARTS, so there are at most MAX_PARTS
+        sum(n for _, n in mutant_lines) / MAX_PARTS + max(n for _, n in mutant_lines),
+    )
     groups: list[list[int]] = [[]]
     filled = 0
     for line, n in sorted(mutant_lines):
