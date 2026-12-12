@@ -1057,8 +1057,11 @@ class TestScanBoundariesAndPages:
         await onboarded(pending, cutoff)
 
         found = await repo.find_stuck_personalization(cutoff, limit=2)
+        unbounded = await repo.find_stuck_personalization(cutoff, limit=50)
 
         assert [u.id for u in found] == sorted(u.id for u in stuck)[:2]
+        # the row changed exactly at the cutoff is not stuck yet, page limit aside
+        assert [u.id for u in unbounded] == sorted(u.id for u in stuck)
 
     async def test_nurture_candidates_include_the_lookback_instant_and_fill_one_page(
         self, repo, new_user

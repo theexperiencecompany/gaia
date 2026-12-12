@@ -150,6 +150,29 @@ class TestRoundTrip:
 
         assert (await _stored(repo, created.id)).last_executed_at == NOW
 
+    async def test_steps_read_back_in_position_order_not_storage_order(
+        self, repo: WorkflowsRepository, pg_engine: AsyncEngine
+    ) -> None:
+        doc = _workflow(
+            steps=[
+                WorkflowStep(title="first", description="d1"),
+                WorkflowStep(title="second", description="d2"),
+            ]
+        )
+        await repo.create(doc)
+        # rewriting both rows stores "first" before "second" again, at swapped positions
+        await _sql(
+            pg_engine,
+            "UPDATE workflow_steps SET position = CASE WHEN position = 0 THEN 11 ELSE 10 END"
+            " WHERE workflow_id = :w",
+            w=doc.id,
+        )
+
+        stored = await repo.get(doc.id)
+
+        assert stored is not None
+        assert [step.title for step in stored.steps] == ["second", "first"]
+
     async def test_a_workflow_reads_back_exactly_as_it_was_created(
         self, repo: WorkflowsRepository
     ) -> None:
