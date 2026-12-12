@@ -23,9 +23,6 @@ target: twitter_agent
   - tweets: Array of tweet text strings
   - Returns: Thread URL
 
-### Scheduling
-- **TWITTER_CUSTOM_SCHEDULE_TWEET**: Schedule for later (single tweets only)
-
 ## Workflow
 
 ### Step 1: Research the Topic
@@ -130,7 +127,6 @@ Report back with:
 - "This might work better as a single tweet. Want me to craft one instead?"
 
 ### User Wants to Schedule
-- CUSTOM_SCHEDULE_TWEET handles single tweets, not threads
 - Inform user: "Thread scheduling isn't available yet: I can post it now or save the draft for you to post later."
 
 ## Important Rules

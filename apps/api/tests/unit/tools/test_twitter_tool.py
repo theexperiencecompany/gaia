@@ -21,7 +21,6 @@ from app.models.twitter_models import (
     BatchFollowInput,
     BatchUnfollowInput,
     CreateThreadInput,
-    ScheduleTweetInput,
     SearchUsersInput,
 )
 from app.services.composio.proxy_client import ProxyRequest
@@ -61,7 +60,6 @@ def _tools() -> dict[str, Any]:
         "TWITTER_CUSTOM_BATCH_UNFOLLOW",
         "TWITTER_CUSTOM_CREATE_THREAD",
         "TWITTER_CUSTOM_SEARCH_USERS",
-        "TWITTER_CUSTOM_SCHEDULE_TWEET",
         "TWITTER_CUSTOM_GATHER_CONTEXT",
     ]
     return captured
@@ -70,6 +68,19 @@ def _tools() -> dict[str, Any]:
 @pytest.fixture
 def tools() -> dict[str, Any]:
     return _tools()
+
+
+def test_no_schedule_tweet_tool_is_offered_or_callable() -> None:
+    """Regression: it only echoed a draft and posted nothing, so it must not exist."""
+    composio = MagicMock()
+    registered = register_twitter_custom_tools(composio)
+    handed_to_composio = [
+        call.args[0].__name__ for call in composio.tools.custom_tool.return_value.call_args_list
+    ]
+
+    assert "TWITTER_CUSTOM_SCHEDULE_TWEET" not in registered
+    assert "CUSTOM_SCHEDULE_TWEET" not in handed_to_composio
+    assert len(handed_to_composio) == len(registered)
 
 
 @pytest.fixture
@@ -744,45 +755,3 @@ class TestSearchUsers:
         with patch(UTILS_PROXY, side_effect=RuntimeError("throttled")):
             with pytest.raises(RuntimeError, match="Search failed: throttled"):
                 tools["CUSTOM_SEARCH_USERS"](SearchUsersInput(query="ada"), EXECUTE_REQUEST, AUTH)
-
-
-# ---------------------------------------------------------------------------
-# CUSTOM_SCHEDULE_TWEET
-# ---------------------------------------------------------------------------
-
-
-class TestScheduleTweet:
-    def test_returns_and_streams_the_draft(self, tools, writer) -> None:
-        out = tools["CUSTOM_SCHEDULE_TWEET"](
-            ScheduleTweetInput(
-                text="hello",
-                scheduled_time="2026-12-25T10:00:00Z",
-                media_urls=["https://x/img.png"],
-                reply_to_tweet_id="tw0",
-            ),
-            EXECUTE_REQUEST,
-            AUTH,
-        )
-
-        draft = {
-            "text": "hello",
-            "scheduled_time": "2026-12-25T10:00:00Z",
-            "media_urls": ["https://x/img.png"],
-            "reply_to_tweet_id": "tw0",
-        }
-        assert out == {
-            "draft": draft,
-            "message": (
-                "Tweet scheduled for 2026-12-25T10:00:00Z. "
-                "Note: Actual scheduling requires a backend scheduler service."
-            ),
-        }
-        writer.assert_called_once_with({"twitter_scheduled_draft": draft})
-
-    def test_missing_user_id_raises(self, tools, writer) -> None:
-        with pytest.raises(ValueError, match="Missing user_id"):
-            tools["CUSTOM_SCHEDULE_TWEET"](
-                ScheduleTweetInput(text="hi", scheduled_time="2026-12-25T10:00:00Z"),
-                EXECUTE_REQUEST,
-                {},
-            )
