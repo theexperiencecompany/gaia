@@ -450,8 +450,8 @@ class MCPTokenStore:
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
-    ) -> None:
-        """Drop a grant its refresh had rejected, and the registered client when client_id names it.
+    ) -> bool:
+        """Drop a grant its refresh had rejected, and the registered client when client_id names it; False when a reconnect replaced it first.
 
         The access token goes with the refresh token: the server revoked the grant, and
         the renewal cron runs this at most a day before the access token would die anyway.
@@ -469,9 +469,9 @@ class MCPTokenStore:
             )
             cred = result.scalar_one_or_none()
             if not cred or not cred.refresh_token:
-                return
+                return False
             if self._decrypt(cred.refresh_token) != refresh_token:
-                return
+                return False
             cred.access_token = None
             cred.refresh_token = None
             cred.token_expires_at = None
@@ -489,6 +489,7 @@ class MCPTokenStore:
                 integration_id=integration_id,
                 client_forgotten=client_forgotten,
             )
+            return True
 
     async def is_connected(self, integration_id: str) -> bool:
         """Check whether a connected credential can be used or refreshed."""

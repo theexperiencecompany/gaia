@@ -53,6 +53,7 @@ class World:
     announced: list[str] = field(default_factory=list)
     released: list[str] = field(default_factory=list)
     marks_cleared: int = 0
+    expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
     address: AsyncMock = field(default_factory=AsyncMock)
     carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
 
@@ -74,6 +75,10 @@ def world() -> Iterator[World]:
     async def find_open(user_id: str, condition: WaitCondition) -> list[WaitDocument]:
         assert (user_id, condition) == (USER, WaitCondition.INTEGRATION_CONNECTED)
         return [ask for ask in state.asks if ask.condition is condition]
+
+    async def is_expired(user_id: str, integration_id: str) -> bool:
+        assert user_id == USER
+        return integration_id in state.expired
 
     async def clear_mark(user_id: str) -> None:
         assert user_id == USER
@@ -106,6 +111,7 @@ def world() -> Iterator[World]:
         patch(f"{MODULE}.wait_repository.claim_announcements", new=claim_announcements),
         patch(f"{MODULE}.wait_repository.release_announcements", new=release_announcements),
         patch(f"{MODULE}.wait_repository.find_open", new=find_open),
+        patch(f"{MODULE}.user_integration_repository.is_expired", new=is_expired),
         patch(f"{MODULE}.clear_ask_batch_mark", new=clear_mark),
         patch(f"{MODULE}.wait_repository.address", new=state.address),
         patch(f"{MODULE}.todo_repository.get", new=get_todo),
@@ -438,3 +444,15 @@ async def test_the_question_a_browser_step_stands_for_is_addressed_to_the_chat_a
     await deliver_ask_batch({}, USER)
 
     world.address.assert_awaited_once_with("w1", reply_to=f"telegram:{USER}")
+
+
+async def test_runs_hitting_an_integration_that_does_not_read_signed_out_tell_nothing(
+    world: World,
+) -> None:
+    """A run met a gap, but the integration is not signed out now (reconnected, or never connected): no sign-in line."""
+    world.asks = [_signed_out(1), _signed_out(2)]
+    world.expired = set()
+
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()

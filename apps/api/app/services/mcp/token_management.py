@@ -9,13 +9,16 @@ from urllib.parse import urlparse
 from mcp.shared.auth import OAuthToken
 from pydantic import ValidationError
 
+from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
+from app.constants.mcp import MCP_GRANT_REJECTED_REASON
 from app.models.mcp_config import (
     MCPConfig,
     OAuthDiscovery,
     OAuthErrorResponse,
 )
 from app.services.integrations.integration_resolver import IntegrationResolver
+from app.services.integrations.user_integration_status import update_user_integration_status
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from app.services.mcp.oauth_client import resolve_client_credentials, resolve_oauth_client
 from app.utils.mcp_oauth_utils import (
@@ -41,6 +44,39 @@ def _endpoint_host(url: str | None) -> str | None:
         return None
     parsed = urlparse(url)
     return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else None
+
+
+async def _drop_rejected_grant(
+    token_store: MCPTokenStore,
+    integration_id: str,
+    refresh_token: str,
+    *,
+    error: str,
+    client_id: str | None,
+) -> None:
+    """Drop a grant its server rejected for good, and mark the integration signed out.
+
+    invalid_grant: revoked or rotated server-side, so no later retry can succeed and liveness
+    checks must stop reporting it recoverable. invalid_client with a registered client_id:
+    the server forgot that client (Dodo does), so every authorize URL built from it fails;
+    the client and its grant go, and the next connect re-registers.
+    """
+    if error == "invalid_grant":
+        forgotten = await token_store.forget_rejected_grant(integration_id, refresh_token)
+    elif error == "invalid_client" and client_id is not None:
+        forgotten = await token_store.forget_rejected_grant(
+            integration_id, refresh_token, client_id=client_id
+        )
+    else:
+        return
+    if forgotten:
+        # Reads signed out until the user reconnects, which marks it connected again.
+        await update_user_integration_status(
+            token_store.user_id,
+            integration_id,
+            IntegrationStatus.EXPIRED,
+            MCP_GRANT_REJECTED_REASON,
+        )
 
 
 async def try_refresh_token(
@@ -110,18 +146,13 @@ async def try_refresh_token(
                     oauth_error_description=error_info["error_description"],
                     endpoint_host=_endpoint_host(token_endpoint),
                 )
-                if error_info["error"] == "invalid_grant":
-                    # The grant itself is dead (revoked/rotated server-side):
-                    # no later retry can succeed, so drop it now rather
-                    # than letting liveness checks keep reporting recoverable.
-                    await token_store.forget_rejected_grant(integration_id, refresh_token)
-                elif error_info["error"] == "invalid_client" and not configured_client_id:
-                    # The server forgot our registered client (Dodo does): every
-                    # authorize URL built from it fails, so drop it and the
-                    # grant bound to it; the next connect re-registers.
-                    await token_store.forget_rejected_grant(
-                        integration_id, refresh_token, client_id=client_id
-                    )
+                await _drop_rejected_grant(
+                    token_store,
+                    integration_id,
+                    refresh_token,
+                    error=error_info["error"],
+                    client_id=None if configured_client_id else client_id,
+                )
                 return False
 
             token = OAuthToken.model_validate(response.json())

@@ -429,7 +429,7 @@ class TestAQuestionIsToldToTheUserOnce:
         assert await repo.queue_announcement(again) is False
         assert await repo.claim_announcements(USER) == []
 
-    async def test_only_the_users_own_live_queued_asks_are_taken_oldest_first(
+    async def test_only_the_users_own_live_queued_asks_are_taken_by_age(
         self, repo: WaitsRepository, raw_collection: WaitsCollection
     ) -> None:
         await _ask(repo)
@@ -440,7 +440,10 @@ class TestAQuestionIsToldToTheUserOnce:
         await repo.queue_announcement(first)
 
         assert await repo.claim_announcements(OTHER) == []
-        assert [w.id for w in await repo.claim_announcements(USER)] == [first.id, second.id]
+        taken = await repo.claim_announcements(USER)
+        # Mongo keeps milliseconds, so two quick asks may tie: the order is by time, ties either way.
+        assert {w.id for w in taken} == {first.id, second.id}
+        assert [w.created_at for w in taken] == sorted(w.created_at for w in taken)
 
     async def test_an_ask_queued_after_the_batch_took_the_others_stays_queued(
         self, repo: WaitsRepository, raw_collection: WaitsCollection

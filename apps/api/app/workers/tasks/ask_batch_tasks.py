@@ -1,6 +1,6 @@
 """Tell a user everything GAIA's own work is waiting on them for, as one message.
 
-A question, a browser step or a signed-out integration from a todo's or a workflow's run
+A question, a browser step or a signed-out integration (its status reads expired) from a todo's or a workflow's run
 is queued when it is made (hil/notify.py). Once ASK_BATCH_WINDOW has passed, this job
 takes what is queued and sends it: each ask's own text, as the run wrote it, with its
 link, under one short heading. A question of a todo or workflow that reports in the brief
@@ -24,6 +24,7 @@ from app.constants.notifications import (
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.notification.notification_models import (
@@ -133,8 +134,10 @@ async def _tell(
     user_id: str, taken: list[WaitDocument], handoffs: dict[str, PendingHandoffAsk]
 ) -> tuple[int, int]:
     """Hold what reports in the brief, send the rest as one message; returns how many of each."""
-    signed_out = await wait_repository.find_open(user_id, WaitCondition.INTEGRATION_CONNECTED)
-    questions = _unexplained_questions(taken, signed_out)
+    integration_waits = await wait_repository.find_open(
+        user_id, WaitCondition.INTEGRATION_CONNECTED
+    )
+    questions = _unexplained_questions(taken, integration_waits)
     owners = {wait.id: await _owner_of(wait) for wait in questions}
     reports_in_brief = any(
         owner and owner.delivery is WorkflowDelivery.BRIEF for owner in owners.values()
@@ -160,17 +163,17 @@ async def _tell(
         for handoff_id, handoff in handoffs.items()
         if handoff.conversation_id not in asked_about
     )
-    asks.extend(_sign_in_asks(taken, signed_out))
+    asks.extend(await _sign_in_asks(user_id, taken, integration_waits))
     if asks:
         await _send(user_id, asks)
     return len(asks), held
 
 
 def _unexplained_questions(
-    taken: list[WaitDocument], signed_out: list[WaitDocument]
+    taken: list[WaitDocument], integration_waits: list[WaitDocument]
 ) -> list[WaitDocument]:
     """Return the taken questions, less the ones a run asked about its own sign-in: the sign-in is that ask."""
-    waiters = {(wait.waiter, wait.waiter_id) for wait in signed_out}
+    waiters = {(wait.waiter, wait.waiter_id) for wait in integration_waits}
     return [
         wait
         for wait in taken
@@ -192,15 +195,21 @@ def _handoff_about(
     )
 
 
-def _sign_in_asks(taken: list[WaitDocument], signed_out: list[WaitDocument]) -> list[_Ask]:
-    """Return one ask for each integration newly signed out; one already told and still open is not told again."""
+async def _sign_in_asks(
+    user_id: str, taken: list[WaitDocument], told_before: list[WaitDocument]
+) -> list[_Ask]:
+    """Return one ask for each integration that reads signed out and was not told already, however many runs hit it."""
     taken_ids = {wait.id for wait in taken}
-    told = {wait.subject_id for wait in signed_out if wait.id not in taken_ids}
+    told = {wait.subject_id for wait in told_before if wait.id not in taken_ids}
     by_integration: dict[str, list[WaitDocument]] = {}
     for wait in taken:
         if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.subject_id not in told:
             by_integration.setdefault(wait.subject_id, []).append(wait)
-    return [_sign_in_ask(waits) for waits in by_integration.values()]
+    return [
+        _sign_in_ask(waits)
+        for integration_id, waits in by_integration.items()
+        if await user_integration_repository.is_expired(user_id, integration_id)
+    ]
 
 
 async def _send(user_id: str, asks: list[_Ask]) -> None:
