@@ -68,6 +68,38 @@ def test_a_locked_tool_run_through_uvx_fails(
     assert bool(check_tool_pins._uvx_violations()) is flagged
 
 
+@pytest.mark.parametrize(
+    ("dependencies", "flagged"),
+    [
+        (['"fastapi>=0.115"', '"uvicorn==0.40.0"'], True),
+        (['"fastapi~=0.139.0"'], True),
+        (['"fastapi"'], True),
+        (['"fastapi==0.139.0"', '"uvicorn[standard]==0.40.0"'], False),
+        ([], False),
+    ],
+)
+def test_an_inline_script_dependency_given_as_a_range_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dependencies: list[str], flagged: bool
+) -> None:
+    """A range resolves afresh per script env: the llm stub's fastapi>=0.115 got a 500-ing fastapi."""
+    script = tmp_path / "server.py"
+    block = ["# /// script", '# requires-python = ">=3.12"', "# dependencies = ["]
+    block += [f"#     {dep}," for dep in dependencies]
+    block += ["# ]", "# ///", "import fastapi", ""]
+    script.write_text("\n".join(block), encoding="utf-8")
+    monkeypatch.setattr(check_tool_pins, "INLINE_SCRIPTS", (script,))
+    assert bool(check_tool_pins._inline_script_violations()) is flagged
+
+
+def test_an_unclosed_inline_script_block_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = tmp_path / "server.py"
+    script.write_text('# /// script\n# dependencies = ["x==1"]\n', encoding="utf-8")
+    monkeypatch.setattr(check_tool_pins, "INLINE_SCRIPTS", (script,))
+    assert check_tool_pins._inline_script_violations()
+
+
 HOOK_CONFIG = """\
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
