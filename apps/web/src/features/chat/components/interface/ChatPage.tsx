@@ -6,6 +6,7 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller";
 import Composer from "@/features/chat/components/composer/Composer";
+import IntentSuggestions from "@/features/chat/components/composer/IntentSuggestions";
 import { PaywallNotice } from "@/features/chat/components/composer/PaywallNotice";
 
 import { FileDropModal } from "@/features/chat/components/files/FileDropModal";
@@ -135,6 +136,7 @@ const MainChat = React.memo(function MainChat() {
           bottomBar={
             <>
               <PaywallNotice className="mb-10" />
+              <IntentSuggestions placement="above" />
               <Composer {...composerProps} />
             </>
           }

@@ -1,6 +1,7 @@
 import type React from "react";
 
 import Composer from "@/features/chat/components/composer/Composer";
+import IntentSuggestions from "@/features/chat/components/composer/IntentSuggestions";
 import { PaywallNotice } from "@/features/chat/components/composer/PaywallNotice";
 import StarterText from "@/features/chat/components/interface/StarterText";
 import { SetupChecklistBanner } from "@/features/setup-wizard/components/SetupChecklistBanner";
@@ -37,6 +38,7 @@ export const NewChatSection: React.FC<NewChatSectionProps> = ({
         </div>
 
         {!showUseCases && <ChatSuggestions />}
+        {!showUseCases && <IntentSuggestions placement="below" />}
         {/* <CardStackContainer /> */}
       </div>
     </div>
