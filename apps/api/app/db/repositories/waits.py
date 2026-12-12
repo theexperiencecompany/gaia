@@ -89,7 +89,7 @@ class WaitsRepository(UserScopedPostgresRepository[WaitDocument, WaitUpdate]):
         One INSERT ... ON CONFLICT on the wait's key, so racing first asks leave one row. A
         repeat ask clears the lease: the resume holding the old ask then settles nothing.
         """
-        asked = {**update.model_dump(exclude_unset=True), "created_at": func.now()}
+        asked = {**update.model_dump(), "created_at": func.now()}
         statement = (
             pg_insert(WaitRow)
             .values(
