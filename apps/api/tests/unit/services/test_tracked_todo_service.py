@@ -11,12 +11,14 @@ from http import HTTPStatus
 import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
+from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
 
 from app.constants import todos as todo_constants
 from app.constants.todos import (
+    ACTION_NEEDED_LABEL,
     ACTIVE_TRACKED_SUMMARY_LIMIT,
     CANVAS_CURRENT_STATE_SECTION,
     CANVAS_DONE_WHEN_SECTION,
@@ -33,6 +35,7 @@ from app.constants.todos import (
 from app.constants.triggers import GMAIL_EMAIL_SENT_TRIGGER_NAME, GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.errors import AlreadyExistsError
+from app.models.briefing_state_models import BriefingStateDocument
 from app.models.scheduler_models import DeactivationReason
 from app.models.todo_models import (
     ExternalRef,
@@ -50,6 +53,7 @@ from app.models.trigger_subscription_models import (
     SubscriptionResolution,
     TriggerSubscription,
 )
+from app.models.user_models import UserDocument
 from app.services.canvas_markdown import normalize_canvas, section_body
 from app.services.todos import errors as todo_errors
 from app.services.todos.errors import (
@@ -68,6 +72,7 @@ from app.services.tracked_todo_service import (
 )
 from app.services.triggers.subscription_service import SubscriptionError
 from app.utils.occurrence import occurrence_stamp
+from app.workers.brief_slots import slot_minute
 from shared.py.analytics import UserId
 from tests.helpers import captured_wide_event
 
@@ -183,6 +188,128 @@ def watch():
         patch(f"{_MOD}.TodoService.delete_todo", new_callable=AsyncMock) as m_delete,
     ):
         yield SimpleNamespace(register=m_register, unregister=m_unregister, delete=m_delete)
+
+
+_KOLKATA = "Asia/Kolkata"
+# Wednesday 14 Oct 2026, 07:00 in Kolkata: the daily brief's slot today is still ahead.
+_MORNING = datetime(2026, 10, 14, 1, 30, tzinfo=UTC)
+
+
+@pytest.fixture
+def user_clock():
+    """Give a Kolkata user on the default briefs, whose daily brief lands 08:00 plus their slot minute."""
+    user = UserDocument(id=USER_ID, timezone=_KOLKATA)
+    with (
+        patch(f"{_MOD}.user_repository") as users,
+        patch(f"{_MOD}.briefing_state_repository") as states,
+    ):
+        users.get = AsyncMock(return_value=user)
+        states.state_for = AsyncMock(return_value=BriefingStateDocument(user_id=USER_ID))
+        yield user
+
+
+class TestAnEmailTodoActsWhenItCanFinish:
+    """An action-needed email todo is checked at its email's own deadline, else with the next brief."""
+
+    async def _first_check(
+        self,
+        mock_deps: SimpleNamespace,
+        scheduled_at: datetime | None = None,
+        due_date: datetime | None = None,
+    ) -> datetime | None:
+        mock_deps.create.return_value = _todo_response()
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID,
+            "Google Cloud",
+            labels=[ACTION_NEEDED_LABEL],
+            external_ref=_THREAD,
+            schedule=TodoUpdate(scheduled_at=scheduled_at, due_date=due_date),
+        )
+        return mock_deps.create.await_args.args[0].scheduled_at
+
+    @time_machine.travel(_MORNING)
+    async def test_a_guessed_fixed_hour_gives_way_to_the_next_brief(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        guessed = datetime(2026, 10, 15, 3, 30, tzinfo=UTC)  # 09:00 tomorrow, the Dec 10 shape
+
+        first_check = await self._first_check(mock_deps, scheduled_at=guessed)
+
+        brief = slot_minute(user_clock.id)
+        assert first_check == datetime(2026, 10, 14, 8, brief, tzinfo=ZoneInfo(_KOLKATA))
+
+    @time_machine.travel(_MORNING)
+    async def test_the_emails_own_deadline_still_ahead_is_when_it_is_checked(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        deadline = datetime(2026, 10, 20, 12, tzinfo=UTC)
+
+        first_check = await self._first_check(
+            mock_deps, scheduled_at=datetime(2026, 10, 15, 3, 30, tzinfo=UTC), due_date=deadline
+        )
+
+        assert first_check == deadline
+
+    @time_machine.travel(_MORNING)
+    async def test_a_deadline_already_past_waits_for_the_next_brief(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        first_check = await self._first_check(
+            mock_deps, due_date=datetime(2026, 10, 13, 12, tzinfo=UTC)
+        )
+
+        assert first_check == datetime(
+            2026, 10, 14, 8, slot_minute(user_clock.id), tzinfo=ZoneInfo(_KOLKATA)
+        )
+
+    @time_machine.travel(_MORNING, tick=False)
+    async def test_a_deadline_that_is_this_instant_is_not_ahead(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        first_check = await self._first_check(mock_deps, due_date=_MORNING)
+
+        assert first_check == datetime(
+            2026, 10, 14, 8, slot_minute(user_clock.id), tzinfo=ZoneInfo(_KOLKATA)
+        )
+
+    @time_machine.travel(_MORNING)
+    async def test_the_brief_is_read_for_this_user_only(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        with (
+            patch(f"{_MOD}.user_repository.get", AsyncMock(return_value=user_clock)) as get_user,
+            patch(
+                f"{_MOD}.briefing_state_repository.state_for",
+                AsyncMock(return_value=BriefingStateDocument(user_id=USER_ID)),
+            ) as state_for,
+        ):
+            await self._first_check(mock_deps)
+
+        get_user.assert_awaited_once_with(USER_ID)
+        state_for.assert_awaited_once_with(USER_ID)
+
+    @time_machine.travel(_MORNING)
+    async def test_an_unknown_user_is_refused_by_name(self, mock_repo, mock_deps, watch):
+        with patch(f"{_MOD}.user_repository.get", AsyncMock(return_value=None)):
+            with pytest.raises(LookupError, match=USER_ID):
+                await self._first_check(mock_deps)
+
+    @time_machine.travel(_MORNING)
+    async def test_a_todo_that_is_not_action_needed_keeps_its_own_check(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        mock_deps.create.return_value = _todo_response()
+        own = datetime(2026, 10, 15, 3, 30, tzinfo=UTC)
+
+        await TrackedTodoService.create_tracked_todo(
+            USER_ID,
+            "Reply",
+            labels=["needs-reply"],
+            external_ref=_THREAD,
+            schedule=TodoUpdate(scheduled_at=own),
+        )
+
+        assert mock_deps.create.await_args.args[0].scheduled_at == own
 
 
 class TestCreateThreadTodo:

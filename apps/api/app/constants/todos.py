@@ -453,6 +453,7 @@ INBOX_DESK_SUGGEST_AFTER_DAYS: Final[int] = 3
 INBOX_DESK_ASKED_ONCE: Final[str] = "Asked once"
 # The one writer of a desk's Desk state: its account cursors and the questions it asked once.
 RECORD_INBOX_DESK_PROGRESS_TOOL: Final[str] = "record_inbox_desk_progress"
+CHECK_ACCESS_TOOL: Final[str] = "check_access"
 
 
 class InboxDeskAsk(StrEnum):
