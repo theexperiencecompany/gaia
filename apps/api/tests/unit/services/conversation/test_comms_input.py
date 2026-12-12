@@ -320,3 +320,17 @@ def test_work_that_wrote_no_file_names_none() -> None:
     work = WorkFinished(id="w", task_id="t", outcome=WorkOutcome.DONE, report="done")
 
     assert work_files_note(work) is None
+
+
+def test_work_that_finishes_into_a_running_attempt_names_its_files_too() -> None:
+    work = WorkFinished(
+        id="w",
+        task_id="t",
+        outcome=WorkOutcome.DONE,
+        report="done",
+        tool_data=(_file("upsert", "summary.md"),),
+    )
+
+    messages, _ = absorbed_messages([logged(3, work)], AS_TYPED)
+
+    assert HumanMessage(content=WORK_FILES_NOTE.format(paths="summary.md")) in messages

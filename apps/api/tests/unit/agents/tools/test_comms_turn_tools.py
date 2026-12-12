@@ -12,8 +12,8 @@ from app.agents.core.comms_ledger import (
     close_ledger,
     drain,
     open_ledger,
+    peek_attached,
     still_open,
-    take_attached,
 )
 from app.agents.prompts.comms_prompts import COMMS_AGENT_PROMPT
 from app.agents.tools.comms_turn_tools import (
@@ -92,7 +92,7 @@ async def test_answered_carries_exactly_the_files_the_model_attached(
         message_ids=[1], attach=["report.pdf"], config=config, messages=said
     )
 
-    assert take_attached(RUN) == ("report.pdf",)
+    assert peek_attached(RUN) == ("report.pdf",)
 
 
 async def test_a_finished_tasks_result_attaches_files_with_no_message_open() -> None:
@@ -102,7 +102,7 @@ async def test_a_finished_tasks_result_attaches_files_with_no_message_open() -> 
         await tool_coroutine(answered, str)(
             attach=["summary.md"], config=config, messages=[AIMessage(content="Here it is.")]
         )
-        assert take_attached("result-run") == ("summary.md",)
+        assert peek_attached("result-run") == ("summary.md",)
     finally:
         close_ledger("result-run")
 
@@ -129,7 +129,7 @@ async def test_answered_without_attach_attaches_nothing(config: RunnableConfig) 
 
     await tool_coroutine(answered, str)(message_ids=[1], config=config, messages=said)
 
-    assert take_attached(RUN) == ()
+    assert peek_attached(RUN) == ()
 
 
 async def test_attaching_in_a_run_with_no_reply_to_carry_it_fails_loud() -> None:
@@ -222,3 +222,13 @@ def test_an_answered_call_naming_nothing_and_attaching_nothing_is_no_ending() ->
         ValueError, match=r"Value error, name the messages answered, attach files, or both \[type="
     ):
         AnsweredArgs()
+
+
+def test_an_attachment_only_call_with_null_handles_ends_the_turn() -> None:
+    call = ToolCall(
+        name=ANSWERED_TOOL_NAME, args={"message_ids": None, "attach": ["summary.md"]}, id="1"
+    )
+
+    assert turn_ending(AIMessage(content="Here.", tool_calls=[call]), {"configurable": {}}) == (
+        AnsweredArgs(attach=["summary.md"])
+    )

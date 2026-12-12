@@ -65,3 +65,17 @@ def test_an_attached_path_no_work_wrote_is_sent_as_nothing() -> None:
 
 def test_a_file_deleted_by_work_an_earlier_segment_wrote_is_sent_as_nothing() -> None:
     assert reply_files([_artifact("delete", "old.pdf")], ("old.pdf",), PAGE) == ()
+
+
+def test_a_path_as_the_worker_reports_it_selects_the_file_its_card_stores() -> None:
+    cards = [_artifact("upsert", "report.pdf"), _artifact("upsert", "other.pdf")]
+
+    files = reply_files(cards, ("/workspace/sessions/c1/artifacts/report.pdf",), PAGE)
+
+    assert [f.path for f in files] == ["report.pdf"]
+
+
+def test_a_reply_with_no_recorded_selection_sends_every_file_its_work_wrote() -> None:
+    cards = [_artifact("upsert", "a.pdf"), _artifact("upsert", "b.pdf")]
+
+    assert [f.path for f in reply_files(cards, None, PAGE)] == ["a.pdf", "b.pdf"]

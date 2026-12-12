@@ -675,6 +675,22 @@ class TestWhatABriefMustShow:
 
         assert [i.id for b in blocks for i in placed_items(b)] == [1]
 
+    def test_a_must_show_item_titled_like_an_earlier_item_is_still_placed(self) -> None:
+        pool = _pool(_candidate("Deploy"), _candidate("Deploy", must_show=True))
+        twins = _of(_group(_item(1, title="Deploy"), _item(2, title="Deploy")))
+
+        blocks = repaired(twins, pool).blocks
+
+        assert sorted(i.id for b in blocks for i in placed_items(b)) == [1, 2]
+
+    def test_salvage_places_again_a_must_show_item_it_filtered_out(self) -> None:
+        pool = _pool(_candidate("Ask"), _candidate("Deploy failed", must_show=True))
+        broken = _of(_group(_item(1), _item(2, title="")))
+
+        blocks = salvaged(broken, pool, pool_values(pool)).blocks
+
+        assert sorted(i.id for b in blocks for i in placed_items(b)) == [1, 2]
+
     def test_a_full_page_gives_up_another_ask_before_a_must_show_item(self) -> None:
         asks = [_candidate(f"Ask {n}") for n in range(1, 8)]
         pool = _pool(*asks, _candidate("Deploy failed", must_show=True))

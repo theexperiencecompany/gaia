@@ -159,14 +159,15 @@ def _kept(
 ) -> list[ComposedItem]:
     """Keep a group's items not yet said by id or title; said grows with them.
 
-    An item dropped for its title counts as said, so an owed approval among them is not owed again.
+    An item dropped for its title counts as said, so an owed approval among them is not owed again;
+    a must-show item is never dropped for its title.
     """
     seen, titles = said
     kept: list[ComposedItem] = []
     for item in items:
         candidate = pool.items.get(item.id)
         title = same_text_key(item.title)
-        if title in titles:
+        if title in titles and not (candidate is not None and candidate.must_show):
             seen.add(item.id)
             continue
         if candidate is None or item.id in seen:
@@ -266,6 +267,8 @@ def _sound(
 def salvaged(composition: BriefComposition, pool: FactPool, values: SlotValues) -> BriefComposition:
     """Keep every block of the composition that holds its contract; build from the pool if none does.
 
+    A must-show item the filtering removed is placed again from its fact.
+
     An item's text over its length is shortened first: a few characters too many never cost the
     user an item that needs them.
     """
@@ -277,7 +280,9 @@ def salvaged(composition: BriefComposition, pool: FactPool, values: SlotValues) 
         if sound is not None:
             kept.append(sound)
     if kept:
-        return BriefComposition(blocks=kept)
+        shown = {item.id for block in kept for item in placed_items(block)}
+        dropped = [_placed(i, c) for i, c in pool.items.items() if c.must_show and i not in shown]
+        return BriefComposition(blocks=_with_owed(kept, dropped, pool) if dropped else kept)
     return pool_composition(pool, values)
 
 

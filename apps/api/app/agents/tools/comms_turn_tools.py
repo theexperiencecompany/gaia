@@ -33,8 +33,8 @@ _ATTACH = "Paths of the files your work wrote that this reply sends the user. On
 
 
 class AnsweredArgs(BaseModel):
-    message_ids: list[int] = Field(default_factory=list, description=_HANDLES)
-    attach: list[str] = Field(default_factory=list, description=_ATTACH)
+    message_ids: list[int] | None = Field(default=None, description=_HANDLES)
+    attach: list[str] | None = Field(default=None, description=_ATTACH)
 
     @model_validator(mode="after")
     def _names_or_attaches(self) -> "AnsweredArgs":

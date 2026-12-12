@@ -83,14 +83,17 @@ def drain(run_id: str) -> list[Closure]:
     return closed
 
 
-def take_attached(run_id: str) -> tuple[str, ...]:
-    """Return the paths attached since the last take; none when the ledger is already gone."""
+def peek_attached(run_id: str) -> tuple[str, ...]:
+    """Return the paths attached since the last clear, without clearing; none when the ledger is gone."""
     ledger = _LEDGERS.get(run_id)
-    if ledger is None:
-        return ()
-    taken = tuple(dict.fromkeys(ledger.attached))
-    ledger.attached.clear()
-    return taken
+    return () if ledger is None else tuple(dict.fromkeys(ledger.attached))
+
+
+def clear_attached(run_id: str) -> None:
+    """Drop the attached paths once the settle that carries them is persisted."""
+    ledger = _LEDGERS.get(run_id)
+    if ledger is not None:
+        ledger.attached.clear()
 
 
 def still_open(run_id: str) -> dict[int, str]:
