@@ -234,6 +234,10 @@ class Status(StrEnum):
     ERROR = "error"
 
 
+# The outcomes of a run that graded its mutants: only their seconds are the module's cost.
+GRADED = frozenset({Status.PASS, Status.SURVIVORS, Status.GAP})
+
+
 class RunFailure(StrEnum):
     """Why a non-zero mutmut run ended, as mutmut itself prints it."""
 
@@ -1118,15 +1122,13 @@ def write_history(
 ) -> None:
     """Record what the next plan reads: run seconds, capped runs' floors, clean whole modules' proofs.
 
-    A run stopped at its own cap took at least that cap; one stopped at the operator's cap or
-    never started says nothing. A split module's parts run in different shards, so no one
+    Only a run that graded its mutants measured the module. A run stopped at its own cap took
+    at least that cap; an error, the operator's cap or a run never started says nothing. A split module's parts run in different shards, so no one
     shard proves the module.
     """
     pairs = list(zip(runs, verdicts, strict=True))
     durations.write_text(
-        json.dumps(
-            {run.work.label: run.seconds for run, v in pairs if v.status != Status.TIMED_OUT}
-        )
+        json.dumps({run.work.label: run.seconds for run, v in pairs if v.status in GRADED})
     )
     Path(str(durations).removesuffix(report.DURATIONS_SUFFIX) + LOWER_BOUNDS_SUFFIX).write_text(
         json.dumps(
