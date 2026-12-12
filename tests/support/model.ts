@@ -17,10 +17,13 @@ const SESSION = `gaia-e2e_${randomUUID()}`;
 
 /**
  * CI's mode: agent steps replay committed recordings and never reach a model.
+ * Read at call time, after e2e.config.ts loads .env.e2e.local, so the file can set it too.
  * A stale recording fails as REPLAY_STALE (strict cache); a step with no
  * recording reaches the model below, which refuses with the fix.
  */
-export const REPLAY_ONLY = process.env.E2E_REPLAY_ONLY === "1";
+export function replayOnly(): boolean {
+  return process.env.E2E_REPLAY_ONLY === "1";
+}
 
 const RE_RECORD =
   "E2E_REPLAY_ONLY: this agent step has no replayable recording, and CI never calls the model. " +
@@ -36,7 +39,7 @@ function replayOnlyModel(modelId: string) {
 }
 
 export function agentModel(modelId: string = DEFAULT_MODEL) {
-  if (REPLAY_ONLY) return replayOnlyModel(modelId);
+  if (replayOnly()) return replayOnlyModel(modelId);
 
   const apiKey = process.env.OPENCODE_API_KEY;
 
