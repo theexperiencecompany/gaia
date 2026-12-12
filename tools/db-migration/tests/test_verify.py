@@ -173,6 +173,12 @@ def test_a_row_stamped_by_its_camel_case_or_last_seen_field_after_the_read_is_dr
     assert not WINDOW.wrote({"_id": OLD_ID, "updatedAt": READ_AT - timedelta(hours=2)})
 
 
+def test_a_sandbox_used_after_the_read_is_drift() -> None:
+    """Regression: rehearsal r2 failed on a sandbox whose every write stamps last_used_at."""
+    assert WINDOW.wrote({"_id": OLD_ID, "last_used_at": READ_AT + timedelta(minutes=2)})
+    assert not WINDOW.wrote({"_id": OLD_ID, "last_used_at": READ_AT - timedelta(hours=2)})
+
+
 def test_a_gone_row_whose_ttl_expiry_has_passed_is_expected_even_in_the_real_window() -> None:
     """Founder rule: the TTL monitor keeps deleting through the freeze; an expired row's absence is expected."""
     expired_row = {"id": "n1", "created_at": CHECKED_AT - timedelta(days=90)}

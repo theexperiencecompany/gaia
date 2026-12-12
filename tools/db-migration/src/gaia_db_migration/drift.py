@@ -16,8 +16,17 @@ from gaia_db_migration.normalise import parse_iso
 from gaia_db_migration.spec import Quarantined
 from shared.py.ids import is_object_id, object_id_time
 
-#: The fields each writer sets to the time of its write; last_active_at and last_seen move alone.
-STAMPS = ("created_at", "updated_at", "createdAt", "updatedAt", "last_active_at", "last_seen")
+#: The fields each writer sets to the time of its write; last_active_at, last_seen and a
+#: sandbox's last_used_at (every sandbox write sets it) move alone.
+STAMPS = (
+    "created_at",
+    "updated_at",
+    "createdAt",
+    "updatedAt",
+    "last_active_at",
+    "last_seen",
+    "last_used_at",
+)
 
 
 @dataclass(frozen=True)
