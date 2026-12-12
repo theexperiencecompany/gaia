@@ -471,6 +471,23 @@ async def test_find_updated_since_takes_what_changed_after_each_cutoff_and_what_
     }
 
 
+async def test_find_updated_since_leaves_out_a_conversation_last_changed_at_the_cutoff_itself(
+    repo: ConversationRepository, owner: str, pg_engine: AsyncEngine
+) -> None:
+    doc = _doc(owner)
+    await repo.create(doc)
+    at = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+    await _execute(
+        pg_engine,
+        "UPDATE conversations SET activity_at = :at WHERE conversation_id = :c",
+        at=at,
+        c=doc.conversation_id,
+    )
+    item = ConversationSyncItem(conversation_id=doc.conversation_id, last_updated=at.isoformat())
+
+    assert await repo.find_updated_since(owner, [item]) == []
+
+
 async def test_all_conversation_ids_lists_every_users_conversations(
     repo: ConversationRepository, owner: str, other: str
 ) -> None:

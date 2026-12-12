@@ -752,9 +752,11 @@ class ConversationRepository(
         page = await self._with_openers(
             head, await self._entries(head, EntryWindow(before_seq=before_seq, limit=limit))
         )
+        # pragma: no mutate start — only existence is read: the limit bounds the read, never the answer
         older = bool(page) and bool(
             await self._entries(head, EntryWindow(before_seq=page[0].seq, limit=1))
         )
+        # pragma: no mutate end
         return LogPage(
             entries=[
                 EntryFrame(seq=logged.seq, at=logged.at, entry=logged.entry) for logged in page
@@ -776,7 +778,9 @@ class ConversationRepository(
             missing = openers_outside(page, running, replying)
             if not missing:
                 return page
+            # pragma: no mutate start — missing openers precede the page and are opener kinds: both filters only bound the read
             named = EntryWindow(before_seq=page[0].seq, named=missing, kinds=OPENER_KINDS)
+            # pragma: no mutate end
             openers = await self._entries(head, named)
             if not openers:
                 return page

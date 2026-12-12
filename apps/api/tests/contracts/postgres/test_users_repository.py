@@ -1373,6 +1373,30 @@ class TestHilWritesDetails:
 
         assert waited
 
+    async def test_a_single_tool_override_takes_turns_on_the_users_row(
+        self, repo, new_user, pg_engine
+    ):
+        user = await repo.create(new_user())
+
+        waited = await _held_back_by_a_row_share(
+            pg_engine, user.id, lambda: repo.set_hil_tool_override(user.id, "send", True)
+        )
+
+        assert waited
+
+    async def test_a_nurture_step_takes_turns_on_the_users_row(self, repo, new_user, pg_engine):
+        user = await repo.create(new_user())
+
+        waited = await _held_back_by_a_row_share(
+            pg_engine,
+            user.id,
+            lambda: repo.record_nurture_step(
+                user.id, "welcome", at=datetime.now(UTC), status="sent"
+            ),
+        )
+
+        assert waited
+
 
 class TestStandingPermissions:
     async def test_they_read_back_oldest_grant_first_and_ties_by_id(self, repo, new_user):
