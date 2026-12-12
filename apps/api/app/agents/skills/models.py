@@ -13,9 +13,18 @@ from datetime import UTC, datetime
 from enum import Enum, StrEnum
 import re
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_serializer,
+    field_validator,
+)
 
-from app.models.document_models import MongoDocument
+from app.agents.skills.target_integration import integration_target
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.schemas.common import ResponseModel
 
 
@@ -114,22 +123,21 @@ class SkillMetadata(BaseModel):
         return _validate_skill_description(v)
 
 
-class Skill(MongoDocument, ResponseModel):
-    """A skill tracked in MongoDB with a flat schema.
+class Skill(StoredDocument, ResponseModel):
+    """An installed skill, flat: its frontmatter fields beside ownership and installation tracking.
 
-    All metadata fields (name, description, target, etc.) live at the
-    top level alongside ownership and installation tracking fields.
-    System skills use user_id="system"; user skills use the actual user ID.
-    ``id`` (the stringified ``_id``, a UUID) is inherited from ``MongoDocument``.
+    A system skill has no owner. The id is a UUID, not an ObjectId.
     """
 
+    id: NonBlankStr
+
     # Ownership
-    user_id: str = Field(
-        ..., description="User who installed this skill, or 'system' for system skills"
+    user_id: str | None = Field(
+        ..., description="The user who installed this skill; None for a system skill"
     )
 
     # Skill identity (from frontmatter, now top-level)
-    name: str = Field(
+    name: NonBlankStr = Field(
         ...,
         max_length=64,
         description="Skill identifier. Lowercase, hyphens, no consecutive hyphens.",
@@ -139,11 +147,9 @@ class Skill(MongoDocument, ResponseModel):
         max_length=1024,
         description="What the skill does and when to use it.",
     )
-    target: str = Field(
-        default="executor",
-        description=(
-            "Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"
-        ),
+    integration_id: str | None = Field(
+        default=None,
+        description="The integration whose agent runs this skill; None for the executor",
     )
 
     # Optional metadata (from frontmatter, now top-level)
@@ -166,7 +172,6 @@ class Skill(MongoDocument, ResponseModel):
     )
 
     # Logical storage path (JuiceFS: /skills/{user_id}/{name}).
-    # Field name kept as vfs_path for MongoDB doc back-compat.
     vfs_path: str = Field(..., description="Logical storage path for this skill")
 
     # Installation tracking
@@ -176,7 +181,7 @@ class Skill(MongoDocument, ResponseModel):
         default=None, description="Original source for updates (GitHub URL, etc.)"
     )
     installed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    updated_at: datetime | None = Field(default=None)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     # Files in the skill directory (relative paths)
     files: list[str] = Field(
@@ -194,19 +199,34 @@ class Skill(MongoDocument, ResponseModel):
     def validate_description(cls, v: str) -> str:
         return _validate_skill_description(v)
 
-    @field_serializer("installed_at", "updated_at")
-    def serialize_datetime(self, value: datetime | None) -> str | None:
-        return value.isoformat() if value else None
+    @field_validator("integration_id")
+    @classmethod
+    def _integration_runs_a_subagent(cls, v: str | None) -> str | None:
+        integration_target(v)
+        return v
+
+    @computed_field(  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+        description="Target agent: 'executor', or an integration agent_name (gmail_agent, github_agent, etc.)"
+    )
+    @property
+    def target(self) -> str:
+        """Return the agent_name this skill runs under."""
+        return integration_target(self.integration_id)
+
+    @field_serializer("installed_at", "updated_at", when_used="json")
+    def serialize_datetime(self, value: datetime) -> str:
+        return value.isoformat()
 
 
 class SkillUpdate(BaseModel):
     """Editable fields of a stored skill (metadata patch). ``updated_at`` is
-    stamped by the repository, not passed here."""
+    stamped by the repository, not passed here. Only the fields set are written, so
+    integration_id=None retargets to the executor."""
 
     model_config = ConfigDict(extra="forbid")
 
     description: str | None = None
-    target: str | None = None
+    integration_id: str | None = None
     body_content: str | None = None
     source_url: str | None = None
     license: str | None = None
@@ -215,11 +235,6 @@ class SkillUpdate(BaseModel):
     allowed_tools: list[str] | None = None
     files: list[str] | None = None
     enabled: bool | None = None
-
-
-# Backward-compat alias — existing code that imports InstalledSkill still works
-# during the transition. Once all callers are updated, this can be removed.
-InstalledSkill = Skill
 
 
 class SkillInlineCreateRequest(BaseModel):

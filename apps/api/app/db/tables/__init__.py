@@ -1,0 +1,47 @@
+"""Every Postgres table, one module per domain; metadata is the whole schema Alembic owns."""
+
+from app.db.postgresql import Base
+from app.db.tables import (
+    automation,
+    billing,
+    briefings,
+    browser_sandbox,
+    content,
+    conversations,
+    devices,
+    identity,
+    integrations,
+    memory,
+    notifications,
+    oauth,
+    outbox,
+    productivity,
+    release,
+    rollback_log,
+    usage,
+    vectors,
+)
+from app.db.tables.schema_rules import apply_schema_rules
+
+TABLE_MODULES = (
+    oauth,
+    devices,
+    memory,
+    identity,
+    conversations,
+    productivity,
+    automation,
+    briefings,
+    billing,
+    usage,
+    integrations,
+    content,
+    notifications,
+    browser_sandbox,
+    release,
+    outbox,
+    rollback_log,
+    vectors,
+)
+metadata = Base.metadata
+apply_schema_rules(Base, metadata)

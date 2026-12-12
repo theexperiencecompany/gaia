@@ -76,6 +76,7 @@ members = [
   "libs",
   "apps/api",
   "apps/voice-agent",
+  "tools/db-migration",
 ]
 
 # vulture — Python dead-code detection (scripts/dead-code-check.sh + CI).
@@ -89,7 +90,7 @@ members = [
 # (matched globally, so keep it tiny). Never suppress a real finding — delete it.
 [tool.vulture]
 min_confidence = 60
-paths = ["apps/api", "apps/voice-agent", "libs/shared/py"]
+paths = ["apps/api", "apps/voice-agent", "libs/shared/py", "tools/db-migration/src"]
 exclude = [
   "*/tests/*",
   "*/test_*.py",
@@ -118,11 +119,13 @@ ignore_decorators = [
   "@app.websocket", # Starlette websocket handlers — registered via decorator (browser host)
   "@app.middleware", # Starlette HTTP middleware — registered via decorator (browser host)
   "@override",      # typing.override: a base-class hook the framework dispatches to
+  "@computed_field", # Pydantic serializes it into the response (the web reads it)
 ]
 ignore_names = [
   "model_config",   # Pydantic v2 config attribute (set on every model)
   "Config",         # Pydantic v1-style inner config class (framework-reserved name)
   "dispatch",       # Starlette BaseHTTPMiddleware.dispatch override
+  "do_POST",        # http.server BaseHTTPRequestHandler hook, called per POST by the server
   "__getattr__",    # module-level dunder called by Python's import machinery
   "__instancecheck__",  # metaclass dunder called by isinstance()
   "wrap_tools",     # AgenticProvider abstract-method override (called by Composio SDK)
@@ -134,11 +137,14 @@ ignore_names = [
   "on_llm_error",  # LangChain BaseCallbackHandler override (called by the framework)
   "_llm_type",      # LangChain BaseChatModel abstract member: required to subclass,
   "_generate",      # dispatched by the framework, never called by our code
+  "process_bind_param",   # SQLAlchemy TypeDecorator override (called by the framework)
+  "process_result_value", # SQLAlchemy TypeDecorator override (called by the framework)
   "reindex_note",   # notes repair API consumed only by unit tests (vulture excludes tests)
   "reclassify_all", # rescore CLI surface consumed only by unit tests (vulture excludes tests)
   "render_by_suite",  # rescore report helper consumed only by unit tests (vulture excludes tests)
   "contract_failures",  # prompt-contract API consumed only by test_prompt_contracts.py (vulture excludes tests)
   "reset_captured_loop",  # server-loop test cleanup consumed only by unit tests (vulture excludes tests)
+  "downgrade",      # Alembic revision entry point, called by name by `alembic downgrade`
 ]
 
 # ---------------------------------------------------------------------------
@@ -332,11 +338,6 @@ ignore = [
   "S112",   # try-except-continue
   "S603",   # subprocess input
   "S607",   # partial-path subprocess
-  # Datetime tzinfo — we standardize on UTC via wrappers; existing call sites are safe.
-  "DTZ001",
-  "DTZ005",  # datetime.now() without tz — UTC wrappers standardize call sites
-  "DTZ006",  # datetime.fromtimestamp() naive — same UTC-wrapper migration
-  "DTZ007",  # fromisoformat() naive input — parsed values normalized upstream
   # Performance suggestions that hurt readability.
   "PERF401", # use list.extend
   # Whitespace-only lines (mostly in docstrings/quotes).
@@ -389,8 +390,6 @@ ignore = [
   # Pylint refactor-style suggestions.
   "PLR1714", # use `in` for multiple comparisons (readability is fine as-is)
   # FURB micro-rules.
-  # Datetime extras — codebase has legacy date.today() / datetime.today() calls.
-  "DTZ002",  # datetime.today()
   # Comprehension micro-rules.
   "C416",    # unnecessary comprehension
   # Function in loop captures variable.
@@ -453,7 +452,6 @@ unfixable = [
 "apps/api/app/agents/tools/executor_tool.py" = ["PLR0913"]  # @tool args are the model-facing tool schema, not reducible complexity: call_executor's brief (task, acceptance criteria, desired outcome, time horizon, defaults, approval, bound todo) is what the model fills in, and nesting it would hide each field from the schema (same as todo_tool.py and tracked_todo_tools.py)
 "apps/api/app/agents/middleware/subagent.py" = ["PLR0913"]  # spawn_subagent's @tool args are the model-facing tool schema (task, context, background, integration_ids) plus the injected call id, state and config, not reducible complexity (same as executor_tool.py)
 "apps/api/app/agents/tools/tracked_todo_tools.py" = ["PLR0913"]  # @tool args are the model-facing tool schema, not reducible complexity; PLR0911/0912 stay enforced (update_tracked_todo was refactored to satisfy them)
-"apps/api/app/db/repositories/todos.py" = ["PLR0912"]  # _list_filter predates this change; the triggers feature only adds subscription finders to this file
 "apps/api/app/agents/tools/integrations/calendar_tool.py" = ["PLR0912", "PLR0915"]  # register_calendar_custom_tools is a registration factory whose PLR0915 statement count is just its ~10 nested @custom_tool bodies (inherent to the pattern). The individual tool bodies (CUSTOM_GET_DAY_SUMMARY / CUSTOM_CREATE_EVENT) are branch-heavy Google-payload builders; extracting their loops adds indirection the mutation gate can't test (debug-log calls, tz-sensitive ids). The loop-dispatch fix only touches _run_sync, so this predates it.
 "apps/api/app/services/outbound_delivery.py" = ["PLR0913"]  # publish_outbound_file predates this change; the reminder/proactive-delivery feature only adds channel-targeted delivery to publish_outbound_message here
 "apps/api/app/services/todos/todo_service.py" = ["PLR0913"]  # get_all_todos predates this change; the triggers feature only adds subscription teardown-on-delete here
@@ -505,10 +503,6 @@ unfixable = [
 # keyword arguments (tests/unit/services/test_trigger_service.py), so every
 # concrete handler must keep the full parameter list even when it only
 # branches on a subset -- verified per-file against body + test call sites.
-# ANN401: passes through unchanged to pymongo.Collection.create_index(**kwargs),
-# whose own upstream signature is Any (heterogeneous index options: unique,
-# name, expireAfterSeconds, partialFilterExpression, ...). Verified against
-# the installed pymongo source.
 # ARG001: LangGraph injects `store: BaseStore` positionally into these
 # functions at graph-execution time (verified against LangGraph's call
 # convention) -- confirmed unused-but-required, not dead code.
@@ -555,6 +549,7 @@ unfixable = [
 # ARG001: ARQ's mandated first positional param on every registered task
 # (app/worker.py's WorkerSettings.functions/cron_jobs).
 "apps/api/app/services/notification/channels/email.py" = ["ARG002"]  # ChannelAdapter protocol requires `notification`; this adapter always claims delivery
+"apps/api/app/db/tables/columns.py" = ["ARG002"]  # EnumText overrides TypeDecorator.process_*_value, whose dialect argument SQLAlchemy always passes
 # ARG001: ARQ injects the job context (`ctx`) into every task function; the
 # nurture task doesn't use it.
 # ANN401: ARQ's job API is dynamically typed — enqueue_worker_job forwards an
@@ -593,6 +588,7 @@ unfixable = [
   "PT004",
   "PT011",
   "PT015",
+  "DTZ",     # tests build naive datetimes on purpose to pin how naive input is handled
 ]
 # PT028: test_mcp_connection is a FastAPI route ("Test connection to an MCP
 # server"), not a test. Its Depends() default is required by the framework,
@@ -674,6 +670,10 @@ disallow_untyped_defs = true
 # Enforced globally — the tree is already at zero violations.
 disallow_incomplete_defs = true
 disallow_untyped_calls = false
+# Third-party APIs with no annotations the strict island calls into: redis-py's command
+# entry points and SQLAlchemy's Postgres dialect constructor. mypy matches a call here by
+# its full name, which a super() call has none of, so overrides call the base by name.
+untyped_calls_exclude = ["redis.asyncio.client", "sqlalchemy.dialects.postgresql"]
 disallow_untyped_decorators = false
 disallow_any_generics = false
 warn_return_any = true
@@ -713,7 +713,7 @@ warn_no_return = true
 # (Type-Safety Layer 2).
 [[tool.mypy.overrides]]
 module = [
-  "app.db.repositories.*",
+  "app.db.*",
   "app.models.notes_models",
   "app.models.browser_models",
   "app.models.todo_models",
@@ -723,6 +723,7 @@ module = [
   "app.models.conversation_models",
   "app.models.payment_models",
   "app.models.usage_models",
+  "app.models.llm_call_models",
   "app.models.search_models",
   "app.models.user_instructions_models",
   "app.models.user_models",
@@ -731,7 +732,6 @@ module = [
   "app.models.integration_models",
   "app.models.calendar_models",
   "app.models.files_models",
-  "app.models.blog_models",
   "app.models.bot_models",
   "app.models.sandbox_models",
   "app.models.support_models",

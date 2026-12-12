@@ -4,18 +4,20 @@ Usage tracking API endpoints.
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.v1.dependencies.oauth_dependencies import get_user_id
+from app.api.v1.dependencies.oauth_dependencies import get_current_user, get_user_id
 from app.config.rate_limits import FEATURE_LIMITS, get_feature_info
 from app.models.usage_models import (
     HistoryFeatureUsage,
     HistoryUsagePeriod,
     UsageHistoryEntry,
 )
+from app.models.user_models import AuthenticatedUser
 from app.schemas.usage import UsageActivityResponse, UsageSummary
 from app.services.analytics_service import capture
 from app.services.usage_activity import get_activity
 from app.services.usage_service import UsageService
 from app.services.usage_summary import build_usage_summary
+from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.billing import UsageQueried
 from shared.py.wide_events import log
@@ -105,11 +107,12 @@ async def get_usage_history(
 async def get_usage_activity(
     days: int = Query(default=365, ge=1, le=366, description="Trailing window in days"),
     user_id: str = Depends(get_user_id),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> UsageActivityResponse:
     """Daily activity for the heatmap: per-day actions and tokens, streak, and standing."""
     log.set(operation="get_usage_activity", period=f"{days}d")
     try:
-        result = await get_activity(user_id, days)
+        result = await get_activity(user_id, days, Timezone.parse_strict(user.timezone))
         log.set(outcome="success")
         return result
     except Exception as e:

@@ -1,6 +1,7 @@
 /**
  * Restore flow — put back apps/api/.env (the key the stored credentials are
- * encrypted under), then re-load the MongoDB and PostgreSQL dumps and volumes.
+ * encrypted under), then re-load the PostgreSQL dump and volumes. A backup
+ * taken before GAIA moved to PostgreSQL holds a MongoDB dump and is refused.
  *
  * Mirrors `backup/flow.ts`: validates the files, then runs the container commands.
  *
@@ -10,8 +11,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execa } from "execa";
-import { backupFileSet, latestBackupStamp } from "../../lib/backup-files.js";
-import type { ComposePhase } from "../../lib/compose-progress.types.js";
+import {
+  backupFileSet,
+  latestBackupStamp,
+  legacyMongoDump,
+} from "../../lib/backup-files.js";
 import {
   describeDockerProblem,
   getDockerAccess,
@@ -31,21 +35,24 @@ import {
   type VolumeFile,
   volumeRestoreScript,
 } from "../../lib/volume-backups.js";
+import {
+  pendingUpgrades,
+  stopWriters,
+  upgradeInstall,
+} from "../../upgrades/runner.js";
+import type {
+  ResolvedRestoreFiles,
+  RestoreOptions,
+  RestoreOutcome,
+  RestoreReporter,
+} from "./flow.types.js";
 
-export interface RestoreOptions {
-  mongoFile?: string;
-  postgresFile?: string;
-  /** The backup's apps/api/.env; its INSTANCE_SECRET decrypts the Mongo dump's credentials. */
-  apiEnvFile?: string;
-  fromDir?: string;
-  dryRun?: boolean;
-}
-
-export interface ResolvedRestoreFiles {
-  mongoFile?: string;
-  postgresFile?: string;
-  apiEnvFile?: string;
-  volumeFiles: VolumeFile[];
+/** Why a backup taken before GAIA moved to PostgreSQL is refused, and the way through. */
+export function legacyBackupMessage(mongoDump: string): string {
+  return (
+    `This backup is from before GAIA moved to PostgreSQL: its data is a MongoDB dump (${path.basename(mongoDump)}) this version can't load.\n` +
+    "Restore it with the GAIA release that took it, then run 'gaia update': it moves the data into PostgreSQL."
+  );
 }
 
 export function resolveRestoreFiles(
@@ -61,14 +68,13 @@ export function resolveRestoreFiles(
     const present = (file: string): string | undefined =>
       fs.existsSync(file) ? file : undefined;
     return {
-      mongoFile: options.mongoFile ?? present(files.mongoFile),
       postgresFile: options.postgresFile ?? present(files.postgresFile),
       apiEnvFile: options.apiEnvFile ?? present(files.apiEnvFile),
       volumeFiles: files.volumeFiles.filter((v) => fs.existsSync(v.file)),
+      legacyMongoDump: legacyMongoDump(dir, stamp),
     };
   }
   return {
-    mongoFile: options.mongoFile,
     postgresFile: options.postgresFile,
     apiEnvFile: options.apiEnvFile,
     volumeFiles: [],
@@ -77,23 +83,18 @@ export function resolveRestoreFiles(
 
 /** What a restore of these files cannot guarantee, said before it runs. */
 export function restoreWarnings(files: ResolvedRestoreFiles): string[] {
-  if (!files.mongoFile || files.apiEnvFile) return [];
+  if (!files.postgresFile || files.apiEnvFile) return [];
   return [
-    "Restoring MongoDB without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
+    "Restoring PostgreSQL without the backup's apps/api/.env: the stored provider credentials decrypt only under the INSTANCE_SECRET they were saved with. " +
       "If this install's apps/api/.env is not the one the dump was taken with, they will not decrypt. Pass the backup's api-env-<stamp>.env with --env, or restore with --from <dir>.",
   ];
 }
 
 export function getRestoreCommands(files: ResolvedRestoreFiles): string[] {
-  const { mongoFile, postgresFile, apiEnvFile, volumeFiles } = files;
+  const { postgresFile, apiEnvFile, volumeFiles } = files;
   const cmds: string[] = [];
   if (apiEnvFile) {
     cmds.push(`install -m 600 ${apiEnvFile} ../../apps/api/.env`);
-  }
-  if (mongoFile) {
-    cmds.push(
-      `docker compose -f docker-compose.selfhost.yml exec -T mongo mongorestore --archive --gzip --drop < ${mongoFile}`,
-    );
   }
   if (postgresFile) {
     cmds.push(
@@ -117,28 +118,20 @@ export function restoreParts(
 ): { id: string; label: string }[] {
   return [
     ...(files.apiEnvFile ? [{ id: "settings", label: "Settings" }] : []),
-    ...(files.mongoFile ? [{ id: "mongo", label: "MongoDB" }] : []),
     ...(files.postgresFile ? [{ id: "postgres", label: "PostgreSQL" }] : []),
     ...files.volumeFiles.map((v) => ({ id: v.volume, label: v.label })),
   ];
 }
 
-/** What a restore tells its caller as it goes. */
-export interface RestoreReporter {
-  /** The id of each restoreParts entry as the restore starts on it. */
-  onPart: (id: string) => void;
-  /** The restart: compose's phases, once every part is back. */
-  onRestart: (phase: ComposePhase) => void;
-}
-
 /**
- * Put the backup's files back, then restart the stack so it loads them.
- * Returns the install it restored into and how many services the restart started.
+ * Put the backup's files back, then restart the stack so it loads them. Data
+ * that predates an upgrade step stays as restored, with the server stopped,
+ * so it can either be upgraded ('gaia up') or opened by an older release.
  */
 export async function runRestore(
   options: RestoreOptions,
   report: RestoreReporter,
-): Promise<{ repoPath: string; startedServices: number }> {
+): Promise<RestoreOutcome> {
   const repoPath = findInstallRoot();
   if (!repoPath) {
     throw new Error(
@@ -154,9 +147,13 @@ export async function runRestore(
   }
 
   const resolved = resolveRestoreFiles(options);
-  const { mongoFile, postgresFile, apiEnvFile, volumeFiles } = resolved;
+  const { postgresFile, apiEnvFile, volumeFiles } = resolved;
 
-  if (!mongoFile && !postgresFile && !apiEnvFile && volumeFiles.length === 0) {
+  if (resolved.legacyMongoDump) {
+    throw new Error(legacyBackupMessage(resolved.legacyMongoDump));
+  }
+
+  if (!postgresFile && !apiEnvFile && volumeFiles.length === 0) {
     throw new Error(
       "No backup to restore was given.\nPoint at the folder 'gaia backup' saved to: gaia restore --from <folder>",
     );
@@ -164,8 +161,6 @@ export async function runRestore(
 
   if (apiEnvFile && !fs.existsSync(apiEnvFile))
     throw new Error(`apps/api/.env backup not found: ${apiEnvFile}`);
-  if (mongoFile && !fs.existsSync(mongoFile))
-    throw new Error(`Mongo backup not found: ${mongoFile}`);
   if (postgresFile && !fs.existsSync(postgresFile))
     throw new Error(`Postgres backup not found: ${postgresFile}`);
   for (const { label, file } of volumeFiles) {
@@ -173,7 +168,9 @@ export async function runRestore(
       throw new Error(`${label} backup not found: ${file}`);
   }
 
-  if (options.dryRun) return { repoPath, startedServices: 0 };
+  if (options.dryRun) {
+    return { repoPath, startedServices: 0, pendingUpgrades: [] };
+  }
 
   const access = await getDockerAccess();
   if (access !== "ready") {
@@ -186,34 +183,6 @@ export async function runRestore(
   if (apiEnvFile) {
     report.onPart("settings");
     restoreApiEnv(apiEnvFile, repoPath);
-  }
-
-  if (mongoFile) {
-    report.onPart("mongo");
-    try {
-      const proc = execa(
-        "docker",
-        [
-          "compose",
-          "-f",
-          SELFHOST_COMPOSE_FILE,
-          "exec",
-          "-T",
-          "mongo",
-          "mongorestore",
-          "--archive",
-          "--gzip",
-          "--drop",
-        ],
-        { cwd: dockerDir, stdin: "pipe", stderr: "pipe" },
-      );
-      const read = fs.createReadStream(mongoFile);
-      if (!proc.stdin) throw new Error("Failed to pipe mongo restore stdin");
-      read.pipe(proc.stdin);
-      await proc;
-    } catch (e) {
-      throw new Error(`MongoDB wasn't restored: ${(e as Error).message}`);
-    }
   }
 
   if (postgresFile) {
@@ -272,7 +241,37 @@ export async function runRestore(
     }
   }
 
-  // Volumes: alpine tar restores mirroring backup (lib/volume-backups.ts).
+  await restoreVolumes(volumeFiles, dockerDir, report);
+
+  const install = upgradeInstall(repoPath);
+  const pending = await pendingUpgrades(install);
+  if (pending.length > 0) {
+    await stopWriters(install);
+    return {
+      repoPath,
+      startedServices: 0,
+      pendingUpgrades: pending.map((step) => step.label),
+    };
+  }
+
+  // The `gaia start` path: the same compose files (the code sandbox included),
+  // and compose recreates every container whose env files changed.
+  const { startedServices } = await startServices(
+    repoPath,
+    "selfhost",
+    undefined,
+    readDockerComposePortOverrides(repoPath),
+    report.onRestart,
+  );
+  return { repoPath, startedServices, pendingUpgrades: [] };
+}
+
+/** Put each volume's tarball back: alpine tar restores mirroring backup (lib/volume-backups.ts). */
+async function restoreVolumes(
+  volumeFiles: VolumeFile[],
+  dockerDir: string,
+  report: RestoreReporter,
+): Promise<void> {
   // A missing volume is created implicitly by `docker run -v`.
   for (const { file, volume, label } of volumeFiles) {
     report.onPart(volume);
@@ -297,17 +296,6 @@ export async function runRestore(
       throw new Error(`${label} wasn't restored: ${(e as Error).message}`);
     }
   }
-
-  // The `gaia start` path: the same compose files (the code sandbox included),
-  // and compose recreates every container whose env files changed.
-  const { startedServices } = await startServices(
-    repoPath,
-    "selfhost",
-    undefined,
-    readDockerComposePortOverrides(repoPath),
-    report.onRestart,
-  );
-  return { repoPath, startedServices };
 }
 
 /**

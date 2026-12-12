@@ -50,10 +50,10 @@ from app.constants.memory import (
 )
 from app.core.provider_registration import boot_process
 from app.db.postgresql import close_postgresql_db
+from app.db.tables.memory import MemoryRecord
 from app.memory import pg_store
 from app.memory.consolidation import consolidate, render_agenda_document
 from app.memory.management import forget_memory
-from app.models.memory_db_models import MemoryRecord
 from shared.py.analytics.catalog.attribution import Trigger
 from shared.py.analytics.context import analytics_context, worker_context
 

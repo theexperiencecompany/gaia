@@ -62,7 +62,6 @@ def _make_skill_mock(**overrides) -> Skill:
         "user_id": "507f1f77bcf86cd799439011",
         "name": "my-skill",
         "description": "A test skill",
-        "target": "executor",
         "license": None,
         "compatibility": None,
         "metadata": {},
@@ -73,7 +72,7 @@ def _make_skill_mock(**overrides) -> Skill:
         "source": "github",
         "source_url": "https://github.com/org/repo",
         "installed_at": datetime(2025, 1, 1, tzinfo=UTC),
-        "updated_at": None,
+        "updated_at": datetime(2025, 1, 1, tzinfo=UTC),
         "files": ["SKILL.md"],
     }
     base.update(overrides)
@@ -174,7 +173,7 @@ class TestInstallFromGitHub:
     """Tests for the install skill from GitHub endpoint."""
 
     async def test_install_with_skill_path_returns_201(self, client: AsyncClient):
-        mock_skill = _make_skill_mock(target="gmail_agent")
+        mock_skill = _make_skill_mock(integration_id="gmail")
         with (
             patch(
                 "app.api.v1.endpoints.skills.get_skill_targets",
@@ -318,7 +317,7 @@ class TestInstallInline:
     """Tests for the create inline skill endpoint."""
 
     async def test_create_inline_skill_returns_201(self, client: AsyncClient):
-        mock_skill = _make_skill_mock(source="inline", target="gmail_agent")
+        mock_skill = _make_skill_mock(source="inline", integration_id="gmail")
         with (
             patch(
                 "app.api.v1.endpoints.skills._validate_target",
@@ -425,7 +424,7 @@ class TestNameClashReachesTheClient:
     """
 
     async def test_inline_install_of_a_taken_name_is_a_409(self, client: AsyncClient):
-        existing = _make_skill_mock(name="my-skill", target="gmail_agent")
+        existing = _make_skill_mock(name="my-skill", integration_id="gmail")
         with (
             patch("app.api.v1.endpoints.skills._validate_target", new_callable=AsyncMock),
             patch(
@@ -659,7 +658,7 @@ class TestUninstallSkill:
             patch(
                 _UNINSTALL_SKILL,
                 new_callable=AsyncMock,
-                return_value=_make_skill_mock(target="gmail_agent"),
+                return_value=_make_skill_mock(integration_id="gmail"),
             ) as mock_uninstall,
             patch(_CAPTURE) as mock_capture,
         ):

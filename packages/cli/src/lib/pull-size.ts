@@ -31,7 +31,7 @@ export interface ImageRef {
   reference: string;
 }
 
-/** "mongo:8" → Docker Hub's library/mongo at 8; "ghcr.io/a/b:v1" → ghcr.io's a/b at v1. */
+/** "redis:8" → Docker Hub's library/redis at 8; "ghcr.io/a/b:v1" → ghcr.io's a/b at v1. */
 export function parseImageRef(ref: string): ImageRef {
   const [name = ref, digest] = ref.split("@");
   const slash = name.indexOf("/");

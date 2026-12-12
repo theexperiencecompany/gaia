@@ -5,7 +5,7 @@ OpenRouter's own totals within 0.5%). PostHog used to see graph calls only
 through its LangChain callback ($ai_generation): a copy per nested run, priced
 by PostHog's own table. Here the run is built the production way
 (build_agent_config, build_comms_graph, the real middleware and metering), and
-only the seams are fake: the model, Mongo, Redis and the PostHog client.
+only the seams are fake: the model, Postgres, Redis and the PostHog client.
 """
 
 import asyncio
@@ -14,7 +14,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage
 import pytest
 
@@ -22,11 +21,13 @@ from app.agents.core.graph_builder.build_graph import build_comms_graph
 from app.agents.middleware import accounting
 from app.constants.analytics import POSTHOG_PROVIDER_KEY
 from app.core.lazy_loader import providers
-from app.db.repositories.llm_calls import LLMCallDocument, llm_calls_repository
+from app.db.repositories.llm_calls import llm_calls_repository
 from app.helpers.agent_helpers import AgentIdentity, build_agent_config
+from app.models.llm_call_models import LLMCallDocument
 from app.services import llm_metering
 from app.services.cost_budget import BudgetCheck
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted
+from shared.py.ids import new_object_id
 from tests.helpers import BindableToolsFakeModel
 from tests.integration.agents.test_comms_agent_flow import (
     _common_patches,
@@ -57,7 +58,7 @@ def _posthog_or(real: Callable[[str], Any], posthog_answer: object) -> Callable[
 
 async def _run_one_turn(posthog: MagicMock, ledger: AsyncMock) -> None:
     """Run one comms turn whose single model call is answered by _reply."""
-    user_id = str(ObjectId())
+    user_id = new_object_id()
     patches = _common_patches(_make_catalog_store_mock())
     with (
         patches[0],

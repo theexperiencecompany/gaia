@@ -2,7 +2,7 @@
 
 Real: the send route, the step and the comms graph, the executor graph on the Postgres
 checkpointer, the HIL gate and ledger, the decision route and the conversation log on
-Mongo, the events route's replay. Substituted: both graphs' model (scripted), the tool
+Postgres, the events route's replay. Substituted: both graphs' model (scripted), the tool
 store, the memory engine and the WebSocket fan-out (the e2e step stack).
 
 Not exercised: a real LLM, and a device holding the events stream open (the log replay
@@ -15,9 +15,9 @@ from typing import Any
 from uuid import uuid4
 
 from httpx import AsyncClient
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
+from app.db.repositories.approval_ledger import approval_ledger_repository
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -59,12 +59,10 @@ def _comms() -> list[Any]:
     return [call("call_executor", {"task": ASK}, call_id="tc_exec"), "On it.", NARRATED, NARRATED]
 
 
-async def _ledger(
-    mongo_db: AsyncIOMotorDatabase, approval_id: str
-) -> tuple[str | None, str | None]:
-    row = await mongo_db["approval_ledger"].find_one({"approval_id": approval_id})
+async def _ledger(approval_id: str) -> tuple[str | None, str | None]:
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
     assert row is not None
-    return row["outcome"], row["action"]
+    return row.outcome, row.action
 
 
 async def _ask_and_park(
@@ -76,17 +74,16 @@ async def _ask_and_park(
     return parked, requested
 
 
-@pytest.mark.usefixtures("mongo_db")
+@pytest.mark.usefixtures("pg_engine")
 class TestAnApprovalAChatMessagesWorkAsksFor:
     async def test_the_request_is_logged_on_the_messages_work_and_the_call_waits(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
         """Regression: a chat turn on the step carried no run identity, so the gate let every call through."""
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
         async with open_stack(executor=gated_run([]), comms=_comms()):
@@ -100,17 +97,16 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         assert "flowchart" in requested.description.headline.lower()
         # The gated call did not run: the work ended on the proposal, and the ledger waits.
         assert finished.report == WAITING
-        assert await _ledger(mongo_db, requested.approval_id) == (None, None)
+        assert await _ledger(requested.approval_id) == (None, None)
         assert entries_of(parked, ApprovalDecided) == []
 
     async def test_approving_logs_the_decision_and_resumes_the_work(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
         async with open_stack(executor=gated_run([redeem(), DRAWN]), comms=_comms()):
@@ -132,16 +128,15 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         ]
         assert [finished.report for finished in entries_of(shown, WorkFinished)] == [WAITING, DRAWN]
         # The same outcome on the ledger row, and the action's result beside it.
-        assert await _ledger(mongo_db, requested.approval_id) == ("approved", "executed")
+        assert await _ledger(requested.approval_id) == ("approved", "executed")
 
     async def test_denying_logs_the_decision_and_tells_the_model(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
         executor = gated_run([SKIPPED])
 
@@ -158,7 +153,7 @@ class TestAnApprovalAChatMessagesWorkAsksFor:
         shown = await replayed(conversation_id, owner.user_id)
         (decision,) = entries_of(shown, ApprovalDecided)
         assert (decision.outcome, decision.decider) == ("denied", "user")
-        assert await _ledger(mongo_db, requested.approval_id) == ("denied", None)
+        assert await _ledger(requested.approval_id) == ("denied", None)
         told = " ".join(str(m.content) for prompt in executor.prompts[before:] for m in prompt)
         assert FEEDBACK in told
         assert entries_of(shown, WorkFinished)[-1].report.startswith(SKIPPED)

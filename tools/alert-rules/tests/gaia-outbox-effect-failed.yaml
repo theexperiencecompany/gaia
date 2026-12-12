@@ -1,0 +1,38 @@
+# gaia-outbox-effect-failed — fires when any outbox effect ran out of retries in the last hour.
+#
+# gaia_outbox_effect_total{effect,outcome} counts every outbox attempt; every series exists
+# at 0 from process start. A retried attempt is not a failure: only outcome="failed" counts.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-outbox-effect-failed fires on one row given up on
+    interval: 1m
+    input_series:
+      - series: 'gaia_outbox_effect_total{effect="subscription_welcome_email",outcome="failed"}'
+        values: '0x20 1x40'
+      - series: 'gaia_outbox_effect_total{effect="subscription_welcome_email",outcome="done"}'
+        values: '0+2x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: gaia-outbox-effect-failed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: api
+            exp_annotations:
+              description: >-
+                A committed change owed an effect that never ran: a welcome email, a workflow pause or resume, an inbox desk, the paid state in PostHog or a support email. The row stays in the outbox table with status failed and its last_error; the "Outbox effect failed for good" log line names the row id, effect and error. Fix the cause, then set the row back to pending with attempts 0 to run it again.
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-outbox-effect-failed
+
+  - name: gaia-outbox-effect-failed stays quiet while effects only retry
+    interval: 1m
+    input_series:
+      - series: 'gaia_outbox_effect_total{effect="paid_person_sync",outcome="failed"}'
+        values: '0x60'
+      - series: 'gaia_outbox_effect_total{effect="paid_person_sync",outcome="retried"}'
+        values: '0+1x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: gaia-outbox-effect-failed
+        exp_alerts: []

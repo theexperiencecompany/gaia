@@ -9,7 +9,6 @@ three or more turns.
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-from bson import ObjectId
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 import pytest
 
@@ -22,6 +21,7 @@ from app.memory.ingestion import RetainedMemory
 from app.models.integration_models import UserIntegrationCapabilities
 from app.models.integrations.weather import WeatherLocation, WeatherReport
 from app.models.memory_models import MemoryEntry
+from shared.py.ids import new_object_id
 from tests.helpers import create_fake_llm, create_fake_llm_with_tool_calls
 
 # ---------------------------------------------------------------------------
@@ -37,7 +37,7 @@ def _thread_config() -> dict:
             "thread_id": thread_id,
             "conversation_id": thread_id,
             "stream_id": str(uuid4()),
-            "user_id": str(ObjectId()),
+            "user_id": new_object_id(),
         }
     }
 

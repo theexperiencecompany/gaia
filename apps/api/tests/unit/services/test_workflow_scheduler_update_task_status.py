@@ -73,14 +73,14 @@ class TestUpdateTaskStatusBuildsTheRearm:
             "wf_1",
             ScheduledTaskStatus.SCHEDULED,
             user_id=None,
-            rearm=TaskRearm(scheduled_at=UNSET, occurrence_count=None, repeat=None, next_run=UNSET),
+            rearm=TaskRearm(scheduled_at=UNSET, occurrence_count=None),
         )
 
     async def test_the_rearm_reaches_the_repository_unchanged(
         self, scheduler: WorkflowScheduler
     ) -> None:
         """None for scheduled_at is a real clear and must not be turned back into UNSET."""
-        rearm = TaskRearm(scheduled_at=None, occurrence_count=3, repeat="0 9 * * *")
+        rearm = TaskRearm(scheduled_at=None, occurrence_count=3)
         mock_set_status = AsyncMock(return_value=True)
         with patch(
             "app.services.workflow.scheduler.workflow_repository.set_status", mock_set_status
@@ -144,7 +144,7 @@ class TestUpdateTaskStatusOutcomes:
         with (
             patch(
                 "app.services.workflow.scheduler.workflow_repository.set_status",
-                new=AsyncMock(side_effect=RuntimeError("mongo exploded")),
+                new=AsyncMock(side_effect=RuntimeError("db exploded")),
             ),
             patch("app.services.workflow.scheduler.log") as mock_log,
         ):
@@ -156,7 +156,7 @@ class TestUpdateTaskStatusOutcomes:
         mock_log.error.assert_called_once()
         assert mock_log.error.call_args.kwargs == {
             "task_id": "wf_1",
-            "error": "mongo exploded",
+            "error": "db exploded",
             "error_type": "RuntimeError",
             "user_id": "user-1",
         }

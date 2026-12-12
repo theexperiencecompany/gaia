@@ -27,12 +27,13 @@ from app.constants.memory import (
     PRECOMPUTED_RECALL_TTL,
 )
 from app.db.redis import redis_cache
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.embeddings.engine import embed_query
-from app.memory import pg_store, vector_store
+from app.memory import pg_store
 from app.memory.engine import memory_engine
 from app.memory.retrieval import build_entries, tokenize
-from app.models.memory_db_models import MemoryRecord
 from app.models.memory_models import MemoryEntry
 from app.services.latency_metrics import observe_fast_recall_semantic_missed
 from app.utils.background_tasks import spawn_background_task
@@ -51,10 +52,12 @@ def fts_tokens(query: str) -> list[str]:
 
 
 async def _semantic_ids(user_id: str, query: str) -> list[str]:
-    if not hosted.configured() or not await vector_store.has_memories(user_id, MEMORY_VECTOR_MODEL):
+    if not hosted.configured() or not await memory_vectors.has_memories(
+        user_id, MEMORY_VECTOR_MODEL
+    ):
         return []
     vector = await embed_query(query, interactive=True)
-    hits = await vector_store.nearest_memories(
+    hits = await memory_vectors.nearest_memories(
         user_id,
         MEMORY_VECTOR_MODEL,
         vector,

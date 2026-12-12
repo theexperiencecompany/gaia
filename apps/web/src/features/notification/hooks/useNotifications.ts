@@ -19,6 +19,7 @@ import { NOTIFICATION_PAGE_SIZE } from "@/features/notification/constants";
 import { toast } from "@/lib/toast";
 import { NotificationsAPI } from "@/services/api/notifications";
 import {
+  type DeliveryChannelType,
   NotificationStatus,
   type NotificationView,
   type UseNotificationsOptions,
@@ -33,7 +34,7 @@ interface UseNotificationsReturn {
   archiveNotification: (id: string) => Promise<void>;
   bulkMarkAsRead: (ids: string[]) => Promise<void>;
   bulkArchive: (ids: string[]) => Promise<void>;
-  markAllAsRead: (channelType?: string) => Promise<void>;
+  markAllAsRead: (channelType?: DeliveryChannelType) => Promise<void>;
   unreadCount: number;
   /** True when the shared store hit its fetch cap, so `unreadCount` may
    * undercount — an older delivered notification could exist past the loaded
@@ -64,7 +65,7 @@ const EMPTY: NotificationView[] = [];
  */
 function markDeliveredAsReadInCache(
   queryClient: QueryClient,
-  channelType?: string | null,
+  channelType?: DeliveryChannelType | null,
 ): void {
   const ids = new Set<string>();
   for (const [, page] of snapshotNotificationPages(queryClient)) {
@@ -156,9 +157,9 @@ export function useNotifications(
   // Server-side mark-all (every delivered notification, not just the loaded
   // page); the cache is patched optimistically for what is loaded.
   const markAllAsReadMutation = useMutation({
-    mutationFn: (channelType?: string) =>
+    mutationFn: (channelType?: DeliveryChannelType) =>
       NotificationsAPI.markAllAsRead(channelType),
-    onMutate: async (channelType?: string) => {
+    onMutate: async (channelType?: DeliveryChannelType) => {
       await queryClient.cancelQueries({ queryKey: notificationKeys.all });
       const snapshot = snapshotNotificationPages(queryClient);
       markDeliveredAsReadInCache(queryClient, channelType);
@@ -237,7 +238,7 @@ export function useNotifications(
   );
 
   const markAllAsRead = useCallback(
-    async (channelTypeFilter?: string) => {
+    async (channelTypeFilter?: DeliveryChannelType) => {
       await markAllAsReadMutation
         .mutateAsync(channelTypeFilter)
         .catch(() => undefined);

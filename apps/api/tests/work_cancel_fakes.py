@@ -1,6 +1,6 @@
 """A conversation with every kind of live work, on real Redis keys, for the stop paths to cancel.
 
-Only the approval stores are faked (Mongo-backed); the executor lock, inbox, subagent
+Only the approval stores are faked (Postgres-backed); the executor lock, inbox, subagent
 registry and browser job are the real Redis records each stop reads.
 """
 

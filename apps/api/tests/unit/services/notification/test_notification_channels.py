@@ -1,6 +1,6 @@
 """Channel adapter unit tests: the base status helpers, the CommonMark a chat app is sent and how a post maps to a status.
 
-Delivery itself (publish, DM session, Notice) is proven against real Mongo in
+Delivery itself (publish, DM session, Notice) is proven against real Postgres in
 tests/integration/real/test_notify_pipeline_real.py.
 """
 
@@ -59,12 +59,12 @@ def _make_request(
 ) -> NotificationRequest:
     resolved_channels: list[ChannelConfig]
     if channels is _SENTINEL:
-        resolved_channels = [ChannelConfig(channel_type="inapp", enabled=True)]
+        resolved_channels = [ChannelConfig(channel_type=NotificationChannel.INAPP, enabled=True)]
     else:
         resolved_channels = channels
     return NotificationRequest(
         id="notif-1",
-        user_id="user-1",
+        user_id="c6c289e49e9c05b214586038",
         source=NotificationSourceEnum.AI_TODO_ADDED,
         type=NotificationType.INFO,
         priority=2,
@@ -185,7 +185,11 @@ class TestExternalPlatformTransform:
         assert content.text == "**Workflow Done**\nCompleted in 30s"
 
 
-LINKED_USER = UserDocument(id="user-1", platform_links={"discord": {"id": "dc-7"}})
+LINKED_USER = UserDocument(
+    email="user@example.com",
+    id="c6c289e49e9c05b214586038",
+    platform_links={"discord": {"id": "dc-7"}},
+)
 EXTERNAL = "app.services.notification.channels.external"
 
 
@@ -209,10 +213,12 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.PUBLISHED,
             ) as post,
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
         kwargs = post.await_args.kwargs
-        assert kwargs["user"].user_id == "user-1"
+        assert kwargs["user"].user_id == "c6c289e49e9c05b214586038"
         assert kwargs["channel"] == ChatChannel(
             source=ConversationSource.DISCORD, platform_user_id="dc-7", basis="priority"
         )
@@ -230,13 +236,19 @@ class TestExternalPlatformDeliver:
         with (
             patch(
                 f"{EXTERNAL}.user_repository.get",
-                AsyncMock(return_value=UserDocument(id="user-1")),
+                AsyncMock(
+                    return_value=UserDocument(
+                        email="user@example.com", id="c6c289e49e9c05b214586038"
+                    )
+                ),
             ) as get,
             patch(f"{EXTERNAL}.post_to_platform_chat", new_callable=AsyncMock) as post,
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
-        get.assert_awaited_once_with("user-1")
+        get.assert_awaited_once_with("c6c289e49e9c05b214586038")
         post.assert_not_awaited()
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is True
@@ -244,7 +256,9 @@ class TestExternalPlatformDeliver:
 
     async def test_blank_text_is_skipped_without_a_lookup(self) -> None:
         with patch(f"{EXTERNAL}.user_repository.get", new_callable=AsyncMock) as get:
-            status = await DiscordChannelAdapter().deliver(_payload("  "), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("  "), "c6c289e49e9c05b214586038"
+            )
 
         get.assert_not_awaited()
         assert status.skipped is True
@@ -259,7 +273,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.DEFERRED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
 
         assert status.status == NotificationStatus.PENDING
         assert status.skipped is False
@@ -274,7 +290,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.SKIPPED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is True
         assert status.error_message == "discord: not linked or nothing to send"
@@ -290,7 +308,9 @@ class TestExternalPlatformDeliver:
                 return_value=OutboundResult.FAILED,
             ),
         ):
-            status = await DiscordChannelAdapter().deliver(_payload("hello"), "user-1")
+            status = await DiscordChannelAdapter().deliver(
+                _payload("hello"), "c6c289e49e9c05b214586038"
+            )
         assert status.status == NotificationStatus.FAILED
         assert status.skipped is False
         assert status.error_message == "discord: outbound post failed"
@@ -413,10 +433,13 @@ class TestConversationChannel:
             patch(f"{_CONVERSATION}.runtime_ports", return_value=ports),
             patch(f"{_CONVERSATION}.accept", new=AsyncMock()) as accept,
         ):
-            result = await ConversationChannelAdapter().deliver(payload, "user-1")
+            result = await ConversationChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
 
         accept.assert_awaited_once_with(
-            ports, "c1", "user-1", Notice(id="notice:notif-1", text="hi", origin="origin")
+            ports,
+            "c1",
+            "c6c289e49e9c05b214586038",
+            Notice(id="notice:notif-1", text="hi", origin="origin"),
         )
         assert (result.channel_type, result.status, result.error_message) == (
             CHANNEL_TYPE_CONVERSATION,
@@ -443,7 +466,7 @@ class TestConversationChannel:
             patch(f"{_CONVERSATION}.runtime_ports"),
             patch(f"{_CONVERSATION}.accept", new=AsyncMock(side_effect=refusal)),
         ):
-            result = await ConversationChannelAdapter().deliver(payload, "user-1")
+            result = await ConversationChannelAdapter().deliver(payload, "c6c289e49e9c05b214586038")
 
         assert (result.status, result.skipped, result.error_message) == (
             NotificationStatus.FAILED,

@@ -8,18 +8,22 @@ way the chat forks into a second conversation carrying none of the history.
 Shared by the offline migration (merge_legacy_dm_bot_sessions) and the lazy
 per-user merge the chat path runs when a bot flags a message as a DM — a
 DM-channel key is indistinguishable from a guild/channel key until then.
-Message histories are NOT merged; the losing conversation stays in Mongo,
+Message histories are NOT merged; the losing conversation stays in the database,
 unreferenced.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.errors import AlreadyExistsError
+from app.db.unit_of_work import unit_of_work
 from app.models.bot_models import BotSessionDocument
+
+#: The recency of a session that was never stamped: older than any real use.
 
 
 class MergeAction(StrEnum):
@@ -42,15 +46,9 @@ class SessionMerge:
     reason: str
 
 
-def last_used(session: BotSessionDocument) -> str:
-    """Return the row's recency marker for the newer-wins comparison.
-
-    updated_at/created_at are both written by datetime.now(UTC).isoformat()
-    (see BotSessionsRepository.claim_session), so the strings share one format
-    and one offset — lexicographic order is chronological order. A row missing
-    both sorts oldest, which is the safe way for an unstamped row to lose.
-    """
-    return session.updated_at or session.created_at or ""
+def last_used(session: BotSessionDocument) -> datetime:
+    """Return when the row was last used, for the newer-wins comparison; an unsaved row by its creation."""
+    return session.updated_at or session.created_at
 
 
 def dm_channel_of(canonical_key: str) -> str:
@@ -68,7 +66,7 @@ def plan_merge(
     legacy: BotSessionDocument, canonical: BotSessionDocument | None, canonical_key: str
 ) -> SessionMerge | None:
     """Decide what to do with one legacy row, or None when it is not actionable."""
-    if not (legacy.session_key and legacy.platform and legacy.platform_user_id):
+    if not (legacy.session_key and legacy.platform_user_id):
         return None
     if not legacy.conversation_id:
         return None
@@ -121,6 +119,12 @@ async def apply_merge(merge: SessionMerge) -> bool:
             )
         except AlreadyExistsError:
             return False
+    return await _repoint_then_drop_legacy(merge)
+
+
+@unit_of_work
+async def _repoint_then_drop_legacy(merge: SessionMerge) -> bool:
+    """Repoint the canonical session when the merge says so, then drop the legacy row, together."""
     if (
         merge.action is MergeAction.REPOINT
         and not await bot_session_repository.repoint_conversation(

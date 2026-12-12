@@ -52,7 +52,6 @@ from app.agents.tools.tracked_todo_tools import (
 )
 from app.constants import todos as todo_constants
 from app.constants.todos import GAIA_TRACKED_LABEL, TodoCompleter, WaitingOn
-from app.constants.vfs import SYSTEM_USER_ID
 from app.constants.workflows import WorkflowDelivery
 from app.models import agent_models
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
@@ -77,6 +76,9 @@ from shared.py.wide_events import spawn_logged_task
 from tests.helpers import users_get
 from tests.integration_account_factories import make_integration_account, make_integration_record
 from tests.tool_helpers import tool_coroutine
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 _FUTURE = (datetime.now(UTC) + timedelta(days=7)).replace(microsecond=0)
 _FUTURE_ISO = _FUTURE.isoformat()
@@ -413,7 +415,7 @@ class TestResolveFirstFire:
 
 
 class TestBuildRecurrenceUpdate:
-    """The update-path equivalent of resolve_first_fire — recomputes the cron first-fire against the user's stored timezone (a real Mongo lookup via get_user_tz, mocked here at that boundary)."""
+    """The update-path equivalent of resolve_first_fire — recomputes the cron first-fire against the user's stored timezone (a real database lookup via get_user_tz, mocked here at that boundary)."""
 
     async def test_none_is_a_no_op(self):
         fields: dict[str, object] = {}
@@ -524,20 +526,28 @@ class TestBuildListDetailParts:
 class TestUpdateTrackedTodoValidation:
     async def test_missing_user_id_is_refused(self):
         with pytest.raises(agent_models.RunUserMissingError):
-            await update_tracked_todo.coroutine(config=_config(None), todo_id="t1")
+            await update_tracked_todo.coroutine(
+                config=_config(None), todo_id="628b49d96dcde97a430dd4f5"
+            )
 
     async def test_missing_metadata_key_is_refused(self):
         with pytest.raises(agent_models.RunUserMissingError):
-            await update_tracked_todo.coroutine(config={}, todo_id="t1")
+            await update_tracked_todo.coroutine(config={}, todo_id="628b49d96dcde97a430dd4f5")
 
     async def test_no_fields_provided_returns_error(self):
-        result = await update_tracked_todo.coroutine(config=_config(), todo_id="t1")
+        result = await update_tracked_todo.coroutine(
+            config=_config(), todo_id="628b49d96dcde97a430dd4f5"
+        )
         assert "No fields to update" in result
 
     async def test_clearing_scheduled_at_while_recurrence_remains_set_is_rejected(self) -> None:
         """The in-call guards alone can't see this: clearing scheduled_at while an existing recurrence stays set would leave a broken recurring todo with nothing to anchor it."""
         existing = TodoDocument(
-            id="t1", user_id="u1", title="t", recurrence="daily", scheduled_at=_FUTURE
+            id="628b49d96dcde97a430dd4f5",
+            user_id="u1",
+            title="t",
+            recurrence="daily",
+            scheduled_at=_FUTURE,
         )
         with (
             time_machine.travel(datetime(2026, 10, 1, 9, tzinfo=UTC), tick=False),
@@ -552,7 +562,7 @@ class TestUpdateTrackedTodoValidation:
             ) as user_tz,
         ):
             result = await tool_coroutine(update_tracked_todo, str)(
-                config=_config(), todo_id="t1", scheduled_at=""
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", scheduled_at=""
             )
         assert result == (
             "Not updated: an open tracked todo needs a next step, so it can never be forgotten.\n"
@@ -564,7 +574,7 @@ class TestUpdateTrackedTodoValidation:
     @pytest.mark.parametrize("value", [WorkflowDelivery.NOW, WorkflowDelivery.SILENT])
     async def test_toggling_delivery_writes_that_field(self, value):
         """A mistyped key or a dropped value leaves the todo on its old setting, silently."""
-        existing = TodoDocument(id="t1", user_id="u1", title="t")
+        existing = TodoDocument(id="628b49d96dcde97a430dd4f5", user_id="u1", title="t")
         with (
             patch(
                 "app.agents.tools.tracked_todo_tools.todo_repository.get",
@@ -581,7 +591,7 @@ class TestUpdateTrackedTodoValidation:
             ) as release,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", delivery=value
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", delivery=value
             )
 
         written = update.await_args.kwargs["update"]
@@ -589,7 +599,9 @@ class TestUpdateTrackedTodoValidation:
         assert "delivery" in result
         # Tell me now owes at once what the todo held for the brief.
         assert release.await_args_list == (
-            [call("u1", source_ids=["t1"])] if value is WorkflowDelivery.NOW else []
+            [call("u1", source_ids=["628b49d96dcde97a430dd4f5"])]
+            if value is WorkflowDelivery.NOW
+            else []
         )
 
     async def test_todo_not_found_returns_error(self):
@@ -609,7 +621,7 @@ class TestUpdateTrackedTodoValidation:
             new_callable=AsyncMock,
         ) as mock_get:
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", due_date="garbage"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", due_date="garbage"
             )
         assert "invalid due_date format" in result
         mock_get.assert_not_awaited()
@@ -623,18 +635,18 @@ class TestUpdateTrackedTodoValidation:
     async def test_unknown_priority_is_refused_before_the_tool_runs(self):
         with pytest.raises(ValidationError):
             await update_tracked_todo.ainvoke(
-                {"todo_id": "t1", "priority": "urgent"}, config=_config()
+                {"todo_id": "628b49d96dcde97a430dd4f5", "priority": "urgent"}, config=_config()
             )
 
     async def test_invalid_scheduled_at_error_propagates_through_the_tool(self):
         result = await update_tracked_todo.coroutine(
-            config=_config(), todo_id="t1", scheduled_at="garbage"
+            config=_config(), todo_id="628b49d96dcde97a430dd4f5", scheduled_at="garbage"
         )
         assert "invalid scheduled_at format" in result
 
     async def test_invalid_recurrence_error_propagates_through_the_tool(self):
         result = await update_tracked_todo.coroutine(
-            config=_config(), todo_id="t1", recurrence="not a cron"
+            config=_config(), todo_id="628b49d96dcde97a430dd4f5", recurrence="not a cron"
         )
         assert "invalid recurrence" in result
 
@@ -642,14 +654,14 @@ class TestUpdateTrackedTodoValidation:
     @pytest.mark.parametrize(("recurrence", "message"), _REFUSED_RECURRENCES)
     async def test_a_refused_schedule_is_explained_in_plain_words(self, recurrence, message):
         result = await update_tracked_todo.coroutine(
-            config=_config(), todo_id="t1", recurrence=recurrence
+            config=_config(), todo_id="628b49d96dcde97a430dd4f5", recurrence=recurrence
         )
         assert message in result
         assert "'0 * * * *'" in result
 
     async def test_invalid_expires_at_error_propagates_through_the_tool(self):
         result = await update_tracked_todo.coroutine(
-            config=_config(), todo_id="t1", expires_at="garbage"
+            config=_config(), todo_id="628b49d96dcde97a430dd4f5", expires_at="garbage"
         )
         assert "invalid expires_at format" in result
 
@@ -690,7 +702,7 @@ class TestCreateTrackedTodoValidation:
             pytest.raises(auth_utils.OwnerNotFoundError),
         ):
             await create_tracked_todo.coroutine(
-                config=_config(SYSTEM_USER_ID),
+                config=_config(NOT_A_USER_ID),
                 title="Hourly Review Queue Alert",
                 waiting_on=WaitingOn.TIME,
                 scheduled_at="4h",
@@ -766,7 +778,11 @@ class TestCreateTrackedTodoValidation:
         ):
             create.return_value = TrackedTodoCreation(
                 todo=TodoResponse(
-                    id="t1", user_id="u1", title="t", created_at=_FUTURE, updated_at=_FUTURE
+                    id="628b49d96dcde97a430dd4f5",
+                    user_id="u1",
+                    title="t",
+                    created_at=_FUTURE,
+                    updated_at=_FUTURE,
                 ),
                 reopened=False,
             )
@@ -784,7 +800,7 @@ class TestCreateTrackedTodoValidation:
         ) as create:
             create.return_value = TrackedTodoCreation(
                 todo=TodoResponse(
-                    id="t1",
+                    id="628b49d96dcde97a430dd4f5",
                     user_id="u1",
                     title="t",
                     created_at=_FUTURE,
@@ -835,7 +851,11 @@ class TestCreateTrackedTodoValidation:
         ):
             create.return_value = TrackedTodoCreation(
                 todo=TodoResponse(
-                    id="t1", user_id="u1", title="t", created_at=_FUTURE, updated_at=_FUTURE
+                    id="628b49d96dcde97a430dd4f5",
+                    user_id="u1",
+                    title="t",
+                    created_at=_FUTURE,
+                    updated_at=_FUTURE,
                 ),
                 reopened=False,
             )
@@ -850,7 +870,7 @@ class TestCreateTrackedTodoValidation:
         assert create.await_args.kwargs["schedule"] == TodoUpdate(
             waiting_on=WaitingOn.EVENT, scheduled_at=expected
         )
-        armed.assert_awaited_once_with("t1", expected)
+        armed.assert_awaited_once_with("628b49d96dcde97a430dd4f5", expected)
 
     async def test_the_agent_can_create_a_silent_tracked_todo(self):
         with patch(
@@ -859,7 +879,7 @@ class TestCreateTrackedTodoValidation:
         ) as create:
             create.return_value = TrackedTodoCreation(
                 todo=TodoResponse(
-                    id="t1",
+                    id="628b49d96dcde97a430dd4f5",
                     user_id="u1",
                     title="t",
                     created_at=_FUTURE,
@@ -903,7 +923,13 @@ class TestCreateTrackedTodoValidation:
     async def test_cron_recurrence_looks_up_the_owners_timezone(self):
         now = datetime.now(UTC)
         response = TrackedTodoCreation(
-            todo=TodoResponse(id="t1", user_id="user-1", title="t", created_at=now, updated_at=now),
+            todo=TodoResponse(
+                id="628b49d96dcde97a430dd4f5",
+                user_id="user-1",
+                title="t",
+                created_at=now,
+                updated_at=now,
+            ),
             reopened=False,
         )
         with (
@@ -933,7 +959,13 @@ class TestCreateTrackedTodoValidation:
     async def test_a_cron_first_fires_at_the_owners_local_time(self):
         now = datetime.now(UTC)
         response = TrackedTodoCreation(
-            todo=TodoResponse(id="t1", user_id="user-1", title="t", created_at=now, updated_at=now),
+            todo=TodoResponse(
+                id="628b49d96dcde97a430dd4f5",
+                user_id="user-1",
+                title="t",
+                created_at=now,
+                updated_at=now,
+            ),
             reopened=False,
         )
         with (
@@ -964,19 +996,21 @@ class TestCompleteTrackedTodo:
     async def test_missing_user_id_is_refused(self):
         with pytest.raises(agent_models.RunUserMissingError):
             await complete_tracked_todo.coroutine(
-                config=_config(None), todo_id="t1", summary="done"
+                config=_config(None), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
 
     async def test_missing_metadata_key_is_refused(self):
         with pytest.raises(agent_models.RunUserMissingError):
-            await complete_tracked_todo.coroutine(config={}, todo_id="t1", summary="done")
+            await complete_tracked_todo.coroutine(
+                config={}, todo_id="628b49d96dcde97a430dd4f5", summary="done"
+            )
 
     async def test_service_failure_returns_error(self):
         with (
             patch(
                 "app.agents.tools.tracked_todo_tools.todo_repository.get",
                 new_callable=AsyncMock,
-                return_value=TodoDocument(id="t1", user_id="u1", title="t"),
+                return_value=TodoDocument(id="628b49d96dcde97a430dd4f5", user_id="u1", title="t"),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
@@ -985,7 +1019,7 @@ class TestCompleteTrackedTodo:
             ),
         ):
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="done"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
         assert "could not complete" in result
 
@@ -994,7 +1028,7 @@ class TestCompleteTrackedTodo:
             patch(
                 "app.agents.tools.tracked_todo_tools.todo_repository.get",
                 new_callable=AsyncMock,
-                return_value=TodoDocument(id="t1", user_id="u1", title="t"),
+                return_value=TodoDocument(id="628b49d96dcde97a430dd4f5", user_id="u1", title="t"),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
@@ -1007,23 +1041,30 @@ class TestCompleteTrackedTodo:
                 return_value=ShortLink(
                     slug="abcdefghijk",
                     user_id="user-1",
-                    target=RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="t1"),
+                    target=RecordTarget(
+                        type=ShortLinkTargetType.TODO_DELIVERABLE, id="628b49d96dcde97a430dd4f5"
+                    ),
                 ),
             ) as mint,
         ):
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="done"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
         assert "completed and archived" in result
         assert complete.await_args.kwargs["by"] is TodoCompleter.GAIA
         # The agent reads its own tool result, so it carries the link's placeholder, never its URL.
         assert (
-            link_placeholder(RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="t1"))
+            link_placeholder(
+                RecordTarget(
+                    type=ShortLinkTargetType.TODO_DELIVERABLE, id="628b49d96dcde97a430dd4f5"
+                )
+            )
             in result
         )
         assert "abcdefghijk" not in result
         mint.assert_awaited_once_with(
-            "user-1", RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="t1")
+            "user-1",
+            RecordTarget(type=ShortLinkTargetType.TODO_DELIVERABLE, id="628b49d96dcde97a430dd4f5"),
         )
 
     async def test_no_link_when_sharing_is_off_still_confirms(self):
@@ -1032,7 +1073,7 @@ class TestCompleteTrackedTodo:
             patch(
                 "app.agents.tools.tracked_todo_tools.todo_repository.get",
                 new_callable=AsyncMock,
-                return_value=TodoDocument(id="t1", user_id="u1", title="t"),
+                return_value=TodoDocument(id="628b49d96dcde97a430dd4f5", user_id="u1", title="t"),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
@@ -1046,9 +1087,9 @@ class TestCompleteTrackedTodo:
             ),
         ):
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="done"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
-        assert result == "Tracked todo t1 completed and archived."
+        assert result == "Tracked todo 628b49d96dcde97a430dd4f5 completed and archived."
 
     async def test_missing_todo_returns_error(self):
         with patch(
@@ -1057,7 +1098,7 @@ class TestCompleteTrackedTodo:
             return_value=None,
         ):
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="done"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
         assert "could not complete" in result
 
@@ -1066,7 +1107,9 @@ class TestCompleteTrackedTodo:
             patch(
                 "app.agents.tools.tracked_todo_tools.todo_repository.get",
                 new_callable=AsyncMock,
-                return_value=TodoDocument(id="t1", user_id="u1", title="t", recurrence="daily"),
+                return_value=TodoDocument(
+                    id="628b49d96dcde97a430dd4f5", user_id="u1", title="t", recurrence="daily"
+                ),
             ),
             patch(
                 "app.agents.tools.tracked_todo_tools.tracked_todo_service.complete_tracked_todo",
@@ -1080,26 +1123,34 @@ class TestCompleteTrackedTodo:
             ),
         ):
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="user stopped it", stop_recurrence=True
+                config=_config(),
+                todo_id="628b49d96dcde97a430dd4f5",
+                summary="user stopped it",
+                stop_recurrence=True,
             )
 
-        assert result == "Tracked todo t1 completed and archived."
+        assert result == "Tracked todo 628b49d96dcde97a430dd4f5 completed and archived."
         complete.assert_awaited_once_with(
-            todo_id="t1", user_id="user-1", summary="user stopped it", by=TodoCompleter.GAIA
+            todo_id="628b49d96dcde97a430dd4f5",
+            user_id="user-1",
+            summary="user stopped it",
+            by=TodoCompleter.GAIA,
         )
 
     async def test_active_recurrence_refuses_and_names_the_stop_procedure(self):
         with patch(
             "app.agents.tools.tracked_todo_tools.todo_repository.get",
             new_callable=AsyncMock,
-            return_value=TodoDocument(id="t1", user_id="u1", title="t", recurrence="daily"),
+            return_value=TodoDocument(
+                id="628b49d96dcde97a430dd4f5", user_id="u1", title="t", recurrence="daily"
+            ),
         ) as repo_get:
             result = await complete_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", summary="done"
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", summary="done"
             )
-        repo_get.assert_awaited_once_with("t1", user_id="user-1")
+        repo_get.assert_awaited_once_with("628b49d96dcde97a430dd4f5", user_id="user-1")
         assert result == (
-            "Error: tracked todo t1 still has an active recurrence (daily). "
+            "Error: tracked todo 628b49d96dcde97a430dd4f5 still has an active recurrence (daily). "
             "One finished run never ends a standing schedule: leave it open, "
             "or if the user asked to stop it entirely, call "
             "complete_tracked_todo again with stop_recurrence=true."
@@ -1116,20 +1167,11 @@ class TestGetUserTz:
         with patch(
             "app.agents.tools.tracked_todo_fields.get_user_by_id",
             new_callable=AsyncMock,
-            return_value=UserDocument(timezone="America/New_York"),
+            return_value=UserDocument(email="user@example.com", timezone="America/New_York"),
         ) as lookup:
             tz = await get_user_tz("u1")
         assert tz == "America/New_York"
         lookup.assert_awaited_once_with("u1")
-
-    async def test_invalid_timezone_name_falls_back_to_utc(self):
-        with patch(
-            "app.agents.tools.tracked_todo_fields.get_user_by_id",
-            new_callable=AsyncMock,
-            return_value=UserDocument(timezone="Not/A_Real_Zone"),
-        ):
-            tz = await get_user_tz("u1")
-        assert tz == "UTC"
 
     async def test_no_user_found_falls_back_to_utc(self):
         with patch(
@@ -1157,14 +1199,14 @@ class TestGetUserTz:
             patch(
                 "app.agents.tools.tracked_todo_fields.get_user_by_id",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch("app.agents.tools.tracked_todo_fields.log") as mock_log,
         ):
             tz = await get_user_tz("u1")
         assert tz == "UTC"
         assert mock_log.warning.call_args_list == [
-            call("tracked_todo.user_tz_lookup_failed", user_id="u1", error="mongo down"),
+            call("tracked_todo.user_tz_lookup_failed", user_id="u1", error="database down"),
             call("tracked_todo.user_tz_fallback_utc", user_id="u1"),
         ]
 
@@ -1280,9 +1322,9 @@ class TestScheduleExecutionAfterCreate:
             new_callable=AsyncMock,
             return_value=True,
         ) as schedule:
-            error = await _schedule_execution_after_create("t1", _FUTURE)
+            error = await _schedule_execution_after_create("628b49d96dcde97a430dd4f5", _FUTURE)
         assert error is None
-        schedule.assert_awaited_once_with("t1", _FUTURE)
+        schedule.assert_awaited_once_with("628b49d96dcde97a430dd4f5", _FUTURE)
 
     async def test_scheduler_exception_yields_user_facing_warning_not_a_crash(self):
         with (
@@ -1293,14 +1335,14 @@ class TestScheduleExecutionAfterCreate:
             ),
             patch("app.agents.tools.tracked_todo_tools.log") as mock_log,
         ):
-            error = await _schedule_execution_after_create("t1", _FUTURE)
+            error = await _schedule_execution_after_create("628b49d96dcde97a430dd4f5", _FUTURE)
         assert error == (
-            "Tracked todo created (ID: t1) but scheduling failed: arq connection lost. "
+            "Tracked todo created (ID: 628b49d96dcde97a430dd4f5) but scheduling failed: arq connection lost. "
             "The todo exists but will NOT execute automatically."
         )
         mock_log.warning.assert_called_once_with(
             "tracked_todo.schedule_after_create_failed",
-            todo_id="t1",
+            todo_id="628b49d96dcde97a430dd4f5",
             error="arq connection lost",
         )
 
@@ -1509,7 +1551,7 @@ class TestFormatTrackedTodoFull:
     def test_formats_title_labels_and_priority(self):
         now = datetime.now(UTC)
         doc = TodoDocument(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="u1",
             title="My todo",
             labels=["work", GAIA_TRACKED_LABEL],
@@ -1523,7 +1565,7 @@ class TestFormatTrackedTodoFull:
         # The internal tracking label must never leak into the display text.
         assert GAIA_TRACKED_LABEL not in result.split("\n")[0]
         assert "Priority: high" in result
-        assert "(ID: t1)" in result
+        assert "(ID: 628b49d96dcde97a430dd4f5)" in result
 
     def test_names_the_notes_folder_so_the_agent_can_read_without_a_second_lookup(self):
         now = datetime.now(UTC)
@@ -1543,7 +1585,7 @@ class TestFormatTrackedTodoFull:
     def test_a_thread_todo_names_the_thread_it_owns(self):
         now = datetime.now(UTC)
         doc = TodoDocument(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="u1",
             title="Reply to Sam",
             external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18f3a2b"),
@@ -1555,7 +1597,7 @@ class TestFormatTrackedTodoFull:
     def test_includes_detail_line_when_scheduling_fields_present(self):
         now = datetime.now(UTC)
         doc = TodoDocument(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="u1",
             title="Scheduled todo",
             recurrence="daily",
@@ -1575,7 +1617,7 @@ class TestFormatTrackedTodoFull:
             due_date=now + timedelta(days=2),
             recurrence="daily",
             created_at=now - timedelta(days=3),
-            updated_at=now - timedelta(days=1),
+            activity_at=now - timedelta(days=1),
         )
 
         assert format_tracked_todo_full(doc, now) == (
@@ -1646,7 +1688,7 @@ class TestSearchTodoContext:
         matches = [
             {
                 "title": "My todo",
-                "todo_id": "t1",
+                "todo_id": "628b49d96dcde97a430dd4f5",
                 "score": 0.9,
                 "snippet": "some context",
                 "completed": False,
@@ -1659,7 +1701,7 @@ class TestSearchTodoContext:
         ):
             result = await search_todo_context.coroutine(config=_config(), query="q")
         assert "My todo" in result
-        assert "t1" in result
+        assert "628b49d96dcde97a430dd4f5" in result
         assert "some context" in result
         assert "[completed]" not in result
 
@@ -1686,7 +1728,7 @@ class TestSearchTodoContext:
         matches = [
             {
                 "title": "Old todo",
-                "todo_id": "t2",
+                "todo_id": "c44474038d459e40e4714afe",
                 "score": 0.5,
                 "snippet": "done work",
                 "completed": True,
@@ -1708,7 +1750,11 @@ class TestSearchTodoContext:
 
 class TestUpdateTrackedTodoSuccess:
     def _existing_doc(self, **overrides) -> TodoDocument:
-        base: dict[str, object] = {"id": "t1", "user_id": "user-1", "title": "t"}
+        base: dict[str, object] = {
+            "id": "628b49d96dcde97a430dd4f5",
+            "user_id": "user-1",
+            "title": "t",
+        }
         base.update(overrides)
         return TodoDocument.model_validate(base)
 
@@ -1739,13 +1785,15 @@ class TestUpdateTrackedTodoSuccess:
         ):
             result = await update_tracked_todo.coroutine(
                 config=_config(),
-                todo_id="t1",
+                todo_id="628b49d96dcde97a430dd4f5",
                 recurrence="",
                 waiting_on=WaitingOn.TIME,
                 scheduled_at=_FUTURE_ISO,
             )
-        assert result.startswith("Updated tracked todo t1:")
-        mock_update.assert_awaited_once_with("t1", user_id="user-1", update=recurrence_cleared)
+        assert result.startswith("Updated tracked todo 628b49d96dcde97a430dd4f5:")
+        mock_update.assert_awaited_once_with(
+            "628b49d96dcde97a430dd4f5", user_id="user-1", update=recurrence_cleared
+        )
 
     async def test_clearing_recurrence_without_a_next_step_is_refused_and_nothing_is_saved(self):
         existing = self._existing_doc(recurrence="daily", scheduled_at=_FUTURE)
@@ -1761,7 +1809,7 @@ class TestUpdateTrackedTodoSuccess:
             ) as mock_update,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", recurrence=""
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", recurrence=""
             )
         assert "waiting_on is missing" in result
         mock_update.assert_not_awaited()
@@ -1789,11 +1837,11 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             await update_tracked_todo.coroutine(
-                config=config, todo_id="t1", scheduled_at=_FUTURE_ISO
+                config=config, todo_id="628b49d96dcde97a430dd4f5", scheduled_at=_FUTURE_ISO
             )
 
         todo_id, user_id, update = recorded_changes.await_args.args
-        assert (todo_id, user_id) == ("t1", "user-1")
+        assert (todo_id, user_id) == ("628b49d96dcde97a430dd4f5", "user-1")
         assert update.model_fields_set == {"scheduled_at"}
         assert recorded_changes.await_args.kwargs == {"by": "GAIA in conversation 00f7c88f"}
 
@@ -1830,13 +1878,18 @@ class TestUpdateTrackedTodoSuccess:
             ) as waiting_logged,
         ):
             result = await tool_coroutine(update_tracked_todo, str)(
-                config=config, todo_id="t1", scheduled_at="2d", waiting_on=WaitingOn.EVENT
+                config=config,
+                todo_id="628b49d96dcde97a430dd4f5",
+                scheduled_at="2d",
+                waiting_on=WaitingOn.EVENT,
             )
 
-        assert result == "Updated tracked todo t1: scheduled_at, waiting_on"
-        mock_update.assert_awaited_once_with("t1", user_id="user-1", update=written)
+        assert result == "Updated tracked todo 628b49d96dcde97a430dd4f5: scheduled_at, waiting_on"
+        mock_update.assert_awaited_once_with(
+            "628b49d96dcde97a430dd4f5", user_id="user-1", update=written
+        )
         waiting_logged.assert_awaited_once_with(
-            "t1", "user-1", written, by="GAIA in conversation 00f7c88f"
+            "628b49d96dcde97a430dd4f5", "user-1", written, by="GAIA in conversation 00f7c88f"
         )
 
     async def test_priority_update_persists_and_reports_updated_keys(self):
@@ -1853,9 +1906,9 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", priority=Priority.HIGH
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", priority=Priority.HIGH
             )
-        assert "Updated tracked todo t1: priority" in result
+        assert "Updated tracked todo 628b49d96dcde97a430dd4f5: priority" in result
 
     async def test_scheduled_at_update_reschedules_execution(self):
         with (
@@ -1875,9 +1928,9 @@ class TestUpdateTrackedTodoSuccess:
             ) as mock_reschedule,
         ):
             await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", scheduled_at=_FUTURE_ISO
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", scheduled_at=_FUTURE_ISO
             )
-        mock_reschedule.assert_awaited_once_with("t1", _FUTURE)
+        mock_reschedule.assert_awaited_once_with("628b49d96dcde97a430dd4f5", _FUTURE)
 
     async def test_cron_recurrence_update_surfaces_ignored_scheduled_at_note(self):
         with (
@@ -1903,7 +1956,7 @@ class TestUpdateTrackedTodoSuccess:
         ):
             result = await update_tracked_todo.coroutine(
                 config=_config(),
-                todo_id="t1",
+                todo_id="628b49d96dcde97a430dd4f5",
                 recurrence="0 9 * * *",
                 scheduled_at=_FUTURE_ISO,
             )
@@ -1940,12 +1993,14 @@ class TestUpdateTrackedTodoSuccess:
         ):
             result = await update_tracked_todo.coroutine(
                 config=_config(),
-                todo_id="t1",
+                todo_id="628b49d96dcde97a430dd4f5",
                 priority=Priority.HIGH,
                 references=refs,
             )
-        mock_add_refs.assert_awaited_once_with("t1", user_id="user-1", references=refs)
-        assert result == "Updated tracked todo t1: priority, references"
+        mock_add_refs.assert_awaited_once_with(
+            "628b49d96dcde97a430dd4f5", user_id="user-1", references=refs
+        )
+        assert result == "Updated tracked todo 628b49d96dcde97a430dd4f5: priority, references"
 
     async def test_labels_update_persists_and_reports_key(self):
         with (
@@ -1961,7 +2016,9 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", labels=["gaia-tracked", "urgent"]
+                config=_config(),
+                todo_id="628b49d96dcde97a430dd4f5",
+                labels=["gaia-tracked", "urgent"],
             )
         assert "labels" in result
 
@@ -1979,7 +2036,7 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", due_date=_FUTURE_ISO
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", due_date=_FUTURE_ISO
             )
         assert "due_date" in result
 
@@ -1997,7 +2054,7 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", expires_at=_FUTURE_ISO
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", expires_at=_FUTURE_ISO
             )
         assert "expires_at" in result
 
@@ -2016,7 +2073,7 @@ class TestUpdateTrackedTodoSuccess:
             ),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", priority=Priority.HIGH
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", priority=Priority.HIGH
             )
         assert "not found" in result
 
@@ -2030,7 +2087,7 @@ class TestCreateTrackedTodoSuccess:
     def _response(self, **overrides: object) -> TrackedTodoCreation:
         now = datetime.now(UTC)
         base = {
-            "id": "t1",
+            "id": "628b49d96dcde97a430dd4f5",
             "user_id": "user-1",
             "title": "t",
             "created_at": now,
@@ -2046,7 +2103,7 @@ class TestCreateTrackedTodoSuccess:
             return_value=self._response(),
         ):
             result = await create_tracked_todo.coroutine(config=_config(), title="t")
-        assert "Tracked todo created: t1" in result
+        assert "Tracked todo created: 628b49d96dcde97a430dd4f5" in result
         assert "/workspace/gaia-tasks/" in result and "canvas.md" in result
 
     async def test_source_conversation_id_is_read_from_configurable_and_passed_through(self):
@@ -2169,7 +2226,7 @@ class TestCreateTrackedTodoSuccess:
                 expires_at=_FUTURE_ISO,
             )
 
-        assert "Tracked todo created: t1" in result
+        assert "Tracked todo created: 628b49d96dcde97a430dd4f5" in result
         schedule = create.await_args.kwargs["schedule"]
         assert schedule.model_fields_set == {"scheduled_at", "recurrence", "due_date", "expires_at"}
         assert schedule.scheduled_at == _FUTURE
@@ -2181,7 +2238,7 @@ class TestCreateTrackedTodoSuccess:
 
     @pytest.mark.parametrize("due_date", ["2026-09-30", "2026-09-30T17:00:00"])
     async def test_a_due_date_without_an_offset_creates_nothing(self, due_date):
-        """Mongo reads a naive wall time as UTC, which moves the user's local deadline."""
+        """A naive wall time is read as UTC, which moves the user's local deadline."""
         with patch(
             "app.agents.tools.tracked_todo_tools.tracked_todo_service.create_tracked_todo",
             new_callable=AsyncMock,
@@ -2222,7 +2279,13 @@ class TestCreateThreadTrackedTodo:
     def _response() -> TrackedTodoCreation:
         now = datetime.now(UTC)
         return TrackedTodoCreation(
-            todo=TodoResponse(id="t1", user_id="user-1", title="t", created_at=now, updated_at=now),
+            todo=TodoResponse(
+                id="628b49d96dcde97a430dd4f5",
+                user_id="user-1",
+                title="t",
+                created_at=now,
+                updated_at=now,
+            ),
             reopened=False,
         )
 
@@ -2233,10 +2296,10 @@ class TestCreateThreadTrackedTodo:
 
     @staticmethod
     def _holder(canvas_content: str | None = None) -> TodoDocument:
-        # Aware timestamps, as Mongo returns them: the age maths needs an aware now.
+        # Aware timestamps, as the database returns them: the age maths needs an aware now.
         created = datetime.now(UTC) - timedelta(days=3)
         return TodoDocument(
-            id="held-1",
+            id="f2a013e9f079f7f5ae8e8712",
             user_id="user-1",
             title="Reply to Sam about the lease",
             labels=[GAIA_TRACKED_LABEL, "waiting-for-reply"],
@@ -2381,7 +2444,7 @@ class TestCreateThreadTrackedTodo:
             )
 
         assert result.startswith(self._REFUSAL)
-        assert "held-1" in result
+        assert "f2a013e9f079f7f5ae8e8712" in result
         assert "Reply to Sam about the lease" in result
         assert "waiting-for-reply" in result
         assert "Age: 3d" in result
@@ -2412,16 +2475,16 @@ class TestCreateThreadTrackedTodo:
         assert "Could not register 'gmail_email_sent'" in result
 
     async def test_a_todo_kept_without_its_watch_is_named_for_the_model_to_close(self):
-        kept = UnwatchedTodoKeptError("t1", SubscriptionError("no Gmail"))
+        kept = UnwatchedTodoKeptError("628b49d96dcde97a430dd4f5", SubscriptionError("no Gmail"))
         with patch(self._CREATE, new_callable=AsyncMock, side_effect=kept):
             result = await create_tracked_todo.coroutine(
                 config=_config(), title="t", gmail_thread_id="abc"
             )
 
         assert result == (
-            "Not fully created: Todo t1 could not watch its thread (no Gmail) and could not be "
+            "Not fully created: Todo 628b49d96dcde97a430dd4f5 could not watch its thread (no Gmail) and could not be "
             "removed, so it is kept without its watch. Complete it with complete_tracked_todo "
-            "(todo_id=t1) before creating this todo again."
+            "(todo_id=628b49d96dcde97a430dd4f5) before creating this todo again."
         )
 
 
@@ -2447,7 +2510,13 @@ class TestTrackedTodoReferences:
     def _response() -> TrackedTodoCreation:
         now = datetime.now(UTC)
         return TrackedTodoCreation(
-            todo=TodoResponse(id="t1", user_id="user-1", title="t", created_at=now, updated_at=now),
+            todo=TodoResponse(
+                id="628b49d96dcde97a430dd4f5",
+                user_id="user-1",
+                title="t",
+                created_at=now,
+                updated_at=now,
+            ),
             reopened=False,
         )
 
@@ -2461,7 +2530,7 @@ class TestTrackedTodoReferences:
                 config=_config(), title="Reply to Sam", references=[self.DESK]
             )
 
-        assert "Tracked todo created: t1" in result
+        assert "Tracked todo created: 628b49d96dcde97a430dd4f5" in result
         assert create.await_args.kwargs["references"] == [self.DESK]
         find.assert_awaited_once_with("user-1", [self.DESK])
 
@@ -2485,40 +2554,48 @@ class TestTrackedTodoReferences:
         find = AsyncMock(return_value=self._owned(self.DESK))
         with (
             patch(self._FIND, find),
-            patch(self._GET, AsyncMock(return_value=self._owned("t1")[0])),
+            patch(self._GET, AsyncMock(return_value=self._owned("628b49d96dcde97a430dd4f5")[0])),
             patch(self._UPDATE, AsyncMock()) as update,
             patch(self._ADD, AsyncMock()) as add,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", references=[self.DESK]
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", references=[self.DESK]
             )
 
-        assert result == "Updated tracked todo t1: references"
+        assert result == "Updated tracked todo 628b49d96dcde97a430dd4f5: references"
         find.assert_awaited_once_with("user-1", [self.DESK])
-        add.assert_awaited_once_with("t1", user_id="user-1", references=[self.DESK])
+        add.assert_awaited_once_with(
+            "628b49d96dcde97a430dd4f5", user_id="user-1", references=[self.DESK]
+        )
         update.assert_not_awaited()
 
     async def test_references_on_a_todo_deleted_mid_update_are_not_reported_saved(self):
         with (
             patch(self._FIND, AsyncMock(return_value=self._owned(self.DESK))),
-            patch(self._GET, AsyncMock(return_value=self._owned("t1")[0])),
+            patch(self._GET, AsyncMock(return_value=self._owned("628b49d96dcde97a430dd4f5")[0])),
             patch(self._ADD, AsyncMock(return_value=None)),
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", references=[self.DESK]
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", references=[self.DESK]
             )
 
-        assert result == "Error: tracked todo t1 was gone before its references were saved."
+        assert (
+            result
+            == "Error: tracked todo 628b49d96dcde97a430dd4f5 was gone before its references were saved."
+        )
 
     async def test_an_update_naming_a_todo_the_user_does_not_own_links_nothing(self):
         with (
             patch(self._FIND, AsyncMock(return_value=[])),
-            patch(self._GET, AsyncMock(return_value=self._owned("t1")[0])),
+            patch(self._GET, AsyncMock(return_value=self._owned("628b49d96dcde97a430dd4f5")[0])),
             patch(self._UPDATE, AsyncMock()) as update,
             patch(self._ADD, AsyncMock()) as add,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", priority=Priority.HIGH, references=[self.DESK]
+                config=_config(),
+                todo_id="628b49d96dcde97a430dd4f5",
+                priority=Priority.HIGH,
+                references=[self.DESK],
             )
 
         assert result.startswith(
@@ -2570,7 +2647,13 @@ class TestSubTodoTools:
     def _response() -> TrackedTodoCreation:
         now = datetime.now(UTC)
         return TrackedTodoCreation(
-            todo=TodoResponse(id="t1", user_id="user-1", title="t", created_at=now, updated_at=now),
+            todo=TodoResponse(
+                id="628b49d96dcde97a430dd4f5",
+                user_id="user-1",
+                title="t",
+                created_at=now,
+                updated_at=now,
+            ),
             reopened=False,
         )
 
@@ -2580,7 +2663,7 @@ class TestSubTodoTools:
                 config=_config(), title="Reply to Sam", parent_todo_id=self.DESK
             )
 
-        assert "Tracked todo created: t1" in result
+        assert "Tracked todo created: 628b49d96dcde97a430dd4f5" in result
         assert create.await_args.kwargs["parent_todo_id"] == self.DESK
 
     _RULED = "## Standing rules\n- Do not draft until Dhruv decides.\n\n## Current State\n- open\n"
@@ -2620,7 +2703,7 @@ class TestSubTodoTools:
                 initial_canvas=canvas,
             )
 
-        assert "Tracked todo created: t1" in result
+        assert "Tracked todo created: 628b49d96dcde97a430dd4f5" in result
         create.assert_awaited_once()
 
     async def test_a_refused_parent_creates_nothing_and_says_why(self):
@@ -2645,19 +2728,21 @@ class TestSubTodoTools:
         schedule.assert_not_awaited()
 
     async def test_an_existing_todo_is_moved_under_an_accepted_parent(self):
-        existing = TodoDocument(id="t1", user_id="user-1", title="Reply to Sam")
+        existing = TodoDocument(
+            id="628b49d96dcde97a430dd4f5", user_id="user-1", title="Reply to Sam"
+        )
         with (
             patch(self._GET, AsyncMock(return_value=existing)),
             patch(self._REQUIRE, AsyncMock()) as require,
             patch(self._UPDATE, AsyncMock(return_value=existing)) as update,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", parent_todo_id=self.DESK
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", parent_todo_id=self.DESK
             )
 
         # Once to validate the link, once to re-check it after the write.
         assert require.await_args_list == [
-            call("user-1", self.DESK, child_id="t1"),
+            call("user-1", self.DESK, child_id="628b49d96dcde97a430dd4f5"),
             call("user-1", self.DESK),
         ]
         written = update.await_args.kwargs["update"]
@@ -2666,12 +2751,12 @@ class TestSubTodoTools:
             "parent_todo_id": self.DESK,
             "delivery": WorkflowDelivery.SILENT,
         }
-        assert result == "Updated tracked todo t1: parent_todo_id, delivery"
+        assert result == "Updated tracked todo 628b49d96dcde97a430dd4f5: parent_todo_id, delivery"
 
     async def test_a_thread_todo_moved_under_a_parent_still_tells_the_user(self):
         """A thread's news cannot wait for its parent's next run, so moving it keeps it speaking."""
         existing = TodoDocument(
-            id="t1",
+            id="628b49d96dcde97a430dd4f5",
             user_id="user-1",
             title="Reply to Sam",
             external_ref=ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="18c2f0a9b7d4e611"),
@@ -2683,14 +2768,17 @@ class TestSubTodoTools:
             patch("app.services.briefing.held.release_held_items", new_callable=AsyncMock),
         ):
             await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", parent_todo_id=self.DESK
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", parent_todo_id=self.DESK
             )
 
         assert update.await_args.kwargs["update"].delivery is WorkflowDelivery.NOW
 
     async def test_a_parent_completed_mid_move_rolls_the_move_back(self, recorded_changes):
         moving = TodoDocument(
-            id="t1", user_id="user-1", title="Reply to Sam", labels=[GAIA_TRACKED_LABEL]
+            id="628b49d96dcde97a430dd4f5",
+            user_id="user-1",
+            title="Reply to Sam",
+            labels=[GAIA_TRACKED_LABEL],
         )
         desk_open = TodoDocument(
             id=self.DESK, user_id="user-1", title="Inbox desk", labels=[GAIA_TRACKED_LABEL]
@@ -2708,26 +2796,28 @@ class TestSubTodoTools:
             patch(self._UPDATE, AsyncMock(return_value=moving)) as update,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", parent_todo_id=self.DESK
+                config=_config(), todo_id="628b49d96dcde97a430dd4f5", parent_todo_id=self.DESK
             )
 
         assert result == (
             "Error: the parent no longer accepts sub-todos, "
-            "so moving todo t1 under it was rolled back. "
+            "so moving todo 628b49d96dcde97a430dd4f5 under it was rolled back. "
             "Reopen the parent first, or pick an open one."
         )
         rollback_call = update.await_args_list[-1]
-        assert rollback_call.args == ("t1",)
+        assert rollback_call.args == ("628b49d96dcde97a430dd4f5",)
         assert rollback_call.kwargs["user_id"] == "user-1"
         rollback = rollback_call.kwargs["update"]
         assert rollback.parent_todo_id is None
         recorded_changes.assert_awaited_once()
-        assert recorded_changes.await_args.args[:2] == ("t1", "user-1")
+        assert recorded_changes.await_args.args[:2] == ("628b49d96dcde97a430dd4f5", "user-1")
 
     async def test_a_refused_parent_on_update_saves_nothing(self):
-        existing = TodoDocument(id="t1", user_id="user-1", title="Reply to Sam")
+        existing = TodoDocument(
+            id="628b49d96dcde97a430dd4f5", user_id="user-1", title="Reply to Sam"
+        )
         refusal = todo_errors.SubTodoParentError(
-            "t1 has sub-todos of its own, so it cannot become one."
+            "628b49d96dcde97a430dd4f5 has sub-todos of its own, so it cannot become one."
         )
         with (
             patch(self._GET, AsyncMock(return_value=existing)),
@@ -2735,7 +2825,10 @@ class TestSubTodoTools:
             patch(self._UPDATE, AsyncMock()) as update,
         ):
             result = await update_tracked_todo.coroutine(
-                config=_config(), todo_id="t1", priority=Priority.HIGH, parent_todo_id=self.DESK
+                config=_config(),
+                todo_id="628b49d96dcde97a430dd4f5",
+                priority=Priority.HIGH,
+                parent_todo_id=self.DESK,
             )
 
         assert result == f"Error: {refusal.message} Nothing was saved."
@@ -2743,7 +2836,10 @@ class TestSubTodoTools:
 
     async def test_listing_one_parents_sub_todos(self):
         child = TodoDocument(
-            id="t1", user_id="user-1", title="Reply to Sam", parent_todo_id=self.DESK
+            id="628b49d96dcde97a430dd4f5",
+            user_id="user-1",
+            title="Reply to Sam",
+            parent_todo_id=self.DESK,
         )
         with patch(_LIST_ACTIVE, new_callable=AsyncMock, return_value=[child]) as listed:
             result = await list_tracked_todos.coroutine(config=_config(), parent_todo_id=self.DESK)
@@ -2813,8 +2909,8 @@ class TestListTrackedTodos:
 
     async def test_active_todos_are_listed_with_count(self):
         docs = [
-            TodoDocument(id="t1", user_id="user-1", title="First"),
-            TodoDocument(id="t2", user_id="user-1", title="Second"),
+            TodoDocument(id="628b49d96dcde97a430dd4f5", user_id="user-1", title="First"),
+            TodoDocument(id="c44474038d459e40e4714afe", user_id="user-1", title="Second"),
         ]
         with patch(
             "app.agents.tools.tracked_todo_tools.todo_repository.list_active_tracked",
@@ -2836,7 +2932,7 @@ class TestListTrackedTodos:
             waiting_on=WaitingOn.TIME,
             scheduled_at=datetime(2026, 10, 4, 9, tzinfo=UTC),
             created_at=datetime(2026, 9, 29, 9, tzinfo=UTC),
-            updated_at=datetime(2026, 9, 30, 9, tzinfo=UTC),
+            activity_at=datetime(2026, 9, 30, 9, tzinfo=UTC),
         )
         with patch(_LIST_ACTIVE, new_callable=AsyncMock, return_value=[doc]):
             result = await tool_coroutine(list_tracked_todos, str)(config=_config())

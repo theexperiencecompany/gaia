@@ -50,7 +50,7 @@ class TestRecordActivity:
 
     async def test_a_failed_append_costs_the_entry_not_the_caller(self) -> None:
         with (
-            patch(f"{_MOD}.append_activity", AsyncMock(side_effect=RuntimeError("mongo down"))),
+            patch(f"{_MOD}.append_activity", AsyncMock(side_effect=RuntimeError("db down"))),
             patch(f"{_MOD}.log") as log,
         ):
             assert await record_todo_activity("t1", "u1", TodoActivityEvent.COMPLETED, "x") is False

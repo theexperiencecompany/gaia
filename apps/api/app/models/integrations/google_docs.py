@@ -6,6 +6,8 @@ Nothing here is forwarded verbatim, so every model ignores the rest of the resou
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
+
 
 class GoogleDocsTextRun(BaseModel):
     """``TextRun`` — ``content`` is the run's text and is always present."""
@@ -68,7 +70,7 @@ class GoogleDocsDocument(BaseModel):
     body: GoogleDocsBody
 
 
-class GoogleDocsHeading(BaseModel):
+class GoogleDocsHeading(WireModel):
     """One heading extracted from a document, as the TOC tool reports it."""
 
     model_config = ConfigDict(extra="forbid")

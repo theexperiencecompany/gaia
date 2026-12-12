@@ -37,7 +37,6 @@ def _meeting_prep() -> CreateWorkflowRequest:
             "Compile a structured brief: who the user is meeting, suggested talking points, "
             "open action items, relevant background, and the join link if available."
         ),
-        is_system_workflow=True,
         source_integration="googlecalendar",
         system_workflow_key="calendar:meeting_prep",
         # A pre-meeting brief is only useful before the meeting starts.
@@ -45,7 +44,6 @@ def _meeting_prep() -> CreateWorkflowRequest:
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
             trigger_name="calendar_event_starting_soon",
-            enabled=True,
             trigger_data=CalendarEventStartingSoonConfig(
                 calendar_ids=["all"],
                 minutes_before_start=60,
@@ -101,14 +99,12 @@ def _meeting_reminder() -> CreateWorkflowRequest:
             "Include the event title, time, and join link or location if available. "
             "Keep it to 2-3 lines. This is just a heads-up, not a full briefing."
         ),
-        is_system_workflow=True,
         source_integration="googlecalendar",
         system_workflow_key="calendar:meeting_reminder",
         delivery=WorkflowDelivery.NOW,
         trigger_config=TriggerConfig(
             type=TriggerType.INTEGRATION,
             trigger_name="calendar_event_starting_soon",
-            enabled=True,
             trigger_data=CalendarEventStartingSoonConfig(
                 calendar_ids=["all"],
                 minutes_before_start=10,

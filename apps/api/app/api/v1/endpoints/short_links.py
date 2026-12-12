@@ -51,8 +51,8 @@ from app.services.links.content import (
 )
 from app.services.links.errors import LinkDeniedError
 from app.services.links.preview import preview_meta
-from app.services.links.registry import REGISTRY
 from app.services.links.service import (
+    export_target,
     get_link,
     link_response,
     live_share_link,
@@ -321,8 +321,5 @@ async def get_short_link_pdf_route(
     """What a link points at as a file to save (an artifact's A4 PDF), for whoever the link opens for."""
     log.set(short_link={"operation": "pdf", "slug_hash": hash_short_link_slug(slug)})
     link = await openable_link(await get_link(slug), _viewer(request, user))
-    export = REGISTRY[link.target.type].export
-    if export is None:
-        raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
-    exported = await export(link.user_id, link.target)
+    exported = await export_target(link)
     return Response(exported.body, media_type=exported.media_type, headers=exported.headers)

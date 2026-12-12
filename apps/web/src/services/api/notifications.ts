@@ -2,6 +2,7 @@ import { api } from "@/lib/api/typed";
 import {
   type BulkActionRequest,
   BulkActions,
+  type DeliveryChannelType,
   type UseNotificationsOptions,
 } from "@/types/features/notificationTypes";
 
@@ -69,7 +70,7 @@ export class NotificationsAPI {
    * Mark every delivered notification as read, server-side — not just the
    * caller's currently-loaded page.
    */
-  static markAllAsRead(channelType?: string) {
+  static markAllAsRead(channelType?: DeliveryChannelType) {
     return api.post("/api/v1/notifications/mark-all-read", {
       query: { channel_type: channelType },
     });

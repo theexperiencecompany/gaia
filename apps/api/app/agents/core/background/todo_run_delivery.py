@@ -33,8 +33,8 @@ from app.constants.todos import (
     TodoRunFinishFailure,
 )
 from app.constants.workflows import WorkflowDelivery
-from app.db.mongodb.retry import TRANSIENT_MONGO_RETRY
 from app.db.repositories.errors import RepositoryError
+from app.db.repositories.retry import TRANSIENT_STORE_RETRY
 from app.db.repositories.todos import todo_repository
 from app.models.chat_models import ConversationSource
 from app.models.conversation_log_models import TodoReportForm, TodoRun
@@ -129,7 +129,7 @@ async def write_up_note(run: TodoRun) -> str:
 
     Read when the reply is written, so the todo's rules and its runs so far are current.
     """
-    async for attempt in TRANSIENT_MONGO_RETRY.copy():
+    async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
             todo = await todo_repository.get_by_id(run.todo_id)
     return tracked_todo_delivery_note(
@@ -212,7 +212,7 @@ async def _send_once(finished: FinishedTodoRun) -> tuple[str, str] | None:
 
     None when there is no entry to write: the todo is gone, or this run already finished.
     """
-    async for attempt in TRANSIENT_MONGO_RETRY.copy():
+    async for attempt in TRANSIENT_STORE_RETRY.copy():
         with attempt:
             todo = await todo_repository.get_by_id(finished.todo_id)
     if todo is None:

@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from bson import ObjectId
 import pytest
 import time_machine
 
@@ -16,7 +15,6 @@ from app.constants.reminders import (
 )
 from app.db.redis import redis_cache
 from app.models.reminder_models import (
-    AgentType,
     CreateReminderRequest,
     ReminderCreation,
     ReminderDocument,
@@ -34,6 +32,7 @@ from app.models.scheduler_models import (
     TaskRearm,
 )
 from app.services.reminder_service import ReminderScheduler
+from app.utils.errors import ReminderNotArmedError
 from app.utils.schedule import InvalidScheduleError
 from app.utils.timezone import Timezone
 from shared.py.analytics import UserId
@@ -44,6 +43,7 @@ from shared.py.analytics.catalog.reminders import (
     ReminderResumed,
     ReminderUpdated,
 )
+from shared.py.ids import new_object_id
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -54,7 +54,7 @@ FAKE_USER_ID = "507f1f77bcf86cd799439011"
 
 @pytest.fixture
 def mock_repo():
-    """Patch the reminder_repository seam; Mongo shape and $set/filter details are proven in tests/contracts/test_reminders_repository.py."""
+    """Patch the reminder_repository seam; query and update details are proven in tests/contracts/test_reminders_repository.py."""
     with (
         patch(
             "app.services.reminder_service.reminder_repository.create", new_callable=AsyncMock
@@ -101,9 +101,8 @@ def mock_repo():
 
 def _reminder_document(**overrides) -> ReminderDocument:
     data = {
-        "id": str(ObjectId()),
+        "id": new_object_id(),
         "user_id": FAKE_USER_ID,
-        "agent": AgentType.STATIC,
         "payload": StaticReminderPayload(title="Test Reminder", body="Don't forget!"),
         "scheduled_at": datetime.now(UTC) + timedelta(hours=1),
         "status": ScheduledTaskStatus.SCHEDULED,
@@ -141,11 +140,10 @@ def sample_payload():
 
 @pytest.fixture
 def sample_reminder_doc(future_time, sample_payload):
-    oid = ObjectId()
+    oid = new_object_id()
     return {
-        "_id": str(oid),
+        "id": str(oid),
         "user_id": FAKE_USER_ID,
-        "agent": AgentType.STATIC,
         "payload": sample_payload.model_dump(),
         "repeat": None,
         "scheduled_at": future_time,
@@ -175,12 +173,10 @@ class TestCreateReminder:
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
         m_schedule, _m_reschedule = mock_scheduler_base
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         creation = await scheduler.create_reminder(request, FAKE_USER_ID)
 
@@ -188,14 +184,39 @@ class TestCreateReminder:
         mock_repo.create.assert_awaited_once()
         m_schedule.assert_called_once()
 
+    async def test_a_reminder_whose_job_was_not_armed_fails_loud(
+        self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
+    ):
+        m_schedule, _m_reschedule = mock_scheduler_base
+        m_schedule.return_value = False
+        stored = _reminder_document()
+        mock_repo.create.return_value = stored
+
+        with (
+            patch("app.services.reminder_service.capture") as capture_event,
+            pytest.raises(ReminderNotArmedError) as refused,
+        ):
+            await scheduler.create_reminder(
+                CreateReminderRequest(payload=sample_payload, scheduled_at=future_time),
+                FAKE_USER_ID,
+            )
+
+        capture_event.assert_not_called()
+        assert refused.value == ReminderNotArmedError(
+            message="Reminder saved but its job could not be queued",
+            why="the job queue is unavailable",
+            fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+            status_code=503,
+            meta={"reminder_id": stored.id},
+        )
+
     async def test_creates_recurring_reminder_with_cron(
         self, scheduler, mock_repo, mock_scheduler_base, future_time, sample_payload
     ):
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -211,7 +232,6 @@ class TestCreateReminder:
         """The schedule timezone is persisted so handle_recurring_task computes the next occurrence in that zone, not UTC."""
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -230,7 +250,6 @@ class TestCreateReminder:
         """No timezone on the request => None persisted => recurrence stays UTC."""
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -251,7 +270,6 @@ class TestCreateReminder:
 
         with time_machine.travel(now, tick=False):
             request = CreateReminderRequest(
-                agent=AgentType.STATIC,
                 payload=sample_payload,
                 scheduled_at=future_time,
                 repeat="0 9 * * *",
@@ -269,7 +287,6 @@ class TestCreateReminder:
         mock_repo.create.return_value = _reminder_document()
         stop_after = future_time + timedelta(days=3)
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
             repeat="0 9 * * *",
@@ -292,7 +309,6 @@ class TestCreateReminder:
         request.stop_after = None
         request.timezone = None
         request.model_dump.return_value = {
-            "agent": "static",
             "payload": {"title": "Test", "body": "Body"},
             "scheduled_at": None,
             "repeat": None,
@@ -307,13 +323,11 @@ class TestCreateReminder:
     async def test_uses_cron_for_scheduled_at_when_only_repeat_given(
         self, scheduler, mock_repo, mock_scheduler_base, sample_payload
     ):
-        oid = str(ObjectId())
+        oid = new_object_id()
         mock_repo.create.return_value = _reminder_document(id=oid)
 
         future = datetime.now(UTC) + timedelta(hours=2)
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, repeat="0 9 * * *"
-        )
+        request = CreateReminderRequest(payload=sample_payload, repeat="0 9 * * *")
         with patch("app.services.reminder_service.get_next_run_time", return_value=future):
             creation = await scheduler.create_reminder(request, FAKE_USER_ID)
 
@@ -337,11 +351,9 @@ class TestCreateReminderIsIdempotent:
 
     @staticmethod
     def _recurring(payload: StaticReminderPayload) -> CreateReminderRequest:
-        return CreateReminderRequest(
-            agent=AgentType.STATIC, payload=payload, repeat="0 9 * * *", timezone="Asia/Kolkata"
-        )
+        return CreateReminderRequest(payload=payload, repeat="0 9 * * *", timezone="Asia/Kolkata")
 
-    async def test_an_active_twin_is_returned_and_nothing_new_is_scheduled(
+    async def test_an_active_twin_is_returned_and_its_job_re_armed(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
     ):
         m_schedule, _ = mock_scheduler_base
@@ -366,7 +378,18 @@ class TestCreateReminderIsIdempotent:
         )
         set_ns.assert_called_once_with("reminder", deduplicated=True, reminder_id=twin.id)
         mock_repo.create.assert_not_awaited()
-        m_schedule.assert_not_called()
+        m_schedule.assert_awaited_once()
+        assert m_schedule.await_args.args[0] == twin.id
+
+    async def test_a_retry_that_finds_an_unarmed_twin_fails_loud_instead_of_reporting_it_set(
+        self, scheduler, mock_repo, mock_scheduler_base, redis_client, sample_payload
+    ):
+        m_schedule, _ = mock_scheduler_base
+        m_schedule.return_value = False
+        mock_repo.find_active_twin.return_value = _reminder_document()
+
+        with pytest.raises(ReminderNotArmedError):
+            await scheduler.create_reminder(self._recurring(sample_payload), FAKE_USER_ID)
 
     async def test_the_lease_is_bounded_and_named_by_user_text_and_schedule(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, future_time, sample_payload
@@ -377,7 +400,7 @@ class TestCreateReminderIsIdempotent:
             redis_client.lock.reset_mock()
             payload = StaticReminderPayload(title=title, body=sample_payload.body)
             request = CreateReminderRequest(
-                agent=AgentType.STATIC, payload=payload, scheduled_at=future_time, repeat=repeat
+                payload=payload, scheduled_at=future_time, repeat=repeat
             )
             await scheduler.create_reminder(request, user_id)
             (name,), kwargs = redis_client.lock.call_args
@@ -392,16 +415,14 @@ class TestCreateReminderIsIdempotent:
         assert same.startswith(REMINDER_CREATE_LOCK_PREFIX)
         assert await lease_name(FAKE_USER_ID, "Water") == same
         assert await lease_name(FAKE_USER_ID, "Stretch") != same
-        assert await lease_name(str(ObjectId()), "Water") != same
+        assert await lease_name(new_object_id(), "Water") != same
         assert await lease_name(FAKE_USER_ID, "Water", repeat="0 9 * * *") != same
 
     async def test_no_lease_fails_loud_instead_of_risking_a_twin(
         self, scheduler, mock_repo, mock_scheduler_base, redis_client, future_time, sample_payload
     ):
         redis_client.lock.return_value.acquire.return_value = False
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         with pytest.raises(
             RuntimeError,
@@ -417,7 +438,7 @@ class TestUpdateReminder:
         mock_repo.update_for_user.return_value = _reminder_document()
 
         result = await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
         )
 
         assert result is True
@@ -426,7 +447,7 @@ class TestUpdateReminder:
         mock_repo.update_for_user.return_value = None
 
         result = await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(status=ReminderStatus.COMPLETED), FAKE_USER_ID
         )
 
         assert result is False
@@ -440,7 +461,7 @@ class TestUpdateReminder:
         future = datetime.now(UTC) + timedelta(hours=2)
         update = ReminderUpdate(scheduled_at=future, status=ReminderStatus.SCHEDULED)
 
-        result = await scheduler.update_reminder(str(ObjectId()), update, FAKE_USER_ID)
+        result = await scheduler.update_reminder(new_object_id(), update, FAKE_USER_ID)
 
         assert result is True
         m_reschedule.assert_called_once()
@@ -455,7 +476,7 @@ class TestUpdateReminder:
         future = datetime.now(UTC) + timedelta(hours=2)
 
         await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(scheduled_at=future), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(scheduled_at=future), FAKE_USER_ID
         )
 
         m_reschedule.assert_not_called()
@@ -465,7 +486,7 @@ class TestUpdateReminder:
     ):
         mock_repo.update_for_user.return_value = _reminder_document()
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.update_reminder(
             oid, ReminderUpdate(status=ReminderStatus.SCHEDULED), FAKE_USER_ID
         )
@@ -527,14 +548,14 @@ class TestGetReminder:
     async def test_get_task_returns_none_when_not_found(self, scheduler, mock_repo):
         mock_repo.get.return_value = None
 
-        result = await scheduler.get_task(str(ObjectId()))
+        result = await scheduler.get_task(new_object_id())
 
         assert result is None
 
     async def test_get_task_with_user_id_uses_owner_scoped_get(self, scheduler, mock_repo):
         mock_repo.get_for_user.return_value = None
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.get_task(oid, user_id=FAKE_USER_ID)
 
         mock_repo.get_for_user.assert_awaited_once_with(oid, FAKE_USER_ID)
@@ -544,7 +565,7 @@ class TestGetReminder:
         """get_reminder returns None when get_task returns a non-ReminderModel."""
         with patch.object(scheduler, "get_task", new_callable=AsyncMock) as m:
             m.return_value = "not a ReminderModel"
-            result = await scheduler.get_reminder(str(ObjectId()))
+            result = await scheduler.get_reminder(new_object_id())
 
         assert result is None
 
@@ -552,7 +573,7 @@ class TestGetReminder:
         reminder = _reminder_document()
         with patch.object(scheduler, "get_task", new_callable=AsyncMock) as m:
             m.return_value = reminder
-            result = await scheduler.get_reminder(str(ObjectId()))
+            result = await scheduler.get_reminder(new_object_id())
 
         assert result is reminder
 
@@ -567,7 +588,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             return_value=TaskOutcome.EXECUTED,
         ):
@@ -582,7 +603,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             return_value=TaskOutcome.ENTITLEMENT_BLOCKED,
         ):
@@ -605,7 +626,7 @@ class TestExecuteTask:
         reminder = ReminderModel(**sample_reminder_doc)
 
         with patch(
-            "app.tasks.reminder_tasks.execute_reminder_by_agent",
+            "app.tasks.reminder_tasks.execute_reminder",
             new_callable=AsyncMock,
             side_effect=Exception("agent crashed"),
         ):
@@ -624,7 +645,7 @@ class TestUpdateTaskStatus:
     async def test_threads_status_and_rearm_fields(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         result = await scheduler.update_task_status(
             oid, ScheduledTaskStatus.COMPLETED, TaskRearm(occurrence_count=5)
         )
@@ -646,7 +667,7 @@ class TestUpdateTaskStatus:
     async def test_no_extra_data_passes_none(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        await scheduler.update_task_status(str(ObjectId()), ScheduledTaskStatus.EXECUTING)
+        await scheduler.update_task_status(new_object_id(), ScheduledTaskStatus.EXECUTING)
 
         kwargs = mock_repo.set_status.call_args.kwargs
         assert kwargs["occurrence_count"] is None and kwargs["scheduled_at"] is None
@@ -654,14 +675,14 @@ class TestUpdateTaskStatus:
     async def test_returns_false_when_not_matched(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = False
 
-        result = await scheduler.update_task_status(str(ObjectId()), ScheduledTaskStatus.FAILED)
+        result = await scheduler.update_task_status(new_object_id(), ScheduledTaskStatus.FAILED)
 
         assert result is False
 
     async def test_passes_user_id_guard_when_provided(self, scheduler, mock_repo):
         mock_repo.set_status.return_value = True
 
-        oid = str(ObjectId())
+        oid = new_object_id()
         await scheduler.update_task_status(oid, ScheduledTaskStatus.CANCELLED, user_id=FAKE_USER_ID)
 
         assert mock_repo.set_status.call_args.kwargs["user_id"] == FAKE_USER_ID
@@ -805,7 +826,7 @@ class TestResume:
         failing = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 9 * * *")
         good = _reminder_document(status=ScheduledTaskStatus.PAUSED, repeat="0 10 * * *")
         mock_repo.find_paused_for_reason.return_value = [failing, good]
-        mock_repo.update_for_user.side_effect = [ConnectionError("mongo down"), good]
+        mock_repo.update_for_user.side_effect = [ConnectionError("db down"), good]
 
         with (
             patch("app.services.reminder_service.log") as log,
@@ -819,7 +840,7 @@ class TestResume:
             "Paused reminder could not resume",
             reminder_id=failing.id,
             user_id=FAKE_USER_ID,
-            error="mongo down",
+            error="db down",
             error_type="ConnectionError",
         )
         assert log.set.call_args_list[-1] == call(
@@ -844,7 +865,6 @@ class TestGetPendingTask:
     async def test_returns_pending_reminders(self, scheduler, future_time, sample_payload):
         reminder = ReminderModel(
             user_id=FAKE_USER_ID,
-            agent=AgentType.STATIC,
             payload=sample_payload,
             scheduled_at=future_time,
         )
@@ -914,7 +934,6 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
     ):
         mock_repo.create.return_value = _reminder_document()
         request = CreateReminderRequest(
-            agent=AgentType.STATIC,
             payload=StaticReminderPayload(title="Water", body="Drink"),
             scheduled_at=datetime.now(UTC) + timedelta(hours=1),
             repeat=repeat,
@@ -930,9 +949,7 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
         self, scheduler, mock_repo, mock_capture, sample_payload, future_time
     ):
         mock_repo.find_active_twin.return_value = _reminder_document()
-        request = CreateReminderRequest(
-            agent=AgentType.STATIC, payload=sample_payload, scheduled_at=future_time
-        )
+        request = CreateReminderRequest(payload=sample_payload, scheduled_at=future_time)
 
         await scheduler.create_reminder(request, FAKE_USER_ID)
 
@@ -945,14 +962,14 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
         mock_repo.update_for_user.return_value = _reminder_document() if found else None
 
         await scheduler.update_reminder(
-            str(ObjectId()), ReminderUpdate(max_occurrences=5), FAKE_USER_ID
+            new_object_id(), ReminderUpdate(max_occurrences=5), FAKE_USER_ID
         )
 
         assert [c.args[1] for c in mock_capture.call_args_list] == expected
 
     async def test_pausing_counts_a_pause_not_an_edit(self, scheduler, mock_repo, mock_capture):
         mock_repo.update_for_user.return_value = _reminder_document()
-        reminder_id = str(ObjectId())
+        reminder_id = new_object_id()
 
         assert await scheduler.pause(reminder_id, FAKE_USER_ID) is True
 
@@ -976,7 +993,7 @@ class TestEveryReminderChangeIsCountedOnceWhoeverMadeIt:
     async def test_a_cancel_is_counted_only_when_it_cancelled_something(
         self, scheduler, mock_capture, cancelled, expected
     ):
-        reminder_id = str(ObjectId())
+        reminder_id = new_object_id()
         with patch.object(
             ReminderScheduler, "update_task_status", new_callable=AsyncMock, return_value=cancelled
         ) as set_status:

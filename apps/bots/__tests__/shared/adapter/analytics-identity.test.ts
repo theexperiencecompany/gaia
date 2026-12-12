@@ -184,7 +184,7 @@ describe("BaseBotAdapter.resolveDistinctId", () => {
     expect(analytics.alias).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a linked user_id that is not a Mongo ObjectId", async () => {
+  it("rejects a linked user_id that is not an ObjectId-format id", async () => {
     const { adapter, analytics } = setup(
       vi.fn(async () => ({
         authenticated: true,

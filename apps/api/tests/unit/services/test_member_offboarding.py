@@ -115,7 +115,7 @@ class TestStopActingForRemovedMember:
         seams.revoke_links.assert_awaited_once_with(USER)
 
     async def test_links_that_would_not_revoke_are_named_in_the_error(self, seams: Seams) -> None:
-        seams.revoke_links.side_effect = RuntimeError("mongo down")
+        seams.revoke_links.side_effect = RuntimeError("db down")
 
         with pytest.raises(AppError) as raised:
             await stop_acting_for_removed_member(USER)

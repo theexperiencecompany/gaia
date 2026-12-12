@@ -1,11 +1,17 @@
 from enum import Enum, StrEnum
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, computed_field
 
 # The channel vocabulary lives in app.constants.chat, a leaf, so
 # app.constants.outbound can derive the outbound queue set without the model
 # stack. Re-exported here because this is the import site consumers use.
-from app.constants.chat import BOT_CONVERSATION_SOURCES, ConversationSource, SourceCategory
+from app.constants.chat import (
+    BOT_CONVERSATION_SOURCES,
+    SYNC_MAX_CONVERSATIONS,
+    ConversationSource,
+    SourceCategory,
+)
+from app.models.field_types import NonBlankStr
 from shared.py.conversation_wire import ImageData
 
 __all__ = [
@@ -81,17 +87,29 @@ class SystemPurpose(str, Enum):
     GETTING_STARTED = "getting_started"
     #: The thread GAIA delivers each in-app brief into, one folded card per message.
     BRIEFING = "briefing"
+    #: The thread announcing the user's holo card, seeded with one static message.
+    HOLO_CARD = "holo_card"
     OTHER = "other"
 
 
-class ConversationModel(BaseModel):
+class SystemPurposed(BaseModel):
+    """A conversation's system purpose, which alone decides whether GAIA created it."""
+
+    system_purpose: SystemPurpose | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic's computed_field over @property trips mypy's prop-decorator check
+    @property
+    def is_system_generated(self) -> bool:
+        """Whether GAIA created this conversation itself: exactly when it has a system purpose."""
+        return self.system_purpose is not None
+
+
+class ConversationModel(SystemPurposed):
     """A conversation to create: its id and the display/system metadata it starts with."""
 
-    conversation_id: str
+    conversation_id: NonBlankStr
     description: str = "New Chat"
-    is_system_generated: bool | None = False
-    system_purpose: SystemPurpose | None = None
-    is_unread: bool | None = False
+    is_unread: bool = False
     #: The surface the conversation lives on; it picks the prompt a reply without a newer message is written for.
     source: ConversationSource
     is_onboarding_demo: bool = False
@@ -125,4 +143,4 @@ class ConversationSyncItem(BaseModel):
 class BatchSyncRequest(BaseModel):
     """Batch of conversation sync items sent by a client to reconcile state."""
 
-    conversations: list[ConversationSyncItem]
+    conversations: list[ConversationSyncItem] = Field(max_length=SYNC_MAX_CONVERSATIONS)

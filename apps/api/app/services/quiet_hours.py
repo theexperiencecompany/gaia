@@ -22,7 +22,7 @@ async def quiet_hours_end(user_id: str) -> datetime | None:
     """Return when the user's quiet hours end when their own clock is inside them now, else None."""
     user = await user_repository.get(user_id)
     hours = user.effective_quiet_hours if user else DEFAULT_QUIET_HOURS
-    local_now = datetime.now(Timezone.parse(user.timezone if user else None).tzinfo)
+    local_now = datetime.now(Timezone.parse_strict(user.timezone if user else None).tzinfo)
     return hours.end_after(local_now) if hours.contains(local_now) else None
 
 

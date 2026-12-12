@@ -12,18 +12,15 @@ never the URL.
 Per-type facts live in the registry; nothing here branches on a target type.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import secrets
 from types import MappingProxyType
 
-from app.db.repositories.errors import AlreadyExistsError, RepositoryError
-from app.db.repositories.short_links import (
-    LIVE_TARGET_UNIQUE_INDEX,
-    SLUG_UNIQUE_INDEX,
-    short_link_repository,
-)
+from app.db.repositories.errors import RepositoryError
+from app.db.repositories.short_links import short_link_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.short_link_models import (
     LinkAccess,
     LinkDenial,
@@ -39,6 +36,7 @@ from app.models.short_link_models import (
     RevokeReason,
     ShortLink,
     ShortLinkResponse,
+    ShortLinkTargetType,
     ShortLinkUpdate,
 )
 from app.services.analytics_service import analytics_day_start, capture
@@ -59,6 +57,7 @@ from app.services.links.content import (
 from app.services.links.errors import LinkDeniedError, LinkTargetNotFoundError
 from app.services.links.metrics import LINK_MINT_TOTAL, LinkMintOutcome
 from app.services.links.registry import REGISTRY
+from app.services.links.spec import ExportedFile
 from app.services.links.urls import build_url
 from app.utils.errors import AppError
 from app.utils.log_identifiers import hash_link_viewer, hash_short_link_slug
@@ -136,25 +135,24 @@ async def _release_snapshot(user_id: str, snapshot: LinkSnapshot | None) -> None
     await delete_snapshot(user_id, snapshot)
 
 
-async def _insert(link_fields: ShortLink) -> ShortLink | None:
-    """Insert under a fresh slug; None when a concurrent mint already made the target's live link."""
+async def _insert(user_id: str, with_slug: Callable[[str], ShortLink]) -> ShortLink | None:
+    """Insert the link with_slug makes under a fresh slug; None when a concurrent mint already made the target's live link."""
     for _ in range(MAX_SLUG_ATTEMPTS):
-        try:
-            minted = await short_link_repository.create(
-                link_fields.model_copy(update={"slug": _random_slug()})
-            )
-        except AlreadyExistsError as e:
-            violated = str(e)
-            if f"index: {SLUG_UNIQUE_INDEX}" in violated:
-                continue
-            if f"index: {LIVE_TARGET_UNIQUE_INDEX}" in violated:
+        candidate = with_slug(_random_slug())
+        minted = await short_link_repository.insert_unless_taken(candidate)
+        if minted is None:
+            # A deleted target's cleared key never conflicts, so its conflict was the slug.
+            target = candidate.live_target
+            if target is not None and await short_link_repository.get_live_for_target(
+                user_id, target
+            ):
                 return None
-            raise
+            continue
         LINK_MINT_TOTAL.labels(LinkMintOutcome.MINTED).inc()
         return minted
-    log.error("short_link.slug_exhausted", user_id=link_fields.user_id)
+    log.error("short_link.slug_exhausted", user_id=user_id)
     raise ShortLinkExhaustedError(
-        f"Could not mint a unique slug for user {link_fields.user_id} after {MAX_SLUG_ATTEMPTS} attempts"
+        f"Could not mint a unique slug for user {user_id} after {MAX_SLUG_ATTEMPTS} attempts"
     )
 
 
@@ -185,16 +183,19 @@ async def share(
     if existing is not None:
         return existing
     snapshot = await _snapshot_for(user_id, target)
-    candidate = ShortLink(
-        slug="",  # pragma: no mutate — _insert mints the slug before any write
-        user_id=user_id,
-        target=target,
-        access=link_settings.access,
-        expires_at=link_settings.expires_at,
-        snapshot=snapshot,
-    )
+
+    def fresh_link(slug: str) -> ShortLink:
+        return ShortLink(
+            slug=slug,
+            user_id=user_id,
+            target=target,
+            access=link_settings.access,
+            expires_at=link_settings.expires_at,
+            snapshot=snapshot,
+        )
+
     try:
-        minted = await _insert(candidate)
+        minted = await _insert(user_id, fresh_link)
     except Exception:
         # The bytes were published for this link alone; nothing will ever point at them.
         await _release_snapshot(user_id, snapshot)
@@ -223,10 +224,10 @@ async def live_share_link(user_id: str, target: LinkTarget) -> ShortLink | None:
 
 async def _refresh_snapshot(link: ShortLink) -> None:
     """Point a live file link at the file as it is now, when its bytes changed."""
-    spec = REGISTRY[link.target.type]
-    if spec.source is None:
+    spec, target = REGISTRY[link.target.type], link.live_target
+    if spec.source is None or target is None:
         return
-    source = await spec.source(link.user_id, link.target)
+    source = await spec.source(link.user_id, target)
     if source is None or unchanged(link.snapshot, source):
         return
     fresh = await publish(link.user_id, link.target.type, source)
@@ -303,24 +304,25 @@ async def update_settings(user_id: str, slug: str, change: LinkSettingsUpdate) -
     return updated
 
 
-async def rotate(user_id: str, slug: str) -> ShortLink:
-    """Replace a live link with a new URL carrying the same settings and file; the old URL dies."""
-    link = await _owned_live(user_id, slug)
+@unit_of_work
+async def _replace(user_id: str, slug: str) -> ShortLink:
+    """Revoke the link at slug and mint its successor under a new slug, together."""
     revoked = await short_link_repository.revoke(user_id, slug, RevokeReason.ROTATED)
     if revoked is None:
         raise LinkTargetNotFoundError(message="Link not found")
     # The revoked doc, not the read before it: a refresh in between may have moved the file on.
     minted = await _insert(
-        revoked.model_copy(
+        user_id,
+        lambda new_slug: revoked.model_copy(
             update={
-                "id": "",
+                "slug": new_slug,
                 "created_at": _now(),
                 "updated_at": None,
                 "revoked": False,
                 "revoked_at": None,
                 "revoked_reason": None,
             }
-        )
+        ),
     )
     if minted is None:
         raise AppError(
@@ -329,6 +331,13 @@ async def rotate(user_id: str, slug: str) -> ShortLink:
             status_code=409,
             code="link_rotate_conflict",
         )
+    return minted
+
+
+async def rotate(user_id: str, slug: str) -> ShortLink:
+    """Replace a live link with a new URL carrying the same settings and file; the old URL dies."""
+    link = await _owned_live(user_id, slug)
+    minted = await _replace(user_id, slug)
     capture(
         UserId(user_id),
         ShortLinkRotated(target_type=link.target.type.value, access=link.access.value),
@@ -351,13 +360,13 @@ async def stop_sharing(user_id: str, target: LinkTarget) -> bool:
         return False
     await _release_snapshot(user_id, live.snapshot)
     log.set(short_link={"slug_hash": hash_short_link_slug(live.slug)})
-    _announce_revoked(user_id, target, RevokeReason.OWNER)
+    _announce_revoked(user_id, target.type, RevokeReason.OWNER)
     return True
 
 
-def _announce_revoked(user_id: str, target: LinkTarget, reason: RevokeReason) -> None:
+def _announce_revoked(user_id: str, target_type: ShortLinkTargetType, reason: RevokeReason) -> None:
     """Capture a link turned off by its owner or with their account: the one place short_link:revoked is built."""
-    capture(UserId(user_id), ShortLinkRevoked(target_type=target.type.value, reason=reason.value))
+    capture(UserId(user_id), ShortLinkRevoked(target_type=target_type.value, reason=reason.value))
 
 
 async def revoke_deleted_targets(user_id: str, targets: list[LinkTarget]) -> int:
@@ -383,7 +392,7 @@ async def revoke_all_links_for_user(user_id: str) -> int:
     for link in await short_link_repository.live_for_owner(user_id):
         if await short_link_repository.revoke(user_id, link.slug, RevokeReason.ACCOUNT_REMOVED):
             await _release_snapshot(user_id, link.snapshot)
-            _announce_revoked(user_id, link.target, RevokeReason.ACCOUNT_REMOVED)
+            _announce_revoked(user_id, link.target.type, RevokeReason.ACCOUNT_REMOVED)
             revoked += 1
     log.set(short_link={"revoked_for_account": revoked})
     return revoked
@@ -433,6 +442,7 @@ async def get_link(slug: str) -> ShortLink | None:
 @dataclass(frozen=True, slots=True)
 class _GrantedView:
     link: ShortLink
+    target: LinkTarget
     viewer_kind: LinkViewerKind
     view: PublicShortLinkView
 
@@ -444,11 +454,14 @@ async def _decide(link: ShortLink | None, viewer: LinkViewer) -> _GrantedView | 
     decision = evaluate(link, viewer, _now())
     if isinstance(decision, Denied):
         return decision.denial
+    target = link.live_target
+    if target is None:
+        return LinkDenial.TARGET_DELETED
     served = _served(link)
-    view = await REGISTRY[link.target.type].project(served, served.target, decision.viewer_kind)
+    view = await REGISTRY[target.type].project(served, target, decision.viewer_kind)
     if view is None:
         return LinkDenial.TARGET_DELETED
-    return _GrantedView(served, decision.viewer_kind, view)
+    return _GrantedView(served, target, decision.viewer_kind, view)
 
 
 async def _granted_view(link: ShortLink | None, viewer: LinkViewer) -> _GrantedView:
@@ -476,7 +489,7 @@ def _envelope(granted: _GrantedView) -> LinkEnvelope:
         content=framed_content(link, now),
         downloadable=servable_content(link, now) is not None,
         is_owner=kind is LinkViewerKind.OWNER,
-        owner_target=link.target if kind is LinkViewerKind.OWNER else None,
+        owner_target=granted.target if kind is LinkViewerKind.OWNER else None,
     )
 
 
@@ -537,3 +550,14 @@ async def record_open(link: ShortLink | None, viewer: LinkViewer) -> LinkEnvelop
 async def openable_link(link: ShortLink | None, viewer: LinkViewer) -> ShortLink:
     """Return the link when viewer may open it; raise the denial they see otherwise."""
     return (await _granted_view(link, viewer)).link
+
+
+async def export_target(link: ShortLink) -> ExportedFile:
+    """Return what an opened link points at as a file to save; NOT_FOUND when its kind prints none."""
+    target = link.live_target
+    if target is None:
+        raise LinkDeniedError.for_denial(LinkDenial.TARGET_DELETED)
+    export = REGISTRY[target.type].export
+    if export is None:
+        raise LinkDeniedError.for_denial(LinkDenial.NOT_FOUND)
+    return await export(link.user_id, target)

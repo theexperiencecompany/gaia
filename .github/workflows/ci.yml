@@ -328,7 +328,19 @@ jobs:
           GAIA_PR_BASE: ${{ steps.base.outputs.base_ref }}
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
           MUTATION_PROOFS_OUT: ${{ runner.temp }}/carried.proofs.json
+          MUTATION_PLAN_OUT: ${{ runner.temp }}/mutation-plan.json
         run: python3 scripts/ci/mutation.py plan
+
+      # Each shard's modules, read by label: a split module's groups outgrew the 1 MB of job outputs.
+      - name: Upload the mutation plan
+        if: steps.plan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/mutation-plan.json
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
 
       # The proofs the plan reused, re-published so they stay in the next plan's history window.
       - name: Upload the mutation proofs this plan reused
@@ -727,6 +739,74 @@ jobs:
         with:
           status: ${{ job.status }}
           name: python-audit
+
+  # ── lint-db: the Postgres schema gates, against the services pool's Postgres ─
+  # Alembic drift and parity, squawk over the migration SQL, tbls and the schema rules,
+  # splinter and plpgsql_check: each an api:db-* nx target that takes this runner's
+  # test-services lane (test-services.sh exec), so they run one at a time.
+  lint-db:
+    name: lint-db
+    needs: [select-runner, detect]
+    if: ${{ !cancelled() && contains(fromJSON(needs.detect.outputs.jobs), 'lint-db') }}
+    runs-on: ${{ fromJSON(needs.select-runner.outputs.services) }}
+    # Job-level because a workflow-level `env:` cannot read `needs`.
+    env:
+      JOB_TASKS: ${{ needs.detect.outputs.job_tasks }}
+      REUSED: ${{ needs.detect.outputs.reused || '{}' }}
+      # run-job posts each check's status as it finishes; post-statuses the rest.
+      GH_TOKEN: ${{ github.token }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      # Not on a dispatch (an open PR sharing the head would lose its statuses),
+      # nor for a fork or Dependabot (read-only token).
+      # Negated: `cond && '' || x` is always x, since '' is falsy in an expression.
+      NO_POST: ${{ !(contains(fromJSON('["pull_request", "merge_group", "push"]'), github.event_name) && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))) && '--no-post' || '' }}
+      GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      statuses: write # one `ci / <area> / <check>` status per check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: ${{ !startsWith(runner.name, 'gaia-home-') }}
+          fetch-depth: 0
+          filter: ${{ !startsWith(runner.name, 'gaia-home-') && 'blob:none' || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/task-files
+      - uses: ./.github/actions/setup-uv
+      - uses: ./.github/actions/setup-node-pnpm
+      # The gates migrate with the app's own import chain; each starts the services itself.
+      - uses: ./.github/actions/setup-python-test-env
+        with:
+          services: "false"
+          node: "false"
+          restore-models: "false"
+      - name: Install squawk and tbls
+        run: bash scripts/ci/audit.sh db-tools
+      # Every check detect picked for this job, through nx; each check's status is posted as it finishes.
+      - name: Run this job's checks through nx
+        continue-on-error: true
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/runner.py run-job lint-db
+      # Every status run-job did not post (a step's check, a skip, a lost post),
+      # a verdict per failed check, then the job's.
+      - name: Post one commit status per check (fails if any check failed)
+        if: always()
+        env:
+          JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
+          RESULTS_FILE: ${{ runner.temp }}/ci-results.json
+        run: python3 scripts/ci/verdict.py post-statuses --job lint-db --results "$RESULTS_FILE" --job-tasks "$JOB_TASKS" --reused "$REUSED" --repo "$GITHUB_REPOSITORY" --sha "$HEAD_SHA" --run-id "$GITHUB_RUN_ID" --job-id "$JOB_CHECK_RUN_ID" $NO_POST
+      - name: Release the test services
+        if: always()
+        run: bash scripts/ci/test-services.sh down
+      - name: Upload the verdict
+        if: always()
+        uses: ./.github/actions/upload-verdict
+        with:
+          status: ${{ job.status }}
+          name: lint-db
 
   # ── ts-build-test: the TS build and the TS tests, one install ────────────
   ts-build-test:
@@ -1436,7 +1516,9 @@ jobs:
     # serve a contract shard (test-services.sh serves lanes 0-12), and a
     # 30-minute shard there starved the short lanes. The pool decides only
     # whether the services are brought up.
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.services) }}
+    # TEMPORARY for #2232 only (revert before merge): shards 18+ go to the temporary
+    # gaia-mac self-hosted runners, so all 24 run in one wave past the 20-job hosted cap.
+    runs-on: ${{ strategy.job-index >= 18 && fromJSON('["self-hosted","gaia-mac"]') || fromJSON(needs.select-runner.outputs.services) }}
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SHARD_POOL: ${{ fromJSON(needs.detect.outputs.mutation_shard_defs)[matrix.shard].pool }}
@@ -1453,7 +1535,10 @@ jobs:
       # diff queues further waves here instead of overloading a shard or the box. A
       # wave of 4 held shards 5-6 back ~13 min (run 40206323992) on
       # GitHub-hosted runners; on the box the CPU governor queues what it cannot fit.
-      max-parallel: 6
+      # TEMPORARY for #2232 only (revert before merge): its ~500-module diff needs every
+      # shard at once; hosted runners are free on this public repo. Master stays at 6.
+      # TEMPORARY (revert before merge): 24 with shards 18+ on the gaia-mac runners above.
+      max-parallel: 24
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
@@ -1464,7 +1549,7 @@ jobs:
           filter: ${{ !startsWith(runner.name, 'gaia-home-') && 'blob:none' || '' }}
           persist-credentials: false
       # A services shard installs through the composite that also brings up
-      # Mongo and Redis and exports USE_REAL_SERVICES=1.
+      # Postgres and Redis and exports USE_REAL_SERVICES=1.
       - uses: ./.github/actions/setup-python-test-env
         if: env.SHARD_POOL == 'services'
       # Any other shard installs the way the lint lanes do. No services are
@@ -1474,12 +1559,17 @@ jobs:
       - name: Sync Python dependencies
         if: env.SHARD_POOL != 'services'
         run: uv sync --frozen --package gaia --group backend --group dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mutation-plan
+          path: ${{ runner.temp }}/mutation-plan
       - name: Mutation check (zero survivors required)
         # STEP-level timeout so a stuck shard fails as a step and its log
         # artifact still uploads; a cancelled job retains nothing.
         timeout-minutes: 30
         env:
-          GROUP: ${{ fromJSON(needs.detect.outputs.mutation_shard_defs)[matrix.shard].group }}
+          MUTATION_PLAN: ${{ runner.temp }}/mutation-plan/mutation-plan.json
+          SHARD_LABEL: ${{ matrix.shard }}
           SHARD_LANE: mutation/shard-${{ strategy.job-index }}
           # Under the job's own temp dir: the home runner keeps the checkout, so
           # a shard file there could be an earlier job's.
@@ -1632,6 +1722,7 @@ jobs:
       - lint-node
       - lint-python
       - lint-mixed
+      - lint-db
       - python-audit
       - ts-build-test
       - scan
@@ -1690,7 +1781,7 @@ jobs:
           # the family the shards report under and how many detect planned, so
           # a shard cancelled before its upload cannot be spoken for by another.
           EXPECT: >-
-            select-runner@result-only=${{ needs.select-runner.result }},detect=${{ needs.detect.result }},probe@result-only=${{ needs.probe.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},python-audit=${{ needs.python-audit.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
+            select-runner@result-only=${{ needs.select-runner.result }},detect=${{ needs.detect.result }},probe@result-only=${{ needs.probe.result }},lint-node=${{ needs.lint-node.result }},lint-python=${{ needs.lint-python.result }},lint-mixed=${{ needs.lint-mixed.result }},lint-db=${{ needs.lint-db.result }},python-audit=${{ needs.python-audit.result }},ts-build-test=${{ needs.ts-build-test.result }},scan=${{ needs.scan.result }},obscura-bin=${{ needs.obscura-bin.result }},test-python=${{ needs.test-python.result }},test-python-engines@test-python/browser=${{ needs.test-python-engines.result }},coverage=${{ needs.coverage.result }},docker-image=${{ needs.docker-image.result }},test-mutation@mutation*${{ needs.detect.outputs.mutation_count }}=${{ needs.test-mutation.result }},web-build=${{ needs.web-build.result }},desktop-build=${{ needs.desktop-build.result }},selfhost-e2e=${{ needs.selfhost-e2e.result }},web-e2e-screen@web-e2e-screen*2=${{ needs.web-e2e-screen.result }},bot-harness-e2e@bot-harness-e2e*2=${{ needs.bot-harness-e2e.result }},e2e-agentic=${{ needs.e2e-agentic.result }}
         run: python3 scripts/ci/verdict.py consolidate "$RUNNER_TEMP/verdicts" --expect "$EXPECT" --out "$RUNNER_TEMP/gate-verdict"
       # Its own directory: the one above holds every lane's verdict, which this
       # job does not own.

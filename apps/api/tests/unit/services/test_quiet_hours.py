@@ -16,7 +16,8 @@ from app.services.quiet_hours import message_class, quiet_hours_end
 @pytest.fixture
 def owner() -> Iterator[AsyncMock]:
     user = UserDocument(
-        id="user-1",
+        email="user@example.com",
+        id="c6c289e49e9c05b214586038",
         timezone="Asia/Kolkata",
         quiet_hours=QuietHours(enabled=True, start_hour=17, end_hour=19),
     )
@@ -30,14 +31,14 @@ class TestQuietHoursEnd:
     ) -> None:
         # 12:00 UTC is 17:30 in Kolkata, inside their 17-19 window, which ends 13:30 UTC.
         with time_machine.travel(datetime(2026, 10, 14, 12, 0, tzinfo=UTC), tick=False):
-            end = await quiet_hours_end("user-1")
+            end = await quiet_hours_end("c6c289e49e9c05b214586038")
 
         assert end == datetime(2026, 10, 14, 13, 30, tzinfo=UTC)
-        owner.assert_awaited_once_with("user-1")
+        owner.assert_awaited_once_with("c6c289e49e9c05b214586038")
 
     async def test_outside_the_window_there_is_nothing_to_wait_for(self, owner: AsyncMock) -> None:
         with time_machine.travel(datetime(2026, 10, 14, 6, 0, tzinfo=UTC), tick=False):
-            end = await quiet_hours_end("user-1")
+            end = await quiet_hours_end("c6c289e49e9c05b214586038")
 
         assert end is None
 

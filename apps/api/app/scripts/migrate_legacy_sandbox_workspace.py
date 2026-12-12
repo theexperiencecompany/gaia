@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Copy the pre-isolation shared sandbox volume into per-user workspaces.
 
-`gaia start`, `gaia up` and `gaia update` run this automatically while the old
-gaia-sandbox-workspace volume exists, mounted read-only at --legacy-root::
+The CLI's legacy-sandbox-workspace upgrade step (packages/cli/src/upgrades) runs this
+once, before GAIA starts, while the old gaia-sandbox-workspace volume exists, mounted
+read-only at --legacy-root::
 
     docker compose -f docker-compose.selfhost.yml run --rm --no-deps \\
       -v gaia-sandbox-workspace:/legacy-sandbox-workspace:ro gaia-backend \\
@@ -18,6 +19,7 @@ import argparse
 import asyncio
 from pathlib import Path
 
+from app.db.postgresql import run_with_postgres
 from app.services.sandbox.legacy_workspace_migration import (
     migrate_legacy_sandbox_workspace,
     report_path,
@@ -31,7 +33,7 @@ def main() -> None:
     parser.add_argument("--legacy-root", type=Path, required=True)
     args = parser.parse_args()
 
-    report = asyncio.run(migrate_legacy_sandbox_workspace(args.legacy_root))
+    report = asyncio.run(run_with_postgres(migrate_legacy_sandbox_workspace(args.legacy_root)))
     if report is None:
         print(f"Legacy sandbox workspace already migrated (report: {report_path()})")
         return

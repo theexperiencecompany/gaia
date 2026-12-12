@@ -18,6 +18,7 @@ from app.constants.integrations import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.errors import RepositoryError
+from app.db.unit_of_work import unit_of_work
 from app.helpers.mcp_helpers import get_mcp_oauth_redirect_uri
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.models.integrations.composio import ComposioConnectLink
@@ -320,6 +321,15 @@ async def connect_mcp_integration(
     )
 
 
+@unit_of_work
+async def _roll_back_connect(
+    token_store: MCPTokenStore, target: _McpConnectTarget, error: Exception
+) -> ConnectIntegrationResponse:
+    """Clean up the stored credentials of a failed connect and record the failure, together."""
+    await token_store.delete_credentials(target.integration_id)
+    return await _handle_connect_failure(target, error)
+
+
 async def _connect_with_bearer_token(
     target: _McpConnectTarget,
     bearer_token: str,
@@ -332,15 +342,15 @@ async def _connect_with_bearer_token(
 
     try:
         tools = await mcp_client.connect(target.integration_id)
-        # Busts the full per-user integration cache set (status + tools:user:*).
-        await update_user_integration_status(
-            target.user_id, target.integration_id, IntegrationStatus.CONNECTED
-        )
     except Exception as e:
         # Rollback: clean up stored credentials on connection failure
-        await token_store.delete_credentials(target.integration_id)
+        failed = await _roll_back_connect(token_store, target, e)
         await invalidate_user_integration_caches(target.user_id)
-        return await _handle_connect_failure(target, e)
+        return failed
+    # Busts the full per-user integration cache set (status + tools:user:*).
+    await update_user_integration_status(
+        target.user_id, target.integration_id, IntegrationStatus.CONNECTED
+    )
 
     tools_count = len(tools) if tools else 0
     log.set(

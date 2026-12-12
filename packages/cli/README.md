@@ -44,7 +44,7 @@ gaia stop          # Stop all services
 gaia status        # Services and every dependency, with latency
 gaia doctor        # Diagnose a GAIA install, with a fix per problem
 gaia update        # Move to the GAIA release this CLI ships
-gaia backup        # Dump MongoDB + PostgreSQL
+gaia backup        # Dump PostgreSQL and the storage volumes
 gaia restore       # Restore those dumps
 gaia --version     # Show CLI version
 gaia --help        # Show all commands
@@ -124,7 +124,7 @@ Stops running GAIA services.
 
 ### `gaia status`
 
-Shows health and latency for the services, plus every dependency the API reports at `GET /health/ready` (MongoDB, PostgreSQL, Redis, RabbitMQ) with a fix for each failing one.
+Shows health and latency for the services, plus every dependency the API reports at `GET /health/ready` (PostgreSQL, Redis, RabbitMQ) with a fix for each failing one.
 
 ## Setup Modes
 

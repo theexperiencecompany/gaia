@@ -9,7 +9,7 @@ the UI, or a user's data deleted early — neither shows up in a log line.
 The filesystem IS the logic under test, so it is not mocked: the JuiceFS mount
 root is pointed at a real tmp_path and the real directory walking runs. The
 only mocked boundaries are _is_mounted (a tmpdir is not a real mountpoint),
-the Mongo-backed instructions read, and the skill materializers, which live in
+the database-backed instructions read, and the skill materializers, which live in
 their own module.
 """
 
@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+from app.agents.workspace.skill_loader import library_hash
 from app.config.settings import settings
 from app.services.storage import JuiceFSUnavailable
 from app.services.storage.sessions import lifecycle as lc
@@ -464,7 +465,7 @@ def materializers(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Any]]:
 
 @pytest.fixture
 def instructions_source(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    """Stand in for the Mongo-backed per-user instructions read; only USER has any."""
+    """Stand in for the database-backed per-user instructions read; only USER has any."""
     payload: dict[str, str] = {}
 
     async def get_all(user_id: str) -> dict[str, str]:
@@ -480,7 +481,7 @@ async def test_first_materialization_stamps_all_three_signature_markers(
     await lc.materialize_user_integrations(USER, {"gmail"})
     u_root = mount / "users" / USER
     assert [name for name, _ in materializers] == ["skills", "instructions"]
-    assert (u_root / SKILLS_MARKER).read_text() == lc.library_hash()
+    assert (u_root / SKILLS_MARKER).read_text() == library_hash()
     assert (u_root / CONNECTED_MARKER).read_text() == "gmail"
     assert (u_root / INSTRUCTIONS_MARKER).exists()
 

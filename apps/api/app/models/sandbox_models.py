@@ -1,12 +1,13 @@
 """Models for per-user E2B sandbox lifecycle (the ``e2b_sandboxes`` collection)."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import OwnedDocument
+from app.models.field_types import Int32, NonBlankStr
 
 
 class E2bSandboxState(str, Enum):
@@ -21,7 +22,7 @@ class E2bSandboxState(str, Enum):
     DEAD = "dead"
 
 
-class E2bSandboxDocument(MongoDocument):
+class E2bSandboxDocument(OwnedDocument):
     """A user's E2B sandbox record — one per user, keyed by ``user_id``.
 
     ``last_canary_ts`` is an ISO-format string; the other timestamps are datetimes.
@@ -29,14 +30,13 @@ class E2bSandboxDocument(MongoDocument):
     own values with no base auto-stamp.
     """
 
-    user_id: str
-    shard_id: int
+    shard_id: Int32
     state: E2bSandboxState
-    sandbox_id: str | None = None
+    sandbox_id: NonBlankStr | None = None
     template_id: str | None = None
-    workspace_version: int = 0
-    total_invocations: int = 0
-    created_at: datetime | None = None
+    workspace_version: Int32 = 0
+    total_invocations: Int32 = 0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_used_at: datetime | None = None
     paused_at: datetime | None = None
     last_canary_ts: str | None = None
@@ -47,7 +47,7 @@ class SandboxAcquisition:
     """What one acquire learned about the user's live sandbox, written in one upsert."""
 
     user_id: str
-    sandbox_id: str | None
+    sandbox_id: NonBlankStr | None
     template_id: str | None
     shard_id: int
     workspace_version: int

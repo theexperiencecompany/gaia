@@ -3,18 +3,22 @@
 from collections.abc import Iterator
 import itertools
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from typing import cast
+from unittest.mock import patch
 
 import fakeredis
 from fakeredis.aioredis import FakeConnection
+from prometheus_client import REGISTRY
 import pytest
 from redis.asyncio import ConnectionPool
 from redis.exceptions import ResponseError
 from sqlalchemy import text
+from sqlalchemy.engine.interfaces import ExceptionContext
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.db import store_timing
-from app.db.store_timing import MongoTurnListener, TimedRedis, instrument_postgres
+from app.db.store_timing import TimedRedis, instrument_postgres
 from app.services import turn_timings
 from app.services.turn_timings import (
     Store,
@@ -58,17 +62,6 @@ def _timed_redis() -> TimedRedis:
     return TimedRedis(connection_pool=pool)
 
 
-def test_a_mongo_command_reports_the_drivers_duration_whether_it_succeeds_or_fails() -> None:
-    timings = begin_turn_timings()
-    listener = MongoTurnListener()
-
-    listener.started(MagicMock())
-    listener.succeeded(MagicMock(duration_micros=7_000))
-    assert _calls(timings, Store.MONGO) == StoreTally(calls=1, seconds=0.007)
-    listener.failed(MagicMock(duration_micros=3_000))
-    assert _calls(timings, Store.MONGO) == StoreTally(calls=2, seconds=0.007 + 0.003)
-
-
 async def test_each_postgres_statement_is_one_round_trip() -> None:
     engine = create_async_engine("sqlite+aiosqlite://")
     instrument_postgres(engine)
@@ -82,6 +75,57 @@ async def test_each_postgres_statement_is_one_round_trip() -> None:
     tally = _calls(timings, Store.POSTGRES)
     assert tally.calls == 2
     assert tally.seconds == tally.calls * _TICK
+
+
+def _sample(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels or {}) or 0.0
+
+
+async def test_each_postgres_statement_is_observed_in_the_latency_histogram() -> None:
+    engine = create_async_engine("sqlite+aiosqlite://")
+    instrument_postgres(engine)
+    before = _sample("gaia_db_statement_seconds_count")
+    slow_before = _sample("gaia_db_statement_seconds_bucket", {"le": "0.1"})
+
+    async with engine.connect() as conn:
+        await conn.execute(text("select 1"))
+        await conn.execute(text("select 2"))
+    await engine.dispose()
+
+    assert _sample("gaia_db_statement_seconds_count") == before + 2
+    # Each statement lasts one 0.25s tick: past the 0.1s edge, inside the 0.25s one.
+    assert _sample("gaia_db_statement_seconds_bucket", {"le": "0.1"}) == slow_before
+
+
+async def test_a_failed_statement_is_counted_by_its_error_class_and_does_not_skew_the_next() -> (
+    None
+):
+    engine = create_async_engine("sqlite+aiosqlite://")
+    instrument_postgres(engine)
+    errors_before = _sample("gaia_db_errors_total", {"sqlstate_class": "none"})
+
+    async with engine.connect() as conn:
+        with pytest.raises(OperationalError):
+            await conn.execute(text("select * from no_such_table"))
+        await conn.execute(text("select 1"))
+        assert not conn.sync_connection.info[store_timing._PG_STARTED]
+    await engine.dispose()
+
+    assert _sample("gaia_db_errors_total", {"sqlstate_class": "none"}) == errors_before + 1
+
+
+def test_an_error_with_no_statement_of_its_own_leaves_other_statements_start_times_alone() -> None:
+    started = [1.0]
+    context = SimpleNamespace(
+        is_pre_ping=False,
+        connection=SimpleNamespace(info={store_timing._PG_STARTED: started}),
+        execution_context=None,
+        original_exception=RuntimeError("connect failed"),
+    )
+
+    store_timing._statement_failed(cast(ExceptionContext, context))
+
+    assert started == [1.0]
 
 
 async def test_each_redis_command_is_one_round_trip() -> None:
@@ -140,7 +184,6 @@ async def test_store_calls_outside_a_request_are_not_recorded() -> None:
     client = _timed_redis()
 
     await client.set("k", "v")
-    MongoTurnListener().succeeded(MagicMock(duration_micros=1_000))
 
     assert turn_timings._turn.get() is None
 

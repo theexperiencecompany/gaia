@@ -71,7 +71,7 @@ _RUNTIME_DECORATORS = frozenset({"tool", "custom_tool", "with_doc"})
 #: counts — a bare ``@patch`` is ``unittest.mock.patch``.
 _ROUTE_METHODS = frozenset({"get", "post", "put", "patch", "delete", "api_route", "websocket"})
 #: Base classes whose class docstring becomes a schema description. Subclasses
-#: of these defined anywhere in the app (CamelModel, MongoDocument, …) count too.
+#: of these defined anywhere in the app (CamelModel, StoredDocument, …) count too.
 _RUNTIME_BASES = frozenset({"BaseModel", "BaseSettings", "BaseTool", "BaseToolkit"})
 #: Calls whose argument is a structured-output/tool schema, not app logic.
 _STRUCTURED_OUTPUT_CALLS = frozenset({"with_structured_output", "bind_tools"})

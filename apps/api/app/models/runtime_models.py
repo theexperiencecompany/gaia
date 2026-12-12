@@ -1,30 +1,32 @@
 """Instance-scoped runtime documents: instance settings and provider credentials.
 
-Two small single-instance-per-deployment collections backing self-host runtime
+Two small single-instance-per-deployment tables backing self-host runtime
 configuration:
 
 - ``instance_settings`` — a flat key/value store for instance-wide state (the
   generated instance secret under ``key="secrets"``, setup progress under
-  ``key="setup"``). Keyed by the business ``key`` field, not ``_id``.
+  ``key="setup"``). Keyed by the business ``key`` field, not the row id.
 - ``provider_credentials`` — one row per user-configured provider, holding only
   the Fernet-encrypted JSON payload (see ``provider_credentials_service``);
-  plaintext credentials never touch Mongo.
+  plaintext credentials never reach the database.
 """
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from app.models.document_models import MongoDocument
+from app.constants.providers import CredentialProviderName
+from app.models.document_models import Document
+from app.models.field_types import NonBlankStr
 
 
-class InstanceSettingsDocument(MongoDocument):
+class InstanceSettingsDocument(Document):
     """One instance-wide setting in ``instance_settings``, keyed by ``key``."""
 
     model_config = ConfigDict(extra="ignore")
 
-    key: str
-    value: dict[str, object] = Field(default_factory=dict)
+    key: NonBlankStr
+    value: dict[str, JsonValue] = Field(default_factory=dict)
 
 
 class InstanceSettingsUpdate(BaseModel):
@@ -35,14 +37,14 @@ class InstanceSettingsUpdate(BaseModel):
     value: dict[str, object] | None = None
 
 
-class ProviderCredentialDocument(MongoDocument):
+class ProviderCredentialDocument(Document):
     """A stored provider credential in ``provider_credentials``, keyed by
     ``provider``. Only ever holds ciphertext — the decrypted payload lives in
     memory (and the service's 60s cache) exclusively."""
 
     model_config = ConfigDict(extra="ignore")
 
-    provider: str
+    provider: CredentialProviderName
     data_encrypted: str
     updated_at: datetime | None = None
 

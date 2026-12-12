@@ -4,7 +4,7 @@ The repository is faked; the route, its owner scoping and its analytics run for 
 """
 
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import AsyncClient
@@ -67,12 +67,12 @@ def _brief(*, opened: bool) -> BriefingModel:
     return BriefingModel(
         id="brief_abc123",
         user_id=FAKE_USER.user_id,
-        date="2026-10-14",
+        date=date(2026, 10, 14),
         kind=BriefingKind.DAILY,
         payload=BriefingPayload(
             kicker="THE MORNING BRIEF",
             template_family=EditionFamily.SWISS,
-            date="2026-10-14",
+            date=date(2026, 10, 14),
             headline="Two replies need you",
             lede="Priya and Dhruv.",
             mood=BriefingMood.PACKED,
@@ -280,7 +280,7 @@ async def test_postmarks_returns_the_collection_and_reports_the_view(
         stamp_url="https://cdn.example/tokyo.webp",
         card=BriefCard(
             briefing_id="brief_abc123",
-            date="2026-09-01",
+            date=date(2026, 9, 1),
             kind=BriefingKind.DAILY,
             headline="Two replies need you",
             edition=EditionImage(image_url="https://cdn.example/edition.png", fold=0.3),
@@ -338,7 +338,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ) as get,
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state()),
         ):
@@ -362,7 +362,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ),
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state()),
         ):
@@ -397,7 +397,7 @@ class TestBriefingScheduleEndpoints:
             patch(
                 "app.services.user_service.user_repository.get",
                 new_callable=AsyncMock,
-                return_value=UserDocument(id=FAKE_USER_ID),
+                return_value=UserDocument(email="user@example.com", id=FAKE_USER_ID),
             ) as get_user,
             patch(STATE_FOR, new_callable=AsyncMock, return_value=_state(schedule=wanted)),
         ):

@@ -1,7 +1,7 @@
 """Drive every analytics journey on a local sim stack, then assert what reached the gaia-test project.
 
 For each journey the expected events must arrive exactly once, on the run
-user's Mongo id, with valid catalog properties, the right actor/trigger/surface
+user's GAIA id, with valid catalog properties, the right actor/trigger/surface
 and, for browser requests, the browser's $session_id; any other event is a
 failure. PostHog is polled until the expected set is complete and stable.
 `mise analytics:e2e` boots the stack with POSTHOG_PROJECT_TOKEN set to the
@@ -25,6 +25,7 @@ import redis
 
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
+from app.db.repositories.analytics_ground_truth import analytics_ground_truth
 from app.models.chat_models import SystemPurpose
 from app.workers.config.worker_settings import WorkerSettings
 from shared.py.analytics import is_user_id
@@ -77,7 +78,7 @@ from shared.py.analytics.context import POSTHOG_SESSION_PROPERTY
 
 from . import e2e_journeys as journeys
 from .e2e_coverage import UNCOVERED, Gap
-from .mongo import ground_truth_db
+from .ground_truth import read_truth
 from .posthog_api import (
     ENVELOPE_PROPERTIES,
     TARGETS,
@@ -452,7 +453,7 @@ def property_failures(event: Received, expect: Expect, stack: journeys.Stack) ->
     """Return what is wrong with one received event: identity, catalog shape, attribution, session."""
     failures: list[str] = []
     if event.distinct_id != stack.owner().distinct_id:
-        failures.append(f"distinct_id {event.distinct_id!r}, expected the user's Mongo id")
+        failures.append(f"distinct_id {event.distinct_id!r}, expected the user's GAIA id")
     model = CATALOG[event.event]
     base = model.base_properties.model_fields.keys() if model.base_properties else set()
     custom = {
@@ -526,8 +527,8 @@ def judge(
 
 def ledger_failures(stack: journeys.Stack, since: datetime) -> list[str]:
     """Return a failure unless the chat turn wrote at least one llm_calls ledger row."""
-    rows = ground_truth_db().llm_calls.count_documents(
-        {"user_id": stack.owner().distinct_id, "created_at": {"$gte": since}}
+    rows = read_truth(
+        analytics_ground_truth.llm_calls_for_user_since(stack.owner().distinct_id, since)
     )
     print(f"\nLLM ledger\n  {'ok' if rows else 'XX'} llm_calls rows for the run user: {rows}")
     return [] if rows else ["LLM ledger: the chat turn wrote no llm_calls row"]

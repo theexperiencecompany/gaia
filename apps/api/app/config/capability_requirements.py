@@ -25,13 +25,12 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
     CapabilityRequirement(
         capability="every deployment",
         applies=lambda _profile: True,
-        keys=("MONGO_DB", "REDIS_URL"),
+        keys=("POSTGRES_URL", "REDIS_URL"),
     ),
     CapabilityRequirement(
         capability="fail_fast: the full infrastructure and the machine secrets",
         applies=lambda profile: profile.fail_fast,
         keys=(
-            "POSTGRES_URL",
             "RABBITMQ_URL",
             "AGENT_SECRET",
             "BOT_SESSION_TOKEN_SECRET",
@@ -129,7 +128,6 @@ CAPABILITY_REQUIREMENTS: tuple[CapabilityRequirement, ...] = (
             "ELEVENLABS_TTS_MODEL",
             "ELEVENLABS_VOICE_ID",
             "GAIA_BACKEND_URL",
-            "BLOG_BEARER_TOKEN",
             "SENTRY_DSN",
             "MCP_ENCRYPTION_KEY",
             "VERCEL_MCP_CLIENT_ID",

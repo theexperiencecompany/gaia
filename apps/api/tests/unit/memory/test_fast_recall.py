@@ -23,9 +23,10 @@ from app.constants.memory import (
     MEMORY_VECTOR_MODEL,
     PRECOMPUTED_RECALL_LIMIT,
 )
+from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.embeddings.engine import start_query_embedding
-from app.memory import fast_recall, pg_store, retrieval as memory_retrieval, vector_store
+from app.memory import fast_recall, pg_store, retrieval as memory_retrieval
 from app.memory.engine import memory_engine
 from app.models.memory_models import MemoryEntry, MemorySearchResult
 from app.utils.background_tasks import spawn_background_task
@@ -321,9 +322,9 @@ class TestSemanticIds:
         embed = AsyncMock(return_value=[0.5])
         with (
             patch.object(hosted, "configured", return_value=True),
-            patch.object(vector_store, "has_memories", new=has),
+            patch.object(memory_vectors, "has_memories", new=has),
             patch.object(fast_recall, "embed_query", new=embed),
-            patch.object(vector_store, "nearest_memories", new=nearest),
+            patch.object(memory_vectors, "nearest_memories", new=nearest),
         ):
             ids = await fast_recall._semantic_ids("u1", QUERY)
 
@@ -342,7 +343,7 @@ class TestSemanticIds:
         has = AsyncMock(return_value=True)
         with (
             patch.object(hosted, "configured", return_value=False),
-            patch.object(vector_store, "has_memories", new=has),
+            patch.object(memory_vectors, "has_memories", new=has),
         ):
             assert await fast_recall._semantic_ids("u1", QUERY) == []
         has.assert_not_awaited()
@@ -351,7 +352,7 @@ class TestSemanticIds:
         query_vector = AsyncMock(return_value=[0.5])
         with (
             patch.object(hosted, "configured", return_value=True),
-            patch.object(vector_store, "has_memories", new=AsyncMock(return_value=False)),
+            patch.object(memory_vectors, "has_memories", new=AsyncMock(return_value=False)),
             patch.object(fast_recall, "embed_query", new=query_vector),
         ):
             assert await fast_recall._semantic_ids("u1", QUERY) == []
@@ -371,8 +372,8 @@ class TestOneEmbeddingPerTurn:
 
         monkeypatch.setattr(hosted, "configured", lambda: True)
         monkeypatch.setattr(hosted, "embed_query", embed_query)
-        monkeypatch.setattr(vector_store, "has_memories", AsyncMock(return_value=True))
-        monkeypatch.setattr(vector_store, "nearest_memories", AsyncMock(return_value=[]))
+        monkeypatch.setattr(memory_vectors, "has_memories", AsyncMock(return_value=True))
+        monkeypatch.setattr(memory_vectors, "nearest_memories", AsyncMock(return_value=[]))
 
         start_query_embedding(QUERY)
         await fast_recall._semantic_ids("u1", QUERY)

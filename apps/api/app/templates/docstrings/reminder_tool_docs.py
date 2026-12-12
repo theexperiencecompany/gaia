@@ -3,7 +3,7 @@
 # TODO: Improve this prompt to be more concise and focused on the tool's purpose, LLM still sometimes misses that it has capabilities to create reminders with tools, not just static notifications.
 
 CREATE_REMINDER = """
-Create static reminder for the user.
+Create a reminder for the user.
 
 This tool creates scheduled reminders that show simple notifications. Handles timezone
 conversion, recurring schedules, and validation automatically.
@@ -20,7 +20,7 @@ EXAMPLES (Current time: 2025-08-02T10:30:00Z):
 • User: "Remind me tomorrow at 9 AM EST" → scheduled_at: "2025-08-03 09:00:00", timezone_offset: "-05:00"
 
 WORKFLOW:
-1. Create STATIC reminder with simple title+body notification.
+1. Create a reminder with a simple title+body notification.
 
 2. Schedule:
    • One-time: use `scheduled_at` (YYYY-MM-DD HH:MM:SS format).
@@ -34,14 +34,13 @@ WORKFLOW:
    • Or use `stop_after` (ISO 8601) to cut off after a date.
 
 PAYLOAD:
-  STATIC → {"title": str, "body": str}
+  {"title": str, "body": str}
   Write title and body as a natural, human-readable message the user reads directly,
   the way you'd text them (e.g. title "Drink water", body "time to drink some water,
   stay hydrated!"). It's delivered as a push / WhatsApp / email notification, so use
   second person, no IDs, no internal jargon, no markdown.
 
 Args:
-    agent: "static" (default)
     repeat: cron string (e.g. "0 9 * * *", "0 */2 * * *", "30 18 * * 1-5")
     scheduled_at: date/time for first run (YYYY-MM-DD HH:MM:SS format, optional)
     timezone_offset: timezone offset in (+|-)HH:MM format (optional, only if user explicitly mentions timezone)
@@ -58,7 +57,7 @@ Returns:
 LIST_USER_REMINDERS = """
 List all scheduled reminders for a user.
 
-Use this to retrieve all upcoming or past reminders for a user. Returns static reminders, optionally filtered by status.
+Use this to retrieve all upcoming or past reminders for a user. Returns reminders, optionally filtered by status.
 
 Args:
     status (str, optional): Filter by state (e.g., "scheduled", "completed").
@@ -97,7 +96,7 @@ Returns:
 UPDATE_REMINDER = """
 Update an existing reminder's configuration.
 
-Use this to modify reminder schedule, recurrence, or payload. Useful for rescheduling or changing static reminder content.
+Use this to modify reminder schedule, recurrence, or payload. Useful for rescheduling or changing reminder content.
 
 Args:
     reminder_id (str): The ID of the reminder to update.
@@ -115,7 +114,7 @@ Returns:
 SEARCH_REMINDERS = """
 Search through user's reminders using text query.
 
-Use this to semantically search reminders using keywords found in their title or content. Works with static reminders.
+Use this to semantically search reminders using keywords found in their title or content. Works with reminder titles and bodies.
 
 Args:
     query (str): Natural language query or keyword (e.g., "doctor", "follow up").

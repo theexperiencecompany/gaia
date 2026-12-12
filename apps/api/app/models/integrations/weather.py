@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
 
 
@@ -85,7 +86,7 @@ class OpenWeatherClouds(BaseModel):
     all: int
 
 
-class OpenWeatherCurrent(BaseModel):
+class OpenWeatherCurrent(WireModel):
     """An OpenWeatherMap current-weather response.
 
     extra="allow": forwarded verbatim to the frontend weather card, so keys it

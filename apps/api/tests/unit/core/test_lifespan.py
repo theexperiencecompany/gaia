@@ -44,6 +44,8 @@ def _boot_patches(mocker: MockerFixture, services_ready: asyncio.Event | None = 
     mocker.patch("app.core.lifespan.start_browser_reaper")
     mocker.patch("app.core.lifespan.start_revoke_listener")
     mocker.patch("app.core.lifespan.start_up_listener")
+    # The real drain flips the process-wide flag that stops every later test from starting a step.
+    mocker.patch("app.core.lifespan.drain_conversation_steps", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_up_listener", new=mocker.AsyncMock())
     mocker.patch("app.core.lifespan.stop_revoke_listener", new=mocker.AsyncMock())
@@ -337,7 +339,7 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
     _boot_patches(mocker)
     mocker.patch(
         "app.core.lifespan.unified_startup",
-        new=mocker.AsyncMock(side_effect=RuntimeError("mongo unreachable")),
+        new=mocker.AsyncMock(side_effect=RuntimeError("postgres unreachable")),
     )
     workers_stop = mocker.patch("app.core.lifespan.stop_queue_workers", new=mocker.AsyncMock())
     tap_stop = mocker.patch("app.core.lifespan.stop_dead_letter_tap", new=mocker.AsyncMock())

@@ -277,7 +277,7 @@ def test_the_contract_tier_is_kept_beside_unit_and_the_slow_tiers_still_drop(
     tmp_path: Path,
 ) -> None:
     # Contracts are the only tier that runs a repository's queries against real
-    # Mongo, and they cost ~2s — dropping them with e2e is how every changed
+    # Postgres, and they cost ~2s — dropping them with e2e is how every changed
     # repository method read as "no covering test" while the gate passed.
     hits = [
         "apps/api/tests/unit/db/repositories/test_users.py",
@@ -756,13 +756,16 @@ def test_a_module_with_any_logic_is_not_declarative(source: str) -> None:
 @pytest.mark.parametrize(
     "module",
     [
-        "app/scripts/migrate_file_type_field.py",
+        "app/scripts/migrate_integration_accounts.py",
         "app/scripts/backfill_public_workflow_descriptions.py",
+        "app/db/migrations/env.py",
+        "app/db/migrations/versions/0002_schema.py",
+        "app/agents/skills/builtin/create-spreadsheet/templates/report.py",
         "app/agents/prompts/brief_check_prompts.py",
         "app/constants/waits.py",
     ],
 )
-def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
+def test_scripts_migrations_skill_templates_prompt_text_and_constants_leave_the_lane(
     module: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(REPO_ROOT)
@@ -784,6 +787,8 @@ def test_scripts_migrations_prompt_text_and_constants_leave_the_lane(
         "app/scripts/delete_user_account.py",
         "app/scripts/reset_admin_password.py",
         "app/scripts/purge_retired_integrations.py",
+        "app/db/schema_migrations.py",
+        "app/agents/skills/registry.py",
     ],
 )
 def test_logic_modules_stay_in_the_lane(module: str, monkeypatch: pytest.MonkeyPatch) -> None:

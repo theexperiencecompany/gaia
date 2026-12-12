@@ -1,12 +1,12 @@
 """
-Service tests: verify get_conversations' composition against real MongoDB.
+Service tests: verify get_conversations' composition against real Postgres.
 
-The mongo_db fixture points the repository layer at the test database, so the
-real service function runs unmodified over real documents.
+The pg_engine fixture points the repository layer at the test database, so the
+real service function runs unmodified over real rows.
 
 Scoped deliberately to what the service adds *above* the repository — the
 repository's own ordering, filtering and pagination are asserted in
-tests/contracts/test_conversations_repository.py:
+tests/contracts/postgres/test_conversations_repository.py:
 
 - starred results are concatenated ahead of active ones, regardless of age
 - total_pages is ceil(active_count / limit), and total spans both lists
@@ -19,15 +19,22 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from shared.py.ids import new_object_id
 from tests.factories import make_authenticated_user
+
+SVC_SORT_USER = new_object_id()
+SVC_USER_A = new_object_id()
+SVC_USER_B = new_object_id()
+PAGINATE_SVC_USER = new_object_id()
+STARRED_TEST_USER = new_object_id()
 
 
 @pytest.mark.service
 class TestConversationQueriesReal:
-    """Verify that conversation queries return correct results from real MongoDB."""
+    """Verify that conversation queries return correct results from real Postgres."""
 
     async def test_get_conversations_service_returns_newest_first(
-        self, conversations_collection, make_conversation
+        self, conversation_owners, make_conversation
     ):
         """get_conversations must return non-starred conversations newest-first."""
         import app.services.conversation_service as conv_svc
@@ -35,39 +42,39 @@ class TestConversationQueriesReal:
         now = datetime.now(UTC)
 
         oldest = await make_conversation(
-            "svc-sort-user",
+            SVC_SORT_USER,
             createdAt=now - timedelta(hours=3),
         )
         middle = await make_conversation(
-            "svc-sort-user",
+            SVC_SORT_USER,
             createdAt=now - timedelta(hours=1),
         )
         newest = await make_conversation(
-            "svc-sort-user",
+            SVC_SORT_USER,
             createdAt=now,
         )
 
         result = await conv_svc.get_conversations(
-            user=make_authenticated_user(user_id="svc-sort-user"), page=1, limit=10
+            user=make_authenticated_user(user_id=SVC_SORT_USER), page=1, limit=10
         )
 
         conversation_ids = [c.conversation_id for c in result.conversations]
         assert conversation_ids.index(newest) < conversation_ids.index(middle)
         assert conversation_ids.index(middle) < conversation_ids.index(oldest)
 
-    async def test_user_isolation_via_service(self, conversations_collection, make_conversation):
+    async def test_user_isolation_via_service(self, conversation_owners, make_conversation):
         """get_conversations must never return another user's conversations."""
         import app.services.conversation_service as conv_svc
 
-        await make_conversation("svc-user-A")
-        await make_conversation("svc-user-A")
-        await make_conversation("svc-user-B")
+        await make_conversation(SVC_USER_A)
+        await make_conversation(SVC_USER_A)
+        await make_conversation(SVC_USER_B)
 
         result_a = await conv_svc.get_conversations(
-            user=make_authenticated_user(user_id="svc-user-A"), page=1, limit=10
+            user=make_authenticated_user(user_id=SVC_USER_A), page=1, limit=10
         )
         result_b = await conv_svc.get_conversations(
-            user=make_authenticated_user(user_id="svc-user-B"), page=1, limit=10
+            user=make_authenticated_user(user_id=SVC_USER_B), page=1, limit=10
         )
 
         ids_a = {c.conversation_id for c in result_a.conversations}
@@ -78,17 +85,15 @@ class TestConversationQueriesReal:
         assert result_a.total == 2
         assert result_b.total == 1
 
-    async def test_service_pagination_total_pages(
-        self, conversations_collection, make_conversation
-    ):
+    async def test_service_pagination_total_pages(self, conversation_owners, make_conversation):
         """get_conversations must report the correct total_pages for non-starred results."""
         import app.services.conversation_service as conv_svc
 
         for _ in range(5):
-            await make_conversation("paginate-svc-user")
+            await make_conversation(PAGINATE_SVC_USER)
 
         result = await conv_svc.get_conversations(
-            user=make_authenticated_user(user_id="paginate-svc-user"), page=1, limit=2
+            user=make_authenticated_user(user_id=PAGINATE_SVC_USER), page=1, limit=2
         )
 
         # 5 non-starred conversations at limit=2 → ceil(5/2) = 3 pages
@@ -97,7 +102,7 @@ class TestConversationQueriesReal:
         assert len(result.conversations) == 2
 
     async def test_starred_conversations_always_appear_first(
-        self, conversations_collection, make_conversation
+        self, conversation_owners, make_conversation
     ):
         """Starred conversations must precede non-starred ones in get_conversations output."""
         import app.services.conversation_service as conv_svc
@@ -105,17 +110,17 @@ class TestConversationQueriesReal:
         now = datetime.now(UTC)
 
         non_starred = await make_conversation(
-            "starred-test-user",
+            STARRED_TEST_USER,
             createdAt=now,  # newest — but not starred
         )
         starred = await make_conversation(
-            "starred-test-user",
+            STARRED_TEST_USER,
             createdAt=now - timedelta(hours=5),  # older — but starred
             starred=True,
         )
 
         result = await conv_svc.get_conversations(
-            user=make_authenticated_user(user_id="starred-test-user"), page=1, limit=10
+            user=make_authenticated_user(user_id=STARRED_TEST_USER), page=1, limit=10
         )
 
         conversation_ids = [c.conversation_id for c in result.conversations]

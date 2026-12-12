@@ -59,9 +59,6 @@ async def create_support_ticket(
         user_email = user.email
         user_name = user.name if user.name is not None else "User"
 
-        if not user_email:
-            return "User email is required to create a support ticket."
-
         request_type = SupportRequestType(ticket_type.lower())
 
         draft = SupportTicketDraft(

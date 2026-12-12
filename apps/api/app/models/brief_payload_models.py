@@ -3,6 +3,7 @@
 One payload feeds every renderer (the edition, email, chat prose), so styling is the
 renderers' and the payload only fills slots."""
 
+import datetime as dt
 from enum import StrEnum
 from typing import Self
 
@@ -193,7 +194,7 @@ class BriefingPayload(BaseModel):
     model_config = ConfigDict(frozen=True, json_schema_serialization_defaults_required=True)
 
     kicker: str
-    date: str
+    date: dt.date
     headline: str
     lede: str
     stats: list[BriefingStat] = Field(default_factory=list)

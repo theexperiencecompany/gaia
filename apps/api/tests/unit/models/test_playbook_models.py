@@ -117,20 +117,11 @@ class TestStoredDocuments:
         )
         assert step.to_document()["for_each"] == {"$ask": "pick the overdue ones"}
 
-    def test_nulls_and_an_empty_child_list_read_as_unset(self) -> None:
-        """Documents from before the step variants carry every field."""
-        stored = {
-            "id": "agenda",
-            "tool": "list_events",
-            "args": {},
-            "handoff": None,
-            "for_each": None,
-            "max_items": None,
-            "steps": [],
-        }
-        assert TypeAdapter(PlaybookStep).validate_python(stored) == ToolStep(
-            id="agenda", tool="list_events", args={}
-        )
+    def test_the_old_single_models_nulls_are_refused(self) -> None:
+        """The transfer strips them; a read never coerces a shape only the old store held."""
+        stored = {"id": "agenda", "tool": "list_events", "args": {}, "handoff": None, "steps": []}
+        with pytest.raises(ValidationError, match="handoff"):
+            TypeAdapter(PlaybookStep).validate_python(stored)
 
     @pytest.mark.parametrize(
         "stored",

@@ -35,6 +35,7 @@ from app.models.integration_models import IntegrationAccount, UserIntegrationDoc
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import EXPIRED_AT
 
 MODULE = "app.agents.tools.execute.dispatch"
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
@@ -206,7 +207,7 @@ class TestAccountChoice:
     async def test_an_expired_account_is_refused_and_offered_back_while_another_works(
         self, account_record: AsyncMock, reconnect_prompt: AsyncMock
     ) -> None:
-        dead = PERSONAL.model_copy(update={"status": "expired"})
+        dead = PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(WORK, dead)
         tool = _tool()
 
@@ -224,7 +225,7 @@ class TestAccountChoice:
         self, account_record: AsyncMock
     ) -> None:
         """No alternative exists, so the tool's own dead-account handling shows the connect card."""
-        dead = WORK.model_copy(update={"status": "expired"})
+        dead = WORK.model_copy(update={"expired_at": EXPIRED_AT})
         account_record.return_value = _gmail_accounts(dead)
         tool = _tool()
 
@@ -526,8 +527,29 @@ class TestObservedShapeRecording:
                 data={"recipient": "a@b.c", "subject": "hi"},
                 config=CONFIG,
             )
-        record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, scope="global")
+        record.assert_called_once_with("GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id=None)
         spawn.assert_called_once()
+
+    async def test_an_mcp_tools_shape_is_recorded_under_its_integration(self) -> None:
+        tool = _tool()
+        resolved = ResolvedTool(
+            tool.name, tool, is_integration=True, mcp_integration_id="custom-notes"
+        )
+        with (
+            patch(f"{MODULE}.resolve_tool", new=AsyncMock(return_value=resolved)),
+            patch(f"{MODULE}.capture"),
+            patch(f"{MODULE}.record_observed_shape") as record,
+            patch(f"{MODULE}.spawn_logged_task"),
+        ):
+            await dispatch_tool(
+                user_id=USER_ID,
+                tool_name="GMAIL_SEND_EMAIL",
+                data={"recipient": "a@b.c", "subject": "hi"},
+                config=CONFIG,
+            )
+        record.assert_called_once_with(
+            "GMAIL_SEND_EMAIL", {"status": "sent"}, integration_id="custom-notes"
+        )
 
     async def test_internal_tools_and_failures_record_nothing(self) -> None:
         tool = _tool(name="create_todo")
@@ -898,7 +920,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="boss@acme.com",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
     "expired_account": _Refusal(
         tool_name="GMAIL_SEND_EMAIL",
@@ -911,7 +933,7 @@ REFUSALS = {
         warning="execute: account not usable",
         data={"recipient": "a@b.c", "subject": "hi"},
         account="Personal",
-        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"status": "expired"})),
+        accounts=_gmail_accounts(WORK, PERSONAL.model_copy(update={"expired_at": EXPIRED_AT})),
     ),
 }
 

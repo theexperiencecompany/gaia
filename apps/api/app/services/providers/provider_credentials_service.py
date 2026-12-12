@@ -1,6 +1,6 @@
 """Provider credentials: the one read path for every provider key.
 
-Where the deployment allows runtime credentials, they live in Mongo as
+Where the deployment allows runtime credentials, they live in Postgres as
 Fernet-encrypted JSON keyed by the instance secret, never as plaintext; resolve
 reads them with a 60 second cache: stored credential wins, then environment,
 then None. Everywhere else the environment is the only source and the store is
@@ -20,9 +20,14 @@ from app.constants.log_tags import LogTag
 from app.constants.providers import CredentialProviderName, CredentialSource
 from app.core.lazy_loader import providers
 from app.db.repositories.provider_credentials import provider_credentials_repository
+from app.db.unit_of_work import unit_of_work
 from app.services.providers.provider_registry import PROVIDER_SPECS
 from app.services.runtime.config_updates import PROVIDER_SCOPE_PREFIX, publish_config_update
-from app.services.runtime.secrets_store import fernet_key_from, get_instance_secret
+from app.services.runtime.secrets_store import (
+    existing_instance_secret,
+    fernet_key_from,
+    get_instance_secret,
+)
 from shared.py.wide_events import log
 
 _CACHE_TTL_SECONDS = 60.0
@@ -89,7 +94,7 @@ def on_local_invalidation(hook: Callable[[], None]) -> None:
 
 
 # provider → (cached-at monotonic, resolved config). Entries may hold None-ish
-# configs (unconfigured) too, so misses don't re-hit Mongo on every call.
+# configs (unconfigured) too, so misses don't re-hit the database on every call.
 _cache: dict[CredentialProviderName, tuple[float, ProviderConfig | None]] = {}
 
 # Latest resolve result per provider for sync consumers that cannot await;
@@ -124,7 +129,7 @@ async def resolve(provider: CredentialProviderName) -> ProviderConfig | None:
         return cached
 
     config = (await inspect_credential(provider)).config
-    # An unconfigured outcome is cached too, so repeated resolves don't hammer Mongo.
+    # An unconfigured outcome is cached too, so repeated resolves don't hammer the database.
     _cache_put(provider, config)
     resolved_configs[provider] = config
     return config
@@ -161,11 +166,17 @@ def _credential_of(config: ProviderConfig) -> tuple[str | None, ...]:
     return config.api_key, config.base_url, config.account_id, config.api_secret
 
 
+@unit_of_work
+async def _store(provider: CredentialProviderName, config: ProviderConfig) -> None:
+    """Encrypt config under the instance secret and store it, as one transaction."""
+    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
+    await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
+
+
 async def upsert(provider: CredentialProviderName, config: ProviderConfig) -> None:
     """Store (or replace) a provider's encrypted credential and fan out invalidation."""
     _ensure_writable()
-    data_encrypted = await _encrypt(json.dumps(config.model_dump()))
-    await provider_credentials_repository.upsert_encrypted(provider, data_encrypted)
+    await _store(provider, config)
     log.info(
         f"{LogTag.API} Provider credential updated",
         provider=provider,
@@ -234,7 +245,7 @@ def _ensure_writable() -> None:
 
 
 def _cache_get(provider: CredentialProviderName) -> tuple[bool, ProviderConfig | None]:
-    """Cache lookup for a provider; a None config is a cached miss that skips Mongo."""
+    """Cache lookup for a provider; a None config is a cached miss that skips the database."""
     entry = _cache.get(provider)
     if entry is None:
         return False, None
@@ -269,9 +280,17 @@ async def _decrypt_config(data_encrypted: str) -> ProviderConfig | None:
 
     An InvalidToken means the instance secret changed since the row was written;
     that is recoverable by re-entering credentials, so it degrades with a loud
-    error rather than raising out of every consumer's hot path.
+    error rather than raising out of every consumer's hot path. With no secret yet, nothing
+    was ever encrypted under it, so the row reads the same way.
     """
-    secret = await get_instance_secret()
+    secret = await existing_instance_secret()
+    if secret is None:
+        log.error(
+            f"{LogTag.API} Stored provider credential cannot be decrypted",
+            reason="no instance secret exists to decrypt it",
+            fix="re-enter the provider credentials; the old ciphertext is unreadable",
+        )
+        return None
     try:
         plaintext = Fernet(fernet_key_from(secret)).decrypt(data_encrypted.encode())
     except InvalidToken as e:

@@ -70,9 +70,3 @@ def is_shared(
     """Whether no step arg is an id the run's calls returned or the learner's own identity."""
     returned = {value.casefold() for call in calls for value in _ids(call.result)}
     return not _carries(steps, _identity(user) | returned)
-
-
-def is_shared_stored(steps: Sequence[ToolStep | ForEachStep], user: PlaybookUser) -> bool:
-    """Whether a watch stored before recipes is shared; its learn's calls are gone, so an arg is an id by its own key."""
-    named = {value.casefold() for step in steps for value in _ids(step.args)}
-    return not _carries(steps, _identity(user) | named)

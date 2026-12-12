@@ -18,6 +18,7 @@ from app.constants import platform_links
 from app.constants.briefing import DailyBriefDays
 from app.constants.chat import ConversationSource
 from app.constants.notifications import ProactiveMessageClass
+from app.constants.platform_links import Platform
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.users import user_repository
@@ -63,6 +64,7 @@ def _chat_state(*, busy: bool) -> ConversationState:
 def _user(**overrides: Any) -> UserDocument:
     data: dict[str, Any] = {
         "id": _USER,
+        "email": "ada@example.com",
         "name": "Ada Lovelace",
         "created_at": _NOW - timedelta(days=1),
         "platform_links": {"telegram": {"id": "42"}},
@@ -108,7 +110,7 @@ class Seams:
         self.session.return_value = BotSessionDocument(
             session_key="telegram:42:42",
             conversation_id=_CHAT,
-            platform="telegram",
+            platform=Platform.TELEGRAM,
             platform_user_id="42",
         )
 
@@ -148,7 +150,7 @@ class TestGuards:
 
     async def test_the_hello_goes_out_once_ever(self, seams: Seams) -> None:
         seams.state.return_value = BriefingStateDocument(
-            user_id=_USER, day_zero_hello=DayZeroHello(sent_at=_NOW, platform="discord")
+            user_id=_USER, day_zero_hello=DayZeroHello(platform=Platform.DISCORD)
         )
 
         assert await seams.send() == f"skip {_USER}: day-zero hello already sent"
@@ -157,15 +159,8 @@ class TestGuards:
         seams.state.assert_awaited_once_with(_USER)
         seams.assert_nothing_sent()
 
-    @pytest.mark.parametrize(
-        "created_at",
-        [None, _NOW - timedelta(days=14, seconds=1)],
-        ids=["unknown-age", "just-past-14-days"],
-    )
-    async def test_an_old_account_is_not_a_day_zero_moment(
-        self, seams: Seams, created_at: datetime | None
-    ) -> None:
-        seams.get_user.return_value = _user(created_at=created_at)
+    async def test_an_old_account_is_not_a_day_zero_moment(self, seams: Seams) -> None:
+        seams.get_user.return_value = _user(created_at=_NOW - timedelta(days=14, seconds=1))
 
         assert await seams.send() == f"skip {_USER}: account older than 14 days"
 
@@ -174,8 +169,8 @@ class TestGuards:
 
     @pytest.mark.parametrize(
         "created_at",
-        [_NOW - timedelta(days=14), (_NOW - timedelta(days=13)).replace(tzinfo=None)],
-        ids=["exactly-14-days", "naive-utc-from-mongo"],
+        [_NOW - timedelta(days=14), _NOW - timedelta(days=13)],
+        ids=["exactly-14-days", "thirteen-days"],
     )
     async def test_an_account_up_to_14_days_old_is_greeted(
         self, seams: Seams, created_at: datetime
@@ -211,7 +206,7 @@ class TestDelivery:
         assert post["message"].message_class is ProactiveMessageClass.USER_TRIGGERED
         seams.mark_sent.assert_awaited_once_with(_USER, "telegram")
         seams.capture.assert_called_once_with(
-            UserId(_USER), BriefingDayZeroHelloSent(platform="telegram", has_goal=True)
+            UserId(_USER), BriefingDayZeroHelloSent(platform=Platform.TELEGRAM, has_goal=True)
         )
         assert (seams.event["bubbles"], seams.event["has_goal"]) == (2, True)
         assert seams.event["user"] == {"id": _USER}
@@ -296,7 +291,7 @@ class TestDelivery:
         assert "texting there for the first time" in prompt
         assert "ask ONE specific question" in prompt
         seams.capture.assert_called_once_with(
-            UserId(_USER), BriefingDayZeroHelloSent(platform="telegram", has_goal=False)
+            UserId(_USER), BriefingDayZeroHelloSent(platform=Platform.TELEGRAM, has_goal=False)
         )
 
     async def test_a_skipped_publish_leaves_the_flag_unset(self, seams: Seams) -> None:
@@ -386,7 +381,7 @@ class TestFirstTaskInFlight:
 
     async def test_a_failed_state_read_is_not_taken_for_a_quiet_chat(self, seams: Seams) -> None:
         seams.chat_exists()
-        seams.chat_state.side_effect = ConnectionError("mongo down")
+        seams.chat_state.side_effect = ConnectionError("postgres down")
 
         with pytest.raises(ConnectionError):
             await seams.send()

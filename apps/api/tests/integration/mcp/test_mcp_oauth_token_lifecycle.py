@@ -88,7 +88,6 @@ def _cimd_discovery() -> OAuthDiscovery:
             }
         ),
         resource="https://mcp.test/mcp",
-        discovery_method="rfc9728_prm",
     )
 
 

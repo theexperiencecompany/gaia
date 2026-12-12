@@ -19,6 +19,7 @@ from app.models.integrations.notion_blocks import (
     NotionContentBlock,
     NotionTableRow,
 )
+from app.models.wire_models import WireModel
 
 # =============================================================================
 # Notion REST API
@@ -183,7 +184,7 @@ class NotionTable(BaseModel):
     rows: list[NotionTableRow]
 
 
-class NotionAppendTableBlocksArgs(BaseModel):
+class NotionAppendTableBlocksArgs(WireModel):
     block_id: str
     tables: list[NotionTable]
 
@@ -196,12 +197,12 @@ class NotionAddPageContentArgs(BaseModel):
     after: str | None = None
 
 
-class NotionGetPagePropertyArgs(BaseModel):
+class NotionGetPagePropertyArgs(WireModel):
     page_id: str
     property_id: str
 
 
-class NotionFetchBlockContentsArgs(BaseModel):
+class NotionFetchBlockContentsArgs(WireModel):
     block_id: str
     recursive: bool
     page_size: int

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 import pytest
 
 from app.constants.memory import MemoryKind, MemoryShelfLife
-from app.memory.extraction import extract_memories
+from app.memory.extraction import ExtractionContext, extract_memories
 from app.memory.schemas import ExtractedMemoryBatch
 from tests.helpers import BindableToolsFakeModel, captured_wide_event
 
@@ -51,10 +51,9 @@ async def _extract_from_reply(arguments: dict[str, Any]) -> ExtractedMemoryBatch
         return await extract_memories(
             _TRANSCRIPT,
             user_id="u1",
-            user_name="Sam",
-            folder_tree="relationships",
-            recent_facts=[],
-            current_date=_WHEN,
+            context=ExtractionContext(
+                user_name="Sam", folder_tree="relationships", recent_facts=[], current_date=_WHEN
+            ),
         )
 
 

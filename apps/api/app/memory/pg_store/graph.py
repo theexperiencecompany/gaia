@@ -5,14 +5,9 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from app.db.tables.memory import MemoryEntity, MemoryEntityLink, MemoryGraphEdge, MemoryRecord
 from app.memory.pg_store._session import memory_session, rowcount
 from app.memory.pg_store.memories import _not_expired_clause
-from app.models.memory_db_models import (
-    MemoryEntity,
-    MemoryEntityLink,
-    MemoryGraphEdge,
-    MemoryRecord,
-)
 
 
 def _alias_match(
@@ -38,6 +33,27 @@ def _alias_match(
             if best is None or len(other & tokens) > len(set(best.name_lower.split()) & tokens):
                 best = entity
     return best
+
+
+def _collapse_batch_aliases(
+    to_create: list[tuple[str, str, str]],
+) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    """Keep the fullest of the names one batch mentions together ("Sam", "Sam Carter"); map the rest to it."""
+    survivors: list[tuple[str, str, str]] = []
+    alias_to_survivor: dict[str, str] = {}
+    for name, name_lower, entity_type in sorted(
+        to_create, key=lambda item: len(item[0]), reverse=True
+    ):
+        match = _alias_match(
+            name_lower,
+            entity_type,
+            [MemoryEntity(name_lower=snl, entity_type=setype) for _, snl, setype in survivors],
+        )
+        if match is not None:
+            alias_to_survivor[name_lower] = match.name_lower
+        else:
+            survivors.append((name, name_lower, entity_type))
+    return survivors, alias_to_survivor
 
 
 async def upsert_entities(user_id: str, names_types: list[tuple[str, str]]) -> dict[str, uuid.UUID]:
@@ -84,26 +100,7 @@ async def upsert_entities(user_id: str, names_types: list[tuple[str, str]]) -> d
             to_create.append((name, name_lower, entity_type))
 
         if to_create:
-            # Collapse aliases that appear together in THIS batch (e.g. both
-            # "Sam" and "Sam Carter" in one extraction): the fuller name
-            # wins, shorter ones map to it after insert.
-            to_create.sort(key=lambda item: len(item[0]), reverse=True)
-            survivors: list[tuple[str, str, str]] = []
-            alias_to_survivor: dict[str, str] = {}
-            for name, name_lower, entity_type in to_create:
-                match = _alias_match(
-                    name_lower,
-                    entity_type,
-                    [
-                        MemoryEntity(name=sname, name_lower=snl, entity_type=setype)
-                        for sname, snl, setype in survivors
-                    ],
-                )
-                if match is not None:
-                    alias_to_survivor[name_lower] = match.name_lower
-                else:
-                    survivors.append((name, name_lower, entity_type))
-
+            survivors, alias_to_survivor = _collapse_batch_aliases(to_create)
             await session.execute(
                 pg_insert(MemoryEntity)
                 .values(

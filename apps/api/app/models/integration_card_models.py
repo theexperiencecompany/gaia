@@ -40,7 +40,6 @@ class SuggestedIntegrationCard(ResponseModel):
 class IntegrationListCard(ResponseModel):
     """The integration_list_data card: the marketplace integrations a list search suggested."""
 
-    has_suggestions: bool = Field(serialization_alias="hasSuggestions")
     suggested: list[SuggestedIntegrationCard]
 
 

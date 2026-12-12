@@ -613,7 +613,7 @@ class TestCollectCustomIntegrationCategories:
             patch(
                 "app.services.integrations.my_integrations.get_my_integrations",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("db down"),
             ),
             patch(f"{MODULE}.log") as mock_log,
         ):
@@ -630,7 +630,7 @@ class TestCollectCustomIntegrationCategories:
         kwargs = mock_log.warning.call_args.kwargs
         assert kwargs == {
             "user_id": "user-1",
-            "error": "mongo down",
+            "error": "db down",
             "error_type": "RuntimeError",
         }
 
@@ -672,6 +672,12 @@ def _draft(*steps: tuple[str, str, str]) -> GeneratedWorkflow:
     )
 
 
+def _drafted(steps: list[WorkflowStep]) -> list[tuple[str, str, str]]:
+    """Each step's content, after checking every step got its own id."""
+    assert len({step.id for step in steps}) == len(steps) and all(step.id for step in steps)
+    return [(step.title, step.category, step.description) for step in steps]
+
+
 class TestDraftSteps:
     """The one structured call that drafts the steps, and how it fails."""
 
@@ -686,11 +692,9 @@ class TestDraftSteps:
         ):
             steps = await _draft_steps("the prompt", user_id="user-1")
 
-        assert steps == [
-            WorkflowStep(
-                id="step_0", title="Fetch mail", category="gmail", description="read the inbox"
-            ),
-            WorkflowStep(id="step_1", title="Brief", category="gaia", description="b"),
+        assert _drafted(steps) == [
+            ("Fetch mail", "gmail", "read the inbox"),
+            ("Brief", "gaia", "b"),
         ]
 
     async def test_the_draft_is_asked_for_with_the_workflow_schema_and_prompt(self):
@@ -810,10 +814,7 @@ class TestGenerateStepsWithLlm:
                 prompt="summarize my inbox", title="Inbox digest", user_id="user-1"
             )
 
-        assert steps == [
-            WorkflowStep(id="step_0", title="Fetch", category="gmail", description="read"),
-            WorkflowStep(id="step_1", title="Write", category="gaia", description="draft"),
-        ]
+        assert _drafted(steps) == [("Fetch", "gmail", "read"), ("Write", "gaia", "draft")]
 
     async def test_gaia_is_always_a_category_so_pure_reasoning_steps_are_legal(self):
         """Without it, "summarize this" would have to route through some integration's tools — a step that cannot run."""

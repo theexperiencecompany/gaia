@@ -146,13 +146,13 @@ async def test_handles_api_error():
 ### Patch at the Right Import Path
 
 ```python
-# If chat_service.py does: from app.db.mongo import get_collection
+# If chat_service.py does: from app.db.repositories.todos import todo_repository
 # Patch where it's USED, not where it's DEFINED:
-with patch("app.services.chat_service.get_collection") as mock:
+with patch("app.services.chat_service.todo_repository") as mock:
     ...
 
 # NOT:
-with patch("app.db.mongo.get_collection") as mock:  # won't affect chat_service
+with patch("app.db.repositories.todos.todo_repository") as mock:  # won't affect chat_service
     ...
 ```
 
@@ -228,32 +228,27 @@ def test_api_error_includes_status():
 
 ### Overriding Root Mocks for Integration Tests
 
-Root `conftest.py` often mocks databases globally for speed. Integration tests need to override those mocks with real connections. Use `monkeypatch.setattr` on the module attribute — it automatically reverts after the test.
+Unit tests never reach a real database. Integration tests swap a real one in at the single seam every repository dials through. Use `monkeypatch.setattr` on the module attribute — it automatically reverts after the test.
 
 ```python
-# Root conftest.py (applies to all tests by default)
-@pytest.fixture(autouse=True)
-def mock_mongo(monkeypatch):
-    monkeypatch.setattr("app.db.mongo._get_mongodb_instance", MagicMock())
-
-# Integration conftest.py — override for this test directory only
+# tests/contracts/postgres/conftest.py — real Postgres for this directory only
 @pytest.fixture
-async def real_mongo(mongo_url):
-    client = AsyncIOMotorClient(mongo_url)
-    db = client["test_db"]
-    yield db
-    await client.drop_database("test_db")
-    client.close()
+async def pg_engine(monkeypatch):
+    """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
+    url = worker_database_url("pgrepo")
+    await ensure_migrated_database(url)
+    adapted, connect_args = postgresql_module._adapt_url_for_asyncpg(url)
+    engine = create_async_engine(adapted, poolclass=NullPool, connect_args=connect_args)
+    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
-@pytest.fixture
-async def conversations_collection(real_mongo, monkeypatch):
-    """Swap the module-level collection used by conversation_service."""
-    import app.services.conversation_service as conv_svc
-    coll = real_mongo["conversations"]
-    await coll.delete_many({})
-    monkeypatch.setattr(conv_svc, "conversations_collection", coll)
-    yield coll
-    await coll.delete_many({})
+    async def engine_accessor():
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    yield engine
+    await engine.dispose()
 ```
 
 ### Patching Module Singletons

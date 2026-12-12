@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime, timedelta
 
-import bson
 from tests.factories import make_todo
 
 from app.constants.briefing import GOAL_WORK_STALLED_AFTER, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS
@@ -198,8 +197,6 @@ class TestGoalStates:
                 "GAIA privacy labels",
             ],
         )
-        # Stored with the brief, so it must be a value Mongo holds.
-        bson.encode(mobile.model_dump())
         assert (seed.id, seed.done, seed.open, seed.linked) == (
             "g2",
             0,
@@ -210,12 +207,12 @@ class TestGoalStates:
     def test_open_work_untouched_a_week_or_more_is_stuck_and_the_rest_is_not(self) -> None:
         goal = StatedGoal("Launch Atlas", terms=("Atlas",))
         todos = [
-            make_todo("Atlas pricing", updated_at=_NOW - GOAL_WORK_STALLED_AFTER),
+            make_todo("Atlas pricing", activity_at=_NOW - GOAL_WORK_STALLED_AFTER),
             make_todo(
-                "Atlas press list", updated_at=_NOW - GOAL_WORK_STALLED_AFTER + timedelta(hours=1)
+                "Atlas press list", activity_at=_NOW - GOAL_WORK_STALLED_AFTER + timedelta(hours=1)
             ),
             make_todo("Atlas launch post"),
-            make_todo("Atlas landing page", completed=True, updated_at=_NOW - timedelta(days=30)),
+            make_todo("Atlas landing page", completed=True, activity_at=_NOW - timedelta(days=30)),
         ]
 
         [state] = goal_states([goal], todos, _NOW, _SINCE)
@@ -225,7 +222,7 @@ class TestGoalStates:
     def test_a_goal_that_names_nothing_has_no_linked_work(self) -> None:
         [goal] = goal_states(
             [StatedGoal("Close 10 customers")],
-            [make_todo("Customer call")],
+            [make_todo("2c329d592aeaa4d266a3629a")],
             _NOW,
             _SINCE,
         )

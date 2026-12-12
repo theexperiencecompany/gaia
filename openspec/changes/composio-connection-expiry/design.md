@@ -13,7 +13,7 @@ Connection state for a Composio-managed integration is written in exactly two pl
 
 The write itself goes through the repository layer: `UserIntegrationsRepository.set_status()` (`app/db/repositories/user_integrations.py:46`), whose `status` parameter is `Literal["created", "connected"]`, as is the service wrapper `update_user_integration_status()` (`app/services/integrations/user_integration_status.py:22`) and `UserIntegrationDocument.status` (`app/models/integration_models.py:188`). There is no value that means "this used to work and no longer does".
 
-Reads go through `get_all_integrations_status()` (`app/services/oauth/oauth_service.py:162`), Mongo-first behind a 24h Redis cache:
+Reads go through `get_all_integrations_status()` (`app/services/oauth/oauth_service.py:162`), database-first behind a 24h Redis cache:
 
 ```
 user_integrations doc exists?  ──yes──▶  use its status, return       ← Composio never consulted
@@ -91,7 +91,7 @@ Fields this design depends on:
 | Field | Use |
 |---|---|
 | `type` | routing discriminator |
-| `data.user_id` | the GAIA user id — `connect_account()` passes GAIA's Mongo `_id` string as Composio's `user_id`, so no translation table is needed |
+| `data.user_id` | the GAIA user id — `connect_account()` passes GAIA's user id string as Composio's `user_id`, so no translation table is needed |
 | `data.auth_config.id` | primary integration lookup via `get_integration_by_config()` |
 | `data.toolkit.slug` | fallback lookup and the key for `invalidate_connected_account_cache()` |
 | `data.status` | guard — only act on a dead status |
@@ -161,7 +161,7 @@ Per the repo's service-layer rule it is a module-level async function, not a cla
 
 Chosen mechanism: capture the running event loop once when `LangchainProvider` is constructed, and dispatch with `asyncio.run_coroutine_threadsafe(coro, loop)` without awaiting the future, where `coro` is wrapped in a `log_context()` boundary (`libs/shared/py/wide_events.py:865`) so its `log.set()` fields are not silently discarded — the same protection `spawn_logged_task` provides. LangGraph invokes these tools through `ainvoke`, which runs the sync callable in an executor thread of that same loop, so the loop is live and the dispatch is safe. If no loop was captured, log a warning and skip the transition — the connect card and agent message still ship.
 
-*Alternatives rejected:* (a) a parallel synchronous Mongo + Redis client just for this path — duplicates the DB layer to serve one call site and breaks the repository boundary; (b) an ARQ job — enqueueing is itself async, so it does not remove the bridge, it only adds a hop.
+*Alternatives rejected:* (a) a parallel synchronous database + Redis client just for this path — duplicates the DB layer to serve one call site and breaks the repository boundary; (b) an ARQ job — enqueueing is itself async, so it does not remove the bridge, it only adds a hop.
 
 **This is the one part of the design that must be proven by running it, not by reading it** — contextvar and loop behaviour through LangChain's executor hand-off is exactly the kind of thing that reads correct and behaves otherwise. The same applies to `get_stream_writer()` from this context. Use the `driving-gaia` skill to exercise it against a live stack.
 

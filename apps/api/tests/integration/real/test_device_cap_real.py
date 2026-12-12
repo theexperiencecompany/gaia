@@ -17,7 +17,8 @@ import pytest
 
 from app.constants.device_bridge import MAX_ACTIVE_DEVICES_PER_USER
 from app.db.postgresql import get_db_session
-from app.models.device import Device, DeviceStatus
+from app.db.tables.devices import Device
+from app.models.device_models import DeviceStatus
 from app.services.device.device_auth import hash_refresh_token
 from app.services.device.device_service import _create_device
 from app.utils.errors import AppError
@@ -54,10 +55,10 @@ async def _active_count(user_id: str) -> int:
 @pytest.mark.service
 class TestDeviceCapRealPostgres:
     async def test_cap_counts_only_this_users_active_devices(
-        self, clean_bridge_tables, mongo_db, real_redis
+        self, clean_bridge_tables, real_redis, make_user
     ) -> None:
-        user_a = f"cap-a-{uuid.uuid4()}"
-        user_b = f"cap-b-{uuid.uuid4()}"
+        user_a = await make_user()
+        user_b = await make_user()
 
         # User A is one below the cap in ACTIVE devices, plus noise that must NOT
         # count: A's own REVOKED devices, and a FULL cap of ACTIVE devices for B.

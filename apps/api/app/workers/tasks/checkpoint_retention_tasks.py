@@ -4,7 +4,7 @@ prune_checkpoint_versions runs nightly in three phases over
 checkpoints/checkpoint_writes/checkpoint_blobs (AsyncPostgresSaver):
 
 1. Orphan sweep — deletes a thread whole when its conversation no longer
-   exists in Mongo; backstop for delete_conversation's best-effort cleanup.
+   exists in Postgres; backstop for delete_conversation's best-effort cleanup.
 2. Stale spawn sweep — reclaims a spawned subagent's thread once past the
    retention window; the orphan sweep can't catch it because the thread
    embeds a live conversation's uuid.
@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import re
-from typing import Any
+from typing import TypedDict
 from uuid import UUID
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -40,6 +40,7 @@ from app.constants.general import (
 )
 from app.constants.log_tags import LogTag
 from app.db.repositories.conversations import conversation_repository
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 # A conversation_id is normally a uuid; derived thread ids embed it verbatim
@@ -48,6 +49,35 @@ from shared.py.wide_events import log
 _UUID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
 )
+
+
+class _VersionPruneFreed(TypedDict):
+    checkpoints: int
+    writes: int
+    blobs: int
+    bytes: int
+
+
+class OrphanSweepSummary(TypedDict):
+    threads_total: int
+    orphan_threads_deleted: int
+    orphan_checkpoints_deleted: int
+
+
+class SpawnSweepSummary(TypedDict):
+    spawn_threads_total: int
+    spawn_threads_deleted: int
+
+
+class VersionPruneSummary(TypedDict):
+    threads_scanned: int
+    threads_pruned: int
+    threads_skipped_inflight: int
+    checkpoints_deleted: int
+    writes_deleted: int
+    blobs_deleted: int
+    bytes_estimate: int
+
 
 # uuid6 counts 100ns ticks from the Gregorian calendar epoch, not the Unix one.
 _GREGORIAN_EPOCH = datetime(1582, 10, 15, tzinfo=UTC)
@@ -111,7 +141,7 @@ def _prune_ids_for_chain(
 
 async def _prune_thread_versions(
     cur: AsyncCursor[TupleRow], thread_id: str, ns: str, prune_ids: list[str]
-) -> dict[str, int]:
+) -> _VersionPruneFreed:
     """Delete superseded ancestor checkpoints + their writes + orphaned blobs."""
     await cur.execute(
         "DELETE FROM checkpoint_writes WHERE thread_id = %s AND checkpoint_ns = %s "
@@ -150,8 +180,8 @@ async def _prune_thread_versions(
 
 async def sweep_orphan_threads(
     pool: AsyncConnectionPool, checkpointer: AsyncPostgresSaver
-) -> dict[str, int]:
-    """Delete every checkpoint thread whose conversation is gone from Mongo."""
+) -> OrphanSweepSummary:
+    """Delete every checkpoint thread whose conversation is gone from Postgres."""
     live_ids = await conversation_repository.all_conversation_ids()
     live_all = {str(c) for c in live_ids if c}
     live_uuid = {c for c in live_all if _UUID_RE.fullmatch(c)}
@@ -203,7 +233,7 @@ def _checkpoint_written_at(checkpoint_id: str) -> datetime | None:
 
 async def sweep_stale_spawn_threads(
     pool: AsyncConnectionPool, checkpointer: AsyncPostgresSaver
-) -> dict[str, int]:
+) -> SpawnSweepSummary:
     """Delete spawned-subagent threads whose newest checkpoint has gone stale.
 
     Outlives its run so a sibling's approval replay can see it finished;
@@ -236,7 +266,7 @@ async def sweep_stale_spawn_threads(
     }
 
 
-async def prune_thread_versions(pool: AsyncConnectionPool) -> dict[str, int]:
+async def prune_thread_versions(pool: AsyncConnectionPool) -> VersionPruneSummary:
     """Prune superseded checkpoint versions across the busiest threads."""
     async with pool.connection() as conn, conn.cursor() as cur:
         await cur.execute(
@@ -248,7 +278,7 @@ async def prune_thread_versions(pool: AsyncConnectionPool) -> dict[str, int]:
         candidates = [(row[0], row[1]) for row in await cur.fetchall()]
         candidate_tids = [tid for tid, _ in candidates]
 
-        totals = {
+        totals: VersionPruneSummary = {
             "threads_scanned": len(candidates),
             "threads_pruned": 0,
             "threads_skipped_inflight": 0,
@@ -298,7 +328,7 @@ async def prune_thread_versions(pool: AsyncConnectionPool) -> dict[str, int]:
                 if head_inflight:
                     totals["threads_skipped_inflight"] += 1
                 continue
-            result = await _prune_thread_versions(cur, tid, ns, prune_ids)
+            result: _VersionPruneFreed = await _prune_thread_versions(cur, tid, ns, prune_ids)
             totals["threads_pruned"] += 1
             totals["checkpoints_deleted"] += result["checkpoints"]
             totals["writes_deleted"] += result["writes"]
@@ -312,16 +342,16 @@ async def prune_thread_versions(pool: AsyncConnectionPool) -> dict[str, int]:
         return totals
 
 
-async def prune_checkpoint_versions(_ctx: dict[str, Any]) -> str:
+async def prune_checkpoint_versions(_ctx: ArqJobContext) -> str:
     """Nightly: sweep orphaned and stale-spawn threads, then prune checkpoint versions."""
 
     manager = await get_checkpointer_manager()
     pool = manager.pool
     checkpointer = manager.get_checkpointer()
 
-    orphan = await sweep_orphan_threads(pool, checkpointer)
-    spawn = await sweep_stale_spawn_threads(pool, checkpointer)
-    prune = await prune_thread_versions(pool)
+    orphan: OrphanSweepSummary = await sweep_orphan_threads(pool, checkpointer)
+    spawn: SpawnSweepSummary = await sweep_stale_spawn_threads(pool, checkpointer)
+    prune: VersionPruneSummary = await prune_thread_versions(pool)
 
     summary = {**orphan, **spawn, **prune}
     log.set(checkpoint_retention=summary)

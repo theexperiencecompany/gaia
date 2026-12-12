@@ -981,37 +981,6 @@ def _unobservable_truth_value_keyword(
     return False
 
 
-def _unobservable_projection_include(
-    path: str, line_no: int, col: int, orig_line: str, mut_line: str
-) -> bool:
-    """Return True when the mutation only turned a $project include flag 1 into another non-zero int.
-
-    MongoDB documents every non-zero integer in a projection as an include, so
-    {"field": 2} projects exactly what {"field": 1} does. An exclusion (0) and
-    any non-integer replacement stay reported.
-    """
-    try:
-        tree = ast.parse(Path(path).read_text())
-    except SyntaxError:
-        return False
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Dict):
-            continue
-        for key, stage in zip(node.keys, node.values, strict=True):
-            if not (_literal_equals(key, "$project") and isinstance(stage, ast.Dict)):
-                continue
-            for flag in stage.values:
-                if not _literal_equals(flag, 1) or not _within(_node_span(flag), line_no, col):
-                    continue
-                replacement = _mutated_token(_node_span(flag), line_no, orig_line, mut_line)
-                try:
-                    value = ast.literal_eval((replacement or "").strip())
-                except (ValueError, SyntaxError):
-                    return False
-                return type(value) is int and value != 0
-    return False
-
-
 _STRIP_METHODS = frozenset({"strip", "lstrip", "rstrip"})
 
 
@@ -1444,7 +1413,6 @@ for i, (a, b) in enumerate(zip(orig_lines, mut_lines)):
             _unobservable_get_default(real_path, line_no, col, orig_raw[i], mut_raw[i])
             or _unobservable_falsy_assignment(real_path, line_no, col, orig_raw[i], mut_raw[i])
             or _unobservable_truth_value_keyword(real_path, line_no, col, orig_raw[i], mut_raw[i])
-            or _unobservable_projection_include(real_path, line_no, col, orig_raw[i], mut_raw[i])
             or _unobservable_strip_of_capitals(real_path, line_no, col, orig_raw[i], mut_raw[i])
             or _unobservable_header_case(real_path, line_no, col, orig_raw[i], mut_raw[i])
             or _unobservable_response_header_case(real_path, line_no, col, orig_raw[i], mut_raw[i])

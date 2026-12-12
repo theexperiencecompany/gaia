@@ -4,7 +4,7 @@ An idle day is a daily run that found no tracked work and no goal knowledge — 
 engine has nothing legitimate to report. On day IDLE_WARN_DAYS the brief warns
 plainly; on day IDLE_DORMANT_DAYS it says goodbye once and the loop goes
 dormant: the daily brief and the weekly digest both early-exit before any LLM
-call, so a goalless account costs a few Mongo reads a day.
+call, so a goalless account costs a few database reads a day.
 
 Reactivation is pull-based, checked at run start: any activity the user made on
 any surface since the loop wound down (users.last_active_at, the one activity record)
@@ -16,7 +16,7 @@ week never climbs the ladder: its briefs help the user get started instead.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 
 from app.constants.briefing import (
@@ -56,20 +56,13 @@ class IdleLadder:
 
 
 def ladder_state(state: BriefingStateDocument) -> BriefingWindDown:
-    """Return the user's ladder marker with Mongo's naive UTC times made aware."""
-    marker = state.wind_down or BriefingWindDown()
-    return marker.model_copy(
-        update={
-            "wound_down_since": as_utc(marker.wound_down_since),
-            "goal_asked_at": as_utc(marker.goal_asked_at),
-        }
-    )
+    """Return the user's ladder marker; a user never on the ladder is awake with no idle days."""
+    return state.wind_down or BriefingWindDown()
 
 
 def in_first_week(user: UserDocument, now: datetime) -> bool:
-    """Whether the account signed up under FIRST_WEEK_DAYS ago; an undated one never is."""
-    signed_up = as_utc(user.created_at)
-    return signed_up is not None and now - signed_up < timedelta(days=FIRST_WEEK_DAYS)
+    """Whether the account signed up under FIRST_WEEK_DAYS ago."""
+    return now - user.created_at < timedelta(days=FIRST_WEEK_DAYS)
 
 
 def wind_down_stage(idle_days: int) -> WindDown | None:
@@ -83,7 +76,7 @@ def wind_down_stage(idle_days: int) -> WindDown | None:
 async def latest_activity_since(user_id: str, since: datetime) -> datetime | None:
     """Return when the user last acted on any surface, if at/after since; None when not since.
 
-    Read from Mongo, not the cached user, whose last_active_at can be days stale.
+    Read from the database, not the cached user, whose last_active_at can be days stale.
     The cutoff must be timezone-aware.
     """
     dates = await user_repository.get_activity_dates(user_id)
@@ -97,18 +90,18 @@ async def is_wound_down(state: BriefingStateDocument) -> bool:
     return since is not None and await latest_activity_since(state.user_id, since) is None
 
 
-async def record_idle_day(user_id: str, prior: BriefingWindDown, idle: bool, date_str: str) -> int:
+async def record_idle_day(user_id: str, prior: BriefingWindDown, idle: bool, day: date) -> int:
     """Persist today's idle/active outcome; returns the consecutive idle count.
 
     Same-day reruns don't double-count (the one-brief-per-day law applies to the
     ladder too), and an active day for a user with no marker writes nothing.
     """
-    if prior.date == date_str:
+    if prior.date == day:
         return prior.idle_days
     if not idle and prior.idle_days == 0 and prior.date is None:
         return 0
     idle_days = prior.idle_days + 1 if idle else 0
-    await briefing_state_repository.set_idle_day(user_id, idle_days=idle_days, date_str=date_str)
+    await briefing_state_repository.set_idle_day(user_id, idle_days=idle_days, day=day)
     return idle_days
 
 
@@ -121,7 +114,7 @@ def goal_question(prior: BriefingWindDown, now: datetime, *, has_goal: bool) -> 
 
 
 async def climb_idle_ladder(
-    user: UserDocument, prior: BriefingWindDown, date_str: str, *, has_news: bool, has_goal: bool
+    user: UserDocument, prior: BriefingWindDown, day: date, *, has_news: bool, has_goal: bool
 ) -> IdleLadder:
     """Record today as idle or active, and return the rung it reached and today's goal question.
 
@@ -137,7 +130,7 @@ async def climb_idle_ladder(
         and await latest_activity_since(user.id, prior.goal_asked_at) is None
     )
     idle = not has_news and not first_week and (not has_goal or ignored)
-    idle_days = await record_idle_day(user.id, prior, idle, date_str)
+    idle_days = await record_idle_day(user.id, prior, idle, day)
     return IdleLadder(
         first_week=first_week,
         idle_days=idle_days,
@@ -150,7 +143,7 @@ async def climb_weekly_ladder(
     user: UserDocument,
     schedule: BriefingSchedule,
     prior: BriefingWindDown,
-    date_str: str,
+    day: date,
     *,
     has_news: bool,
     has_goal: bool,
@@ -163,5 +156,5 @@ async def climb_weekly_ladder(
     if schedule.daily.enabled:
         return False
     idle = not has_news and not has_goal and not in_first_week(user, datetime.now(UTC))
-    idle_days = await record_idle_day(user.id, prior, idle, date_str)
+    idle_days = await record_idle_day(user.id, prior, idle, day)
     return idle and idle_days >= IDLE_DORMANT_DAYS

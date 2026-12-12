@@ -1,8 +1,8 @@
 """Guessing lockout, reports, suspension and takedown of heygaia.link links.
 
 Redis is a per-test fakeredis; the repositories, analytics capture, email
-sender and snapshot store are mocked at their seams. The report collection's
-one-per-reporter index runs over real Mongo in tests/contracts/test_link_reports_repository.py.
+sender and snapshot store are mocked at their seams. The report table's
+one-per-reporter index runs over real Postgres in tests/contracts/test_link_reports_repository.py.
 """
 
 from collections.abc import Awaitable, Iterator
@@ -202,7 +202,17 @@ class TestReport:
 
     @pytest.mark.parametrize(
         ("account", "trusted"),
-        [(ESTABLISHED, True), (FRESH, False), (None, False), (UserDocument(), False)],
+        [
+            (ESTABLISHED, True),
+            (FRESH, False),
+            (None, False),
+            (
+                UserDocument(
+                    email="user@example.com",
+                ),
+                False,
+            ),
+        ],
     )
     async def test_a_reporter_is_trusted_only_with_an_established_account(
         self, seams: Seams, account: UserDocument | None, trusted: bool
@@ -365,7 +375,8 @@ class TestReportCounts:
     async def test_an_account_exactly_the_minimum_age_is_trusted(self, seams: Seams) -> None:
         now = datetime(2026, 11, 18, 12, 0, tzinfo=UTC)
         seams.users.get.return_value = UserDocument(
-            created_at=now - timedelta(days=TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS)
+            email="user@example.com",
+            created_at=now - timedelta(days=TRUSTED_REPORTER_MIN_ACCOUNT_AGE_DAYS),
         )
         with time_machine.travel(now, tick=False):
             await _report(_link())

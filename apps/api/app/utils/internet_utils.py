@@ -168,7 +168,7 @@ async def fetch_url_metadata(url: str) -> URLResponse:
         return URLResponse(**stored.model_dump())
 
     metadata = await scrape_url_metadata(url)
-    await search_url_repository.create(SearchUrlDocument(**metadata.model_dump()))
+    await search_url_repository.store_if_absent(SearchUrlDocument(**metadata.model_dump()))
     await set_cache(cache_key, metadata.model_dump(), 864000)
 
     return metadata

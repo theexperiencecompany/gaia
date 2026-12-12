@@ -3,6 +3,7 @@
 from app.constants.briefing import BriefingKind
 from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.briefings import briefing_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.brief_document_models import BriefSettlement
 from app.models.briefing_state_models import BriefingStateDocument, BriefingWindDown
 from app.services.briefing import wind_down
@@ -10,12 +11,14 @@ from app.services.briefing.clock import UserClock
 from shared.py.wide_events import log
 
 
+@unit_of_work
 async def settle_brief(user_id: str, settlement: BriefSettlement) -> None:
     """Settle the reader's state for a brief that went out: its goal question and goodbye."""
     if settlement.asked_goal:
         await briefing_state_repository.record_goal_question(user_id)
     if settlement.winds_down:
         await briefing_state_repository.enter_wind_down(user_id)
+    if settlement.winds_down:
         log.info("briefing.wind_down_entered", user_id=user_id)
 
 
@@ -38,7 +41,7 @@ async def wake_or_skip(state: BriefingStateDocument) -> BriefingWindDown | None:
 
 async def already_delivered(user_id: str, clock: UserClock, kind: BriefingKind) -> bool:
     """One brief per user, local date and kind: a second run that day sends nothing."""
-    if await briefing_repository.was_delivered(user_id, clock.date_str, kind):
+    if await briefing_repository.was_delivered(user_id, clock.today, kind):
         log.info("briefing.already_delivered_skip", user_id=user_id, kind=kind)
         return True
     return False
@@ -46,5 +49,5 @@ async def already_delivered(user_id: str, clock: UserClock, kind: BriefingKind) 
 
 async def left_undelivered(user_id: str, clock: UserClock, kind: BriefingKind) -> bool:
     """Whether today's brief of kind is stored but its delivery never completed."""
-    stored = await briefing_repository.find_for_date(user_id, clock.date_str, kind)
+    stored = await briefing_repository.find_for_date(user_id, clock.today, kind)
     return stored is not None and (stored.delivery is None or stored.delivery.completed_at is None)

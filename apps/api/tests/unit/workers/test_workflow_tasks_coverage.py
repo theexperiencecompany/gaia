@@ -35,14 +35,17 @@ def _workflow(user_id: str = USER_ID, occurrence_count: int = 2) -> MagicMock:
     wf.id = "wf-1"
     wf.user_id = user_id
     wf.steps = []
-    wf.repeat = True
+    wf.recurrence = True
+    wf.due_at = None
     wf.activated = True
     wf.occurrence_count = occurrence_count
     return wf
 
 
 def _user(completed: bool) -> UserDocument:
-    return UserDocument.model_validate({"onboarding": {"completed": completed}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": completed}}
+    )
 
 
 async def _run_task(
@@ -75,7 +78,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
         patch(f"{MODULE}.log") as log,
     ):
@@ -214,11 +216,10 @@ class TestInRunTimezone:
             user_data, _ = self._resolve(_profile(stored), "America/New_York")
             assert user_data.timezone == "America/New_York", stored
 
-    def test_a_blank_profile_zone_falls_back_to_the_schedule_zone(self) -> None:
-        """Whitespace in the profile is not a timezone."""
-        for stored in (None, "", "   "):
-            user_data, _ = self._resolve(_profile(stored), "America/New_York")
-            assert user_data.timezone == "America/New_York", stored
+    def test_a_missing_profile_zone_falls_back_to_the_schedule_zone(self) -> None:
+        user_data, _ = self._resolve(_profile(None), "America/New_York")
+
+        assert user_data.timezone == "America/New_York"
 
     def test_no_zone_anywhere_falls_back_to_utc_and_says_so(self) -> None:
         """UTC here is a real degradation, not a neutral default, so it must be logged with the workflow and user."""
@@ -229,8 +230,3 @@ class TestInRunTimezone:
         assert "UTC" in log.warning.call_args.args[0]
         assert log.warning.call_args.kwargs["workflow_id"] == "wf-1"
         assert log.warning.call_args.kwargs["user_id"] == USER_ID
-
-    def test_a_blank_schedule_zone_is_not_a_zone_either(self) -> None:
-        user_data, _ = self._resolve(_profile(None), "   ")
-
-        assert user_data.timezone == "UTC"

@@ -35,7 +35,6 @@ def _composio_integration(*, available: bool, auth_config_id: str) -> OAuthInteg
         description="Example",
         category="productivity",
         provider="example",
-        scopes=[],
         available=available,
         managed_by="composio",
         composio_config=ComposioConfig(auth_config_id=auth_config_id, toolkit="EXAMPLE"),
@@ -147,11 +146,14 @@ async def test_provider_catalog_skips_unavailable_integrations() -> None:
             return_value=composio_service,
         ),
         patch("app.db.vector.tool_catalog.index_tools_to_store", new=AsyncMock()),
-        patch("app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()),
+        patch(
+            "app.agents.tools.core.registry.store_mcp_tools_batch", new=AsyncMock()
+        ) as store_batch,
     ):
         total = await ToolRegistry().populate_provider_catalog()
 
     assert total == 1
+    store_batch.assert_awaited_once_with([("live", [{"name": "LIVE_TOOL", "description": "d"}])])
     composio_service.get_raw_tools_metadata.assert_awaited_once_with(
         tool_kit="LIVE", specific_tools=None
     )

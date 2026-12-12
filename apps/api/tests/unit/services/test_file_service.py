@@ -1,7 +1,7 @@
 """Unit tests for the files service package.
 
 Covers the FileService upload/update/delete flows plus the store/summaries
-helpers they orchestrate. External boundaries (Cloudinary, Mongo, pgvector,
+helpers they orchestrate. External boundaries (Cloudinary, Postgres and pgvector,
 the JuiceFS sandbox mirror, the summary LLM) are mocked at the same seams the
 production code uses.
 """
@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import contextlib
 from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -18,7 +18,12 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.files import BlobKind
-from app.models.files_models import DocumentPageModel, DocumentSummaryModel, FileDocument
+from app.models.files_models import (
+    DocumentPageModel,
+    DocumentSummaryModel,
+    FileDocument,
+    FileUpdate,
+)
 from app.schemas.file import UpdateFileRequest
 from app.services.blob_store import LocalBlobMeta
 from app.services.files.sandbox import UploadMirror
@@ -30,12 +35,10 @@ from app.services.files.service import (
 )
 from app.services.files.store import (
     build_chunks,
-    delete_from_index,
     index_file,
-    insert_metadata,
     stored_summary,
 )
-from app.services.files.summaries import process_summary
+from app.services.files.summaries import process_summary, render_summary_markdown
 from app.utils.errors import AppError
 from app.utils.upload_validation import MAX_UPLOAD_BYTES
 from shared.py.analytics import UserId
@@ -109,17 +112,8 @@ def _no_analytics() -> Iterator[None]:
 
 @pytest.fixture
 def mock_file_repo() -> Iterator[AsyncMock]:
-    """One mock behind both module bindings of file_repository.
-
-    store.py (insert_metadata) and service.py (get/update/delete) each
-    import the repository singleton directly, so both bindings must point at
-    the same mock.
-    """
     repo = AsyncMock()
-    with (
-        patch("app.services.files.service.file_repository", repo),
-        patch("app.services.files.store.file_repository", repo),
-    ):
+    with patch("app.services.files.service.file_repository", repo):
         yield repo
 
 
@@ -144,7 +138,6 @@ def mock_vector_index() -> Iterator[tuple[AsyncMock, AsyncMock]]:
             AsyncMock(side_effect=lambda texts: [[0.1, 0.2] for _ in texts]),
         ) as embed,
         patch("app.services.files.store.replace_file_vectors", new_callable=AsyncMock) as replace,
-        patch("app.services.files.store.delete_from_index", new_callable=AsyncMock),
     ):
         yield embed, replace
 
@@ -254,6 +247,7 @@ class TestFileServiceUpload:
         assert result.file_id
         assert mock_cloudinary_upload.call_args.kwargs["resource_type"] == "raw"
         mock_mirror.assert_awaited_once()
+        mock_file_repo.create.assert_awaited_once_with(result)
         _, replace = mock_vector_index
         indexed_user, indexed_file, chunks, _ = replace.await_args.args
         assert (indexed_user, indexed_file) == (USER_ID, result.file_id)
@@ -453,6 +447,75 @@ class TestFileServiceUpload:
             assert "Failed to upload file" in exc_info.value.detail
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_row_write_discards_the_blob_nothing_references(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
+
+        public_id = store.put.await_args.args[1]
+        store.delete.assert_awaited_once_with(USER_ID, public_id)
+
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_row_write_discards_the_workspace_copy_nothing_references(
+        self, mock_del_cache, mock_file_repo, mock_vector_index, mock_sandbox_mirror
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            patch(
+                "app.services.files.service.delete_upload", new_callable=AsyncMock
+            ) as delete_workspace,
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(
+                file=_upload_file_mock(), user_id=USER_ID, conversation_id="conv-1"
+            )
+
+        delete_workspace.assert_awaited_once_with(
+            user_id=USER_ID, conversation_id="conv-1", name="report.pdf"
+        )
+
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failure_after_the_row_is_stored_keeps_the_blob_it_points_at(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        store = MagicMock(
+            put=AsyncMock(return_value="https://cdn.example/uploaded.pdf"),
+            delete=AsyncMock(),
+        )
+        mock_file_repo.create = AsyncMock()
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            patch(
+                "app.services.files.service.index_file",
+                AsyncMock(side_effect=Exception("vector store down")),
+            ),
+            _summary("summary"),
+            pytest.raises(HTTPException),
+        ):
+            await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
+
+        store.delete.assert_not_awaited()
+
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_db_insertion_fails_raises_500(
         self,
         mock_del_cache,
@@ -463,13 +526,13 @@ class TestFileServiceUpload:
         mock_cloudinary_upload.return_value = {
             "secure_url": "https://res.cloudinary.com/test/uploaded.pdf"
         }
-        mock_file_repo.create = AsyncMock(side_effect=Exception("mongo write failed"))
+        mock_file_repo.create = AsyncMock(side_effect=Exception("db write failed"))
 
         with _summary("summary"):
             with pytest.raises(HTTPException) as exc_info:
                 await FileService.upload(file=_upload_file_mock(), user_id=USER_ID)
             assert exc_info.value.status_code == 500
-            assert "mongo write failed" in exc_info.value.detail
+            assert "db write failed" in exc_info.value.detail
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_success_without_conversation_id_skips_mirror(
@@ -576,26 +639,6 @@ class TestProcessSummary:
 
 
 # ---------------------------------------------------------------------------
-# insert_metadata
-# ---------------------------------------------------------------------------
-
-
-class TestInsertMetadata:
-    async def test_success(self, mock_file_repo):
-        doc = _file_doc()
-
-        await insert_metadata(doc)
-
-        mock_file_repo.create.assert_awaited_once_with(doc)
-
-    async def test_exception_propagates(self, mock_file_repo):
-        mock_file_repo.create = AsyncMock(side_effect=Exception("Connection lost"))
-
-        with pytest.raises(Exception, match="Connection lost"):
-            await insert_metadata(_file_doc())
-
-
-# ---------------------------------------------------------------------------
 # index_file
 # ---------------------------------------------------------------------------
 
@@ -631,23 +674,6 @@ class TestIndexFile:
 
     def test_no_summary_builds_no_chunks(self):
         assert build_chunks("f-1", None) == []
-
-    async def test_delete_from_index_removes_only_the_files_rows(self):
-        session = AsyncMock()
-        session_cm = MagicMock()
-        session_cm.__aenter__ = AsyncMock(return_value=session)
-        session_cm.__aexit__ = AsyncMock(return_value=None)
-
-        with patch("app.services.files.store.get_db_session", return_value=session_cm):
-            await delete_from_index("f-1")
-
-        (statement,) = session.execute.await_args.args
-        compiled = statement.compile()
-        assert str(compiled) == (
-            "DELETE FROM document_embeddings WHERE document_embeddings.file_id = :file_id_1"
-        )
-        assert compiled.params == {"file_id_1": "f-1"}
-        session.commit.assert_awaited_once()
 
     async def test_document_summary_model_is_one_chunk(
         self, mock_vector_index, sample_document_summary_model
@@ -689,6 +715,22 @@ class TestIndexFile:
 
 
 class TestFileServiceDelete:
+    @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
+    async def test_a_failed_blob_delete_leaves_the_row_so_the_retry_finds_the_file(
+        self, mock_del_cache, mock_file_repo, mock_vector_index
+    ):
+        mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc(public_id="pub-id"))
+        mock_file_repo.delete_by_file_id = AsyncMock(return_value=True)
+        store = MagicMock(delete=AsyncMock(side_effect=OSError("blob store is down")))
+
+        with (
+            patch("app.services.files.service.blob_store", return_value=store),
+            pytest.raises(OSError, match="blob store is down"),
+        ):
+            await FileService.delete(file_id="f-1", user_id=USER_ID)
+
+        mock_file_repo.delete_by_file_id.assert_not_awaited()
+
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_success(
         self,
@@ -778,13 +820,14 @@ class TestFileServiceDelete:
         assert exc_info.value.status_code == 404
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
-    async def test_mongo_delete_count_zero_raises_404(self, mock_del_cache, mock_file_repo):
+    async def test_delete_count_zero_raises_404(self, mock_del_cache, mock_file_repo):
         mock_file_repo.get_by_file_id = AsyncMock(return_value=_file_doc())
         mock_file_repo.delete_by_file_id = AsyncMock(return_value=False)
 
         with pytest.raises(HTTPException) as exc_info:
             await FileService.delete(file_id="f-1", user_id=USER_ID)
         assert exc_info.value.status_code == 404
+        assert exc_info.value.detail == "File not found"
 
     @patch(PATCH_DELETE_CACHE, new_callable=AsyncMock)
     async def test_cloudinary_fails_continues(
@@ -1300,7 +1343,7 @@ class TestFileServiceAttachUploads:
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
         mock_file_repo.get_by_file_id.assert_awaited_once_with("f-1", USER_ID)
-        # The blob is located from Mongo, never from a request payload.
+        # The blob is located from Postgres, never from a request payload.
         store.read.assert_awaited_once_with(USER_ID, "pub-id", "https://cdn.example/table.png")
         upload = mirror.await_args.kwargs["upload"]
         assert isinstance(upload, UploadMirror)
@@ -1315,12 +1358,15 @@ class TestFileServiceAttachUploads:
         assert upload.content_type == "image/png"
         assert upload.description == "desc"
 
-        update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
-        assert update.conversation_id == "conv-1"
-        assert update.sandbox_path == mirrored
-        mock_file_repo.apply_metadata_update.assert_awaited_once_with(
-            "f-1", user_id=USER_ID, update=update
-        )
+        # Scoped in the caller's transaction, then the mirror's path once it committed.
+        assert mock_file_repo.apply_metadata_update.await_args_list == [
+            call("f-1", user_id=USER_ID, update=FileUpdate(conversation_id="conv-1")),
+            call(
+                "f-1",
+                user_id=USER_ID,
+                update=FileUpdate(conversation_id="conv-1", sandbox_path=mirrored),
+            ),
+        ]
 
     async def test_is_idempotent_when_scoped_and_on_disk(self, mock_file_repo):
         document = _file_doc(
@@ -1393,8 +1439,9 @@ class TestFileServiceAttachUploads:
             await FileService.attach_uploads(["f-1"], USER_ID, "conv-1")
 
         mirror.assert_not_awaited()
-        assert mock_log.warning.call_args.args[0] == "[files] attach: download failed"
-        assert mock_log.warning.call_args.kwargs == {
+        # Nothing retries the mirror but a resend of the file, so the failure is an error.
+        assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
+        assert mock_log.error.call_args.kwargs == {
             "file_id": "f-1",
             "filename": "table.png",
             "error": "cdn down",
@@ -1420,8 +1467,8 @@ class TestFileServiceAttachUploads:
 
         store.read.assert_not_awaited()
         mirror.assert_not_awaited()
-        assert mock_log.warning.call_args.args[0] == "[files] attach: download failed"
-        assert mock_log.warning.call_args.kwargs["error"] == "file f-1 has no stored blob"
+        assert mock_log.error.call_args.args[0] == "[files] attach: download failed"
+        assert mock_log.error.call_args.kwargs["error"] == "file f-1 has no stored blob"
         update = mock_file_repo.apply_metadata_update.await_args.kwargs["update"]
         assert update.conversation_id == "conv-1"
 
@@ -1521,7 +1568,8 @@ class TestFileServiceAttachUploads:
 
         assert store.read.await_count == 1
         assert mock_file_repo.get_by_file_id.await_count == 1
-        assert mock_file_repo.apply_metadata_update.await_count == 1
+        # One scoping write, one for the mirror's path.
+        assert mock_file_repo.apply_metadata_update.await_count == 2
 
     async def test_no_ids_is_a_no_op(self, mock_file_repo):
         with patch("app.services.files.service.blob_store") as store:
@@ -1532,7 +1580,9 @@ class TestFileServiceAttachUploads:
 
 
 class TestFileServiceGetUploads:
-    async def test_omits_files_from_another_conversation(self, mock_file_repo):
+    async def test_keeps_this_conversations_and_unattached_files_and_omits_another_conversations(
+        self, mock_file_repo
+    ):
         mock_file_repo.find_by_ids_for_user.return_value = [
             _file_doc(
                 file_id="mine",
@@ -1550,7 +1600,8 @@ class TestFileServiceGetUploads:
         mock_file_repo.find_by_ids_for_user.assert_awaited_once_with(
             ["mine", "legacy", "foreign"], USER_ID
         )
-        assert [upload.fileId for upload in uploads] == ["mine"]
+        # An upload not yet attached is this turn's: its send attaches it with the message.
+        assert [upload.fileId for upload in uploads] == ["mine", "legacy"]
         assert uploads[0].type == "image/png"
         assert uploads[0].description == "a table"
         assert uploads[0].sandbox_path == "/workspace/sessions/conv-1/user-uploaded/mine.png"
@@ -1693,3 +1744,32 @@ class TestStoredSummary:
 
     def test_a_file_without_page_summaries_falls_back_to_its_description(self) -> None:
         assert stored_summary(_file_doc(page_wise_summary=None, description="plain")) == "plain"
+
+
+class TestRenderSummaryMarkdown:
+    def test_a_page_wise_summary_renders_each_page_in_order(self) -> None:
+        pages = [
+            {"summary": " first gist ", "data": {"page_number": 1, "content": " first body "}},
+            {"summary": "second gist", "data": {"page_number": 2, "content": "second body"}},
+        ]
+
+        markdown = render_summary_markdown("a.pdf", "application/pdf", "About a", pages)
+
+        assert markdown == (
+            "# Summary: a.pdf\n\n- Type: `application/pdf`\n\n"
+            "## Overview\n\nAbout a\n\n"
+            "## Page 1\n\n**Summary:** first gist\n\nfirst body\n\n"
+            "## Page 2\n\n**Summary:** second gist\n\nsecond body\n"
+        )
+
+    def test_a_page_without_summary_or_content_keeps_only_its_heading(self) -> None:
+        markdown = render_summary_markdown("a.pdf", "application/pdf", None, [{"data": {}}])
+
+        assert markdown == "# Summary: a.pdf\n\n- Type: `application/pdf`\n\n## Page ?\n"
+
+    def test_a_single_page_summary_renders_its_content_section(self) -> None:
+        markdown = render_summary_markdown(
+            "a.txt", "text/plain", None, {"data": {"content": " the text "}}
+        )
+
+        assert markdown.endswith("## Content\n\nthe text\n")

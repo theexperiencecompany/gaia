@@ -421,6 +421,7 @@ class TestNoCallLeavesTheForcedLane:
             options=LLMInvokeOptions(max_attempts=1, meter_auxiliary=False),
         )
 
+        assert isinstance(result, AIMessage)
         assert result.content == "fallback answered"
 
 

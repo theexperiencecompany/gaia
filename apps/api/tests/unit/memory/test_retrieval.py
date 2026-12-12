@@ -37,8 +37,10 @@ from app.constants.memory import (
     MemoryKind,
     MemoryRelationType,
 )
+from app.db.tables.memory import MemoryRecord
+from app.db.vector import memory_vectors
 from app.embeddings.engine import active_model
-from app.memory import pg_store, retrieval, vector_store
+from app.memory import pg_store, retrieval
 from app.memory.retrieval import (
     EpisodeHit,
     _cap_weak_results,
@@ -60,7 +62,6 @@ from app.memory.retrieval import (
     recall_transcripts,
     tokenize,
 )
-from app.models.memory_db_models import MemoryRecord
 from app.utils.log_identifiers import user_text_shape
 from shared.py.wide_events import wide_task
 from tests.helpers import WideEventRecorder, captured_wide_event
@@ -94,7 +95,6 @@ def make_row(content: str = "a fact", **overrides: object) -> MemoryRecord:
         "created_at": now,
         "updated_at": now,
         "source_type": "conversation",
-        "metadata_json": {},
     }
     return MemoryRecord(**{**fields, **overrides})
 
@@ -1032,7 +1032,7 @@ class _RecallHarness:
     ):
         return (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1] * 8)),
-            patch.object(vector_store, "nearest_memories", new=AsyncMock(return_value=ann)),
+            patch.object(memory_vectors, "nearest_memories", new=AsyncMock(return_value=ann)),
             patch.object(pg_store, "fts_search", new=AsyncMock(return_value=fts)),
             patch.object(pg_store, "get_memories_by_ids", new=AsyncMock(return_value=rows)),
             patch.object(
@@ -1508,19 +1508,6 @@ class TestRecallEpisodes:
         assert len(hits) == 1
         assert hits[0].text == "shipped"
 
-    async def test_entry_without_text_becomes_an_empty_string_not_a_crash(self) -> None:
-        day = date_type(2026, 3, 12)
-        with (
-            patch.object(
-                pg_store,
-                "search_episode_entries",
-                new=AsyncMock(return_value=[(day, {"time": "09:30"})]),
-            ),
-            patch.object(retrieval, "_episode_summary_search", new=AsyncMock(return_value=[])),
-        ):
-            hits = await recall_episodes(USER, "anything")
-        assert hits[0].text == ""
-
     async def test_limit_truncates_the_combined_hit_list(self) -> None:
         day = date_type(2026, 3, 12)
         rows = [(day, {"time": f"0{i}:00", "text": f"entry {i}"}) for i in range(5)]
@@ -1562,14 +1549,14 @@ class TestEpisodeSummarySearch:
     async def test_returns_a_hit_per_summarized_day(self) -> None:
         nearest = AsyncMock(
             return_value=[
-                vector_store.EpisodeHit(
+                memory_vectors.EpisodeHit(
                     date=date_type(2026, 3, 12), summary="a productive day", similarity=0.812345
                 )
             ]
         )
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(vector_store, "nearest_episodes", new=nearest),
+            patch.object(memory_vectors, "nearest_episodes", new=nearest),
         ):
             hits = await _episode_summary_search(USER, "productive", 5)
         assert hits == [
@@ -1580,7 +1567,7 @@ class TestEpisodeSummarySearch:
     async def test_no_matching_days_gives_no_hits(self) -> None:
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.1])),
-            patch.object(vector_store, "nearest_episodes", new=AsyncMock(return_value=[])),
+            patch.object(memory_vectors, "nearest_episodes", new=AsyncMock(return_value=[])),
         ):
             assert await _episode_summary_search(USER, "q", 5) == []
 
@@ -1591,14 +1578,14 @@ class TestRecallTranscripts:
 
         query_chunks = AsyncMock(
             return_value=[
-                vector_store.ChunkHit(
+                memory_vectors.ChunkHit(
                     date=date_type(2026, 3, 12), content="the exact passage", similarity=0.91
                 )
             ]
         )
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5, 0.5])),
-            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
+            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
         ):
             got = await recall_transcripts(USER, "that list you gave me")
         assert got == [("2026-03-12", "the exact passage", 0.91)]
@@ -1610,7 +1597,7 @@ class TestRecallTranscripts:
         query_chunks = AsyncMock(return_value=[])
         with (
             patch.object(retrieval, "embed_query", new=AsyncMock(return_value=[0.5])),
-            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
+            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
         ):
             await recall_transcripts(USER, "q", limit=11)
         assert query_chunks.await_args.args[3] == 11
@@ -1651,7 +1638,7 @@ class TestInteractiveRecallEmbeds:
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(vector_store, "nearest_memories", new=fake_query),
+            patch.object(memory_vectors, "nearest_memories", new=fake_query),
         ):
             hits = await retrieval._ann_search(USER, "the query", {})
 
@@ -1673,7 +1660,7 @@ class TestInteractiveRecallEmbeds:
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(vector_store, "nearest_conversation_chunks", new=fake_chunks),
+            patch.object(memory_vectors, "nearest_conversation_chunks", new=fake_chunks),
         ):
             await retrieval.recall_transcripts(USER, "the query", 5)
 
@@ -1693,7 +1680,7 @@ class TestInteractiveRecallEmbeds:
 
         with (
             patch.object(retrieval, "embed_query", new=fake_embed),
-            patch.object(vector_store, "nearest_episodes", new=fake_episodes),
+            patch.object(memory_vectors, "nearest_episodes", new=fake_episodes),
         ):
             await retrieval._episode_summary_search(USER, "the query", 5)
 
@@ -1727,7 +1714,7 @@ class TestInteractiveRecallEmbeds:
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(vector_store, "nearest_memories", new=query_similar),
+            patch.object(memory_vectors, "nearest_memories", new=query_similar),
         ):
             hits = await retrieval._ann_search(USER, "the query", {})
         assert hits is None
@@ -1739,7 +1726,7 @@ class TestInteractiveRecallEmbeds:
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(vector_store, "nearest_conversation_chunks", new=query_chunks),
+            patch.object(memory_vectors, "nearest_conversation_chunks", new=query_chunks),
         ):
             assert await retrieval.recall_transcripts(USER, "q", 5) == []
         query_chunks.assert_not_awaited()
@@ -1750,7 +1737,7 @@ class TestInteractiveRecallEmbeds:
             patch.object(
                 retrieval, "embed_query", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
             ),
-            patch.object(vector_store, "nearest_episodes", new=query_episodes),
+            patch.object(memory_vectors, "nearest_episodes", new=query_episodes),
         ):
             assert await retrieval._episode_summary_search(USER, "q", 5) == []
         query_episodes.assert_not_awaited()

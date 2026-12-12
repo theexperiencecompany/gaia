@@ -1,6 +1,6 @@
 """How the browser stack's API process boots: its services, as production starts them.
 
-This is unified_startup's eager half: providers registered, Mongo and Redis
+This is unified_startup's eager half: providers registered, Redis
 verified, the outbound bot queues declared. What it leaves out is the strict
 auto-initialisation of every provider, because two of those cannot run
 hermetically: the triggers store embeds through Google's API over the network,
@@ -23,7 +23,6 @@ from app.core.app_factory import create_app
 from app.core.provider_registration import boot_process
 from app.db.rabbitmq import declare_outbound_topology_on_startup
 from app.db.redis import redis_cache
-from app.helpers.lifespan_helpers import init_mongodb_async
 from app.services.browser import sandbox_runner
 from app.services.conversation.composition import build_runtime_ports
 from app.services.conversation.runtime import install_runtime_ports
@@ -33,7 +32,7 @@ from tests.integration.real.browser._stack.sandbox import acquire_host_sandbox
 async def start_app_services() -> None:
     """Register the providers, bring up the stores a browser task runs on, and install the conversation runtime."""
     boot_process()
-    await init_mongodb_async()
+
     await redis_cache.verify_connection()
     await declare_outbound_topology_on_startup()
     install_runtime_ports(build_runtime_ports())

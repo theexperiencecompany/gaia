@@ -42,6 +42,7 @@ slot="${GAIA_WT_SLOT:-0}"
 : "${WT_REDIS_PORT:?.env.worktree is not loaded: run mise run wt:env, then start through mise}"
 : "${RABBITMQ_VHOST:?.env.worktree is not loaded: run mise run wt:env, then start through mise}"
 : "${RABBITMQ_URL:?.env.worktree is not loaded: run mise run wt:env, then start through mise}"
+: "${POSTGRES_URL:?.env.worktree is not loaded: run mise run wt:env, then start through mise}"
 
 docker compose -p "gaia-wt$((slot * 10))" -f docker-compose.worktree.yml up -d --wait
 
@@ -64,4 +65,4 @@ curl -sfS --max-time "$request_timeout_s" -o /dev/null -u "$credentials" -X PUT 
   -d '{"configure":".*","write":".*","read":".*"}' "$management/permissions/$RABBITMQ_VHOST/$user"
 
 "$script_dir/ensure-postgres-db.sh"
-echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Mongo database ${MONGO_DB_NAME:-GAIA}, Postgres database ${POSTGRES_URL##*/}"
+echo "worktree infra: Redis on :$WT_REDIS_PORT, RabbitMQ vhost $RABBITMQ_VHOST, Postgres database ${POSTGRES_URL##*/}"

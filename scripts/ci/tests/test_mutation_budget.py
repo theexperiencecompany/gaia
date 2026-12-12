@@ -254,3 +254,15 @@ def test_a_run_that_graded_nothing_keeps_an_earlier_floor(tmp_path: Path) -> Non
 def test_a_part_stopped_at_the_operators_cap_records_no_bound(tmp_path: Path) -> None:
     # A short MUTMUT_CAP_SECONDS is what the operator allowed, not what the part costs.
     assert _capped_part_bounds(tmp_path, derived_cap=None) == {}
+
+
+def test_a_module_is_never_cut_into_more_parts_than_the_cap() -> None:
+    # Regression: every part pays the setup again, so a measured split cut finer each run
+    # (todos.py: 49 parts, then 174) on #2232.
+    lines = tuple((line, 10) for line in range(1, 101))
+    measured = dataclasses.replace(_work(1000), mutant_lines=lines, measured=100_000.0)
+
+    parts = mutation.split(measured)
+
+    assert 1 < len(parts) <= mutation.MAX_PARTS
+    assert sum(part.mutants for part in parts) == 1000

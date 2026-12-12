@@ -18,7 +18,6 @@ import time
 
 async def _bootstrap() -> None:
     """Patch Postgres and Redis accessors to bypass the lazy-provider registry."""
-    from sqlalchemy.ext.asyncio import create_async_engine
     from sqlalchemy.pool import NullPool
 
     from app.config.settings import settings
@@ -27,8 +26,7 @@ async def _bootstrap() -> None:
 
     # ── Postgres ─────────────────────────────────────────────────────────────
     assert settings.POSTGRES_URL, "POSTGRES_URL must be set"
-    url, connect_args = postgresql_module._adapt_url_for_asyncpg(settings.POSTGRES_URL)
-    engine = create_async_engine(url, poolclass=NullPool, connect_args=connect_args)
+    engine = postgresql_module.create_postgres_engine(settings.POSTGRES_URL, poolclass=NullPool)
 
     # Ensure memory tables exist
 

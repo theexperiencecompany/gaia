@@ -1,21 +1,19 @@
 """Every way a ledger approval ends reads the same in its log entry, on the row that follows it, and in its event."""
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
 from unittest.mock import MagicMock
 
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.db.repositories.approval_ledger import (
-    LIVE_ROW_FILTER,
-    LIVE_ROW_INDEX_NAME,
-    approval_ledger_repository,
-    new_approval_id,
-)
+from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
 from app.models.hil_models import ApprovalProposal
+from app.schemas.hil_schemas import BatchDecisionItem
 from app.services.hil import ledger_decide
 from shared.py.analytics.catalog.hil import HilDecisionSubmitted, HilRevoked
 from shared.py.approvals import ApprovalDecider, ApprovalOutcome
+from tests.helpers import drop_postgres_user, ensure_postgres_conversation
 from tests.integration.real.ledger_fixtures import Edges
 
 USER_ID = "65f1a2b3c4d5e6f708192a3b"
@@ -23,6 +21,14 @@ CONVERSATION_ID = "conv-vocabulary"
 OWNER = "gmail_conv-vocabulary"
 
 pytestmark = [pytest.mark.integration, pytest.mark.service]
+
+
+@pytest.fixture(autouse=True)
+async def _conversation(pg_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Seed the conversation the ledger rows hang off; dropping its user drops them too."""
+    await ensure_postgres_conversation(pg_engine, CONVERSATION_ID, USER_ID)
+    yield
+    await drop_postgres_user(pg_engine, USER_ID)
 
 
 async def _propose() -> str:
@@ -85,7 +91,6 @@ def _event_outcome(edges: Edges) -> ApprovalOutcome:
     ids=["approved-by-user", "denied", "cancelled-by-stop", "withdrawn", "expired"],
 )
 async def test_each_ending_reads_the_same_everywhere(
-    mongo_db: AsyncIOMotorDatabase,
     edges: Edges,
     end: Callable[[str], Awaitable[None]],
     outcome: ApprovalOutcome,
@@ -95,8 +100,8 @@ async def test_each_ending_reads_the_same_everywhere(
 
     await end(approval_id)
 
-    row = await mongo_db["approval_ledger"].find_one({"approval_id": approval_id})
-    assert row is not None and (row["outcome"], row["action"]) == (outcome, None)
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
+    assert row is not None and (row.outcome, row.action) == (outcome, None)
     assert _event_outcome(edges) is outcome
     # The log takes every ending first; the row only follows it.
     edges.logged.assert_awaited_once_with(
@@ -104,9 +109,7 @@ async def test_each_ending_reads_the_same_everywhere(
     )
 
 
-async def test_an_approved_action_that_fails_says_so_beside_the_approval(
-    mongo_db: AsyncIOMotorDatabase, edges: Edges
-) -> None:
+async def test_an_approved_action_that_fails_says_so_beside_the_approval(edges: Edges) -> None:
     approval_id = await _propose()
     await _approve(approval_id)
     edges.dispatch.return_value = MagicMock(ok=False, output=None, error=None)
@@ -119,24 +122,49 @@ async def test_an_approved_action_that_fails_says_so_beside_the_approval(
         run_config={},
     )
 
-    row = await mongo_db["approval_ledger"].find_one({"approval_id": approval_id})
-    assert row is not None and (row["outcome"], row["action"]) == ("approved", "failed")
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
+    assert row is not None and (row.outcome, row.action) == ("approved", "failed")
     edges.acted.assert_awaited_once_with(CONVERSATION_ID, USER_ID, approval_id, "failed")
 
 
-async def test_only_one_open_row_per_call_even_with_explicit_nulls(
-    mongo_db: AsyncIOMotorDatabase, edges: Edges
-) -> None:
+async def test_only_one_open_row_per_call(edges: Edges) -> None:
     del edges
-    await mongo_db["approval_ledger"].create_index(
-        [("conversation_id", 1), ("fingerprint", 1)],
-        unique=True,
-        partialFilterExpression=LIVE_ROW_FILTER,
-        name=LIVE_ROW_INDEX_NAME,
-    )
     first = await _propose()
 
     assert await _propose() == first
     await _withdraw(first)
-    assert await _propose() != first
-    assert await mongo_db["approval_ledger"].count_documents(LIVE_ROW_FILTER) == 1
+    second = await _propose()
+    assert second != first
+    assert [
+        row.approval_id for row in await approval_ledger_repository.list_pending_for_user(USER_ID)
+    ] == [second]
+
+
+async def _redeem(approval_id: str) -> None:
+    await ledger_decide.redeem_approved(
+        approval_id,
+        user_id=USER_ID,
+        conversation_id=CONVERSATION_ID,
+        caller=OWNER,
+        run_config={},
+    )
+
+
+async def _approve_all() -> None:
+    pending = await approval_ledger_repository.list_pending_for_user(USER_ID)
+    await ledger_decide.decide_ledger_batch(
+        USER_ID,
+        [BatchDecisionItem(approval_id=row.approval_id, decision="approve") for row in pending],
+    )
+
+
+async def test_an_approve_all_racing_duplicate_calls_runs_the_action_once(edges: Edges) -> None:
+    first = await asyncio.gather(*(_propose() for _ in range(4)))
+
+    raced = await asyncio.gather(_approve_all(), *(_propose() for _ in range(4)))
+    await _approve_all()
+    asked = {*first, *raced[1:]}
+    await asyncio.gather(*(_redeem(approval_id) for approval_id in asked for _ in range(3)))
+
+    edges.dispatch.assert_awaited_once()
+    assert len(asked) == 1

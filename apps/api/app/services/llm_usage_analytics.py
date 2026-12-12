@@ -7,8 +7,8 @@ auxiliary one-shot, browser, success or error all reach PostHog only here.
 """
 
 from app.constants.general import COMMS_AGENT_NAME
-from app.db.repositories.llm_calls import LLMCallDocument
 from app.db.repositories.users import user_repository
+from app.models.llm_call_models import LLMCallDocument
 from app.services.analytics_service import AIFeature, capture
 from shared.py.analytics import Dedupe, UserId
 from shared.py.analytics.catalog.agents import AiLlmCallCompleted

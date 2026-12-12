@@ -1,5 +1,6 @@
 """OAuth integration models."""
 
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
@@ -10,11 +11,26 @@ from app.models.mcp_config import (
     AuthType,
     ComposioConfig,
     MCPConfig,
-    OAuthScope,
     ProviderMetadataConfig,
     SubAgentConfig,
 )
 from app.models.trigger_config import TriggerConfig
+
+
+class MCPAuthType(StrEnum):
+    """How an MCP integration authenticates."""
+
+    NONE = "none"
+    OAUTH = "oauth"
+    BEARER = "bearer"
+
+
+class MCPCredentialStatus(StrEnum):
+    """Where a user's MCP connection stands."""
+
+    PENDING = "pending"
+    CONNECTED = "connected"
+    ERROR = "error"
 
 
 class OAuthStateData(TypedDict):
@@ -63,7 +79,30 @@ ManagedBy = Literal["composio", "mcp", "internal"]
 IntegrationOrigin = Literal["code", "instance", "user"]
 
 
-class OAuthIntegration(BaseModel):
+class ConnectionAuth:
+    """How connecting an integration authenticates, read off its MCP or Composio config."""
+
+    mcp_config: MCPConfig | None
+    composio_config: object | None
+
+    @property
+    def requires_auth(self) -> bool:
+        """Whether connecting this integration makes the user authenticate."""
+        if self.mcp_config:
+            return self.mcp_config.requires_auth
+        return self.composio_config is not None
+
+    @property
+    def auth_type(self) -> AuthType | None:
+        """How a connection authenticates; None when there is nothing to connect."""
+        if self.mcp_config:
+            return self.mcp_config.auth_type or (
+                "oauth" if self.mcp_config.requires_auth else "none"
+            )
+        return "oauth" if self.composio_config else None
+
+
+class OAuthIntegration(ConnectionAuth, BaseModel):
     """OAuth integration configuration."""
 
     id: str
@@ -71,9 +110,7 @@ class OAuthIntegration(BaseModel):
     description: str
     category: str
     provider: str
-    scopes: list[OAuthScope]
     available: bool = True
-    oauth_endpoints: dict[str, str] | None = None
     is_special: bool = False
     display_priority: int = 0
     included_integrations: list[str] = []
@@ -127,22 +164,6 @@ class OAuthIntegration(BaseModel):
                 "set it from the Composio dashboard or keep available=False."
             )
         return self
-
-    @property
-    def requires_auth(self) -> bool:
-        """Whether connecting this integration makes the user authenticate."""
-        if self.mcp_config:
-            return self.mcp_config.requires_auth
-        return self.composio_config is not None
-
-    @property
-    def auth_type(self) -> AuthType | None:
-        """How a connection authenticates; None when there is nothing to connect."""
-        if self.mcp_config:
-            return self.mcp_config.auth_type or (
-                "oauth" if self.mcp_config.requires_auth else "none"
-            )
-        return "oauth" if self.composio_config else None
 
 
 class MobileLoginUrlResponse(BaseModel):

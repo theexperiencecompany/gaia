@@ -33,7 +33,6 @@ from app.db.redis import redis_cache
 from app.helpers.lifespan_helpers import StartupService
 from app.services.todos.desk_mail_buckets import desk_bucketed_views
 from app.utils.concurrency import reset_captured_loop
-from app.utils.errors import UnmigratedConversationError
 from shared.py.wide_events import spawn_logged_task
 from tests.helpers import captured_wide_event
 
@@ -43,14 +42,12 @@ _MOD = "app.core.provider_registration"
 # succeed so the only variable under test is the auto-initializer itself.
 _EAGER_ENTRYPOINTS = (
     "register_lazy_providers",
-    "init_mongodb_async",
     "init_reminder_service",
     "init_workflow_service",
     "init_system_subtree",
-    "load_user_toolkits",
+    "load_integration_catalogue",
     "declare_outbound_topology_on_startup",
     "warmup_tools_cache",
-    "refuse_unmigrated_conversations",
     "init_websocket_broadcast_listener",
     "resync_stale_user_workspaces",
 )
@@ -132,39 +129,21 @@ class TestBlockingStartupHonorsStrategy:
         auto_init_spy.assert_awaited_once()
 
 
-class TestBootRequiresTheInstanceToolkits:
-    async def test_instance_toolkits_failing_to_load_aborts_the_boot_by_name(
+class TestBootRequiresTheIntegrationCatalogue:
+    async def test_the_catalogue_failing_to_load_aborts_the_boot_by_name(
         self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(
             provider_registration,
-            "load_instance_toolkits",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            "load_integration_catalogue",
+            AsyncMock(side_effect=RuntimeError("database down")),
         )
 
         with pytest.raises(RuntimeError, match="^startup failed$") as raised:
             await unified_startup()
 
         assert str(raised.value.__cause__) == (
-            "Failed to initialize required services: ['instance_toolkits']"
-        )
-
-
-class TestBootRequiresTheUserToolkits:
-    async def test_user_toolkits_failing_to_load_aborts_the_boot_by_name(
-        self, auto_init_spy: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setattr(
-            provider_registration,
-            "load_user_toolkits",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
-        )
-
-        with pytest.raises(RuntimeError, match="^startup failed$") as raised:
-            await unified_startup()
-
-        assert str(raised.value.__cause__) == (
-            "Failed to initialize required services: ['user_toolkits']"
+            "Failed to initialize required services: ['integration_catalogue']"
         )
 
 
@@ -215,21 +194,6 @@ class TestStartupRegistersTheBroadcastListener:
         _func, name, required = entries[0]
         assert name == "websocket_broadcast_listener"
         assert required is True
-
-
-async def test_a_conversation_still_in_the_old_shape_stops_the_boot_before_anything_serves(
-    auto_init_spy: AsyncMock,
-) -> None:
-    refusal = UnmigratedConversationError(message="conversation c1 still holds messages")
-    with (
-        patch.object(
-            provider_registration, "refuse_unmigrated_conversations", AsyncMock(side_effect=refusal)
-        ),
-        pytest.raises(UnmigratedConversationError),
-    ):
-        await unified_startup()
-
-    auto_init_spy.assert_not_awaited()
 
 
 _CLOSERS = (
@@ -316,19 +280,19 @@ class TestServicesReady:
     ) -> None:
         monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
         monkeypatch.setattr(provider_registration, "_background_tasks", [])
-        mongo_up = asyncio.Event()
+        reminders_up = asyncio.Event()
 
-        async def _slow_mongo() -> None:
-            await mongo_up.wait()
+        async def _slow_reminders() -> None:
+            await reminders_up.wait()
 
-        monkeypatch.setattr(provider_registration, "init_mongodb_async", _slow_mongo)
+        monkeypatch.setattr(provider_registration, "init_reminder_service", _slow_reminders)
         monkeypatch.setattr(providers, "warmup_all", AsyncMock())
 
         services_ready = await unified_startup()
         await asyncio.sleep(0)
         assert not services_ready.is_set()
 
-        mongo_up.set()
+        reminders_up.set()
         await asyncio.wait_for(services_ready.wait(), timeout=1)
 
     async def test_the_background_boot_warms_providers_without_failing_the_boot(
@@ -359,7 +323,9 @@ class TestServicesReady:
         monkeypatch.setattr(settings, "ENABLE_LAZY_LOADING", False)
         monkeypatch.setattr(provider_registration, "_background_tasks", [])
         monkeypatch.setattr(
-            provider_registration, "init_mongodb_async", AsyncMock(side_effect=RuntimeError("down"))
+            provider_registration,
+            "init_reminder_service",
+            AsyncMock(side_effect=RuntimeError("down")),
         )
         warmup = AsyncMock()
         monkeypatch.setattr(providers, "warmup_all", warmup)

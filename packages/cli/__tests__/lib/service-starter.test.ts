@@ -38,9 +38,9 @@ vi.mock("../../src/lib/pull-size.js", async (importOriginal) => ({
   readComposeServices: async () => ({
     "gaia-backend": {
       image: "ghcr.io/theexperiencecompany/gaia:v0.7.0",
-      depends_on: { mongo: { condition: "service_healthy" } },
+      depends_on: { postgres: { condition: "service_healthy" } },
     },
-    mongo: { image: "mongo:8" },
+    postgres: { image: "postgres:18-alpine" },
     proxy: {
       image: "caddy:2.10.2-alpine",
       depends_on: { "gaia-backend": { condition: "service_started" } },
@@ -305,39 +305,6 @@ describe("startServices code-sandbox isolation", () => {
 
     expect(assertEngineSupportsCodeSandbox).not.toHaveBeenCalled();
   });
-
-  it("migrates the shared sandbox volume read-only after the stack is up", async () => {
-    readConfig.mockReturnValue({ codeSandbox: true });
-    dockerVolumeExists.mockResolvedValue(true);
-
-    await startSelfhost();
-
-    expect(dockerVolumeExists).toHaveBeenCalledWith("gaia-sandbox-workspace");
-    const migrate = runCommand.mock.calls[0]?.[1] as string[];
-    expect(migrate).toEqual(
-      expect.arrayContaining([
-        "run",
-        "--rm",
-        "--no-deps",
-        "gaia-sandbox-workspace:/legacy-sandbox-workspace:ro",
-        "gaia-backend",
-        "app.scripts.migrate_legacy_sandbox_workspace",
-      ]),
-    );
-    expect(migrate.indexOf("up")).toBe(-1);
-    expect(composeArgs()).toContain("up");
-    expect(runCompose.mock.invocationCallOrder[0]).toBeLessThan(
-      runCommand.mock.invocationCallOrder[0] ?? 0,
-    );
-  });
-
-  it("runs no migration once the shared volume is gone", async () => {
-    readConfig.mockReturnValue({ codeSandbox: true });
-
-    await startSelfhost();
-
-    expect(runCommand).not.toHaveBeenCalled();
-  });
 });
 
 describe("startServices never builds from source unless asked", () => {
@@ -352,7 +319,7 @@ describe("startServices never builds from source unless asked", () => {
 
     for (const call of runCompose.mock.calls) {
       expect(call[1]).toMatchObject({
-        services: ["mongo", "gaia-backend", "proxy"],
+        services: ["postgres", "gaia-backend", "proxy"],
       });
     }
   });

@@ -6,6 +6,7 @@ Faked seams: the Chromium render and the briefings repository.
 
 from __future__ import annotations
 
+import datetime as dt
 from datetime import UTC, datetime, timedelta
 import io
 from pathlib import Path
@@ -40,7 +41,7 @@ from app.services.briefing.view import briefing_view
 from app.services.render.image import RenderedImage
 
 USER_ID = make_user_id()
-_DATE = "2026-10-14"
+_DATE = dt.date(2026, 10, 14)
 _BRIEF_ID = "brief_0123456789ab"
 _NOW = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 _PLAN = BriefDelivery(push=True, notification_kind=NotificationKind.BRIEFING_DAILY)
@@ -232,3 +233,15 @@ async def test_a_token_signed_with_the_secret_but_not_the_edition_salt_serves_no
     response = await client.get(f"{API_V1_PREFIX}/briefings/editions/{key}/png?t={unsalted}")
 
     assert response.status_code == 404
+
+
+async def test_an_edition_url_cannot_be_signed_before_the_instance_has_a_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.briefing.edition_image.existing_instance_secret",
+        AsyncMock(return_value=None),
+    )
+
+    with pytest.raises(RuntimeError, match="edition ed-key has no instance secret"):
+        await edition_url("ed-key", EditionVariant.PNG, _NOW)

@@ -1,0 +1,150 @@
+"""Real-Postgres fixtures for the Postgres repository contracts and the billing pilot.
+
+Each xdist worker of each checkout gets its own database beside DATABASE_URL's
+(<db>_pgrepo_<checkout>_<worker>), migrated to head once, and every test starts from empty
+tables, so tests may count rows freely. The engine is patched into
+app.db.postgresql.get_postgresql_engine, the seam unit_of_work dials through. Redis comes from
+the contract conftest's autouse fixture. Every statement a repository sends is EXPLAINed when
+the test ends, and a filtered read no index serves fails it (index_plans.py).
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+import uuid
+
+import pytest
+from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
+from tests.contracts.postgres.index_plans import StatementRecorder, explain_unindexed
+from tests.helpers import (
+    ensure_migrated_database,
+    ensure_postgres_conversation,
+    ensure_postgres_user,
+    worker_database_url,
+)
+from tests.unit.services.conversation.runtime_doubles import FakeClock
+from tests.unit.services.conversation.test_conversation_log_contract import UID
+
+from app.config.oauth_config import OAUTH_INTEGRATIONS
+import app.db.postgresql as postgresql_module
+from app.db.repositories.conversation_log import ConversationLogRepository
+from app.db.repositories.integrations import integration_repository
+from app.db.tables import metadata
+from app.models.oauth_models import OAuthIntegration
+from app.services.conversation.log_store import ConversationLogStore
+
+#: Inserts the users row a user-owned row's foreign key needs, returning its id.
+MakeUser = Callable[[str], Awaitable[str]]
+#: Registers the platform integrations row a record naming an id outside the catalogue needs.
+MakeIntegration = Callable[[str], Awaitable[str]]
+#: Sets a per-database session default (a planner switch, the time zone) until the test ends.
+SetDatabaseSetting = Callable[[str, str], Awaitable[None]]
+
+
+@pytest.fixture
+async def pg_engine(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[AsyncEngine]:
+    """Return this worker's migrated database with every table emptied, wired into the app's engine accessor."""
+    url = worker_database_url("pgrepo")
+    await ensure_migrated_database(url)
+    engine = postgresql_module.create_postgres_engine(url, poolclass=NullPool)
+    tables = ", ".join(f'"{table.name}"' for table in metadata.sorted_tables)
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+    async def engine_accessor() -> AsyncEngine:
+        return engine
+
+    monkeypatch.setattr(postgresql_module, "get_postgresql_engine", engine_accessor)
+    # What every pod registers at startup: the row each code-catalogue id's records reference.
+    await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+    recorder = StatementRecorder()
+    event.listen(engine.sync_engine, "before_cursor_execute", recorder)
+    yield engine
+    event.remove(engine.sync_engine, "before_cursor_execute", recorder)
+    unindexed = await explain_unindexed(engine, list(recorder.statements.values()))
+    await engine.dispose()
+    assert not unindexed, "finders whose filter no index serves:\n" + "\n".join(
+        str(scan) for scan in unindexed
+    )
+
+
+@pytest.fixture
+async def database_setting(pg_engine: AsyncEngine) -> AsyncIterator[SetDatabaseSetting]:
+    """Return a setter of this database's session default for a setting, reset at teardown."""
+    names: list[str] = []
+
+    async def alter(name: str, value: str) -> None:
+        names.append(name)
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET {name} = %L',"
+                    f" current_database(), '{value}'); END $$"
+                )
+            )
+
+    yield alter
+    for name in names:
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    f"DO $$ BEGIN EXECUTE format('ALTER DATABASE %I RESET {name}',"
+                    " current_database()); END $$"
+                )
+            )
+
+
+@pytest.fixture
+async def scans_in_heap_order(database_setting: SetDatabaseSetting) -> None:
+    """Keep the planner off every index, so rows come back as stored unless the query orders them."""
+    for setting in ("enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"):
+        await database_setting(setting, "off")
+
+
+@pytest.fixture
+def make_integration(pg_engine: AsyncEngine) -> MakeIntegration:
+    """Return a registrar of platform integration rows for ids outside the code catalogue."""
+
+    async def register(integration_id: str) -> str:
+        await integration_repository.register_platform(
+            [
+                OAuthIntegration(
+                    id=integration_id,
+                    name=integration_id,
+                    description="",
+                    category="test",
+                    provider=integration_id,
+                    managed_by="internal",
+                )
+            ]
+        )
+        return integration_id
+
+    return register
+
+
+@pytest.fixture
+def make_user(pg_engine: AsyncEngine) -> MakeUser:
+    """Return an inserter of bare users rows."""
+
+    async def insert(user_id: str) -> str:
+        await ensure_postgres_user(pg_engine, user_id)
+        return user_id
+
+    return insert
+
+
+@pytest.fixture
+async def conversation(pg_engine: AsyncEngine) -> str:
+    """Return the id of a fresh conversation head owned by UID."""
+    conversation_id = f"c-{uuid.uuid4().hex}"
+    await ensure_postgres_conversation(pg_engine, conversation_id, UID)
+    return conversation_id
+
+
+@pytest.fixture
+def log() -> ConversationLogStore:
+    """Return the stored conversation log on a fake clock."""
+    return ConversationLogStore(ConversationLogRepository(), FakeClock())

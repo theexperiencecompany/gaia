@@ -36,6 +36,7 @@ from mcp.types import (
 )
 from pydantic import AnyUrl, BaseModel, ValidationError
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 import time_machine
 
@@ -54,8 +55,8 @@ from app.constants.mcp import (
 )
 from app.db.repositories.integrations import IntegrationsRepository
 from app.db.repositories.user_integrations import user_integration_repository
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
-from app.models.device import Device
+from app.db.tables.devices import Device
+from app.db.tables.oauth import MCPCredential
 from app.models.integration_models import (
     Integration,
     IntegrationToolsRecord,
@@ -68,6 +69,7 @@ from app.models.mcp_config import (
     OAuthDiscovery,
     OidcTokenResponse,
 )
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp import mcp_client, mcp_oauth, server_routing, tool_naming
 from app.services.mcp.custom_mcp_index import CustomMcpIndexRequest
 from app.services.mcp.langchain_adapter import SanitizingLangChainAdapter
@@ -164,13 +166,12 @@ def _make_oauth_discovery(
 
     metadata_overrides tweak the wrapped as_metadata (e.g. drop the
     authorization_endpoint); overrides tweak the OAuthDiscovery fields
-    (resource, initial_scope, discovery_method, prm).
+    (resource, initial_scope, prm).
     """
     as_metadata = _make_oauth_metadata(**(metadata_overrides or {}))
     defaults: dict[str, Any] = {
         "as_metadata": as_metadata,
         "resource": SERVER_URL,
-        "discovery_method": "rfc9728_prm",
     }
     defaults.update(overrides)
     return OAuthDiscovery(**defaults)
@@ -241,7 +242,7 @@ def _mock_tool(name: str = "test_tool", description: str = "A test tool") -> Mag
 
 @pytest.fixture(autouse=True)
 def _no_persisted_mcp_state() -> Iterator[MagicMock]:
-    """Keep connect/disconnect hermetic: no other connected MCPs in Mongo, background post-connect not run."""
+    """Keep connect/disconnect hermetic: no other connected MCPs in Postgres, background post-connect not run."""
 
     def _drop(operation: str, coro: Any, **context: Any) -> MagicMock:
         coro.close()
@@ -346,7 +347,7 @@ class TestMCPClientProbeConnection:
 
 
 class TestMCPClientUpdateIntegrationAuthStatus:
-    async def test_updates_mongodb(self):
+    async def test_updates_postgres(self):
         client = MCPClient(user_id=USER_ID)
         with patch("app.services.mcp.mcp_client.integration_repository") as mock_repo:
             mock_repo.set_mcp_auth = AsyncMock(return_value=True)
@@ -933,6 +934,25 @@ class TestTearingDownADeadIntegration:
 
         update_status.assert_awaited_once_with(USER_ID, INTEGRATION_ID, status)
         deleted.assert_awaited_once_with(INTEGRATION_ID)
+
+    async def test_a_status_reset_that_fails_is_named_in_the_warning_and_the_rest_still_runs(
+        self,
+    ) -> None:
+        client = MCPClient(user_id=USER_ID)
+        with (
+            patch.object(client.token_store, "delete_credentials", AsyncMock()) as deleted,
+            patch.object(client.token_store, "delete_dcr_client", AsyncMock()),
+            patch("app.services.mcp.mcp_client.delete_cache", new_callable=AsyncMock),
+            patch(
+                "app.services.mcp.mcp_client.update_user_integration_status",
+                AsyncMock(side_effect=RuntimeError("db down")),
+            ),
+            patch("app.services.mcp.mcp_client.log") as log,
+        ):
+            await client._reset_to_disconnected(INTEGRATION_ID)
+
+        deleted.assert_awaited_once_with(INTEGRATION_ID)
+        assert log.warning.call_args.kwargs["what"] == "status reset"
 
 
 class TestMCPClientGetTools:
@@ -1691,6 +1711,13 @@ class TestMCPTokenStoreIsConnected:
             assert await store.is_connected(INTEGRATION_ID) is False
 
 
+def _credentials_table() -> Table:
+    """Return the mcp_credentials table, which SQLite can build alone."""
+    table = MCPCredential.__table__
+    assert isinstance(table, Table)
+    return table
+
+
 async def _sqlite_session_factory() -> tuple[Any, Any]:
     """Real in-memory SQLite session for tests that must observe SQL filtering.
 
@@ -1701,7 +1728,7 @@ async def _sqlite_session_factory() -> tuple[Any, Any]:
     async with engine.begin() as conn:
         # Only the credentials table: the shared Base metadata holds
         # Postgres-only column types (JSONB) that SQLite cannot create.
-        await conn.run_sync(lambda sync_conn: MCPCredential.__table__.create(sync_conn))
+        await conn.run_sync(lambda sync_conn: _credentials_table().create(sync_conn))
     session = AsyncSession(engine, expire_on_commit=False)
     return session, engine
 
@@ -1718,7 +1745,7 @@ def _stored_credential(
     **overrides: Any,
 ) -> MCPCredential:
     """Persist a real MCPCredential row (SQLAlchemy model, not a mock)."""
-    from app.models.db_oauth import MCPCredential as _Row
+    from app.db.tables.oauth import MCPCredential as _Row
 
     row = _Row(
         user_id=user_id,
@@ -2688,7 +2715,6 @@ class TestDiscoverOAuthConfig:
 
         with patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, config)
-        assert result.discovery_method == "preconfigured"
         assert str(result.as_metadata.authorization_endpoint) == "https://auth.com/authorize"
         assert str(result.as_metadata.token_endpoint) == "https://auth.com/token"
 
@@ -2741,7 +2767,6 @@ class TestDiscoverOAuthConfig:
         ):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, mcp_config)
         mock_extract.assert_awaited_once_with(SERVER_URL)
-        assert result.discovery_method == "rfc9728_prm"
         assert (
             str(result.as_metadata.authorization_endpoint) == "https://auth.example.com/authorize"
         )
@@ -2778,7 +2803,6 @@ class TestDiscoverOAuthConfig:
             patch("app.services.mcp.oauth_discovery.validate_oauth_endpoints"),
         ):
             result = await discover_oauth_config(token_store, INTEGRATION_ID, mcp_config)
-        assert result.discovery_method == "direct_oauth"
         assert str(result.as_metadata.authorization_endpoint) == "https://srv.example.com/authorize"
 
     async def test_raises_when_all_discovery_fails(self):
@@ -5262,7 +5286,7 @@ class TestPersistAndIndexToolsExact:
         return resolved
 
     async def test_stores_server_names_indexes_busts_the_user_caches_then_announces(self):
-        """Mongo is shared by every user, so it holds the server's names, never one user's prefixed ones."""
+        """The table is shared by every user, so it holds the server's names, never one user's prefixed ones."""
         client = MCPClient(user_id=USER_ID)
         order: list[str] = []
         client._index_platform_mcp_tools = AsyncMock(side_effect=lambda *_: order.append("index"))
@@ -5356,7 +5380,7 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", "index_custom_catalog"]
+        assert ok_labels == ["store_tools_postgres", "index_custom_catalog"]
 
     @pytest.mark.parametrize(
         ("source", "label"),
@@ -5396,7 +5420,7 @@ class TestPersistAndIndexToolsExact:
             for call in mock_log.info.call_args_list
             if "post-connect task ok" in call.args[0]
         ]
-        assert ok_labels == ["store_tools_mongo", label]
+        assert ok_labels == ["store_tools_postgres", label]
 
 
 class TestHandleConnectFailureExact:
@@ -6129,7 +6153,7 @@ class TestCrossMcpToolNameCollisions:
     async def test_a_collision_with_a_cold_connected_server_comes_from_its_stored_names(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Another replica holds the other server warm; this one must still prefix from Mongo."""
+        """Another replica holds the other server warm; this one must still prefix from Postgres."""
         tool = _mock_tool("search")
         client = MCPClient(user_id=USER_ID)
         _serve(monkeypatch, client, [tool])

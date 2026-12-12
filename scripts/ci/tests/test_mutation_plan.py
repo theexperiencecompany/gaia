@@ -140,14 +140,21 @@ def harness(tmp_path: Path) -> PlanRun:
                 "GITHUB_OUTPUT": str(github_output),
                 "MUTATION_HISTORY_DIR": str(history),
                 "MUTATION_PROOFS_OUT": str(tmp_path / "carried.proofs.json"),
+                "MUTATION_PLAN_OUT": str(tmp_path / "mutation-plan.json"),
             },
         )
         outputs = dict(
             line.split("=", 1) for line in github_output.read_text().splitlines() if "=" in line
         )
+        plan_file = tmp_path / "mutation-plan.json"
+        if plan_file.exists():
+            outputs[PLAN_FILE] = plan_file.read_text()
         return process, outputs
 
     return run
+
+
+PLAN_FILE = "<plan file>"
 
 
 def _entry(
@@ -164,9 +171,13 @@ def _entry(
 
 
 def _matrix(outputs: dict[str, str]) -> list[dict[str, str]]:
-    """Return each shard as the job sees it: its label plus the group and pool shard_defs names."""
+    """Return each shard as the job sees it: its label, its pool from shard_defs, its group from the plan."""
     defs = json.loads(outputs["shard_defs"])
-    return [{"label": label, **defs[label]} for label in json.loads(outputs["shards"])]
+    groups = json.loads(outputs[PLAN_FILE])
+    return [
+        {"label": label, **defs[label], "group": groups[label]}
+        for label in json.loads(outputs["shards"])
+    ]
 
 
 def _groups(outputs: dict[str, str]) -> list[list[dict[str, str]]]:
@@ -186,6 +197,16 @@ def test_the_matrix_value_is_the_label_alone(harness: PlanRun) -> None:
 
     assert json.loads(outputs["shards"]) == ["app/a.py", "app/b.py"]
     assert set(json.loads(outputs["shard_defs"])) == {"app/a.py", "app/b.py"}
+
+
+def test_the_job_outputs_carry_no_module_lists(harness: PlanRun) -> None:
+    # GitHub fails a job whose outputs pass 1 MB; a 49-part split's groups did (run 48957864507).
+    _, outputs = harness(
+        [_entry("app/a.py", [f"tests/unit/test_{n}.py" for n in range(40)], [1], mutants=1)]
+    )
+
+    assert json.loads(outputs["shard_defs"]) == {"app/a.py": {"pool": "unit"}}
+    assert "tests/unit/test_39.py" not in outputs["shards"] + outputs["shard_defs"]
 
 
 def test_modules_that_cannot_share_a_budget_get_a_shard_each(harness: PlanRun) -> None:
@@ -387,7 +408,7 @@ def test_matrix_only_offers_the_detector_mutatable_app_modules(tmp_path: Path) -
 # ---------------------------------------------------------------------------
 # Pools — a shard brings up the services only when its tests need them.
 #
-# The contract tier is in the mapped test set, and it needs live Mongo and
+# The contract tier is in the mapped test set, and it needs live Postgres and
 # Redis, which cost setup time and a test-services lane. The planner therefore
 # separates the two kinds of module and labels each shard `services` or `unit`;
 # the workflow conditions the services steps on that label. Mixing them would

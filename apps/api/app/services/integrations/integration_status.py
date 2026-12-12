@@ -27,7 +27,7 @@ from shared.py.wide_events import OAuthContext, log
 async def get_all_integrations_status(user_id: str) -> dict[str, bool]:
     """Return live connection statuses; stale auth-MCPs read as disconnected.
 
-    Read-only: stale credentials are overlaid as False without writing Mongo.
+    Read-only: stale credentials are overlaid as False without writing the database.
     Persistence of the downgrade happens on the failure paths that own the
     transition (MCP connect failure, missing-token build), not on a GET.
     """
@@ -42,14 +42,14 @@ async def get_all_integrations_status(user_id: str) -> dict[str, bool]:
 async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
     """Return connection status for every integration for user_id.
 
-    Checks MongoDB user_integrations first (canonical), falling back to
+    Checks the user_integrations table first (canonical), falling back to
     external services for platform integrations connected before it existed.
     The cache key is exactly (user_id): every argument is part of the key.
     """
     result: dict[str, bool] = {}
 
-    user_integrations = await user_integration_repository.list_for_user(user_id, limit=100)
-    mongo_status = {
+    user_integrations = await user_integration_repository.list_for_user(user_id)
+    db_status = {
         ui.integration_id: ui.status == IntegrationStatus.CONNECTED for ui in user_integrations
     }
 
@@ -62,15 +62,15 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
             result[integration.id] = False
             continue
 
-        # If user has this integration in MongoDB, use that status
-        if integration.id in mongo_status:
-            result[integration.id] = mongo_status[integration.id]
+        # If user has this integration in the database, use that status
+        if integration.id in db_status:
+            result[integration.id] = db_status[integration.id]
             continue
 
-        # Not in MongoDB - check external services (legacy support)
+        # Not in the database - check external services (legacy support)
         if integration.managed_by == MANAGED_BY_MCP:
-            # All MCPs (auth or not) use MongoDB user_integrations as source of truth
-            # If not in mongo_status, they're not connected
+            # All MCPs (auth or not) use the user_integrations table as source of truth
+            # If not in db_status, they're not connected
             result[integration.id] = False
         elif integration.managed_by == MANAGED_BY_COMPOSIO:
             composio_providers.append(integration.provider)
@@ -81,8 +81,8 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
             await _composio_connected(user_id, composio_providers, composio_id_to_provider)
         )
 
-    # Include custom integrations from MongoDB that are connected
-    for integration_id, is_connected in mongo_status.items():
+    # Include custom integrations from the database that are connected
+    for integration_id, is_connected in db_status.items():
         if integration_id not in result:
             result[integration_id] = is_connected
 

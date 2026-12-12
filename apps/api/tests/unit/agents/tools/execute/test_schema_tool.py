@@ -158,7 +158,7 @@ class TestFullToolInfo:
         compact: str,
     ) -> None:
         resolved = ResolvedTool(
-            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, shape_scope="mcp:gmail"
+            "GMAIL_FETCH_EMAILS", _catalog_tool(provider), True, mcp_integration_id="gmail"
         )
         get_shape = AsyncMock(return_value=observed)
         with (
@@ -167,7 +167,7 @@ class TestFullToolInfo:
         ):
             contract = await full_tool_info("u1", "GMAIL_FETCH_EMAILS")
         resolve.assert_awaited_once_with("u1", "GMAIL_FETCH_EMAILS")
-        get_shape.assert_awaited_once_with("mcp:gmail", "GMAIL_FETCH_EMAILS")
+        get_shape.assert_awaited_once_with("gmail", "GMAIL_FETCH_EMAILS")
         assert contract == ToolContract(
             tool_name="GMAIL_FETCH_EMAILS",
             description="Fetch emails.",
@@ -202,7 +202,7 @@ class TestFullToolInfo:
 
     async def test_a_shape_store_outage_leaves_the_provider_contract(self) -> None:
         resolved = ResolvedTool("GMAIL_FETCH_EMAILS", _catalog_tool(PROVIDER), True)
-        outage = AsyncMock(side_effect=RepositoryError("mongo down"))
+        outage = AsyncMock(side_effect=RepositoryError("database down"))
         with (
             patch(f"{INFO}.resolve_tool", new=AsyncMock(return_value=resolved)),
             patch.object(tool_shapes_repository, "get_shape", new=outage),

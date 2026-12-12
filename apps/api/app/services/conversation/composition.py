@@ -32,7 +32,7 @@ from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.comms_turn import build_comms_turn
 from app.services.conversation.event_stream import RedisStreamFrames
-from app.services.conversation.mongo_log import MongoConversationLog
+from app.services.conversation.log_store import ConversationLogStore
 from app.services.conversation.ports import ConversationAnalyticsEvent, Frames, RuntimePorts
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.step import advance, fold_history
@@ -85,7 +85,7 @@ class RuntimeEffects:
 
     def __init__(
         self,
-        log: MongoConversationLog,
+        log: ConversationLogStore,
         frames: Frames,
         ports: Callable[[], RuntimePorts],
     ) -> None:
@@ -220,8 +220,8 @@ def _previous_reply_text(recent: Sequence[LoggedEntry], message_id: str) -> str:
 
 
 def build_runtime_ports() -> RuntimePorts:
-    """Build the production ports: the Mongo log, the comms graph runner, the Redis frames stream."""
-    log = MongoConversationLog(conversation_log_repository, _now)
+    """Build the production ports: the Postgres log, the comms graph runner, the Redis frames stream."""
+    log = ConversationLogStore(conversation_log_repository, _now)
     frames = BotWakingFrames(RedisStreamFrames())
     return RuntimePorts(
         log=log,

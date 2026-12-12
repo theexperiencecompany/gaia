@@ -1224,7 +1224,7 @@ REGRESSION_REJECTIONS: tuple[tuple[str, str], ...] = (
         "SKIPPED",
         "A skip is not proof — the test never ran, so it says nothing about "
         "whether the bug exists on base. Give the run whatever the test skips "
-        "for (the contract tier needs USE_REAL_SERVICES=1 plus live Mongo and "
+        "for (the contract tier needs USE_REAL_SERVICES=1 plus live Postgres and "
         "Redis), or move the proof to a tier that runs here.",
     ),
     (

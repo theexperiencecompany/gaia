@@ -8,6 +8,7 @@ so the decision's hand-off is retried.
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -42,9 +43,9 @@ def _row(**overrides: Any) -> MagicMock:
     row.outcome = ApprovalOutcome.APPROVED
     row.action = None
     row.feedback = None
-    row.owner_run_type = ""
-    row.owner_id = ""
-    row.created_at = None
+    row.owner_run_type = None
+    row.owner_id = None
+    row.created_at = datetime.now(UTC)
     for key, value in overrides.items():
         setattr(row, key, value)
     return row
@@ -128,7 +129,7 @@ class TestResumeWorkflow:
         assert queued["workflow_id"] == "wf-7"
         assert queued["context"]["resume_from_approval"] == "ap_bg1"
         assert queued["context"]["approval_ticket"] == (
-            "APPROVAL_READY ap_bg1: the user approved Send briefing (unknown age). "
+            "APPROVAL_READY ap_bg1: the user approved Send briefing (0h0m old). "
             'Run it now with execute(tool_name="approve", data={"id": "ap_bg1"}) and continue '
             "with its result. If it is no longer needed, say so instead of running it."
         )
@@ -285,7 +286,7 @@ class TestResumeRouting:
     async def test_a_missing_brief_is_reported_and_the_resume_goes_on(
         self, seams: ResumeSeams
     ) -> None:
-        seams.brief.side_effect = RuntimeError("mongo down")
+        seams.brief.side_effect = RuntimeError("db down")
 
         await resume_owner_after_approval(_row(owner_run_type="workflow", owner_id="wf-7"), _YES)
 
@@ -293,7 +294,7 @@ class TestResumeRouting:
         assert _warned(seams.log) == {
             f"{LogTag.HIL} last-run brief unavailable; resuming without it": {
                 "approval_id": "ap_bg1",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
             }
         }

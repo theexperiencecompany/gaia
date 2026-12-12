@@ -104,7 +104,9 @@ describe("runEnvSetup env policy", () => {
     }
 
     // Infra defaults applied for selfhost.
-    expect(content).toMatch(/^MONGO_DB=mongodb:\/\/mongo:27017\/gaia$/m);
+    expect(content).toMatch(
+      /^POSTGRES_URL=postgresql:\/\/postgres:postgres@postgres:5432\/langgraph$/m,
+    );
   });
 
   it("never asks a self-host install about hosted-only groups", async () => {
@@ -113,7 +115,6 @@ describe("runEnvSetup env policy", () => {
       "Cloudinary Media Storage",
       "Browser Host",
       "Dodo Payments",
-      "BLOG_BEARER_TOKEN",
       "SENTRY_DSN",
       "Posthog Analytics",
     ];
@@ -162,7 +163,9 @@ describe("runEnvSetup env policy", () => {
     expect(content).toMatch(/^ENV=development$/m);
     expect(content).not.toMatch(/^AUTH_MODE=/m);
     // Developer infra defaults.
-    expect(content).toMatch(/^MONGO_DB=mongodb:\/\/localhost:27017\/gaia$/m);
+    expect(content).toMatch(
+      /^POSTGRES_URL=postgresql:\/\/postgres:postgres@localhost:5432\/postgres$/m,
+    );
   });
 
   it("merge-don't-clobber: pre-existing secrets survive a rerun", async () => {
@@ -223,14 +226,19 @@ describe("runEnvSetup env policy", () => {
     writeFileSync(
       envPath,
       readApiEnv(repo)
-        .replace(/^MONGO_DB=.*$/m, "MONGO_DB=mongodb://my-mongo:27017/mine")
+        .replace(
+          /^POSTGRES_URL=.*$/m,
+          "POSTGRES_URL=postgresql://me:mine@my-postgres:5432/mine", // pragma: allowlist secret
+        )
         .replace(/^AUTH_MODE=.*$/m, "AUTH_MODE=workos"),
     );
 
     await runEnvSetup(makeHeadlessStore(), repo, "selfhost");
 
     const content = readApiEnv(repo);
-    expect(content).toMatch(/^MONGO_DB=mongodb:\/\/my-mongo:27017\/mine$/m);
+    expect(content).toMatch(
+      /^POSTGRES_URL=postgresql:\/\/me:mine@my-postgres:5432\/mine$/m,
+    );
     expect(content).toMatch(/^AUTH_MODE=workos$/m);
     expect(content).toMatch(/^HOST=https:\/\/gaia\.example\.com$/m);
     expect(content).toMatch(/^SETUP_MODE=selfhost$/m);
@@ -256,7 +264,9 @@ describe("runEnvSetup env policy", () => {
     await runEnvSetup(makeHeadlessStore(), repo, "selfhost");
 
     const content = readApiEnv(repo);
-    expect(content).toMatch(/^MONGO_DB=mongodb:\/\/mongo:27017\/gaia$/m);
+    expect(content).toMatch(
+      /^POSTGRES_URL=postgresql:\/\/postgres:postgres@postgres:5432\/langgraph$/m,
+    );
     expect(content).toMatch(/^ENV=selfhost$/m);
     expect(content).toMatch(/^SETUP_MODE=selfhost$/m);
   });

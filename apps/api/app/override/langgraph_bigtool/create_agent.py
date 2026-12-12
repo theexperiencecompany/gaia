@@ -388,7 +388,7 @@ def _model_node(deps: _AgentDeps) -> RunnableCallable:
             "messages": [
                 *tombstones,
                 *injected,
-                _finalize_model_response(response, deps.agent_name),
+                _finalize_model_response(cast(AIMessage, response), deps.agent_name),
             ]
         }  # type: ignore[return-value]  # helper's declared return is wider than the dict actually built
 

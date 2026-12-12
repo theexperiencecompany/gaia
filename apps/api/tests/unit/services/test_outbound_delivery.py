@@ -11,6 +11,7 @@ from app.constants.outbound import (
     OUTBOUND_TTL_SECONDS_DEFAULT,
     OUTBOUND_TTL_SECONDS_GREETING,
 )
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotDelivery, BotSessionDocument
 from app.models.chat_models import ConversationSource
 from app.services import outbound_delivery as od
@@ -626,7 +627,7 @@ class TestALostOutboundMessageIsAlerted:
         report.assert_not_awaited()
 
 
-def _session(platform: str, delivery: BotDelivery | None) -> BotSessionDocument:
+def _session(platform: Platform, delivery: BotDelivery | None) -> BotSessionDocument:
     return BotSessionDocument(
         session_key=f"{platform}:556677",
         conversation_id="conv-1",
@@ -643,24 +644,18 @@ class TestPublishConversationWake:
         with pytest.raises(
             ValueError, match=r"^a wake follows the session's delivery cursor, and it has none$"
         ):
-            await od.publish_conversation_wake(_session("telegram", None))
-
-    async def test_a_platform_with_no_outbound_queue_is_skipped(self) -> None:
-        with patch.object(od, "get_rabbitmq_publisher", new_callable=AsyncMock) as publisher:
-            result = await od.publish_conversation_wake(
-                _session("web", BotDelivery(delivered_seq=0))
-            )
-
-        assert result == od.OutboundResult.SKIPPED
-        publisher.assert_not_awaited()
+            await od.publish_conversation_wake(_session(Platform.TELEGRAM, None))
 
     async def test_a_wake_tells_the_bot_to_follow_from_the_sessions_cursor(self) -> None:
         publisher = AsyncMock()
         with patch.object(
             od, "get_rabbitmq_publisher", new_callable=AsyncMock, return_value=publisher
         ):
-            await od.publish_conversation_wake(_session("telegram", BotDelivery(delivered_seq=3)))
+            await od.publish_conversation_wake(
+                _session(Platform.TELEGRAM, BotDelivery(delivered_seq=3))
+            )
 
+        assert publisher.publish_outbound.await_args.args[0] == "outbound.telegram"
         body = json.loads(publisher.publish_outbound.await_args.args[1])
         assert (body["destination_id"], body["follow"]["conversation_id"]) == ("556677", "conv-1")
         assert (body["follow"]["after_seq"], body["is_channel"]) == (3, False)
@@ -676,7 +671,7 @@ class TestPublishConversationWake:
             patch.object(od, "log") as logger,
         ):
             result = await od.publish_conversation_wake(
-                _session("telegram", BotDelivery(delivered_seq=3))
+                _session(Platform.TELEGRAM, BotDelivery(delivered_seq=3))
             )
 
         envelope = json.loads(publisher.publish_outbound.await_args.args[1])

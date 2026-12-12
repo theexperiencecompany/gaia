@@ -25,7 +25,12 @@ from app.models.payment_models import PlanType
 from app.models.quiet_hours_models import QuietHours
 from app.models.scheduler_models import DeactivationReason
 from app.models.user_models import UserDocument
-from app.models.workflow_models import TriggerConfig, TriggerType
+from app.models.workflow_models import (
+    TriggerConfig,
+    TriggerType,
+    WorkflowDocument,
+    WorkflowOrigin,
+)
 from app.services.system_workflows.provisioner import (
     _notify_workflows_provisioned,
     _switch_on_or_wait_for_pro,
@@ -66,7 +71,7 @@ def _make_factory(request: MagicMock | None = None) -> MagicMock:
 def _existing_wf(
     key: str = "gmail_digest",
     composio_trigger_ids: list[str] | None = None,
-    trigger_name: str | None = "gmail_new_email",
+    trigger_name: str | None = "gmail_new_message",
 ) -> MagicMock:
     """Build a stand-in WorkflowDocument as get_system_workflow_for_user returns it."""
     wf = MagicMock()
@@ -117,7 +122,7 @@ class TestProvisionSystemWorkflows:
         mock_workflow_svc: MagicMock,
         mock_repo: MagicMock,
     ) -> None:
-        mock_repo.find_system_workflow = AsyncMock(return_value={"_id": "existing"})
+        mock_repo.find_system_workflow = AsyncMock(return_value=MagicMock(spec=WorkflowDocument))
         factory = _make_factory()
 
         with patch.dict(
@@ -162,7 +167,9 @@ class TestProvisionSystemWorkflows:
 
             await provision_system_workflows("user-1", "gmail", "Gmail")
 
-        mock_workflow_svc.create_workflow.assert_awaited_once_with(req, "user-1")
+        mock_workflow_svc.create_workflow.assert_awaited_once_with(
+            req, "user-1", created_via=WorkflowOrigin.SYSTEM
+        )
         mock_notify.assert_awaited_once_with("user-1", "Gmail", [req])
 
     @pytest.mark.asyncio
@@ -253,12 +260,16 @@ class TestProvisionSystemWorkflows:
 @pytest.mark.parametrize(
     ("profile", "expected_timezone"),
     [
-        (UserDocument(timezone="Asia/Kolkata"), "Asia/Kolkata"),
-        (UserDocument(), "UTC"),
-        (UserDocument(timezone="   "), "UTC"),
+        (UserDocument(email="user@example.com", timezone="Asia/Kolkata"), "Asia/Kolkata"),
+        (
+            UserDocument(
+                email="user@example.com",
+            ),
+            "UTC",
+        ),
         (None, "UTC"),
     ],
-    ids=["profile-timezone", "unset", "blank", "no-user"],
+    ids=["profile-timezone", "unset", "no-user"],
 )
 @patch(f"{MODULE}._notify_workflows_provisioned", new_callable=AsyncMock)
 @patch(f"{MODULE}._switch_on_or_wait_for_pro", new_callable=AsyncMock)
@@ -293,7 +304,9 @@ async def test_provisioning_stamps_the_profile_timezone_on_schedule_workflows(
     mock_get_user.assert_awaited_once_with("user-1")
     assert request.trigger_config is trigger_config
     assert trigger_config.timezone == expected_timezone
-    mock_service.create_workflow.assert_awaited_once_with(request, "user-1")
+    mock_service.create_workflow.assert_awaited_once_with(
+        request, "user-1", created_via=WorkflowOrigin.SYSTEM
+    )
 
 
 class TestNotifyWorkflowsProvisioned:
@@ -498,10 +511,10 @@ class TestResetSystemWorkflowToDefault:
 
         # Mock trigger config object
         trigger_config = MagicMock()
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {
             "type": "integration",
-            "trigger_name": "gmail_new_email",
+            "trigger_name": "gmail_new_message",
         }
         mock_ensure.return_value = trigger_config
 
@@ -561,7 +574,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {}
         mock_ensure.return_value = trigger_config
 
@@ -601,7 +614,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {}
         mock_ensure.return_value = trigger_config
 
@@ -638,7 +651,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {"type": "integration"}
         mock_ensure.return_value = trigger_config
 
@@ -825,7 +838,7 @@ class TestResetSystemWorkflowToDefault:
         """The orchestrator's calls into the two trigger helpers must carry THIS reset's workflow_id and user_id, never None for either."""
         mock_repo.get_system_workflow_for_user = AsyncMock(
             return_value=_existing_wf(
-                composio_trigger_ids=["old-t1"], trigger_name="gmail_new_email"
+                composio_trigger_ids=["old-t1"], trigger_name="gmail_new_message"
             )
         )
         mock_repo.reset_system_workflow = AsyncMock()
@@ -834,7 +847,7 @@ class TestResetSystemWorkflowToDefault:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         trigger_config.model_dump.return_value = {"type": "integration"}
         mock_ensure.return_value = trigger_config
 
@@ -857,7 +870,7 @@ class TestResetSystemWorkflowToDefault:
 
         assert result is True
         reregister.assert_awaited_once_with(trigger_config, "wf-1", "user-1")
-        unregister.assert_awaited_once_with(["old-t1"], "gmail_new_email", "wf-1", "user-1")
+        unregister.assert_awaited_once_with(["old-t1"], "gmail_new_message", "wf-1", "user-1")
 
     def _schedule_trigger_config(self) -> MagicMock:
         from datetime import datetime
@@ -890,7 +903,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="Asia/Kolkata")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="Asia/Kolkata")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -911,7 +924,14 @@ class TestResetSystemWorkflowToDefault:
         trigger_config.update_next_run.assert_called_once_with(user_timezone="Asia/Kolkata")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("profile", [UserDocument(), UserDocument(timezone="   ")])
+    @pytest.mark.parametrize(
+        "profile",
+        [
+            UserDocument(
+                email="user@example.com",
+            ),
+        ],
+    )
     @patch("app.services.user_service.get_user_by_id")
     @patch(f"{MODULE}.workflow_scheduler")
     @patch(f"{MODULE}.workflow_repository")
@@ -965,7 +985,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -1005,7 +1025,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=False)
 
         trigger_config = self._schedule_trigger_config()
@@ -1042,7 +1062,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = True
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
         install.side_effect = RuntimeError("recipe store down")
         trigger_config = self._schedule_trigger_config()
@@ -1074,7 +1094,7 @@ class TestResetSystemWorkflowToDefault:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        mock_get_user.return_value = UserDocument(timezone="UTC")
+        mock_get_user.return_value = UserDocument(email="user@example.com", timezone="UTC")
         mock_scheduler.schedule_workflow_execution = AsyncMock(return_value=True)
 
         trigger_config = self._schedule_trigger_config()
@@ -1097,7 +1117,7 @@ class TestReregisterIntegrationTriggers:
     """The extracted helper that re-registers a reset's fresh integration triggers."""
 
     @staticmethod
-    def _integration_config(trigger_name: str | None = "gmail_new_email") -> MagicMock:
+    def _integration_config(trigger_name: str | None = "gmail_new_message") -> MagicMock:
         from app.models.workflow_models import TriggerType
 
         cfg = MagicMock()
@@ -1121,7 +1141,7 @@ class TestReregisterIntegrationTriggers:
         mock_trigger_svc.register_triggers.assert_awaited_once_with(
             user_id="user-1",
             owner_id="wf-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_config=cfg,
         )
 
@@ -1202,11 +1222,11 @@ class TestUnregisterOldTriggers:
             _unregister_old_triggers_for_reset,
         )
 
-        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_message", "wf-1", "user-1")
 
         mock_trigger_svc.unregister_triggers.assert_awaited_once_with(
             user_id="user-1",
-            trigger_name="gmail_new_email",
+            trigger_name="gmail_new_message",
             trigger_ids=["old-1"],
             workflow_id="wf-1",
         )
@@ -1221,7 +1241,7 @@ class TestUnregisterOldTriggers:
         )
 
         # No old ids but a trigger_name — the `and` guard means nothing to tear down.
-        await _unregister_old_triggers_for_reset([], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset([], "gmail_new_message", "wf-1", "user-1")
 
         mock_trigger_svc.unregister_triggers.assert_not_awaited()
 
@@ -1237,7 +1257,7 @@ class TestUnregisterOldTriggers:
         )
 
         # Must NOT raise — teardown failure is best-effort.
-        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_email", "wf-1", "user-1")
+        await _unregister_old_triggers_for_reset(["old-1"], "gmail_new_message", "wf-1", "user-1")
 
         _patch_log.warning.assert_called_once_with(
             "[WORKFLOW] Failed to unregister old triggers during reset of (non-fatal)",
@@ -1270,7 +1290,7 @@ class TestResetDefinitionAssembly:
 
         trigger_config = MagicMock()
         trigger_config.type = TriggerType.INTEGRATION
-        trigger_config.trigger_name = "gmail_new_email"
+        trigger_config.trigger_name = "gmail_new_message"
         mock_ensure.return_value = trigger_config
 
         mock_trigger_svc.register_triggers = AsyncMock(return_value=["new-t1"])
@@ -1453,7 +1473,7 @@ class TestTheDailyBriefFollowsQuietHours:
     ) -> None:
         from app.services.system_workflows.provisioner import provision_briefing_workflows
 
-        user = UserDocument(quiet_hours=quiet_hours)
+        user = UserDocument(email="user@example.com", quiet_hours=quiet_hours)
         with (
             patch(f"{MODULE}.workflow_repository") as mock_repo,
             patch(f"{MODULE}.WorkflowService") as mock_service,
@@ -1513,7 +1533,10 @@ class TestTheDailyBriefFollowsQuietHours:
         existing.activated = False
         mock_repo.get_system_workflow_for_user = AsyncMock(return_value=existing)
         mock_repo.reset_system_workflow = AsyncMock()
-        user = UserDocument(quiet_hours=QuietHours(enabled=True, start_hour=0, end_hour=10))
+        user = UserDocument(
+            email="user@example.com",
+            quiet_hours=QuietHours(enabled=True, start_hour=0, end_hour=10),
+        )
         mock_users.get = AsyncMock(return_value=user)
         mock_timezone.return_value = MagicMock(value="UTC")
 

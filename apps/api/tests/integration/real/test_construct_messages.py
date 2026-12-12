@@ -1,7 +1,7 @@
 """
 Service tests: call real comms_turn_messages().
 
-Mock only: the context-assembly module (needs the memory engine/Redis/Mongo).
+Mock only: the context-assembly module (needs the memory engine/Redis/Postgres).
 Real: create_system_message, format_files_list, format_reply_context,
 format_tool_selection_message, message list construction.
 """

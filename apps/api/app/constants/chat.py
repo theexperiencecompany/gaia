@@ -1,6 +1,6 @@
 """Chat constants."""
 
-from enum import Enum
+from enum import StrEnum
 
 # Sized so small files (images, short PDFs) come through in full; only large
 # multi-page summaries truncate, with the full text in the `<file>.summary.md` sidecar.
@@ -33,7 +33,7 @@ GROUPED_TOOL_CARDS = frozenset(
 CONVERSATION_PATH = "/c/{conversation_id}"
 
 
-class ConversationSource(str, Enum):
+class ConversationSource(StrEnum):
     """Client or channel a conversation originated from."""
 
     WEB = "web"
@@ -78,7 +78,7 @@ _SOURCE_DISPLAY_NAMES: dict["ConversationSource", str] = {
 }
 
 
-class SourceCategory(str, Enum):
+class SourceCategory(StrEnum):
     """Generalized origin of a graph invocation.
 
     Coarser than ConversationSource: every channel rolls up to one of these so
@@ -135,10 +135,6 @@ UPLOADED_FILE_INLINE_SUMMARY_MAX_CHARS = 4000
 # chars into .txt attachments, so normal traffic never gets near this.
 MAX_MESSAGE_LENGTH = 50_000
 
-# A conversation's messages, one document per entry ordered by seq; its head
-# (the conversations document) holds log_head and the not-yet-flushed outbox.
-CONVERSATION_ENTRIES_COLLECTION = "conversation_entries"
-
 # Conditional head writes lost to a concurrent append before one gives up loudly.
 CONVERSATION_APPEND_MAX_ATTEMPTS = 64
 CONVERSATION_APPEND_JITTER_SECONDS = 0.004
@@ -147,14 +143,12 @@ CONVERSATION_APPEND_JITTER_SECONDS = 0.004
 # window clients saw when the old build capped every thread at 600 messages.
 CONVERSATION_READ_LIMIT = 600
 
-# Named in every refusal of a conversation the entries migration has not reached.
-CONVERSATION_ENTRIES_MIGRATION_SCRIPT = "scripts.migrate_conversation_entries"
-# One row per conversation the entries migration's last pass failed on, cleared when a pass succeeds.
-CONVERSATION_MIGRATION_FAILURES_COLLECTION = "conversation_migration_failures"
-# One row per element of an embedded array the entries migration moved off a head too full to take the log pointer.
-CONVERSATION_ARCHIVED_MESSAGES_COLLECTION = "conversation_archived_messages"
-# Named in every refusal of a log entry still holding a field this stack renamed.
-ENTRY_RENAMES_MIGRATION_SCRIPT = "scripts.migrate_approval_vocabulary"
+# Messages and conversation titles a search returns, newest first.
+SEARCH_RESULT_LIMIT = 50
+
+# A batch sync names at most this many conversations, and reads this many pages at once.
+SYNC_MAX_CONVERSATIONS = 500
+SYNC_PAGE_READ_CONCURRENCY = 8
 
 # The tool_data card a session artifact rides on: written by the coding tools, read off the reply.
 ARTIFACT_CARD = "artifact_data"

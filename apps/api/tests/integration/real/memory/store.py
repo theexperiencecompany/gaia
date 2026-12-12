@@ -1,6 +1,6 @@
 """Direct-store seed/inspect helpers for the memory engine suite.
 
-Seeding goes through the production storage layer (pg_store + vector_store
+Seeding goes through the production storage layer (pg_store + memory_vectors
 + the real local embedding model) so retrieval tests exercise the same persisted
 shape ingestion produces. Inspection helpers read Postgres directly
 so tests assert on persisted state, not on return values.
@@ -27,10 +27,7 @@ from app.constants.memory import (
     MemoryShelfLife,
     MemorySourceType,
 )
-from app.embeddings.engine import active_model, embed_batch
-from app.memory import pg_store, vector_store
-from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import (
+from app.db.tables.memory import (
     MemoryDocument,
     MemoryEmbedding,
     MemoryEntity,
@@ -40,6 +37,10 @@ from app.models.memory_db_models import (
     MemoryGraphEdge,
     MemoryRecord,
 )
+from app.db.vector import memory_vectors
+from app.embeddings.engine import active_model, embed_batch
+from app.memory import pg_store
+from app.memory.pg_store._session import memory_session
 
 
 class MemorySpec(TypedDict, total=False):
@@ -159,7 +160,7 @@ async def seed_memories(user_id: str, specs: list[MemorySpec]) -> list[MemoryRec
         for spec in specs
     ]
     await pg_store.insert_memories(records)
-    await vector_store.upsert_memories(
+    await memory_vectors.upsert_memories(
         user_id,
         active_model().name,
         [(record.id, embedding) for record, embedding in zip(records, embeddings, strict=True)],
@@ -270,7 +271,7 @@ async def stored_memory_vector(memory_id: uuid.UUID) -> list[float]:
 
 async def vector_matches(user_id: str, memory_id: uuid.UUID) -> bool:
     """Whether vector search over live memories can return this memory, queried with its own vector."""
-    hits = await vector_store.nearest_memories(
+    hits = await memory_vectors.nearest_memories(
         user_id, active_model().name, await stored_memory_vector(memory_id), 50
     )
     return str(memory_id) in [hit_id for hit_id, _ in hits]

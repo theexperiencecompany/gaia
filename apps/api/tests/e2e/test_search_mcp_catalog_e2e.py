@@ -9,7 +9,7 @@ against the real resolver, the marketplace listing real static entries with
 custom ones merged in.
 
 Real: the search waterfall, the keyword join, the MCP endpoint branches, the
-marketplace assembly. Doubled: provider HTTP (fake providers), Mongo rows
+marketplace assembly. Doubled: provider HTTP (fake providers), Postgres rows
 (structured doubles), the MCP server (fake client), the tools store.
 """
 
@@ -23,7 +23,7 @@ import pytest
 
 from app.api.v1.endpoints import mcp as mcp_endpoint
 from app.models.conversation_models import ConversationDescriptionHit, ConversationMessageHit
-from app.models.integration_models import Integration
+from app.models.integration_models import IntegrationWithCreator
 from app.models.web_search_models import SearchResponse, SearchResultItem
 from app.services.integrations import marketplace
 from app.services.search_service import search_messages
@@ -122,7 +122,7 @@ class TestKeywordSearchJoinsBothRepositories:
             ],
             conversations=[ConversationDescriptionHit(conversation_id="conv-1")],
         )
-        note_hits = [SimpleNamespace(id="n1", note_id="note-1", plaintext="standup notes here")]
+        note_hits = [SimpleNamespace(id="n1", plaintext="standup notes here")]
         with (
             patch(
                 "app.services.search_service.conversation_repository.search",
@@ -137,7 +137,7 @@ class TestKeywordSearchJoinsBothRepositories:
 
         assert [m.conversation_id for m in response.messages] == ["conv-1"]
         assert "standup" in response.messages[0].snippet
-        assert [n.note_id for n in response.notes] == ["note-1"]
+        assert [n.id for n in response.notes] == ["n1"]
         assert [c.conversation_id for c in response.conversations] == ["conv-1"]
 
     async def test_special_chars_are_escaped_before_the_pattern(self) -> None:
@@ -159,7 +159,7 @@ class TestKeywordSearchJoinsBothRepositories:
         ):
             await search_messages("standup (9:30)?", FAKE_USER.user_id)
 
-        # An unescaped paren would reach Mongo as a regex group.
+        # An unescaped paren would reach Postgres as a regex group.
         assert seen["pattern"] == "standup\\ \\(9:30\\)\\?"
 
 
@@ -242,7 +242,7 @@ class TestMcpConnectionMatrix:
 
 class TestMarketplaceCatalog:
     async def test_static_catalog_lists_with_custom_merged(self) -> None:
-        custom = Integration(
+        custom = IntegrationWithCreator(
             integration_id="custom-acme",
             name="Acme",
             description="Custom acme integration",
@@ -252,7 +252,6 @@ class TestMarketplaceCatalog:
             is_public=True,
             created_by=None,
             published_at=None,
-            clone_count=0,
             icon_url=None,
             display_priority=0,
             is_featured=False,

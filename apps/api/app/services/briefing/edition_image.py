@@ -31,7 +31,7 @@ from app.constants.files import BlobKind
 from app.constants.http import API_V1_PREFIX
 from app.db.repositories.briefings import briefing_repository
 from app.services.blob_store import link_content_store
-from app.services.runtime.secrets_store import get_instance_secret
+from app.services.runtime.secrets_store import existing_instance_secret, get_instance_secret
 
 #: The media type each variant is stored and served as.
 EDITION_CONTENT_TYPES: dict[EditionVariant, str] = {
@@ -101,8 +101,10 @@ async def delete_edition(owner_id: str, key: str) -> None:
         await store.delete(owner_id, _blob(key, variant))
 
 
-async def _signer() -> URLSafeSerializer:
-    return URLSafeSerializer(await get_instance_secret(), salt=EDITION_URL_SALT)
+async def _signer() -> URLSafeSerializer | None:
+    """Return the URL signer; None before any edition was keyed, which creates the instance secret."""
+    secret = await existing_instance_secret()
+    return URLSafeSerializer(secret, salt=EDITION_URL_SALT) if secret is not None else None
 
 
 def _expiry(now: datetime) -> int:
@@ -113,7 +115,10 @@ def _expiry(now: datetime) -> int:
 
 async def edition_url(key: str, variant: EditionVariant, now: datetime) -> str:
     """Sign the URL that loads one variant of an edition for EDITION_URL_TTL_DAYS."""
-    token = (await _signer()).dumps([key, variant.value, _expiry(now)])
+    signer = await _signer()
+    if signer is None:
+        raise RuntimeError(f"edition {key} has no instance secret to sign its URL with")
+    token = signer.dumps([key, variant.value, _expiry(now)])
     return f"{settings.HOST}{API_V1_PREFIX}/briefings/editions/{key}/{variant.value}?t={token}"
 
 
@@ -121,10 +126,11 @@ async def signed_edition(
     key: str, variant: EditionVariant, token: str, now: datetime
 ) -> bytes | None:
     """Return the variant's bytes when token signs this edition and variant and has not expired."""
+    signer = await _signer()
+    if signer is None:
+        return None
     try:
-        signed_key, signed_variant, expires = _SIGNED.validate_python(
-            (await _signer()).loads(token)
-        )
+        signed_key, signed_variant, expires = _SIGNED.validate_python(signer.loads(token))
     except BadSignature:
         return None
     if (signed_key, signed_variant) != (key, variant) or expires <= now.timestamp():

@@ -28,6 +28,7 @@ from app.models.notification.notification_models import (
     ActionType,
     NotificationSourceEnum,
     NotificationType,
+    notification_id,
 )
 from app.models.onboarding_models import (
     EmailSummary,
@@ -56,7 +57,7 @@ from shared.py.analytics.context import (
 )
 
 MODULE = "app.services.onboarding.intelligence_service"
-USER = "user-42"
+USER = "6d894aa3ee802549d7f340e7"
 
 # Everything the refactor removed. Each of these was a node the pipeline used to
 # run; a re-import of any of them silently reinstates work the user must clean up.
@@ -465,7 +466,7 @@ class TestProcessOnboardingIntelligenceHappyPath:
         assert pipeline_stack["holo"].await_args.args[2] is profiles
 
     async def test_the_loaded_user_document_reaches_the_card(self, pipeline_stack: Any) -> None:
-        # Without it the card node re-reads Mongo for metadata it already has.
+        # Without it the card node re-reads Postgres for metadata it already has.
         user = _user()
         pipeline_stack["repo"].get = AsyncMock(return_value=user)
 
@@ -563,7 +564,7 @@ class TestProcessOnboardingIntelligenceCreatesNothingToCleanUp:
 # The announcement tail
 # ---------------------------------------------------------------------------
 
-CARD_URL = "https://app.example.test/profile/user-42"
+CARD_URL = "https://app.example.test/profile/6d894aa3ee802549d7f340e7"
 
 
 @pytest.fixture
@@ -595,7 +596,9 @@ class TestHoloCardUrl:
         frontend = MagicMock()
         frontend.FRONTEND_URL = "https://app.example.test/X/"
         with patch(f"{MODULE}.settings", frontend):
-            assert holo_card_url(USER) == "https://app.example.test/X/profile/user-42"
+            assert (
+                holo_card_url(USER) == "https://app.example.test/X/profile/6d894aa3ee802549d7f340e7"
+            )
 
 
 class TestHoloCardMessage:
@@ -687,7 +690,7 @@ class TestAnnouncePersonalization:
         await _announce_personalization(USER, card_ready=False)
 
         first, retry = (call.args[0].id for call in notifications.notify.await_args_list)
-        assert first == retry == "6328267a-09ab-5046-aa8c-975e94fed809"
+        assert first == retry == notification_id(USER, "personalization_ready", USER)
 
     async def test_the_notification_is_built_field_for_field(self, announce_stack: Any) -> None:
         """Every field here is rendered or acted on by the client — nothing is filler."""

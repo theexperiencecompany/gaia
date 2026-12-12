@@ -183,7 +183,7 @@ Check health and latency of GAIA services and of every backing service the API d
 gaia status
 ```
 
-It also calls the API's `GET /health/ready` and lists MongoDB, PostgreSQL, Redis and RabbitMQ with latency and, on failure, the error and a command to inspect it.
+It also calls the API's `GET /health/ready` and lists PostgreSQL, Redis and RabbitMQ with latency and, on failure, the error and a command to inspect it.
 
 ---
 
@@ -216,9 +216,8 @@ $ gaia doctor
   ✓ Checked ~/gaia (self-host)                1s
     ✓ Docker          running
     ✓ Ports           no conflicts
-    ✓ Containers      9 services running
+    ✓ Containers      8 services running
     ✓ API             answering at http://localhost:3000/api/v1
-    ✓ MongoDB         3 ms
     ✓ PostgreSQL      5 ms
     ✓ Redis           1 ms
     ✓ RabbitMQ        0 ms
@@ -252,6 +251,14 @@ gaia update --git           # contributors: pull your branch and rebuild from so
 Each CLI version ships one tested GAIA release. `gaia update` downloads and checks that release, pulls its images, swaps in its setup files, pins `GAIA_VERSION` in `packages/cli/selfhost/.env` and restarts. If the download or pull fails, nothing changes. Volumes, `.env` files and `backups/` stay. To get a newer GAIA, update the CLI first, then run `gaia update`.
 
 Installs from an older `gaia up` are converted on their next update. See [Upgrades](/self-hosting/maintenance#upgrades).
+
+### Data upgrades
+
+When a release stores data differently, `gaia update` upgrades the data before GAIA starts again. It stops GAIA's server, updates the database's tables, takes a backup with `gaia backup`, then runs each upgrade and checks its result. The first one moves an install's data from MongoDB, which releases before PostgreSQL used, into PostgreSQL. The old `mongo_data` volume is kept.
+
+If an upgrade fails, GAIA's server stays stopped and the error names the cause and the backup. Fix the cause, then run `gaia up`: it finishes the upgrades and starts GAIA. `gaia start` also runs any upgrade still pending before it starts GAIA.
+
+The database records each upgrade it has had, so a restored backup brings its own record back. A backup from before an upgrade is restored as it was, with GAIA's server stopped: run `gaia up` to upgrade it, or `gaia update --version <release>` to use it with an older release. `gaia update --version` refuses a release older than your data and prints the `gaia restore` command for the backup taken just before the upgrade.
 
 ### Updating the CLI
 

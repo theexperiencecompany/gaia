@@ -13,7 +13,7 @@ import pytest
 from app.models.workflow_execution_models import (
     RESULT_DIGEST_MAX_CHARS,
     RecordedCall,
-    WorkflowExecution,
+    WorkflowExecutionDocument,
     build_result_digest,
 )
 from app.services.workflow.run_trace import (
@@ -26,8 +26,8 @@ from app.services.workflow.run_trace import (
 )
 
 
-def _execution(trace: list[RecordedCall], summary: str | None = None) -> WorkflowExecution:
-    return WorkflowExecution(
+def _execution(trace: list[RecordedCall], summary: str | None = None) -> WorkflowExecutionDocument:
+    return WorkflowExecutionDocument(
         execution_id="exec_1",
         workflow_id="wf_1",
         user_id="u_1",

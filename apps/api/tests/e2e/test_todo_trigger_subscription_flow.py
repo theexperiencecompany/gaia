@@ -9,7 +9,7 @@ Driving it through the loop (not calling the tool directly) matters because a
 rejection has to be something the *next model turn* can act on — only the loop
 shows the model gets a second turn with the catalog in front of it.
 
-Mocked: the LLM, Composio/Mongo (service seam), store and checkpointer.
+Mocked: the LLM, Composio/Postgres (service seam), store and checkpointer.
 Deleting matchable_fields.py or the validator's repair fails these tests.
 """
 
@@ -30,11 +30,12 @@ from app.models.trigger_subscription_models import (
 )
 from tests.e2e._harness.fake_todos import with_watch
 from tests.e2e.conftest import build_gaia_test_graph
+from tests.factories import stable_object_id
 from tests.helpers import BindableToolsFakeModel
 
 _SERVICE = "app.services.triggers.subscription_service"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-e2e"
+TODO_ID = stable_object_id("todo-e2e")
 GMAIL = "gmail_new_message"
 
 

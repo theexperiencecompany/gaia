@@ -13,7 +13,7 @@ import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.log_tags import LogTag
-from app.constants.notifications import MAX_DEVICES_PER_USER
+from app.constants.notifications import MAX_DEVICES_PER_USER, NotificationChannel
 from app.models.device_token_models import PlatformType
 from app.models.notification.notification_models import (
     NotificationContent,
@@ -74,8 +74,9 @@ def _make_record(
         status=status,
         created_at=datetime(2026, 1, 1, tzinfo=UTC),
         original_request=NotificationRequest(
-            id="n-read",
+            id=notification_id,
             user_id=FAKE_USER_ID,
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
             source=NotificationSourceEnum.AI_AGENT,
             type=NotificationType.INFO,
             content=NotificationContent(title="Hello", body="Body"),
@@ -141,7 +142,10 @@ class TestGetNotifications:
         mock_get.assert_awaited_once_with(
             FAKE_USER.user_id,
             filters=NotificationListFilters(
-                status=NotificationStatus.READ, channel_type="inapp", limit=7, offset=3
+                status=NotificationStatus.READ,
+                channel_type=NotificationChannel.INAPP,
+                limit=7,
+                offset=3,
             ),
         )
         data = response.json()
@@ -571,7 +575,7 @@ class TestMarkAllRead:
         response = await client.post(f"{NOTIF_BASE}/mark-all-read?channel_type=inapp")
 
         assert response.status_code == 200
-        mock_mark_all.assert_awaited_once_with(FAKE_USER_ID, channel_type="inapp")
+        mock_mark_all.assert_awaited_once_with(FAKE_USER_ID, channel_type=NotificationChannel.INAPP)
 
         first_set = mock_log.set.call_args_list[0]
         assert first_set.kwargs["notification"] == {
@@ -690,7 +694,7 @@ class TestRegisterDevice:
     async def test_register_device_service_failure(
         self, device_tokens: MagicMock, client: AsyncClient
     ):
-        device_tokens.register.side_effect = RuntimeError("mongo down")
+        device_tokens.register.side_effect = RuntimeError("database down")
         response = await client.post(
             f"{NOTIF_BASE}/register-device",
             json={"token": PUSH_TOKEN, "platform": "ios"},

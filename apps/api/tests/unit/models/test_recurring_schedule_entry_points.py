@@ -37,7 +37,7 @@ def _workflow_trigger(cron: str) -> dict[str, Any]:
 
 ENTRY_POINTS: dict[str, Callable[[str], BaseModel]] = {
     "POST /reminders": lambda cron: CreateReminderRequest.model_validate(
-        {"agent": "static", "repeat": cron, "payload": _PAYLOAD}
+        {"repeat": cron, "payload": _PAYLOAD}
     ),
     "create_reminder_tool": lambda cron: CreateReminderToolRequest.model_validate(
         {"repeat": cron, "payload": _PAYLOAD}

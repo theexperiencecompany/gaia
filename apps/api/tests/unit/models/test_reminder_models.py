@@ -1,6 +1,6 @@
 """Unit tests for reminder Pydantic models."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
 from pydantic import ValidationError
@@ -8,7 +8,6 @@ import pytest
 import time_machine
 
 from app.models.reminder_models import (
-    AgentType,
     CreateReminderRequest,
     CreateReminderToolRequest,
     ReminderModel,
@@ -18,20 +17,6 @@ from app.models.reminder_models import (
     UpdateReminderRequest,
 )
 from app.models.scheduler_models import ScheduledTaskStatus
-
-# ---------------------------------------------------------------------------
-# AgentType enum
-# ---------------------------------------------------------------------------
-
-
-class TestAgentType:
-    def test_static_value(self):
-        assert AgentType.STATIC == "static"
-        assert AgentType.STATIC.value == "static"
-
-    def test_is_str_enum(self):
-        assert isinstance(AgentType.STATIC, str)
-
 
 # ---------------------------------------------------------------------------
 # ReminderStatus alias
@@ -83,7 +68,6 @@ class TestReminderModel:
     def _base_data(self, **overrides) -> dict:
         data: dict[str, Any] = {
             "user_id": "user1",
-            "agent": "static",
             "scheduled_at": datetime.now(UTC) + timedelta(hours=1),
             "payload": {"title": "Test", "body": "Body"},
         }
@@ -93,7 +77,6 @@ class TestReminderModel:
     def test_valid_minimal(self):
         m = ReminderModel(**self._base_data())
         assert m.user_id == "user1"
-        assert m.agent == AgentType.STATIC
         assert m.occurrence_count == 0
         assert m.status == ScheduledTaskStatus.SCHEDULED
         # the six-month default is resolved on CreateReminderRequest at creation, not
@@ -104,19 +87,24 @@ class TestReminderModel:
         m = ReminderModel(**self._base_data())
         assert m.payload.title == "Test"
 
-    def test_payload_as_dict(self):
-        m = ReminderModel(**self._base_data(payload={"custom_key": "custom_value"}))
-        assert isinstance(m.payload, dict)
-        assert m.payload["custom_key"] == "custom_value"
+    def test_a_payload_without_title_and_body_is_refused(self):
+        with pytest.raises(ValidationError):
+            ReminderModel(**self._base_data(payload={"custom_key": "custom_value"}))
 
     def test_naive_scheduled_at_becomes_utc(self):
         naive_dt = datetime(2030, 1, 1, 12, 0, 0)
         m = ReminderModel(**self._base_data(scheduled_at=naive_dt))
-        assert m.scheduled_at.tzinfo is not None
+        assert m.scheduled_at == datetime(2030, 1, 1, 12, 0, 0, tzinfo=UTC)
 
-    def test_id_from_alias(self):
-        m = ReminderModel(**self._base_data(_id="rem123"))
-        assert m.id == "rem123"
+    def test_an_aware_scheduled_at_keeps_its_own_zone(self):
+        kolkata = timezone(timedelta(hours=5, minutes=30))
+        aware = datetime(2030, 1, 1, 12, 0, 0, tzinfo=kolkata)
+        m = ReminderModel(**self._base_data(scheduled_at=aware))
+        assert m.scheduled_at.utcoffset() == timedelta(hours=5, minutes=30)
+
+    def test_a_reminder_with_no_scheduled_at_stays_without_one(self):
+        m = ReminderModel(**self._base_data(scheduled_at=None))
+        assert m.scheduled_at is None
 
 
 # ---------------------------------------------------------------------------
@@ -130,17 +118,14 @@ class TestCreateReminderRequest:
 
     def test_valid_minimal(self):
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
         )
-        assert m.agent == AgentType.STATIC
         assert m.repeat is None
         assert m.scheduled_at is None
 
     def test_valid_with_scheduled_at(self):
         future = self._future_dt()
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             scheduled_at=future,
         )
@@ -150,7 +135,6 @@ class TestCreateReminderRequest:
         past = datetime.now(UTC) - timedelta(hours=1)
         with pytest.raises(ValidationError, match="must be in the future"):
             CreateReminderRequest(
-                agent="static",
                 payload=StaticReminderPayload(title="T", body="B"),
                 scheduled_at=past,
             )
@@ -159,7 +143,6 @@ class TestCreateReminderRequest:
         # A naive datetime far in the future
         future_naive = datetime(2030, 6, 15, 12, 0, 0)
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             scheduled_at=future_naive,
         )
@@ -167,7 +150,6 @@ class TestCreateReminderRequest:
 
     def test_valid_cron_repeat(self):
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             repeat="0 9 * * *",
         )
@@ -176,14 +158,12 @@ class TestCreateReminderRequest:
     def test_invalid_cron_repeat(self):
         with pytest.raises(ValidationError, match="Use 5 fields: minute hour day month weekday."):
             CreateReminderRequest(
-                agent="static",
                 payload=StaticReminderPayload(title="T", body="B"),
                 repeat="bad-cron",
             )
 
     def test_max_occurrences_valid(self):
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             max_occurrences=5,
         )
@@ -193,7 +173,6 @@ class TestCreateReminderRequest:
     def test_max_occurrences_invalid(self, val):
         with pytest.raises(ValidationError, match="max_occurrences must be greater"):
             CreateReminderRequest(
-                agent="static",
                 payload=StaticReminderPayload(title="T", body="B"),
                 max_occurrences=val,
             )
@@ -202,7 +181,6 @@ class TestCreateReminderRequest:
         past = datetime.now(UTC) - timedelta(hours=1)
         with pytest.raises(ValidationError, match="stop_after must be in the future"):
             CreateReminderRequest(
-                agent="static",
                 payload=StaticReminderPayload(title="T", body="B"),
                 stop_after=past,
             )
@@ -210,7 +188,6 @@ class TestCreateReminderRequest:
     def test_stop_after_valid(self):
         future = self._future_dt(hours=24)
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             stop_after=future,
         )
@@ -219,7 +196,6 @@ class TestCreateReminderRequest:
     def test_serializer_datetime_to_iso(self):
         future = self._future_dt()
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
             scheduled_at=future,
         )
@@ -228,7 +204,6 @@ class TestCreateReminderRequest:
 
     def test_serializer_none_stays_none(self):
         m = CreateReminderRequest(
-            agent="static",
             payload=StaticReminderPayload(title="T", body="B"),
         )
         data = m.model_dump()
@@ -252,7 +227,6 @@ class TestCreateReminderToolRequest:
 
     def test_valid_minimal(self):
         m = CreateReminderToolRequest(**self._base_data())
-        assert m.agent == AgentType.STATIC  # default
         assert m.repeat is None
         assert m.scheduled_at is None
 
@@ -263,6 +237,14 @@ class TestCreateReminderToolRequest:
     def test_invalid_cron_repeat(self):
         with pytest.raises(ValidationError, match="Use 5 fields: minute hour day month weekday."):
             CreateReminderToolRequest(**self._base_data(repeat="bad-cron"))
+
+    @pytest.mark.parametrize("field", ["timezone_offset", "stop_after_timezone_offset"])
+    def test_a_zone_name_is_refused_where_an_offset_is_expected(self, field):
+        with pytest.raises(
+            ValidationError,
+            match=r"Value error, Timezone offset must be in \(\+\|-\)HH:MM format \[",
+        ):
+            CreateReminderToolRequest(**self._base_data(**{field: "Asia/Kolkata"}))
 
     def test_valid_cron_repeat(self):
         m = CreateReminderToolRequest(**self._base_data(repeat="0 */2 * * *"))
@@ -374,7 +356,6 @@ class TestCreateReminderToolRequestConversion:
         result = m.to_create_reminder_request()
         assert result.repeat == "0 9 * * *"
         assert result.max_occurrences == 10
-        assert result.agent == AgentType.STATIC
         assert result.timezone is not None
 
     def test_conversion_invalid_scheduled_at_format(self):
@@ -420,14 +401,12 @@ class TestCreateReminderToolRequestConversion:
 class TestUpdateReminderRequest:
     def test_valid_empty(self):
         m = UpdateReminderRequest()
-        assert m.agent is None
         assert m.repeat is None
         assert m.status is None
 
     def test_valid_with_fields(self):
         future = datetime.now(UTC) + timedelta(days=30)
         m = UpdateReminderRequest(
-            agent="static",
             repeat="0 9 * * 1",
             scheduled_at=future,
             status=ReminderStatus.PAUSED,
@@ -435,7 +414,6 @@ class TestUpdateReminderRequest:
             stop_after=future,
             payload=StaticReminderPayload(title="T", body="B"),
         )
-        assert m.agent == AgentType.STATIC
         assert m.status == ReminderStatus.PAUSED
 
     def test_invalid_cron_repeat(self):
@@ -487,7 +465,6 @@ class TestReminderResponse:
         data: dict[str, Any] = {
             "id": "rem1",
             "user_id": "user1",
-            "agent": "static",
             "scheduled_at": now + timedelta(hours=1),
             "status": "scheduled",
             "occurrence_count": 0,
@@ -501,7 +478,6 @@ class TestReminderResponse:
     def test_valid_minimal(self):
         m = ReminderResponse(**self._base_data())
         assert m.id == "rem1"
-        assert m.agent == AgentType.STATIC
         assert m.status == ReminderStatus.SCHEDULED
         assert m.occurrence_count == 0
         assert m.repeat is None
@@ -526,9 +502,9 @@ class TestReminderResponse:
         m = ReminderResponse(**self._base_data())
         assert m.payload.title == "T"
 
-    def test_payload_as_dict(self):
-        m = ReminderResponse(**self._base_data(payload={"custom": "value"}))
-        assert isinstance(m.payload, dict)
+    def test_a_payload_without_title_and_body_is_refused(self):
+        with pytest.raises(ValidationError):
+            ReminderResponse(**self._base_data(payload={"custom": "value"}))
 
     def test_serializer_outputs_iso_strings(self):
         m = ReminderResponse(**self._base_data())

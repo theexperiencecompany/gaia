@@ -11,7 +11,7 @@ from tests.helpers import captured_wide_event
 BASE = "/api/v1/artifacts"
 _ENDPOINT = "app.api.v1.endpoints.openui_artifacts"
 ARTIFACT = OpenUIArtifact(
-    id="a1",
+    id="f55ff16f66f43360266b95db",
     user_id=FAKE_USER.user_id,
     kind=ArtifactKind.REPORT,
     title="Q3 plan",
@@ -32,13 +32,17 @@ async def test_the_owner_reads_their_artifact_and_the_event_names_it(client: Asy
     )
     with patch(f"{_ENDPOINT}.read_artifact", AsyncMock(return_value=stored)) as read:
         async with captured_wide_event() as event:
-            response = await client.get(f"{BASE}/a1")
+            response = await client.get(f"{BASE}/f55ff16f66f43360266b95db")
 
     assert response.status_code == 200
     assert response.json()["program"] == ARTIFACT.program
-    read.assert_awaited_once_with(FAKE_USER.user_id, "a1")
+    read.assert_awaited_once_with(FAKE_USER.user_id, "f55ff16f66f43360266b95db")
     assert event["user"] == {"id": FAKE_USER.user_id}
-    assert event["artifact"] == {"operation": "read", "id": "a1", "kind": "report"}
+    assert event["artifact"] == {
+        "operation": "read",
+        "id": "f55ff16f66f43360266b95db",
+        "kind": "report",
+    }
 
 
 async def test_the_owner_downloads_a_pdf_named_after_the_title(client: AsyncClient) -> None:
@@ -46,13 +50,18 @@ async def test_the_owner_downloads_a_pdf_named_after_the_title(client: AsyncClie
         f"{_ENDPOINT}.owner_artifact_pdf", AsyncMock(return_value=(ARTIFACT, b"%PDF-1.7"))
     ) as export:
         async with captured_wide_event() as event:
-            response = await client.get(f"{BASE}/a1/pdf")
+            response = await client.get(f"{BASE}/f55ff16f66f43360266b95db/pdf")
 
     assert response.status_code == 200
     assert response.content == b"%PDF-1.7"
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["content-disposition"] == 'attachment; filename="Q3 plan.pdf"'
     assert response.headers["cache-control"] == "no-store"
-    export.assert_awaited_once_with(FAKE_USER.user_id, "a1")
+    export.assert_awaited_once_with(FAKE_USER.user_id, "f55ff16f66f43360266b95db")
     assert event["user"] == {"id": FAKE_USER.user_id}
-    assert event["artifact"] == {"operation": "pdf", "id": "a1", "kind": "report", "pdf_bytes": 8}
+    assert event["artifact"] == {
+        "operation": "pdf",
+        "id": "f55ff16f66f43360266b95db",
+        "kind": "report",
+        "pdf_bytes": 8,
+    }

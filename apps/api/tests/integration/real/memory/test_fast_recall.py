@@ -9,8 +9,9 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.memory import HOSTED_EMBEDDING_MODEL, MEMORY_VECTOR_MODEL
+from app.db.vector import memory_vectors
 from app.embeddings import hosted
-from app.memory import fast_recall, vector_index, vector_store
+from app.memory import fast_recall, vector_index
 from app.memory.pg_store.memories import mark_forgotten
 from tests.integration.real.memory.store import seed_memories
 
@@ -119,7 +120,7 @@ async def _seed_with_vectors(user_id: str) -> tuple[str, str, str]:
             {"content": "Mother's name is Sunita."},
         ],
     )
-    await vector_store.upsert_memories(
+    await memory_vectors.upsert_memories(
         user_id,
         MEMORY_VECTOR_MODEL,
         [(girlfriend.id, GIRLFRIEND), (dog.id, DOG), (mother.id, MOTHER)],

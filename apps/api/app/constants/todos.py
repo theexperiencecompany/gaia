@@ -67,10 +67,6 @@ class WaitingOn(StrEnum):
     UNPLANNED = "unplanned"
 
 
-#: The waiting_on a todo held while it waited on the user's answer, before ask_user owned questions.
-LEGACY_WAITING_ON_USER: Final = "user"
-
-
 class TodoCompleter(StrEnum):
     """Who closed a todo, so a recap credits each completion to whoever finished it."""
 
@@ -180,7 +176,7 @@ TODO_RUN_FINISH_TASK: Final[str] = "finish_tracked_todo_run"
 # The job that continues a tracked todo run that ran past its time slot, then delivers it.
 CONTINUE_TRACKED_TODO_TASK: Final[str] = "continue_tracked_todo"
 TODO_RUN_FINISH_JOB_PREFIX: Final[str] = "todo-run-finish:"
-# 1+2+4+8+16 minutes across six tries: a Mongo outage that long is an incident.
+# 1+2+4+8+16 minutes across six tries: a Postgres outage that long is an incident.
 TODO_RUN_FINISH_RETRY_DELAY: Final[timedelta] = timedelta(minutes=1)
 TODO_RUN_FINISH_MAX_TRIES: Final[int] = 6
 

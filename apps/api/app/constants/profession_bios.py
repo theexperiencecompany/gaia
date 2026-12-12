@@ -28,6 +28,8 @@ PROFESSIONS = (
 
 # Creative bio templates per profession
 # {name} will be replaced with user's name
+FALLBACK_PROFESSION = "other"
+
 PROFESSION_BIOS: dict[str, list[str]] = {
     "student": [
         "{name} is a ambitious student harnessing GAIA's intelligent automation to ace deadlines, manage study schedules, and turn chaos into straight A's. Currently mastering the art of productivity, one automated workflow at a time.",
@@ -204,7 +206,7 @@ def get_random_bio_for_profession(name: str, profession: str) -> str:
     profession = profession.lower().strip()
 
     # Get bios for the profession, or use 'other' as fallback
-    bios = PROFESSION_BIOS.get(profession, PROFESSION_BIOS["other"])
+    bios = PROFESSION_BIOS.get(profession, PROFESSION_BIOS[FALLBACK_PROFESSION])
 
     # Select a random bio and format with the name
     selected_bio = random.choice(bios)  # nosec: B311

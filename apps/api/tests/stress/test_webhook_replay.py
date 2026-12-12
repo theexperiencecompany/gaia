@@ -208,9 +208,6 @@ class _FakeProcessedWebhookRepository:
     async def record_outcome(self, webhook_id: str, outcome: ProcessedWebhookUpdate) -> None:
         self.outcomes.append((webhook_id, outcome.status))
 
-    async def release(self, webhook_id: str) -> None:
-        self._claimed.discard(webhook_id)
-
 
 class _FakeSubscriptionRepository:
     """Stateful store for the subscription the handler creates."""

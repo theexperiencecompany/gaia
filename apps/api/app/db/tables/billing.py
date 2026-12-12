@@ -1,0 +1,179 @@
+"""Plans, subscriptions, checkout sessions and the webhook idempotency log."""
+
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    ForeignKey,
+    Index,
+    Integer,
+    PrimaryKeyConstraint,
+    Text,
+    UniqueConstraint,
+    column,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.constants.payments import CLAIMED_STATUS
+from app.db.postgresql import Base
+from app.db.tables.column_kinds import (
+    IdIssuer,
+    Reader,
+    external_id,
+    provider_vocabulary,
+    recorded_fact,
+)
+from app.db.tables.columns import (
+    USERS_ID,
+    AwareDateTime,
+    created_at_column,
+    iso_currency,
+    members,
+    not_blank,
+    object_id,
+    one_of,
+    updated_at_column,
+    user_id_column,
+)
+from app.models.payment_models import PlanDuration, PlanTier, SubscriptionStatus
+from app.models.webhook_models import WebhookProcessingStatus
+
+
+class SubscriptionPlanRow(Base):
+    """One catalogue plan, seeded by scripts/payment_setup.py and read-only in the app."""
+
+    __tablename__ = "subscription_plans"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    dodo_product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    plan_type: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(Text, nullable=False)
+    duration: Mapped[str] = mapped_column(Text, nullable=False)
+    max_users: Mapped[int | None] = mapped_column(Integer)
+    features: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        not_blank("dodo_product_id"),
+        object_id(),
+        iso_currency(),
+        one_of("plan_type", members(PlanTier)),
+        one_of("duration", members(PlanDuration)),
+        Index("ix_subscription_plans_is_active_amount", "is_active", "amount"),
+        Index("ix_subscription_plans_name_duration", "name", "duration"),
+        Index(
+            "ix_subscription_plans_dodo_product_id",
+            "dodo_product_id",
+            postgresql_where=text("dodo_product_id IS NOT NULL"),
+        ),
+    )
+
+
+class SubscriptionRow(Base):
+    """A user's Dodo subscription, kept current by the webhook reducer."""
+
+    __tablename__ = "subscriptions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    dodo_subscription_id: Mapped[str] = mapped_column(
+        Text, nullable=False, **external_id(IdIssuer.DODO)
+    )
+    user_id: Mapped[str] = user_id_column()
+    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
+    quantity: Mapped[int | None] = mapped_column(Integer)
+    currency: Mapped[str | None] = mapped_column(Text)
+    payment_frequency_interval: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.DODO)
+    )
+    payment_frequency_count: Mapped[int | None] = mapped_column(Integer)
+    subscription_period_interval: Mapped[str | None] = mapped_column(
+        Text, **provider_vocabulary(IdIssuer.DODO)
+    )
+    subscription_period_count: Mapped[int | None] = mapped_column(Integer)
+    recurring_pre_tax_amount: Mapped[int | None] = mapped_column(Integer)
+    cancel_at_next_billing_date: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    next_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    previous_billing_date: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    cancelled_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    last_event_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    discount_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        iso_currency(),
+        one_of("status", members(SubscriptionStatus)),
+        UniqueConstraint("dodo_subscription_id"),
+        Index("ix_subscriptions_user_id_status", "user_id", "status"),
+        Index("ix_subscriptions_user_id_created_at", "user_id", "created_at"),
+        Index("ix_subscriptions_status", "status"),
+    )
+
+
+class CheckoutSessionRow(Base):
+    """A Dodo checkout session, read when the redirect beats the activation webhook."""
+
+    __tablename__ = "checkout_sessions"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = user_id_column()
+    session_id: Mapped[str] = mapped_column(Text, nullable=False, **external_id(IdIssuer.DODO))
+    product_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        object_id(),
+        UniqueConstraint("session_id"),
+        Index("ix_checkout_sessions_user_id_created_at", "user_id", "created_at"),
+    )
+
+
+class ProcessedWebhookRow(Base):
+    """One webhook delivery's claim and outcome, so a redelivery is handled once."""
+
+    __tablename__ = "processed_webhooks"
+
+    webhook_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(
+        Text, nullable=False, **provider_vocabulary(IdIssuer.DODO)
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    message: Mapped[str | None] = mapped_column(Text)
+    payment_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    subscription_id: Mapped[str | None] = mapped_column(Text, **external_id(IdIssuer.DODO))
+    processed_at: Mapped[datetime] = mapped_column(AwareDateTime(), nullable=False)
+    # SET NULL, not CASCADE: the idempotency claim must outlive the account it billed.
+    user_id: Mapped[str | None] = mapped_column(Text, ForeignKey(USERS_ID, ondelete="SET NULL"))
+    amount_minor: Mapped[int | None] = mapped_column(
+        BigInteger, **recorded_fact(Reader.OPERATOR_QUERIES)
+    )
+    currency: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    occurred_at: Mapped[datetime | None] = mapped_column(AwareDateTime())
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        PrimaryKeyConstraint("webhook_id"),
+        iso_currency(),
+        one_of("status", [CLAIMED_STATUS, *members(WebhookProcessingStatus)]),
+        Index("ix_processed_webhooks_user_id_occurred_at", "user_id", text("occurred_at DESC")),
+        Index("ix_processed_webhooks_processed_at", "processed_at"),
+        Index(
+            "ix_processed_webhooks_processed_at_claimed",
+            "processed_at",
+            postgresql_where=column("status") == CLAIMED_STATUS,
+        ),
+    )

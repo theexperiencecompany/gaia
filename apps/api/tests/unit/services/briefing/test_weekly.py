@@ -38,9 +38,9 @@ async def test_a_running_loops_digest_stands_on_the_users_goals_and_its_ladder(
         goals_module, "memory_engine", SimpleNamespace(recall=AsyncMock(side_effect=recall))
     )
     ladder = BriefingWindDown(
-        idle_days=2, date="2026-11-15", goal_asked_at=datetime(2026, 11, 2, tzinfo=UTC)
+        idle_days=2, date=date(2026, 11, 15), goal_asked_at=datetime(2026, 11, 2, tzinfo=UTC)
     )
-    user = UserDocument(id=USER_ID)
+    user = UserDocument(email="user@example.com", id=USER_ID)
 
     state = BriefingStateDocument(user_id=USER_ID, wind_down=ladder)
 

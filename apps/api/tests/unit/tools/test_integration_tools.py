@@ -381,7 +381,7 @@ class TestLinearResolveContext:
 class TestLinearGetMyTasks:
     def _run(self, tools, proxy, request: GetMyTasksInput, *nodes: dict[str, Any]) -> Any:
         _answers(proxy, VIEWER, {"issues": {"nodes": list(nodes)}})
-        with patch(f"{LINEAR_MODULE}._user_local_today", return_value=datetime.now().date()):
+        with patch(f"{LINEAR_MODULE}.run_local_today", return_value=datetime.now().date()):
             return tools["CUSTOM_GET_MY_TASKS"](request, EXECUTE_REQUEST, AUTH_CREDS)
 
     def test_get_my_tasks_all_filter(self, tools, proxy) -> None:
@@ -1524,7 +1524,7 @@ class TestLinearGetWorkspaceContext:
             },
         )
 
-        with patch(f"{LINEAR_MODULE}._user_local_today", return_value=local_today):
+        with patch(f"{LINEAR_MODULE}.run_local_today", return_value=local_today):
             result = tools["CUSTOM_GET_WORKSPACE_CONTEXT"](
                 GetWorkspaceContextInput(), EXECUTE_REQUEST, AUTH_CREDS
             )
@@ -1590,7 +1590,7 @@ def test_context_snapshots_cap_each_urgent_list(
     ]
     _answers(proxy, VIEWER, {"teams": {"nodes": [TEAM]}}, {"issues": {"nodes": urgent}})
 
-    with patch(f"{LINEAR_MODULE}._user_local_today", return_value=local_today):
+    with patch(f"{LINEAR_MODULE}.run_local_today", return_value=local_today):
         result = tools[tool_name](request_model, EXECUTE_REQUEST, AUTH_CREDS)
 
     assert {key: len(items) for key, items in result["urgent_items"].items()} == expected_sizes
@@ -1617,7 +1617,7 @@ class TestLinearGatherContext:
             },
         )
 
-        with patch(f"{LINEAR_MODULE}._user_local_today", return_value=local_today):
+        with patch(f"{LINEAR_MODULE}.run_local_today", return_value=local_today):
             result = tools["CUSTOM_GATHER_CONTEXT"](
                 GatherContextInput(), EXECUTE_REQUEST, AUTH_CREDS
             )

@@ -12,6 +12,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import Int32
 from app.schemas.common import ResponseModel
 
 GLOBAL_INSTRUCTIONS_SCOPE = "global"
@@ -27,14 +28,25 @@ class InstructionsEditor(StrEnum):
     AGENT = "agent"
 
 
+def scope_integration_id(scope: str) -> str | None:
+    """Return the integration a scope names; None for the global scope."""
+    return None if scope == GLOBAL_INSTRUCTIONS_SCOPE else scope
+
+
 class UserInstructionsDocument(UserScopedDocument):
     """One (user_id, scope) record; revision increments on every write."""
 
-    scope: str
+    #: The integration the instructions are for; None for the global scope.
+    integration_id: str | None = None
     content: str = ""
-    revision: int = 0
+    revision: Int32 = 0
     updated_by: InstructionsEditor = InstructionsEditor.USER
     updated_at: datetime | None = None
+
+    @property
+    def scope(self) -> str:
+        """Return the scope these instructions apply in: an integration's id, or the global scope."""
+        return self.integration_id or GLOBAL_INSTRUCTIONS_SCOPE
 
 
 class UserInstructionsUpdate(BaseModel):

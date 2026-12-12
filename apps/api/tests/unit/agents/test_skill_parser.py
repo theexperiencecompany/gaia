@@ -227,6 +227,26 @@ class TestValidateSkillContent:
         errors = validate_skill_content(content)
         assert any("description too long" in e for e in errors)
 
+    def test_each_name_problem_is_reported_in_exact_words(self) -> None:
+        assert validate_skill_content("---\nname: Invalid_Name\ndescription: ok\n---\nBody") == [
+            "name must be lowercase alphanumeric with hyphens only"
+        ]
+        assert validate_skill_content("---\nname: bad--name\ndescription: ok\n---\nBody") == [
+            "name must not contain consecutive hyphens"
+        ]
+
+    def test_a_blank_description_is_reported_in_exact_words(self) -> None:
+        content = "---\nname: valid\ndescription: ''\n---\nBody"
+        assert validate_skill_content(content) == ["description must not be empty"]
+
+    def test_a_name_of_exactly_64_chars_is_accepted(self) -> None:
+        content = f"---\nname: {'a' * 64}\ndescription: ok\n---\nBody"
+        assert validate_skill_content(content) == []
+
+    def test_a_description_of_exactly_1024_chars_is_accepted(self) -> None:
+        content = f"---\nname: valid\ndescription: {'x' * 1024}\n---\nBody"
+        assert validate_skill_content(content) == []
+
     def test_compatibility_too_long(self) -> None:
         long_compat = "x" * 501
         content = f"---\nname: valid\ndescription: ok\ncompatibility: {long_compat}\n---\nBody"

@@ -2,15 +2,15 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.constants.log_tags import LogTag
 from app.db.pgvector import cosine_similarity
 from app.db.postgresql import get_db_session
+from app.db.tables.vectors import PublicIntegrationEmbedding
 from app.embeddings.engine import active_model, embed_batch, embed_query
 from app.models.integration_models import PublicIntegrationSearchHit, StoredIntegrationTool
-from app.models.vector_db_models import PublicIntegrationEmbedding
 from shared.py.wide_events import VectorContext, log
 
 COLLECTION_NAME = PublicIntegrationEmbedding.__tablename__
@@ -47,7 +47,7 @@ async def upsert_public_integrations(
                     PublicIntegrationEmbedding.integration_id,
                     PublicIntegrationEmbedding.model,
                 ],
-                set_={"embedding": statement.excluded.embedding, "updated_at": func.now()},
+                set_={"embedding": statement.excluded.embedding},
             )
         )
         await session.commit()
@@ -76,7 +76,7 @@ async def index_public_integration(
 
 
 async def remove_public_integration(integration_id: str) -> None:
-    """Remove an integration's vector rows under every model; a failure is logged and pruned by reindex_vectors."""
+    """Remove an integration's vector rows under every model; a failure is logged and pruned by the vector catch-up."""
     log.set(vector=VectorContext(operation="delete", collection=COLLECTION_NAME))
     try:
         async with get_db_session() as session:

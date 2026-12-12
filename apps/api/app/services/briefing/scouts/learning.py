@@ -40,7 +40,7 @@ class LearnSlot:
 
 def playbook_user(user: UserDocument) -> PlaybookUser:
     return PlaybookUser(
-        email=user.email or "",
+        email=user.email,
         name=user.name or "",
         timezone=user.timezone or Timezone.utc().value,
     )

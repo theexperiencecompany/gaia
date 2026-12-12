@@ -54,7 +54,6 @@ def _brief_workflow(user_id: str, key: str) -> WorkflowDocument:
         description="Your morning brief.",
         prompt="Generate the user's daily briefing.",
         delivery=WorkflowDelivery.SILENT,
-        is_system_workflow=True,
         system_workflow_key=key,
         activated=True,
         trigger_config=TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 7 * * *"),
@@ -72,7 +71,7 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> _Seams:
             PendingBriefItemDocument(
                 user_id=user_id,
                 source=BriefItemSource.WORKFLOW,
-                source_id="wf-digest",
+                workflow_id="wf-digest",
                 source_title="Digest",
                 conversation_id="c1",
                 text="Three new leads",
@@ -169,7 +168,6 @@ class TestTellMeNow:
                 "id": "wf-digest",
                 "title": "Digest",
                 "delivery": WorkflowDelivery.BRIEF,
-                "is_system_workflow": False,
                 "system_workflow_key": None,
             }
         )
@@ -177,7 +175,7 @@ class TestTellMeNow:
             PendingBriefItemDocument(
                 user_id=seams.user_id,
                 source=BriefItemSource.WORKFLOW,
-                source_id="wf-other",
+                workflow_id="wf-other",
                 source_title="Other",
                 conversation_id="c2",
                 text="Still for the brief",

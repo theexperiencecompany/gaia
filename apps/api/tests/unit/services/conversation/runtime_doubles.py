@@ -14,7 +14,8 @@ from app.constants.hil import (
     ApprovalDecision,
 )
 from app.db.repositories import conversations as conversations_repository
-from app.db.repositories.conversation_entries import OPENER_KINDS, StoredRow, openers_outside
+from app.db.repositories.conversation_entries import OPENER_KINDS, openers_outside
+from app.db.repositories.conversations import StoredRow
 from app.models import conversation_log_models
 from app.models.conversation_frame_models import OutputFrame
 from app.models.conversation_log_models import (
@@ -38,6 +39,7 @@ from app.services.conversation import ports as conversation_ports
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     NOTHING_KEPT,
+    Alongside,
     Answered,
     Appended,
     CancelReason,
@@ -105,9 +107,18 @@ class InMemoryConversationLog:
         self._conversations: dict[str, _Conversation] = {}
         self.pause = pause
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
         result = self._append(self._own(conversation_id, user_id), entry)
+        if alongside is not None and not result.duplicate:
+            await alongside()
         await self.pause("append:done")
         return result
 
@@ -275,7 +286,7 @@ class InMemoryConversationLog:
 async def screen_window(
     entries: Sequence[LoggedEntry], state: ConversationState, after: int | None, limit: int
 ) -> conversation_log_models.ScreenWindow:
-    """Return the screen window over a whole log in memory, read as the Mongo log reads it."""
+    """Return the screen window over a whole log in memory, read as the Postgres log reads it."""
     if not entries:
         return conversation_log_models.ScreenWindow(entries=[], start=1)
     newest = entries[-1].seq
@@ -323,9 +334,16 @@ class PausingLog:
         self._inner = inner
         self.pause: Callable[[str], Awaitable[None]] = _io_yield
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         await self.pause("append")
-        return await self._inner.append(conversation_id, user_id, entry)
+        return await self._inner.append(conversation_id, user_id, entry, alongside=alongside)
 
     async def append_fenced(self, claim: StepClaim, entry: Entry) -> Appended:
         await self.pause("append_fenced")
@@ -802,7 +820,7 @@ class ScriptedApprovals:
 
 
 CONVERSATION = "c1"
-# A Mongo ObjectId: the step counts each reply on the user's analytics profile.
+# An ObjectId-format id: the step counts each reply on the user's analytics profile.
 USER = "65f1a2b3c4d5e6f708192a3b"
 
 

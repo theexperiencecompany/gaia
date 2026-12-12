@@ -2,7 +2,7 @@
 
 Step frames are display-only progress artifacts that can show the user's
 logged-in pages, so they must never be persisted as base64 in the conversation
-document (Mongo bloat). With credentials they go to a Cloudflare R2 bucket and
+document (row bloat). With credentials they go to a Cloudflare R2 bucket and
 are referenced by their public URL, which is the only thing persisted; R2 is on
 Cloudflare's edge and free-tier, and the upload runs off the browser loop's
 critical path (cards.py). Without credentials they go to Redis and

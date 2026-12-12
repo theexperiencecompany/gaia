@@ -23,6 +23,7 @@ from app.constants.calendar import DEFAULT_CALENDAR_COLOR, DEFAULT_EVENT_DURATIO
 from app.constants.log_tags import LogTag
 from app.db.repositories.users import user_repository
 from app.decorators import with_doc
+from app.models.agent_config import home_timezone_from_config
 from app.models.agent_models import current_stream_writer, read_agent_configurable
 from app.models.calendar_models import (
     AddRecurrenceInput,
@@ -71,7 +72,7 @@ from app.utils.calendar_utils import calendar_events_endpoint
 from app.utils.concurrency import ContextThreadPoolExecutor, run_on_captured_loop
 from app.utils.context_utils import execute_tool
 from app.utils.errors import AppError
-from app.utils.timezone import Timezone, home_timezone_from_config
+from app.utils.timezone import Timezone
 from shared.py.wide_events import log
 
 CALENDAR_TOOLKIT = "GOOGLECALENDAR"
@@ -86,10 +87,10 @@ def _run_sync(coro: Coroutine[object, object, _T], *, timeout: float | None = No
     """Run an async service call from a synchronous Composio custom-tool body.
 
     The custom tools call async services (calendar_service, user_service) that
-    drive the loop-bound Motor client. In production the tool runs on a worker
+    drive the loop-bound async database engine. In production the tool runs on a worker
     thread with no running loop of its own, so the coroutine is dispatched onto
     the server loop the client was built on — ``asyncio.run`` there would spin a
-    fresh loop and make Motor raise "attached to a different loop". When the tool
+    fresh loop and make the engine raise "attached to a different loop". When the tool
     is already inside a running loop (nested-loop test harnesses), that loop can't
     be blocked, so the coroutine is offloaded to a fresh thread + loop.
     """
@@ -186,19 +187,9 @@ async def get_effective_timezone(user_id: str) -> tzinfo | None:
             error_type=type(e).__name__,
         )
         return None
-    raw = user.timezone if user else None
-    if not raw:
+    if user is None or not user.timezone:
         return None
-    # try_parse, not parse: parse falls back to UTC, which would silently book
-    # a naive time at UTC instead of rejecting it.
-    parsed = Timezone.try_parse(raw)
-    if parsed is None:
-        log.warning(
-            f"{LogTag.TOOL} Could not parse stored home timezone",
-            error_type="unrecognized_timezone",
-        )
-        return None
-    return parsed.tzinfo
+    return Timezone.parse_strict(user.timezone).tzinfo
 
 
 def _parse_event_datetimes(event: SingleEventInput) -> tuple[datetime, datetime | None]:
@@ -325,9 +316,8 @@ def register_calendar_custom_tools(composio: Composio) -> list[str]:
             )
             user_timezone = None
 
-        # Timezone.parse is offset-safe (a stored ±HH:MM home zone makes
-        # zoneinfo.ZoneInfo raise) and normalizes None/blank to UTC.
-        home_tz = Timezone.parse(user_timezone)
+        # Offset-safe (a stored ±HH:MM home zone makes zoneinfo.ZoneInfo raise); None is UTC.
+        home_tz = Timezone.parse_strict(user_timezone)
         tz = home_tz.tzinfo
         user_timezone = home_tz.value
 

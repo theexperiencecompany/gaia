@@ -27,7 +27,7 @@ from app.services.briefing.scouts.memory import remember
 
 USER_ID = make_user_id()
 NOW = datetime(2026, 10, 22, 6, 0, tzinfo=UTC)
-CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW, date_str="2026-10-22", day_of_year=295)
+CLOCK = UserClock(tz=ZoneInfo("UTC"), now_local=NOW)
 
 
 def _signal(external_id: str, *, app: str = "Linear", state: str | None = "Todo") -> Signal:
@@ -181,9 +181,7 @@ class TestDaysAreTheUsers:
     def test_ago_and_due_dates_are_counted_on_the_users_own_days(self) -> None:
         """Regression: a Kolkata user's item created at 1:30 AM local read as created yesterday."""
         kolkata = ZoneInfo("Asia/Kolkata")
-        clock = UserClock(
-            tz=kolkata, now_local=NOW.astimezone(kolkata), date_str="2026-10-22", day_of_year=295
-        )
+        clock = UserClock(tz=kolkata, now_local=NOW.astimezone(kolkata))
         signal = _signal("11").model_copy(
             update={
                 "created_at": datetime(2026, 10, 21, 20, 0, tzinfo=UTC),
@@ -281,7 +279,9 @@ async def test_the_rows_a_first_learn_reads_are_its_baseline_and_a_replays_are_n
         AsyncMock(side_effect=lambda _u, sent, _n: [RememberedSignal(signal=s) for s in sent]),
     )
 
-    signals = await scout_service.scout_signals(UserDocument(id=USER_ID), NOW)
+    signals = await scout_service.scout_signals(
+        UserDocument(email="user@example.com", id=USER_ID), NOW
+    )
 
     assert [(r.signal.external_id, r.baseline) for r in signals.remembered] == [
         ("old", True),

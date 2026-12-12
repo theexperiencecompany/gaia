@@ -1,36 +1,42 @@
-"""Repository for the subscriptions collection.
+"""Repository for the subscriptions table.
 
-Global (webhook updates key on dodo_subscription_id with no user in scope) —
-user_id is a plain field with named finders. Identity is Mongo's _id so
-the status endpoint keeps returning the same id it always did; the Dodo-keyed
-paths are named methods. updated_at is snake_case, so the base stamps it on
-every write automatically.
+Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a plain
+column with named finders. Identity is the row id, so the status endpoint keeps returning the id
+it always did; the Dodo-keyed paths are named methods.
 """
 
 from datetime import datetime
 
-from app.db.repositories.base import MongoRepository
-from app.models.payment_models import SubscriptionDocument, SubscriptionUpdate
+from sqlalchemy import or_
+
+from app.db.repositories.postgres_base import DESCENDING, PostgresRepository
+from app.db.tables.billing import SubscriptionRow
+from app.models.payment_models import SubscriptionDocument, SubscriptionStatus, SubscriptionUpdate
+
+_ACTIVE = SubscriptionRow.status == SubscriptionStatus.ACTIVE.value
 
 
-class SubscriptionsRepository(MongoRepository[SubscriptionDocument, SubscriptionUpdate]):
-    collection_name = "subscriptions"
+class SubscriptionsRepository(PostgresRepository[SubscriptionDocument, SubscriptionUpdate]):
+    table = SubscriptionRow
     document_model = SubscriptionDocument
     update_model = SubscriptionUpdate
     uses_object_id = True
 
+    async def list_all(self) -> list[SubscriptionDocument]:
+        """Every subscription row, for an operator backfill that reads them all."""
+        return await self._find()
+
     async def get_active_for_user(self, user_id: str) -> SubscriptionDocument | None:
-        return await self._find_one({"user_id": user_id, "status": "active"})
+        return await self._find_one(SubscriptionRow.user_id == user_id, _ACTIVE)
 
     async def active_user_ids(self) -> list[str]:
         """Every user id with an active subscription: the scan set of a sweep over paying users."""
-        return await self._distinct("user_id", {"status": "active"})
+        return await self._distinct("user_id", _ACTIVE)
 
     async def get_latest_active_for_user(self, user_id: str) -> SubscriptionDocument | None:
-        found = await self._find(
-            {"user_id": user_id, "status": "active"}, sort=[("created_at", -1)], limit=1
+        return await self._find_one(
+            SubscriptionRow.user_id == user_id, _ACTIVE, sort=[("created_at", DESCENDING)]
         )
-        return found[0] if found else None
 
     async def list_for_user(self, user_id: str) -> list[SubscriptionDocument]:
         """Every subscription this user has ever had, newest first.
@@ -38,25 +44,28 @@ class SubscriptionsRepository(MongoRepository[SubscriptionDocument, Subscription
         Not filtered by status: payment history must still show the charges from a
         subscription that has since been cancelled or expired.
         """
-        return await self._find({"user_id": user_id}, sort=[("created_at", -1)])
+        return await self._find(
+            SubscriptionRow.user_id == user_id, sort=[("created_at", DESCENDING)]
+        )
 
     async def has_any_for_user(self, user_id: str) -> bool:
         """Whether this user has ever had a subscription, in any status.
 
-        Distinguishes a lapsed subscriber from someone who has never paid — the
-        paywall shows different copy for each.
+        Distinguishes a lapsed subscriber from someone who has never paid; the paywall shows
+        different copy for each.
         """
-        return await self._find_one({"user_id": user_id}) is not None
+        return await self._exists(SubscriptionRow.user_id == user_id)
 
     async def delete_all_for_user(self, user_id: str) -> int:
-        """Drop every subscription record of one user, any status; returns the count.
+        """Drop every subscription row of one user, any status; returns the count.
 
-        The local reset tool's way back to the paywall. Nothing in the product
-        calls this: a real cancellation keeps its history."""
-        return await self._delete_many({"user_id": user_id})
+        The local reset tool's way back to the paywall. Nothing in the product calls this:
+        a real cancellation keeps its history.
+        """
+        return await self._delete_where(SubscriptionRow.user_id == user_id)
 
     async def get_by_dodo_id(self, dodo_subscription_id: str) -> SubscriptionDocument | None:
-        return await self._find_one({"dodo_subscription_id": dodo_subscription_id})
+        return await self._find_one(SubscriptionRow.dodo_subscription_id == dodo_subscription_id)
 
     async def apply_update_by_dodo_id(
         self,
@@ -65,28 +74,22 @@ class SubscriptionsRepository(MongoRepository[SubscriptionDocument, Subscription
         *,
         if_not_newer_than: datetime,
     ) -> bool:
-        """Apply a $set patch to the subscription with this Dodo id, returning whether one matched.
+        """Apply update to the subscription with this Dodo id, returning whether one qualified.
 
-        Only the fields the caller actually set are written (exclude_unset), so
-        an untouched field is never overwritten with its default. if_not_newer_than
-        is part of the filter: the write lands only while the stored last_event_at
-        is no newer, so False also means a newer event applied in between.
+        Only the fields the caller set are written. if_not_newer_than is a condition of the
+        UPDATE itself: the write lands only while the stored last_event_at is no newer, so
+        False also means a newer event applied in between. A row that has never carried an
+        event has nothing to be older than, so it always qualifies.
         """
-        set_fields = update.model_dump(exclude_unset=True)
-        if not set_fields:
+        if not update.model_fields_set:
             return False
-        updated = await self._apply_raw_update(
-            {"dodo_subscription_id": dodo_subscription_id},
-            {"$set": set_fields},
-            # A row that has never carried an event (created before the field
-            # existed) has nothing to be older than, so it always qualifies.
-            extra_filter={
-                "$or": [
-                    {"last_event_at": None},
-                    {"last_event_at": {"$lte": if_not_newer_than}},
-                ]
-            },
-            return_document=False,
+        updated = await self._update_one(
+            update,
+            SubscriptionRow.dodo_subscription_id == dodo_subscription_id,
+            or_(
+                SubscriptionRow.last_event_at.is_(None),
+                SubscriptionRow.last_event_at <= if_not_newer_than,
+            ),
         )
         return updated is not None
 

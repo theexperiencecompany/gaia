@@ -5,9 +5,11 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
+from pydantic import ValidationError
 import pytest
 from tests.briefing_factories import make_briefing_payload
 from tests.factories import make_user_id
+from tests.helpers import value_error_match
 import time_machine
 
 from app.constants.briefing import (
@@ -53,7 +55,9 @@ class _Seams:
 def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
     user_id = make_user_id()
     s = _Seams(
-        user=UserDocument(id=user_id, created_at=_NOW - timedelta(days=60)),
+        user=UserDocument(
+            email="user@example.com", id=user_id, created_at=_NOW - timedelta(days=60)
+        ),
         state=BriefingStateDocument(user_id=user_id),
         workflow=MagicMock(id="wf_daily", activated=True),
         last_active_at=_NOW - timedelta(hours=1),
@@ -91,10 +95,10 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
         return (
             [
                 PendingBriefItemDocument(
-                    id="h1",
+                    id="33112ee14ee469c3eb52fe90",
                     user_id=uid,
                     source=BriefItemSource.WORKFLOW,
-                    source_id="wf_digest",
+                    workflow_id="wf_digest",
                     source_title="Digest",
                     conversation_id="c1",
                     text="Three new leads\nThe longest is from Acme.",
@@ -114,8 +118,8 @@ def seams(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Seams]:
 def _brief(mood: BriefingMood, sent_at: datetime) -> BriefingModel:
     return BriefingModel(
         user_id=make_user_id(),
-        date=sent_at.date().isoformat(),
-        payload=make_briefing_payload(date=sent_at.date().isoformat(), mood=mood),
+        date=sent_at.date(),
+        payload=make_briefing_payload(date=sent_at.date(), mood=mood),
         created_at=sent_at,
     )
 
@@ -219,7 +223,7 @@ class TestReleaseAfterDailyRun:
             seams.user.id,
             "Digest: Three new leads",
         )
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h1"])
+        seams.consume.assert_awaited_once_with(seams.user.id, ["33112ee14ee469c3eb52fe90"])
 
     async def test_a_sent_brief_on_a_live_loop_leaves_the_rest_for_tomorrow(
         self, seams: _Seams
@@ -234,7 +238,7 @@ class TestReleaseOnTellMeNow:
     async def test_moving_a_held_workflow_to_now_releases_what_it_held(self, seams: _Seams) -> None:
         await held.release_on_tell_me_now(seams.user.id, ["wf_digest"], WorkflowDelivery.NOW)
 
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h1"])
+        seams.consume.assert_awaited_once_with(seams.user.id, ["33112ee14ee469c3eb52fe90"])
 
     async def test_moving_another_workflow_to_now_leaves_this_one_held(self, seams: _Seams) -> None:
         await held.release_on_tell_me_now(seams.user.id, ["wf_other"], WorkflowDelivery.NOW)
@@ -252,14 +256,17 @@ class TestReleaseHeldItems:
                 id=held_id,
                 user_id=seams.user.id,
                 source=BriefItemSource.WORKFLOW,
-                source_id=f"wf-{held_id}",
+                workflow_id=f"wf-{held_id}",
                 source_title=title,
                 conversation_id=f"c-{held_id}",
                 text=text,
             )
 
         stored = AsyncMock(
-            return_value=[doc("h2", "Digest", "Three new leads"), doc("h1", "Invoices", "All paid")]
+            return_value=[
+                doc("f998fe06afa0cfbe73e0449d", "Digest", "Three new leads"),
+                doc("33112ee14ee469c3eb52fe90", "Invoices", "All paid"),
+            ]
         )
         monkeypatch.setattr(pending_brief_items_repository, "list_for_user", stored)
 
@@ -267,6 +274,34 @@ class TestReleaseHeldItems:
 
         stored.assert_awaited_once_with(seams.user.id, sort=[("created_at", 1)])
         request = seams.notify.await_args.args[0]
-        assert request.id == notification_id(seams.user.id, "held_release", "h1,h2")
+        assert request.id == notification_id(
+            seams.user.id, "held_release", "33112ee14ee469c3eb52fe90,f998fe06afa0cfbe73e0449d"
+        )
         assert request.content.body == "Digest: Three new leads\nInvoices: All paid"
-        seams.consume.assert_awaited_once_with(seams.user.id, ["h2", "h1"])
+        seams.consume.assert_awaited_once_with(
+            seams.user.id, ["f998fe06afa0cfbe73e0449d", "33112ee14ee469c3eb52fe90"]
+        )
+
+
+@pytest.mark.unit
+class TestPendingBriefItemNamesOnlyItsOwnSource:
+    @pytest.mark.parametrize(
+        ("source", "workflow_id", "todo_id", "message"),
+        [
+            (BriefItemSource.TODO, "x1", None, "workflow_id belongs to a workflow's item"),
+            (BriefItemSource.WORKFLOW, None, "x1", "todo_id belongs to a todo's item"),
+        ],
+    )
+    def test_an_item_naming_the_other_sources_id_is_refused(
+        self, source: BriefItemSource, workflow_id: str | None, todo_id: str | None, message: str
+    ) -> None:
+        with pytest.raises(ValidationError, match=value_error_match(message)):
+            PendingBriefItemDocument(
+                user_id=make_user_id(),
+                source=source,
+                source_title="Digest",
+                conversation_id="c1",
+                text="Three new leads",
+                workflow_id=workflow_id,
+                todo_id=todo_id,
+            )

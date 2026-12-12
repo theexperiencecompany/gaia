@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import call
 
 import pytest
@@ -34,6 +34,7 @@ from tests.briefing_run_world import (
     tracked,
     weekly_reply,
 )
+from tests.factories import stable_object_id
 from tests.helpers import captured_wide_event
 
 from app.agents.llm.client import metered_config
@@ -212,7 +213,9 @@ class TestAWeeklyDigest:
         self, world: World
     ) -> None:
         """The weekly passed no recent lines and the daily read only dailies."""
-        world.briefs_read([stored_brief("2026-10-13", BriefForm.EDITION, headline="A good week")])
+        world.briefs_read(
+            [stored_brief(date(2026, 10, 13), BriefForm.EDITION, headline="A good week")]
+        )
         world.replies = [weekly_reply(), weekly_reply(headline="A full week")]
 
         await run_brief(USER, BriefingKind.WEEKLY)
@@ -257,7 +260,11 @@ class TestAWeeklyDigest:
         a_full_week(world)
         world.scouts = [*scouted(LOGIN), skipped("Notion")]
         world.briefs_read(
-            [stored_brief("2026-10-13", BriefForm.EDITION, message="Priya replied overnight.")]
+            [
+                stored_brief(
+                    date(2026, 10, 13), BriefForm.EDITION, message="Priya replied overnight."
+                )
+            ]
         )
         world.memory = [remembered("ENG-12", "In Progress")]
         world.todos.add(
@@ -294,7 +301,9 @@ class TestAWeeklyDigest:
         assert counts[CountName.OPEN_TODOS] == 1
         assert CountName.OVERDUE_TODOS not in counts
         assert world.fact("File the VAT return").time == "Thu Oct 15"
-        world.mint.assert_any_await(USER, ShortLinkTargetType.TODO_DELIVERABLE, "g1")
+        world.mint.assert_any_await(
+            USER, ShortLinkTargetType.TODO_DELIVERABLE, stable_object_id("g1")
+        )
         payload = world.stored()
         assert [(u.app, u.reason) for u in payload.sources_unavailable] == [
             ("Notion", ScoutSkipReason.FAILED)
@@ -323,7 +332,7 @@ class TestAWeeklyDigest:
         assert world.writing is not None
         assert world.writing.values.counts[CountName.OVERDUE_TODOS] == 70
         shown = {r.external_id: r.times_shown for r in world.memory}
-        assert (shown["todo:b1"], shown[LOGIN.external_id]) == (1, 1)
+        assert (shown[f"todo:{stable_object_id('b1')}"], shown[LOGIN.external_id]) == (1, 1)
 
     async def test_the_week_is_read_for_this_user_from_monday_in_one_window(
         self, world: World

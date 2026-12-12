@@ -34,6 +34,7 @@ from app.services.analytics_service import capture
 from app.services.scheduler_metrics import ScheduledTaskKind
 from app.services.scheduler_service import BaseSchedulerService
 from app.utils.cron_utils import get_next_run_time
+from app.utils.errors import ReminderNotArmedError
 from app.utils.occurrence import occurrence_stamp
 from app.utils.redis_lock import DistributedLock
 from app.utils.schedule import InvalidScheduleError, validate_recurring_schedule
@@ -104,7 +105,7 @@ class ReminderScheduler(BaseSchedulerService):
             if not reminder_data.repeat:
                 raise ValueError("scheduled_at must be provided or repeat must be specified")
             first_run = get_next_run_time(
-                reminder_data.repeat, tz=Timezone.parse(reminder_data.timezone)
+                reminder_data.repeat, tz=Timezone.parse_strict(reminder_data.timezone)
             )
         schedule_config = ScheduleConfig(
             repeat=reminder_data.repeat,
@@ -130,17 +131,28 @@ class ReminderScheduler(BaseSchedulerService):
             )
             if twin is not None:
                 log.set_ns("reminder", deduplicated=True, reminder_id=twin.id)
-                return ReminderCreation(reminder_id=twin.id, created=False)
-            created = await reminder_repository.create(reminder)
+                reminder_id, created = twin.id, False
+            else:
+                stored = await reminder_repository.create(reminder)
+                reminder_id, created = stored.id, True
 
-        reminder_id = created.id
-        # Schedule the task using base scheduler
-        await self.schedule_task(reminder_id, schedule_config)
+        # A twin is re-armed too: the job id dedupes an armed one, and a retry after an
+        # unarmed create must not report a reminder that would fire only on the rescan.
+        if not await self.schedule_task(reminder_id, schedule_config):
+            raise ReminderNotArmedError(
+                message="Reminder saved but its job could not be queued",
+                why="the job queue is unavailable",
+                fix="retry; the reminder rescan arms a saved reminder within 30 minutes",
+                status_code=503,
+                meta={"reminder_id": reminder_id},
+            )
+        if not created:
+            return ReminderCreation(reminder_id=reminder_id, created=False)
 
         log.info(
             "Created and scheduled reminder for",
             reminder_id=reminder_id,
-            scheduled_at=created.scheduled_at,
+            scheduled_at=first_run,
         )
         capture(UserId(user_id), ReminderCreated(is_recurring=is_recurring))
         return ReminderCreation(reminder_id=reminder_id, created=True)
@@ -171,10 +183,8 @@ class ReminderScheduler(BaseSchedulerService):
     async def _apply_update(self, reminder_id: str, update: ReminderUpdate, user_id: str) -> bool:
         """Update an existing reminder, rescheduling if scheduled_at changed.
 
-        Returns True when a matching reminder was found. (The prior direct-Mongo path
-        keyed on modified_count and returned False for a no-op update; the
-        repository reports found/not-found, so an idempotent no-op now succeeds —
-        the correct outcome.)
+        Returns True when a matching reminder was found; an idempotent no-op update
+        still succeeds.
         """
         log.set(reminder_id=reminder_id, reminder_user_id=user_id)
 
@@ -206,7 +216,9 @@ class ReminderScheduler(BaseSchedulerService):
         update = ReminderUpdate(status=ReminderStatus.SCHEDULED, pause_reason=None)
         if reminder.repeat:
             validate_recurring_schedule(reminder.repeat)
-            next_run = get_next_run_time(reminder.repeat, tz=Timezone.parse(reminder.timezone))
+            next_run = get_next_run_time(
+                reminder.repeat, tz=Timezone.parse_strict(reminder.timezone)
+            )
             if self._should_continue_recurring(reminder, reminder.occurrence_count, next_run):
                 update.scheduled_at = next_run
             else:
@@ -286,7 +298,7 @@ class ReminderScheduler(BaseSchedulerService):
             # Import here to avoid circular imports
             # Deferred import: breaks circular import: app.tasks.reminder_tasks reaches back into this service
             from app.tasks.reminder_tasks import (  # noqa: PLC0415 -- deferred
-                execute_reminder_by_agent,
+                execute_reminder,
             )
 
             # Ensure task is a ReminderModel
@@ -295,7 +307,7 @@ class ReminderScheduler(BaseSchedulerService):
                     outcome=TaskOutcome.FAILED, message="Task is not a ReminderModel"
                 )
 
-            outcome = await execute_reminder_by_agent(task)
+            outcome = await execute_reminder(task)
 
             return TaskExecutionResult(
                 outcome=outcome, message=f"Reminder {task.id}: {outcome.value}"

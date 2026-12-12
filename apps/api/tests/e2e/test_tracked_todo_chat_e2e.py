@@ -3,7 +3,7 @@
 Real: the worker's run step and task, the chat's get-or-create on the real unique
 index, the executor lock and stream on Redis, the compiled graphs on the Postgres
 checkpointer, the HIL ledger and its decision route, delivery and the HTTP routes,
-all on real Mongo. Substituted: both graphs' model (scripted), the tool store, the
+all on real Postgres and Redis. Substituted: both graphs' model (scripted), the tool store, the
 memory engine, the follow-up chip generator and the WebSocket fan-out (recorded).
 
 Not exercised: a real LLM, an ARQ worker picking jobs up (they are read off the
@@ -26,13 +26,13 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from arq.connections import ArqRedis
-from bson import ObjectId
 from fastapi import FastAPI
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
-from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import PrivateAttr
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.background.todo_run import TodoRunFailedError
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -46,7 +46,10 @@ from app.constants.todos import (
 )
 from app.constants.triggers import GMAIL_NEW_MESSAGE_TRIGGER_NAME
 from app.constants.workflows import WorkflowDelivery
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.conversation_log_models import (
     Entry,
@@ -58,7 +61,7 @@ from app.models.conversation_log_models import (
     WorkOutcome,
 )
 from app.models.conversation_send_models import SendMessageRequest
-from app.models.hil_models import HILPreferences
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument, TodoUpdate
 from app.models.trigger_subscription_models import (
     ConditionOperator,
@@ -68,7 +71,7 @@ from app.models.trigger_subscription_models import (
     TriggerOrigin,
     TriggerSubscription,
 )
-from app.models.user_models import AuthenticatedUser
+from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.conversation.send import submit_message
 from app.services.conversation_service import (
     create_conversation_service,
@@ -91,7 +94,7 @@ from tests.helpers import stored_conversation
 
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.usefixtures("conversation_indexes", "offline_todo_seams"),
+    pytest.mark.usefixtures("offline_todo_seams"),
 ]
 
 TITLE = "Watch the staging deploy"
@@ -152,9 +155,30 @@ async def _run(todo_id: str, owner: AuthenticatedUser) -> None:
     await _execute_on_executor(doc, user_tz=Timezone.utc(), user_data=owner)
 
 
-async def _chat_of(mongo_db: AsyncIOMotorDatabase, todo_id: str) -> dict[str, Any]:
-    (chat,) = await mongo_db["conversations"].find({"todo_id": todo_id}).to_list(None)
-    stored = await stored_conversation(mongo_db["conversations"], chat["conversation_id"])
+async def _chats(engine: AsyncEngine, sql: str, **params: object) -> list[tuple[str, str]]:
+    """Return the (conversation_id, user_id) of each conversation the WHERE clause in sql matches."""
+    async with engine.connect() as connection:
+        found = await connection.execute(text(sql), params)
+        return [(str(row.conversation_id), str(row.user_id)) for row in found]
+
+
+async def _chats_of_todos(engine: AsyncEngine, *todo_ids: str | None) -> list[tuple[str, str]]:
+    return await _chats(
+        engine,
+        "SELECT conversation_id, user_id FROM conversations WHERE todo_id = ANY(:t)",
+        t=list(todo_ids),
+    )
+
+
+async def _chats_of_user(engine: AsyncEngine, user_id: str) -> list[tuple[str, str]]:
+    return await _chats(
+        engine, "SELECT conversation_id, user_id FROM conversations WHERE user_id = :u", u=user_id
+    )
+
+
+async def _chat_of(engine: AsyncEngine, todo_id: str) -> dict[str, Any]:
+    ((conversation_id, _),) = await _chats_of_todos(engine, todo_id)
+    stored = await stored_conversation(conversation_id)
     assert stored is not None
     return stored
 
@@ -166,10 +190,10 @@ async def _follow_up(conversation_id: str, owner: AuthenticatedUser, message: st
     await drain_background_runs()
 
 
-async def _shown(mongo_db: AsyncIOMotorDatabase, todo_id: str) -> list[Entry]:
+async def _shown(engine: AsyncEngine, todo_id: str) -> list[Entry]:
     """Return what a device opening the todo's chat receives: the events route's replay of its log."""
-    (chat,) = await mongo_db["conversations"].find({"todo_id": todo_id}).to_list(None)
-    return await replayed(chat["conversation_id"], chat["user_id"])
+    ((conversation_id, user_id),) = await _chats_of_todos(engine, todo_id)
+    return await replayed(conversation_id, user_id)
 
 
 def _finished(shown: Sequence[Entry]) -> list[WorkFinished]:
@@ -197,17 +221,16 @@ def _card_tool_names(tool_data: Sequence[Mapping[str, Any]]) -> list[str]:
     ]
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestARunLandsInTheTodosOwnChat:
     async def test_the_run_streams_into_the_chat_and_its_report_stays_there(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
 
         async with open_stack(executor=executor_run(REPORT), comms=[NARRATED]):
             await _run(todo_id, owner)
 
-        chat = await _chat_of(mongo_db, todo_id)
+        chat = await _chat_of(pg_engine, todo_id)
         conversation_id = chat["conversation_id"]
         assert chat["user_id"] == owner.user_id
         assert chat["description"] == TITLE
@@ -216,7 +239,7 @@ class TestARunLandsInTheTodosOwnChat:
         assert not chat.get("is_system_generated")
 
         # What woke the run leads the chat, then the work and the write-up that narrates it.
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         assert [entry.kind for entry in shown] == [
             "todo_woke",
             "work_started",
@@ -235,8 +258,7 @@ class TestARunLandsInTheTodosOwnChat:
         assert woke.id in settled.answers
 
         # What reaches the user is comms' write-up, in the app since no chat app is linked.
-        note = await mongo_db["notifications"].find_one({"user_id": owner.user_id})
-        assert note is not None
+        [note] = await notification_repository.list_for_user(owner.user_id)
         assert NARRATED in str(note)
         todo = await todo_repository.get_by_id(todo_id)
         assert todo is not None and todo.activity_content is not None
@@ -244,7 +266,7 @@ class TestARunLandsInTheTodosOwnChat:
         assert "result sent as an in-app notification" in todo.activity_content
 
     async def test_every_run_reuses_the_chat_on_a_fresh_execution_thread(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
 
@@ -253,14 +275,14 @@ class TestARunLandsInTheTodosOwnChat:
             comms=[NARRATED, NARRATED],
         ) as stack:
             await _run(todo_id, owner)
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             first_threads = await stack.threads_of(conversation_id)
             await _run(todo_id, owner)
             second_threads = await stack.threads_of(conversation_id)
 
-        chat = await _chat_of(mongo_db, todo_id)
+        chat = await _chat_of(pg_engine, todo_id)
         assert chat["conversation_id"] == conversation_id
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         assert _wake_kinds(shown) == [TodoWakeKind.SCHEDULE.value] * 2
         assert _reports(shown) == [REPORT, SECOND_REPORT]
         assert [reply.text for reply in _write_ups(shown)] == [NARRATED, NARRATED]
@@ -275,7 +297,7 @@ class TestARunLandsInTheTodosOwnChat:
         assert second_threads[conversation_id] == first_threads[conversation_id]
 
     async def test_a_failed_run_is_kept_in_the_chat_as_its_error_and_fails_the_attempt(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
 
@@ -283,31 +305,30 @@ class TestARunLandsInTheTodosOwnChat:
             with pytest.raises(TodoRunFailedError):
                 await _run(todo_id, owner)
 
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         (failed,) = _finished(shown)
         assert failed.outcome is WorkOutcome.FAILED and failed.report
         (settled,) = [entry for entry in shown if isinstance(entry, ReplySettled)]
         assert settled.narrates == (failed.task_id,) and settled.outcome is ReplyOutcome.FAILED
         # A failed run tells the user nothing yet: the worker's retry ladder owns it.
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         todo = await todo_repository.get_by_id(todo_id)
         assert todo is not None and todo.activity_content is not None
         assert f"[{TodoActivityEvent.RUN_FAILED.value}]" in todo.activity_content
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestTheChatIsHiddenButOpensFromItsTodo:
     async def test_never_listed_or_searched_but_opened_and_synced_from_the_todo(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
         async with open_stack(executor=executor_run(REPORT), comms=[NARRATED]):
             await _run(todo_id, owner)
-        conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+        conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
 
         listed = await client.get("/api/v1/conversations", params={"limit": 50})
         assert listed.status_code == 200
@@ -326,7 +347,7 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
         )
         (row,) = synced.json()["conversations"]
         assert row["todo_id"] == todo_id
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         assert _reports(shown) == [REPORT]
         assert [reply.text for reply in _write_ups(shown)] == [NARRATED]
 
@@ -334,7 +355,7 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
@@ -345,12 +366,12 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
             await _run(todo_id, owner)
 
         assert first == again
-        chat = await _chat_of(mongo_db, todo_id)
+        chat = await _chat_of(pg_engine, todo_id)
         assert chat["conversation_id"] == first["conversation_id"]
-        assert _reports(await _shown(mongo_db, todo_id)) == [REPORT]
+        assert _reports(await _shown(pg_engine, todo_id)) == [REPORT]
 
     async def test_concurrent_first_opens_make_exactly_one_chat(
-        self, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         """An Open-chat tap racing the todo's first run: the unique index lets one create win."""
         todo_id = await _new_tracked_todo(owner)
@@ -360,13 +381,17 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
         )
 
         assert len(set(ids)) == 1
-        assert await mongo_db["conversations"].count_documents({"todo_id": todo_id}) == 1
+        assert len(await _chats_of_todos(pg_engine, todo_id)) == 1
 
     async def test_only_a_tracked_todo_of_the_callers_own_has_a_chat(
-        self, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase, client: AsyncClient
+        self, owner: AuthenticatedUser, pg_engine: AsyncEngine, client: AsyncClient
     ) -> None:
         plain = await todo_repository.create(
             TodoDocument(user_id=owner.user_id, title="Buy milk", labels=[])
+        )
+        await user_repository.delete(FAKE_USER_2.user_id)
+        await user_repository.create(
+            UserDocument(id=FAKE_USER_2.user_id, email=FAKE_USER_2.email, name=FAKE_USER_2.name)
         )
         foreign = await todo_repository.create(
             TodoDocument(
@@ -380,25 +405,19 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
             untracked = await client.post(f"/api/v1/todos/{plain.id}/conversation")
             not_theirs = await client.post(f"/api/v1/todos/{foreign.id}/conversation")
         finally:
-            await mongo_db["todos"].delete_many({"user_id": FAKE_USER_2.user_id})
+            await user_repository.delete(FAKE_USER_2.user_id)
 
         assert (untracked.status_code, untracked.json()["code"]) == (409, "todo_not_tracked")
         assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "todo_not_found")
-        assert (
-            await mongo_db["conversations"].count_documents(
-                {"todo_id": {"$in": [plain.id, foreign.id]}}
-            )
-            == 0
-        )
+        assert await _chats_of_todos(pg_engine, plain.id, foreign.id) == []
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestWhatTheUserSeesOutlivesTheExecutionState:
     async def test_after_every_checkpoint_is_wiped_the_history_stays_and_a_follow_up_works(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
@@ -406,7 +425,7 @@ class TestWhatTheUserSeesOutlivesTheExecutionState:
             executor=executor_run(REPORT), comms=[NARRATED, FOLLOW_UP_REPLY]
         ) as stack:
             await _run(todo_id, owner)
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
 
             await stack.wipe_threads_of(conversation_id)
             assert await stack.threads_of(conversation_id) == {}
@@ -416,7 +435,7 @@ class TestWhatTheUserSeesOutlivesTheExecutionState:
                 json={"conversations": [{"conversation_id": conversation_id}]},
             )
             assert synced.status_code == 200
-            assert _reports(await _shown(mongo_db, todo_id)) == [REPORT]
+            assert _reports(await _shown(pg_engine, todo_id)) == [REPORT]
 
             await _follow_up(conversation_id, owner, "is it still green?")
 
@@ -425,7 +444,7 @@ class TestWhatTheUserSeesOutlivesTheExecutionState:
         assert "ACTIVE TODO" in prompt
         assert f"id: {todo_id}" in prompt
 
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         (asked,) = [entry for entry in shown if isinstance(entry, UserMessage)]
         assert asked.text == "is it still green?"
         assert _write_ups(shown)[-1].text == FOLLOW_UP_REPLY
@@ -472,11 +491,10 @@ async def _watching_thread_todo(owner: AuthenticatedUser) -> tuple[str, TriggerS
     return todo_id, watch
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestAThreadTodoThatResolvesItself:
     @pytest.mark.regression
     async def test_its_report_is_judged_as_a_watchers_not_sent_as_a_one_time_answer(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         """Regression: completing a todo tore its watch down before delivery read it."""
         todo_id, watch = await _watching_thread_todo(owner)
@@ -514,7 +532,6 @@ class TestAThreadTodoThatResolvesItself:
         assert "This todo runs once" not in delivery
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestAFollowUpKnowsTheRunsAboveIt:
     @pytest.mark.parametrize(
         "delivery", [WorkflowDelivery.NOW, WorkflowDelivery.SILENT], ids=["told", "not-told"]
@@ -523,7 +540,7 @@ class TestAFollowUpKnowsTheRunsAboveIt:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         delivery: WorkflowDelivery,
     ) -> None:
         """Regression: a run the user was not told of left its report only in the chat's history, so asking about it got an answer that never saw it."""
@@ -540,22 +557,22 @@ class TestAFollowUpKnowsTheRunsAboveIt:
 
         async with open_stack(executor=executor_run(REPORT), comms=comms) as stack:
             await _run(todo_id, owner)
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             await _follow_up(conversation_id, owner, "what did the second check find?")
 
         prompt = " ".join(str(m.content) for m in stack.comms_model.chat_messages_log[-1])
         assert REPORT in prompt
 
     async def test_a_follow_up_is_shown_the_failure_the_chat_shows(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
 
         async with open_stack(executor=FailingModel(responses=[])):
             with pytest.raises(TodoRunFailedError):
                 await _run(todo_id, owner)
-        chat = await _chat_of(mongo_db, todo_id)
-        (failed,) = _finished(await _shown(mongo_db, todo_id))
+        chat = await _chat_of(pg_engine, todo_id)
+        (failed,) = _finished(await _shown(pg_engine, todo_id))
         async with open_stack(executor=[], comms=[FOLLOW_UP_REPLY]) as stack:
             await _follow_up(chat["conversation_id"], owner, "why did it fail?")
 
@@ -563,25 +580,24 @@ class TestAFollowUpKnowsTheRunsAboveIt:
         assert failed.report in prompt
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestDeletingTheTodoDeletesItsChat:
     async def test_the_chat_and_its_threads_go_with_the_todo(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
         async with open_stack(executor=executor_run(REPORT), comms=[NARRATED]) as stack:
             await _run(todo_id, owner)
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             assert await stack.threads_of(conversation_id) != {}
 
             deleted = await client.delete(f"/api/v1/todos/{todo_id}")
 
             assert deleted.status_code == 204
-            assert await mongo_db["conversations"].count_documents({"todo_id": todo_id}) == 0
+            assert await _chats_of_todos(pg_engine, todo_id) == []
             assert await stack.threads_of(conversation_id) == {}
         reopened = await client.post(f"/api/v1/todos/{todo_id}/conversation")
         assert reopened.status_code == 404
@@ -685,22 +701,15 @@ def redeem() -> Any:
     )
 
 
-async def ask_before(mongo_db: AsyncIOMotorDatabase, tool_name: str) -> None:
+async def ask_before(tool_name: str) -> None:
     """Set the owner to be asked before every call of the tool, as their HIL settings would."""
-    await mongo_db["users"].update_one(
-        {"_id": ObjectId(FAKE_USER.user_id)},
-        {
-            "$set": {
-                "hil_preferences": HILPreferences(
-                    mode="always_ask", tool_overrides={tool_name: True}
-                ).model_dump()
-            }
-        },
+    await user_repository.set_hil_preference_fields(
+        FAKE_USER.user_id, mode="always_ask", tool_overrides={tool_name: True}
     )
 
 
-async def _only_approval(mongo_db: AsyncIOMotorDatabase) -> dict[str, Any]:
-    (row,) = await mongo_db["approval_ledger"].find({"user_id": FAKE_USER.user_id}).to_list(None)
+async def _only_approval() -> ApprovalLedgerDocument:
+    (row,) = await approval_ledger_repository.list_pending_for_user(FAKE_USER.user_id)
     return row
 
 
@@ -729,30 +738,29 @@ def _signed_in_as(test_app: FastAPI, user: AuthenticatedUser) -> Iterator[None]:
         test_app.dependency_overrides[get_current_user] = original
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
     async def test_approving_runs_the_call_and_continues_the_run_in_its_chat_and_thread(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
         worker_pool: ArqRedis,
     ) -> None:
         """Regression for 435eb0d18b: one tap starts exactly one continuation, the owner's resume, which carries the ticket."""
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         todo_id = await _new_tracked_todo(owner)
         executor = gated_run([redeem(), DRAWN])
 
         async with open_stack(executor=executor, comms=[NARRATED] * 2) as stack:
             await _run(todo_id, owner)
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
-            row = await _only_approval(mongo_db)
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
+            row = await _only_approval()
             parked = (await client.get(f"/api/v1/todos/{todo_id}")).json()["pending_approval"]
             parked_threads = await stack.threads_of(conversation_id)
 
             decided = await client.post(
-                f"/api/v1/approvals/{row['approval_id']}/decision", json={"decision": "approve"}
+                f"/api/v1/approvals/{row.approval_id}/decision", json={"decision": "approve"}
             )
             await drain_background_runs()
             (enqueued,) = await _queued_resumes(worker_pool)
@@ -762,12 +770,12 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
             after = (await client.get(f"/api/v1/todos/{todo_id}")).json()["pending_approval"]
 
         # The approval belongs to the todo's chat, and the todo links to it there.
-        assert (row["conversation_id"], row["owner_run_type"], row["owner_id"]) == (
+        assert (row.conversation_id, row.owner_run_type, row.owner_id) == (
             conversation_id,
             "todo",
             todo_id,
         )
-        assert parked == {"approval_id": row["approval_id"], "conversation_id": conversation_id}
+        assert parked == {"approval_id": row.approval_id, "conversation_id": conversation_id}
         assert decided.json() == {
             "success": True,
             "reason": None,
@@ -776,17 +784,17 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         }
 
         # The approved call ran once, redeemed in the chat by the run the approval started.
-        ledger = await mongo_db["approval_ledger"].find_one({"approval_id": row["approval_id"]})
-        assert ledger is not None and (ledger["outcome"], ledger["action"]) == (
+        ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
+        assert ledger is not None and (ledger.outcome, ledger.action) == (
             "approved",
             "executed",
         )
         # The tap's one continuation: the owner's resume, in the parked chat.
-        assert enqueued == (todo_id, conversation_id, row["approval_id"], row["summary"])
+        assert enqueued == (todo_id, conversation_id, row.approval_id, row.summary)
         assert resumed == f"resumed:{todo_id}"
         assert after is None
 
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         assert _wake_kinds(shown) == [TodoWakeKind.SCHEDULE.value, TodoWakeKind.APPROVAL.value]
         # The parked run, then the resume that redeemed the ticket.
         assert _reports(shown) == [WAITING, DRAWN]
@@ -807,47 +815,46 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
         worker_pool: ArqRedis,
     ) -> None:
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         todo_id = await _new_tracked_todo(owner)
 
         # The completion nudge asks once more; without an answer the script would wrap around
         # and propose the declined call again.
         async with open_stack(executor=gated_run([SKIPPED, SKIPPED]), comms=[NARRATED] * 2):
             await _run(todo_id, owner)
-            row = await _only_approval(mongo_db)
+            row = await _only_approval()
             decided = await client.post(
-                f"/api/v1/approvals/{row['approval_id']}/decision",
+                f"/api/v1/approvals/{row.approval_id}/decision",
                 json={"decision": "deny", "feedback": "not this week"},
             )
             await drain_background_runs()
 
         assert decided.json()["outcome"] == "denied"
-        ledger = await mongo_db["approval_ledger"].find_one({"approval_id": row["approval_id"]})
-        assert ledger is not None and (ledger["outcome"], ledger["action"]) == ("denied", None)
+        ledger = await approval_ledger_repository.get_by_approval_id(row.approval_id)
+        assert ledger is not None and (ledger.outcome, ledger.action) == ("denied", None)
         assert await worker_pool.queued_jobs() == []
         # The run the verdict started told the chat what was skipped.
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         parked, verdict = _reports(shown)
         assert parked == WAITING
         assert verdict.split(NEW_MESSAGE_BREAKER)[0] == SKIPPED
         assert [reply.text for reply in _write_ups(shown)] == [NARRATED] * 2
         assert (
-            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] {row['approval_id']} ('not this week'): "
-            f"skipped {row['summary']}"
+            f"[{TodoActivityEvent.APPROVAL_DENIED.value}] {row.approval_id} ('not this week'): "
+            f"skipped {row.summary}"
         ) in await _activity(todo_id)
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestARunThatFindsItsChatBusyWaits:
     async def test_a_scheduled_run_during_a_follow_up_is_skipped_not_failed(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
         worker_pool: ArqRedis,
         real_redis: Any,
@@ -887,20 +894,19 @@ class TestARunThatFindsItsChatBusyWaits:
         assert f"[{TodoActivityEvent.RUN_FAILED.value}]" not in activity
         assert f"[{TodoActivityEvent.RETRY_SCHEDULED.value}]" not in activity
         # The follow-up the user was having still answered them, in its chat.
-        shown = await _shown(mongo_db, todo_id)
+        shown = await _shown(pg_engine, todo_id)
         (asked,) = [entry for entry in shown if isinstance(entry, UserMessage)]
         assert asked.text == "is it still green?"
         assert _wake_kinds(shown) == []
         assert _write_ups(shown)[-1].text == NARRATED
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestStoppingARunFromItsChat:
     async def test_a_stopped_run_is_logged_stopped_keeps_its_cards_and_is_not_a_success(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
         worker_pool: ArqRedis,
     ) -> None:
@@ -918,7 +924,7 @@ class TestStoppingARunFromItsChat:
                     execute_tracked_todo({}, todo_id, scheduled_for=occurrence_stamp(due))
                 )
                 await after_the_card.reached.wait()
-                conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+                conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
                 stopped = await client.post(f"/api/v1/conversations/{conversation_id}/stop")
                 after_the_card.released.set()
                 result = await running
@@ -932,17 +938,16 @@ class TestStoppingARunFromItsChat:
         assert f"[{TodoActivityEvent.RUN_FINISHED.value}]" not in activity
         assert f"[{TodoActivityEvent.RETRY_SCHEDULED.value}]" not in activity
         # Nothing reached the user: they stopped it.
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         # The cards it already streamed stay in the chat.
-        (stopped_work,) = _finished(await _shown(mongo_db, todo_id))
+        (stopped_work,) = _finished(await _shown(pg_engine, todo_id))
         assert stopped_work.outcome is WorkOutcome.CANCELLED
         assert "create_flowchart" in _card_tool_names(stopped_work.tool_data)
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestTheChatFollowsItsTodo:
     async def test_renaming_the_todo_renames_its_chat(
-        self, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase, client: AsyncClient
+        self, owner: AuthenticatedUser, pg_engine: AsyncEngine, client: AsyncClient
     ) -> None:
         """Regression: the chat kept the todo's first title, so its tab still named the old one."""
         todo_id = await _new_tracked_todo(owner)
@@ -964,20 +969,20 @@ class TestTheChatFollowsItsTodo:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
         async with open_stack(executor=executor_run(REPORT), comms=[NARRATED]):
             await _run(todo_id, owner)
-        conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+        conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
 
         completed = await client.put(f"/api/v1/todos/{todo_id}", json={"completed": True})
         opened = await client.post(f"/api/v1/todos/{todo_id}/conversation")
 
         assert completed.json()["completed"] is True
         assert opened.json() == {"conversation_id": conversation_id}
-        assert _reports(await _shown(mongo_db, todo_id)) == [REPORT]
+        assert _reports(await _shown(pg_engine, todo_id)) == [REPORT]
 
     async def test_starring_the_chat_never_lists_it(
         self, owner: AuthenticatedUser, client: AsyncClient
@@ -996,7 +1001,7 @@ class TestTheChatFollowsItsTodo:
         assert conversation_id not in [c["conversation_id"] for c in listed.json()["conversations"]]
 
     async def test_a_run_the_user_is_not_told_of_still_keeps_its_report_in_the_chat(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         created = await TrackedTodoService.create_tracked_todo(
             owner.user_id, TITLE, delivery=WorkflowDelivery.SILENT, schedule=_daily_watch()
@@ -1005,11 +1010,11 @@ class TestTheChatFollowsItsTodo:
         async with open_stack(executor=executor_run(REPORT), comms=[NARRATED]):
             await _run(created.todo.id, owner)
 
-        assert _reports(await _shown(mongo_db, created.todo.id)) == [REPORT]
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert _reports(await _shown(pg_engine, created.todo.id)) == [REPORT]
+        assert await notification_repository.count_for_user(owner.user_id) == 0
 
     async def test_a_run_comms_keeps_quiet_about_still_keeps_its_report_in_the_chat(
-        self, open_stack: OpenStack, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase
+        self, open_stack: OpenStack, owner: AuthenticatedUser, pg_engine: AsyncEngine
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
 
@@ -1025,15 +1030,14 @@ class TestTheChatFollowsItsTodo:
         ):
             await _run(todo_id, owner)
 
-        assert _reports(await _shown(mongo_db, todo_id)) == [REPORT]
-        assert await mongo_db["notifications"].count_documents({"user_id": owner.user_id}) == 0
+        assert _reports(await _shown(pg_engine, todo_id)) == [REPORT]
+        assert await notification_repository.count_for_user(owner.user_id) == 0
         assert "kept quiet: the write-up found it not worth a message" in await _activity(todo_id)
 
 
-@pytest.mark.usefixtures("mongo_db")
 class TestNoChatOutlivesItsTodo:
     async def test_bulk_deleting_a_parent_deletes_its_and_its_sub_todos_chats(
-        self, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase, client: AsyncClient
+        self, owner: AuthenticatedUser, pg_engine: AsyncEngine, client: AsyncClient
     ) -> None:
         parent = await _new_tracked_todo(owner)
         child = (
@@ -1051,13 +1055,13 @@ class TestNoChatOutlivesItsTodo:
 
         assert deleted.status_code == 200
         assert set(deleted.json()["success"]) == {parent, child}
-        assert await mongo_db["conversations"].count_documents({"user_id": owner.user_id}) == 0
+        assert await _chats_of_user(pg_engine, owner.user_id) == []
 
     async def test_deleting_the_todo_mid_run_resurrects_no_chat(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
     ) -> None:
         todo_id = await _new_tracked_todo(owner)
@@ -1071,12 +1075,12 @@ class TestNoChatOutlivesItsTodo:
             mid_run.released.set()
             await running
 
-        assert await mongo_db["conversations"].count_documents({"user_id": owner.user_id}) == 0
+        assert await _chats_of_user(pg_engine, owner.user_id) == []
         listed = await client.get("/api/v1/conversations", params={"limit": 50})
         assert listed.json()["conversations"] == []
 
     async def test_deleting_all_chats_keeps_the_todos_chats(
-        self, owner: AuthenticatedUser, mongo_db: AsyncIOMotorDatabase, client: AsyncClient
+        self, owner: AuthenticatedUser, pg_engine: AsyncEngine, client: AsyncClient
     ) -> None:
         """Regression: "Delete all conversations" also wiped every hidden todo chat, mid-run or awaiting an approval."""
         todo_id = await _new_tracked_todo(owner)
@@ -1096,13 +1100,12 @@ class TestNoChatOutlivesItsTodo:
         # The sidebar was empty, so there was nothing to delete.
         assert nothing_listed.status_code == 404
         assert deleted.status_code == 200
-        (kept,) = await mongo_db["conversations"].find({"user_id": owner.user_id}).to_list(None)
-        assert kept["conversation_id"] == todo_chat
+        assert await _chats_of_user(pg_engine, owner.user_id) == [(todo_chat, owner.user_id)]
 
     async def test_another_user_can_neither_read_nor_star_the_chat(
         self,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         client: AsyncClient,
         test_app: FastAPI,
     ) -> None:
@@ -1124,5 +1127,5 @@ class TestNoChatOutlivesItsTodo:
         assert read.status_code == 404
         assert synced.json()["conversations"] == []
         assert starred.status_code == 404
-        chat = await _chat_of(mongo_db, todo_id)
+        chat = await _chat_of(pg_engine, todo_id)
         assert not chat.get("starred")

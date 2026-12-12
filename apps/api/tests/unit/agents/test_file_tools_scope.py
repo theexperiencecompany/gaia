@@ -14,7 +14,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.agents.tools.file_tools import search_uploaded_files
-from app.services.files.store import DocumentHit
+from app.db.vector.document_vectors import DocumentHit
 
 CONVERSATION_ID = "conv-abc123"
 EXECUTOR_THREAD_ID = f"executor_{CONVERSATION_ID}"
@@ -35,7 +35,7 @@ def _executor_config() -> dict[str, object]:
 @pytest.mark.unit
 class TestSearchUploadedFilesScope:
     async def test_looks_up_files_by_conversation_id_not_thread_id(self):
-        """The Mongo scope query must receive the conversation id."""
+        """The scope query must receive the conversation id."""
         find_ids = AsyncMock(return_value=[])
         with (
             patch(

@@ -3,27 +3,33 @@
 Each fake holds its rows in memory and answers the run's queries with the repository's own filters
 and order, so the run's real code runs over them in the hermetic unit tier. install() answers every
 public coroutine of a singleton from its fake and fails one the fake does not answer, so nothing
-reaches Mongo. Real store semantics are proven over real Mongo in tests/contracts and
+reaches Postgres. Real store semantics are proven over real Postgres in tests/contracts and
 tests/integration/real.
 """
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
-from datetime import UTC, datetime
+from bisect import bisect_right
+from collections import Counter
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+import datetime as dt
+from datetime import UTC, date, datetime
 import inspect
 from operator import attrgetter
 from typing import Any
 from unittest.mock import _Call, call
 
-from pymongo.errors import DuplicateKeyError
 import pytest
 
 from app.constants.briefing import BriefForm, BriefingBag, BriefingKind
+from app.constants.desk_buckets import DeskBucket
 from app.constants.integrations import IntegrationStatus
+from app.constants.notifications import DeliveryChannelType
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories.errors import AlreadyExistsError
 from app.models.brief_document_models import BriefCardRecord, BriefingModel, DeliveryStep
 from app.models.brief_models import PendingBriefItemDocument
+from app.models.brief_pool_models import RunsPerDay, ThreadActivity
 from app.models.briefing_state_models import (
     BriefingStateDocument,
     BriefingWindDown,
@@ -38,7 +44,7 @@ from app.models.scout_models import Sighted, SignalMemoryDocument
 from app.models.todo_models import ExternalRef, ExternalRefSource, TodoDocument
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
-from app.models.workflow_execution_models import RunMoment, WorkflowExecutionDocument
+from app.models.workflow_execution_models import WorkflowExecutionDocument
 from app.models.workflow_models import WorkflowDocument
 from app.utils.timezone import as_utc
 
@@ -93,7 +99,7 @@ def _newest_first(docs: list[Any], key: Callable[[Any], datetime | None]) -> lis
 
 
 def _limited(docs: list[Any], limit: int) -> list[Any]:
-    """Apply a Mongo limit, where 0 is none."""
+    """Apply a row limit, where 0 is none."""
     return docs[:limit] if limit else docs
 
 
@@ -125,7 +131,7 @@ class InMemoryBriefings(Store):
     def _of(self, user_id: str) -> list[BriefingModel]:
         return [b for b in self.rows.values() if b.user_id == user_id]
 
-    def _find(self, user_id: str, date: str, kind: BriefingKind) -> BriefingModel | None:
+    def _find(self, user_id: str, date: dt.date, kind: BriefingKind) -> BriefingModel | None:
         return next((b for b in self._of(user_id) if (b.date, b.kind) == (date, kind)), None)
 
     async def get(self, briefing_id: str, *, user_id: str) -> BriefingModel | None:
@@ -133,7 +139,7 @@ class InMemoryBriefings(Store):
         return brief.model_copy(deep=True) if brief and brief.user_id == user_id else None
 
     async def get_before_date(
-        self, user_id: str, *, kind: BriefingKind, before_date: str
+        self, user_id: str, *, kind: BriefingKind, before_date: dt.date
     ) -> BriefingModel | None:
         earlier = [b for b in self._of(user_id) if b.kind == kind and b.date < before_date]
         return max(earlier, key=lambda b: b.date).model_copy(deep=True) if earlier else None
@@ -187,7 +193,7 @@ class InMemoryBriefings(Store):
     async def has_daily_briefing(self, user_id: str) -> bool:
         return any(b.kind == BriefingKind.DAILY for b in self._of(user_id))
 
-    async def was_delivered(self, user_id: str, date: str, kind: BriefingKind) -> bool:
+    async def was_delivered(self, user_id: str, date: dt.date, kind: BriefingKind) -> bool:
         brief = self._find(user_id, date, kind)
         return (
             brief is not None
@@ -196,12 +202,12 @@ class InMemoryBriefings(Store):
         )
 
     async def find_for_date(
-        self, user_id: str, date: str, kind: BriefingKind
+        self, user_id: str, date: dt.date, kind: BriefingKind
     ) -> BriefingModel | None:
         brief = self._find(user_id, date, kind)
         return brief.model_copy(deep=True) if brief else None
 
-    async def briefing_id_for(self, user_id: str, date: str, kind: BriefingKind) -> str:
+    async def briefing_id_for(self, user_id: str, date: dt.date, kind: BriefingKind) -> str:
         existing = self._find(user_id, date, kind)
         return existing.id if existing else self.fresh_id
 
@@ -209,7 +215,7 @@ class InMemoryBriefings(Store):
         """Set the payload, link, edition and delivery; a new row starts undelivered and unopened."""
         twin = self._find(brief.user_id, brief.date, brief.kind)
         if twin is not None and twin.id != brief.id:
-            raise DuplicateKeyError("E11000 duplicate key error (user_id, date, kind)")
+            raise AlreadyExistsError("another brief holds (user_id, date, kind)")
         before = self.rows.get(brief.id)
         stored = brief.model_copy(
             update={
@@ -224,7 +230,7 @@ class InMemoryBriefings(Store):
         return stored.model_copy(deep=True)
 
     async def record_step(
-        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[str]
+        self, user_id: str, briefing_id: str, step: DeliveryStep, reached: list[DeliveryChannelType]
     ) -> None:
         brief = self.rows.get(briefing_id)
         if brief is None or brief.user_id != user_id or brief.delivery is None:
@@ -262,9 +268,9 @@ class InMemoryBriefingState(Store):
     async def set_bag(self, user_id: str, bag: BriefingBag, state: ShuffleBag) -> None:
         self.row(user_id).shuffle_bags[BriefingBag(bag)] = state.model_copy(deep=True)
 
-    async def set_idle_day(self, user_id: str, *, idle_days: int, date_str: str) -> None:
+    async def set_idle_day(self, user_id: str, *, idle_days: int, day: date) -> None:
         marker = self._wind_down(user_id)
-        marker.idle_days, marker.date = idle_days, date_str
+        marker.idle_days, marker.date = idle_days, day
 
     async def enter_wind_down(self, user_id: str) -> None:
         self._wind_down(user_id).wound_down_since = datetime.now(UTC)
@@ -374,16 +380,18 @@ class InMemoryTodos(Store):
         done = [d for d in self._of(user_id) if d.completed and _at_or_after(d.completed_at, since)]
         return _newest_first(done, lambda d: d.completed_at)
 
-    async def list_external_ref_activity_since(
-        self, user_id: str, source: ExternalRefSource, *, since: datetime
-    ) -> list[TodoDocument]:
-        return [
+    async def count_external_ref_activity_by_day(
+        self, user_id: str, source: ExternalRefSource, *, day_starts: Sequence[datetime]
+    ) -> ThreadActivity:
+        threads = [
             d
             for d in self._of(user_id)
-            if d.external_ref is not None
-            and d.external_ref.source is source
-            and (_at_or_after(d.created_at, since) or _at_or_after(d.completed_at, since))
+            if d.external_ref is not None and d.external_ref.source is source
         ]
+        return ThreadActivity(
+            taken=_per_day([d.created_at for d in threads], day_starts),
+            closed=_per_day([d.completed_at for d in threads if d.completed_at], day_starts),
+        )
 
     async def list_open_user_todos(self, user_id: str, *, limit: int) -> list[TodoDocument]:
         own_open = [d for d in self._of(user_id) if _own(d) and not d.completed]
@@ -420,6 +428,15 @@ class InMemoryWorkflows(Store):
         ]
 
 
+def _per_day(moments: Iterable[datetime], day_starts: Sequence[datetime]) -> list[int]:
+    counts = [0] * (len(day_starts) - 1)
+    for moment in moments:
+        day = bisect_right(day_starts, as_utc(moment))
+        if 1 <= day <= len(counts):
+            counts[day - 1] += 1
+    return counts
+
+
 class InMemoryWorkflowExecutions(Store):
     def __init__(self) -> None:
         super().__init__()
@@ -452,13 +469,16 @@ class InMemoryWorkflowExecutions(Store):
         ]
         return _limited(_newest_first(found, lambda e: e.started_at), limit)
 
-    async def list_run_moments_since(
-        self, user_id: str, since: datetime, *, exclude_workflow_ids: Sequence[str]
-    ) -> list[RunMoment]:
-        return [
-            RunMoment(started_at=e.started_at, status=e.status)
-            for e in self._since(user_id, since, exclude_workflow_ids)
-        ]
+    async def count_runs_by_day(
+        self, user_id: str, day_starts: Sequence[datetime], *, exclude_workflow_ids: Sequence[str]
+    ) -> RunsPerDay:
+        finished = self._since(user_id, day_starts[0], exclude_workflow_ids)
+        return RunsPerDay(
+            succeeded=_per_day(
+                [e.started_at for e in finished if e.status == "success"], day_starts
+            ),
+            failed=_per_day([e.started_at for e in finished if e.status == "failed"], day_starts),
+        )
 
 
 class InMemoryEmailVerdicts(Store):
@@ -466,8 +486,15 @@ class InMemoryEmailVerdicts(Store):
         super().__init__()
         self.rows: list[EmailVerdictDocument] = []
 
-    async def list_since(self, user_id: str, *, since: datetime) -> list[EmailVerdictDocument]:
-        return [v for v in self.rows if v.user_id == user_id and _at_or_after(v.created_at, since)]
+    async def count_by_bucket_since(
+        self, user_id: str, *, since: datetime
+    ) -> dict[DeskBucket, int]:
+        buckets = [
+            v.bucket
+            for v in self.rows
+            if v.user_id == user_id and v.bucket is not None and _at_or_after(v.created_at, since)
+        ]
+        return dict(Counter(buckets))
 
 
 class InMemoryApprovalLedger(Store):

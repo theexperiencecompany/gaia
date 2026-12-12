@@ -66,7 +66,7 @@ from shared.py.analytics.catalog.hil import (
     HilRevoked,
 )
 from shared.py.approvals import ActionResult, ApprovalDecider, ApprovalOutcome, ApprovalStatus
-from tests.helpers import ledger_facts
+from tests.helpers import ledger_facts, value_error_match
 from tests.unit.services.conversation.log_helpers import described
 
 MODULE = "app.services.hil.ledger_decide"
@@ -1680,7 +1680,7 @@ class TestDecideLedgerOutcomes:
         assert (stands.outcome, stands.feedback) == (ApprovalOutcome.APPROVED, "cc finance")
 
     async def test_a_committed_approve_is_one_exact_decision(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
+        seams.rows["ap_1"] = _doc(created_at=datetime.now(UTC) - timedelta(seconds=90))
 
         outcome = await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
 
@@ -1694,7 +1694,8 @@ class TestDecideLedgerOutcomes:
         seams.log.set.assert_any_call(
             hil={"approval_id": "ap_1", "decision": "approve", "tool": "GMAIL_SEND_EMAIL"}
         )
-        assert _decision_events(seams.capture)[-1][1].card_age_seconds is None
+        card_age = _decision_events(seams.capture)[-1][1].card_age_seconds
+        assert card_age is not None and 90 <= card_age < 150
         stands = seams.decisions["ap_1"]
         assert stands.outcome is ApprovalOutcome.APPROVED
         assert stands.feedback is None
@@ -1718,13 +1719,6 @@ class TestDecideLedgerOutcomes:
             "If it is no longer needed, say so instead of running it.",
             continues="t-asked",
         )
-
-    async def test_a_ticket_with_no_birth_time_says_so(self, seams: LedgerSeams) -> None:
-        seams.rows["ap_1"] = _doc(created_at=None)
-
-        await decide_ledger("ap_1", user_id=USER_ID, kind="approve", via="card")
-
-        assert "Send it (unknown age)." in seams.deliver.await_args.args[2]
 
     @pytest.mark.parametrize(("kind", "feedback"), [("approve", None), ("deny", "use Bcc")])
     async def test_a_failed_delivery_raises_to_the_tap_and_wakes_nothing(
@@ -1843,7 +1837,7 @@ class TestDecideLedgerBatchOutcomes:
         results: list[LedgerDecision | Exception] = [
             ApprovalRequestNotFoundError(),
             ApprovalRequestForbiddenError(),
-            RuntimeError("mongo down"),
+            RuntimeError("db down"),
             LedgerDecision(True, "ap_4", ApprovalOutcome.APPROVED, None),
             LedgerDecision(False, "ap_5", None, None),
             LedgerDecision(False, "ap_6", ApprovalOutcome.DENIED, None),
@@ -1894,7 +1888,7 @@ class TestDecideLedgerBatchOutcomes:
         assert _warned(seams.log.error) == {
             f"{LogTag.HIL} Ledger batch decision failed; that item stays pending": {
                 "approval_id": "ap_3",
-                "error": "mongo down",
+                "error": "db down",
                 "error_type": "RuntimeError",
                 "user_id": USER_ID,
             }
@@ -2474,6 +2468,20 @@ async def test_a_tap_leases_its_hand_off_settles_the_row_and_ends_the_lease_it_t
     repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
 
 
+@time_machine.travel(TAPPED_AT, tick=False)
+async def test_a_tap_followed_by_a_stop_hands_nothing_off_and_ends_the_lease_it_took() -> None:
+    repo = _repo(_row())
+    with (
+        patch.object(ledger_decide, "approval_ledger_repository", new=repo),
+        patch.object(ledger_decide, "stopped_since_decided", new=AsyncMock(return_value=True)),
+        patch.object(ledger_decide, "_deliver_ticket", new=AsyncMock()) as deliver,
+    ):
+        await ledger_decide.decide_ledger("ap_abc", user_id=USER_ID, kind="approve", via="card")
+
+    deliver.assert_not_awaited()
+    repo.finish_delivery.assert_awaited_once_with("ap_abc", TAPPED_AT)
+
+
 def _stale_hand_off(outcome: ApprovalOutcome) -> tuple[MagicMock, MagicMock]:
     """Build a row the log decided whose hand-off never finished, and a repo that leases it to the sweep."""
     row = _row(outcome=outcome)
@@ -2750,3 +2758,15 @@ class TestDraftSendVerificationAtRedeem:
         assert "LookupError" in res.detail
         dispatch.assert_not_awaited()
         repo.finish_action.assert_awaited_once_with("ap_abc", ActionResult.FAILED)
+
+
+@pytest.mark.unit
+class TestApprovalLedgerOwner:
+    @pytest.mark.parametrize(
+        "half", [{"owner_run_type": "workflow"}, {"owner_id": "wf-1"}], ids=["type_only", "id_only"]
+    )
+    def test_an_owner_missing_its_run_type_or_its_id_is_refused(self, half: dict[str, str]) -> None:
+        with pytest.raises(
+            ValidationError, match=value_error_match("owner_run_type and owner_id are set together")
+        ):
+            _doc(**half)

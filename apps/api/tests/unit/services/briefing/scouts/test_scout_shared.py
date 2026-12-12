@@ -4,7 +4,7 @@ import pytest
 
 from app.models.playbook_models import ToolStep
 from app.services.briefing.scouts.freeze import LearnCall
-from app.services.briefing.scouts.shared import is_shared, is_shared_stored
+from app.services.briefing.scouts.shared import is_shared
 from app.services.workflow.playbook.evaluator import PlaybookUser
 
 ADA = PlaybookUser(email="ada@example.com", name="Ada", timezone="UTC")
@@ -38,24 +38,6 @@ def test_a_name_an_app_returned_outside_an_id_key_does_not_make_it_personal() ->
     steps = [ToolStep(id="core", tool="search", args={"label": "Core"})]
 
     assert is_shared(steps, [_TEAMS], ADA) is True
-
-
-def test_a_stored_watch_of_plain_words_and_counts_is_shared() -> None:
-    steps = [ToolStep(id="mine", tool="list_issues", args={"assignee": "me", "first": 50})]
-
-    assert is_shared_stored(steps, ADA) is True
-
-
-def test_a_stored_watch_naming_a_literal_under_an_id_key_is_the_learners_alone() -> None:
-    steps = [ToolStep(id="team", tool="list_issues_by_team", args={"teamId": "team-7f3"})]
-
-    assert is_shared_stored(steps, ADA) is False
-
-
-def test_a_stored_watch_naming_the_learners_own_name_is_theirs_alone() -> None:
-    steps = [ToolStep(id="mine", tool="search", args={"query": "ada"})]
-
-    assert is_shared_stored(steps, ADA) is False
 
 
 @pytest.mark.parametrize("slot", [{"$ask": "Ada"}, {"$time": "Ada"}], ids=["ask", "time"])

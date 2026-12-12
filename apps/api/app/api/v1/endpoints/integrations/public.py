@@ -158,8 +158,6 @@ async def add_public_integration(
                     initial_status=IntegrationStatus.CREATED,
                 )
 
-            await integration_repository.increment_clone_count(integration_id)
-
             log.info(
                 f"{LogTag.INTEGRATION} User added integration",
                 user_id=user_id,
@@ -241,7 +239,7 @@ async def search_integrations(q: str) -> SearchIntegrationsResponse:
         relevance_map = {r.integration_id: r.relevance_score for r in results}
         integration_ids = list(relevance_map.keys())
 
-        integrations = await integration_repository.find_public_by_ids(integration_ids)
+        integrations = await integration_repository.community_by_ids(integration_ids)
         by_id = {i.integration_id: i for i in integrations}
 
         formatted = []

@@ -17,6 +17,7 @@ from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MAX_EMAILS_PER_WEEK,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
+    NURTURE_PAGE_SIZE,
     NURTURE_SEND_HOUR_LOCAL,
     NURTURE_STEPS,
     NURTURE_UTM_MEDIUM,
@@ -135,8 +136,6 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
         now, user.timezone, NURTURE_SEND_HOUR_LOCAL, NURTURE_SEND_HOUR_LOCAL + 1
     ):
         return False
-    if not user.email:
-        return False
     if not normalize_channel_preferences(user.notification_channel_prefs)[
         NotificationChannel.EMAIL
     ]:
@@ -146,7 +145,7 @@ async def _process_user(user: UserDocument, now: datetime) -> bool:
     if not created_at:
         return False
 
-    state = NurtureState.model_validate(user.nurture or {})
+    state = user.nurture or NurtureState()
     if not _within_frequency_caps(state.history, now):
         return False
 
@@ -177,24 +176,31 @@ async def run_nurture_sequence() -> str:
     max_window_days = (
         max(step.day_offset for step in NURTURE_STEPS if step.enabled) + NURTURE_BACKFILL_GRACE_DAYS
     )
-    # Naive cutoff: created_at is stored naive-UTC by signup (see check_inactive_users).
-    cutoff = (now - timedelta(days=max_window_days + 1)).replace(tzinfo=None)
+    cutoff = now - timedelta(days=max_window_days + 1)
 
     sent = 0
     checked = 0
-    for user in await user_repository.find_nurture_candidates(cutoff):
-        checked += 1
-        try:
-            if await _process_user(user, now):
-                sent += 1
-        except Exception as e:
-            # One user's failure must not starve the rest of the cohort.
-            log.error(
-                f"{LogTag.MAIL} Nurture failed for user",
-                user_id=user.id,
-                error=str(e),
-                error_type=type(e).__name__,
-            )
+    after: str | None = None
+    while True:
+        page = await user_repository.find_nurture_candidates(
+            cutoff, limit=NURTURE_PAGE_SIZE, after=after
+        )
+        for user in page:
+            checked += 1
+            try:
+                if await _process_user(user, now):
+                    sent += 1
+            except Exception as e:
+                # One user's failure must not starve the rest of the cohort.
+                log.error(
+                    f"{LogTag.MAIL} Nurture failed for user",
+                    user_id=user.id,
+                    error=str(e),
+                    error_type=type(e).__name__,
+                )
+        if len(page) < NURTURE_PAGE_SIZE:
+            break
+        after = page[-1].id
 
     log.set(nurture={"checked": checked, "sent": sent})
     return f"nurture: sent {sent} of {checked} candidates"

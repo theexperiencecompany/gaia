@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.models.field_types import Probability
+
 
 class JevUsage(BaseModel):
     """Token counts a Decisions API response reports."""
@@ -19,7 +21,7 @@ class JevChoiceAnswer(BaseModel):
     type: str | None = None
     choice: str
     confidence: float | None = None
-    probabilities: dict[str, float] | None = None
+    probabilities: dict[str, Probability] | None = None
 
 
 class JevNoulAnswer(BaseModel):

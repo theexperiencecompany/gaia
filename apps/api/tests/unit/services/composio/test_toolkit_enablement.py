@@ -11,6 +11,7 @@ from composio_client.types.toolkit_list_response import Item as ToolkitListItem
 from composio_client.types.toolkit_retrieve_response import ToolkitRetrieveResponse
 import fakeredis.aioredis
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.oauth_config import (
@@ -56,7 +57,7 @@ from shared.py.analytics.catalog.integrations import (
     IntegrationToolkitAdded,
     IntegrationToolkitEnabled,
 )
-from tests.composio_toolkit_fakes import FakeToolkitsRepository
+from tests.composio_toolkit_fakes import FakeIntegrationRegistry, FakeToolkitsRepository
 from tests.helpers import captured_wide_event
 
 ADMIN = "a" * 24
@@ -163,14 +164,14 @@ RETRIEVED = {
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         if key not in self.values:
             return None
         return InstanceSettingsDocument(key=key, value=self.values[key])
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 
@@ -178,6 +179,7 @@ class FakeComposio:
     def __init__(self) -> None:
         self.created: list[tuple[str, dict[str, object]]] = []
         self.store = FakeInstanceSettings()
+        self.registry = FakeIntegrationRegistry()
         self.index_toolkit_tools = AsyncMock()
 
     async def list_toolkits(self) -> list[ToolkitListItem]:
@@ -199,6 +201,8 @@ async def composio(
     monkeypatch.setattr(settings, "COMPOSIO_AUTH_CONFIG_OVERRIDES", {})
     fake = FakeComposio()
     monkeypatch.setattr(instance_toolkits, "instance_settings_repository", fake.store)
+    monkeypatch.setattr(instance_toolkits, "integration_repository", fake.registry)
+    monkeypatch.setattr(user_toolkits, "integration_repository", fake.registry)
     monkeypatch.setattr(auth_config_resolver, "instance_settings_repository", fake.store)
     monkeypatch.setattr(toolkit_catalog, "get_composio_service", lambda: fake)
     monkeypatch.setattr(

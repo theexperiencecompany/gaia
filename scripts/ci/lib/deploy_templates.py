@@ -104,8 +104,6 @@ LOCAL_ONLY_KEYS = {
     "tty",
     "stdin_open",
     "extra_hosts",
-    # seccomp-mongo.json is a file beside the compose file; neither platform ships it.
-    "security_opt",
 }
 
 #: The restart policy that marks a one-shot compose service (a pre-boot migration).
@@ -165,22 +163,19 @@ COOLIFY_HEADER = """# documentation: https://docs.heygaia.io/self-hosting/one-cl
 COOLIFY_SERVICES = {
     "proxy": "proxy",
     "gaia-web": "gaia-web",
-    "gaia-migrate": "gaia-migrate",
     "gaia-backend": "gaia-backend",
     "migrate": "migrate",
     "postgres": "postgres",
     "redis": "redis",
-    "mongo": "mongo",
     "rabbitmq": "rabbitmq",
 }
-COOLIFY_APP_SERVICES = {"migrate", "gaia-migrate", "gaia-backend"}
+COOLIFY_APP_SERVICES = {"migrate", "gaia-backend"}
 COOLIFY_VOLUMES = {
     "models_cache": "models-cache",
     "workspace": "workspace",
     "files": "files",
     "pgdata": "pgdata",
     "redis_data": "redis-data",
-    "mongo_data": "mongo-data",
     "rabbitmq_data": "rabbitmq-data",
 }
 
@@ -201,7 +196,6 @@ COOLIFY_SECRETS = {
 COOLIFY_BACKEND_ENV: YamlMap = {
     "ENV": "selfhost",
     "AUTH_MODE": "local",
-    "MONGO_DB": "mongodb://mongo:27017/gaia",
     "REDIS_URL": "redis://redis:6379",
     "POSTGRES_URL": "postgresql://postgres:${SERVICE_PASSWORD_POSTGRES}@postgres:5432/langgraph",
     "RABBITMQ_URL": "amqp://guest:${SERVICE_PASSWORD_RABBITMQ}@rabbitmq:5672/",
@@ -386,20 +380,18 @@ RENDER_PLANS = {
     "proxy": "0.5c-512mb",
     "gaia-web": "0.5c-512mb",
     "gaia-backend": "2c-4g",
-    "mongo": "1c-2g",
     "rabbitmq": "0.5c-512mb",
 }
 #: The Render disk (name, GB) each datastore's compose volume becomes.
 RENDER_DISKS = {
-    "mongo_data": ("mongo-data", 10),
     "rabbitmq_data": ("rabbitmq-data", 1),
 }
-RENDER_DATASTORES = ("mongo", "rabbitmq")
+RENDER_DATASTORES = ("rabbitmq",)
 #: The env group holding the secrets the backend shares with the web app's server.
 RENDER_WEB_SERVER_GROUP = "gaia-web-server"
-#: Render has no one-shot service: these run, in order, as the backend's
-#: pre-deploy command, the release step first, as on GAIA Cloud.
-RENDER_PRE_DEPLOY_SERVICES = ("migrate", "gaia-migrate")
+#: Render has no one-shot service: the release step runs as the backend's
+#: pre-deploy command, as on GAIA Cloud.
+RENDER_PRE_DEPLOY_SERVICES = ("migrate",)
 #: Every compose service, as a Render service or Render's own managed one.
 RENDER_SERVICES = {
     "proxy",
@@ -414,7 +406,6 @@ RENDER_SERVICES = {
 #: Values only known once the private services exist: Render cannot compose a
 #: URL from a private hostname.
 RENDER_AFTER_FIRST_DEPLOY = {
-    "MONGO_DB": "mongodb://<gaia-mongo internal address>/gaia — fill in after the\nfirst deploy.",
     "RABBITMQ_URL": "amqp://guest:guest@<gaia-rabbitmq internal address>/ — fill in after\nthe first deploy.",
     "OPENAI_API_KEY": "One AI provider key is enough; OPENAI_API_KEY is first-class. Leave\n"
     "it empty to configure a provider in the browser at /setup instead.",
@@ -436,7 +427,7 @@ def _from_service(kind: str, name: str, **ref: str) -> YamlMap:
 
 
 def _docker_hub(image: str) -> str:
-    """Spell an image with its registry, as Render needs: mongo:8 is docker.io/library/mongo:8."""
+    """Spell an image with its registry, as Render needs: redis:8 is docker.io/library/redis:8."""
     name = image.split(":", 1)[0]
     if "/" not in name:
         return f"docker.io/library/{image}"

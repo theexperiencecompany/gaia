@@ -17,7 +17,11 @@ from unittest.mock import ANY, AsyncMock, MagicMock, patch
 import pytest
 from tests._harness.context_sources import knowledge, memory
 from tests.helpers import captured_wide_event
-from tests.integration_account_factories import make_integration_account, make_integration_record
+from tests.integration_account_factories import (
+    EXPIRED_AT,
+    make_integration_account,
+    make_integration_record,
+)
 
 from app.agents.context.fetchers import (
     NEW_USER_CONVERSATION_LIMIT,
@@ -61,6 +65,7 @@ from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.todos import GAIA_TRACKED_LABEL
+from app.db.repositories import cache
 from app.db.repositories.todos import todo_repository
 from app.memory.context import AGENDA_HEADING, RECENT_ACTIVITY_HEADING
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
@@ -429,7 +434,7 @@ class TestConnectedIntegrationsManifest:
                         id="ca_2",
                         connected_account_id="ca_2",
                         label="me@gmail.com",
-                        status=IntegrationStatus.EXPIRED,
+                        expired_at=EXPIRED_AT,
                     ),
                 ],
                 primary_account_id="ca_1",
@@ -457,7 +462,7 @@ class TestConnectedIntegrationsManifest:
     async def test_an_account_listing_failure_keeps_the_rows_and_is_logged(
         self, single_accounts_by_default: AsyncMock
     ) -> None:
-        single_accounts_by_default.side_effect = RuntimeError("mongo down")
+        single_accounts_by_default.side_effect = RuntimeError("database down")
         with (
             patch(
                 "app.agents.context.fetchers.get_connected_integrations_named",
@@ -473,7 +478,7 @@ class TestConnectedIntegrationsManifest:
         mock_log.warning.assert_called_once_with(
             "Could not list integration accounts; manifest rows omit them",
             user_id="u1",
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 
@@ -579,7 +584,7 @@ class TestConnectedIntegrationsManifest:
     async def test_failure_yields_no_manifest(self) -> None:
         with patch(
             "app.agents.context.fetchers.get_connected_integrations_named",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
             assert (
                 await build_connected_integrations_manifest(
@@ -761,7 +766,7 @@ class TestProviderMetadataBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.agents.context.fetchers.get_account_record",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
                 rendered = await build_provider_metadata_block(self.INTEGRATION_ID, "user1")
 
@@ -770,7 +775,7 @@ class TestProviderMetadataBlock:
         assert warning["msg"] == f"{LogTag.AGENT} Failed to read the integration's accounts"
         assert warning["integration_id"] == self.INTEGRATION_ID
         assert warning["user_id"] == "user1"
-        assert warning["error"] == "mongo down"
+        assert warning["error"] == "database down"
         assert warning["error_type"] == "RuntimeError"
 
 
@@ -783,24 +788,29 @@ class TestTrackedTodosBlock:
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
             summary,
         ):
-            block = await build_tracked_todos_block(ctx(user_id="user-7", active_todo_id="todo-7"))
+            block = await build_tracked_todos_block(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
         assert block == "Tracked: ship the refactor"
-        summary.assert_awaited_once_with("user-7", active_todo_id="todo-7")
+        summary.assert_awaited_once_with("user-7", active_todo_id="24156073041e8d168ed83fd2")
 
     async def test_failure_yields_no_block(self) -> None:
         with patch(
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
             assert await build_tracked_todos_block(ctx()) == ""
 
     async def test_a_pinned_view_failing_yields_no_block(self) -> None:
         with patch(
             "app.services.tracked_todo_service.tracked_todo_service.get_active_tracked_summary",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_tracked_todos_block(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+                == ""
+            )
 
 
 def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
@@ -817,11 +827,11 @@ def _tracked_doc(todo_id: str, title: str) -> TodoDocument:
 
 @pytest.fixture
 def repo_reads() -> Iterator[AsyncMock]:
-    """Fake the repository's Mongo read with the cached_query cache seams faked.
+    """Fake the repository's Postgres read with the cached_query cache seams faked.
 
     The active-tracked finder is generation-cached; these fakes stand in for the
     two Redis round trips (generation + query store) so the real decorator runs
-    without Redis. Returns the _find spy, whose await count is the Mongo reads.
+    without Redis. Returns the _find spy, whose await count is the Postgres reads.
     """
     find = AsyncMock(return_value=[])
     generation = {"value": 1}
@@ -842,11 +852,11 @@ def repo_reads() -> Iterator[AsyncMock]:
     with (
         patch.object(todo_repository, "_find", find),
         # The open sub-todo counts are an aggregation: no sub-todos here.
-        patch.object(todo_repository, "_aggregate", AsyncMock(return_value=[])),
-        patch("app.db.repositories.cached_base.read_generation", _read_generation),
-        patch("app.db.repositories.cached_base.get_cache", _get),
-        patch("app.db.repositories.cached_base.set_cache", _set),
-        patch("app.db.repositories.cached_base.bump_generation", _bump),
+        patch.object(todo_repository, "_rows", AsyncMock(return_value=[])),
+        patch("app.db.repositories.cache.read_generation", _read_generation),
+        patch("app.db.repositories.cache.get_cache", _get),
+        patch("app.db.repositories.cache.set_cache", _set),
+        patch("app.db.repositories.cache.bump_generation", _bump),
     ):
         yield find
 
@@ -855,20 +865,20 @@ def repo_reads() -> Iterator[AsyncMock]:
 class TestTrackedTodosListIsTheCachedRead:
     """Pin that the active-tracked list is the cached read.
 
-    A bound turn reads Mongo once per generation instead of once per assembly, and
+    A bound turn reads the database once per generation instead of once per assembly, and
     the bound todo is still pinned in memory after the (possibly cached) fetch.
     """
 
-    async def test_two_bound_turns_read_mongo_once_and_still_pin(
+    async def test_two_bound_turns_read_the_database_once_and_still_pin(
         self, repo_reads: AsyncMock
     ) -> None:
         repo_reads.return_value = [
-            _tracked_doc("todo-2", "Second"),
-            _tracked_doc("todo-7", "Bound"),
+            _tracked_doc("b75e015f04bde75854281e55", "Second"),
+            _tracked_doc("24156073041e8d168ed83fd2", "Bound"),
         ]
 
-        first = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        second = await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        first = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        second = await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 1
         assert first == second
@@ -879,14 +889,16 @@ class TestTrackedTodosListIsTheCachedRead:
     async def test_a_write_bumps_the_generation_and_the_next_turn_requeries(
         self, repo_reads: AsyncMock
     ) -> None:
-        repo_reads.return_value = [_tracked_doc("todo-7", "Bound")]
+        repo_reads.return_value = [_tracked_doc("24156073041e8d168ed83fd2", "Bound")]
 
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))  # cached — no Mongo
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
+        await build_tracked_todos_block(
+            ctx(active_todo_id="24156073041e8d168ed83fd2")
+        )  # cached — no database read
         assert repo_reads.await_count == 1
 
-        await todo_repository._invalidate("user1")  # what every todo write does
-        await build_tracked_todos_block(ctx(active_todo_id="todo-7"))
+        await cache.bump_generation(todo_repository.cache_policy, "user1")  # every write does
+        await build_tracked_todos_block(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert repo_reads.await_count == 2
 
@@ -1119,7 +1131,7 @@ class TestNewUserGuidanceBlock:
         assert block == build_new_user_guidance(NewUserFacts("", [OnboardingNeed.INBOX]))
 
     async def test_a_failed_count_yields_no_block(self) -> None:
-        with self._patch_count(AsyncMock(side_effect=RuntimeError("mongo down"))):
+        with self._patch_count(AsyncMock(side_effect=RuntimeError("database down"))):
             assert (
                 await build_new_user_guidance_block(
                     ctx(user_preferences={"profession": "Founder", "needs": ["inbox"]})
@@ -1129,7 +1141,7 @@ class TestNewUserGuidanceBlock:
 
     async def test_a_failed_count_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
-            with self._patch_count(AsyncMock(side_effect=RuntimeError("mongo down"))):
+            with self._patch_count(AsyncMock(side_effect=RuntimeError("database down"))):
                 await build_new_user_guidance_block(
                     ctx(
                         user_id="user-9",
@@ -1140,7 +1152,7 @@ class TestNewUserGuidanceBlock:
         assert event["warnings"] == [
             {
                 "msg": "Error counting conversations for new-user guidance",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "RuntimeError",
                 "user_id": "user-9",
             }
@@ -1230,7 +1242,7 @@ class TestNewUserGuidanceBlock:
                 self._patch_count(self._count(1)),
                 patch(
                     "app.agents.context.fetchers.seeded_chips",
-                    AsyncMock(side_effect=RuntimeError("mongo down")),
+                    AsyncMock(side_effect=RuntimeError("database down")),
                 ),
             ):
                 block = await build_new_user_guidance_block(self._in_thread())
@@ -1239,7 +1251,7 @@ class TestNewUserGuidanceBlock:
         assert event["warnings"] == [
             {
                 "msg": "Error reading the welcome chips for new-user guidance",
-                "error": "mongo down",
+                "error": "database down",
                 "error_type": "RuntimeError",
                 "user_id": "user-9",
             }
@@ -1403,18 +1415,22 @@ class TestActiveTodoBanner:
 
     def test_an_untitled_todo_still_renders_a_usable_banner(self) -> None:
         """A blank title would leave the line dangling; the agent still needs the id, the part it acts on."""
-        banner = format_active_todo_banner(TodoDocument(id="todo-9", user_id="user1", title=""))
+        banner = format_active_todo_banner(
+            TodoDocument(id="cadd8afa5e959dcca4cf5e96", user_id="user1", title="")
+        )
 
-        assert "   id: todo-9\n" in banner
+        assert "   id: cadd8afa5e959dcca4cf5e96\n" in banner
         assert "   title: Untitled\n" in banner
 
     async def test_it_reads_the_bound_todo_scoped_to_its_owner(self) -> None:
         """Unscoped, a guessed id would surface another user's todo."""
         get = AsyncMock(return_value=None)
         with patch("app.db.repositories.todos.todo_repository.get", get):
-            await build_active_todo_banner(ctx(user_id="user-7", active_todo_id="todo-7"))
+            await build_active_todo_banner(
+                ctx(user_id="user-7", active_todo_id="24156073041e8d168ed83fd2")
+            )
 
-        get.assert_awaited_once_with("todo-7", user_id="user-7")
+        get.assert_awaited_once_with("24156073041e8d168ed83fd2", user_id="user-7")
 
     async def test_a_missing_todo_yields_no_banner(self) -> None:
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=None)):
@@ -1423,20 +1439,22 @@ class TestActiveTodoBanner:
     async def test_failure_yields_no_banner(self) -> None:
         with patch(
             "app.db.repositories.todos.todo_repository.get",
-            AsyncMock(side_effect=RuntimeError("mongo down")),
+            AsyncMock(side_effect=RuntimeError("database down")),
         ):
-            assert await build_active_todo_banner(ctx(active_todo_id="todo-7")) == ""
+            assert (
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2")) == ""
+            )
 
     async def test_failure_is_visible_in_the_wide_event(self) -> None:
         async with captured_wide_event() as event:
             with patch(
                 "app.db.repositories.todos.todo_repository.get",
-                AsyncMock(side_effect=RuntimeError("mongo down")),
+                AsyncMock(side_effect=RuntimeError("database down")),
             ):
-                await build_active_todo_banner(ctx(active_todo_id="todo-7"))
+                await build_active_todo_banner(ctx(active_todo_id="24156073041e8d168ed83fd2"))
 
         assert event["warnings"] == [
-            {"msg": "active_todo_banner_fetch_failed", "error": "mongo down"}
+            {"msg": "active_todo_banner_fetch_failed", "error": "database down"}
         ]
 
 
@@ -1484,8 +1502,14 @@ class TestASectionDeclinesWhenItsContextIsAbsent:
 
     @pytest.mark.parametrize("missing", ["user_id", "active_todo_id"])
     async def test_the_active_todo_banner_needs_both_ids(self, missing: str) -> None:
-        todo = TodoDocument(id="todo-7", user_id="user1", title="Ship the refactor")
-        ids: dict[str, str | None] = {"user_id": "user1", "active_todo_id": "todo-7", missing: None}
+        todo = TodoDocument(
+            id="24156073041e8d168ed83fd2", user_id="user1", title="Ship the refactor"
+        )
+        ids: dict[str, str | None] = {
+            "user_id": "user1",
+            "active_todo_id": "24156073041e8d168ed83fd2",
+            missing: None,
+        }
         with patch("app.db.repositories.todos.todo_repository.get", AsyncMock(return_value=todo)):
             banner = await build_active_todo_banner(
                 ctx(user_id=ids["user_id"], active_todo_id=ids["active_todo_id"])
@@ -1746,7 +1770,7 @@ class TestOpenItemsBlock:
         async with captured_wide_event() as event:
             with patch(
                 "app.agents.context.fetchers.open_items",
-                new=AsyncMock(side_effect=ConnectionError("mongo down")),
+                new=AsyncMock(side_effect=ConnectionError("database down")),
             ):
                 text = await build_open_items_block(self._ctx())
 

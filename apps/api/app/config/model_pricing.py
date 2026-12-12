@@ -1,7 +1,6 @@
 """Model pricing for token cost calculation — the rate card ships in code.
 
-Pricing previously lived in the ai_models Mongo collection, synced by hand
-via scripts/seed_models.py. Nothing enforced the sync, so prod drifted: the
+Pricing used to be synced by hand from a database table. Nothing enforced the sync, so prod drifted: the
 vision/memory model's row went missing and every one of its calls was priced at
 DEFAULT_PRICING (~10x its real input rate) with only an error log to show for
 it. Models are constants in constants/llm.py; their prices now live beside
@@ -9,7 +8,7 @@ them, so a rate changes in the same reviewed deploy as the model id, and the
 unit suite fails if a runtime-referenced model has no rate.
 """
 
-from typing import NamedTuple
+from typing import NamedTuple, TypedDict
 
 from app.config.settings import settings
 from app.constants.llm import (
@@ -208,12 +207,19 @@ def _is_dev_custom_model(model_name: str) -> bool:
     return settings.deployment.dev_tools and model_name == settings.DEV_LLM_MODEL
 
 
+class TokenCost(TypedDict):
+    input_cost: float
+    cached_input_cost: float
+    output_cost: float
+    total_cost: float
+
+
 def calculate_token_cost(
     model_name: str,
     input_tokens: int,
     output_tokens: int,
     cached_tokens: int | None = 0,
-) -> dict[str, float]:
+) -> TokenCost:
     """Calculate the cost in USD for token usage.
 
     cached_tokens is the subset of input_tokens that hit the prompt cache. A request

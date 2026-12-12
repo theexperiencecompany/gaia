@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
 from fastapi import Request
 import httpx
@@ -12,6 +11,7 @@ from app.models.notification.notification_models import (
     NotificationAction,
     NotificationRecord,
     NotificationStatus,
+    NotificationUpdate,
 )
 from shared.py.wide_events import log
 
@@ -119,13 +119,7 @@ class ApiCallActionHandler(ActionHandler):
                     success=True,
                     message=api_config.success_message or "Action completed successfully",
                     data=result_data,
-                    update_notification={
-                        "status": NotificationStatus.ARCHIVED,
-                    },
-                    update_action={
-                        "executed": True,
-                        "executed_at": datetime.now(UTC).isoformat(),
-                    },
+                    update_notification=NotificationUpdate(status=NotificationStatus.ARCHIVED),
                 )
 
         except httpx.HTTPError as e:
@@ -194,9 +188,11 @@ class RedirectActionHandler(ActionHandler):
                 "redirect_url": redirect_config.url,
                 "open_in_new_tab": redirect_config.open_in_new_tab,
             },
-            update_notification={
-                "status": (NotificationStatus.READ if redirect_config.close_notification else None)
-            },
+            update_notification=(
+                NotificationUpdate(status=NotificationStatus.READ)
+                if redirect_config.close_notification
+                else None
+            ),
         )
 
 
@@ -242,10 +238,6 @@ class ModalActionHandler(ActionHandler):
             data={
                 "modal_component": modal_config.component,
                 "modal_props": processed_props,
-            },
-            update_action={
-                "executed": True,
-                "executed_at": datetime.now(UTC).isoformat(),
             },
         )
 

@@ -196,16 +196,6 @@ class TestConnectLinkPreview:
         )
         assert await resolve_and_consume_connect_code(code) is not None
 
-    async def test_an_owner_with_no_email_previews_without_one(
-        self, fake_store: dict[str, object]
-    ) -> None:
-        code = _code_from_url(await build_connect_link_url(_OWNER, "dodo"))
-        with _lookups(_resolved(None), UserDocument(name="Bot user")):
-            preview = await preview_connect_code(code)
-
-        assert preview is not None
-        assert preview.account_email is None
-
     async def test_an_integration_that_no_longer_resolves_has_no_preview(
         self, fake_store: dict[str, object]
     ) -> None:

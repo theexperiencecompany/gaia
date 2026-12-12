@@ -1,13 +1,13 @@
 """Hourly sweep releasing Photon numbers whose iMessage link was never completed."""
 
 from datetime import UTC, datetime
-from typing import Any
 
 from app.services.platform_link_service import reap_abandoned_imessage_registrations
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
-async def sweep_abandoned_imessage_registrations(_ctx: dict[str, Any]) -> str:
+async def sweep_abandoned_imessage_registrations(_ctx: ArqJobContext) -> str:
     """Release every shared-pool number registered past the TTL and never linked.
 
     Idempotent: a released number's record is deleted, so the next run does not

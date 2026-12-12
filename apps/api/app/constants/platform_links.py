@@ -1,10 +1,10 @@
 """Constants for platform account linking (Discord, Slack, Telegram, WhatsApp, iMessage)."""
 
 from datetime import timedelta
-from enum import Enum
+from enum import StrEnum
 
 
-class Platform(str, Enum):
+class Platform(StrEnum):
     """Supported platforms for account linking.
 
     Lives in the leaf constants module so models can read it without importing
@@ -41,6 +41,9 @@ IMESSAGE_PENDING_REGISTRATION_TTL = timedelta(hours=24)
 # config/rate_limits.py both read this constant rather than repeating the
 # literal, since a key nothing spends from silently stops applying.
 PLATFORM_LINK_CODE_FEATURE_KEY = "platform_link_code"
+
+#: Linked platform ids read per query when a bot asks for all of them.
+LINKED_USERS_PAGE_SIZE = 500
 
 # Why a link was refused with 409, carried in the error body. Both are
 # resolvable conflicts but in opposite places: one on the platform side, the

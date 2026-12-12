@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+from langchain_core.messages import HumanMessage
 import pytest
 
 from app.agents.tools.research_utils import (
@@ -31,9 +32,10 @@ async def test_decompose_parses_llm_json_response() -> None:
     response = AsyncMock()
     response.text = '["query one", "query two", "query three"]'
     query = f"unique-llm-path-{uuid4()}"
+    model = object()
     with (
         patch("app.agents.tools.research_utils.ainvoke_llm", new_callable=AsyncMock) as llm,
-        patch("app.agents.tools.research_utils.resolve_model", return_value=object()),
+        patch("app.agents.tools.research_utils.resolve_model", return_value=model),
     ):
         llm.return_value = response
         queries = await decompose_research_queries(query, "web", "", 1)
@@ -43,6 +45,11 @@ async def test_decompose_parses_llm_json_response() -> None:
     # The label becomes ``agent_name`` on the llm_call wide event, which is how
     # this lane's auxiliary COGS is told apart from every other one-shot helper.
     assert llm.await_args.kwargs["label"] == "research_queries"
+    sent_model, messages = llm.await_args.args
+    assert sent_model is model
+    [message] = messages
+    assert isinstance(message, HumanMessage)
+    assert f"Topic: {query}" in message.content
 
 
 async def test_decompose_falls_back_to_heuristics_when_llm_fails() -> None:

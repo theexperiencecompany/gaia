@@ -11,7 +11,6 @@ import json
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import Depends, FastAPI
 import httpx
@@ -26,6 +25,7 @@ from app.db.repositories.users import user_repository
 from app.models.payment_models import PlanType
 from app.models.user_models import AuthenticatedUser, UserDocument
 from app.services.device.device_auth import create_device_token
+from shared.py.ids import new_object_id
 from tests.helpers import (
     WORKOS_TEST_KID,
     forge_jwt,
@@ -37,7 +37,7 @@ from tests.helpers import (
 )
 
 USER_EMAIL = "voice@gaia.test"
-USER_ID = str(ObjectId())
+USER_ID = new_object_id()
 
 
 @pytest.fixture

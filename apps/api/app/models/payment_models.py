@@ -2,12 +2,15 @@
 Payment and subscription related models for Dodo Payments integration.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum, StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.constants.payments import ClaimedStatus
+from app.models.document_models import Document, StoredDocument, UserScopedDocument
+from app.models.field_types import CurrencyCode, Int32, Int64, NonBlankStr
+from app.models.webhook_models import WebhookProcessingStatus
 from app.schemas.common import ResponseModel
 from shared.py.analytics.catalog.properties import Identifier
 
@@ -200,11 +203,11 @@ class UserSubscriptionStatus(ResponseModel):
 
 
 # Database Models (Internal)
-class PlanDocument(MongoDocument):
-    """A subscription plan as stored in the ``subscription_plans`` collection.
+class PlanDocument(StoredDocument):
+    """A subscription plan as stored in the subscription_plans table.
 
-    Global (not user-scoped); ``id`` is the stringified Mongo ``_id``. Seeded by
-    scripts and read-only in the app, so the base never stamps its timestamps.
+    Global (not user-scoped); id is the row id. Seeded by scripts/payment_setup.py and
+    read-only in the app.
     """
 
     model_config = ConfigDict(extra="ignore")
@@ -213,10 +216,10 @@ class PlanDocument(MongoDocument):
     name: str
     plan_type: PlanTier
     description: str | None = None
-    amount: int
-    currency: str
+    amount: Int32
+    currency: CurrencyCode
     duration: PlanDuration
-    max_users: int | None = None
+    max_users: Int32 | None = None
     features: list[str] = Field(default_factory=list)
     is_active: bool = True
     created_at: datetime
@@ -224,71 +227,79 @@ class PlanDocument(MongoDocument):
 
 
 class PlanUpdate(BaseModel):
-    """Typed ``$set`` fields for a plan row (admin/seed edits)."""
+    """The fields a plan write sets: the seed script's reconcile and retire."""
 
     model_config = ConfigDict(extra="forbid")
 
+    dodo_product_id: str | None = None
+    plan_type: PlanTier | None = None
+    description: str | None = None
+    amount: Int32 | None = None
+    currency: CurrencyCode | None = None
+    max_users: Int32 | None = None
+    features: list[str] | None = None
     is_active: bool | None = None
 
 
-class SubscriptionDocument(MongoDocument):
-    """A subscription as stored in the ``subscriptions`` collection.
+class SubscriptionDocument(StoredDocument):
+    """A subscription as stored in the subscriptions table.
 
-    Global (webhook updates key on ``dodo_subscription_id`` with no user in scope);
-    ``user_id`` is a plain field. ``id`` is the stringified Mongo ``_id`` — kept so
-    the status endpoint returns the same id it did before the repository.
-    ``extra="allow"`` preserves the many Dodo billing fields verbatim in responses.
+    Global (webhook updates key on dodo_subscription_id with no user in scope); user_id is a
+    plain field. id is the row id the status endpoint has always returned. Every field Dodo
+    hands the reducer that GAIA keeps is declared here, since a table stores no undeclared field.
     """
 
-    model_config = ConfigDict(extra="allow")
-
-    dodo_subscription_id: str
+    dodo_subscription_id: NonBlankStr
     user_id: str
     product_id: str | None = None
-    status: str = "pending"
-    quantity: int | None = None
+    status: SubscriptionStatus = SubscriptionStatus.PENDING
+    quantity: Int32 | None = None
     #: Dodo billing fields the web reads off the status endpoint.
-    currency: str | None = None
+    currency: CurrencyCode | None = None
     payment_frequency_interval: str | None = None
-    recurring_pre_tax_amount: int | None = None
-    cancel_at_next_billing_date: bool | None = None
-    #: The ISO strings Dodo sends, stored verbatim (see ``SubscriptionUpdate``).
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    cancelled_at: str | None = None
+    payment_frequency_count: Int32 | None = None
+    subscription_period_interval: str | None = None
+    subscription_period_count: Int32 | None = None
+    recurring_pre_tax_amount: Int32 | None = None
+    cancel_at_next_billing_date: bool = False
+    next_billing_date: datetime | None = None
+    previous_billing_date: datetime | None = None
+    cancelled_at: datetime | None = None
     #: When, by Dodo's clock, the last applied event happened. The reducer
     #: refuses anything older, so a redelivery that arrives late cannot undo a
     #: newer state (``app/services/payments/subscription_events.py``).
     last_event_at: datetime | None = None
-    created_at: datetime | None = None
+    #: The Dodo discount the subscription was bought or renewed with.
+    discount_id: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
 
 class SubscriptionUpdate(BaseModel):
-    """Typed ``$set`` fields for a subscription.
+    """The fields a subscription write sets.
 
     Covers every field the Dodo subscription webhooks write. Types mirror
     ``DodoSubscriptionData`` (``app/models/webhook_models.py``), which is where
-    these values come from — the billing dates are the ISO **strings** Dodo
-    sends and are stored verbatim, not parsed to ``datetime``.
+    these values come from.
 
     ``validate_assignment`` because the renewal handler sets the billing dates by
     assignment, only when the event carries them. Without it assignment neither
-    validates nor coerces, so a wrong-typed value would reach Mongo's ``$set``
+    validates nor coerces, so a wrong-typed value would reach the write
     unchecked — the same gap ``ReminderUpdate`` carries a flag for.
     """
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
-    status: str | None = None
+    status: SubscriptionStatus | None = None
     product_id: str | None = None
-    quantity: int | None = None
-    recurring_pre_tax_amount: int | None = None
-    next_billing_date: str | None = None
-    previous_billing_date: str | None = None
-    cancelled_at: str | None = None
+    quantity: Int32 | None = None
+    recurring_pre_tax_amount: Int32 | None = None
+    next_billing_date: datetime | None = None
+    previous_billing_date: datetime | None = None
+    cancelled_at: datetime | None = None
     cancel_at_next_billing_date: bool | None = None
     last_event_at: datetime | None = None
+    discount_id: str | None = None
 
 
 class CheckoutSessionDocument(UserScopedDocument):
@@ -300,38 +311,52 @@ class CheckoutSessionDocument(UserScopedDocument):
     Dodo can answer for before a subscription row exists.
     """
 
-    session_id: str
+    session_id: NonBlankStr
     product_id: str | None = None
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class ProcessedWebhookDocument(MongoDocument):
-    """An idempotency record in the ``processed_webhooks`` collection.
+class ProcessedWebhookDocument(Document):
+    """An idempotency record in the processed_webhooks table.
 
-    Keyed by the business ``webhook_id`` (a unique index enforces
-    once-only processing). ``processed_at`` carries a 30-day TTL (see indexes).
+    Keyed by the business webhook_id, which is UNIQUE: the once-only guarantee. processed_at
+    anchors the 30-day retention.
     """
 
     model_config = ConfigDict(extra="ignore")
 
-    webhook_id: str
-    event_type: str | None = None
-    status: str | None = None
+    webhook_id: NonBlankStr
+    event_type: str
+    status: WebhookProcessingStatus | ClaimedStatus
     message: str | None = None
     payment_id: str | None = None
     subscription_id: str | None = None
-    processed_at: datetime | None = None
+    processed_at: datetime
+    user_id: str | None = None
+    amount_minor: Int64 | None = None
+    currency: CurrencyCode | None = None
+    error_code: str | None = None
+    occurred_at: datetime | None = None
 
 
 class ProcessedWebhookUpdate(BaseModel):
-    """The outcome written onto a claimed webhook once its handler has run."""
+    """The outcome written onto a claimed webhook once its handler has run.
+
+    user_id names the paying account when it still exists; amount_minor and currency are set
+    by payment events only. No card data and no customer email ever reach this record.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    status: str | None = None
+    status: WebhookProcessingStatus | None = None
     message: str | None = None
     payment_id: str | None = None
     subscription_id: str | None = None
+    user_id: str | None = None
+    amount_minor: Int64 | None = None
+    currency: CurrencyCode | None = None
+    error_code: str | None = None
+    occurred_at: datetime | None = None
 
 
 class VerifyPaymentRequest(BaseModel):
@@ -370,7 +395,7 @@ class PaymentHistoryEntry(BaseModel):
 class SubscriptionDetails(BaseModel):
     """Everything GAIA needs to answer 'what am I on, and what have I paid?'.
 
-    ``UserSubscriptionStatus`` is the frontend's shape and carries raw Mongo/plan
+    ``UserSubscriptionStatus`` is the frontend's shape and carries raw plan
     dicts; this is the flattened, typed view the agent reads.
     """
 
@@ -382,6 +407,6 @@ class SubscriptionDetails(BaseModel):
     amount: int | None = None
     currency: str | None = None
     billing_cycle: PlanDuration | None = None
-    next_billing_date: str | None = None
+    next_billing_date: datetime | None = None
     cancel_at_next_billing_date: bool = False
     payments: list[PaymentHistoryEntry] = Field(default_factory=list)

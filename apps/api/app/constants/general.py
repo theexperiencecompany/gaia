@@ -5,7 +5,7 @@ Centralized general-purpose constants.
 """
 
 # Upper bound for every 1-based `page` query parameter. Unbounded, `page`
-# converted to a Mongo skip can overflow BSON's int64 and 500. int32 max is the
+# converted to a SQL offset can overflow Postgres's bigint and 500. int32 max is the
 # largest bound that cannot overflow for any page size we accept.
 MAX_PAGE_NUMBER = 2_147_483_647
 

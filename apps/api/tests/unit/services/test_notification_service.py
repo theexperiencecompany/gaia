@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.notifications import NotificationChannel
 from app.models.notification.notification_models import (
     ActionResult,
     BulkActions,
@@ -89,7 +90,7 @@ class TestNotificationService:
             status=NotificationStatus.READ,
             limit=10,
             offset=5,
-            channel_type="in_app",
+            channel_type=NotificationChannel.INAPP,
             notification_type=NotificationType.WARNING,
             source=NotificationSourceEnum.AI_AGENT,
         )
@@ -113,12 +114,12 @@ class TestNotificationService:
         orchestrator.storage.get_notification_count.return_value = 7
 
         count = await svc.get_user_notifications_count(
-            "user-1", NotificationStatus.PENDING, "in_app"
+            "user-1", NotificationStatus.PENDING, NotificationChannel.INAPP
         )
 
         assert count == 7
         orchestrator.storage.get_notification_count.assert_awaited_once_with(
-            "user-1", NotificationStatus.PENDING, "in_app"
+            "user-1", NotificationStatus.PENDING, NotificationChannel.INAPP
         )
 
     async def test_bulk_actions_delegates(self, service):

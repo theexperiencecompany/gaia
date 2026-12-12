@@ -1,7 +1,7 @@
 """Shared fixtures for unit tests."""
 
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.language_models.fake_chat_models import (
@@ -19,7 +19,10 @@ from app.config.feature_flags import FEATURE_FLAGS, FeatureFlag, FeatureStage, U
 from app.config.sentry import init_sentry
 from app.config.settings import settings
 from app.constants.chat import ConversationSource
+from app.core.lazy_loader import providers
 from app.db.repositories.conversations import conversation_repository
+from app.db.repositories.todos import todo_repository
+from app.db.repositories.workflows import workflow_repository
 from app.models.work_cancel_models import WorkCancelled
 from app.services.conversation import runtime as conversation_runtime_module
 from app.services.providers import provider_credentials_service
@@ -31,6 +34,7 @@ from tests.helpers import (
     create_fake_llm_with_tool_calls,
 )
 from tests.unit.services.conversation.runtime_doubles import Runtime
+from tests.workflow_run_ledger import RunLedger, stubbed_run_ledger
 
 
 @pytest.fixture
@@ -44,9 +48,29 @@ def origin(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def recorded_activity() -> Iterator[AsyncMock]:
-    """Stand in for the activity middleware's write, which needs Mongo; for tests that drive the full app."""
+    """Stand in for the activity middleware's write, which needs the database; for tests that drive the full app."""
     with patch("app.api.v1.middleware.activity.mark_user_seen", new_callable=AsyncMock) as record:
         yield record
+
+
+@pytest.fixture
+def run_ledger() -> Iterator[RunLedger]:
+    """Stand in for a workflow fire's ledger writes, which need Postgres; for tests that run a fire."""
+    with stubbed_run_ledger() as ledger:
+        yield ledger
+
+
+@pytest.fixture(autouse=True)
+def _isolate_provider_registry() -> Iterator[None]:
+    """Restore the provider registry after each test; one that boots the process registers every real provider."""
+    # In place and without monkeypatch: requesting it here would reorder every test's teardown.
+    registered = dict(providers._providers)
+    auto_init = set(providers._auto_init_providers)
+    yield
+    providers._providers.clear()
+    providers._providers.update(registered)
+    providers._auto_init_providers.clear()
+    providers._auto_init_providers.update(auto_init)
 
 
 @pytest.fixture(autouse=True)
@@ -59,7 +83,7 @@ def _isolate_stream_registries() -> Iterator[None]:
 
 @pytest.fixture
 def stored_conversation_source() -> Iterator[AsyncMock]:
-    """Answer a conversation's stored surface (Telegram) without Mongo; set return_value to change it."""
+    """Answer a conversation's stored surface (Telegram) without the database; set return_value to change it."""
     with patch.object(
         conversation_repository, "get_source", AsyncMock(return_value=ConversationSource.TELEGRAM)
     ) as get_source:
@@ -144,44 +168,6 @@ def fake_llm_with_tool_calls() -> FakeMessagesListChatModel:
 
 
 @pytest.fixture
-def mock_mongodb():
-    collections = [
-        "conversations_collection",
-        "users_collection",
-        "todos_collection",
-        "integrations_collection",
-        "user_integrations_collection",
-        "workflows_collection",
-        "reminders_collection",
-        "notes_collection",
-        "calendars_collection",
-        "files_collection",
-        "notifications_collection",
-        "feedback_collection",
-        "blog_collection",
-        "support_collection",
-        "payments_collection",
-        "subscriptions_collection",
-        "plans_collection",
-        "skills_collection",
-        "bot_sessions_collection",
-        "device_tokens_collection",
-        "projects_collection",
-        "workflow_executions_collection",
-        "processed_webhooks_collection",
-    ]
-    mocks = {}
-    for col in collections:
-        mock = AsyncMock()
-        mocks[col] = mock
-
-    with patch("app.db.mongodb.collections._get_collection") as mock_get_collection:
-        collection_mocks = {col: AsyncMock() for col in collections}
-        mock_get_collection.side_effect = lambda name: collection_mocks.get(name, AsyncMock())
-        yield collection_mocks
-
-
-@pytest.fixture
 def mock_redis():
     with patch("app.db.redis.redis_cache") as mock_cache:
         mock_cache.get = AsyncMock(return_value=None)
@@ -218,6 +204,7 @@ def selfhost_credential_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[InMem
     monkeypatch.setattr(settings, "AUTH_MODE", "local")
     monkeypatch.setattr(provider_credentials_service, "provider_credentials_repository", store)
     monkeypatch.setattr(provider_credentials_service, "get_instance_secret", _secret)
+    monkeypatch.setattr(provider_credentials_service, "existing_instance_secret", _secret)
     saved_snapshot = dict(provider_credentials_service.resolved_configs)
     provider_credentials_service._cache.clear()
     provider_credentials_service.resolved_configs.clear()
@@ -258,9 +245,30 @@ def user_toggle_flags(monkeypatch: pytest.MonkeyPatch) -> None:
         )
 
 
+@dataclass(frozen=True)
+class EventStamps:
+    """The last-event stamps a matched trigger event leaves on its workflows and todo watches."""
+
+    workflows: AsyncMock
+    todo_watches: AsyncMock
+
+
+@pytest.fixture(autouse=True)
+def event_stamps() -> Iterator[EventStamps]:
+    """Stand in for the last-event stamps a matched trigger event writes, which need Postgres."""
+    # create=True: the regression lane runs these suites against a base without the writers.
+    with (
+        patch.object(
+            workflow_repository, "note_trigger_event", AsyncMock(), create=True
+        ) as workflows,
+        patch.object(todo_repository, "note_watch_event", AsyncMock(), create=True) as watches,
+    ):
+        yield EventStamps(workflows=workflows, todo_watches=watches)
+
+
 @pytest.fixture(autouse=True)
 def _no_open_question() -> Iterator[None]:
-    """Default every run's owner to "its last run asked nothing": the waits live in Mongo. The asking tests patch the same seams."""
+    """Default every run's owner to "its last run asked nothing": the waits live in Postgres. The asking tests patch the same seams."""
     # create=True: the regression lane runs these suites against a base without the seams.
     with (
         patch(

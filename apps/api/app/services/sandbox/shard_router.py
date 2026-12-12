@@ -1,7 +1,7 @@
 """JuiceFS shard routing.
 
 Phase 1: single shard, shard_for() always returns 0.
-Phase 2: hash-based routing across N shards. The Mongo e2b_sandboxes doc
+Phase 2: hash-based routing across N shards. The e2b_sandboxes row
 records the shard so we never re-shard a user without an explicit migration.
 """
 

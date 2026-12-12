@@ -3,8 +3,8 @@ Reminder models for task scheduling system.
 """
 
 from datetime import UTC, datetime, timedelta
-from enum import Enum
-from typing import Any, NamedTuple, Union
+import re
+from typing import NamedTuple
 
 from pydantic import (
     BaseModel,
@@ -17,14 +17,18 @@ from pydantic import (
 
 from app.constants.reminders import REMINDER_DEFAULT_LIFETIME
 from app.constants.scheduling import ScheduleRejection
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
+from app.models.field_types import Int32, UnassignedObjectIdStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
     ScheduledTaskStatus,
 )
 from app.utils.schedule import RecurringSchedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
+
+#: The (+|-)HH:MM shape an offset field takes; ValidTimezone checks the range.
+_OFFSET_SHAPE = re.compile(r"^[+-]\d{2}:\d{2}$")
 
 # Use the base scheduler status directly
 ReminderStatus = ScheduledTaskStatus
@@ -33,14 +37,8 @@ ReminderStatus = ScheduledTaskStatus
 ACTIVE_REMINDER_STATUSES = (ReminderStatus.SCHEDULED, ReminderStatus.EXECUTING)
 
 
-class AgentType(str, Enum):
-    """Agent type handling the reminder task."""
-
-    STATIC = "static"
-
-
 class StaticReminderPayload(BaseModel):
-    """Payload for STATIC agent reminders."""
+    """What a reminder delivers: the message the user reads."""
 
     title: str = Field(
         ...,
@@ -62,9 +60,13 @@ class StaticReminderPayload(BaseModel):
 
 
 class ReminderModel(BaseScheduledTask):
-    """Reminder document model for MongoDB (one-time or recurring)."""
+    """Reminder document model (one-time or recurring)."""
 
-    agent: AgentType = Field(..., description="Agent responsible for this reminder task")
+    repeat: str | None = Field(default=None, description="Cron expression for recurring tasks")
+    scheduled_at: datetime | None = Field(
+        default=None, description="Next scheduled execution time; None never matches the due scan."
+    )
+
     source_conversation_id: str | None = Field(
         default=None,
         description=(
@@ -73,7 +75,7 @@ class ReminderModel(BaseScheduledTask):
             "in its langgraph thread. None for reminders created outside a chat."
         ),
     )
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None,
         description=(
             "UTC offset (or IANA name) the recurrence is computed in, captured from "
@@ -81,19 +83,46 @@ class ReminderModel(BaseScheduledTask):
             "reminders re-arm at the right wall-clock hour instead of in UTC."
         ),
     )
-    payload: Union[StaticReminderPayload, dict[str, Any]] = Field(
-        ..., description="Task-specific data based on agent type"
-    )
+    payload: StaticReminderPayload = Field(..., description="What the reminder says")
     pause_reason: DeactivationReason | None = Field(
         default=None,
         description="Why the system paused this reminder; None for a pause the user made.",
     )
+    paused_at: datetime | None = Field(
+        default=None, description="When the reminder was paused; None while it is not."
+    )
+
+    @model_validator(mode="after")
+    def _paused_at_only_while_paused(self) -> "ReminderModel":
+        if self.paused_at is not None and self.status != ScheduledTaskStatus.PAUSED:
+            raise ValueError("paused_at is set only while the reminder is paused")
+        return self
+
+    @property
+    def recurrence(self) -> str | None:
+        return self.repeat
+
+    @property
+    def due_at(self) -> datetime | None:
+        return self.scheduled_at
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def scheduled_at_is_timezone_aware(cls, value: datetime | None) -> datetime | None:
+        """Read a naive stored time as UTC."""
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+
+    @field_serializer("scheduled_at", when_used="json")
+    def serialize_scheduled_at(self, value: datetime | None) -> str | None:
+        """ISO string for JSON only; python mode keeps the datetime that binds to the column."""
+        return value.isoformat() if value is not None else None
 
 
 class CreateReminderRequest(BaseModel):
     """Request model for creating a new reminder."""
 
-    agent: AgentType = Field(..., description="Agent handling the reminder task (static only)")
     repeat: RecurringSchedule | None = Field(
         default=None, description="Cron expression for recurring tasks (optional)"
     )
@@ -107,10 +136,8 @@ class CreateReminderRequest(BaseModel):
         default=None,
         description="Stop executing after this date (optional); defaults to 180 days after creation",
     )
-    payload: StaticReminderPayload = Field(
-        ..., description="Task-specific data for static reminder"
-    )
-    timezone: str | None = Field(
+    payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
+    timezone: ValidTimezone | None = Field(
         default=None,
         description=(
             "IANA name or ±HH:MM offset the schedule runs in (the recurrence "
@@ -121,14 +148,6 @@ class CreateReminderRequest(BaseModel):
         default=None,
         description="The chat that created the reminder; delivery target when it fires.",
     )
-
-    @field_validator("timezone")
-    @classmethod
-    def canonicalize_timezone(cls, v: str | None) -> str | None:
-        """Persist the canonical zone so re-arm/recovery never reparses a raw value."""
-        if v is None:
-            return None
-        return Timezone.parse(v).value
 
     @field_validator("scheduled_at")
     @classmethod
@@ -180,7 +199,7 @@ class CreateReminderRequest(BaseModel):
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:
         """ISO strings for JSON only; python mode keeps native datetimes so a
-        model_dump() used to build a Mongo document never persists a string date."""
+        model_dump() used to build a row never persists a string date."""
         if value is not None:
             return value.isoformat()
         return None
@@ -189,13 +208,7 @@ class CreateReminderRequest(BaseModel):
 class CreateReminderToolRequest(BaseModel):
     """Request model for create_reminder_tool with timezone handling and validation."""
 
-    agent: AgentType = Field(
-        default=AgentType.STATIC,
-        description="Agent handling the reminder task (static only)",
-    )
-    payload: StaticReminderPayload = Field(
-        ..., description="Task-specific data for static reminder"
-    )
+    payload: StaticReminderPayload = Field(..., description="The title and body the user reads")
     repeat: RecurringSchedule | None = Field(
         None, description="Cron expression for recurring tasks (optional)"
     )
@@ -203,7 +216,7 @@ class CreateReminderToolRequest(BaseModel):
         None,
         description="Date/time for when the reminder should run (YYYY-MM-DD HH:MM:SS format)",
     )
-    timezone_offset: str | None = Field(
+    timezone_offset: ValidTimezone | None = Field(
         None,
         description="Timezone offset in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
     )
@@ -212,7 +225,7 @@ class CreateReminderToolRequest(BaseModel):
         None,
         description="Date/time after which no more runs (YYYY-MM-DD HH:MM:SS format)",
     )
-    stop_after_timezone_offset: str | None = Field(
+    stop_after_timezone_offset: ValidTimezone | None = Field(
         None,
         description="Timezone offset for stop_after in (+|-)HH:MM format. Only use if user explicitly mentions a timezone.",
     )
@@ -226,7 +239,7 @@ class CreateReminderToolRequest(BaseModel):
             "scheduled_at / timezone_offset are ignored."
         ),
     )
-    home_timezone: str | None = Field(
+    home_timezone: ValidTimezone | None = Field(
         None,
         description=(
             "User's home timezone (IANA or ±HH:MM), the zone absolute clock times "
@@ -253,15 +266,12 @@ class CreateReminderToolRequest(BaseModel):
             raise ValueError("delay_seconds must be greater than 0")
         return v
 
-    @field_validator("timezone_offset", "stop_after_timezone_offset")
+    @field_validator("timezone_offset", "stop_after_timezone_offset", mode="before")
     @classmethod
     def validate_timezone_offset(cls, v: str | None) -> str | None:
-        """Validate timezone offset format (+|-)HH:MM"""
-        if v is not None:
-            import re  # noqa: PLC0415 -- stdlib import kept local to this validator branch
-
-            if not re.match(r"^[+-]\d{2}:\d{2}$", v):
-                raise ValueError("Timezone offset must be in (+|-)HH:MM format")
+        """Refuse a zone name here: these fields hold a (+|-)HH:MM offset, its range checked after."""
+        if v is not None and not _OFFSET_SHAPE.match(v):
+            raise ValueError("Timezone offset must be in (+|-)HH:MM format")
         return v
 
     @staticmethod
@@ -279,7 +289,7 @@ class CreateReminderToolRequest(BaseModel):
             raise ValueError(
                 f"Invalid {field_name} format: {raw}. Use YYYY-MM-DD HH:MM:SS format. Error: {e}"
             ) from e
-        tzinfo = Timezone.parse(offset).tzinfo if offset else home_tz.tzinfo
+        tzinfo = Timezone.parse_strict(offset).tzinfo if offset else home_tz.tzinfo
         return dt.astimezone(tzinfo) if dt.tzinfo is not None else dt.replace(tzinfo=tzinfo)
 
     def to_create_reminder_request(self) -> "CreateReminderRequest":
@@ -289,7 +299,7 @@ class CreateReminderToolRequest(BaseModel):
         user's HOME zone (IANA, DST-aware); relative delays are measured from
         the server's current instant. The agent never does timezone math.
         """
-        home_tz = Timezone.parse(self.home_timezone)
+        home_tz = Timezone.parse_strict(self.home_timezone)
 
         processed_scheduled_at = None
         if self.delay_seconds is not None:
@@ -312,7 +322,6 @@ class CreateReminderToolRequest(BaseModel):
         reminder_timezone = self.timezone_offset or self.home_timezone
 
         return CreateReminderRequest(
-            agent=self.agent,
             payload=self.payload,
             repeat=self.repeat,
             scheduled_at=processed_scheduled_at,
@@ -326,7 +335,6 @@ class CreateReminderToolRequest(BaseModel):
 class UpdateReminderRequest(BaseModel):
     """Request model for updating an existing reminder."""
 
-    agent: AgentType | None = Field(None, description="Agent handling the reminder task (optional)")
     repeat: RecurringSchedule | None = Field(
         None, description="Cron expression for recurring tasks"
     )
@@ -367,9 +375,9 @@ class UpdateReminderRequest(BaseModel):
 
     @field_serializer("scheduled_at", "stop_after", when_used="json")
     def serialize_datetime(self, value: datetime | None) -> str | None:
-        """ISO strings for JSON only; python mode (the Mongo `$set` update path
-        in update_reminder) keeps native datetimes so the persisted scheduled_at
-        stays a BSON date the `$lte` recovery scan can match."""
+        """ISO strings for JSON only; python mode (the update_reminder write path)
+        keeps native datetimes so the persisted scheduled_at stays a timestamptz
+        the recovery scan can compare."""
         if value is not None:
             return value.isoformat()
         return None
@@ -387,7 +395,6 @@ class ReminderResponse(BaseModel):
 
     id: str = Field(..., description="Reminder ID")
     user_id: str = Field(..., description="User ID who owns this reminder")
-    agent: AgentType = Field(..., description="Agent responsible for this reminder task")
     repeat: str | None = Field(None, description="Cron expression for recurring tasks")
     scheduled_at: datetime = Field(..., description="Next scheduled execution time")
     status: ReminderStatus = Field(..., description="Current status")
@@ -396,9 +403,7 @@ class ReminderResponse(BaseModel):
     )
     max_occurrences: int | None = Field(None, description="Maximum number of executions")
     stop_after: datetime | None = Field(None, description="Stop executing after this date")
-    payload: Union[StaticReminderPayload, dict[str, Any]] = Field(
-        ..., description="Task-specific data"
-    )
+    payload: StaticReminderPayload = Field(..., description="What the reminder says")
     created_at: datetime = Field(..., description="Creation timestamp")
     updated_at: datetime = Field(..., description="Last update timestamp")
 
@@ -436,21 +441,15 @@ class ReminderCreation(NamedTuple):
     created: bool
 
 
-# Repository persistence models (Wave E migration)
+# Repository persistence models
 
 
-class ReminderDocument(ReminderModel, MongoDocument):
-    """A reminder as stored in MongoDB.
+class ReminderDocument(ReminderModel, StoredDocument):
+    """A stored reminder; extends ReminderModel so it doubles as the read model."""
 
-    Identity is Mongo's ``ObjectId`` ``_id`` (stringified into ``id`` on read).
-    Extends ``ReminderModel`` so it doubles as the read model. ``extra="ignore"``
-    (from ``MongoDocument``) tolerates legacy stray fields.
-    """
-
-    # Resolve the ReminderModel.id (str | None, alias _id) vs MongoDocument.id
-    # (str) diamond: the repository stringifies ObjectId _id into id on every
-    # read, so a loaded document always carries a non-optional id.
-    id: str = ""
+    # Resolve the ReminderModel.id (str | None) vs StoredDocument.id (str) diamond:
+    # a stored reminder always carries its id.
+    id: UnassignedObjectIdStr = ""
 
 
 class ReminderUpdate(BaseModel):
@@ -459,20 +458,19 @@ class ReminderUpdate(BaseModel):
 
     ``validate_assignment`` because the reminder tool builds this by assigning
     one field at a time (only touched fields land in ``model_fields_set``, which
-    is what the repository's ``exclude_unset`` ``$set`` relies on). Without it,
+    is what the repository's ``exclude_unset`` update relies on). Without it,
     assignment would skip the coercion the constructor performs and write an
-    unconverted value straight to Mongo.
+    unconverted value straight to the database.
     """
 
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
-    agent: AgentType | None = None
     repeat: RecurringSchedule | None = None
     scheduled_at: datetime | None = None
     status: ReminderStatus | None = None
-    max_occurrences: int | None = None
+    max_occurrences: Int32 | None = None
     stop_after: datetime | None = None
     payload: StaticReminderPayload | None = None
-    occurrence_count: int | None = None
-    timezone: str | None = None
+    occurrence_count: Int32 | None = None
+    timezone: ValidTimezone | None = None
     pause_reason: DeactivationReason | None = None

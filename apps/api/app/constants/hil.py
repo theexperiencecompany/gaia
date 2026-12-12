@@ -413,6 +413,10 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
 )
 
 
+#: The background unit of work an approval parks, which its verdict wakes.
+BackgroundOwner = Literal["todo", "workflow"]
+
+
 class PermissionScope(StrEnum):
     """Where a standing permission reaches: one task's runs, or every run in GAIA."""
 

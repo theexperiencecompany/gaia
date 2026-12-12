@@ -1,0 +1,237 @@
+"""Columns and constraints every table shares.
+
+A closed value set is a text column plus a CHECK listing the Python enum's (or Literal's)
+members, so the enum stays the one owner of the set and no native Postgres type has to be
+altered when it grows.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from enum import Enum, StrEnum
+import types
+from typing import Literal, TypeVar, Union, get_args, get_origin
+
+from pydantic import BaseModel
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Table,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.engine import Dialect
+from sqlalchemy.orm import MappedColumn, mapped_column
+
+from app.models.field_types import CURRENCY_SHAPE, EMAIL_SHAPE, MEDIA_TYPE_SHAPE
+from shared.py.ids import OBJECT_ID_PATTERN
+
+#: The conversation key every table naming a conversation references.
+CONVERSATION_ID = "conversations.conversation_id"
+TODOS_ID = "todos.id"
+FILES_FILE_ID = "files.file_id"
+
+#: The users table's key, which every user-owned row references.
+USERS_ID = "users.id"
+INTEGRATIONS_ID = "integrations.integration_id"
+OWNER = "user_id"
+
+
+E = TypeVar("E", bound=StrEnum)
+
+
+class EnumText(TypeDecorator[E]):
+    """A text column that loads as its enum, so a row's attribute is the type its Mapped claims."""
+
+    impl = Text
+    cache_ok = True
+
+    def __init__(self, enum: type[E]) -> None:
+        super().__init__()
+        self.enum = enum
+
+    def process_bind_param(self, value: E | str | None, dialect: Dialect) -> str | None:
+        return None if value is None else self.enum(value).value
+
+    def process_result_value(self, value: str | None, dialect: Dialect) -> E | None:
+        return None if value is None else self.enum(value)
+
+
+class AwareDateTime(TypeDecorator[datetime]):
+    """A timestamptz column whose bind refuses a naive datetime, which Postgres would read in the session's zone."""
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> datetime | None:
+        if value is not None and value.utcoffset() is None:
+            raise ValueError(f"naive datetime {value.isoformat()} bound to a timestamptz column")
+        return value
+
+
+class OnDelete(StrEnum):
+    """What deleting a parent does to a row that references it."""
+
+    CASCADE = "CASCADE"
+    SET_NULL = "SET NULL"
+    NO_ACTION = "NO ACTION"
+
+
+def members(enum: type[Enum]) -> list[str]:
+    """Return a str-valued enum's values: the members a CHECK admits."""
+    return [str(member.value) for member in enum]
+
+
+def literal_members(model: type[BaseModel], field: str) -> list[str]:
+    """Return the values of a model field annotated with a Literal (optionally | None)."""
+    annotation = model.model_fields[field].annotation
+    if get_origin(annotation) in (Union, types.UnionType):
+        annotation = next(arg for arg in get_args(annotation) if arg is not type(None))
+    if get_origin(annotation) is not Literal:
+        raise TypeError(f"{model.__name__}.{field} is not a Literal")
+    return [str(getattr(value, "value", value)) for value in get_args(annotation)]
+
+
+_PREPARER = postgresql.dialect().identifier_preparer
+
+
+def _identifier(column: str) -> str:
+    """Quote a column name only where Postgres needs it, as a reserved word like end does."""
+    return _PREPARER.quote(column)
+
+
+def _sql_list(values: Iterable[str]) -> str:
+    return ", ".join("'" + value.replace("'", "''") + "'" for value in sorted(set(values)))
+
+
+@dataclass(frozen=True)
+class ClosedSet:
+    """The values a CHECK admits in a column, or in each element of an array column."""
+
+    column: str
+    values: frozenset[str]
+    each_element: bool = False
+
+
+#: The constraint info key a closed-set CHECK carries its ClosedSet under.
+_CLOSED_SET = "closed_set"
+
+
+def one_of(column: str, values: Iterable[str], *, open_when: str | None = None) -> CheckConstraint:
+    """CHECK that column holds one of values; NULL passes, so nullability stays the column's rule.
+
+    open_when is the SQL condition under which the row holds another system's vocabulary instead.
+    """
+    admitted = frozenset(values)
+    closed = f"{_identifier(column)} IN ({_sql_list(admitted)})"
+    return CheckConstraint(
+        closed if open_when is None else f"{open_when} OR {closed}",
+        name=column,
+        info={_CLOSED_SET: ClosedSet(column, admitted)},
+    )
+
+
+def each_one_of(column: str, values: Iterable[str]) -> CheckConstraint:
+    """CHECK that every element of a text[] column is one of values."""
+    admitted = frozenset(values)
+    return CheckConstraint(
+        f"{_identifier(column)} <@ ARRAY[{_sql_list(admitted)}]::text[]",
+        name=column,
+        info={_CLOSED_SET: ClosedSet(column, admitted, each_element=True)},
+    )
+
+
+def closed_sets(table: Table) -> list[ClosedSet]:
+    """Every value set a one_of or each_one_of CHECK closes one of table's columns to."""
+    return [
+        constraint.info[_CLOSED_SET]
+        for constraint in table.constraints
+        if _CLOSED_SET in constraint.info
+    ]
+
+
+def canonical_email(column: str) -> CheckConstraint:
+    """CHECK that column holds an address in the one form the app stores and compares."""
+    name = _identifier(column)
+    return CheckConstraint(f"{name} = lower({name}) AND {name} ~ '{EMAIL_SHAPE}'", name=column)
+
+
+def iso_currency(column: str = "currency") -> CheckConstraint:
+    """CHECK that column holds an ISO 4217 currency code."""
+    return CheckConstraint(f"{_identifier(column)} ~ '{CURRENCY_SHAPE}'", name=f"{column}_iso_4217")
+
+
+def media_type(column: str) -> CheckConstraint:
+    """CHECK that column holds a media type in the one form uploads store (validate_content_type)."""
+    return CheckConstraint(
+        f"{_identifier(column)} ~ '{MEDIA_TYPE_SHAPE}'", name=f"{column}_media_type"
+    )
+
+
+def not_blank(column: str) -> CheckConstraint:
+    """CHECK that a nullable text column never holds "": absent is NULL, never both."""
+    return CheckConstraint(f"{_identifier(column)} <> ''", name=f"{column}_nonblank")
+
+
+def object_id(column: str = "id") -> CheckConstraint:
+    """CHECK that column holds an ObjectId-format id."""
+    return CheckConstraint(
+        f"{_identifier(column)} ~ '{OBJECT_ID_PATTERN.pattern}'", name=f"{column}_object_id"
+    )
+
+
+def owner_key(key: str = "id") -> UniqueConstraint:
+    """Declare the (key, user_id) pair an owned reference points at."""
+    return UniqueConstraint(key, OWNER)
+
+
+def owned_reference(
+    column: str,
+    parent: str,
+    on_delete: OnDelete,
+    *,
+    parent_key: str = "id",
+    use_alter: bool = False,
+) -> ForeignKeyConstraint:
+    """Point at parent through (column, user_id), so a row only names a parent of its own user.
+
+    SET NULL clears only column, so the row keeps its user_id.
+    """
+    action = (
+        f"{OnDelete.SET_NULL} ({column})" if on_delete is OnDelete.SET_NULL else on_delete.value
+    )
+    return ForeignKeyConstraint(
+        [column, OWNER],
+        [f"{parent}.{parent_key}", f"{parent}.{OWNER}"],
+        ondelete=action,
+        use_alter=use_alter,
+    )
+
+
+def user_id_column() -> MappedColumn[str]:
+    """Return the owning user's column: deleting the user deletes the row."""
+    return mapped_column(Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False)
+
+
+def system_owned_user_id_column() -> MappedColumn[str | None]:
+    """Return the owner column of a table whose NULL owner means GAIA's own (system) rows."""
+    return mapped_column(
+        Text,
+        ForeignKey(USERS_ID, ondelete="CASCADE"),
+        comment="The owning user; NULL for a row GAIA itself owns",
+    )
+
+
+def created_at_column() -> MappedColumn[datetime]:
+    """Return the creation column: the inserting statement's now() unless the row brings its own."""
+    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())
+
+
+def updated_at_column() -> MappedColumn[datetime]:
+    """Return the last-write column the touch_updated_at trigger keeps on every UPDATE."""
+    return mapped_column(AwareDateTime(), nullable=False, server_default=func.now())

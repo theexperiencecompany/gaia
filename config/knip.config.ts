@@ -188,9 +188,9 @@ const config: KnipConfig = {
   // Binaries provided by monorepo root, mise, Nx, or pnpm scripts (not in each
   // package.json). Includes nx target names invoked as `nx run <target>`.
   ignoreBinaries: [
-    // The e2e selfhost and payment helpers shell out to mongosh; CI's sim stack
-    // installs it, and a developer has it via Docker.
-    "mongosh",
+    // The e2e database helpers shell out to psql, which the CI test services
+    // and a developer's Docker Postgres both provide.
+    "psql",
     "wrangler",
     // shadow-utils on the self-host box: the CLI re-runs itself under the
     // docker group right after adding the user to it (packages/cli docker-group).

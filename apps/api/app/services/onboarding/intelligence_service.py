@@ -64,7 +64,6 @@ from app.services.onboarding.intelligence_job import personalization_already_ran
 from app.services.onboarding.profile_card import (
     generate_holo_card_content,
     generate_profile_card_design,
-    get_user_metadata,
 )
 from app.services.onboarding.social_profile_service import (
     dedup_profiles_by_platform,
@@ -458,9 +457,6 @@ async def _run_holo_card(
             context_parts.append(f"{kind.capitalize()}: {value}")
         context_summary = "\n".join(context_parts)
 
-        t_meta = time.monotonic()
-        metadata = await get_user_metadata(ctx.user_id, user=user)
-        meta_duration_s = round(time.monotonic() - t_meta, 2)
         card_design = generate_profile_card_design()
         t_phrase_bio = time.monotonic()
         phrase, user_bio, bio_status = await generate_holo_card_content(
@@ -475,8 +471,6 @@ async def _run_holo_card(
                 personality_phrase=phrase,
                 user_bio=user_bio,
                 bio_status=bio_status,
-                account_number=metadata.account_number,
-                member_since=metadata.member_since,
                 overlay_color=card_design.overlay_color,
                 overlay_opacity=card_design.overlay_opacity,
             ),
@@ -490,7 +484,6 @@ async def _run_holo_card(
             house=card_design.house,
             bio_status=str(bio_status),
             context_chars=len(context_summary),
-            meta_duration_s=meta_duration_s,
             phrase_bio_duration_s=phrase_bio_duration_s,
             save_duration_s=round(time.monotonic() - t_save, 2),
             duration_s=round(time.monotonic() - t0, 2),

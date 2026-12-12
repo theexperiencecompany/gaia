@@ -9,9 +9,9 @@ from datetime import UTC, datetime, timedelta
 import hashlib
 from unittest.mock import AsyncMock, MagicMock
 
-from bson import ObjectId
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import JsonValue
 import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -36,6 +36,7 @@ from app.services.workflow.service import WorkflowService
 from app.utils.errors import AppError
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import InstanceInviteCreated
+from shared.py.ids import new_object_id
 from tests.helpers import captured_wide_event
 
 API = "/api/v1/members"
@@ -48,12 +49,12 @@ class Instance:
         self.users: dict[str, UserDocument] = {}
         self.credentials: dict[str, LocalCredentialDocument] = {}
         self.invites: dict[str, LocalInviteDocument] = {}
-        self.settings: dict[str, dict[str, object]] = {}
+        self.settings: dict[str, dict[str, JsonValue]] = {}
 
     def add_account(self, email: str, role: InstanceRole) -> UserDocument:
         user = UserDocument.model_validate(
             {
-                "id": str(ObjectId()),
+                "id": new_object_id(),
                 "email": email,
                 "name": email.split("@")[0],
                 "role": role,
@@ -62,7 +63,6 @@ class Instance:
         )
         self.users[user.id] = user
         self.credentials[user.id] = LocalCredentialDocument(
-            id=str(ObjectId()),
             user_id=user.id,
             password_hash="bcrypt-hash",
             slot=ADMIN_CREDENTIAL_SLOT if role is InstanceRole.ADMIN else None,
@@ -80,17 +80,17 @@ class Instance:
     async def update_credential(
         self, doc_id: str, update: LocalCredentialUpdate
     ) -> LocalCredentialDocument | None:
-        for user_id, credential in self.credentials.items():
-            if credential.id == doc_id:
-                self.credentials[user_id] = credential.model_copy(
-                    update=update.model_dump(exclude_unset=True)
-                )
-                return self.credentials[user_id]
-        return None
+        credential = self.credentials.get(doc_id)
+        if credential is None:
+            return None
+        self.credentials[doc_id] = credential.model_copy(
+            update=update.model_dump(exclude_unset=True)
+        )
+        return self.credentials[doc_id]
 
     # local_invites_repository
     async def create_invite(self, doc: LocalInviteDocument) -> LocalInviteDocument:
-        stored = doc.model_copy(update={"id": str(ObjectId()), "created_at": datetime.now(UTC)})
+        stored = doc.model_copy(update={"id": new_object_id(), "created_at": datetime.now(UTC)})
         self.invites[stored.id] = stored
         return stored
 
@@ -126,7 +126,7 @@ class Instance:
         value = self.settings.get(key)
         return None if value is None else InstanceSettingsDocument(key=key, value=value)
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.settings[key] = value
 
     # user_repository
@@ -483,7 +483,7 @@ class TestRemoveMember:
     async def test_an_unknown_member_is_404(
         self, admin_client: AsyncClient, offboarding: AsyncMock
     ) -> None:
-        resp = await admin_client.delete(f"{API}/{ObjectId()}")
+        resp = await admin_client.delete(f"{API}/{new_object_id()}")
 
         assert resp.status_code == 404
         assert resp.json()["message"] == "Member not found"

@@ -76,7 +76,7 @@ def get_todo_day_window(
     timezone: Annotated[str, Depends(get_user_timezone_from_preferences)],
 ) -> TodoDayWindow:
     """The caller's todo day on their home timezone."""
-    return TodoDayWindow.for_timezone(Timezone.parse(timezone), datetime.now(UTC))
+    return TodoDayWindow.for_timezone(Timezone.parse_strict(timezone), datetime.now(UTC))
 
 
 # Counts endpoint for efficient dashboard data

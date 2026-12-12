@@ -58,12 +58,14 @@ CONNECTED = IntegrationConnectedPayload(
 
 
 def _learner(**overrides: object) -> TodoDocument:
+    done = {"completed_at": NOW} if overrides.get("completed") else {}
     return TodoDocument.model_validate(
         {
             "id": LEARNER_ID,
             "user_id": USER_ID,
             "title": APP_LEARNER_TITLE,
             "external_ref": LEARNER_REF,
+            **done,
             **overrides,
         }
     )

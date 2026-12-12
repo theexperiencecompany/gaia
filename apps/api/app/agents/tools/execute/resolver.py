@@ -20,8 +20,6 @@ from langchain_core.tools import BaseTool
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
 from app.constants.execute import (
     COMPOSIO_CATALOG_LOOKUP_TIMEOUT_SECONDS,
-    GLOBAL_SHAPE_SCOPE,
-    MCP_SHAPE_SCOPE_PREFIX,
     TICKET_NAMES,
     UNKNOWN_CATALOG_SLUG_CACHE_MAX,
 )
@@ -38,10 +36,10 @@ class ResolvedTool(NamedTuple):
     # True for Composio/MCP tools (the execute proxy's scope); False for
     # internal tools, which only run bound inside a graph.
     is_integration: bool
-    # Where this tool's observed shape is stored/read: "global" for catalog tools
-    # (same for every user), "mcp:<integration_id>" for MCP tools, so a private
-    # server's shapes stay visible only to users who can resolve that integration.
-    shape_scope: str = GLOBAL_SHAPE_SCOPE
+    # The MCP integration serving the tool, which its observed shape is kept under so a
+    # private server's shapes reach only users who can resolve it; None for a catalog tool,
+    # whose shape every user shares (a published MCP is one integration, shared by subscribers).
+    mcp_integration_id: str | None = None
 
 
 # Composio tools materialized on demand outside a toolkit registration; process
@@ -109,7 +107,7 @@ async def _resolve_mcp_tool(user_id: str | None, tool_name: str) -> ResolvedTool
                 name=tool.name,
                 tool=tool,
                 is_integration=True,
-                shape_scope=f"{MCP_SHAPE_SCOPE_PREFIX}{owner.integration_id}",
+                mcp_integration_id=owner.integration_id,
             )
     return None
 

@@ -105,6 +105,15 @@ def _wide_event_reads(tree: ast.Module) -> set[str]:
     def is_event(node: ast.AST) -> bool:
         return is_log_get(node) or (isinstance(node, ast.Name) and node.id in holders)
 
+    declared = {
+        node.name: {
+            stmt.target.id
+            for stmt in node.body
+            if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name)
+        }
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+    }
     keys: set[str] = set()
     for node in ast.walk(tree):
         key = None
@@ -118,16 +127,16 @@ def _wide_event_reads(tree: ast.Module) -> set[str]:
             and node.args
         ):
             key = node.args[0]
-        # Model.model_validate(log.get()).field reads that field back.
+        # Model.model_validate(log.get()) reads back every field the module's Model declares.
         elif (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr == "model_validate"
-            and node.value.args
-            and is_event(node.value.args[0])
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "model_validate"
+            and isinstance(node.func.value, ast.Name)
+            and node.args
+            and is_event(node.args[0])
         ):
-            keys.add(node.attr)
+            keys.update(declared.get(node.func.value.id, ()))
         if isinstance(key, ast.Constant) and isinstance(key.value, str):
             keys.add(key.value)
     return keys
@@ -692,41 +701,6 @@ class TestStripOfCapitals:
     ) -> None:
         body = self._LOWERED.replace(".lower()", "")
         result = self._probe(workdir, body, body.replace('"."', '"XX.XX"'))
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-
-class TestProjectionIncludeFlag:
-    """Mongo reads every non-zero integer in a $project as an include."""
-
-    _PROJECT = '    return [{"$project": {"_id": 0, "conversation_id": 1, "user_id": 1}}]'
-
-    def _probe(self, workdir: Path, mutant: str) -> subprocess.CompletedProcess[str]:
-        (workdir / MODULE_REL).write_text(f"def probe():\n{self._PROJECT}\n")
-        _write_mutants(workdir, self._PROJECT, mutant)
-        return _classify(workdir)
-
-    def test_an_include_raised_to_two_is_equivalent(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"user_id": 1', '"user_id": 2'))
-
-        assert result.stdout.strip() == "EQUIV", result.stdout + result.stderr
-
-    def test_an_excluded_id_turned_into_an_include_is_still_reported(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"_id": 0', '"_id": 1'))
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-    def test_a_renamed_projected_field_is_still_reported(self, workdir: Path) -> None:
-        result = self._probe(workdir, self._PROJECT.replace('"user_id"', '"XXuser_idXX"'))
-
-        assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
-
-    def test_the_same_increment_outside_a_projection_is_still_reported(self, workdir: Path) -> None:
-        body = '    return [{"$limit": {"n": 1}}]'
-        (workdir / MODULE_REL).write_text(f"def probe():\n{body}\n")
-        _write_mutants(workdir, body, body.replace("1", "2"))
-
-        result = _classify(workdir)
 
         assert result.stdout.strip() != "EQUIV", result.stdout + result.stderr
 

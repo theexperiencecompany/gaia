@@ -24,7 +24,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import FakeClock, LogUnderTest, in_memory_log
 
 CID = "c1"
-UID = "user_1"
+UID = "65f1a2b3c4d5e6f708192a4c"
 
 
 class ConversationLogContract:

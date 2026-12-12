@@ -15,20 +15,28 @@ from fastapi import UploadFile
 
 from app.constants.auth import DEV_USER_MISSING_HINT
 from app.constants.log_tags import LogTag
+from app.constants.notifications import DEV_SEED_NOTIFICATION_KIND, NotificationChannel
 from app.constants.payments import (
     DEV_PRO_PRODUCT_ID,
     DEV_PRO_TERM_DAYS,
     DEV_SUBSCRIPTION_PREFIX,
 )
 from app.constants.platform_links import Platform
-from app.db.repositories.briefing_state import briefing_state_repository
 from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.projects import project_repository
 from app.db.repositories.subscriptions import subscription_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.files_models import FileDocument
+from app.models.notification.notification_models import (
+    ChannelConfig,
+    NotificationContent,
+    NotificationRequest,
+    NotificationSourceEnum,
+    notification_id,
+)
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus
 from app.models.todo_models import TodoModel
 from app.models.user_models import (
@@ -47,6 +55,7 @@ from app.schemas.dev_schemas import (
 from app.services.conversation_service import create_conversation_service
 from app.services.dev_postmarks_seed import seed_dev_editions, seed_dev_postmarks
 from app.services.files import FileService
+from app.services.notification_service import notification_service
 from app.services.oauth.oauth_service import store_user_info
 from app.services.payments.plan_cache import invalidate_plan_cache
 from app.services.platform_link_service import (
@@ -214,6 +223,8 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
     )
     await seed_dev_postmarks(user, request.postmarks)
     await seed_dev_editions(user, request.editions)
+    for title in request.notifications:
+        await _notify_in_app(user_id, title)
 
     log.info(
         f"{LogTag.DEV} seeded dev data",
@@ -224,6 +235,7 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         postmarks=request.postmarks,
         editions=request.editions,
         platforms=request.platform_links,
+        notifications=len(request.notifications),
     )
     return SeedDevDataResponse(
         email=request.email,
@@ -235,6 +247,20 @@ async def seed_dev_data(request: SeedDevDataRequest) -> SeedDevDataResponse:
         platforms_linked=request.platform_links,
         platform_user_ids=platform_user_ids,
         pro=request.pro,
+        notifications_created=len(request.notifications),
+    )
+
+
+async def _notify_in_app(user_id: str, title: str) -> None:
+    """Deliver an in-app notification through the real delivery path, keyed by its title."""
+    await notification_service.notify(
+        NotificationRequest(
+            id=notification_id(user_id, DEV_SEED_NOTIFICATION_KIND, title),
+            user_id=user_id,
+            source=NotificationSourceEnum.WORKFLOW_COMPLETED,
+            channels=[ChannelConfig(channel_type=NotificationChannel.INAPP)],
+            content=NotificationContent(title=title, body="Seeded for a dev run"),
+        )
     )
 
 
@@ -248,9 +274,9 @@ async def _grant_dev_pro(user_id: str) -> None:
             dodo_subscription_id=f"{DEV_SUBSCRIPTION_PREFIX}{user_id}",
             user_id=user_id,
             product_id=DEV_PRO_PRODUCT_ID,
-            status=SubscriptionStatus.ACTIVE.value,
-            next_billing_date=(now + timedelta(days=DEV_PRO_TERM_DAYS)).isoformat(),
-            previous_billing_date=now.isoformat(),
+            status=SubscriptionStatus.ACTIVE,
+            next_billing_date=now + timedelta(days=DEV_PRO_TERM_DAYS),
+            previous_billing_date=now,
             created_at=now,
         )
     )
@@ -278,28 +304,22 @@ async def delete_dev_user(email: str) -> DeleteDevUserResponse:
         if todo.trigger_subscriptions and todo.id:
             await teardown_subscriptions(todo.id, user_id, reason="user_deleted")
 
-    todos_deleted = await todo_repository.delete_all_for_user(user_id)
-    conversations_deleted = len(await conversation_repository.delete_all_for_user(user_id))
-    projects_deleted = await project_repository.delete_all_for_user(user_id)
-    await briefing_state_repository.delete(user_id)
-    await subscription_repository.delete_all_for_user(user_id)
-    user_deleted = int(await user_repository.delete(user_id))
+    @unit_of_work
+    async def delete_rows() -> DevDeletedCounts:
+        return DevDeletedCounts(
+            todos=await todo_repository.delete_all_for_user(user_id),
+            conversations=len(await conversation_repository.delete_all_for_user(user_id)),
+            projects=await project_repository.delete_all_for_user(user_id),
+            user=int(await user_repository.delete(user_id)),
+        )
 
+    deleted = await delete_rows()
     log.info(
         f"{LogTag.DEV} deleted dev user",
         email=email,
         user_id=user_id,
-        todos=todos_deleted,
-        conversations=conversations_deleted,
-        projects=projects_deleted,
+        todos=deleted.todos,
+        conversations=deleted.conversations,
+        projects=deleted.projects,
     )
-    return DeleteDevUserResponse(
-        email=email,
-        user_id=user_id,
-        deleted=DevDeletedCounts(
-            todos=todos_deleted,
-            conversations=conversations_deleted,
-            projects=projects_deleted,
-            user=user_deleted,
-        ),
-    )
+    return DeleteDevUserResponse(email=email, user_id=user_id, deleted=deleted)

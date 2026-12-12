@@ -26,7 +26,7 @@ async def test_both_fills_are_applied_and_what_each_wrote_is_reported(
     memories.assert_awaited_once_with(apply=True)
     user_data.assert_awaited_once_with(apply=True)
     assert result == "memories=3 episodes=1 todos=2 documents=0"
-    assert event["vector_fill"] == {"memories": 3, "episodes": 1, "todos": 2, "documents": 0}
+    assert event["memory_fill"] == {"memories": 3, "episodes": 1, "todos": 2, "documents": 0}
 
 
 async def test_a_failing_fill_propagates_so_the_job_is_retried(

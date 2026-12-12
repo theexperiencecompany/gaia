@@ -116,18 +116,18 @@ def test_a_compose_change_reaches_both_templates(
     compose: dict[str, Any], secrets: list[str]
 ) -> None:
     changed = copy.deepcopy(compose)
-    changed["services"]["mongo"]["image"] = "mongo:9"
-    changed["services"]["mongo"]["environment"]["MONGO_NEW_FLAG"] = "1"
+    changed["services"]["rabbitmq"]["image"] = "rabbitmq:5"
+    changed["services"]["rabbitmq"]["environment"] = {"RABBITMQ_NEW_FLAG": "1"}
 
-    coolify_mongo = _coolify(changed, secrets)["services"]["mongo"]
-    render_mongo = next(
-        s for s in _render(changed, secrets)["services"] if s["name"] == "gaia-mongo"
+    coolify_rabbitmq = _coolify(changed, secrets)["services"]["rabbitmq"]
+    render_rabbitmq = next(
+        s for s in _render(changed, secrets)["services"] if s["name"] == "gaia-rabbitmq"
     )
 
-    assert coolify_mongo["image"] == "mongo:9"
-    assert "MONGO_NEW_FLAG=1" in coolify_mongo["environment"]
-    assert render_mongo["image"]["url"] == "docker.io/library/mongo:9"
-    assert {"key": "MONGO_NEW_FLAG", "value": "1"} in render_mongo["envVars"]
+    assert coolify_rabbitmq["image"] == "rabbitmq:5"
+    assert "RABBITMQ_NEW_FLAG=1" in coolify_rabbitmq["environment"]
+    assert render_rabbitmq["image"]["url"] == "docker.io/library/rabbitmq:5"
+    assert {"key": "RABBITMQ_NEW_FLAG", "value": "1"} in render_rabbitmq["envVars"]
 
 
 def test_both_templates_run_the_migrations_before_the_api(
@@ -135,9 +135,7 @@ def test_both_templates_run_the_migrations_before_the_api(
 ) -> None:
     coolify = _coolify(compose, secrets)["services"]
     render = {s["name"]: s for s in _render(compose, secrets)["services"]}
-    migrate = " && ".join(
-        " ".join(compose["services"][name]["command"]) for name in ("migrate", "gaia-migrate")
-    )
+    migrate = " ".join(compose["services"]["migrate"]["command"])
 
     assert coolify["gaia-backend"]["depends_on"]["migrate"] == {
         "condition": "service_completed_successfully"
@@ -180,35 +178,10 @@ def test_a_share_domain_block_split_across_paragraphs_fails_loud() -> None:
 @pytest.mark.parametrize(
     ("image", "full"),
     [
-        ("mongo:8", "docker.io/library/mongo:8"),
+        ("redis:8", "docker.io/library/redis:8"),
         ("grafana/grafana:11.0", "docker.io/grafana/grafana:11.0"),
         ("ghcr.io/theexperiencecompany/gaia:latest", "ghcr.io/theexperiencecompany/gaia:latest"),
     ],
 )
 def test_render_images_name_their_registry(image: str, full: str) -> None:
     assert dt._docker_hub(image) == full
-
-
-def test_coolify_runs_the_migration_once_before_the_api(
-    compose: dict[str, Any], secrets: list[str]
-) -> None:
-    services = _coolify(compose, secrets)["services"]
-
-    migrate = services["gaia-migrate"]
-    assert migrate["command"] == ["python", "-m", "scripts.migrate_conversations"]
-    assert migrate["restart"] == "no" and migrate["exclude_from_hc"] is True
-    assert "AGENT_SECRET" in migrate["environment"]
-    assert services["gaia-backend"]["depends_on"]["gaia-migrate"] == {
-        "condition": "service_completed_successfully"
-    }
-
-
-def test_render_runs_the_migration_before_each_backend_deploy(
-    compose: dict[str, Any], secrets: list[str]
-) -> None:
-    services = {s["name"]: s for s in _render(compose, secrets)["services"]}
-
-    assert services["gaia-backend"]["preDeployCommand"] == (
-        "python -m scripts.post_deploy --apply && python -m scripts.migrate_conversations"
-    )
-    assert "gaia-migrate" not in services

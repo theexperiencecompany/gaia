@@ -255,7 +255,6 @@ program
 program
   .command("restore")
   .description(CLI_COMMAND_DESCRIPTIONS.restore)
-  .option("--mongo <file>", "MongoDB archive file (mongodump --archive)")
   .option("--postgres <file>", "PostgreSQL dump file")
   .option(
     "--env <file>",
@@ -268,14 +267,12 @@ program
   .option("--dry-run", "Print the commands without running them")
   .action(
     async (options: {
-      mongo?: string;
       postgres?: string;
       env?: string;
       from?: string;
       dryRun?: boolean;
     }) => {
       await runRestoreCommand({
-        mongo: options.mongo,
         postgres: options.postgres,
         env: options.env,
         from: options.from,

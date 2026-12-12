@@ -4,7 +4,7 @@ Clean and lean workflow models for GAIA workflow system.
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Annotated, Any, Self, TypedDict
 import uuid
 
@@ -13,25 +13,26 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    computed_field,
     field_serializer,
     field_validator,
     model_validator,
 )
 
 from app.constants.workflows import WorkflowDelivery
-from app.models.document_models import MongoDocument
-from app.models.legacy_delivery import LEGACY_WORKFLOW_NOTIFY_KEY, delivery_from_legacy_flag
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.models.scheduler_models import (
     BaseScheduledTask,
     DeactivationReason,
     ScheduledTaskStatus,
 )
-from app.models.trigger_configs import TriggerConfigData
+from app.models.trigger_configs import TriggerConfigData, TriggerName
 from app.models.trigger_gate_models import GateCondition, GateEdit, TriggerGate, TriggerGateView
 from app.schemas.common import ResponseModel
 from app.utils.cron_utils import get_next_run_time
 from app.utils.schedule import validate_recurring_schedule
-from app.utils.timezone import Timezone
+from app.utils.timezone import Timezone, ValidTimezone
 from shared.py.wide_events import log
 
 
@@ -55,6 +56,21 @@ class TriggerType(str, Enum):
     TODO_TRIGGER = "todo_trigger"
 
 
+def new_workflow_id() -> str:
+    """Mint a workflow id: by the model's default, or by a creator that needs it before the insert."""
+    return f"wf_{uuid.uuid4().hex[:12]}"
+
+
+class WorkflowOrigin(StrEnum):
+    """What created a workflow; WorkflowCreated's origin plus the provisioner's system."""
+
+    USER_CREATED = "user_created"
+    CHAT_AGENT = "chat_agent"
+    TODO_CONVERTED = "todo_converted"
+    TODO_REQUESTED = "todo_requested"
+    SYSTEM = "system"
+
+
 class IntegrationRef(BaseModel):
     """Lightweight integration reference for workflow responses."""
 
@@ -65,7 +81,11 @@ class IntegrationRef(BaseModel):
 class WorkflowStep(ResponseModel):
     """A single step in a workflow."""
 
-    id: str = Field(default="", description="Unique identifier for the step")
+    id: str = Field(
+        default_factory=lambda: str(uuid.uuid4()),
+        min_length=1,
+        description="Identifies the step within its workflow",
+    )
     title: str = Field(description="Clear, actionable title for the step")
     category: str = Field(
         default="general",
@@ -96,15 +116,15 @@ class TriggerConfig(BaseModel):
     Provider-specific data is stored in `trigger_data` field.
     """
 
-    # Allow extra fields to be stored (e.g., calendar_ids from frontend)
-    model_config = ConfigDict(extra="allow")
+    # Clients post draft-only keys (trigger_slug, integration_id, flat trigger fields) beside the
+    # config: accepted, as the schema says, and dropped, since every stored member is a column.
+    model_config = ConfigDict(extra="ignore", json_schema_extra={"additionalProperties": True})
 
     type: TriggerType = Field(description="Type of trigger")
-    enabled: bool = Field(default=True, description="Whether the trigger is enabled")
 
     # Specific trigger slug (e.g., "calendar_event_created", "github_commit_event")
     # Used by frontend to identify which trigger is selected
-    trigger_name: str | None = Field(
+    trigger_name: TriggerName | None = Field(
         default=None,
         description="Specific trigger slug for identification",
     )
@@ -128,7 +148,9 @@ class TriggerConfig(BaseModel):
     # None (not "UTC") is the unset sentinel so callers can distinguish a
     # timezone the user explicitly chose in the UI from one they never set —
     # the former is authoritative, the latter falls back to the resolved user tz.
-    timezone: str | None = Field(default=None, description="Timezone for scheduled execution")
+    timezone: ValidTimezone | None = Field(
+        default=None, description="Timezone for scheduled execution"
+    )
     next_run: datetime | None = Field(default=None, description="Next scheduled execution time")
 
     def calculate_next_run(
@@ -143,8 +165,8 @@ class TriggerConfig(BaseModel):
         if self.type != TriggerType.SCHEDULE or not self.cron_expression:
             return None
 
+        schedule_tz = Timezone.parse_strict(user_timezone or self.timezone)
         try:
-            schedule_tz = Timezone.parse(user_timezone or self.timezone)
             return get_next_run_time(self.cron_expression, base_time, schedule_tz)
         except Exception as e:
             log.error("Error calculating next run time", error=str(e), error_type=type(e).__name__)
@@ -189,11 +211,13 @@ class Workflow(BaseScheduledTask, ResponseModel):
 
     # Override ID generation for workflows - always generate ID
     id: str = Field(
-        default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}",
+        default_factory=new_workflow_id,
         description="Unique identifier",
     )
 
-    user_id: str = Field(..., description="User ID who owns this workflow")
+    user_id: str | None = Field(
+        ..., description="The user who owns this workflow; None for a GAIA template"
+    )
 
     title: str = Field(min_length=1, description="Title of the workflow")
     description: str = Field(
@@ -247,7 +271,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
     last_executed_at: datetime | None = Field(default=None)
 
-    @field_serializer("last_executed_at")
+    @field_serializer("last_executed_at", when_used="json")
     def serialize_last_executed_at(self, value: datetime | None) -> str | None:
         """Serialize the last-executed timestamp to an ISO string (or None)."""
         return value.isoformat() if value is not None else None
@@ -271,8 +295,6 @@ class Workflow(BaseScheduledTask, ResponseModel):
     )
 
     # Execution tracking
-    current_step_index: int = Field(default=0, description="Index of currently executing step")
-    execution_logs: list[str] = Field(default_factory=list, description="Execution logs")
     error_message: str | None = Field(default=None, description="Error message if workflow failed")
 
     # Statistics
@@ -288,11 +310,7 @@ class Workflow(BaseScheduledTask, ResponseModel):
         default=None,
         description="ID of the source todo if is_todo_workflow=True",
     )
-    # System workflow flags (for auto-provisioned workflows created on integration connect)
-    is_system_workflow: bool = Field(
-        default=False,
-        description="Auto-provisioned by GAIA when an integration is connected.",
-    )
+    # System workflow fields (for auto-provisioned workflows created on integration connect)
     source_integration: str | None = Field(
         default=None,
         description="Which integration provisioned this workflow. e.g. 'gmail', 'googlecalendar'.",
@@ -305,6 +323,12 @@ class Workflow(BaseScheduledTask, ResponseModel):
         ),
     )
 
+    @computed_field(description="Auto-provisioned by GAIA when an integration is connected.")  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def is_system_workflow(self) -> bool:
+        """Whether GAIA provisioned this workflow: exactly when it links to a definition in code."""
+        return self.system_workflow_key is not None
+
     integration_ids: list[str] = Field(
         default_factory=list,
         description=(
@@ -315,11 +339,6 @@ class Workflow(BaseScheduledTask, ResponseModel):
         ),
     )
 
-    creator: WorkflowCreator | None = Field(
-        default=None,
-        description="Creator info hydrated for public workflow lookups.",
-    )
-
     @model_validator(mode="after")
     def gate_only_on_an_integration_trigger(self) -> "Workflow":
         """Refuse a gate on a trigger that carries no event for it to read."""
@@ -327,36 +346,16 @@ class Workflow(BaseScheduledTask, ResponseModel):
             raise ValueError("a gate needs an integration trigger")
         return self
 
-    @model_validator(mode="after")
-    def schedule_from_trigger(self) -> "Workflow":
-        """Take scheduled_at and repeat from the trigger when the caller did not give them.
-
-        Only cron-triggered workflows get a scheduled_at (from next_run); others stay
-        None rather than a fabricated "now", which would look due to the recovery scan.
-        """
-        if "scheduled_at" not in self.model_fields_set and self.trigger_config.next_run:
-            self.scheduled_at = self.trigger_config.next_run
-        if "repeat" not in self.model_fields_set and self.trigger_config.cron_expression:
-            self.repeat = self.trigger_config.cron_expression
-        return self
-
-    @field_validator("description", "prompt", mode="before")
-    @classmethod
-    def legacy_null_text_is_empty(cls, value: object) -> object:
-        """Read a legacy record's null description or prompt as empty text."""
-        return "" if value is None else value
-
-    @model_validator(mode="after")
-    def legacy_prompt_falls_back_to_description(self) -> "Workflow":
-        """Give a legacy record with no prompt its description as the prompt."""
-        if not self.prompt:
-            self.prompt = self.description
-        return self
+    @property
+    def recurrence(self) -> str | None:
+        """The trigger's cron: a schedule workflow's one schedule, absent for any other trigger."""
+        trigger = self.trigger_config
+        return trigger.cron_expression if trigger.type is TriggerType.SCHEDULE else None
 
     @property
-    def effective_prompt(self) -> str:
-        """Return the execution prompt with backward-compatible fallback."""
-        return self.prompt or self.description
+    def due_at(self) -> datetime | None:
+        """The trigger's next run, so a workflow with none never matches the due scan."""
+        return self.trigger_config.next_run
 
 
 # Request/Response models for API
@@ -378,6 +377,10 @@ class WorkflowWithIntegrations(Workflow):
     gate: TriggerGateView | None = Field(
         default=None,
         description="The check a fired integration event must pass before this workflow runs",
+    )
+    creator: WorkflowCreator | None = Field(
+        default=None,
+        description="Creator info hydrated for public workflow lookups.",
     )
 
 
@@ -457,10 +460,6 @@ class CreateWorkflowRequest(DraftedWorkflow):
     )
 
     # System workflow fields — set by provisioner, not by regular API users
-    is_system_workflow: bool = Field(
-        default=False,
-        description="Auto-provisioned by GAIA when an integration is connected.",
-    )
     source_integration: str | None = Field(
         default=None,
         description="Which integration provisioned this workflow.",
@@ -564,18 +563,15 @@ class WorkflowStatusResponse(BaseModel):
 
     workflow_id: str
     activated: bool
-    current_step_index: int
     total_steps: int
     progress_percentage: float
     last_updated: datetime
     error_message: str | None = Field(default=None)
-    logs: list[str] = Field(default_factory=list)
 
 
 class RegenerateStepsRequest(BaseModel):
     """Request model for regenerating workflow steps."""
 
-    instruction: str = Field(min_length=1, description="Instruction for how to modify the workflow")
     reason: str | None = Field(default=None, description="Reason for regeneration")
     force_different_tools: bool = Field(
         default=False, description="Force the use of different tools"
@@ -796,36 +792,15 @@ class PlaybookDiscard(BaseModel):
     details: dict[str, str] = Field(default_factory=dict)
 
 
-class WorkflowDocument(Workflow, MongoDocument):
-    """A workflow as stored in MongoDB.
+class WorkflowDocument(Workflow, StoredDocument):
+    """A stored workflow; extends Workflow so it doubles as the read model.
 
-    Identity is the string business key ``id`` (persisted as ``_id``; the two are
-    equal ``wf_…`` UUIDs). Extends ``Workflow`` so it doubles as the read model —
-    the service wraps it in ``WorkflowWithIntegrations`` only to attach computed
-    integration fields. ``extra="ignore"`` (from ``MongoDocument``) tolerates
-    legacy stray fields; the ISO-string ``created_at``/``scheduled_at`` values a
-    handful of legacy rows still carry are coerced to tz-aware datetimes by the
-    inherited ``BaseScheduledTask`` validators.
+    Identity is the string business key id (wf_...). The service wraps it in
+    WorkflowWithIntegrations only to attach computed integration fields.
     """
 
-    # Resolves the Workflow.id (str | None, alias _id) vs MongoDocument.id (str)
-    # diamond: a persisted workflow always has its wf_ id, so this stays
-    # non-optional with no alias — the repository keys on _id directly.
-    id: str = Field(default_factory=lambda: f"wf_{uuid.uuid4().hex[:12]}")
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_notify_flag_is_a_delivery(cls, data: object) -> object:
-        """Read a record stored before delivery modes by what its flag meant then.
-
-        notify_on_completion=False ran silently; True, or the flag never written,
-        pushed the result. This maps a stored value, not a missing one, so the
-        API reads every existing workflow the way it ran until now.
-        scripts/migrate_workflow_delivery.py rewrites the records for good.
-        """
-        return delivery_from_legacy_flag(
-            data, flag_key=LEGACY_WORKFLOW_NOTIFY_KEY, delivery_key="delivery"
-        )
+    # Resolves the Workflow.id vs StoredDocument.id diamond: a stored workflow always has its wf_ id.
+    id: NonBlankStr = Field(default_factory=new_workflow_id)
 
     #: What a blocked run named as missing when it paused this workflow —
     #: not always what compute_required_integrations reads off the declared
@@ -834,70 +809,60 @@ class WorkflowDocument(Workflow, MongoDocument):
     #: Why the worker last dropped this workflow's playbook, so a workflow that
     #: quietly went back to full agent cost can say what happened to it.
     last_playbook_discard: PlaybookDiscard | None = None
+    #: When it was last switched off, by the user or the system; None while activated.
+    deactivated_at: datetime | None = None
+    #: None on a workflow created before origins were recorded.
+    created_via: WorkflowOrigin | None = None
+    #: The chat the agent created it from.
+    source_conversation_id: str | None = None
+    #: When an event last matched its integration trigger, to within the write throttle.
+    trigger_last_event_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _state_agrees_with_what_the_table_checks(self) -> "WorkflowDocument":
+        if self.activated and self.deactivated_at is not None:
+            raise ValueError("deactivated_at is set only while the workflow is off")
+        if self.is_explore and self.activated:
+            raise ValueError("an explore template is never activated")
+        if self.user_id is None and not self.is_explore:
+            raise ValueError("only an explore template has no owner")
+        step_ids = [step.id for step in self.steps]
+        if len(step_ids) != len(set(step_ids)):
+            raise ValueError("a workflow lists each step once, by id")
+        return self
 
 
 class WorkflowCreatorInfo(BaseModel):
-    """One creator row hydrated by the ``creator_lookup_stage`` ``$lookup`` — the
-    projected ``{name, email, picture}`` subset of the joined user document. All
-    optional because the join yields no match for a non-user creator (the literal
-    ``"system"``) or a legacy row whose user was deleted."""
+    """The joined creator's name and picture; absent for a system-owned or deleted creator."""
 
     name: str | None = None
-    email: str | None = None
     picture: str | None = None
 
 
 class PublicWorkflowRow(WorkflowDocument):
-    """A workflow read from a public-marketplace aggregation: the persisted
-    ``WorkflowDocument`` plus the joined ``creator_info`` array.
+    """A workflow read for the public marketplace: the stored workflow plus its joined creator.
 
-    ``creator_info`` and ``use_case_categories`` are ``exclude``d from
-    serialization so a row handed straight back as a ``WorkflowResponse.workflow``
-    (the single ``get_public`` path) emits exactly the ``Workflow`` shape — the
-    join scaffolding never leaks into the response. The list paths
-    (community/explore/related) read these attributes to hand-build their dict
-    payloads and never serialize the row itself.
+    creator_info and use_case_categories are excluded from serialization, so a row handed
+    back as a WorkflowResponse.workflow (the get_public path) emits exactly the Workflow
+    shape. The list paths read them to build their cards.
     """
 
-    creator_info: list[WorkflowCreatorInfo] = Field(default_factory=list, exclude=True)
-    # Explore-only curation field; absent on community/related rows (defaults to
-    # ``["featured"]`` there, matching the legacy ``.get(..., ["featured"])`` read).
+    creator_info: WorkflowCreatorInfo | None = Field(default=None, exclude=True)
+    # Set on explore templates only; a community or related row reads as featured.
     use_case_categories: list[str] = Field(default_factory=lambda: ["featured"], exclude=True)
 
 
-class UnstoredDeliveryRow(BaseModel):
-    """Projection of a workflow stored before delivery modes: its id and the delivery its flag meant."""
+class ExploreTemplate(BaseModel):
+    """A curated explore template as seeded: the workflow and the use-case categories it lists under."""
 
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(validation_alias="_id")
-    delivery: WorkflowDelivery
-
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_notify_flag_is_a_delivery(cls, data: object) -> object:
-        """Map the stored flag the way WorkflowDocument reads it."""
-        return delivery_from_legacy_flag(
-            data, flag_key=LEGACY_WORKFLOW_NOTIFY_KEY, delivery_key="delivery"
-        )
-
-
-class StoredTriggerRow(BaseModel):
-    """Projection of a workflow whose stored trigger type no TriggerType names."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    id: str = Field(validation_alias="_id")
-    user_id: str
-    activated: bool = False
-    trigger_type: str
+    workflow: WorkflowDocument
+    categories: list[str]
 
 
 class WorkflowUpdate(BaseModel):
-    """Partial ``$set`` update for a workflow — the flat, top-level fields the
-    owned-CRUD paths mutate. Nested (``trigger_config.*``) and operator
-    (``$inc`` stats, atomic status claim) writes are named repository methods that
-    use the raw-update seam, not this model.
+    """Partial update for a workflow: the fields the owned-CRUD paths set whole.
+
+    Field-wise trigger writes, counters and the status claim are named repository methods.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -914,10 +879,7 @@ class WorkflowUpdate(BaseModel):
     delivery: WorkflowDelivery | None = None
     integration_ids: list[str] | None = None
     status: ScheduledTaskStatus | None = None
-    scheduled_at: datetime | None = None
-    repeat: str | None = None
     error_message: str | None = None
-    current_step_index: int | None = None
     is_public: bool | None = None
     slug: str | None = None
     created_by: str | None = None

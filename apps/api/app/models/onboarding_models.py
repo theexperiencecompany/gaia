@@ -218,13 +218,6 @@ class ClarifyAnswerRecord(TypedDict, total=False):
 # ------------------------------------------------------- pipeline output shapes
 
 
-class UserProfileMetadata(BaseModel):
-    """Holo-card metadata derived from the user's account age."""
-
-    account_number: int
-    member_since: str
-
-
 class ProfileCardDesign(BaseModel):
     """Randomized holo-card visuals."""
 
@@ -301,10 +294,6 @@ class PersonalizationTodo(BaseModel):
     id: str
     title: str
     description: str | None
-    # TodoDocument.source_email is str | None but nothing in the backend writes
-    # it, so this is always null — the todos_ready WebSocket event carries a
-    # {sender, subject} object instead. Reconciling is a product change, not a fix.
-    source_email: str | None
 
 
 class PersonalizationResponse(BaseModel):

@@ -17,7 +17,7 @@ import pytest
 import time_machine
 
 from app.agents.prompts import todo_prompts
-from app.agents.tools.coding.query_json_tool import _apply_query
+from app.agents.tools.coding.query_json_tool import _apply_query, _Query
 from app.agents.tools.execute.dispatch import dispatch_config_for
 from app.constants.desk_buckets import DeskBucket
 from app.constants.email import DEFAULT_SUMMARY_FIELDS, MessageFieldLiteral
@@ -900,15 +900,17 @@ class TestTheDesksSweep:
 
         counts = _apply_query(
             records,
-            where=[],
-            match="all",
-            fields=None,
-            sort_by=None,
-            order="desc",
-            limit=50,
-            count_only=False,
-            unique_by=None,
-            group_count_by="from_address",
+            _Query(
+                where=[],
+                match="all",
+                fields=None,
+                sort_by=None,
+                order="desc",
+                limit=50,
+                count_only=False,
+                unique_by=None,
+                group_count_by="from_address",
+            ),
         )
         assert counts == [
             {"value": "notifications@github.com", "count": 6},

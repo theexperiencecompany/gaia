@@ -44,6 +44,7 @@ from app.constants.briefing import (
     BriefingRunOutcome,
 )
 from app.constants.notifications import (
+    NotificationChannel,
     NotificationKind,
     ProactiveMessageClass,
 )
@@ -75,7 +76,7 @@ pytestmark = pytest.mark.usefixtures("fake_redis")
 class TestHowARunEnds:
     @pytest.mark.parametrize("kind", [BriefingKind.DAILY, BriefingKind.WEEKLY])
     async def test_an_unknown_user_fails_loud(self, world: World, kind: BriefingKind) -> None:
-        world.user = UserDocument(id=make_user_id(), timezone=TZ)
+        world.user = UserDocument(email="user@example.com", id=make_user_id(), timezone=TZ)
 
         with pytest.raises(errors.BriefingGenerationError, match=f"unknown user {USER}$"):
             await run_brief(USER, kind)
@@ -165,7 +166,7 @@ class TestHowARunEnds:
     async def test_a_failed_delivery_records_no_channels_and_clears_nothing(
         self, world: World
     ) -> None:
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.notify.side_effect = RuntimeError("orchestrator down")
 
         with pytest.raises(RuntimeError):
@@ -174,13 +175,16 @@ class TestHowARunEnds:
         assert world.today() is not None
         assert all(b.delivered_channels == [] for b in world.briefs.values())
         world.post.assert_not_awaited()
-        assert (world.pending.consumed, [h.id for h in world.held]) == ([], ["h1"])
+        assert (world.pending.consumed, [h.id for h in world.held]) == (
+            [],
+            ["33112ee14ee469c3eb52fe90"],
+        )
 
     async def test_a_run_that_died_mid_delivery_is_finished_not_resent_or_dropped(
         self, world: World
     ) -> None:
         """A killed worker's retry once saw no delivered channel, rebuilt the brief and sent it twice."""
-        world.held = [held("h1", "Paper digest", DIGEST_REPORT)]
+        world.held = [held("33112ee14ee469c3eb52fe90", "Paper digest", DIGEST_REPORT)]
         world.post.side_effect = RuntimeError("worker killed")
         with pytest.raises(RuntimeError, match="worker killed"):
             await run_brief(USER, BriefingKind.DAILY)
@@ -202,7 +206,7 @@ class TestHowARunEnds:
         world.brief_message.assert_awaited_once()
         # The failed run posted, then its rerun resumed and posted again; then this run.
         assert world.post.await_count == 3
-        assert (world.pending.consumed, world.held) == ([["h1"]], [])
+        assert (world.pending.consumed, world.held) == ([["33112ee14ee469c3eb52fe90"]], [])
         assert world.delivered_to() == [*ORCHESTRATED, "telegram"]
         assert await run_brief(USER, BriefingKind.DAILY) is BriefingRunOutcome.ALREADY_DELIVERED
 
@@ -357,8 +361,10 @@ class TestHowARunEnds:
         self, world: World
     ) -> None:
         world.notify.return_value = notified(
-            delivered("inapp"),
-            ChannelDeliveryStatus(channel_type="email", status=NotificationStatus.FAILED),
+            delivered(NotificationChannel.INAPP),
+            ChannelDeliveryStatus(
+                channel_type=NotificationChannel.EMAIL, status=NotificationStatus.FAILED
+            ),
         )
 
         async with captured_wide_event() as event:
@@ -367,21 +373,11 @@ class TestHowARunEnds:
         [warning] = [w for w in event["warnings"] if w["msg"] == "briefing.email_not_sent"]
         assert warning["statuses"] == {"inapp": "delivered", "email": "failed"}
 
-    async def test_a_brief_that_asked_for_no_email_reports_none_unsent(self, world: World) -> None:
-        world.user.email = None
-        world.notify.return_value = notified(delivered("inapp"))
-
-        async with captured_wide_event() as event:
-            await run_brief(USER, BriefingKind.DAILY)
-
-        assert [c.channel_type for c in world.notify.await_args.args[0].channels] == ["inapp"]
-        assert "briefing.email_not_sent" not in [w["msg"] for w in event.get("warnings", [])]
-
     async def test_a_reader_who_turned_email_off_is_notified_in_app_only(
         self, world: World
     ) -> None:
         world.user.notification_channel_prefs = {"email": False}
-        world.notify.return_value = notified(delivered("inapp"))
+        world.notify.return_value = notified(delivered(NotificationChannel.INAPP))
 
         await run_brief(USER, BriefingKind.DAILY)
 

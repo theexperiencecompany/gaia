@@ -28,11 +28,11 @@ class FileData(BaseModel):
     filename: str
     type: str | None = "file"
     message: str | None = "File uploaded successfully"
-    # Server-owned summary of the file's content. Populated from MongoDB on the
+    # Server-owned summary of the file's content. Populated from the stored file row on the
     # agent path and on the upload response; never trusted from inbound requests.
     description: str | None = None
     # Where the file landed in the session workspace, or None when it is not
-    # mirrored. Server-owned and filled from MongoDB on the agent path only;
+    # mirrored. Server-owned and filled from the stored file row on the agent path only;
     # the upload response never carries it.
     sandbox_path: str | None = None
 

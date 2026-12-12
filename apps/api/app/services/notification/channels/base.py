@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import UTC, datetime
 from typing import Generic, TypeVar
 
+from app.constants.notifications import DeliveryChannelType
 from app.models.notification.notification_models import (
     ChannelDeliveryStatus,
     NotificationRequest,
@@ -24,7 +25,7 @@ class ChannelAdapter(ABC, Generic[TContent]):
 
     @property
     @abstractmethod
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         pass
 
     @abstractmethod

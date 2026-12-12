@@ -5,10 +5,10 @@ export type { AnalyticsId, PlatformIdentity, UserId } from "./types";
 const OBJECT_ID = /^[0-9a-f]{24}$/;
 const PLATFORM = /^[a-z][a-z0-9_]*$/;
 
-/** Validate a Mongo ObjectId string as a UserId; throws on anything else. */
+/** Validate an ObjectId-format string as a UserId; throws on anything else. */
 export function parseUserId(raw: string): UserId {
   if (!OBJECT_ID.test(raw)) {
-    throw new TypeError(`UserId must be a Mongo ObjectId, got "${raw}"`);
+    throw new TypeError(`UserId must be an ObjectId-format id, got "${raw}"`);
   }
   return raw as UserId;
 }

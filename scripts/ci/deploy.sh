@@ -15,14 +15,8 @@
 #   migrate                     Before the rollout, run the release's data
 #                               migrations (apps/api/scripts/post_deploy.py) as
 #                               a one-shot Swarm job on the NEW apps image; a
-#                               failure stops the deploy with nothing touched.
-#                               Then run one asking whether any
-#                               conversation still needs the migration catch-up.
-#                               None: return, and the rollout runs with no
-#                               downtime. Some: scale the old writers to 0, run
-#                               the catch-up job, and on its failure scale them
-#                               back up and fail. Writes catch_up= and
-#                               writers_down= to $GITHUB_OUTPUT.
+#                               failure stops the deploy with nothing touched,
+#                               and the rollout runs with no downtime.
 #   verify                      Everything a deploy needs, without touching a
 #                               single service — the rehearsal to run after
 #                               changing the infra repo, the deploy key or
@@ -71,9 +65,7 @@
 #   verify  as `stack`, minus the write.
 #   smoke   PROD_ORIGIN, PROD_WEB_ORIGIN; GITHUB_OUTPUT, GITHUB_STEP_SUMMARY.
 #           No secrets: every read is anonymous.
-#   migrate GITHUB_OUTPUT (required); GAIA_IMAGE_TAG as `stack`;
-#           MIGRATE_RELEASE_TIMEOUT_SECS, MIGRATE_CHECK_TIMEOUT_SECS,
-#           MIGRATE_CATCH_UP_TIMEOUT_SECS, MIGRATE_WRITERS_TIMEOUT_SECS,
+#   migrate GAIA_IMAGE_TAG as `stack`; MIGRATE_RELEASE_TIMEOUT_SECS,
 #           MIGRATE_POLL_SECS. Needs the `prod` docker context and a GHCR
 #           login (the job pulls the image).
 #   retag   from-env: APPS_IMAGE_TAG / BOTS_IMAGE_TAG / GRAFANA_IMAGE_TAG.
@@ -262,52 +254,17 @@ _cmd_swarm_stack() {
   esac
 }
 
-# The pre-rollout migrations (cmd_migrate). First the release step
+# The pre-rollout migrations (cmd_migrate): the release step
 # (apps/api/scripts/post_deploy.py) runs every pending data migration while the
-# old build still serves. Then the new API refuses to
-# boot while any conversation holds data the conversation log does not match,
-# and the old build writes that data until it stops, so a catch-up runs only
-# with the old writers down. Bots and the voice agent write conversations
-# through the API, so stopping it stops every conversation write.
+# old build still serves.
 _MIGRATE_TEMPLATE="gaia-prod_gaia-backend"
-_MIGRATE_WRITERS=(gaia-prod_gaia-backend)
-_MIGRATE_SCRIPT=(python -m scripts.migrate_conversations)
 _MIGRATE_RELEASE_STEP=(python -m scripts.post_deploy --apply)
-# CATCH_UP_NEEDED_EXIT in apps/api/scripts/migrate_conversations.py.
-_MIGRATE_CATCH_UP_NEEDED=3
-# Job services not yet removed, and the `svc=replicas` pairs that put stopped
-# writers back: the EXIT trap reads both, so no exit path leaves either behind.
+# Job services not yet removed: the EXIT trap reads it, so no exit path leaves one behind.
 _MIGRATE_JOBS=""
-_MIGRATE_RESTORE=""
-_MIGRATE_CAUGHT_UP=false
 _MIGRATE_ENV_FILE=""
 _MIGRATE_JOB_EXIT=""
 
 _migrate_docker() { docker --context prod "$@"; }
-
-# _migrate_running <service> — its tasks Running right now, whatever their
-# desired state: a task told to shut down still writes until it exits.
-_migrate_running() {
-  local states
-  states=$(_migrate_docker service ps "$1" --format '{{.CurrentState}}') \
-    || ci_die "deploy migrate: cannot list the tasks of $1"
-  grep -c '^Running' <<< "$states" || true
-}
-
-# _migrate_await <service> <le|ge> <count> — wait, bounded by
-# MIGRATE_WRITERS_TIMEOUT_SECS, until its Running tasks are at most / at least
-# count; 1 on timeout.
-_migrate_await() {
-  local svc="$1" op="$2" want="$3" running
-  local deadline=$(( $(date +%s) + ${MIGRATE_WRITERS_TIMEOUT_SECS:-300} ))
-  while :; do
-    running=$(_migrate_running "$svc") || return 1
-    if [[ "$op" = le ]] && (( running <= want )); then return 0; fi
-    if [[ "$op" = ge ]] && (( running >= want )); then return 0; fi
-    (( $(date +%s) < deadline )) || return 1
-    sleep "${MIGRATE_POLL_SECS:-5}"
-  done
-}
 
 _migrate_job_logs() {
   ci_group "Logs of $1"
@@ -389,70 +346,24 @@ _migrate_job() {
   echo "deploy migrate: the $kind job exited $code"
 }
 
-# On every exit: no job service outlives the step, and writers stopped for a
-# catch-up that did not succeed come back on the image they were running.
+# On every exit: no job service outlives the step.
 _migrate_on_exit() {
-  local rc=$? job pair
+  local rc=$? job
   [[ -z "$_MIGRATE_ENV_FILE" ]] || rm -f "$_MIGRATE_ENV_FILE"
   for job in $_MIGRATE_JOBS; do
     _migrate_remove_job "$job"
   done
-  if [[ -n "$_MIGRATE_RESTORE" ]] && [[ "$_MIGRATE_CAUGHT_UP" != true ]]; then
-    echo "deploy migrate: scaling the old writers back up ($_MIGRATE_RESTORE)"
-    # shellcheck disable=SC2086 # one svc=replicas word per writer
-    if _migrate_docker service scale --detach $_MIGRATE_RESTORE > /dev/null; then
-      for pair in $_MIGRATE_RESTORE; do
-        _migrate_await "${pair%%=*}" ge "${pair#*=}" \
-          || printf '::error::%s\n' "deploy migrate: ${pair%%=*} is not back to ${pair#*=} Running tasks — check the VM" >&2
-      done
-    else
-      printf '::error::%s\n' "deploy migrate: could not scale the old writers back up — prod is DOWN; run docker service scale $_MIGRATE_RESTORE" >&2
-    fi
-    (( rc != 0 )) || rc=1
-  fi
   exit "$rc"
 }
 
 cmd_migrate() {
-  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
   _MIGRATE_IMAGE="$GHCR_NAMESPACE/${APPS_IMAGE_REPOS[0]}:${GAIA_IMAGE_TAG:-latest}"
   trap _migrate_on_exit EXIT
 
   _migrate_job release "${MIGRATE_RELEASE_TIMEOUT_SECS:-1800}" "${_MIGRATE_RELEASE_STEP[@]}"
   [[ "$_MIGRATE_JOB_EXIT" = 0 ]] \
-    || ci_die "deploy migrate: the release's migrations failed (exit $_MIGRATE_JOB_EXIT) — nothing was stopped or rolled out"
-
-  _migrate_job check "${MIGRATE_CHECK_TIMEOUT_SECS:-600}" "${_MIGRATE_SCRIPT[@]}" --check
-  case "$_MIGRATE_JOB_EXIT" in
-    0)
-      printf 'catch_up=none\nwriters_down=false\n' >> "$GITHUB_OUTPUT"
-      ci_ok "deploy migrate: no conversation needs a catch-up — the rollout runs with no downtime"
-      return 0
-      ;;
-    "$_MIGRATE_CATCH_UP_NEEDED") echo "catch_up=needed" >> "$GITHUB_OUTPUT" ;;
-    *) ci_die "deploy migrate: the check job failed (exit $_MIGRATE_JOB_EXIT) — nothing was stopped or rolled out" ;;
-  esac
-
-  local svc replicas
-  for svc in "${_MIGRATE_WRITERS[@]}"; do
-    replicas=$(_migrate_docker service inspect "$svc" --format '{{.Spec.Mode.Replicated.Replicas}}') \
-      || ci_die "deploy migrate: cannot read the replica count of $svc"
-    _MIGRATE_RESTORE="${_MIGRATE_RESTORE:+$_MIGRATE_RESTORE }$svc=$replicas"
-  done
-  echo "deploy migrate: a catch-up is needed — stopping the old writers (${_MIGRATE_WRITERS[*]})"
-  _migrate_docker service scale --detach "${_MIGRATE_WRITERS[@]/%/=0}" > /dev/null \
-    || ci_die "deploy migrate: could not scale the old writers to 0"
-  for svc in "${_MIGRATE_WRITERS[@]}"; do
-    _migrate_await "$svc" le 0 \
-      || ci_die "deploy migrate: $svc still has Running tasks after ${MIGRATE_WRITERS_TIMEOUT_SECS:-300}s — not migrating under a live writer"
-  done
-
-  _migrate_job catch-up "${MIGRATE_CATCH_UP_TIMEOUT_SECS:-1800}" "${_MIGRATE_SCRIPT[@]}"
-  [[ "$_MIGRATE_JOB_EXIT" = 0 ]] \
-    || ci_die "deploy migrate: the catch-up job failed (exit $_MIGRATE_JOB_EXIT) — the new image was not rolled out"
-  _MIGRATE_CAUGHT_UP=true
-  echo "writers_down=true" >> "$GITHUB_OUTPUT"
-  ci_ok "deploy migrate: caught up; the writers stay stopped until the rollout starts them on the new image"
+    || ci_die "deploy migrate: the release's migrations failed (exit $_MIGRATE_JOB_EXIT) — nothing was rolled out"
+  ci_ok "deploy migrate: the release's migrations ran — the rollout runs with no downtime"
 }
 
 cmd_retag() {

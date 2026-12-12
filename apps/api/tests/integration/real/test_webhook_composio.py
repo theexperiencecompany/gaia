@@ -19,6 +19,7 @@ import pytest
 
 from app.models.integration_models import IntegrationAccount
 from app.services.integrations.integration_expiry import AccountExpired
+from tests.integration_account_factories import EXPIRED_AT
 
 
 def _endpoint():
@@ -325,7 +326,7 @@ class TestComposioWebhookRouting:
         assert response.status_code == 200
         data = response.json()
         assert data["status"] == "success"
-        # The handler runs in a background task after the ack, behind a real Mongo
+        # The handler runs in a background task after the ack, behind a real Postgres
         # read of the user's accounts, so poll for it instead of asserting a race.
         for _ in range(200):
             if mock_handler.process_event.await_count:
@@ -348,7 +349,7 @@ class TestComposioConnectionEvents:
 
     @pytest.fixture(autouse=True)
     def pause(self):
-        """Mock the workflow layer at its own seam: left real it would query Mongo from the background task and abort the expiry these tests assert on."""
+        """Mock the workflow layer at its own seam: left real it would query Postgres from the background task and abort the expiry these tests assert on."""
         with patch.object(
             _endpoint(),
             "pause_workflows_for_expired_integration",
@@ -436,7 +437,7 @@ class TestComposioConnectionEvents:
                 id="ca_xxxxxxxxxxxx",
                 connected_account_id="ca_xxxxxxxxxxxx",
                 label="me",
-                status="expired",
+                expired_at=EXPIRED_AT,
             ),
             account_count=1,
             was_primary=True,

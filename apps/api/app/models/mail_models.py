@@ -92,7 +92,6 @@ class GmailMessageSummary(ResponseModel):
     time: str = ""
     snippet: str = ""
     body: str = ""
-    is_thread: bool = Field(default=False, alias="isThread")
     is_unread: bool = False
     label_ids: list[str] = Field(default_factory=list, alias="labelIds")
 

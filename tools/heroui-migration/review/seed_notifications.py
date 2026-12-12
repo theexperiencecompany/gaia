@@ -1,4 +1,4 @@
-"""Write the review user's notifications through the API's own notification storage.
+"""Write the review user's notifications through the API's own notification repository.
 
 There is no create-notification endpoint, so seed.mjs runs this inside the API
 environment: uv run --group backend python seed_notifications.py <user_id> <seeded_at_iso>
@@ -8,7 +8,8 @@ import asyncio
 from datetime import datetime, timedelta
 import sys
 
-from app.db.mongodb.collections import get_async_collection
+from app.db.postgresql import run_with_postgres
+from app.db.repositories.notifications import notification_repository
 from app.models.notification.notification_models import (
     ActionConfig,
     ActionStyle,
@@ -23,7 +24,6 @@ from app.models.notification.notification_models import (
     NotificationType,
     RedirectConfig,
 )
-from app.services.notification.storage import MongoDBNotificationStorage
 
 NOTIFICATIONS: list[tuple[str, str, NotificationSourceEnum, NotificationType, bool, int]] = [
     # title, body, source, type, read, minutes before the seed
@@ -64,8 +64,7 @@ NOTIFICATIONS: list[tuple[str, str, NotificationSourceEnum, NotificationType, bo
 
 async def seed(user_id: str, seeded_at: datetime) -> None:
     """Replace the user's notifications with the fixed review set."""
-    await get_async_collection("notifications").delete_many({"user_id": user_id})
-    storage = MongoDBNotificationStorage()
+    await notification_repository.delete_all_for_user(user_id)
     for index, (title, body, source, kind, read, minutes) in enumerate(NOTIFICATIONS):
         created = seeded_at - timedelta(minutes=minutes)
         notification_id = f"5eed0000-0000-4000-9000-{index:012d}"
@@ -86,7 +85,7 @@ async def seed(user_id: str, seeded_at: datetime) -> None:
             content=NotificationContent(title=title, body=body, actions=actions),
             created_at=created,
         )
-        await storage.save_notification(
+        await notification_repository.create(
             NotificationRecord(
                 id=notification_id,
                 user_id=user_id,
@@ -109,4 +108,4 @@ async def seed(user_id: str, seeded_at: datetime) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(seed(sys.argv[1], datetime.fromisoformat(sys.argv[2])))
+    asyncio.run(run_with_postgres(seed(sys.argv[1], datetime.fromisoformat(sys.argv[2]))))

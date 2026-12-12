@@ -234,9 +234,9 @@ describe("describeComposeProgress while building and starting", () => {
       text,
     });
     const { phases } = run([
-      container("mongo", "Started"),
-      container("mongo", "Waiting"),
-      container("mongo", "Healthy"),
+      container("postgres", "Started"),
+      container("postgres", "Waiting"),
+      container("postgres", "Healthy"),
       container("gaia-backend", "Started"),
       container("gaia-backend", "Waiting"),
       { id: "Container gaia-selfhost-gaia-web-1", text: "Created" },
@@ -249,7 +249,7 @@ describe("describeComposeProgress while building and starting", () => {
       percent: 66,
       amount: { done: 2, total: 3, unit: "services", estimated: false },
       parts: [
-        { id: "mongo", label: "MongoDB", state: "done" },
+        { id: "postgres", label: "PostgreSQL", state: "done" },
         {
           id: "gaia-backend",
           label: "server",
@@ -310,16 +310,16 @@ describe("describeComposeProgress while building and starting", () => {
       text,
     });
     const { phases } = run([
-      container("gaia-migrate", "Started"),
-      container("gaia-migrate", "Waiting"),
-      container("gaia-migrate", "Exited"),
+      container("migrate", "Started"),
+      container("migrate", "Waiting"),
+      container("migrate", "Exited"),
       container("gaia-backend", "Started"),
     ]);
 
     expect(phases.at(-1)?.label).toBe("Starting GAIA: 2 of 2 services up");
     expect(phases.at(-1)?.parts?.[0]).toEqual({
-      id: "gaia-migrate",
-      label: "data migration",
+      id: "migrate",
+      label: "data update",
       state: "done",
     });
   });
@@ -387,29 +387,29 @@ const DOWN: ComposeEvent[] = [
   down("gaia-web", "Stopped"),
   down("gaia-backend", "Stopped"),
   down("rabbitmq", "Stopping"),
-  down("mongo", "Stopping"),
+  down("postgres", "Stopping"),
   down("redis", "Stopping"),
   down("redis", "Stopped"),
-  down("mongo", "Stopped"),
+  down("postgres", "Stopped"),
 ];
 
 describe("describeComposeProgress starting containers that already exist", () => {
   // `docker compose up` on stopped containers names each only as it reaches it (Compose v2.40).
-  const SERVICES = ["mongo", "gaia-backend", "gaia-web", "proxy"];
+  const SERVICES = ["postgres", "gaia-backend", "gaia-web", "proxy"];
 
   it("lists every service from the first event, the ones not reached yet waiting", () => {
     const state = createComposeProgress(new Map(), SERVICES);
 
     const phase = describeComposeProgress(
       applyComposeEvent(state, {
-        id: "Container gaia-selfhost-mongo-1",
+        id: "Container gaia-selfhost-postgres-1",
         status: "Working",
         text: "Starting",
       }),
     );
 
     expect(phase?.parts?.map((part) => [part.id, part.state])).toEqual([
-      ["mongo", "active"],
+      ["postgres", "active"],
       ["gaia-backend", "pending"],
       ["gaia-web", "pending"],
       ["proxy", "pending"],
@@ -438,7 +438,7 @@ describe("describeComposeProgress while stopping", () => {
     const { phases } = run(DOWN.slice(0, 11));
 
     expect(phases.at(-1)?.label).toBe(
-      "Stopping GAIA: waiting on RabbitMQ, MongoDB and 1 more (3 of 6 stopped)",
+      "Stopping GAIA: waiting on RabbitMQ, PostgreSQL and 1 more (3 of 6 stopped)",
     );
   });
 

@@ -1,47 +1,46 @@
-"""Repository for the usage_snapshots collection — user-scoped usage tracking.
+"""Repository for the usage_snapshots table: a user's feature usage against their plan, hourly.
 
-Snapshots are hourly-aggregated: a write merges into the current hour's row for
-the user (bounded $gte/$lt on snapshot_date) or creates it, keeping the
-document count from exploding. updated_at is stamped by the base on merge; a
-90-day TTL on created_at reaps old rows (see indexes).
+A write merges into the user's row for the current hour (snapshot_date in [hour, hour + 1h)) or
+creates it, keeping the row count from exploding. Rows expire after 90 days (app/db/retention.py).
 """
 
 from datetime import UTC, datetime, timedelta
 
-from app.db.repositories.base import UserScopedRepository
+from sqlalchemy import update as sql_update
+
+from app.db.repositories.postgres_base import DESCENDING, UserScopedPostgresRepository
+from app.db.tables.usage import UsageSnapshotRow
+from app.db.unit_of_work import unit_of_work
 from app.models.usage_models import UsageSnapshotUpdate, UserUsageSnapshot
 
 
-class UsageSnapshotsRepository(UserScopedRepository[UserUsageSnapshot, UsageSnapshotUpdate]):
-    collection_name = "usage_snapshots"
+class UsageSnapshotsRepository(
+    UserScopedPostgresRepository[UserUsageSnapshot, UsageSnapshotUpdate]
+):
+    table = UsageSnapshotRow
     document_model = UserUsageSnapshot
     update_model = UsageSnapshotUpdate
     uses_object_id = True
 
+    @unit_of_work
     async def upsert_hourly(self, snapshot: UserUsageSnapshot) -> str:
         """Merge usage into the user's current-hour snapshot, or insert a new one; returns the snapshot id."""
         current_hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-        hour_filter: dict[str, object] = {
-            "user_id": snapshot.user_id,
-            "snapshot_date": {
-                "$gte": current_hour,
-                "$lt": current_hour + timedelta(hours=1),
-            },
-        }
-        existing = await self._find_one(hour_filter)
-        if existing is not None:
-            await self._apply_raw_update(
-                hour_filter,
-                {
-                    "$set": {
-                        "plan_type": snapshot.plan_type,
-                        "features": [feature.model_dump() for feature in snapshot.features],
-                    }
-                },
-                return_document=False,
+        merged = await self._scalars(
+            sql_update(UsageSnapshotRow)
+            .where(
+                UsageSnapshotRow.user_id == snapshot.user_id,
+                UsageSnapshotRow.snapshot_date >= current_hour,
+                UsageSnapshotRow.snapshot_date < current_hour + timedelta(hours=1),
             )
-            return existing.id
-
+            .values(
+                plan_type=snapshot.plan_type,
+                features=[feature.model_dump(mode="json") for feature in snapshot.features],
+            )
+            .returning(UsageSnapshotRow.id)
+        )
+        if merged:
+            return str(merged[0])
         snapshot.snapshot_date = current_hour
         created = await self.create(snapshot)
         return created.id
@@ -49,9 +48,17 @@ class UsageSnapshotsRepository(UserScopedRepository[UserUsageSnapshot, UsageSnap
     async def history_for_user(self, user_id: str, *, since: datetime) -> list[UserUsageSnapshot]:
         """Return a user's snapshots created since since, newest first."""
         return await self._find(
-            {"user_id": user_id, "created_at": {"$gte": since}},
-            sort=[("created_at", -1)],
+            UsageSnapshotRow.user_id == user_id,
+            UsageSnapshotRow.created_at >= since,
+            sort=[("created_at", DESCENDING)],
         )
+
+    async def delete_all_for_user(self, user_id: str) -> int:
+        """Drop every snapshot of one user; returns the count.
+
+        The local usage seed's way to start from a clean history; nothing in the product calls it.
+        """
+        return await self._delete_where(UsageSnapshotRow.user_id == user_id)
 
 
 usage_snapshot_repository = UsageSnapshotsRepository()

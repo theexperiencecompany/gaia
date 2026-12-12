@@ -37,7 +37,7 @@ WOS_SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600
 SESSION_HINT_COOKIE = "gaia_signed_in"
 
 # Dev auth bypass: per-request impersonation header (development only). When the
-# bypass is active, this header selects the Mongo user to authenticate as instead
+# bypass is active, this header selects the user to authenticate as instead
 # of DEV_AUTH_BYPASS_EMAIL, letting one server act as many users without restarts.
 DEV_USER_HEADER = "X-Dev-User"
 # Carried by every bot request; the bot middleware identifies its user, never the dev bypass.

@@ -44,7 +44,7 @@ def _format_details(details: SubscriptionDetails) -> str:
         lines.append(f"Price: {format_money(details.amount, details.currency)}{cycle}")
     if details.next_billing_date:
         renews = "Cancels on" if details.cancel_at_next_billing_date else "Renews on"
-        lines.append(f"{renews}: {details.next_billing_date}")
+        lines.append(f"{renews}: {details.next_billing_date:%Y-%m-%d}")
     if details.cancel_at_next_billing_date:
         lines.append(
             "Cancellation is scheduled: Pro access continues until the date above, "

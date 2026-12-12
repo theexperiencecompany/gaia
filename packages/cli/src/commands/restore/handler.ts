@@ -5,7 +5,7 @@
  * @module commands/restore/handler
  */
 
-import { setEnding } from "../../lib/command-ending.js";
+import { type CommandEnding, setEnding } from "../../lib/command-ending.js";
 import { runCommandUI } from "../../lib/command-runner.js";
 import {
   DEFAULT_WEB_PORT,
@@ -19,6 +19,7 @@ import {
   findStep,
   finishStep,
   initSteps,
+  skipStep,
   startStep,
 } from "../../lib/run-steps.js";
 import {
@@ -31,12 +32,13 @@ import { printHeader } from "../../ui/header/header-lines.js";
 import type { CLIStore } from "../../ui/store.js";
 import {
   getRestoreCommands,
-  type RestoreOptions,
+  legacyBackupMessage,
   resolveRestoreFiles,
   restoreParts,
   restoreWarnings,
   runRestore,
 } from "./flow.js";
+import type { RestoreOptions, RestoreOutcome } from "./flow.types.js";
 
 function out(line = ""): void {
   process.stdout.write(`${line}\n`);
@@ -44,7 +46,16 @@ function out(line = ""): void {
 
 async function printDryRun(options: RestoreOptions): Promise<void> {
   await printHeader({ showStatus: false });
-  const cmds = getRestoreCommands(resolveRestoreFiles(options));
+  const resolved = resolveRestoreFiles(options);
+  if (resolved.legacyMongoDump) {
+    const [cause, fix] = legacyBackupMessage(resolved.legacyMongoDump).split(
+      "\n",
+    );
+    out(`  ${MARK.fail} ${cause}`);
+    out(`    ${fix}`);
+    return;
+  }
+  const cmds = getRestoreCommands(resolved);
   if (cmds.length === 0) {
     out(`  ${MARK.fail} No backup to restore was given.`);
     out(
@@ -56,6 +67,18 @@ async function printDryRun(options: RestoreOptions): Promise<void> {
     "  These commands would run, from the install's packages/cli/selfhost folder:",
   );
   for (const cmd of cmds) out(`    ${cmd}`);
+}
+
+/** The way on for restored data that an upgrade step hasn't touched yet: upgrade it, or go back to a release that reads it. */
+function pendingUpgradesEnding(labels: readonly string[]): CommandEnding {
+  return {
+    lead: "Next:",
+    target: "gaia up",
+    also: [
+      `The restored data is from before this release's upgrade (${labels.join(", ")}), so GAIA's server stays stopped.`,
+      "'gaia up' upgrades it and starts GAIA; to use it with an older release instead, run 'gaia update --version <release>'.",
+    ],
+  };
 }
 
 async function runRestoreFlow(
@@ -73,13 +96,12 @@ async function runRestoreFlow(
     START_STEP,
   ]);
   startStep(store, "restore");
-  let restored: { repoPath: string; startedServices: number };
+  let restored: RestoreOutcome;
   try {
     const onCompose = composePhaseReporter(store);
     restored = await runRestore(options, {
       onPart: (id) => advanceSubstep(store, "restore", parts, id),
       onRestart: (phase) => {
-        // The restart begins once every part is back.
         if (findStep(store, "restore")?.state === "active") {
           finishStep(store, "restore");
         }
@@ -91,7 +113,13 @@ async function runRestoreFlow(
     store.setError(e as Error);
     return;
   }
-  const { repoPath, startedServices } = restored;
+  const { repoPath, startedServices, pendingUpgrades } = restored;
+  if (pendingUpgrades.length > 0) {
+    finishStep(store, "restore");
+    skipStep(store, START_STEP.id);
+    setEnding(store, pendingUpgradesEnding(pendingUpgrades));
+    return;
+  }
   const ports = readDockerComposePortOverrides(repoPath);
   const webPort = ports[DEFAULT_WEB_PORT] ?? DEFAULT_WEB_PORT;
   const readiness = await waitForGaia(
@@ -116,7 +144,6 @@ async function runRestoreFlow(
 
 export async function runRestoreCommand(
   options: {
-    mongo?: string;
     postgres?: string;
     env?: string;
     from?: string;
@@ -124,7 +151,6 @@ export async function runRestoreCommand(
   } = {},
 ): Promise<void> {
   const restoreOptions: RestoreOptions = {
-    mongoFile: options.mongo,
     postgresFile: options.postgres,
     apiEnvFile: options.env,
     fromDir: options.from,

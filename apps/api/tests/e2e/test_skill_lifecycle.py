@@ -1,11 +1,11 @@
 """Skill lifecycle end to end: install -> listed -> disable -> uninstall.
 
-Four things must agree — JuiceFS body, Mongo metadata, invalidated Redis
+Four things must agree — JuiceFS body, Postgres metadata, invalidated Redis
 caches, and the agent's listing — each in a different module, unchecked
 elsewhere. Invalidation broke once: the listing sat behind its own cache whose
 glob drifted from the key, so the write "succeeded", DEL matched zero keys, and a
 disabled skill fired for the full 12h TTL with no error. Real: installer, registry, parser/validator, discovery,
-filesystem (real tmp_path mount). Doubled: Mongo (in-memory, mirrors
+filesystem (real tmp_path mount). Doubled: Postgres (in-memory, mirrors
 SkillsRepository, pinned in test_skills_repository.py), Redis (in-memory,
 real delete_cache_by_pattern globbing), GitHub (respx). Assertions always
 target one user skill, never the whole listing string.
@@ -41,13 +41,12 @@ from app.agents.skills.registry import (
 from app.agents.skills.utils import GITHUB_API_BASE
 from app.config.settings import settings
 from app.constants.cache import USER_SKILLS_CACHE_KEY
-from app.constants.vfs import SYSTEM_USER_ID
 from app.services.storage import JuiceFSUnavailable
 from app.utils.errors import AppError
 
 pytestmark = pytest.mark.e2e
 
-#: Real ObjectIds: analytics attributes every skill event to the user's Mongo id.
+#: Real ObjectIds: analytics attributes every skill event to the user's id.
 USER = "507f1f77bcf86cd799439011"
 OTHER_USER = "507f1f77bcf86cd799439012"
 EXECUTOR = "executor"
@@ -65,8 +64,8 @@ class _FakeSkillsRepository:
     """In-memory stand-in for SkillsRepository.
 
     Mirrors the real query semantics that the lifecycle depends on: for_agent
-    filters on enabled + target + (owner or system), set_enabled reports
-    False for a no-op flip (the real $ne guard), and every read hands back
+    filters on enabled + integration + (owner or system), set_enabled reports
+    False for a no-op flip (the real guard on the enabled column), and every read hands back
     a copy so a test cannot mutate stored state through a returned model.
     """
 
@@ -77,15 +76,10 @@ class _FakeSkillsRepository:
         self.docs[skill.id] = skill.model_copy(deep=True)
         return skill
 
-    async def find_by_name(
-        self, user_id: str, name: str, target: str | None = None
-    ) -> Skill | None:
+    async def find_by_name(self, user_id: str, name: str) -> Skill | None:
         for doc in self.docs.values():
-            if doc.user_id != user_id or doc.name != name:
-                continue
-            if target is not None and doc.target != target:
-                continue
-            return doc.model_copy(deep=True)
+            if doc.user_id == user_id and doc.name == name:
+                return doc.model_copy(deep=True)
         return None
 
     async def get_for_user(self, skill_id: str, user_id: str) -> Skill | None:
@@ -101,22 +95,29 @@ class _FakeSkillsRepository:
         del self.docs[skill_id]
         return True
 
-    async def list_for_user(
-        self, user_id: str, *, target: str | None = None, enabled_only: bool = False
-    ) -> list[Skill]:
+    async def list_for_user(self, user_id: str, *, enabled_only: bool = False) -> list[Skill]:
         return [
             doc.model_copy(deep=True)
             for doc in self.docs.values()
-            if doc.user_id == user_id
-            and (target is None or doc.target == target)
-            and (not enabled_only or doc.enabled)
+            if doc.user_id == user_id and (not enabled_only or doc.enabled)
         ]
 
-    async def for_agent(self, user_id: str, agent_name: str) -> list[Skill]:
+    async def list_on(
+        self, user_id: str, integration_id: str | None, *, enabled_only: bool = False
+    ) -> list[Skill]:
+        return [
+            doc
+            for doc in await self.list_for_user(user_id, enabled_only=enabled_only)
+            if doc.integration_id == integration_id
+        ]
+
+    async def for_agent(self, user_id: str, integration_id: str | None) -> list[Skill]:
         return [
             doc.model_copy(deep=True)
             for doc in self.docs.values()
-            if doc.enabled and doc.target == agent_name and doc.user_id in (user_id, SYSTEM_USER_ID)
+            if doc.enabled
+            and doc.integration_id == integration_id
+            and doc.user_id in (user_id, None)
         ]
 
     async def set_enabled(self, user_id: str, skill_id: str, enabled: bool) -> bool:
@@ -187,7 +188,7 @@ def mount(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
-def mongo() -> Iterator[_FakeSkillsRepository]:
+def skills_repo() -> Iterator[_FakeSkillsRepository]:
     repo = _FakeSkillsRepository()
     with patch("app.agents.skills.registry.skill_repository", repo):
         yield repo
@@ -211,9 +212,9 @@ def cache() -> Iterator[_FakeCache]:
 
 
 @pytest.fixture
-def stack(mount: Path, mongo: _FakeSkillsRepository, cache: _FakeCache):
-    """Filesystem + Mongo + Redis together — the whole lifecycle needs all three."""
-    return mount, mongo, cache
+def stack(mount: Path, skills_repo: _FakeSkillsRepository, cache: _FakeCache):
+    """Filesystem + Postgres + Redis together — the whole lifecycle needs all three."""
+    return mount, skills_repo, cache
 
 
 # --------------------------------------------------------------------------
@@ -277,7 +278,7 @@ def _contents_entry(name: str, entry_type: str, path: str) -> dict[str, str]:
 
 class TestInstall:
     async def test_the_body_lands_on_disk_without_its_frontmatter(self, stack):
-        """JuiceFS stores the body only — the frontmatter is metadata and lives in Mongo."""
+        """JuiceFS stores the body only — the frontmatter is metadata and lives in Postgres."""
         mount, _, _ = stack
 
         await _install()
@@ -317,7 +318,7 @@ class TestInstall:
         assert "quarterly-report" not in await _listing(EXECUTOR, user_id=OTHER_USER)
 
     async def test_installing_the_same_name_on_the_same_target_twice_is_rejected(self, stack):
-        _, mongo, _ = stack
+        _, skills_repo, _ = stack
         await _install()
 
         with pytest.raises(AppError, match="already exists"):
@@ -340,24 +341,24 @@ class TestInstall:
         assert len(await list_skills(USER)) == 1
 
     async def test_an_invalid_name_is_rejected_before_anything_is_written(self, stack):
-        """Validation runs before any write — otherwise a bad name would leave an orphan directory on JuiceFS with no Mongo record pointing at it."""
-        mount, mongo, _ = stack
+        """Validation runs before any write — otherwise a bad name would leave an orphan directory on JuiceFS with no Postgres record pointing at it."""
+        mount, skills_repo, _ = stack
 
         with pytest.raises(ValueError):
             await _install(name="Quarterly Report")
 
         assert not (mount / "skills").exists()
-        assert mongo.docs == {}
+        assert skills_repo.docs == {}
 
     async def test_an_empty_description_is_rejected(self, stack):
         """Rejected twice over — by SkillMetadata and again by the generated file's round-trip validation — so this only goes red when both stop guarding it."""
-        mount, mongo, _ = stack
+        mount, skills_repo, _ = stack
 
         with pytest.raises(ValueError):
             await _install(description="   ")
 
         assert not (mount / "skills").exists()
-        assert mongo.docs == {}
+        assert skills_repo.docs == {}
 
 
 # --------------------------------------------------------------------------
@@ -492,33 +493,8 @@ class TestUpdate:
         assert "quarterly-report" not in await _listing(EXECUTOR)
         assert "quarterly-report" in await _listing(GMAIL)
 
-    async def test_retargeting_onto_an_occupied_name_is_rejected(self, stack):
-        """Same-named skills on two targets predate per-user names; retargeting one onto the other's target must still be refused."""
-        _, mongo, _ = stack
-        keeper = await _install()
-        legacy = keeper.model_copy(update={"id": "legacy-gmail-copy", "target": GMAIL})
-        await mongo.create(legacy)
-
-        with pytest.raises(ValueError, match="already targets"):
-            await update_skill_inline(USER, keeper.id, target=GMAIL, author=SkillAuthor.USER)
-
-        stored = await get_skill(USER, keeper.id)
-        assert stored is not None
-        assert stored.target == EXECUTOR
-
-    async def test_re_saving_a_skill_with_its_current_target_is_not_a_clash(self, stack):
-        """Two independent guards (a target-changed gate, an exclude-self term) each prevent a re-save colliding with itself; this only goes red if both are removed."""
-        skill = await _install()
-
-        updated = await update_skill_inline(
-            USER, skill.id, target=EXECUTOR, author=SkillAuthor.USER
-        )
-
-        assert updated is not None
-        assert updated.target == EXECUTOR
-
     async def test_an_invalid_edit_leaves_disk_and_registry_untouched(self, stack):
-        """Validation runs on the regenerated SKILL.md before any write, so a partial edit (file changed, Mongo not, or the reverse) can't happen."""
+        """Validation runs on the regenerated SKILL.md before any write, so a partial edit (file changed, Postgres not, or the reverse) can't happen."""
         mount, _, _ = stack
         skill = await _install()
 
@@ -564,7 +540,7 @@ class TestUpdate:
 
 class TestUninstall:
     async def test_uninstall_removes_the_directory_and_the_record(self, stack):
-        mount, mongo, _ = stack
+        mount, skills_repo, _ = stack
         skill = await _install()
 
         assert (await uninstall_skill_full(USER, skill.id)) is not None
@@ -613,7 +589,7 @@ class TestUninstall:
 
     async def test_an_unavailable_mount_still_removes_the_registry_record(self, stack):
         """Storage cleanup is best-effort by design — a native API run has no JuiceFS mount, so letting JuiceFSUnavailable escape would make the skill permanently un-uninstallable."""
-        _, mongo, _ = stack
+        _, skills_repo, _ = stack
         skill = await _install()
 
         with patch(

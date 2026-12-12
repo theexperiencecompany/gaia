@@ -3,7 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.document_models import UserScopedDocument
+from app.models.document_models import OwnedDocument
+from app.models.field_types import Int64, MediaType, NonBlankStr
 
 
 class DocumentPageModel(BaseModel):
@@ -32,39 +33,25 @@ class DocumentSummaryModel(BaseModel):
 PageWiseSummary = list[dict[str, Any]] | dict[str, Any] | str | None
 
 
-class FileDocument(UserScopedDocument):
-    """An uploaded file's metadata as stored in the ``files`` collection.
+class FileDocument(OwnedDocument):
+    """An uploaded file's metadata as stored in the ``files`` table.
 
-    User-scoped and addressed by the business ``file_id`` (a UUID); the Mongo
-    ``_id`` (ObjectId) rides along as ``id`` because the update endpoint still
-    returns it. ``updated_at`` is stamped by the base on every write.
+    User-scoped and addressed by the business ``file_id`` (a UUID), which keys the
+    row. The touch_updated_at trigger stamps ``updated_at`` on every write.
     """
 
-    file_id: str
+    file_id: NonBlankStr
     filename: str
-    type: str
-    size: int
+    type: MediaType
+    size: Int64
     url: str
-    public_id: str | None = None
+    public_id: NonBlankStr | None = None
     description: str | None = None
     page_wise_summary: PageWiseSummary = None
     sandbox_path: str | None = None
     conversation_id: str | None = None
     created_at: datetime
     updated_at: datetime | None = None
-
-
-class FileMimetypeRow(BaseModel):
-    """One file row's mimetype fields, readable even when the row is legacy.
-
-    The migration needs rows that ``FileDocument`` rejects (no ``type``), so
-    this carries both field names without requiring either.
-    """
-
-    file_id: str
-    filename: str
-    type: str | None = None
-    content_type: str | None = None
 
 
 class FileUpdate(BaseModel):

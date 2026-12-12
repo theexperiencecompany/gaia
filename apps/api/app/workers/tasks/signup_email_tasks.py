@@ -30,6 +30,7 @@ from app.db.repositories.users import user_repository
 from app.services.email import add_marketing_contact, send_welcome_email
 from app.services.email.signup_delivery import enqueue_signup_emails
 from app.utils.redis_utils import RedisPoolManager
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import UserContext, log
 
 # Bounds each ESP round-trip on its own. Without it a provider that accepts the
@@ -73,7 +74,7 @@ async def _add_contact(user_id: str, email: str, signup_name: str | None) -> Non
         )
 
 
-async def deliver_signup_emails(_ctx: dict[str, Any], user_id: str) -> str:
+async def deliver_signup_emails(_ctx: ArqJobContext, user_id: str) -> str:
     """Run whichever signup deliveries this user is still owed, concurrently.
 
     Only the user id is queued; reading the stored row keeps a sweep re-enqueue
@@ -83,16 +84,13 @@ async def deliver_signup_emails(_ctx: dict[str, Any], user_id: str) -> str:
     """
     log.set(user=UserContext(id=user_id))
     user = await user_repository.get(user_id)
-    if user is None or not user.email:
+    if user is None:
         log.set(skipped=True)
-        return f"skip {user_id}: no user row or no email to deliver to"
+        return f"skip {user_id}: no user row"
 
     deliveries: list[Coroutine[Any, Any, None]] = []
     if user.welcome_email_sent_at is None:
-        if (
-            user.created_at is None
-            or datetime.now(UTC) - user.created_at > WELCOME_EMAIL_RESEND_WINDOW
-        ):
+        if datetime.now(UTC) - user.created_at > WELCOME_EMAIL_RESEND_WINDOW:
             log.set(welcome_email_abandoned=True)
         else:
             deliveries.append(_send_welcome(user_id, user.email, user.name))
@@ -106,7 +104,7 @@ async def deliver_signup_emails(_ctx: dict[str, Any], user_id: str) -> str:
     return f"Signup deliveries attempted for {user_id}"
 
 
-async def sweep_undelivered_signup_emails(_ctx: dict[str, Any]) -> str:
+async def sweep_undelivered_signup_emails(_ctx: ArqJobContext) -> str:
     """Re-enqueue the signup deliveries of anyone whose stamps are still missing.
 
     The safety net for the enqueue itself: a Redis hiccup during signup loses

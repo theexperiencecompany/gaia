@@ -7,8 +7,10 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.models.wire_models import WireModel
 
-class TwitterUserPublicMetrics(BaseModel):
+
+class TwitterUserPublicMetrics(WireModel):
     """A user's ``public_metrics`` expansion.
 
     ``extra="allow"``: the search tool streams the block verbatim to the client
@@ -111,7 +113,7 @@ class TwitterCreateTweetResponse(BaseModel):
     data: TwitterCreatedTweet
 
 
-class TwitterTweetReply(BaseModel):
+class TwitterTweetReply(WireModel):
     in_reply_to_tweet_id: str
 
 
@@ -128,7 +130,7 @@ class TwitterCreateTweetRequest(BaseModel):
     quote_tweet_id: str | None = None
 
 
-class TwitterFollowRequest(BaseModel):
+class TwitterFollowRequest(WireModel):
     """``POST /2/users/{id}/following`` body."""
 
     target_user_id: str

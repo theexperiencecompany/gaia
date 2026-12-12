@@ -84,10 +84,10 @@ class TestResolveTool:
             patch("app.services.mcp.mcp_client.get_mcp_client", new=AsyncMock(return_value=client)),
         ):
             resolved = await resolver.resolve_tool("u1", "NOTION_MCP_SEARCH")
-        # MCP shapes are integration-scoped: a private server's observed shapes
-        # must never land in (or be read from) the global scope.
+        # MCP shapes are kept per integration: a private server's observed shapes
+        # must never land in (or be read from) the shared catalog shapes.
         assert resolved == ResolvedTool(
-            "NOTION_MCP_SEARCH", mcp_tool, is_integration=True, shape_scope="mcp:notion-mcp"
+            "NOTION_MCP_SEARCH", mcp_tool, is_integration=True, mcp_integration_id="notion-mcp"
         )
 
     async def test_composio_materialization_for_catalog_slug_and_cached(self) -> None:
@@ -246,7 +246,7 @@ class TestMcpResolution:
         # ensure_connected, not the warm-only get_tools: after a restart the owner is cold.
         client.ensure_connected.assert_awaited_once_with("notion-mcp")
         assert resolved == ResolvedTool(
-            "NOTION_MCP_SEARCH", wanted, is_integration=True, shape_scope="mcp:notion-mcp"
+            "NOTION_MCP_SEARCH", wanted, is_integration=True, mcp_integration_id="notion-mcp"
         )
 
     async def test_an_mcp_outage_is_a_warning_naming_the_user_and_error(self) -> None:

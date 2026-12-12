@@ -10,8 +10,9 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.models.db_oauth import MCPAuthType, MCPCredential, MCPCredentialStatus
+from app.db.tables.oauth import MCPCredential
 from app.models.mcp_config import DCRClientRegistration
+from app.models.oauth_models import MCPAuthType, MCPCredentialStatus
 from app.services.mcp import mcp_token_store
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log

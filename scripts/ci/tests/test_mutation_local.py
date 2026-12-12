@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import mutation
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -69,3 +70,56 @@ def test_a_module_ci_never_mutates_is_refused_before_anything_runs(path: str) ->
         assert earlier_log.read_text() == "an earlier run's log\n"
     finally:
         earlier_log.unlink(missing_ok=True)
+
+
+def _module(name: str, testfile: str) -> mutation.ModuleWork:
+    return mutation.ModuleWork(module=name, testfiles=(testfile,), ranges="[[1,1]]", mutants=1)
+
+
+def test_modules_that_map_contract_tests_share_one_lane() -> None:
+    """Two contract-mapped modules run side by side emptied each other's Postgres tables mid-test."""
+    unit_a = _module("app/a.py", "tests/unit/test_a.py")
+    unit_b = _module("app/b.py", "tests/unit/test_b.py")
+    contract_c = _module("app/c.py", "tests/contracts/postgres/test_c.py")
+    contract_d = _module("app/d.py", "tests/contracts/postgres/test_d.py")
+
+    lanes = mutation.local_lanes([contract_c, unit_a, contract_d, unit_b])
+
+    assert lanes == [[contract_c, contract_d], [unit_a], [unit_b]]
+
+
+def test_services_modules_spread_over_lanes_that_each_have_their_own_worker() -> None:
+    """191 contract-mapped modules ran one after another in a single lane: hours on one core."""
+    contracts = [
+        _module(f"app/c{i}.py", f"tests/contracts/postgres/test_c{i}.py") for i in range(5)
+    ]
+    unit = _module("app/u.py", "tests/unit/test_u.py")
+
+    lanes = mutation.local_lanes([*contracts, unit], services_lanes=2)
+
+    assert lanes == [
+        [contracts[0], contracts[2], contracts[4]],
+        [contracts[1], contracts[3]],
+        [unit],
+    ]
+    assert [mutation.local_services_worker(i) for i in range(2)] == ["gw1", "gw2"]
+
+
+GIB = 1024**3
+
+
+@pytest.mark.parametrize(
+    ("lanes", "budget", "ram", "expected"),
+    [
+        (1, 13, 64 * GIB, (1, 13)),
+        (400, 13, 64 * GIB, (6, 2)),
+        (400, 13, 8 * GIB, (4, 3)),
+        (3, 13, 64 * GIB, (3, 4)),
+        (400, 1, 64 * GIB, (1, 1)),
+    ],
+)
+def test_a_wide_run_spreads_the_budget_over_lanes_within_memory(
+    lanes: int, budget: int, ram: int, expected: tuple[int, int]
+) -> None:
+    """A 477-module run used to start 4 modules at a time, each with idle workers through its serial startup."""
+    assert mutation.local_parallelism(lanes, budget, ram) == expected

@@ -70,7 +70,7 @@ class TodoistTriggerHandler(TriggerHandler):
         )
 
     async def find_workflows(
-        self, event_type: str, trigger_id: str, _data: dict[str, Any]
+        self, event_type: str, trigger_id: str, _data: dict[str, object]
     ) -> list[Workflow]:
         """Find workflows matching a Todoist trigger event."""
         log.set_ns("trigger", integration_id="todoist", trigger_type=event_type)

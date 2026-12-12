@@ -3,10 +3,10 @@ Skill Installer - Install skills from GitHub repos or create them inline.
 
 Handles fetching skill content from external sources, parsing SKILL.md,
 writing files to the persistent JuiceFS workspace, and registering in the
-MongoDB skill registry.
+Postgres skill registry.
 
-JuiceFS stores body-only content (no frontmatter). Metadata lives in MongoDB
-as flat fields on the Skill document.
+JuiceFS stores body-only content (no frontmatter). Metadata lives in Postgres
+as flat fields on the skills row.
 """
 
 from dataclasses import dataclass
@@ -31,11 +31,11 @@ from app.agents.skills.registry import (
     SkillInstallRequest,
     ensure_skill_name_available,
     get_skill,
-    get_skill_by_name,
     install_skill,
     uninstall_skill,
     update_skill,
 )
+from app.agents.skills.target_integration import target_integration_id
 from app.agents.skills.utils import (
     GITHUB_API_BASE,
     GitHubContentEntry,
@@ -151,7 +151,7 @@ async def install_from_github(
 ) -> Skill:
     """Install a skill from a GitHub repository.
 
-    Writes body-only to VFS and flat metadata to MongoDB. allowed_targets, when given,
+    Writes body-only to VFS and flat metadata to Postgres. allowed_targets, when given,
     restricts the effective target — the REST endpoint uses it to block scoping to an
     integration the user hasn't connected. Raises ValueError if the skill is invalid,
     already installed, or its effective target is not in allowed_targets.
@@ -207,6 +207,7 @@ async def install_from_github(
                 f"Target '{target}' is not available. "
                 "Connect the integration before installing a skill scoped to it."
             )
+        integration_id = target_integration_id(target)
 
         await ensure_skill_name_available(user_id, metadata.name)
 
@@ -216,7 +217,7 @@ async def install_from_github(
         await ensure_user_skills_dir(user_id)
         file_list: list[str] = []
 
-        # Write body-only SKILL.md to JuiceFS (metadata lives in MongoDB)
+        # Write body-only SKILL.md to JuiceFS (metadata lives in Postgres)
         await write_skill_file(user_id, metadata.name, SKILL_SOURCE_FILENAME, body)
         file_list.append(SKILL_SOURCE_FILENAME)
 
@@ -229,7 +230,7 @@ async def install_from_github(
             client=client,
         )
 
-    # Register flat metadata in MongoDB
+    # Register flat metadata in Postgres
     # install_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; install_skill itself is annotated -> Skill.
     installed = cast(
@@ -239,7 +240,7 @@ async def install_from_github(
                 user_id=user_id,
                 name=metadata.name,
                 description=metadata.description,
-                target=target,
+                integration_id=integration_id,
                 vfs_path=storage_path,
                 source=SkillSource.GITHUB,
                 source_url=source_url,
@@ -322,7 +323,7 @@ async def install_from_inline(
     """Create and install a skill from inline components; learned marks one saved from a run.
 
     Generates a SKILL.md, validates it, writes body-only to VFS and registers flat
-    metadata in MongoDB.
+    metadata in Postgres.
     """
     log.set(
         user_id=user_id,
@@ -343,15 +344,16 @@ async def install_from_inline(
 
     # Parse back to get validated metadata + body
     metadata, body = parse_skill_md(skill_md_content)
+    integration_id = target_integration_id(metadata.target)
 
     await ensure_skill_name_available(user_id, metadata.name)
 
-    # Write body-only to JuiceFS (metadata lives in MongoDB)
+    # Write body-only to JuiceFS (metadata lives in Postgres)
     storage_path = _skill_storage_path(user_id, metadata.name)
     await ensure_user_skills_dir(user_id)
     await write_skill_file(user_id, metadata.name, SKILL_SOURCE_FILENAME, body)
 
-    # Register flat metadata in MongoDB
+    # Register flat metadata in Postgres
     # install_skill is wrapped in @CacheInvalidator, whose __call__ erases the
     # return type to Awaitable[Any]; install_skill itself is annotated -> Skill.
     installed = cast(
@@ -361,7 +363,7 @@ async def install_from_inline(
                 user_id=user_id,
                 name=metadata.name,
                 description=metadata.description,
-                target=metadata.target,
+                integration_id=integration_id,
                 vfs_path=storage_path,
                 source=SkillSource.INLINE,
                 body_content=body,
@@ -402,8 +404,7 @@ async def update_skill_inline(
 
     Only provided fields change. The skill name is immutable, so the storage path never
     moves; VFS SKILL.md is rewritten only when the body changes. Returns None if the skill
-    does not exist for this user. Raises ValueError if the new values are invalid, or if
-    retargeting would collide with an existing skill of the same name on that target.
+    does not exist for this user. Raises ValueError if the new values are invalid.
     """
     skill = await get_skill(user_id, skill_id)
     if not skill:
@@ -427,15 +428,6 @@ async def update_skill_inline(
         raise ValueError(f"Invalid skill: {'; '.join(errors)}")
     metadata, body = parse_skill_md(skill_md_content)
 
-    # Retargeting must respect the (user_id, name, target) uniqueness invariant.
-    if metadata.target != skill.target:
-        clash = await get_skill_by_name(user_id, skill.name, metadata.target)
-        if clash and clash.id != skill.id:
-            raise ValueError(
-                f"A skill named '{skill.name}' already targets '{metadata.target}'. "
-                "Rename or remove it first."
-            )
-
     # Persist the body to VFS only when it changed — description/target are
     # metadata-only and never touch the filesystem.
     if body != (skill.body_content or ""):
@@ -450,7 +442,9 @@ async def update_skill_inline(
             user_id,
             skill_id,
             SkillUpdate(
-                description=metadata.description, target=metadata.target, body_content=body
+                description=metadata.description,
+                integration_id=target_integration_id(metadata.target),
+                body_content=body,
             ),
         ),
     )

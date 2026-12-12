@@ -25,7 +25,7 @@ A handful of messages per check is right; dozens is wrong.
 ## Setup (in this order, no detours)
 
 Run every command below from the repo root through `mise exec --`: that is what loads this
-worktree's `.env.worktree` (its ports and `MONGO_DB_NAME`) and `DEV_USER` into the shell.
+worktree's `.env.worktree` (its ports and `POSTGRES_URL`) and `DEV_USER` into the shell.
 
 1. Stack up with real models, in its own terminal (it stays in the foreground):
    `mise infisical -- dev --agent`. Wait until the API answers before going on:
@@ -34,22 +34,30 @@ worktree's `.env.worktree` (its ports and `MONGO_DB_NAME`) and `DEV_USER` into t
 
 2. Make the dev user Pro: `mise seed`. Without it the bot answers "This platform is part of GAIA Pro".
 3. Link the founder's Telegram account (id `6222050155`) to the dev user in this worktree's DB.
-   It needs a host `mongosh` and `redis-cli` (`brew install mongosh redis`). The API reads
-   `MONGO_DB_NAME`, and `GAIA` when it is unset:
+   It needs a host `psql` and `redis-cli` (`brew install libpq redis`). The API reads the
+   database `POSTGRES_URL` names:
 
-       mise exec -- sh -c ': "${REDIS_URL:?export the API REDIS_URL first (apps/api/.env in the main checkout)}" && mongosh --quiet "mongodb://localhost:27017/${MONGO_DB_NAME:-GAIA}" --eval "
-         const other = db.users.findOne({\"platform_links.telegram.id\": \"6222050155\", email: {\$ne: \"$DEV_USER\"}}, {email: 1});
-         if (other) throw new Error(\"Telegram 6222050155 is linked to \" + other.email + \": unlink it there first\");
-         const me = db.users.findOne({email: \"$DEV_USER\"}, {platform_links: 1});
-         if (!me) throw new Error(\"no user $DEV_USER: run mise seed first\");
-         const held = me.platform_links && me.platform_links.telegram && me.platform_links.telegram.id;
-         if (held && held !== \"6222050155\") throw new Error(\"$DEV_USER is linked to Telegram \" + held + \": unlink it first\");
-         db.users.updateOne({email: \"$DEV_USER\"}, {\$set: {\"platform_links.telegram\": {id: \"6222050155\"}}});
-         print(\"linked $DEV_USER\");" && redis-cli -u "$REDIS_URL" DEL bot_user:telegram:6222050155 >/dev/null'
+       mise exec -- sh -c ': "${POSTGRES_URL:?export the API POSTGRES_URL first (apps/api/.env in the main checkout)}" && : "${REDIS_URL:?export the API REDIS_URL first}" && psql "$POSTGRES_URL" -v ON_ERROR_STOP=1 -At -v email="$DEV_USER" -v tg=6222050155 <<"SQL" && redis-cli -u "$REDIS_URL" DEL bot_user:telegram:6222050155 >/dev/null
+       SELECT set_config('link.email', :'email', false), set_config('link.tg', :'tg', false) \g /dev/null
+       DO $$
+       DECLARE
+         me text := (SELECT id FROM users WHERE email = current_setting('link.email'));
+         other text := (SELECT u.email FROM user_platform_links l JOIN users u ON u.id = l.user_id
+                        WHERE l.platform = 'telegram' AND l.platform_user_id = current_setting('link.tg') AND l.user_id <> me);
+         held text := (SELECT platform_user_id FROM user_platform_links WHERE user_id = me AND platform = 'telegram');
+       BEGIN
+         IF me IS NULL THEN RAISE EXCEPTION 'no user %: run mise seed first', current_setting('link.email'); END IF;
+         IF other IS NOT NULL THEN RAISE EXCEPTION 'Telegram % is linked to %: unlink it there first', current_setting('link.tg'), other; END IF;
+         IF held IS NOT NULL AND held <> current_setting('link.tg') THEN RAISE EXCEPTION '% is linked to Telegram %: unlink it first', current_setting('link.email'), held; END IF;
+         INSERT INTO user_platform_links (user_id, platform, platform_user_id, connected_at)
+         VALUES (me, 'telegram', current_setting('link.tg'), now()) ON CONFLICT (user_id, platform) DO NOTHING;
+         RAISE NOTICE 'linked %', current_setting('link.email');
+       END $$;
+       SQL'
 
    It stops, naming the account, when another user in this DB holds the link or the dev user is
-   linked to a different Telegram id; unlink that one (`$unset: {"platform_links.telegram": ""}`
-   on its email) and rerun. The `DEL` drops the bot's cached identity for the id, which would
+   linked to a different Telegram id; unlink that one (`DELETE FROM user_platform_links WHERE platform = 'telegram'` and the
+   `user_id` of that email) and rerun. The `DEL` drops the bot's cached identity for the id, which would
    otherwise keep answering as the previous holder for up to ten minutes. Without a link the bot
    answers "Your Telegram account isn't linked to GAIA yet".
 4. Start exactly one bot: a second one gets a Telegram 409 and sits idle while the old one answers.

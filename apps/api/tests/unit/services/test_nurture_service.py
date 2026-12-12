@@ -9,6 +9,8 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
+import time_machine
+
 from app.constants.nurture import (
     NURTURE_BACKFILL_GRACE_DAYS,
     NURTURE_MIN_DAYS_BETWEEN_EMAILS,
@@ -27,6 +29,7 @@ from app.services.nurture.service import (
 from app.services.providers.provider_credentials_service import ProviderConfig
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.onboarding import NurtureEmailSent
+from tests.factories import stable_object_id
 
 USER_ID = "6812f0b3c9a14e2b7d5a91cc"
 NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -132,13 +135,13 @@ class TestSelectStep:
         return_value={},
     )
     async def test_returns_first_pending_step(self, *mocks) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         step = await _select_step(user, days_since_signup=1, completed=set(), now=NOW)
         assert step is not None
         assert step.key == "first_win"
 
     async def test_skipped_predicate_records_and_moves_on(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         with (
             patch(
                 "app.services.nurture.service.SKIP_PREDICATES",
@@ -158,28 +161,30 @@ class TestSelectStep:
             step = await _select_step(user, days_since_signup=2, completed=set(), now=NOW)
 
         assert step is not None and step.key == "step_b"
-        mock_record.assert_awaited_once_with("u-1", "step_a", NOW, status="skipped")
+        mock_record.assert_awaited_once_with(
+            "a24a7f55f278dd49fb1f99c5", "step_a", NOW, status="skipped"
+        )
 
     async def test_onboarding_gated_step_selected_only_once_onboarding_completed(self) -> None:
         """The gate is read off the user document, not assumed — held for a user who never finished onboarding, selected for one who did."""
         gated = replace(_STEP, key="gated", day_offset=1, requires_onboarding=True)
         with patch("app.services.nurture.service.NURTURE_STEPS", [gated]):
             onboarded = UserDocument(
-                id="u-1",
+                id="a24a7f55f278dd49fb1f99c5",
                 email="u@example.com",
                 onboarding=OnboardingSubdocument(completed=True),
             )
             assert await _select_step(onboarded, 1, set(), NOW) == gated
 
             unonboarded = UserDocument(
-                id="u-2",
+                id="1fe2696cbaaf13d5dcd4d466",
                 email="u2@example.com",
                 onboarding=OnboardingSubdocument(completed=False),
             )
             assert await _select_step(unonboarded, 1, set(), NOW) is None
 
     async def test_returns_none_when_every_step_blocked(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         with (
             patch(
                 "app.services.nurture.service.NURTURE_STEPS",
@@ -198,7 +203,7 @@ class TestSelectStep:
 
 class TestSendStep:
     async def test_sends_email_with_utm_url(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com", name="A")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com", name="A")
         step = replace(_STEP, cta_path="/c", cta_label="Go")
         with (
             patch("app.services.nurture.service.send_email", new_callable=AsyncMock) as mock_send,
@@ -220,7 +225,7 @@ class TestSendStep:
         assert render_kwargs["cta_label"] == "Go"
 
     async def test_context_builder_overrides_cta_label(self) -> None:
-        user = UserDocument(id="u-1", email="u@example.com")
+        user = UserDocument(id="a24a7f55f278dd49fb1f99c5", email="u@example.com")
         step = replace(
             _STEP, cta_path="/c", cta_label="Default", context_builder="google_connection_status"
         )
@@ -257,10 +262,6 @@ class TestProcessUser:
     async def test_returns_false_outside_send_hour(self) -> None:
         with patch("app.services.nurture.service.is_within_local_daytime", return_value=False):
             assert await _process_user(self._user(), NOW) is False
-
-    async def test_returns_false_without_email(self) -> None:
-        with patch("app.services.nurture.service.is_within_local_daytime", return_value=True):
-            assert await _process_user(self._user(email=None), NOW) is False
 
     async def test_a_user_who_turned_email_off_gets_nothing(self) -> None:
         with (
@@ -357,5 +358,107 @@ class TestRunNurtureSequence:
         assert result == "nurture: sent 1 of 2 candidates"
         mock_find.assert_awaited_once()
 
+    async def test_the_cohort_is_read_page_by_page_until_a_short_page(self) -> None:
+        first = [self._user(f"u-{i}") for i in range(3)]
+        second = [self._user("u-last")]
+        with (
+            patch("app.services.nurture.service.NURTURE_PAGE_SIZE", 3),
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                side_effect=[first, second],
+            ) as mock_find,
+            patch(
+                "app.services.nurture.service._process_user",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            result = await run_nurture_sequence()
+
+        assert result == "nurture: sent 0 of 4 candidates"
+        assert [call.kwargs["after"] for call in mock_find.await_args_list] == [None, first[-1].id]
+        assert [call.kwargs["limit"] for call in mock_find.await_args_list] == [3, 3]
+
+    async def test_candidate_cutoff_is_timezone_aware(self) -> None:
+        with (
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as mock_find,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            await run_nurture_sequence()
+
+        [cutoff] = mock_find.await_args.args
+        assert cutoff.utcoffset() == timedelta(0)
+
+    @time_machine.travel(NOW, tick=False)
+    async def test_every_candidate_is_processed_at_the_run_time_and_each_send_is_counted(
+        self,
+    ) -> None:
+        users = [self._user(f"u-{i}") for i in range(3)]
+        with (
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=users,
+            ),
+            patch(
+                "app.services.nurture.service._process_user",
+                new_callable=AsyncMock,
+                return_value=True,
+            ) as process,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            result = await run_nurture_sequence()
+
+        assert result == "nurture: sent 3 of 3 candidates"
+        assert [call.args for call in process.await_args_list] == [(user, NOW) for user in users]
+
+    @time_machine.travel(NOW, tick=False)
+    async def test_the_cohort_reaches_back_past_the_last_step_and_its_backfill_grace(self) -> None:
+        last_step = replace(_STEP, day_offset=3)
+        with (
+            patch("app.services.nurture.service.NURTURE_STEPS", (last_step,)),
+            patch("app.services.nurture.service.NURTURE_BACKFILL_GRACE_DAYS", 2),
+            patch("app.services.nurture.service.settings") as mock_settings,
+            patch(
+                "app.services.nurture.service.resolve_resend_config",
+                new=AsyncMock(return_value=ProviderConfig(api_key="re-stored")),
+            ),
+            patch(
+                "app.services.nurture.service.user_repository.find_nurture_candidates",
+                new_callable=AsyncMock,
+                return_value=[],
+            ) as mock_find,
+            patch("app.services.nurture.service.log"),
+        ):
+            mock_settings.EMAIL_UNSUBSCRIBE_SECRET = "s"
+            await run_nurture_sequence()
+
+        [cutoff] = mock_find.await_args.args
+        assert cutoff == NOW - timedelta(days=6)
+
     def _user(self, user_id: str) -> UserDocument:
-        return UserDocument(id=user_id, email=f"{user_id}@example.com")
+        return UserDocument(id=stable_object_id(user_id), email=f"{user_id}@example.com")

@@ -276,7 +276,7 @@ export function useWorkflowModalActions({
       // regenerating a fresh plan.
       steps: hasPredefinedSteps
         ? predefinedSteps?.map((step) => ({
-            id: step.id ?? "",
+            id: step.id,
             title: step.title,
             description: step.description,
             category: step.category,
@@ -345,7 +345,7 @@ export function useWorkflowModalActions({
       const regenResult = await workflowApi.regenerateWorkflowSteps(
         workflow.id,
         {
-          instruction: "Update steps to match the new workflow definition",
+          reason: "Update steps to match the new workflow definition",
           force_different_tools: false,
           integration_ids:
             selectedIntegrationSlugs.length > 0
@@ -550,7 +550,7 @@ export function useWorkflowModalActions({
 
   // Handle step regeneration
   const handleRegenerateSteps = async (
-    instruction: string = "Generate alternative workflow approach",
+    reason: string = "Generate alternative workflow approach",
     forceDifferentTools: boolean = true,
   ) => {
     if (mode !== "edit" || !currentWorkflow) return;
@@ -562,7 +562,7 @@ export function useWorkflowModalActions({
       const result = await workflowApi.regenerateWorkflowSteps(
         currentWorkflow.id,
         {
-          instruction,
+          reason,
           force_different_tools: forceDifferentTools,
           integration_ids:
             selectedIntegrationSlugs.length > 0
@@ -657,12 +657,12 @@ export function useWorkflowModalActions({
     }
   };
 
-  // Handle regeneration with a specific reason. The reason's instruction is the
+  // Handle regeneration with a specific reason. The reason text is the
   // single source of truth in constants/regeneration.ts (shared with the panel).
-  const handleRegenerateWithReason = (instructionKey: string) => {
-    const reason = REGENERATION_REASONS.find((r) => r.key === instructionKey);
-    if (reason) {
-      handleRegenerateSteps(reason.instruction, true); // Always force different tools
+  const handleRegenerateWithReason = (reasonKey: string) => {
+    const entry = REGENERATION_REASONS.find((r) => r.key === reasonKey);
+    if (entry) {
+      handleRegenerateSteps(entry.reason, true); // Always force different tools
     }
   };
 

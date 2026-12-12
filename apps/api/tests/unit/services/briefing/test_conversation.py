@@ -1,7 +1,7 @@
 """A brief's in-app delivery: one Notice in the user's Briefings conversation, its edition as a card."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -25,7 +25,7 @@ EXISTING = "conv-briefings"
 CREATED = "conv-new"
 CARD = BriefCard(
     briefing_id="brief-1",
-    date="2026-11-12",
+    date=date(2026, 11, 12),
     kind=BriefingKind.DAILY,
     headline="Your morning, sorted",
     edition=None,
@@ -49,7 +49,6 @@ def find() -> Iterator[AsyncMock]:
         user_id=USER,
         conversation_id=EXISTING,
         description="Briefings",
-        is_system_generated=True,
         system_purpose=SystemPurpose.BRIEFING,
         source=ConversationSource.WORKFLOW_SYSTEM,
     )
@@ -67,7 +66,6 @@ def create() -> Iterator[AsyncMock]:
         conversation_id=CREATED,
         user_id=USER,
         description="Briefings",
-        is_system_generated=True,
         system_purpose=SystemPurpose.BRIEFING,
         createdAt=NOW.isoformat(),
         detail="System conversation created successfully",
@@ -99,7 +97,7 @@ async def test_an_edition_is_logged_in_the_users_briefings_conversation_with_its
             tool_data=(
                 ToolDataEntry(
                     tool_name="briefing_data",
-                    data=CARD.model_dump(),
+                    data=CARD.model_dump(mode="json"),
                     timestamp=NOW.isoformat(),
                 ),
             ),

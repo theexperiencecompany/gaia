@@ -2,7 +2,7 @@ import { expect } from "e2e";
 import { test } from "../support/fixtures";
 import { apiUrl } from "../support/flows/api";
 import { SIM_ENABLED, sendMessage, type View } from "../support/harness";
-import { mongosh } from "../support/mongo";
+import { psql } from "../support/postgres";
 import { askBefore } from "../support/screen-fixtures";
 
 /**
@@ -32,18 +32,22 @@ const todoSearch = (title: string): string =>
  * find it. Delete only this run's title.
  */
 function orphanTodoWorkflowCount(userId: string, title: string): number {
-  const workflowTitle = `Todo: ${title}`;
-  const script = `
-    print(db.workflows.countDocuments({ user_id: ${JSON.stringify(userId)}, title: ${JSON.stringify(workflowTitle)} }));`;
-  return Number(mongosh(script));
+  return Number(
+    psql(
+      "SELECT count(*) FROM workflows WHERE user_id = :'user_id' AND title = :'title'",
+      { user_id: userId, title: `Todo: ${title}` },
+    ),
+  );
 }
 
 function deleteOrphanTodoWorkflow(userId: string, title: string): void {
-  const workflowTitle = `Todo: ${title}`;
-  const script = `
-    db.workflows.deleteMany({ user_id: ${JSON.stringify(userId)}, title: ${JSON.stringify(workflowTitle)} });
-    print("ok");`;
-  mongosh(script);
+  psql(
+    "DELETE FROM workflows WHERE user_id = :'user_id' AND title = :'title'",
+    {
+      user_id: userId,
+      title: `Todo: ${title}`,
+    },
+  );
 }
 
 test.describe("cross-surface", {

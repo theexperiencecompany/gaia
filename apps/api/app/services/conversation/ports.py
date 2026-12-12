@@ -69,10 +69,21 @@ class Unsettled:
     entries: Sequence[LoggedEntry]
 
 
+# A write the new entry names, made in the entry's transaction and only when it is not a duplicate.
+Alongside: TypeAlias = Callable[[], Awaitable[None]]
+
+
 class ConversationLog(Protocol):
     """One conversation's ordered record, its folded state, and the step's claim on it."""
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         """Store entry at the next seq; the same id again returns the stored entry as a duplicate, with the current state and no effects."""
         ...
 

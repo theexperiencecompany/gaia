@@ -8,6 +8,8 @@ constants and by the data the test passes in, never by a sentence of the prompt'
 
 from collections.abc import Callable
 from dataclasses import fields
+import datetime as dt
+from datetime import date
 from functools import partial
 from typing import Any
 
@@ -109,7 +111,7 @@ def _daily(
 ) -> str:
     return build_briefing_voice_prompt(
         fence=_FENCE,
-        date_local="Tuesday, October 14",
+        date_local=dt.date(2026, 10, 14),
         blocks=blocks,
         situation=situation or VoiceSituation(),
         recent=recent or RecentLines(),
@@ -121,7 +123,7 @@ def _weekly(
 ) -> str:
     return build_weekly_voice_prompt(
         fence=_FENCE,
-        date_local="2026-10-18",
+        date_local=date(2026, 10, 18),
         blocks=blocks,
         recent=recent or RecentLines(),
         goodbye=goodbye,

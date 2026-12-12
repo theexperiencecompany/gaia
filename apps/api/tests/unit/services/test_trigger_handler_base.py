@@ -132,7 +132,6 @@ class TestQueueOneWorkflowDispatch:
             activated=True,
             trigger_config=TriggerConfig(
                 type=TriggerType.INTEGRATION,
-                enabled=True,
                 trigger_name=trigger_name,
                 trigger_data=trigger_data,
             ),
@@ -229,7 +228,7 @@ class TestQueueOneWorkflowDispatch:
 
     async def test_any_positive_window_batches_even_one_second(self) -> None:
         """The boundary is zero, exactly: any positive window means the trigger declared a cadence and belongs in a batch."""
-        workflow = self._workflow("stub_trigger", None)
+        workflow = self._workflow("gmail_new_message", None)
         buffer = AsyncMock(return_value=True)
         queue = AsyncMock()
         with (
@@ -275,7 +274,7 @@ class TestTodoDispatchHandoff:
             prompt="p",
             steps=[WorkflowStep(title="s", description="d")],
             activated=True,
-            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION, enabled=True),
+            trigger_config=TriggerConfig(type=TriggerType.INTEGRATION),
         )
 
     async def _process(self, *, workflows, enqueue):
@@ -322,6 +321,15 @@ class TestTodoDispatchHandoff:
         await self._process(workflows=[self._workflow()], enqueue=enqueue)
 
         enqueue.assert_awaited_once()
+
+    async def test_every_matched_workflow_is_noted_as_triggered(self):
+        workflows = [self._workflow(), self._workflow().model_copy(update={"id": "wf_second"})]
+
+        with patch("app.services.triggers.base.workflow_repository") as repository:
+            repository.note_trigger_event = AsyncMock()
+            await self._process(workflows=workflows, enqueue=AsyncMock())
+
+        repository.note_trigger_event.assert_awaited_once_with(["wf_todo_tap", "wf_second"])
 
     async def test_a_failed_handoff_does_not_take_the_workflow_dispatch_down(self):
         # Letting a subscription problem fail workflow queueing turns a small bug

@@ -51,12 +51,10 @@ def _make_real_workflow() -> WorkflowWithIntegrations:
         steps=[],
         trigger_config=TriggerConfig(
             type=TriggerType.SCHEDULE,
-            enabled=True,
             cron_expression="0 16 * * *",
             timezone="Asia/Kolkata",
             next_run=datetime.now(UTC) + timedelta(hours=5),
         ),
-        scheduled_at=datetime.now(UTC) + timedelta(hours=5),
         last_executed_at=datetime.now(UTC) - timedelta(days=1),
         created_at=datetime.now(UTC) - timedelta(days=30),
         updated_at=datetime.now(UTC) - timedelta(hours=1),
@@ -199,6 +197,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                 user_id=FAKE_USER_ID,
                 writer=MagicMock(),
                 delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
             )
 
         assert result is not None
@@ -210,7 +209,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
         from app.services.workflow.workflow_utils import create_workflow_directly
 
         workflow = _make_real_workflow()
-        workflow.trigger_config.trigger_name = "daily_digest"
+        workflow.trigger_config.trigger_name = "gmail_poll_inbox"
         workflow.integration_ids = ["gmail"]
         writer = MagicMock()
         draft = FinalizedOutput(
@@ -225,7 +224,11 @@ class TestWorkflowToolPayloadsAreJsonSafe:
         with patch("app.services.workflow.service.WorkflowService") as mock_service:
             mock_service.create_workflow = AsyncMock(return_value=workflow)
             await create_workflow_directly(
-                draft=draft, user_id=FAKE_USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=FAKE_USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=None,
             )
 
         writer.assert_called_once_with(
@@ -237,8 +240,7 @@ class TestWorkflowToolPayloadsAreJsonSafe:
                     "trigger_config": {
                         "type": "schedule",
                         "cron_expression": "0 16 * * *",
-                        "trigger_name": "daily_digest",
-                        "enabled": True,
+                        "trigger_name": "gmail_poll_inbox",
                         "timezone": "Asia/Kolkata",
                     },
                     "integration_ids": ["gmail"],

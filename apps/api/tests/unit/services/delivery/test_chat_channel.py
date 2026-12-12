@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
+from pydantic import ValidationError
 import pytest
 
 from app.constants.log_tags import LogTag
@@ -29,7 +30,6 @@ from app.services.delivery.chat_channel import (
     resolve_channel_priority,
     resolve_proactive_target,
 )
-from app.services.platform_link_service import linked_platforms_of
 from shared.py.wide_events import log
 
 USER_ID = "6acc0dac0cc0a00000000001"
@@ -59,6 +59,7 @@ def _two_linked_user() -> UserDocument:
     """Telegram and Slack both linked and enabled, Slack first in the stored order."""
     return UserDocument.model_validate(
         {
+            "email": "user@example.com",
             "id": USER_ID,
             "chat_channel_priority": [NotificationChannel.SLACK, NotificationChannel.TELEGRAM],
             "platform_links": {
@@ -215,17 +216,15 @@ class TestPickChatChannel:
         assert picked is not None
         assert picked.source is ConversationSource.SLACK
 
-    def test_a_legacy_integer_account_id_is_carried_as_text(self) -> None:
-        user = UserDocument.model_validate(
-            {"id": USER_ID, "platform_links": {"telegram": {"id": 6222050155}}}
-        )
-        linked = linked_platforms_of(user)
-
-        assert pick_chat_channel(
-            [NotificationChannel.TELEGRAM], linked, {}, active=None
-        ) == ChatChannel(
-            source=ConversationSource.TELEGRAM, platform_user_id="6222050155", basis="priority"
-        )
+    def test_an_integer_account_id_is_refused(self) -> None:
+        with pytest.raises(ValidationError):
+            UserDocument.model_validate(
+                {
+                    "email": "user@example.com",
+                    "id": USER_ID,
+                    "platform_links": {"telegram": {"id": 6222050155}},
+                }
+            )
 
     def test_nothing_usable_is_none_never_every_platform(self) -> None:
         assert pick_chat_channel(list(DEFAULT_CHAT_CHANNEL_PRIORITY), {}, {}, active=None) is None
@@ -435,6 +434,7 @@ class TestResolveProactiveTarget:
     async def test_reads_order_links_and_preferences_off_one_document(self) -> None:
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "chat_channel_priority": [NotificationChannel.SLACK, NotificationChannel.TELEGRAM],
                 "platform_links": {
@@ -468,7 +468,7 @@ class TestResolveProactiveTarget:
             assert await resolve_proactive_target(USER_ID) == InApp(reason="no_chat_app")
 
     async def test_a_user_with_nothing_linked_has_no_chat_app(self) -> None:
-        user = UserDocument.model_validate({"id": USER_ID})
+        user = UserDocument.model_validate({"email": "user@example.com", "id": USER_ID})
         with patch.object(user_repository, "get", AsyncMock(return_value=user)):
             assert await resolve_proactive_target(USER_ID) == InApp(reason="no_chat_app")
 
@@ -525,6 +525,7 @@ class TestResolveProactiveTarget:
         no_recent_activity.return_value = self._typing_on_telegram()
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "platform_links": {
                     "telegram": {"id": "tg-1", "username": "a", "display_name": "A"}
@@ -543,6 +544,7 @@ class TestResolveProactiveTarget:
         no_recent_activity.return_value = self._typing_on_telegram()
         user = UserDocument.model_validate(
             {
+                "email": "user@example.com",
                 "id": USER_ID,
                 "platform_links": {"telegram": {"id": "", "username": "a", "display_name": "A"}},
             }

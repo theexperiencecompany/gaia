@@ -1,6 +1,6 @@
 import base64
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 import json
 from pathlib import Path
 import tomllib
@@ -81,7 +81,7 @@ def _message_time(m: GmailMessageTimestamps) -> str:
     if m.internal_date:
         try:
             timestamp = int(m.internal_date) / 1000
-            return datetime.fromtimestamp(timestamp).strftime("%Y-%m-%d %H:%M")
+            return datetime.fromtimestamp(timestamp, tz=UTC).strftime("%Y-%m-%d %H:%M")
         except Exception:
             return str(m.internal_date)
     return ""

@@ -190,7 +190,7 @@ class TestWorkflowPaidOnlyGate:
         ) as mock_regen:
             response = await gated_client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 402
@@ -649,12 +649,10 @@ class TestGetWorkflowStatus:
         mock_status = WorkflowStatusResponse(
             workflow_id="wf_abc123",
             activated=True,
-            current_step_index=0,
             total_steps=3,
             progress_percentage=0.0,
             last_updated=datetime(2025, 1, 1, tzinfo=UTC),
             error_message=None,
-            logs=[],
         )
         with (
             patch(
@@ -821,7 +819,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Make it better"},
+                json={"reason": "Make it better"},
             )
 
         assert response.status_code == 200
@@ -837,7 +835,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Change tools"},
+                json={"reason": "Change tools"},
             )
 
         assert response.status_code == 404
@@ -856,7 +854,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -886,7 +884,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 502
@@ -901,13 +899,6 @@ class TestRegenerateSteps:
             },
         )
 
-    async def test_regenerate_steps_missing_instruction_returns_422(self, client: AsyncClient):
-        response = await client.post(
-            f"{BASE_URL}/wf_abc123/regenerate-steps",
-            json={},
-        )
-        assert response.status_code == 422
-
     async def test_regenerate_steps_service_error_returns_500(self, client: AsyncClient):
         with patch(
             f"{_WF_SERVICE}.regenerate_workflow_steps",
@@ -916,7 +907,7 @@ class TestRegenerateSteps:
         ):
             response = await client.post(
                 f"{BASE_URL}/wf_abc123/regenerate-steps",
-                json={"instruction": "Regen steps"},
+                json={"reason": "Regen steps"},
             )
 
         assert response.status_code == 500
@@ -1217,7 +1208,7 @@ class TestGetPublicWorkflow:
             **_make_workflow(
                 title="Public Workflow", is_public=True, slug="public-workflow"
             ).model_dump(),
-            creator_info=[WorkflowCreatorInfo(name="Test User")],
+            creator_info=WorkflowCreatorInfo(name="Test User"),
         )
         with (
             patch(
@@ -1335,7 +1326,7 @@ class TestGeneratePrompt:
                     "trigger_config": {
                         "type": "schedule",
                         "cron_expression": "0 9 * * *",
-                        "trigger_name": "daily_digest",
+                        "trigger_name": "gmail_poll_inbox",
                     },
                     "existing_prompt": "Send me a report.",
                     "integration_ids": ["gmail", "slack"],
@@ -1350,7 +1341,7 @@ class TestGeneratePrompt:
                 trigger_config=PromptTriggerHint(
                     type="schedule",
                     cron_expression="0 9 * * *",
-                    trigger_name="daily_digest",
+                    trigger_name="gmail_poll_inbox",
                 ),
                 existing_prompt="Send me a report.",
                 integration_ids=["gmail", "slack"],

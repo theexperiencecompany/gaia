@@ -718,6 +718,11 @@ function cmdApiSchemaTypes(argv) {
   const fieldSets = schemaFieldSets(schemas);
   const declaredBaseline = readBaseline(DECLARED_BASELINE);
   const shapeBaseline = readBaseline(SHAPE_BASELINE);
+  // A line names the declaration that twins a model; the model it is labelled with is the
+  // first one it matched, which moves as models change, so the declaration is the key.
+  const baselinedShape = new Map(
+    [...shapeBaseline].map((line) => [line.split("=")[0], line]),
+  );
   // existsSync: `git ls-files` still lists a file deleted but not yet staged.
   const scanned = typesFiles(argv).filter(
     (file) =>
@@ -746,8 +751,9 @@ function cmdApiSchemaTypes(argv) {
     if (!isTestFile(file)) {
       for (const twin of shapeTwinsIn(src, fieldSets)) {
         const entry = `${file}:${twin.name}=${twin.schema}`;
-        shapeSeen.add(entry);
-        if (!shapeBaseline.has(entry)) shaped.push({ entry, ...twin });
+        const baselined = baselinedShape.get(`${file}:${twin.name}`);
+        if (baselined) shapeSeen.add(baselined);
+        else shaped.push({ entry, ...twin });
       }
     }
     if (isWebFeatureFile(file)) {

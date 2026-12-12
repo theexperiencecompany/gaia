@@ -1,10 +1,12 @@
 """Models for persistent browser login state (the ``browser_profiles`` collection)."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.constants.browser import BrowserLoginSource
 from app.models.document_models import UserScopedDocument
+from app.models.field_types import NonBlankStr
 
 
 class BrowserProfileDocument(UserScopedDocument):
@@ -17,15 +19,22 @@ class BrowserProfileDocument(UserScopedDocument):
     logging in again.
     """
 
-    domain: str
+    domain: NonBlankStr
     storage_state_blob: str
-    created_at: datetime | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     # Provenance — only set on the CLI import path; None for logins GAIA acquired
     # by browsing. ``source`` is a ``BrowserLoginSource`` value ("import").
-    source: str | None = None
+    source: BrowserLoginSource | None = None
     source_browser: str | None = None
     source_ip: str | None = None
+
+    @model_validator(mode="after")
+    def _provenance_only_when_imported(self) -> "BrowserProfileDocument":
+        provenance = (self.source_browser, self.source_ip)
+        if not self.source and any(value is not None for value in provenance):
+            raise ValueError("source_browser and source_ip belong to an imported login")
+        return self
 
 
 class BrowserLoginProvenance(BaseModel):
@@ -35,7 +44,7 @@ class BrowserLoginProvenance(BaseModel):
     (which never sets it) can't clobber a previously-imported doc's provenance.
     """
 
-    source: str
+    source: BrowserLoginSource
     source_browser: str | None = None
     source_ip: str | None = None
 

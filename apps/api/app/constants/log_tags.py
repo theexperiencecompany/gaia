@@ -56,7 +56,7 @@ class LogTag:
     API: Final[str] = "[API]"  # api/v1 endpoints + middleware (HTTP layer)
     WORKER: Final[str] = "[WORKER]"  # workers/tasks, the queue workers
     STORAGE: Final[str] = "[STORAGE]"  # services/storage (JuiceFS, sessions, vfs)
-    MONGO: Final[str] = "[MONGO]"  # db/mongodb
+    POSTGRES: Final[str] = "[POSTGRES]"  # db/repositories
     VECTOR: Final[str] = "[VECTOR]"  # db/vector, db/pgvector (Postgres vector stores)
     STARTUP: Final[str] = "[STARTUP]"  # app boot / provider registration / lifespan
     LOCK: Final[str] = "[LOCK]"  # utils/redis_lock (cross-replica distributed leases)

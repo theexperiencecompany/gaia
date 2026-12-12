@@ -124,6 +124,7 @@ from app.services.llm_metering import (
     record_failed_llm_call,
     record_llm_call,
     reported_spend,
+    resolve_cause_seq,
     resolve_channel,
 )
 from app.services.providers.provider_credentials_service import (
@@ -1214,7 +1215,7 @@ def _sticky_session_id(config: RunnableConfig | None, *, auxiliary: bool = False
     return f"{session_id}{AUX_SESSION_SUFFIX}" if auxiliary else str(session_id)
 
 
-def _requested_model(runnable: Any) -> str:  # noqa: ANN401 -- any Runnable shape
+def _requested_model(runnable: Runnable) -> str:
     """Return the model id this runnable was going to ask for, or UNKNOWN_MODEL_NAME.
 
     A failed call has no reply to read the served model off, so the ledger's
@@ -1235,7 +1236,7 @@ def _invoke_context(
     label: str,
     *,
     background: bool,
-    duration_ms: float | None,
+    duration_ms: int | None,
 ) -> LLMCallContext:
     """Build the ledger identity of a call made through this seam.
 
@@ -1257,6 +1258,7 @@ def _invoke_context(
         workflow_id=str(workflow_id) if workflow_id else None,
         channel=resolve_channel(configurable, background=background),
         duration_ms=duration_ms,
+        cause_seq=resolve_cause_seq(configurable),
     )
 
 
@@ -1310,12 +1312,12 @@ async def ainvoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Invoke a runnable: retry transient errors, then fall back on a provider failure.
 
     Bugs and CancelledError propagate. timeout wall-clocks retries, backoff and the fallback attempt (None disables it) — expiring mid-fallback raises TimeoutError rather than starting a second unbounded attempt.
 
-    Return stays Any (Type Safety item 14): a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict[str, Any] | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
+    Returns object: a parametrized Runnable[LanguageModelInput, _ResultT] -> _ResultT breaks because _resolve_fallback's Runnable is unparametrized, and structured-output runnables return dict | BaseModel, defeating narrowing. Callers narrow it themselves (cast).
     """
     # The one metering seam for auxiliary spend. The agent graph also comes
     # through here but is already metered by LLMAccountingMiddleware, so it
@@ -1400,7 +1402,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=opts.meter_auxiliary,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
             )
             # The deadline fires outside the provider call, so a hung provider is counted here.
@@ -1419,7 +1421,7 @@ async def ainvoke_llm(
                     config,
                     label,
                     background=True,
-                    duration_ms=round((time.monotonic() - invoke_start) * 1000, 2),
+                    duration_ms=round((time.monotonic() - invoke_start) * 1000),
                 ),
                 facts=(generation_handler.facts if generation_handler else ResponseFacts()),
                 failure=failure,
@@ -1434,7 +1436,7 @@ def invoke_llm(
     config: RunnableConfig | None = None,
     label: str = "model",
     options: LLMInvokeOptions | None = None,
-) -> Any:  # noqa: ANN401 -- overrides LangChain Runnable methods typed Any upstream
+) -> object:
     """Sync counterpart of :func:ainvoke_llm.
 
     Only options.max_attempts, options.fallback_config and
@@ -1627,7 +1629,7 @@ class _GenerationIdCallback(BaseCallbackHandler):
         response: LLMResult,
         # The callback contract passes run_id/parent_run_id/tags by keyword;
         # the base signature types them Any and this handler reads none.
-        **_kwargs: Any,  # noqa: ANN401 -- LangChain BaseCallbackHandler contract
+        **_kwargs: object,
     ) -> None:
         self._attempts += 1
         reported = _reported_cost(response)
@@ -1724,7 +1726,7 @@ async def _record_auxiliary_usage(
     ainvoke_structured runs outside the agent graph, so LLMAccountingMiddleware
     never sees it. Deliberately NOT charged to the user's allowance
     (charge_to_budget=False) — background work, not usage they asked for.
-    Booked durably per user (usage_daily.aux_cost); llm_call carries background=True.
+    The ledger row carries background=True.
     """
     # A fanned-out call cannot attribute one price/generation to any one model,
     # so only the single-model case takes the reported figures. Resolved ONCE,

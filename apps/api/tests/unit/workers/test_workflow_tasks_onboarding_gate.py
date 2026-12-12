@@ -19,13 +19,16 @@ def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
     wf = MagicMock()
     wf.user_id = user_id
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     return wf
 
 
 def _user(completed: bool) -> UserDocument:
-    return UserDocument.model_validate({"onboarding": {"completed": completed}})
+    return UserDocument.model_validate(
+        {"email": "user@example.com", "onboarding": {"completed": completed}}
+    )
 
 
 async def _run_task(
@@ -45,7 +48,6 @@ async def _run_task(
             return_value=("conv-1", []),
         ),
         patch(f"{MODULE}.complete_execution", new_callable=AsyncMock),
-        patch(f"{MODULE}.WorkflowService.increment_execution_count", new_callable=AsyncMock),
         patch(f"{MODULE}.capture"),
     ):
         scheduler.get_task = AsyncMock(return_value=workflow)

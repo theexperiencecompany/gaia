@@ -20,7 +20,7 @@ def approval_ticket(row: ApprovalLedgerDocument, decision: ApprovalDecided) -> s
 
     A yes with a change cannot run as stored, so its ticket hands the change to the work instead.
     """
-    age = "unknown age" if row.created_at is None else f"{age_since(row.created_at)} old"
+    age = f"{age_since(row.created_at)} old"
     if decided_status(decision) is ApprovalStatus.APPROVED_WITH_CHANGE:
         return (
             f"APPROVAL_READY {row.approval_id}: the user approved {row.summary} ({age}) "

@@ -4,15 +4,16 @@ from collections.abc import AsyncGenerator
 import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.db.postgresql import get_db_session
+from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
+from app.db.tables.memory import MemoryEmbedding
+from app.db.tables.vectors import TodoEmbedding
 from app.embeddings.engine import active_model
 from app.memory.pg_store._session import memory_session
-from app.models.memory_db_models import MemoryEmbedding
 from app.models.todo_models import TodoDocument
-from app.models.vector_db_models import TodoEmbedding
 from app.workers.tasks.vector_fill_tasks import fill_missing_vectors
 from tests.integration.real.memory.store import seed_memories
 
@@ -21,8 +22,9 @@ pytestmark = [pytest.mark.memory, pytest.mark.service]
 
 @pytest.fixture
 async def todo_without_vector(memory_user: str) -> AsyncGenerator[TodoDocument, None]:
+    inbox = await project_repository.get_or_create_inbox(memory_user)
     todo = await todo_repository.create(
-        TodoDocument(user_id=memory_user, title="renew the passport", project_id="inbox")
+        TodoDocument(user_id=memory_user, title="renew the passport", project_id=inbox.id)
     )
     yield todo
     await todo_repository.delete(todo.id, user_id=memory_user)
@@ -58,9 +60,7 @@ async def test_the_catch_up_fills_a_memory_and_a_todo_that_have_no_vector(
 ) -> None:
     [record] = await seed_memories(memory_user, [{"content": "Arjun is allergic to peanuts."}])
     async with memory_session() as session:
-        await session.execute(
-            MemoryEmbedding.__table__.delete().where(MemoryEmbedding.memory_id == record.id)
-        )
+        await session.execute(delete(MemoryEmbedding).where(MemoryEmbedding.memory_id == record.id))
         await session.commit()
     assert (await _memory_vectors(record.id), await _todo_vectors(todo_without_vector.id)) == (0, 0)
 

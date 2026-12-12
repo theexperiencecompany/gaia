@@ -131,49 +131,187 @@ secrets or raw user content (tokens, message bodies, email addresses) as a field
 
 ---
 
+## sql-boundary
+
+**Rule:** `sqlalchemy`, `asyncpg`, `psycopg` and `psycopg_pool` may be imported only
+inside `app/db/` and `app/scripts/`, and so may `app.db.postgresql`'s connection
+accessors (`get_db_session`, `get_postgresql_engine`).
+
+**Why:** the Postgres repositories and the unit of work (`app/db/unit_of_work.py`)
+are the only path to Postgres. A service
+that builds a statement or holds a session splits a table's rules across two
+layers and escapes the transaction its caller opened.
+
+**Fix:** call the domain's repository from a `@unit_of_work` function; add a
+named finder to the repository when the query you need has none.
+
+**Allowlist:** the memory store, the pre-Alembic tables in `app/models/` and the
+services that query them, the readiness probe, and LangGraph's checkpointer pool.
+An entry leaves when its domain moves behind a repository; none is added.
+
+---
+
+## dead-columns
+
+**Rule:** every ORM column under `app/db/tables/` is read somewhere and written somewhere in
+`app/` outside the table and migration modules (the operational `scripts/` count, and so does
+`tools/db-migration` for what it reads by attribute).
+
+**Why:** a column nothing reads is storage for nobody and a column nothing writes is always its
+default. Both are carried by every migration, backup and model.
+
+**Counts as written by the database:** a `Computed` or `Identity` column, one with a
+`default`/`server_default`/`onupdate`, `created_at_column()`/`updated_at_column()`, and a column a
+trigger function in a table module `INSERT`s. **Counts as read:** a column a response schema in
+`openapi.json` carries (the client reads it), and a prefix family spelled from a model's fields
+(`f"snapshot_{field}"` over `Model.model_fields`, or a module-level `"mcp_"` constant).
+
+**Declared exception:** a column written to record a fact for operators to query, with no code reader, takes `**recorded_fact(Reader.X)` (`app/db/tables/column_kinds.py`) naming who reads it. A column the self-host CLI reads and writes over psql before any app container runs (the `upgrade_steps` record) takes `**cli_owned("<meaning>")`.
+
+**Fix:** delete the column: its entry in `0002_schema.py`, the model field and the repository code.
+
+---
+
+## repository-mapping
+
+**Rule:** a repository's `document_model` and its `table` describe the same row. Every document
+field has a column (a generated column may back a field) or is listed in `composed_fields`, and
+every stored column has a field, is composed, or is named by repository code that owns it
+(a lease or state column read and written in named methods). `updated_at` and `Computed` columns
+belong to the database and need no field.
+
+**Why:** the base repository maps fields to columns by name. A field with no column is dropped on
+write; a column with no field is never read back.
+
+**Fix:** add the column, add the field, declare the field in `composed_fields`, or delete what has
+no counterpart.
+
+---
+
+## dead-model-fields
+
+**Rule:** every field of a Pydantic model under `app/models/` is read (by attribute or by name)
+in a module other than its own, or belongs to a schema a response carries in `openapi.json`.
+
+**Why:** a field nothing reads is validated, stored and shipped for nobody.
+
+**Design exemption:** a model that spells a shape another system or a model owns derives
+`WireModel` (`app/models/wire_models.py`): a third-party request body, a webhook payload, a tool's
+arguments. Its fields cross the process whole, so no code reads each one.
+
+**Fix:** delete the field and every place that sets it.
+
+---
+
+## table-registry
+
+**Rule:** every module under `app/` that declares a table (a class with
+`__tablename__`, or a module-level `Table(...)`) is listed in
+`TABLE_MODULES` in `app/db/tables/__init__.py`.
+
+**Why:** `app.db.tables.metadata` is filled by importing the table modules, and
+`TABLE_MODULES` is that import list. A table module missing from it is missing
+from metadata, so `alembic revision --autogenerate` never sees it, `mise db:check`
+and schema parity compare without it, and the contract suite never truncates it.
+
+**Fix:** import the module in `app/db/tables/__init__.py` and add it to
+`TABLE_MODULES`.
+
+---
+
+## sql-reserved-words
+
+**Rule:** a column whose name is a Postgres reserved word (`end`, `order`,
+`user`, ...) is never named bare in raw SQL: the string argument of
+`CheckConstraint(...)`, `text(...)` (any alias, such as `sql_text`) or
+`literal_column(...)` in the module that declares the column, including a
+module-level string constant passed to one of them.
+
+**Why:** SQLAlchemy quotes a reserved-word column in the DDL it builds, but a
+raw fragment reaches Postgres verbatim, so `CHECK (end IN (...))` fails to
+parse on the first `create_all` or migration.
+
+**Fix:** build the fragment with `_identifier(column)` from
+`app/db/tables/columns.py` (the `one_of` / `each_one_of` / `object_id`
+helpers already do), which quotes a name exactly where Postgres needs it.
+
+---
+
+## unit-required
+
+**Rule:** repository writes a function reaches with no slow call between them commit in one
+`@unit_of_work` function. Outside a unit each write commits on its own, so a crash
+between them leaves half an operation (a todo unpaused but not re-armed, an account
+unlinked with its sessions kept).
+
+- A **write** is a public method of a class in `app/db/repositories/` that builds an INSERT,
+  UPDATE or DELETE (a sqlalchemy builder under any alias, raw SQL, or an `app/db` helper),
+  directly or through its own methods. The repositories are read from disk.
+- **Reached** means through any call into `apps/api/app`: module functions, methods on
+  singletons, `self` and typed attributes, annotated locals and parameters, return
+  annotations, subclass overrides and structural `Protocol` implementers. Abstract and
+  Protocol method bodies never run, so only their implementations count.
+- A **boundary** splits the writes into separate steps: an awaited call into an outside
+  package (model, HTTP, SDK), a sleep or wait, a job enqueue, a publish to the
+  conversation's event stream, a blocking read, a try that catches a repository error and
+  carries on (its write committed alone), and a call into a helper that may wait on slow
+  work (that helper is checked on its own). A coroutine handed to `create_task` or a
+  spawner runs elsewhere and is not counted.
+- Only one arm of an `if` or `match` runs, a `return`/`raise`/`break`/`continue` ends a path,
+  and a loop counts one item. A `@unit_of_work` function counts as one write.
+
+There is no exemption list and no baseline: a flow whose writes must commit separately
+has a boundary the rule can see between them, and a false positive is fixed in the
+analysis (`_app_tree.py`, `_call_index.py`, `_write_paths.py`, `unit_required.py`), never by a list.
+
+## after-commit-effects
+
+**Rule:** a callback handed to `uow.after_commit(...)` may not reach a job enqueue, an email,
+a billing call or a workflow write. An after-commit step lives only in memory and runs once
+after the commit, so a crash in between or a step that raises loses it. A step the commit
+owes is an outbox row written inside the unit (`app/services/outbox/`); a worker claims it,
+retries it with backoff and marks it failed, with an alert, only after every attempt.
+`after_commit` stays for what is safe to drop: cache refreshes, live hints, analytics.
+
+- **Reached** means through any app function the callback names: a `partial`, a lambda, a
+  nested `def`, module functions, singleton methods and `self` methods, followed to any depth.
+- **Forbidden:** `enqueue_job` / `enqueue_worker_job`; the email senders
+  (`app.services.email.service.send_email`, `app.services.mail.mail_service.send_email`); the
+  billing SDK (`dodopayments`, or `self.client` in a module that imports it); and a writing
+  method of a repository in `app/db/repositories/workflow*`.
+
+Fix: write the effect as an outbox payload (`app/models/outbox_models.py`), give it a handler
+in `app/services/outbox/effects.py`, and add it with `outbox_repository.add(...)` inside the unit.
+
 ## repository-boundaries
 
-**Rule:** the repository layer is the only path to MongoDB. Six checks:
+**Rule:** the repository layer is the only path to the database. Two checks
+(`sql-boundary` holds the third: SQL and connections stay in `app/db/`):
 
-1. `app.db.mongodb.collections` is imported only inside `app/db/repositories/`
-   and `app/db/mongodb/`.
-2. `bson` / `ObjectId` is imported only inside `app/db/`.
-3. Public methods of classes in `app/db/repositories/` are fully annotated with
+1. Public methods of classes in `app/db/repositories/` are fully annotated with
    no `Any` / `dict[str, Any]`. Underscore-prefixed methods are exempt.
-4. The entity-cache helpers (`get_cache` / `set_cache` / `delete_cache` /
+2. The entity-cache helpers (`get_cache` / `set_cache` / `delete_cache` /
    `delete_cache_by_pattern` / `get_and_delete_cache`) are imported only inside
    `app/db/` (the repository `CachePolicy`) and `app/decorators/` (the
    `@Cacheable` / `@CacheInvalidator` machinery). The raw `redis_cache` client
    (locks / rate-limits) is not banned.
-5. The Mongo client — `app.db.mongodb.mongodb` (`MongoDB` / `init_mongodb`) and
-   any `.get_collection(...)` call — stays inside `app/db/` and `app/scripts/`.
-   Check 1 alone misses a service that is handed a `MongoDB` and builds its own
-   collection handle: it never imports `collections`.
-6. `pymongo` / `motor` is imported only inside `app/db/` (and `app/scripts/`).
-   A repository call raises `RepositoryError` / `AlreadyExistsError` from
-   `app/db/repositories/errors.py`; the base translates the driver's errors.
 
-**Why:** services reach Mongo through typed domain repositories
-(`app/db/repositories/CLAUDE.md`). Raw collection handles, `ObjectId`, Mongo
-filters, and dict-shaped documents must not cross that boundary — that is what
-keeps ids `str` above the layer, invalidation automatic, and every returned value
-a typed model. mypy strictness cannot catch all of this (a strict module can
-still hand a `dict[str, Any]` outward), so the boundary is held mechanically here.
+**Why:** services reach Postgres through typed domain repositories
+(`app/db/repositories/CLAUDE.md`). Rows and dict-shaped documents must not cross
+that boundary: that is what keeps ids `str` above the layer, invalidation
+automatic, and every returned value a typed model. mypy strictness cannot catch
+all of this (a strict module can still hand a `dict[str, Any]` outward), so the
+boundary is held mechanically here.
 
-**Fix:** call the domain repository (`todo_repository.get(...)`) instead of the
-collection; keep `ObjectId` conversion inside the repository; catch the
-repository's error types, never `PyMongoError` / `DuplicateKeyError`; annotate public
-repository methods with the domain's typed models.
+**Fix:** call the domain repository (`todo_repository.get(...)`); catch the
+repository's error types (`RepositoryError` / `AlreadyExistsError` from
+`app/db/repositories/errors.py`), never a driver's; annotate public repository
+methods with the domain's typed models.
 
-**Allowlist:** checks 1, 2 and 4 each carry a ratchet `ALLOWLIST` of the call
-sites that predate the repository layer (grouped by reason). Entries are removed
-as each remaining reader migrates — never added; a new violation must be fixed,
-not allowlisted. Check 4's allowlist is the legitimate NON-entity caches
-(aggregate rollups, tokens, external-data / derived-display caches) — the ban is
-only on hand-caching a repository-managed *entity* behind the repo's back. Check 3
-has no allowlist (the layer is new — it starts clean). Check 5's allowlist
-is not debt: `CLIENT_IMPORT_ALLOWLIST` names the startup caller that opens the
-connection. A Mongo call site is never added to it.
+**Allowlist:** check 2 carries a ratchet `ALLOWLIST`: the legitimate NON-entity
+caches (aggregate rollups, tokens, external-data / derived-display caches). The
+ban is only on hand-caching a repository-managed *entity* behind the repo's back.
+Entries are removed as caches retire, never added. Check 1 has no allowlist.
 
 ---
 
@@ -420,7 +558,7 @@ attribute everywhere else; mypy then owns every read.
 validation boundary (a document, a provider payload, a request) or a
 `TypedDict`/dataclass for an in-process record — and read its attribute. The
 `BOUNDARY_MODULES` map in the script names the few files that *are* the
-boundary (the Mongo base repository, the vendored library patches); string
+boundary (the error-body parser, the vendored library patches); string
 keys are the point there and nowhere else. A new entry there needs a reason
 and a review, not a convenience.
 
@@ -531,12 +669,12 @@ months because one tool used a bare dump while the rest of the tree used
 saw it.
 
 **Scope** is deliberately the tools tree only. Service- and repository-layer
-dumps legitimately stay in python mode: those dicts persist to MongoDB as BSON
-dates, which the scheduler's `$lte` recovery scans match on — converting them to
-ISO strings would break scheduling silently.
+dumps legitimately stay in python mode: those dicts persist to Postgres as
+timestamptz values, which the scheduler's recovery scans compare on; converting
+them to ISO strings would break scheduling silently.
 
 **Fix:** pass `mode="json"`. If a dump under `tools/` genuinely feeds a
-Mongo write rather than the model/stream boundary, that logic belongs in the
+database write rather than the model/stream boundary, that logic belongs in the
 service/repository layer anyway (see `repository-boundaries`).
 
 **Allowlist:** keyed `<path>::<enclosing function>` with an **audited call
@@ -550,6 +688,24 @@ out when its model gains a datetime field and the calls take `mode="json"`;
 never raise a count.
 
 ---
+
+## timezone-parse-display-only
+
+**Rule:** under `app/`, `Timezone.parse(...)` is called only inside a function
+annotated `-> str`. Everywhere else, `Timezone.parse_strict(...)`.
+
+**Why:** `parse` answers UTC, with a warning, for a zone it does not know, so a
+rendered label never fails. On a write or a schedule that fallback is a silent
+wrong answer: a reminder created with a mistyped zone was stored as `"UTC"`, and
+an offset out of range (`+24:00`) scheduled a reminder in UTC. `parse_strict`
+reads `None` as UTC and raises on anything it cannot name.
+
+**Scope:** the function's return annotation is the line: a function returning
+`str` renders text; any other function computes with the zone. A module-level
+call has no enclosing function and is always reported.
+
+**Fix:** call `Timezone.parse_strict(raw)`. If the call only renders a label,
+move it into a small function that returns the `str`.
 
 ## docstring-content
 

@@ -29,7 +29,7 @@ from app.services.todo_canvas_storage import (
 
 _MOD = "app.services.todo_canvas_storage"
 USER_ID = "507f1f77bcf86cd799439011"
-TODO_ID = "todo-1"
+TODO_ID = "d7071d09ca908f903e13d1b4"
 
 
 def _todo_doc(**overrides: object) -> TodoDocument:
@@ -292,7 +292,7 @@ class TestReindexRevision:
         await scheduled.pop()[1]
         embed.assert_awaited_once()
         assert embed.await_args.args[0].text == "canvas body\n\nactivity body"
-        assert embed.await_args.args[0].revision == updated.updated_at.isoformat()
+        assert embed.await_args.args[0].revision == updated.updated_at
 
     async def test_write_activity_reindexes(self, mock_repo, mock_sync, captured_reindex):
         from app.services.todo_canvas_storage import write_activity

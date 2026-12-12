@@ -105,18 +105,20 @@ async def _series(
     user_id: str, window: DayWindow, reads: PoolReads, now: datetime
 ) -> list[DataSeries]:
     """Run every series producer over the window."""
-    threads = await todo_repository.list_external_ref_activity_since(
-        user_id, ExternalRefSource.GMAIL_THREAD, since=window.start
+    threads = await todo_repository.count_external_ref_activity_by_day(
+        user_id, ExternalRefSource.GMAIL_THREAD, day_starts=window.day_starts
     )
-    verdicts = await email_verdict_repository.list_since(user_id, since=now - SORT_SPAN)
-    runs = await workflow_executions_repository.list_run_moments_since(
-        user_id, window.start, exclude_workflow_ids=reads.work.rhythm_workflow_ids
+    sorted_mail = await email_verdict_repository.count_by_bucket_since(
+        user_id, since=now - SORT_SPAN
+    )
+    runs = await workflow_executions_repository.count_runs_by_day(
+        user_id, window.day_starts, exclude_workflow_ids=reads.work.rhythm_workflow_ids
     )
     return [
         *work_series(reads.work.completed.since(window.start), window),
         *calendar_series(reads.calendar, window),
         *thread_series(threads, window),
-        *sorted_mail_series(verdicts),
+        *sorted_mail_series(sorted_mail),
         *run_series(runs, window),
         *signal_series(reads.signals),
     ]

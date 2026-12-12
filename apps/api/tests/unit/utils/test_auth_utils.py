@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from bson import ObjectId
 import pytest
 from starlette.requests import Request
 from starlette.responses import Response
@@ -19,7 +18,7 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
 )
 from app.constants.http import INTERNAL_CALLER_HEADER
-from app.constants.vfs import SYSTEM_USER_ID
+from app.models.hil_models import HILPreferences
 from app.models.user_models import (
     Impersonator,
     OnboardingPhase,
@@ -37,6 +36,7 @@ from app.utils.auth_utils import (
     with_local_onboarding_completed,
 )
 from app.utils.local_auth_utils import LOCAL_SESSION_COOKIE
+from shared.py.ids import new_object_id
 from tests.helpers import (
     UNKNOWN_USER_ID,
     session_hint_set_cookie,
@@ -45,17 +45,12 @@ from tests.helpers import (
 )
 from tests.user_document_factories import user_document_sample_values
 
-
-def _as_user(db_doc: dict) -> UserDocument:
-    data = {k: v for k, v in db_doc.items() if k != "_id"}
-    if "_id" in db_doc:
-        data["id"] = str(db_doc["_id"])
-    return UserDocument.model_validate(data)
-
-
 # ---------------------------------------------------------------------------
 # Patch targets
 # ---------------------------------------------------------------------------
+
+#: An owner id that names no GAIA user.
+NOT_A_USER_ID = "system"
 
 _PATCH_SETTINGS = "app.utils.auth_utils.settings"
 _PATCH_USER_REPO = "app.utils.auth_utils.user_repository"
@@ -148,9 +143,9 @@ def _db_user_doc(
     name: str = "Alice Smith",
     timezone: str = "America/New_York",
 ) -> dict[str, Any]:
-    """Create a mock MongoDB user document."""
+    """Create a mock user row."""
     return {
-        "_id": user_id,
+        "id": user_id,
         "email": email,
         "name": name,
         "timezone": timezone,
@@ -178,7 +173,7 @@ class TestAuthenticateWorkosSession:
         db_doc = _db_user_doc()
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
@@ -187,7 +182,7 @@ class TestAuthenticateWorkosSession:
         assert user_info.auth_provider == "workos"
         assert user_info.email == "alice@example.com"
         assert user_info.name == "Alice Smith"
-        assert user_info.user_id == str(db_doc["_id"])
+        assert user_info.user_id == str(db_doc["id"])
         assert user_info.impersonator is None
         assert new_session is None
 
@@ -197,7 +192,9 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(_make_session(auth_response))
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            mock_col.get_by_email = AsyncMock(
+                return_value=UserDocument.model_validate(_db_user_doc())
+            )
             user_info, _ = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
             )
@@ -218,7 +215,9 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(session)
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(_db_user_doc()))
+            mock_col.get_by_email = AsyncMock(
+                return_value=UserDocument.model_validate(_db_user_doc())
+            )
             user_info, new_session = await authenticate_workos_session(
                 session_token="sealed_tok", workos_client=client
             )
@@ -236,20 +235,20 @@ class TestAuthenticateWorkosSession:
         client = _make_workos_client(session)
         db_doc = _db_user_doc(
             email="bob@test.io",
-            user_id="aabbccdd11223344",
+            user_id="7ed79a86ee8093bc21fa46db",
             name="Bob Jones",
             timezone="Europe/London",
         )
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, _ = await authenticate_workos_session(
                 session_token="tok", workos_client=client
             )
 
         assert user_info.auth_provider == "workos"
-        assert user_info.user_id == "aabbccdd11223344"
+        assert user_info.user_id == "7ed79a86ee8093bc21fa46db"
         assert user_info.email == "bob@test.io"
         assert user_info.name == "Bob Jones"
         assert user_info.timezone == "Europe/London"
@@ -278,7 +277,7 @@ class TestAuthenticateWorkosSession:
             mock_settings.WORKOS_COOKIE_PASSWORD = (
                 "cookie_pass_32chars_long_enough"  # NOSONAR  # pragma: allowlist secret
             )
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="old_tok", workos_client=client
@@ -377,7 +376,7 @@ class TestAuthenticateWorkosSession:
     # -- User not found in database ----------------------------------------
 
     async def test_user_not_found_in_database(self) -> None:
-        """When user authenticates but is not in MongoDB, return ({}, new_session)."""
+        """When user authenticates but is not in the database, return ({}, new_session)."""
         workos_user = _make_workos_user(email="unknown@example.com")
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
@@ -396,7 +395,7 @@ class TestAuthenticateWorkosSession:
         assert mock_log.warning.call_args.kwargs["user_email"] == "unknown@example.com"
 
     async def test_user_not_found_after_refresh(self) -> None:
-        """When user refreshes but is not in MongoDB, return ({}, new_session)."""
+        """When user refreshes but is not in the database, return ({}, new_session)."""
         workos_user = _make_workos_user(email="ghost@example.com")
         auth_response = _make_auth_response(authenticated=False)
         refresh_result = _make_refresh_result(
@@ -469,14 +468,14 @@ class TestAuthenticateWorkosSession:
     # -- Database query exception ------------------------------------------
 
     async def test_db_exception_returns_empty_with_new_session(self) -> None:
-        """When users_collection.find_one raises, return ({}, new_session)."""
+        """When the user lookup raises, return ({}, new_session)."""
         workos_user = _make_workos_user()
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
         client = _make_workos_client(session)
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG) as mock_log:
-            mock_col.get_by_email = AsyncMock(side_effect=Exception("MongoDB connection lost"))
+            mock_col.get_by_email = AsyncMock(side_effect=Exception("database connection lost"))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -485,7 +484,7 @@ class TestAuthenticateWorkosSession:
         assert user_info is None
         assert new_session is None
         mock_log.error.assert_called_once()
-        assert mock_log.error.call_args.kwargs["error"] == "MongoDB connection lost"
+        assert mock_log.error.call_args.kwargs["error"] == "database connection lost"
 
     async def test_db_exception_after_refresh_preserves_new_session(self) -> None:
         """When DB query fails after a refresh, return ({}, new_session) preserving the refreshed token."""
@@ -531,7 +530,7 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_LOG),
             patch(_PATCH_WORKOS_CLIENT) as mock_cls,
         ):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=client)
 
@@ -550,17 +549,17 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_LOG),
             patch(_PATCH_WORKOS_CLIENT, return_value=mock_client) as get_client,
         ):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=None)
 
         get_client.assert_called_once_with()
         mock_client.user_management.load_sealed_session.assert_awaited_once()
 
-    # -- Verify correct MongoDB query --------------------------------------
+    # -- Verify correct user lookup --------------------------------------
 
-    async def test_queries_mongodb_with_correct_email(self) -> None:
-        """Verify that users_collection.find_one is called with the user's email."""
+    async def test_looks_up_user_by_email(self) -> None:
+        """Verify that the user repository get_by_email is called with the user's email."""
         workos_user = _make_workos_user(email="query@test.com")
         auth_response = _make_auth_response(authenticated=True, user=workos_user)
         session = _make_session(auth_response)
@@ -582,25 +581,25 @@ class TestAuthenticateWorkosSession:
         session = _make_session(auth_response)
         client = _make_workos_client(session)
         db_doc = {
-            "_id": "mongo_id_abc",
+            "id": "65131a9a76f64e96968e98db",
             "email": "alice@example.com",
             "name": "Alice Smith",
             "timezone": "UTC",
             "picture": None,
             "custom_field": "custom_value",
-            "hil_preferences": {"theme": "dark"},
+            "hil_preferences": {"mode": "auto"},
         }
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG):
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, _ = await authenticate_workos_session(
                 session_token="tok", workos_client=client
             )
 
         assert user_info is not None
-        assert user_info.hil_preferences == {"theme": "dark"}
-        assert user_info.user_id == "mongo_id_abc"
+        assert user_info.hil_preferences == HILPreferences(mode="auto")
+        assert user_info.user_id == "65131a9a76f64e96968e98db"
         assert user_info.picture is None
         assert "custom_field" not in user_info.model_dump()
 
@@ -649,7 +648,7 @@ class TestAuthenticateWorkosSession:
             mock_settings.WORKOS_COOKIE_PASSWORD = (
                 "cookie_pass"  # NOSONAR  # pragma: allowlist secret
             )
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             user_info, new_session = await authenticate_workos_session(
                 session_token="tok", workos_client=client
@@ -669,7 +668,7 @@ class TestAuthenticateWorkosSession:
         db_doc = _db_user_doc(email="logged@example.com")
 
         with patch(_PATCH_USER_REPO) as mock_col, patch(_PATCH_LOG) as mock_log:
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="tok", workos_client=client)
 
@@ -745,7 +744,7 @@ class TestAuthenticateWorkosSession:
             patch(_PATCH_SETTINGS) as mock_settings,
         ):
             mock_settings.WORKOS_COOKIE_PASSWORD = "pw_123"  # NOSONAR  # pragma: allowlist secret
-            mock_col.get_by_email = AsyncMock(return_value=_as_user(db_doc))
+            mock_col.get_by_email = AsyncMock(return_value=UserDocument.model_validate(db_doc))
 
             await authenticate_workos_session(session_token="my_sealed_token", workos_client=client)
 
@@ -810,7 +809,7 @@ class TestLocalOnboardingSynthesis:
         result = with_local_onboarding_completed(stored)
 
         # Same object: hosted reads stored state verbatim, and synthesis never
-        # writes back to Mongo.
+        # writes back to the database.
         assert result is stored
 
 
@@ -821,7 +820,9 @@ class TestBuildUserContextLocalOnboarding:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
-        user_doc = _as_user({"_id": "u1", "email": "a@b.c", "onboarding": {"completed": False}})
+        user_doc = UserDocument.model_validate(
+            {"id": "bb82030dbc2bcaba32a90bf2", "email": "a@b.c", "onboarding": {"completed": False}}
+        )
 
         context = build_user_context(user_doc, auth_provider="local")
 
@@ -831,7 +832,9 @@ class TestBuildUserContextLocalOnboarding:
     def test_workos_stays_byte_for_byte(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Hosted deployments are untouched: stored False stays False."""
         monkeypatch.setattr(settings, "AUTH_MODE", "workos")
-        user_doc = _as_user({"_id": "u1", "email": "a@b.c", "onboarding": {"completed": False}})
+        user_doc = UserDocument.model_validate(
+            {"id": "bb82030dbc2bcaba32a90bf2", "email": "a@b.c", "onboarding": {"completed": False}}
+        )
 
         context = build_user_context(user_doc, auth_provider="workos")
 
@@ -977,12 +980,12 @@ class TestLoadUserContext:
         with patch(_PATCH_USER_REPO) as repo:
             repo.get = AsyncMock(return_value=None)
 
-            assert await load_user_context(str(ObjectId())) is None
+            assert await load_user_context(new_object_id()) is None
 
     @pytest.mark.regression
-    @pytest.mark.parametrize("user_id", [SYSTEM_USER_ID, "", "user-1"])
+    @pytest.mark.parametrize("user_id", [NOT_A_USER_ID, "", "user-1"])
     async def test_an_id_that_is_not_an_object_id_is_no_user(self, user_id: str) -> None:
-        """Regression: "system" leaked bson's InvalidId, and a background run swallowed it."""
+        """Regression: "system" leaked an invalid ObjectId error, and a background run swallowed it."""
         with patch(f"{_PATCH_USER_REPO}.get", new=users_get):
             assert await load_user_context(user_id) is None
 
@@ -995,7 +998,7 @@ class TestRequireOwner:
             patch(f"{_PATCH_USER_REPO}.get", new=users_get),
             pytest.raises(auth_utils.OwnerNotFoundError) as refused,
         ):
-            await auth_utils.require_owner(SYSTEM_USER_ID)
+            await auth_utils.require_owner(NOT_A_USER_ID)
 
         assert refused.value.status_code == HTTPStatus.FORBIDDEN
         assert refused.value.to_dict() == {
@@ -1003,7 +1006,7 @@ class TestRequireOwner:
             "why": "only a user may own a todo or workflow or have an agent act for them; "
             "the template owner owns templates and never acts",
             "code": "owner_not_a_user",
-            "owner_id": SYSTEM_USER_ID,
+            "owner_id": NOT_A_USER_ID,
         }
 
     async def test_an_object_id_with_no_user_row_is_refused(self) -> None:
@@ -1047,14 +1050,14 @@ class TestAuthenticateWorkosSessionFailureLogs:
         client = _make_workos_client(_make_session(auth_response, refresh_result=refresh_result))
 
         with patch(_PATCH_USER_REPO) as repo, patch(_PATCH_LOG) as mock_log, patch(_PATCH_SETTINGS):
-            repo.get_by_email = AsyncMock(side_effect=RuntimeError("mongo down"))
+            repo.get_by_email = AsyncMock(side_effect=RuntimeError("database down"))
 
             result = await authenticate_workos_session(session_token="tok", workos_client=client)
 
         assert result == (None, "rotated")
         mock_log.error.assert_called_once_with(
             "[AGENT] Error processing user data",
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
         )
 

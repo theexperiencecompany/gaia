@@ -9,10 +9,11 @@ stubbed; every derivation between them and the text runs for real.
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from fakeredis.aioredis import FakeRedis
+from langchain_core.runnables import RunnableConfig
 import pytest
 
 from app.agents.tools.subscription_tool import create_upgrade_link, get_subscription_details
@@ -22,6 +23,7 @@ from app.models.payment_models import (
     PlanDuration,
     PlanResponse,
     SubscriptionDocument,
+    SubscriptionStatus,
 )
 from app.services.payments.payment_service import DodoPaymentService
 
@@ -104,15 +106,15 @@ CATALOGUE_ROWS: list[dict[str, Any]] = [
 
 # A Dodo-localised subscriber: the catalogue is USD, the subscription is ZAR.
 ZAR_SUBSCRIPTION = SubscriptionDocument(
-    id="sub_row_1",
+    id="f2c57be47aff884c03170432",
     dodo_subscription_id="sub_zar",
     user_id=USER_ID,
     product_id="pdt_monthly",
-    status="active",
+    status=SubscriptionStatus.ACTIVE,
     quantity=1,
     currency="ZAR",
     recurring_pre_tax_amount=57284,
-    next_billing_date="2026-11-01T00:00:00Z",
+    next_billing_date=datetime(2026, 11, 1, tzinfo=UTC),
     cancel_at_next_billing_date=False,
 )
 
@@ -207,10 +209,12 @@ def _subscribe(subscriptions: MagicMock, payment_service: DodoPaymentService) ->
     subscriptions.get_active_for_user.return_value = ZAR_SUBSCRIPTION
     subscriptions.has_any_for_user.return_value = True
     subscriptions.list_for_user.return_value = [ZAR_SUBSCRIPTION]
-    payment_service.client.payments.list.return_value = SimpleNamespace(items=CHARGES)
+    cast(MagicMock, payment_service.client).payments.list.return_value = SimpleNamespace(
+        items=CHARGES
+    )
 
 
-def _cfg() -> dict[str, dict[str, str]]:
+def _cfg() -> RunnableConfig:
     return {"configurable": {"user_id": USER_ID}}
 
 
@@ -284,7 +288,7 @@ class TestAgentBillingAnswers:
             "Plan: Pro\n"
             "Subscribed: yes (status: active)\n"
             "Price: 30.00 USD per month\n"
-            "Renews on: 2026-11-01T00:00:00Z\n"
+            "Renews on: 2026-11-01\n"
             "Recent charges (3):\n"
             "  - 2026-10-01 592.44 ZAR (succeeded)\n"
             "  - 2026-09-01 25.84 EUR (succeeded)\n"

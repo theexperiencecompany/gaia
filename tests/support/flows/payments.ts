@@ -8,7 +8,7 @@ import {
   removeAccount,
   signInFreshAccount,
 } from "../fixtures";
-import { mongosh } from "../mongo";
+import { psql, psqlRows } from "../postgres";
 import { apiUrl } from "./api";
 
 import type {
@@ -31,7 +31,7 @@ export type {
 
 /**
  * The payments stack the e2e suite drives: the real Dodo test checkout (no
- * payment is completed), a fresh dev user per test, and the Mongo rows the API
+ * payment is completed), a fresh dev user per test, and the rows the API
  * writes. The plan catalogue is seeded from the Dodo test products by
  * `apps/api/scripts/payment_setup.py`.
  */
@@ -92,7 +92,7 @@ async function expectDodoCheckout(
 
 /**
  * Click the plan's Subscribe button, then assert the whole path: the API's
- * session, the Dodo test overlay, the recorded Mongo row, and its product.
+ * session, the Dodo test overlay, the recorded checkout row, and its product.
  */
 export async function subscribeAndRecord(
   browser: Browser,
@@ -135,13 +135,17 @@ export async function subscribeAndRecord(
 }
 
 export function checkoutSessionsFor(userId: string): CheckoutSessionRow[] {
-  const script = `JSON.stringify(db.checkout_sessions.find({user_id: ${JSON.stringify(userId)}}).toArray())`;
-  return JSON.parse(mongosh(script)) as CheckoutSessionRow[];
+  return psqlRows<CheckoutSessionRow>(
+    "SELECT session_id, user_id, product_id, created_at FROM checkout_sessions WHERE user_id = :'user_id'",
+    { user_id: userId },
+  );
 }
 
 export function subscriptionsFor(userId: string): SubscriptionRow[] {
-  const script = `JSON.stringify(db.subscriptions.find({user_id: ${JSON.stringify(userId)}}, {dodo_subscription_id: 1, user_id: 1, status: 1, product_id: 1}).toArray())`;
-  return JSON.parse(mongosh(script)) as SubscriptionRow[];
+  return psqlRows<SubscriptionRow>(
+    "SELECT dodo_subscription_id, user_id, status, product_id FROM subscriptions WHERE user_id = :'user_id'",
+    { user_id: userId },
+  );
 }
 
 /** The secret `payment_webhook_service` verifies with; the API reads the same Infisical secret. */
@@ -271,15 +275,16 @@ export interface DodoWebhooks {
 /** Drop the idempotency records this test's deliveries left behind. */
 export function deleteProcessedWebhooks(webhookIds: readonly string[]): void {
   if (webhookIds.length === 0) return;
-  mongosh(
-    `db.processed_webhooks.deleteMany({webhook_id: {$in: ${JSON.stringify([...webhookIds])}}}); print("ok")`,
+  psql(
+    "DELETE FROM processed_webhooks WHERE webhook_id = ANY(string_to_array(:'webhook_ids', ','))",
+    { webhook_ids: webhookIds.join(",") },
   );
 }
 
 function deletePaymentRows(userId: string): void {
-  const id = JSON.stringify(userId);
-  mongosh(
-    `db.checkout_sessions.deleteMany({user_id: ${id}}); db.subscriptions.deleteMany({user_id: ${id}}); print("ok")`,
+  psql(
+    "DELETE FROM checkout_sessions WHERE user_id = :'user_id'; DELETE FROM subscriptions WHERE user_id = :'user_id'",
+    { user_id: userId },
   );
 }
 

@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 from http import HTTPStatus
 import math
 from typing import NamedTuple, NoReturn
-import uuid
 
 from app.constants.todos import (
     GAIA_TRACKED_LABEL,
@@ -20,6 +19,14 @@ from app.db.repositories.errors import AlreadyExistsError
 from app.db.repositories.projects import project_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.workflows import workflow_repository
+from app.db.unit_of_work import unit_of_work
+from app.db.vector.todo_vectors import (
+    TodoSearchFilters,
+    changes_embedded_text,
+    hybrid_search_todos as vector_hybrid_search,
+    semantic_search_todos as vector_search,
+    store_todo_embedding,
+)
 from app.models.todo_models import (
     BulkMoveRequest,
     BulkOperationResponse,
@@ -33,7 +40,6 @@ from app.models.todo_models import (
     ProjectResponse,
     ProjectUpdate,
     SearchMode,
-    SubTask,
     TodoCounts,
     TodoDayWindow,
     TodoDocument,
@@ -68,17 +74,8 @@ from app.services.todos.external_ref_watch import release_watches, watch_externa
 from app.services.triggers.subscription_service import teardown_subscriptions
 from app.services.user_todos_fs import schedule_user_todos_sync
 from app.utils.auth_utils import require_owner
-from app.utils.canvas_vector_utils import delete_canvas_embedding, set_canvas_completed
 from app.utils.errors import AppError
 from app.utils.schedule import InvalidScheduleError
-from app.utils.todo_vector_utils import (
-    TodoSearchFilters,
-    changes_embedded_text,
-    delete_todo_embedding,
-    hybrid_search_todos as vector_hybrid_search,
-    semantic_search_todos as vector_search,
-    store_todo_embedding,
-)
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.todos import (
     TodosCreated,
@@ -148,27 +145,14 @@ async def todo_responses(user_id: str, todos: list[TodoDocument]) -> list[TodoRe
     ]
 
 
-def _ensure_subtask_ids(subtasks: list[SubTask]) -> list[SubTask]:
-    """Give every subtask a stable id, generating one where it is missing."""
-    result: list[SubTask] = []
-    for subtask in subtasks:
-        result.append(
-            subtask if subtask.id else subtask.model_copy(update={"id": str(uuid.uuid4())})
-        )
-    return result
-
-
 def _to_todo_update(updates: TodoUpdateRequest) -> TodoUpdate:
-    """Project a partial API update onto the repository's $set model.
+    """Project a partial API update onto the repository's update model.
 
     None means "not provided" on this API — no field can be cleared through
     it — so None-valued fields are dropped rather than written as nulls, and the
     resulting model's set fields are exactly what will be written.
     """
-    update = TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
-    if update.subtasks is not None:
-        update.subtasks = _ensure_subtask_ids(update.subtasks)
-    return update
+    return TodoUpdate(**updates.model_dump(exclude_none=True, exclude={"workflow_id"}))
 
 
 async def _refuse_what_a_tracked_todo_cannot_take(
@@ -316,7 +300,6 @@ async def reopening_todos(
     reopened_tracked = [todo.id for todo in todos if todo.completed and todo.vfs_path]
     for todo_id in reopened_tracked:
         await record_todo_activity(todo_id, user_id, TodoActivityEvent.REOPENED, detail)
-        await set_canvas_completed(todo_id, completed=False)
     if reopened_tracked:
         schedule_gaia_tasks_sync(user_id)
 
@@ -350,7 +333,7 @@ async def with_sub_todos(user_id: str, todo_ids: list[str]) -> list[str]:
 async def _refuse_a_bulk_update(request: BulkUpdateRequest, user_id: str) -> None:
     """Refuse, before any write, a bulk update that may only be made one todo at a time, or no brief carries."""
     await refuse_a_missing_brief(user_id, request.updates.delivery)
-    # A bulk $set skips the per-todo check that keeps a tracked todo unlinked.
+    # A bulk update skips the per-todo check that keeps a tracked todo unlinked.
     if request.updates.workflow_id is not None:
         raise AppError(
             message="A workflow is linked one todo at a time, not in bulk",
@@ -377,7 +360,7 @@ async def _complete_tracked_among(user_id: str, todo_ids: list[str]) -> _Tracked
     """Complete the tracked todos among todo_ids one by one; one failing does not stop the rest.
 
     A tracked todo's completion tears down its watches and completes its sub-todos,
-    which a bulk $set cannot do.
+    which a bulk update cannot do.
     """
     from app.services.tracked_todo_service import (  # noqa: PLC0415 -- tracked_todo_service imports this module at module level, so a top-level import back would be circular
         tracked_todo_service,
@@ -549,9 +532,8 @@ class TodoService:
             priority=todo.priority,
             project_id=todo.project_id,
             completed=False,
-            subtasks=_ensure_subtask_ids(todo.subtasks),
+            subtasks=todo.subtasks,
             workflow_id=todo.workflow_id,
-            workflow_activated=True,  # Start activated by default
             vfs_path=todo.vfs_path,
             scheduled_at=todo.scheduled_at,
             recurrence=todo.recurrence,
@@ -726,23 +708,11 @@ class TodoService:
         if doc.trigger_subscriptions:
             await teardown_subscriptions(todo_id, user_id, reason="deleted")
 
-        # Tracked-todo canvas/log content lives on the doc, so it disappears with
-        # the delete below — only the canvas vector needs cleanup.
-        if doc.vfs_path:
-            try:
-                await delete_canvas_embedding(todo_id)
-            except Exception as e:
-                log.warning("todo.canvas_embedding_delete_failed", todo_id=todo_id, error=str(e))
-
         # Before the todo: a failed chat delete keeps the todo, so a retry deletes both.
         await delete_todo_conversations(user_id, [todo_id])
+        # The todo's search and canvas vectors go with it (ON DELETE CASCADE).
         if not await todo_repository.delete(todo_id, user_id=user_id):
             raise TodoNotFoundError(todo_id)
-
-        try:
-            await delete_todo_embedding(todo_id)
-        except Exception as e:
-            log.warning("todo.index_remove_failed", todo_id=todo_id, error=str(e))
 
         schedule_user_todos_sync(user_id)
         capture(UserId(user_id), TodosDeleted(todo_id=todo_id))
@@ -818,22 +788,12 @@ class TodoService:
         for doc in todos_to_delete:
             if doc.trigger_subscriptions:
                 await teardown_subscriptions(doc.id, user_id, reason="bulk_deleted")
-            if doc.vfs_path:
-                try:
-                    await delete_canvas_embedding(doc.id)
-                except Exception as e:
-                    log.warning("todo.canvas_embedding_delete_failed", todo_id=doc.id, error=str(e))
 
         # As in the single delete: chats first, so a failure keeps their todos.
         await delete_todo_conversations(user_id, [todo.id for todo in todos_to_delete])
         deleted = await todo_repository.bulk_delete(user_id, todo_ids)
 
         if deleted > 0:
-            for todo in todos_to_delete:
-                try:
-                    await delete_todo_embedding(todo.id)
-                except Exception as e:
-                    log.warning("todo.index_remove_failed", todo_id=todo.id, error=str(e))
             schedule_user_todos_sync(user_id)
             capture(UserId(user_id), TodosDeleted(count=deleted))
 
@@ -929,6 +889,7 @@ class ProjectService:
     """Service for project operations."""
 
     @staticmethod
+    @unit_of_work
     async def create_project(project: ProjectCreate, user_id: str) -> ProjectResponse:
         log.set(
             component="todo_service",
@@ -936,15 +897,13 @@ class ProjectService:
             user_id=user_id,
             project_name=project.name,
         )
-        await project_repository.get_or_create_inbox(user_id)  # ensure inbox exists
-
+        await project_repository.get_or_create_inbox(user_id)
         created = await project_repository.create(
             ProjectDocument(
                 user_id=user_id,
                 name=project.name,
                 description=project.description,
                 color=project.color,
-                is_default=False,
             )
         )
         todo_count = await todo_repository.count_in_project(user_id, created.id)
@@ -982,6 +941,7 @@ class ProjectService:
         return ProjectResponse.from_document(updated, todo_count=todo_count)
 
     @staticmethod
+    @unit_of_work
     async def delete_project(project_id: str, user_id: str) -> None:
         """Delete a project and move its todos to inbox."""
         log.set(
@@ -994,8 +954,8 @@ class ProjectService:
         if project.is_default:
             raise ValueError("Cannot delete default Inbox project")
 
-        inbox_id = await project_repository.get_or_create_inbox(user_id)
-        await todo_repository.move_todos_to_project(user_id, project_id, inbox_id.id)
+        inbox = await project_repository.get_or_create_inbox(user_id)
+        await todo_repository.move_todos_to_project(user_id, project_id, inbox.id)
         await project_repository.delete(project_id, user_id=user_id)
 
 

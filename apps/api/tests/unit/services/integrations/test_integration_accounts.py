@@ -14,7 +14,6 @@ from tests.integration_account_factories import (
 from app.constants.error_codes import INTEGRATION_NOT_CONNECTED
 from app.constants.integrations import IntegrationStatus
 from app.services.integrations.integration_accounts import (
-    append_account_if_absent,
     derive_status,
     event_account,
     list_account_records,
@@ -23,7 +22,6 @@ from app.services.integrations.integration_accounts import (
     primary_connected_account_id,
     set_account_nickname,
     toolkit_not_connected,
-    transition_account,
 )
 from app.services.triggers.base import primary_account_for_trigger
 from app.utils.errors import AppError, IntegrationNotConnectedError
@@ -186,33 +184,6 @@ class TestSetAccountNickname:
 
         assert await set_account_nickname(USER_ID, "gmail", "ca_1", "Work") is named
         repo.set_account_nickname.assert_awaited_once_with(USER_ID, "gmail", "ca_1", "Work")
-
-
-class TestAppendAndTransitionAccount:
-    async def test_an_append_delegates_the_account_to_the_repository(
-        self, repo: MagicMock, fake_redis: object
-    ) -> None:
-        account = make_integration_account("ca_1")
-        saved = _record(account)
-        repo.append_account_if_absent = AsyncMock(return_value=saved)
-
-        assert await append_account_if_absent(USER_ID, "gmail", account) is saved
-        repo.append_account_if_absent.assert_awaited_once_with(USER_ID, "gmail", account)
-
-    async def test_a_transition_delegates_guard_and_updates_to_the_repository(
-        self, repo: MagicMock, fake_redis: object
-    ) -> None:
-        saved = _record(make_integration_account("ca_1"))
-        repo.transition_account = AsyncMock(return_value=saved)
-        guard = {"status": {"$ne": IntegrationStatus.CONNECTED}}
-        updates = {"status": IntegrationStatus.CONNECTED, "expired_at": None}
-
-        result = await transition_account(USER_ID, "gmail", "ca_1", guard=guard, updates=updates)
-
-        assert result is saved
-        repo.transition_account.assert_awaited_once_with(
-            USER_ID, "gmail", "ca_1", guard=guard, updates=updates
-        )
 
 
 class TestListAccountRecords:

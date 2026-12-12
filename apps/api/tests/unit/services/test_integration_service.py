@@ -110,6 +110,7 @@ from app.services.integrations.user_integrations import (
 from app.utils.redis_utils import RedisPoolManager
 from tests.factories import make_oauth_integration
 from tests.helpers import captured_wide_event
+from tests.integration_account_factories import EXPIRED_AT
 
 # ---------------------------------------------------------------------------
 # Shared constants & helpers
@@ -160,8 +161,6 @@ def _make_custom_doc(
         "source": "custom",
         "is_public": is_public,
         "created_by": created_by,
-        "requires_auth": requires_auth,
-        "auth_type": "none",
         "mcp_config": {
             "server_url": server_url,
             "requires_auth": requires_auth,
@@ -244,7 +243,7 @@ class TestIntegrationResolverResolve:
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_integration_from_mongodb(self, mock_get_by_id, mock_repo):
+    async def test_resolve_custom_integration_from_postgres(self, mock_get_by_id, mock_repo):
         mock_get_by_id.return_value = None
         integration = _make_custom_integration()
         mock_repo.get_custom = AsyncMock(return_value=integration)
@@ -277,36 +276,17 @@ class TestIntegrationResolverResolve:
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_with_auth_mismatch_syncs(self, mock_get_by_id, mock_repo):
-        """When mcp_config.requires_auth differs from doc-level, mcp_config wins and syncs."""
+    async def test_resolve_custom_reads_auth_off_mcp_config(self, mock_get_by_id, mock_repo):
         mock_get_by_id.return_value = None
-        doc = _make_custom_doc(requires_auth=False)
+        doc = _make_custom_doc()
         doc["mcp_config"]["requires_auth"] = True
-        doc["mcp_config"]["auth_type"] = "oauth"
+        doc["mcp_config"]["auth_type"] = "bearer"
         mock_repo.get_custom = AsyncMock(return_value=Integration.model_validate(doc))
-        mock_repo.heal_top_level_auth = AsyncMock()
 
         result = await IntegrationResolver.resolve(CUSTOM_INTEGRATION_ID)
 
         assert result is not None
-        assert result.requires_auth is True
-        assert result.auth_type == "oauth"
-        mock_repo.heal_top_level_auth.assert_awaited_once()
-
-    @patch("app.services.integrations.integration_resolver.integration_repository")
-    @patch("app.services.integrations.integration_resolver.get_integration_by_id")
-    async def test_resolve_custom_sync_failure_is_non_fatal(self, mock_get_by_id, mock_repo):
-        """If syncing auth mismatch fails, resolve still returns correct data."""
-        mock_get_by_id.return_value = None
-        doc = _make_custom_doc(requires_auth=False)
-        doc["mcp_config"]["requires_auth"] = True
-        mock_repo.get_custom = AsyncMock(return_value=Integration.model_validate(doc))
-        mock_repo.heal_top_level_auth = AsyncMock(side_effect=Exception("DB write failed"))
-
-        result = await IntegrationResolver.resolve(CUSTOM_INTEGRATION_ID)
-
-        assert result is not None
-        assert result.requires_auth is True
+        assert (result.requires_auth, result.auth_type) == (True, "bearer")
 
     @patch("app.services.integrations.integration_resolver.integration_repository")
     @patch("app.services.integrations.integration_resolver.get_integration_by_id")
@@ -761,7 +741,7 @@ class TestUpdateUserIntegrationStatus:
 
 
 def _async_find_cursor(docs: list[dict]) -> MagicMock:
-    """Mock a collection.find(...) result iterated with async for."""
+    """Mock a repository query result iterated with async for."""
 
     async def aiter_docs(*args, **kwargs):
         for doc in docs:
@@ -1044,14 +1024,13 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=False,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(USER_ID, "my-int")
 
         assert result.status == "connected"
         assert result.connected_at is not None
-        mock_repo.create.assert_awaited_once()
+        mock_repo.create_if_absent.assert_awaited_once()
 
     @patch("app.services.integrations.user_integrations.user_integration_repository")
     @patch(
@@ -1070,8 +1049,7 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=True,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(USER_ID, "oauth-int")
 
@@ -1095,8 +1073,7 @@ class TestAddUserIntegration:
             display_priority=0,
             requires_auth=True,
         )
-        mock_repo.exists = AsyncMock(return_value=False)
-        mock_repo.create = AsyncMock()
+        mock_repo.create_if_absent = AsyncMock()
 
         result = await _uncached(add_user_integration)(
             USER_ID, "x", initial_status=IntegrationStatus.CONNECTED
@@ -1131,7 +1108,7 @@ class TestAddUserIntegration:
             is_featured=False,
             display_priority=0,
         )
-        mock_repo.exists = AsyncMock(return_value=True)
+        mock_repo.create_if_absent = AsyncMock(return_value=None)
 
         with pytest.raises(ValueError, match="already added"):
             await _uncached(add_user_integration)(USER_ID, "dup")
@@ -1308,7 +1285,6 @@ class TestCapabilitiesPayloadAndArguments:
         ):
             result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == ["GitHub"]
         assert "github" in result.capabilities
 
 
@@ -1356,7 +1332,6 @@ class TestGetUserIntegrationCapabilities:
 
         assert "web_search" in result.tool_names
         assert "create_issue" in result.tool_names
-        assert "GitHub" in result.integration_names
         assert "github" in result.capabilities
 
     @patch(
@@ -1383,7 +1358,6 @@ class TestGetUserIntegrationCapabilities:
 
         result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == []
         assert result.capabilities == {}
 
     @patch(
@@ -1406,7 +1380,6 @@ class TestGetUserIntegrationCapabilities:
 
         result = await _uncached(get_user_integration_capabilities)(USER_ID)
 
-        assert result.integration_names == []
         assert result.tool_names == []
         assert result.capabilities == {}
 
@@ -1466,23 +1439,6 @@ class TestCreateCustomIntegration:
         )
 
         assert result.icon_url == "https://example.com/icon.png"
-
-    @patch(
-        "app.services.integrations.custom_crud.add_user_integration",
-        new_callable=AsyncMock,
-    )
-    @patch("app.services.integrations.custom_crud.integration_repository")
-    async def test_create_rolls_back_on_user_integration_failure(self, mock_repo, mock_add_user):
-        mock_repo.create = AsyncMock()
-        mock_repo.delete = AsyncMock()
-        mock_add_user.side_effect = Exception("User integration failed")
-
-        request = CreateCustomIntegrationRequest(name="Fail MCP", server_url=SERVER_URL)
-
-        with pytest.raises(Exception, match="User integration failed"):
-            await create_custom_integration(USER_ID, request)
-
-        mock_repo.delete.assert_awaited_once()
 
     @patch(
         "app.services.integrations.custom_crud.add_user_integration",
@@ -1854,15 +1810,19 @@ class TestDeleteCustomIntegration:
                 "app.services.integrations.custom_crud.remove_public_integration",
                 new_callable=AsyncMock,
             ) as remove_public,
-            patch("app.services.integrations.custom_crud.get_db_session") as get_db,
             patch(
                 "app.services.integrations.custom_crud.cleanup_integration_catalog",
                 new_callable=AsyncMock,
             ) as catalog,
             patch(
-                "app.services.integrations.custom_crud.deregister_device_server_for_integration",
+                "app.services.integrations.custom_crud.device_server_for_integration",
                 new_callable=AsyncMock,
-            ) as deregister,
+                return_value=None,
+            ) as device_server,
+            patch(
+                "app.services.integrations.custom_crud.forget_deleted_device_server",
+                new_callable=AsyncMock,
+            ) as forget_device_server,
             patch(
                 "app.services.mcp.mcp_tools_service.delete_cache",
                 new_callable=AsyncMock,
@@ -1875,28 +1835,24 @@ class TestDeleteCustomIntegration:
                 "app.services.integrations.custom_crud.drop_local_sessions",
                 new_callable=AsyncMock,
             ) as drop_sessions,
+            patch(
+                "app.services.integrations.custom_crud.invalidate_user_integration_caches",
+                new_callable=AsyncMock,
+            ) as invalidate_user_caches,
         ):
             yield SimpleNamespace(
                 repo=repo,
                 user_repo=user_repo,
                 remove_user=remove_user,
                 remove_public=remove_public,
-                get_db=get_db,
                 catalog=catalog,
-                deregister=deregister,
+                device_server=device_server,
+                forget_device_server=forget_device_server,
                 delete_cache=delete_cache,
                 invalidate_pages=invalidate_pages,
                 drop_sessions=drop_sessions,
+                invalidate_user_caches=invalidate_user_caches,
             )
-
-    def _db_session(self, seams) -> AsyncMock:
-        """Wire a mock Postgres session into the seams; returns the session."""
-        session = AsyncMock()
-        ctx = AsyncMock()
-        ctx.__aenter__ = AsyncMock(return_value=session)
-        ctx.__aexit__ = AsyncMock(return_value=False)
-        seams.get_db.return_value = ctx
-        return session
 
     async def test_delete_as_creator_success(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -1904,12 +1860,8 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
 
-        # The service asks the repo for every affected user, then calls
-        # remove_user_integration(affected_user_id, integration_id) per user.
+        # Members are read before the delete: their records cascade with the row.
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID])
-        seams.remove_user.return_value = True
-        seams.deregister.return_value = False
-        session = self._db_session(seams)
 
         async with captured_wide_event() as event:
             result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
@@ -1928,7 +1880,8 @@ class TestDeleteCustomIntegration:
         # Affected-user fan-out is keyed by THIS integration — a None lookup
         # would unlink nobody (or everybody, depending on the backend).
         seams.user_repo.user_ids_with_integration.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
-        seams.remove_user.assert_awaited_once_with(USER_ID, CUSTOM_INTEGRATION_ID)
+        seams.invalidate_user_caches.assert_awaited_once_with(USER_ID)
+        seams.remove_user.assert_not_called()
         # Private: the marketplace store is untouched, but the tools cache for
         # every user is still busted.
         seams.remove_public.assert_not_called()
@@ -1937,19 +1890,7 @@ class TestDeleteCustomIntegration:
         # Catalog namespace cleanup runs against the OLD stored URL.
         seams.catalog.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, SERVER_URL)
         # Not a device server: no daemon teardown.
-        seams.deregister.assert_not_called()
-        # The Postgres credential purge is scoped to this integration only.
-        session.execute.assert_awaited_once()
-        rendered = str(
-            session.execute.await_args.args[0].compile(
-                compile_kwargs={"literal_binds": True},
-            ),
-        )
-        assert CUSTOM_INTEGRATION_ID in rendered
-        # An inverted predicate (!=) would wipe every OTHER integration's
-        # credentials — the operator is load-bearing, not just the id.
-        assert "!=" not in rendered
-        session.commit.assert_awaited_once()
+        seams.forget_device_server.assert_not_called()
 
     async def test_delete_public_integration_removes_from_store(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -1960,7 +1901,6 @@ class TestDeleteCustomIntegration:
         # No affected users in this test scenario
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.remove_user.return_value = True
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -2035,10 +1975,12 @@ class TestDeleteCustomIntegration:
         doc = _make_custom_integration(created_by=USER_ID)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=False)
+        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID])
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is False
+        seams.invalidate_user_caches.assert_not_called()
 
     @patch(
         "app.services.integrations.custom_crud.remove_user_integration",
@@ -2056,24 +1998,25 @@ class TestDeleteCustomIntegration:
 
         assert result is False
 
-    async def test_delete_device_category_deregisters_server(self, _delete_seams) -> None:
+    async def test_delete_device_category_tells_the_device_to_forget_its_server(
+        self, _delete_seams
+    ) -> None:
         seams = _delete_seams
-        # A device integration's Postgres row would resurrect the doc on the
-        # daemon's next register — deleting the mirror must also drop it and
-        # tell the device, exactly once, with notifications on.
+        # The server row cascades with the integration, so it is read first and the device told after.
         doc = _make_custom_integration(created_by=USER_ID, is_public=False).model_copy(
             update={"category": "device"}
         )
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        seams.deregister.return_value = True
-        self._db_session(seams)
+        server = SimpleNamespace(device_id="dev1", server_key="fs", user_id=USER_ID)
+        seams.device_server.return_value = server
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        seams.deregister.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, notify_device=True)
+        seams.device_server.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
+        seams.forget_device_server.assert_awaited_once_with(server)
 
     async def test_delete_public_store_failure_leaves_the_integration_in_place(
         self, _delete_seams
@@ -2083,7 +2026,6 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.remove_public.side_effect = Exception("store down")
-        self._db_session(seams)
 
         with pytest.raises(Exception, match="store down"):
             await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
@@ -2091,26 +2033,17 @@ class TestDeleteCustomIntegration:
         seams.remove_public.assert_awaited_once_with(CUSTOM_INTEGRATION_ID)
         seams.repo.delete_custom.assert_not_awaited()
 
-    async def test_delete_unlinks_every_affected_user_despite_one_failure(
-        self, _delete_seams
-    ) -> None:
+    async def test_delete_busts_the_caches_of_every_affected_user(self, _delete_seams) -> None:
         seams = _delete_seams
-        # Per-user unlinking is independent: one user's failure must not skip
-        # the rest, and the overall delete still reports success.
         doc = _make_custom_integration(created_by=USER_ID, is_public=False)
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID, USER_ID_2])
-        seams.remove_user.side_effect = [Exception("gone"), True]
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
-        assert seams.remove_user.await_args_list == [
-            call(USER_ID, CUSTOM_INTEGRATION_ID),
-            call(USER_ID_2, CUSTOM_INTEGRATION_ID),
-        ]
+        assert seams.invalidate_user_caches.await_args_list == [call(USER_ID), call(USER_ID_2)]
 
     async def test_delete_drops_the_live_sessions_of_every_affected_user(
         self, _delete_seams
@@ -2121,34 +2054,11 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[USER_ID, USER_ID_2])
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
         assert result is True
         seams.drop_sessions.assert_awaited_once_with(CUSTOM_INTEGRATION_ID, [USER_ID, USER_ID_2])
-
-    async def test_delete_credential_purge_failure_still_deletes(self, _delete_seams) -> None:
-        seams = _delete_seams
-        # The Postgres credential purge is best-effort: its failure must not
-        # undo an already-deleted catalog row, but it stays observable.
-        doc = _make_custom_integration(created_by=USER_ID, is_public=False)
-        seams.repo.get_custom = AsyncMock(return_value=doc)
-        seams.repo.delete_custom = AsyncMock(return_value=True)
-        seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        seams.get_db.side_effect = Exception("pg down")
-
-        async with captured_wide_event() as event:
-            result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
-
-        assert result is True
-        seams.repo.delete_custom.assert_awaited_once()
-        (warning,) = event["warnings"]
-        assert "Failed to delete MCP credentials" in warning["msg"]
-        assert warning["integration_id"] == CUSTOM_INTEGRATION_ID
-        assert warning["user_id"] == USER_ID
-        assert warning["error"] == "pg down"
-        assert warning["error_type"] == "Exception"
 
     async def test_delete_catalog_cleanup_failure_still_deletes(self, _delete_seams) -> None:
         seams = _delete_seams
@@ -2157,7 +2067,6 @@ class TestDeleteCustomIntegration:
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
         seams.catalog.side_effect = Exception("catalog down")
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -2174,7 +2083,6 @@ class TestDeleteCustomIntegration:
         seams.repo.get_custom = AsyncMock(return_value=doc)
         seams.repo.delete_custom = AsyncMock(return_value=True)
         seams.user_repo.user_ids_with_integration = AsyncMock(return_value=[])
-        self._db_session(seams)
 
         result = await delete_custom_integration(USER_ID, CUSTOM_INTEGRATION_ID)
 
@@ -2333,7 +2241,6 @@ class TestCreateAndConnectCustomIntegration:
             is_public=False,
             created_by=None,
             published_at=None,
-            clone_count=0,
             mcp_config=MCPConfig(server_url=SERVER_URL),
             icon_url=None,
             display_priority=0,
@@ -2425,7 +2332,6 @@ class TestCreateAndConnectCustomIntegration:
             is_public=False,
             created_by=None,
             published_at=None,
-            clone_count=0,
             mcp_config=MCPConfig(server_url=SERVER_URL),
             icon_url=None,
             display_priority=0,
@@ -2913,7 +2819,10 @@ def _slack_accounts(*statuses: IntegrationAccountStatus) -> UserIntegrationDocum
         status=IntegrationStatus.CONNECTED,
         accounts=[
             IntegrationAccount(
-                id=f"acct_{i}", connected_account_id=f"ca_{i}", label=f"acct {i}", status=status
+                id=f"acct_{i}",
+                connected_account_id=f"ca_{i}",
+                label=f"acct {i}",
+                expired_at=None if status == IntegrationStatus.CONNECTED else EXPIRED_AT,
             )
             for i, status in enumerate(statuses)
         ],

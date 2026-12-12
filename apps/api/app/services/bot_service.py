@@ -1,6 +1,5 @@
 """Business logic for bot chat sessions, rate limiting, and conversation management."""
 
-from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -9,13 +8,15 @@ from app.config.rate_limits import PRIMARY_METERED_FEATURE
 from app.db.redis import redis_cache
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversations import conversation_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.decorators import enforce_cost_budget, enforce_tiered_limit
+from app.models.bot_models import BotSessionDocument
 from app.models.chat_models import ConversationModel, ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.services.bot_session_merge import apply_merge, plan_merge
-from app.services.conversation.work_artifacts import adopt_existing_artifacts
 from app.services.conversation_service import create_conversation_service
 from app.services.limit_upsell import capture_limit_hit
+from app.utils.errors import ConversationIdTakenError
 from shared.py.analytics import PlatformIdentity
 from shared.py.wide_events import log
 
@@ -125,59 +126,52 @@ class BotService:
             await BotService._absorb_channel_keyed_dm(platform, platform_user_id, channel_id)
             channel_id = None
         session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-        now = datetime.now(UTC).isoformat()
 
-        # conversation_id is set once, on insert, via $setOnInsert, so two racing
-        # first-messages can't mint two conversations — only the inserter wins the
-        # id. Guaranteed by the unique index on session_key (mongodb/indexes.py).
-        candidate_conversation_id = str(uuid4())
-        session = await bot_session_repository.claim_session(
-            session_key=session_key,
-            platform=platform,
-            platform_user_id=platform_user_id,
-            channel_id=channel_id,
-            candidate_conversation_id=candidate_conversation_id,
-            timestamp=now,
-        )
-
-        conversation_id = session.conversation_id
-        is_new_session = conversation_id == candidate_conversation_id
-
-        # The conversation doc may be missing (fresh session, or deleted from the
-        # web UI / lost to a race) — (re)create it with the SAME conversation_id
-        # stored on the session, never a new one, so the thread can't fork.
-        if await conversation_repository.exists(conversation_id, user_id=user.user_id):
-            log.set(
-                bot={
-                    "platform": platform,
-                    "session_key": session_key,
-                    "conversation_id": conversation_id,
-                    "session_status": "existing",
-                }
+        # The conversation and the session naming it commit together. A racing first message
+        # waits on this one's session key, then reads its session and discards its own chat.
+        @unit_of_work
+        async def claim() -> tuple[BotSessionDocument | None, BotSessionDocument]:
+            existing = await bot_session_repository.get_by_session_key(session_key)
+            conversation_id = str(uuid4()) if existing is None else existing.conversation_id
+            if existing is not None and not await conversation_repository.exists(
+                conversation_id, user_id=user.user_id
+            ):
+                # A session left behind by the platform account's previous owner: never theirs to read.
+                raise ConversationIdTakenError(
+                    message=f"bot session {session_key} names another user's conversation",
+                    meta={"conversation_id": conversation_id},
+                )
+            if existing is None:
+                await create_conversation_service(
+                    ConversationModel(
+                        conversation_id=conversation_id,
+                        description=f"{platform.capitalize()} Chat",
+                        source=ConversationSource(platform),
+                    ),
+                    user,
+                )
+            session = await bot_session_repository.claim_session(
+                session_key=session_key,
+                platform=platform,
+                platform_user_id=platform_user_id,
+                channel_id=channel_id,
+                candidate_conversation_id=conversation_id,
             )
-            return conversation_id
+            if session.conversation_id != conversation_id:
+                current_unit().discard()
+            return existing, session
 
-        conversation = ConversationModel(
-            conversation_id=conversation_id,
-            description=f"{platform.capitalize()} Chat",
-            source=ConversationSource(platform),
-        )
-        await create_conversation_service(conversation, user, artifacts_unseeded=not is_new_session)
-        if not is_new_session:
-            # Recreated doc, same session id: adopt on-disk files silently so the
-            # next work does not reconcile months-old files as new.
-            adopted = await adopt_existing_artifacts(user.user_id, conversation_id)
-            log.set(bot={"artifacts_adopted": adopted})
+        existing, session = await claim()
 
         log.set(
             bot={
                 "platform": platform,
                 "session_key": session_key,
-                "conversation_id": conversation_id,
-                "session_status": "new" if is_new_session else "recreated",
+                "conversation_id": session.conversation_id,
+                "session_status": "existing" if existing else "new",
             }
         )
-        return conversation_id
+        return session.conversation_id
 
     @staticmethod
     async def reset_session(
@@ -189,16 +183,22 @@ class BotService:
         is_dm: bool = False,
     ) -> str:
         """Delete the session and return a freshly created conversation id."""
-        if is_dm:
-            # The channel-keyed legacy row IS this DM: left in place, the next
-            # inbound merge would resurrect the conversation the user just reset.
-            legacy_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-            await bot_session_repository.delete_by_session_key(legacy_key)
-            channel_id = None
-        session_key = BotService.build_session_key(platform, platform_user_id, channel_id)
-        await bot_session_repository.delete_by_session_key(session_key)
 
-        return await BotService.get_or_create_session(platform, platform_user_id, channel_id, user)
+        @unit_of_work
+        async def forget() -> str | None:
+            if is_dm:
+                # The channel-keyed legacy row IS this DM: left in place, the next
+                # inbound merge would resurrect the conversation the user just reset.
+                legacy_key = BotService.build_session_key(platform, platform_user_id, channel_id)
+                await bot_session_repository.delete_by_session_key(legacy_key)
+            kept_channel = None if is_dm else channel_id
+            session_key = BotService.build_session_key(platform, platform_user_id, kept_channel)
+            await bot_session_repository.delete_by_session_key(session_key)
+            return kept_channel
+
+        return await BotService.get_or_create_session(
+            platform, platform_user_id, await forget(), user
+        )
 
 
 async def charge_bot_turn(user_id: str) -> None:

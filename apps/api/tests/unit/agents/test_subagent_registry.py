@@ -62,7 +62,6 @@ def _make_real_oauth_integration(
         description=f"{integration_id} integration",
         category="productivity",
         provider=provider,
-        scopes=[],
         short_name=short_name,
         managed_by="composio",
         composio_config=ComposioConfig(

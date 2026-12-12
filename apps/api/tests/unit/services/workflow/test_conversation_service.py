@@ -57,7 +57,7 @@ class TestGetOrCreateWorkflowConversation:
             system_purpose=SystemPurpose.WORKFLOW_EXECUTION,
         )
         repo.set_workflow_binding.assert_awaited_once_with(
-            "conv-new", user_id="user-1", workflow_id="wf-1", workflow_title="Digest"
+            "conv-new", user_id="user-1", workflow_id="wf-1"
         )
 
 

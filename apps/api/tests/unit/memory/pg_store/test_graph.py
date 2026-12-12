@@ -8,11 +8,21 @@ asserted on, so scoping is pinned without I/O.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
+import uuid
 
 import pytest
 
-from app.memory.pg_store.graph import get_entities_by_type
-from tests.unit.memory.pg_store.test_memories import _all_result, _compiled, _executed_stmts
+from app.memory.pg_store.graph import (
+    _collapse_batch_aliases,
+    get_entities_by_type,
+    upsert_entities,
+)
+from tests.unit.memory.pg_store.test_memories import (
+    _all_result,
+    _compiled,
+    _executed_stmts,
+    _param_values,
+)
 
 
 @contextmanager
@@ -56,3 +66,58 @@ class TestGetEntitiesByType:
         assert sql.rstrip().endswith("ORDER BY memory_entities.name")
         assert params["user_id_1"] == USER
         assert params["entity_type_1"] == "person"
+
+
+class TestCollapseBatchAliases:
+    def test_the_fullest_name_survives_and_its_shorter_mentions_map_to_it(self) -> None:
+        survivors, alias_to_survivor = _collapse_batch_aliases(
+            [
+                ("Sam", "sam", "person"),
+                ("Sam Carter", "sam carter", "person"),
+                ("Rome", "rome", "place"),
+            ]
+        )
+
+        assert survivors == [("Sam Carter", "sam carter", "person"), ("Rome", "rome", "place")]
+        assert alias_to_survivor == {"sam": "sam carter"}
+
+    def test_the_longest_name_wins_whatever_the_alphabet_says(self) -> None:
+        survivors, alias_to_survivor = _collapse_batch_aliases(
+            [("Sam", "sam", "person"), ("Carter Sam", "carter sam", "person")]
+        )
+
+        assert survivors == [("Carter Sam", "carter sam", "person")]
+        assert alias_to_survivor == {"sam": "carter sam"}
+
+    def test_the_same_word_under_another_type_stays_its_own_entity(self) -> None:
+        survivors, alias_to_survivor = _collapse_batch_aliases(
+            [("Sam Carter", "sam carter", "person"), ("Sam", "sam", "place")]
+        )
+
+        assert [name for name, _, _ in survivors] == ["Sam Carter", "Sam"]
+        assert alias_to_survivor == {}
+
+
+class TestUpsertEntities:
+    async def test_a_batch_inserts_its_survivors_and_resolves_the_aliases_to_them(self) -> None:
+        carter_id = uuid.uuid4()
+        existing = MagicMock()
+        existing.scalars.return_value.all.return_value = []
+        created = MagicMock()
+        created.all.return_value = [("sam carter", carter_id)]
+        session = MagicMock()
+        session.execute = AsyncMock(side_effect=[existing, MagicMock(), created])
+        session.commit = AsyncMock()
+
+        with _patched_graph_session(session):
+            id_map = await upsert_entities(USER, [("Sam", "person"), ("Sam Carter", "person")])
+
+        _, insert, _ = _executed_stmts(session)
+        sql, params = _compiled(insert)
+        assert "ON CONFLICT ON CONSTRAINT uq_memory_entities_user_name DO NOTHING" in sql
+        assert _param_values(params, "user_id") == [USER]
+        assert _param_values(params, "name_lower") == ["sam carter"]
+        assert params["name_m0"] == "Sam Carter"
+        assert _param_values(params, "entity_type") == ["person"]
+        assert id_map == {"sam carter": carter_id, "sam": carter_id}
+        session.commit.assert_awaited_once()

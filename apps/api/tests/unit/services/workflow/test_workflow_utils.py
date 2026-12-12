@@ -15,7 +15,7 @@ from app.constants.waits import WaitCondition
 from app.constants.workflows import WorkflowDelivery
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_gate_models import AuthoredGate, GateEdit
-from app.models.workflow_models import TriggerConfig, TriggerType, Workflow
+from app.models.workflow_models import TriggerConfig, TriggerType, Workflow, WorkflowOrigin
 from app.services.workflow.subagent_output import FinalizedOutput
 from app.services.workflow.workflow_utils import (
     WorkflowConfigError,
@@ -32,6 +32,7 @@ from shared.py.analytics import UserId
 from shared.py.analytics.catalog.workflows import WorkflowCreated
 
 USER_ID = "507f1f77bcf86cd799439011"
+CONVERSATION_ID = "conv_workflow_request"
 SERVICE = "app.services.workflow.service.WorkflowService"
 UTILS = "app.services.workflow.workflow_utils"
 
@@ -96,11 +97,11 @@ class TestEditedTrigger:
         current = TriggerConfig(
             type=TriggerType.SCHEDULE,
             cron_expression="0 9 * * *",
-            trigger_name="daily_digest",
+            trigger_name="gmail_poll_inbox",
             timezone="Asia/Kolkata",
         )
         result = _edited_trigger(
-            _draft(cron_expression="0 9 * * *", trigger_slug="daily_digest"),
+            _draft(cron_expression="0 9 * * *", trigger_slug="gmail_poll_inbox"),
             _workflow(current),
             "UTC",
         )
@@ -126,27 +127,25 @@ class TestEditedTrigger:
         current = TriggerConfig(
             type=TriggerType.SCHEDULE,
             cron_expression="0 9 * * *",
-            trigger_name="daily_digest",
+            trigger_name="gmail_poll_inbox",
             timezone="Asia/Kolkata",
         )
         config, needs_editor = _edited_trigger(
-            _draft(cron_expression="0 8 * * *", trigger_slug="daily_digest"),
+            _draft(cron_expression="0 8 * * *", trigger_slug="gmail_poll_inbox"),
             _workflow(current, activated=False),
             "UTC",
         )
         assert needs_editor is False
         assert config is not None
         assert config.type == TriggerType.SCHEDULE
-        # A paused workflow must not be re-enabled by a schedule edit.
-        assert config.enabled is False
         assert config.cron_expression == "0 8 * * *"
-        assert config.trigger_name == "daily_digest"
+        assert config.trigger_name == "gmail_poll_inbox"
         # "Move it to 8am" means 8am where the workflow already runs.
         assert config.timezone == "Asia/Kolkata"
 
     def test_a_slug_only_change_on_an_integration_trigger_needs_the_editor(self) -> None:
         current = TriggerConfig(
-            type=TriggerType.INTEGRATION, trigger_name="gmail_new_email", timezone="UTC"
+            type=TriggerType.INTEGRATION, trigger_name="gmail_new_message", timezone="UTC"
         )
         result = _edited_trigger(
             _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email"),
@@ -199,7 +198,7 @@ class TestRegeneratedAfterPromptEdit:
             patch(
                 f"{SERVICE}.regenerate_workflow_steps",
                 new_callable=AsyncMock,
-                side_effect=RuntimeError("mongo down"),
+                side_effect=RuntimeError("database down"),
             ),
             patch("app.services.workflow.workflow_utils.log.warning") as warning,
         ):
@@ -209,7 +208,7 @@ class TestRegeneratedAfterPromptEdit:
         warning.assert_called_once_with(
             f"{LogTag.WORKFLOW} Step regeneration after edit failed for",
             id=workflow.id,
-            error="mongo down",
+            error="database down",
             error_type="RuntimeError",
             user_id=USER_ID,
         )
@@ -273,7 +272,7 @@ class TestApplyWorkflowEdit:
 
     async def test_an_applied_edit_says_the_integration_trigger_was_left_alone(self) -> None:
         """The title change lands but the trigger change silently does not; without this sentence the user believes both were applied."""
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(
             title="Evening digest",
@@ -299,7 +298,7 @@ class TestApplyWorkflowEdit:
         )
 
     async def test_a_trigger_sent_to_the_editor_keeps_the_run_waiting_on_its_save(self) -> None:
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email")
         run = AgentConfigurableView(conversation_id="conv-1", execution_mode="interactive")
@@ -336,7 +335,7 @@ class TestApplyWorkflowEdit:
         wait.assert_not_awaited()
 
     async def test_an_integration_trigger_change_alone_is_sent_to_the_editor(self) -> None:
-        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_email")
+        current = TriggerConfig(type=TriggerType.INTEGRATION, trigger_name="gmail_new_message")
         workflow = _workflow(current)
         draft = _draft(trigger_type="integration", trigger_slug="gmail_new_labeled_email")
         writer = MagicMock()
@@ -524,7 +523,11 @@ class TestCreateWorkflowDirectly:
                 TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *")
             )
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -539,7 +542,11 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -554,7 +561,11 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=writer, delivery=WorkflowDelivery.NOW
+                draft=draft,
+                user_id=USER_ID,
+                writer=writer,
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         request = mock_create.await_args.kwargs["request"]
@@ -572,10 +583,29 @@ class TestCreateWorkflowDirectly:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
             mock_create.return_value = workflow
             await create_workflow_directly(
-                draft=draft, user_id=USER_ID, writer=MagicMock(), delivery=WorkflowDelivery.BRIEF
+                draft=draft,
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.BRIEF,
+                source_conversation_id=CONVERSATION_ID,
             )
 
         assert mock_create.await_args.kwargs["request"].delivery is WorkflowDelivery.BRIEF
+
+    async def test_the_workflow_is_filed_as_the_chat_agents_from_its_conversation(self) -> None:
+        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+            mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
+            await create_workflow_directly(
+                draft=_draft(),
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.NOW,
+                source_conversation_id=CONVERSATION_ID,
+            )
+
+        created = mock_create.await_args.kwargs
+        assert created["source_conversation_id"] == CONVERSATION_ID
+        assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
 
     async def test_it_is_created_for_the_user_on_their_clock(self) -> None:
         with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
@@ -586,6 +616,7 @@ class TestCreateWorkflowDirectly:
                 writer=MagicMock(),
                 delivery=WorkflowDelivery.NOW,
                 user_timezone="Asia/Kolkata",
+                source_conversation_id=None,
             )
 
         kwargs = mock_create.await_args.kwargs
@@ -610,13 +641,20 @@ class TestCreateDrafted:
             mock_create.return_value = _workflow(
                 TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *"), id="wf_1"
             )
-            result = await create_drafted(drafted, USER_ID, MagicMock(), "Asia/Kolkata")
+            result = await create_drafted(
+                drafted,
+                USER_ID,
+                MagicMock(),
+                "Asia/Kolkata",
+                source_conversation_id=CONVERSATION_ID,
+            )
 
         kwargs = mock_create.await_args.kwargs
         assert kwargs["user_id"] == USER_ID
         assert kwargs["user_timezone"] == "Asia/Kolkata"
         assert kwargs["request"].generate_immediately is True
-        assert kwargs["request"].trigger_config.enabled is True
+        assert kwargs["created_via"] is WorkflowOrigin.CHAT_AGENT
+        assert kwargs["source_conversation_id"] == CONVERSATION_ID
         assert result["data"] == {"status": "created", "workflow_id": "wf_1"}
         assert "Morning digest" in result["message"]
         capture.assert_called_once_with(
@@ -632,11 +670,6 @@ class TestCreateDrafted:
             patch(f"{UTILS}.capture") as capture,
             pytest.raises(RuntimeError, match="db down"),
         ):
-            await create_drafted(drafted, USER_ID, MagicMock(), "UTC")
+            await create_drafted(drafted, USER_ID, MagicMock(), "UTC", source_conversation_id=None)
 
         capture.assert_not_called()
-
-    async def test_a_drafted_trigger_starts_enabled(self) -> None:
-        drafted = drafted_workflow(_draft(), WorkflowDelivery.NOW, "UTC")
-
-        assert drafted.trigger_config.enabled is True

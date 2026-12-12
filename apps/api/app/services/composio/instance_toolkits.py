@@ -17,6 +17,8 @@ from app.config.oauth_config import (
 from app.config.settings import settings
 from app.constants.log_tags import LogTag
 from app.db.repositories.instance_settings import instance_settings_repository
+from app.db.repositories.integrations import integration_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.mcp_config import ComposioConfig, SubAgentConfig
 from app.models.oauth_models import IntegrationOrigin, OAuthIntegration
@@ -38,7 +40,6 @@ def build_toolkit_integration(
         description=record.description,
         category=record.category,
         provider=record.slug,
-        scopes=[],
         managed_by="composio",
         origin=origin,
         icon_url=record.logo,
@@ -94,6 +95,7 @@ async def load_instance_toolkits() -> None:
     log.set_ns("instance_toolkits", loaded=len(records) - len(shadowed))
 
 
+@unit_of_work
 async def save_toolkit(record: ToolkitRecord) -> OAuthIntegration:
     """Persist one toolkit, apply it on this pod and tell the others; return its integration."""
     if shadows_code_integration(record.slug):
@@ -103,6 +105,7 @@ async def save_toolkit(record: ToolkitRecord) -> OAuthIntegration:
     integration = get_integration_by_toolkit(record.slug)
     if integration is None:
         raise RuntimeError(f"Toolkit {record.slug!r} was saved but did not load")
+    await integration_repository.register_platform([integration])
     return integration
 
 
@@ -115,11 +118,13 @@ async def remove_toolkit(slug: str) -> bool:
     return True
 
 
+@unit_of_work
 async def _write(records: dict[str, ToolkitRecord]) -> None:
     if not settings.deployment.instance_toolkits:
         raise RuntimeError("This deployment does not enable Composio toolkits at runtime")
+    uow = current_unit()
     await instance_settings_repository.set_value(
         TOOLKITS_SETTING_KEY, {slug: r.model_dump() for slug, r in records.items()}
     )
     await load_instance_toolkits()
-    await publish_config_update(INSTANCE_TOOLKITS_SCOPE)
+    uow.after_commit(lambda: publish_config_update(INSTANCE_TOOLKITS_SCOPE))

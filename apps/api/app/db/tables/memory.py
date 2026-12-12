@@ -1,0 +1,384 @@
+"""SQLAlchemy models for the GAIA memory engine (canonical Postgres store).
+
+PostgreSQL is the source of truth for memories: fact records with
+supersession lineage, full-text search, entities, graph edges, episodic
+memory, and core documents. The dense vectors live in sibling pgvector tables.
+"""
+
+from datetime import date, datetime
+import re
+from typing import Any
+import uuid
+
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Computed,
+    Date,
+    Float,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    cast,
+    text,
+)
+from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import func
+
+from app.constants.memory import (
+    DEFAULT_MEMORY_IMPORTANCE,
+    EMBEDDING_MODELS,
+    MemoryDocType,
+    MemoryEntityType,
+    MemoryKind,
+    MemoryRelationType,
+    MemoryShelfLife,
+    MemorySourceType,
+)
+from app.db.postgresql import Base
+from app.db.tables.column_kinds import Author, free_label
+from app.db.tables.columns import (
+    USERS_ID,
+    AwareDateTime,
+    OnDelete,
+    created_at_column,
+    members,
+    one_of,
+    owned_reference,
+    owner_key,
+    updated_at_column,
+)
+
+# Weighted FTS document: content carries weight A, the category folder path
+# weight B (slashes become spaces so each folder segment is a lexeme).
+_MEMORY_SEARCH_TSV = (
+    "setweight(to_tsvector('english', content), 'A') || "
+    "setweight(to_tsvector('english', replace(category_path, '/', ' ')), 'B')"
+)
+
+_MEMORY_ID_FK = "memories.id"
+
+
+class MemoryRecord(Base):
+    """An atomic memory: a semantic fact or an experience.
+
+    Never hard-deleted from agent flows. Contradictions create a new row
+    linked via parent_id/root_id with relation_type='updates'
+    and flip the old row's is_latest to False. User-initiated deletes
+    set is_forgotten=True.
+    """
+
+    __tablename__ = "memories"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    # No single-column index: ix_memories_user_latest/_category/_created all lead with user_id.
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    # MemoryShelfLife. Decides expiry (see ingestion._forget_after) and which
+    # rows may feed a core document — a value that was only true "as of" a
+    # moment must never be consolidated into the always-injected identity doc.
+    shelf_life: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default=MemoryShelfLife.DURABLE.value,
+        server_default=MemoryShelfLife.DURABLE.value,
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    category_path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
+    occurred_start: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
+    occurred_end: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
+    mentioned_at: Mapped[datetime] = mapped_column(
+        AwareDateTime(), default=func.now(), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    is_latest: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    root_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    relation_type: Mapped[str | None] = mapped_column(Text, nullable=True)  # MemoryRelationType
+    is_forgotten: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    forget_after: Mapped[datetime | None] = mapped_column(AwareDateTime(), nullable=True)
+    forget_reason: Mapped[str | None] = mapped_column(Text, **free_label(Author.MODEL))
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The conversation the memory was learned from, while it exists.
+    source_conversation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    importance: Mapped[float] = mapped_column(
+        Float, default=DEFAULT_MEMORY_IMPORTANCE, nullable=False
+    )
+    search_tsv: Mapped[Any] = mapped_column(
+        TSVECTOR,
+        Computed(_MEMORY_SEARCH_TSV, persisted=True),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        owner_key(),
+        owned_reference("parent_id", "memories", OnDelete.SET_NULL),
+        owned_reference("root_id", "memories", OnDelete.SET_NULL),
+        owned_reference(
+            "source_conversation_id",
+            "conversations",
+            OnDelete.SET_NULL,
+            parent_key="conversation_id",
+        ),
+        Index("ix_memories_user_latest", "user_id", "is_latest"),
+        Index("ix_memories_user_category", "user_id", "category_path"),
+        Index("ix_memories_user_created", "user_id", "created_at"),
+        Index("ix_memories_search_tsv", "search_tsv", postgresql_using="gin"),
+        # The nightly expiry sweep: only rows that can still expire.
+        Index(
+            "ix_memories_forget_after",
+            "forget_after",
+            postgresql_where=text("is_forgotten IS FALSE AND forget_after IS NOT NULL"),
+        ),
+        # A memory is superseded once: a second writer's child would fork its chain.
+        Index(
+            "uq_memories_parent",
+            "parent_id",
+            unique=True,
+            postgresql_where=text("parent_id IS NOT NULL"),
+        ),
+        one_of("kind", members(MemoryKind)),
+        one_of("shelf_life", members(MemoryShelfLife)),
+        one_of("relation_type", members(MemoryRelationType)),
+        one_of("source_type", members(MemorySourceType)),
+    )
+
+
+class MemoryEmbedding(Base):
+    """One memory's embedding under one model, searched with pgvector.
+
+    Keyed by model so the fast lane's hosted vectors and self-host's local ones
+    sit side by side, and a model change fills in beside the vectors in use.
+    Liveness is read from memories at query time, never copied here.
+    """
+
+    __tablename__ = "memory_embeddings"
+
+    memory_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        owned_reference("memory_id", "memories", OnDelete.CASCADE),
+        Index("ix_memory_embeddings_user_model", "user_id", "model"),
+    )
+
+
+# One HNSW index per model: pgvector indexes only fixed-dimension vectors, so each casts
+# to its model's size and covers only that model's rows.
+for _model in EMBEDDING_MODELS.values():
+    _label = f"embedding_{_model.dims}"
+    Index(
+        f"ix_memory_embeddings_hnsw_{re.sub(r'[^a-z0-9]+', '_', _model.name.lower())}"[:63],
+        cast(MemoryEmbedding.embedding, Vector(_model.dims)).label(_label),
+        postgresql_using="hnsw",
+        postgresql_ops={_label: "vector_cosine_ops"},
+        postgresql_where=MemoryEmbedding.model == _model.name,
+    )
+
+
+class MemoryEntity(Base):
+    """A named entity (person, place, project, ...) mentioned in memories."""
+
+    __tablename__ = "memory_entities"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    # Lowercase-normalized copy of name, maintained at write time, so the
+    # uniqueness constraint is case-insensitive ("Nadia" == "nadia").
+    name_lower: Mapped[str] = mapped_column(Text, nullable=False)
+    entity_type: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        owner_key(),
+        UniqueConstraint("user_id", "name_lower", name="uq_memory_entities_user_name"),
+        one_of("entity_type", members(MemoryEntityType)),
+    )
+
+
+class MemoryEntityLink(Base):
+    """Links a memory to an entity it mentions (event-centric graph)."""
+
+    __tablename__ = "memory_entity_links"
+
+    memory_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey(_MEMORY_ID_FK, ondelete="CASCADE"), primary_key=True
+    )
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("memory_entities.id", ondelete="CASCADE"),
+        primary_key=True,
+        # Entity lookups (recall by entity, mention counts) filter on entity_id alone,
+        # which the (memory_id, entity_id) key cannot serve.
+        index=True,
+    )
+
+
+class MemoryGraphEdge(Base):
+    """LLM-extracted entity-to-entity relationship with provenance."""
+
+    __tablename__ = "memory_graph_edges"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    source_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    target_entity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    relationship: Mapped[str] = mapped_column(Text, nullable=False)
+    memory_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        # Behind the foreign keys: deleting an entity finds its edges without a scan.
+        Index("ix_memory_graph_edges_source_entity_id", "source_entity_id"),
+        Index("ix_memory_graph_edges_target_entity_id", "target_entity_id"),
+        owned_reference("memory_id", "memories", OnDelete.SET_NULL),
+        owned_reference("target_entity_id", "memory_entities", OnDelete.CASCADE),
+        owned_reference("source_entity_id", "memory_entities", OnDelete.CASCADE),
+        UniqueConstraint(
+            "user_id",
+            "source_entity_id",
+            "relationship",
+            "target_entity_id",
+            name="uq_memory_graph_edges_triple",
+        ),
+    )
+
+
+class MemoryEpisode(Base):
+    """One row per (user, date): what happened that day, appended at ingestion."""
+
+    __tablename__ = "memory_episodes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    entries: Mapped[list["MemoryEpisodeEntry"]] = relationship(
+        order_by="MemoryEpisodeEntry.id", lazy="selectin", viewonly=True
+    )
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = created_at_column()
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        owner_key(),
+        UniqueConstraint("user_id", "date", name="uq_memory_episodes_user_date"),
+    )
+
+
+class MemoryEpisodeEntry(Base):
+    """One journal line of a day: when, what and from where; its id is the ingestion order."""
+
+    __tablename__ = "memory_episode_entries"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    time: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+
+    __table_args__ = (
+        owned_reference("episode_id", "memory_episodes", OnDelete.CASCADE),
+        Index("ix_memory_episode_entries_episode", "episode_id", "id"),
+        Index("ix_memory_episode_entries_user_id", "user_id"),
+    )
+
+
+class MemoryEpisodeEmbedding(Base):
+    """One day's episode summary embedded under one model."""
+
+    __tablename__ = "memory_episode_embeddings"
+
+    episode_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        owned_reference("episode_id", "memory_episodes", OnDelete.CASCADE),
+        Index("ix_memory_episode_embeddings_user_model", "user_id", "model"),
+    )
+
+
+class MemoryConversationChunk(Base):
+    """A verbatim window of a conversation, embedded under one model, quotable by search."""
+
+    __tablename__ = "memory_conversation_chunks"
+
+    #: {user_id}:{conversation_id}:{index}, the id ingestion has always given a chunk.
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    model: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    conversation_id: Mapped[str] = mapped_column(Text, nullable=False)
+    #: The user's local date the conversation happened.
+    date: Mapped[date] = mapped_column(Date, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(), nullable=False)
+    created_at: Mapped[datetime] = created_at_column()
+
+    __table_args__ = (
+        owned_reference(
+            "conversation_id", "conversations", OnDelete.CASCADE, parent_key="conversation_id"
+        ),
+        Index("ix_memory_conversation_chunks_user_model", "user_id", "model"),
+        Index("ix_memory_conversation_chunks_user_conversation", "user_id", "conversation_id"),
+    )
+
+
+class MemoryDocument(Base):
+    """Core markdown document GAIA maintains about the user (user.md, agenda.md, ...)."""
+
+    __tablename__ = "memory_documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("uuidv7()")
+    )
+    user_id: Mapped[str] = mapped_column(
+        Text, ForeignKey(USERS_ID, ondelete="CASCADE"), nullable=False
+    )
+    doc_type: Mapped[str] = mapped_column(Text, nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    updated_at: Mapped[datetime] = updated_at_column()
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "doc_type", name="uq_memory_documents_user_doc"),
+        one_of("doc_type", members(MemoryDocType)),
+    )

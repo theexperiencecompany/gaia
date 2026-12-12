@@ -2,11 +2,12 @@
 
 generate_file_summary returns one of three shapes depending on the file type
 (plain string for images/text, per-page models for documents). These helpers
-normalize that into the (description, page_wise_summary) pair stored in Mongo
+normalize that into the (description, page_wise_summary) pair stored in Postgres
 and render the human-readable <file>.summary.md sidecar.
 """
 
 from fastapi import HTTPException
+from pydantic import BaseModel, TypeAdapter
 
 from app.models.files_models import DocumentSummaryModel, PageWiseSummary
 from shared.py.wide_events import log
@@ -35,6 +36,23 @@ def process_summary(summary: object) -> tuple[str, PageWiseSummary]:
     raise HTTPException(status_code=400, detail="Invalid file description format")
 
 
+class _PageData(BaseModel):
+    """The extracted body of one summarised page."""
+
+    page_number: object = "?"
+    content: object = None
+
+
+class _Page(BaseModel):
+    """One page of a stored page-wise summary."""
+
+    data: _PageData = _PageData()
+    summary: str | None = None
+
+
+_PAGES = TypeAdapter(list[_Page])
+
+
 def render_summary_markdown(
     filename: str,
     content_type: str,
@@ -43,7 +61,7 @@ def render_summary_markdown(
 ) -> str:
     """Render a file's stored summary into the markdown sidecar body.
 
-    Pure projection of the Mongo-stored summary — the short description plus,
+    Pure projection of the stored summary — the short description plus,
     when present, the per-page content/summaries. No recompute.
     """
     parts: list[str] = [f"# Summary: {filename}", "", f"- Type: `{content_type}`", ""]
@@ -51,15 +69,14 @@ def render_summary_markdown(
         parts += ["## Overview", "", description.strip(), ""]
 
     if isinstance(page_wise_summary, list):
-        for page in page_wise_summary:
-            data = page.get("data", {})
-            parts += [f"## Page {data.get('page_number', '?')}", ""]
-            if page.get("summary"):
-                parts += [f"**Summary:** {page['summary'].strip()}", ""]
-            if data.get("content"):
-                parts += [str(data["content"]).strip(), ""]
+        for page in _PAGES.validate_python(page_wise_summary):
+            parts += [f"## Page {page.data.page_number}", ""]
+            if page.summary:
+                parts += [f"**Summary:** {page.summary.strip()}", ""]
+            if page.data.content:
+                parts += [str(page.data.content).strip(), ""]
     elif isinstance(page_wise_summary, dict):
-        content = page_wise_summary.get("data", {}).get("content")
+        content = _Page.model_validate(page_wise_summary).data.content
         if content:
             parts += ["## Content", "", str(content).strip(), ""]
 

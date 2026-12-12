@@ -6,6 +6,10 @@ in test_timezone.py / test_cron_utils.py; here we assert the composition.
 """
 
 from datetime import UTC, datetime
+import re
+
+from pydantic import ValidationError
+import pytest
 
 from app.constants.workflows import WorkflowDelivery
 from app.models.workflow_models import (
@@ -18,6 +22,7 @@ from app.models.workflow_models import (
     WorkflowDocument,
     WorkflowStep,
     WorkflowUpdate,
+    new_workflow_id,
     public_workflow_steps,
 )
 
@@ -70,6 +75,12 @@ class TestTriggerConfigCalculateNextRun:
         assert result.tzinfo == UTC
 
 
+class TestTriggerConfigUnknownTimezone:
+    def test_an_unknown_zone_names_itself_in_the_error(self) -> None:
+        with pytest.raises(ValueError, match="unknown timezone 'Mars/Olympus'"):
+            _schedule().calculate_next_run(base_time=BASE, user_timezone="Mars/Olympus")
+
+
 class TestTriggerConfigUpdateNextRun:
     def test_sets_next_run_and_reports_change(self) -> None:
         tc = _schedule(tz="Asia/Kolkata")
@@ -119,7 +130,7 @@ class TestThePlaybookDiscardAWorkflowRemembers:
         assert _stored_workflow().last_playbook_discard is None
 
     def test_the_update_carries_it_as_a_set_field(self) -> None:
-        """$set is built from the fields the caller actually set, so a discard written elsewhere never reaches Mongo."""
+        """The update carries only the fields the caller actually set, so a discard written elsewhere never reaches the stored row."""
         update = WorkflowUpdate(last_playbook_discard=self.DISCARD)
 
         assert update.model_dump(exclude_unset=True) == {
@@ -170,7 +181,7 @@ def _workflow(trigger: TriggerConfig, **fields: object) -> Workflow:
     )
 
 
-class TestWorkflowScheduleFromTrigger:
+class TestWorkflowSchedule:
     NEXT = datetime(2026, 10, 9, 9, 0, tzinfo=UTC)
 
     def _cron_trigger(self) -> TriggerConfig:
@@ -178,59 +189,109 @@ class TestWorkflowScheduleFromTrigger:
             type=TriggerType.SCHEDULE, cron_expression="0 9 * * *", next_run=self.NEXT
         )
 
-    def test_a_cron_trigger_supplies_the_schedule_the_caller_left_out(self) -> None:
+    def test_the_schedule_is_read_from_the_trigger(self) -> None:
         workflow = _workflow(self._cron_trigger())
 
-        assert (workflow.scheduled_at, workflow.repeat) == (self.NEXT, "0 9 * * *")
+        assert (workflow.due_at, workflow.recurrence) == (self.NEXT, "0 9 * * *")
 
-    def test_a_schedule_the_caller_gave_is_kept(self) -> None:
-        given = datetime(2026, 10, 10, 7, 0, tzinfo=UTC)
+    def test_an_edited_trigger_moves_the_schedule_with_it(self) -> None:
+        workflow = _workflow(self._cron_trigger())
+        workflow.trigger_config.cron_expression = "0 7 * * *"
 
-        workflow = _workflow(self._cron_trigger(), scheduled_at=given, repeat="0 7 * * *")
+        assert workflow.recurrence == "0 7 * * *"
 
-        assert (workflow.scheduled_at, workflow.repeat) == (given, "0 7 * * *")
+    def test_a_non_schedule_trigger_has_no_recurrence(self) -> None:
+        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL, cron_expression="0 9 * * *"))
 
-
-class TestLegacyWorkflowText:
-    def test_a_null_description_and_prompt_read_as_empty_text(self) -> None:
-        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL), description=None, prompt=None)
-
-        assert (workflow.description, workflow.prompt) == ("", "")
-
-    def test_a_record_with_no_prompt_runs_its_description(self) -> None:
-        workflow = _workflow(TriggerConfig(type=TriggerType.MANUAL), description="Sum my inbox")
-
-        assert workflow.prompt == "Sum my inbox"
+        assert (workflow.due_at, workflow.recurrence) == (None, None)
 
 
-class TestLegacyWorkflowRecordsReadAsTheyRan:
-    """A record stored before delivery modes must load: the API's startup scan reads every one."""
+class TestStoredWorkflowsAreStrict:
+    """A shape only the old store held is converted by the transfer, never coerced on read."""
 
     @staticmethod
     def _stored(**fields: object) -> dict[str, object]:
         return {
-            "_id": "wf_legacy00001",
+            "id": "wf_stored00001",
             "user_id": "user-1",
             "title": "Morning digest",
             "prompt": "Summarise my inbox",
             "trigger_config": {"type": "manual", "enabled": True},
             "steps": [],
+            "delivery": "now",
             **fields,
         }
 
-    def test_a_silent_flag_reads_as_silent(self) -> None:
-        doc = WorkflowDocument.model_validate(self._stored(notify_on_completion=False))
-        assert doc.delivery is WorkflowDelivery.SILENT
+    def test_a_null_description_is_refused(self) -> None:
+        with pytest.raises(ValidationError, match="description"):
+            WorkflowDocument.model_validate(self._stored(description=None))
 
-    def test_a_notifying_flag_reads_as_now(self) -> None:
-        doc = WorkflowDocument.model_validate(self._stored(notify_on_completion=True))
-        assert doc.delivery is WorkflowDelivery.NOW
+    def test_a_record_with_no_delivery_is_refused_whatever_its_old_flag(self) -> None:
+        stored = self._stored(notify_on_completion=False)
+        del stored["delivery"]
+        with pytest.raises(ValidationError, match="delivery"):
+            WorkflowDocument.model_validate(stored)
 
-    def test_a_flag_never_written_reads_as_the_old_default_now(self) -> None:
-        assert WorkflowDocument.model_validate(self._stored()).delivery is WorkflowDelivery.NOW
+    def test_a_missing_prompt_stays_empty_rather_than_borrowing_the_description(self) -> None:
+        stored = self._stored(description="Sum my inbox")
+        del stored["prompt"]
+        assert WorkflowDocument.model_validate(stored).prompt == ""
 
-    def test_a_stored_delivery_wins_over_a_stale_flag(self) -> None:
-        doc = WorkflowDocument.model_validate(
-            self._stored(delivery="brief", notify_on_completion=False)
-        )
-        assert doc.delivery is WorkflowDelivery.BRIEF
+    def test_a_trigger_key_no_column_holds_is_dropped(self) -> None:
+        """The editor posts draft-only keys beside the config; none of them is stored."""
+        trigger = TriggerConfig.model_validate({"type": "integration", "trigger_slug": "X"})
+        assert "trigger_slug" not in trigger.model_dump()
+
+
+class TestWorkflowIdentityAndOwnership:
+    def test_a_minted_workflow_id_is_wf_plus_twelve_hex_digits(self) -> None:
+        assert re.fullmatch(r"wf_[0-9a-f]{12}", new_workflow_id())
+
+    def test_a_workflow_is_a_system_workflow_only_when_it_has_a_definition_key(self) -> None:
+        manual = TriggerConfig(type=TriggerType.MANUAL)
+        assert _workflow(manual, system_workflow_key="gmail:email_intelligence").is_system_workflow
+        assert not _workflow(manual).is_system_workflow
+
+
+class TestStoredWorkflowStateAgreesWithTheTable:
+    """The table's CHECK constraints, refused at the model with the reason named."""
+
+    @staticmethod
+    def _stored(**fields: object) -> dict[str, object]:
+        return TestStoredWorkflowsAreStrict._stored(**fields)
+
+    def test_a_deactivation_time_on_an_activated_workflow_is_refused(self) -> None:
+        stored = self._stored(activated=True, deactivated_at=BASE)
+        with pytest.raises(
+            ValidationError,
+            match=r"Value error, deactivated_at is set only while the workflow is off \[",
+        ):
+            WorkflowDocument.model_validate(stored)
+
+    def test_a_deactivation_time_on_a_switched_off_workflow_is_kept(self) -> None:
+        stored = self._stored(activated=False, deactivated_at=BASE)
+        assert WorkflowDocument.model_validate(stored).deactivated_at == BASE
+
+    def test_an_activated_explore_template_is_refused(self) -> None:
+        stored = self._stored(is_explore=True, activated=True, user_id=None)
+        with pytest.raises(
+            ValidationError, match=r"Value error, an explore template is never activated \["
+        ):
+            WorkflowDocument.model_validate(stored)
+
+    def test_an_ownerless_workflow_must_be_an_explore_template(self) -> None:
+        with pytest.raises(
+            ValidationError, match=r"Value error, only an explore template has no owner \["
+        ):
+            WorkflowDocument.model_validate(self._stored(user_id=None))
+
+    def test_an_ownerless_explore_template_is_accepted(self) -> None:
+        stored = self._stored(is_explore=True, activated=False, user_id=None)
+        assert WorkflowDocument.model_validate(stored).user_id is None
+
+    def test_a_repeated_step_id_is_refused(self) -> None:
+        step = {"id": "step_1", "title": "Read", "description": "Read mail", "category": "gmail"}
+        with pytest.raises(
+            ValidationError, match=r"Value error, a workflow lists each step once, by id \["
+        ):
+            WorkflowDocument.model_validate(self._stored(steps=[step, step]))

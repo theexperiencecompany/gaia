@@ -50,6 +50,7 @@ class Seams:
     disconnect_all: AsyncMock
     disconnect_one_connection: AsyncMock
     tool_capture: MagicMock
+    end_watches: AsyncMock
 
 
 async def _persist(
@@ -78,6 +79,7 @@ def seams() -> Iterator[Seams]:
             f"{TOOLS}.integration_connection_service.disconnect_integration", AsyncMock()
         ) as disconnect_one_connection,
         patch(f"{TOOLS}.capture") as tool_capture,
+        patch(f"{LIFECYCLE}.end_watches_for_removed_account", AsyncMock()) as end_watches,
         patch("app.agents.tools.core.mutations.log"),
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
@@ -95,6 +97,7 @@ def seams() -> Iterator[Seams]:
             disconnect_all=disconnect_all,
             disconnect_one_connection=disconnect_one_connection,
             tool_capture=tool_capture,
+            end_watches=end_watches,
         )
 
 
@@ -277,6 +280,7 @@ class TestDisconnectIntegration:
             "ca_2",
         )
         seams.disconnect_all.assert_not_awaited()
+        seams.end_watches.assert_awaited_once_with(USER_ID, "googlecalendar", "ca_1")
 
     async def test_every_account_left_is_named_with_its_tags(self, seams: Seams) -> None:
         seams.get_record.return_value = _record(

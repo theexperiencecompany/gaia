@@ -6,7 +6,7 @@ from sqlalchemy.sql import ClauseElement
 
 from app.constants.memory import EMBEDDING_MODELS, HOSTED_EMBEDDING_MODEL, LOCAL_EMBEDDING_MODEL
 from app.db.pgvector import cosine_distance, cosine_similarity, model_vector
-from app.models.vector_db_models import CanvasEmbedding
+from app.db.tables.vectors import CanvasEmbedding
 
 
 def _sql(expression: ClauseElement) -> str:

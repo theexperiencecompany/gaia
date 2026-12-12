@@ -1,0 +1,40 @@
+# gaia-postgres-query-errors: fires when over 1% of statements fail, over at least 100 in 10
+# minutes. Class 23 (an expected duplicate) and class 40 (re-run, own rule) are not counted.
+rule_files: [../gaia-rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: gaia-postgres-query-errors fires when connections keep dropping
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_statement_seconds_count{job="gaia-api"}'
+        values: '0+100x40'
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="none"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-postgres-query-errors
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: postgres
+            exp_annotations:
+              description: >-
+                Statements the API sends Postgres are failing, so the requests and jobs behind them fail too. Constraint violations (class 23, an expected duplicate) and lost conflicts (class 40, re-run, their own alert) are not counted. Split gaia_db_errors_total by sqlstate_class: none is a dropped connection or PgBouncer refusing clients, 57 a statement_timeout cancel, 55 a lock_timeout, 53 the server out of resources, 42 a query the schema does not match (a migration not applied).
+              runbook_url: https://internal.lab.heygaia.io/production/runbooks/gaia-postgres-query-errors
+
+  - name: gaia-postgres-query-errors stays quiet on duplicates and lost conflicts
+    interval: 1m
+    input_series:
+      - series: 'gaia_db_statement_seconds_count{job="gaia-api"}'
+        values: '0+100x40'
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="23"}'
+        values: '0+5x40'
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="40"}'
+        values: '0+5x40'
+      - series: 'gaia_db_errors_total{job="gaia-api",sqlstate_class="none"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: gaia-postgres-query-errors
+        exp_alerts: []

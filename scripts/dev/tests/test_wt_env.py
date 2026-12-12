@@ -91,7 +91,7 @@ def test_a_linked_slot_names_its_own_database_redis_and_vhost() -> None:
     lines = dict(
         line.split("=", 1) for line in Allocation(5).env_lines() if not line.startswith("#")
     )
-    assert lines["MONGO_DB_NAME"] == "gaia_wt50"
+    assert lines["POSTGRES_URL"].endswith("@localhost:5432/gaia_wt50")
     assert lines["REDIS_URL"] == f"redis://localhost:{lines['WT_REDIS_PORT']}/0"
     assert lines["RABBITMQ_URL"].endswith("/gaia_wt50")
     assert lines["ENV"] == "development"
@@ -103,7 +103,7 @@ def test_the_main_checkout_keeps_the_shared_defaults() -> None:
     )
     assert lines["API_PORT"] == "8000"
     assert lines["WEB_PORT"] == "3000"
-    assert "MONGO_DB_NAME" not in lines
+    assert "POSTGRES_URL" not in lines
     assert "REDIS_URL" not in lines
 
 
@@ -142,7 +142,7 @@ def test_two_linked_worktrees_that_hash_alike_get_different_slots(
     env_a, env_b, env_main = _env(a), _env(b), _env(main)
     assert env_a["GAIA_WT_SLOT"] != env_b["GAIA_WT_SLOT"]
     assert env_a["API_PORT"] != env_b["API_PORT"]
-    assert env_a["MONGO_DB_NAME"] != env_b["MONGO_DB_NAME"]
+    assert env_a["POSTGRES_URL"] != env_b["POSTGRES_URL"]
     assert env_a["REDIS_URL"] != env_b["REDIS_URL"]
     assert env_main["GAIA_WT_SLOT"] == "0"
 

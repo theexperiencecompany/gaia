@@ -9,6 +9,7 @@ import composio_client
 from composio_client.types.auth_config_list_response import Item as AuthConfigItem
 import httpx
 from httpx import AsyncClient
+from pydantic import JsonValue
 import pytest
 
 from app.api.v1.endpoints import setup_composio as endpoint_module
@@ -47,13 +48,13 @@ def _auth_config(
 
 class FakeInstanceSettings:
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)
         return InstanceSettingsDocument(key=key, value=value) if value is not None else None
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 

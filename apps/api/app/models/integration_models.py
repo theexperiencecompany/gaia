@@ -12,7 +12,7 @@ from enum import StrEnum
 import secrets
 from typing import Literal, TypedDict, cast
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 from pydantic.alias_generators import to_camel
 
 from app.constants.integrations import (
@@ -22,9 +22,15 @@ from app.constants.integrations import (
     ToolsSetup,
 )
 from app.helpers.slug_helpers import generate_integration_slug
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import Document, OwnedDocument
+from app.models.field_types import Int32, NonBlankStr
 from app.models.mcp_config import AuthType, MCPConfig
-from app.models.oauth_models import IntegrationContent, ManagedBy, OAuthIntegration
+from app.models.oauth_models import (
+    ConnectionAuth,
+    IntegrationContent,
+    ManagedBy,
+    OAuthIntegration,
+)
 
 # One account is live or signed out; only a whole integration can be never signed in.
 IntegrationAccountStatus = Literal[IntegrationStatus.CONNECTED, IntegrationStatus.EXPIRED]
@@ -40,16 +46,22 @@ class IntegrationAccount(BaseModel):
 
     id: str = Field(min_length=1)
     # The provider's handle for the account (a Composio connected account); only provider calls use it.
-    connected_account_id: str
+    connected_account_id: NonBlankStr
     # Who the account is on the provider (email, handle, workspace), from the
     # integration's metadata_config; empty when the provider exposes none.
     identity: dict[str, str] = Field(default_factory=dict)
     label: str
     nickname: str | None = None
-    status: IntegrationAccountStatus = IntegrationStatus.CONNECTED
     connected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    #: When the provider grant died; None while the account is connected.
     expired_at: datetime | None = None
     expired_reason: str | None = None
+
+    @computed_field  # type: ignore[prop-decorator]  # pydantic’s computed_field over @property trips mypy’s prop-decorator check
+    @property
+    def status(self) -> IntegrationAccountStatus:
+        """Connected until the grant dies: expired exactly when expired_at is stamped."""
+        return IntegrationStatus.CONNECTED if self.expired_at is None else IntegrationStatus.EXPIRED
 
     @property
     def display_name(self) -> str:
@@ -59,7 +71,7 @@ class IntegrationAccount(BaseModel):
 class StoredIntegrationTool(BaseModel):
     """Tool metadata for frontend display (not used by LLM)."""
 
-    name: str
+    name: NonBlankStr
     description: str | None = None
 
 
@@ -73,7 +85,6 @@ class IntegrationCapability(BaseModel):
 class UserIntegrationCapabilities(BaseModel):
     """Tool names and per-integration capabilities for a user's follow-up suggestions."""
 
-    integration_names: list[str] = Field(default_factory=list)
     tool_names: list[str] = Field(default_factory=list)
     capabilities: dict[str, IntegrationCapability] = Field(default_factory=dict)
     degraded: bool = Field(
@@ -117,14 +128,6 @@ class PublicIntegrationSearchHit(BaseModel):
     name: str | None = None
 
 
-class IntegrationToolsSlice(BaseModel):
-    """Projected read of just an integration's stored tools."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    tools: list[StoredIntegrationTool] = Field(default_factory=list)
-
-
 class IntegrationToolsRecord(BaseModel):
     """Projected {integration_id, name, icon_url, tools} for the global MCP tool roll-up."""
 
@@ -137,24 +140,19 @@ class IntegrationToolsRecord(BaseModel):
 
 
 class ComposioConfigDoc(BaseModel):
-    """Composio configuration stored in MongoDB."""
+    """The Composio auth config and toolkit a stored integration runs on."""
 
     auth_config_id: str
     toolkit: str
 
 
-class Integration(MongoDocument):
-    """
-    Integration document model for MongoDB 'integrations' collection.
+class Integration(ConnectionAuth, Document):
+    """A row of the integrations table: a custom or published integration, addressed by integration_id.
 
-    Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime.
-    Custom integrations created by users are stored here.
-
-    Identity is the business key ``integration_id`` (unique index); the Mongo
-    ``_id`` (ObjectId) is incidental and dropped on read.
+    Platform integrations from OAUTH_INTEGRATIONS (code) are hydrated at runtime, not stored here.
     """
 
-    integration_id: str = Field(..., description="Unique identifier for the integration")
+    integration_id: NonBlankStr = Field(..., description="Unique identifier for the integration")
     name: str = Field(..., description="Display name")
     description: str = Field(..., description="User-facing description")
     category: str = Field(..., description="e.g., productivity, communication, developer")
@@ -162,40 +160,36 @@ class Integration(MongoDocument):
     # Management and source
     managed_by: ManagedBy = Field(..., description="Which system manages the integration")
     source: Literal["platform", "custom"] = Field(
-        "custom", description="Platform (from code) or custom (user-created)"
+        default="custom", description="Platform (from code) or custom (user-created)"
     )
 
     # Visibility and ownership
-    is_public: bool = Field(False, description="Visible in public marketplace")
-    created_by: str | None = Field(None, description="User ID for custom integrations")
+    is_public: bool = Field(default=False, description="Visible in public marketplace")
+    created_by: str | None = Field(
+        default=None, description="The creating user's id; None once that account is deleted"
+    )
 
     # Publishing metadata
     published_at: datetime | None = Field(
-        None, description="When integration was published to marketplace"
+        default=None, description="When integration was published to marketplace"
     )
-    clone_count: int = Field(0, description="Number of times this integration was cloned")
-    # Human-readable unique slug, written at publish time (and by the slug backfill);
-    # absent until published. Creator info (name/picture) is not stored here — it is
-    # joined from the users collection at read time (see IntegrationWithCreator).
+    # Human-readable unique slug, written at publish time; absent until published. Creator
+    # info (name/picture) is not stored here: it is joined from users at read time.
     slug: str | None = None
 
     # Configuration (one of these based on managed_by)
     mcp_config: MCPConfig | None = None
     composio_config: ComposioConfigDoc | None = None
 
-    # Legacy top-level auth mirror: mcp_config is authoritative, these duplicate
-    # its flags for older documents (IntegrationResolver reconciles and self-heals
-    # drift). Defaults match the historical .get("requires_auth"/"auth_type") reads.
-    requires_auth: bool = False
-    auth_type: AuthType | None = None
-
     # Frontend display metadata
     tools: list[StoredIntegrationTool] = Field(
         default_factory=list, description="Tool list for frontend display only"
     )
-    icon_url: str | None = Field(None, description="Favicon URL fetched from MCP server subdomain")
-    display_priority: int = Field(0, description="Higher priority shows first")
-    is_featured: bool = Field(False, description="Show in featured section")
+    icon_url: str | None = Field(
+        default=None, description="Favicon URL fetched from MCP server subdomain"
+    )
+    display_priority: Int32 = Field(default=0, description="Higher priority shows first")
+    is_featured: bool = Field(default=False, description="Show in featured section")
 
     # LLM-generated marketplace detail content (use cases, how-it-works, FAQs).
     # Generated at publish time; absent until then (frontend falls back to generic copy).
@@ -205,21 +199,18 @@ class Integration(MongoDocument):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
 
-    @field_validator("clone_count", mode="before")
-    @classmethod
-    def coerce_clone_count(cls, v: int | None) -> int:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
-
     model_config = ConfigDict(extra="ignore", json_encoders={datetime: lambda v: v.isoformat()})
+
+    @model_validator(mode="after")
+    def _tools_are_named_once(self) -> "Integration":
+        names = [tool.name for tool in self.tools]
+        if len(names) != len(set(names)):
+            raise ValueError("an integration lists each tool once, by name")
+        return self
 
 
 class IntegrationUpdate(BaseModel):
-    """Typed ``$set`` surface for a custom integration edit.
-
-    Mirrors exactly the fields ``update_custom_integration`` writes; ``updated_at``
-    is passed explicitly because the repository does not auto-stamp this collection.
-    """
+    """The fields a custom integration edit sets (update_custom_integration); updated_at is stamped."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -227,32 +218,33 @@ class IntegrationUpdate(BaseModel):
     description: str | None = None
     is_public: bool | None = None
     mcp_config: MCPConfig | None = None
-    updated_at: datetime | None = None
 
 
 class CreatorInfo(BaseModel):
-    """Creator name/picture joined from the users collection in marketplace aggregations."""
+    """Creator name and picture joined from users in the marketplace reads."""
 
     name: str | None = None
     picture: str | None = None
 
 
 class IntegrationWithCreator(Integration):
-    """An integration enriched with joined creator info — the typed result of the
-    creator-lookup aggregations (public detail + community listings)."""
+    """An integration with its creator and clone count joined (public detail and community listings); creator is None once deleted."""
 
     creator: CreatorInfo | None = None
+    clone_count: int = Field(
+        default=0, description="Users other than the creator holding this integration"
+    )
 
 
 class UserIntegration(BaseModel):
     """
-    User integration document model for MongoDB 'user_integrations' collection.
+    User integration document model for the user_integrations table.
 
     Tracks which integrations a user has added to their workspace
     and their connection status.
     """
 
-    user_id: str = Field(..., description="User's MongoDB ObjectId as string")
+    user_id: str = Field(..., description="User's ObjectId as string")
     integration_id: str = Field(..., description="Reference to integration")
     status: IntegrationStatus = Field(
         IntegrationStatus.CREATED,
@@ -307,12 +299,12 @@ class ConnectOutcome(BaseModel):
     account: IntegrationAccount | None = None
 
 
-class UserIntegrationDocument(UserScopedDocument):
-    """Storage model for the ``user_integrations`` collection — one document per
-    ``(user_id, integration_id)`` (unique index). The Mongo ``_id`` (ObjectId) is
+class UserIntegrationDocument(OwnedDocument):
+    """Storage model for the ``user_integrations`` table — one row per
+    ``(user_id, integration_id)`` (unique index). The row id is
     incidental; access is always by the business pair."""
 
-    integration_id: str
+    integration_id: NonBlankStr
     status: IntegrationStatus = IntegrationStatus.CREATED
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     connected_at: datetime | None = None
@@ -324,6 +316,14 @@ class UserIntegrationDocument(UserScopedDocument):
     # GAIA id of the one tools act as when the caller names none.
     accounts: list[IntegrationAccount] = Field(default_factory=list)
     primary_account_id: str | None = None
+
+    @model_validator(mode="after")
+    def _accounts_are_distinct(self) -> "UserIntegrationDocument":
+        ids = [account.id for account in self.accounts]
+        provider_ids = [account.connected_account_id for account in self.accounts]
+        if len(ids) != len(set(ids)) or len(provider_ids) != len(set(provider_ids)):
+            raise ValueError("an account appears once, by its id and by the provider's")
+        return self
 
     def find_account(self, account_id: str) -> IntegrationAccount | None:
         """The account GAIA knows by account_id."""
@@ -414,15 +414,11 @@ class IntegrationResponse(BaseModel):
     # Creator info (populated via aggregation from users collection)
     creator: dict[str, str | None] | None = None
 
-    @field_validator("clone_count", mode="before")
     @classmethod
-    def coerce_clone_count(cls, v: int | None) -> int:
-        """Coerce None to 0 for clone_count."""
-        return v if v is not None else 0
-
-    @classmethod
-    def from_integration(cls, integration: Integration) -> "IntegrationResponse":
-        """Convert Integration model to response."""
+    def from_integration(
+        cls, integration: Integration, clone_count: int = 0
+    ) -> "IntegrationResponse":
+        """Convert Integration model to response; clone_count is known only for a marketplace read."""
         requires_auth = False
         auth_type = None
 
@@ -452,7 +448,7 @@ class IntegrationResponse(BaseModel):
             is_public=integration.is_public,
             created_by=integration.created_by,
             published_at=integration.published_at,
-            clone_count=integration.clone_count or 0,
+            clone_count=clone_count,
             slug=slug,
         )
 

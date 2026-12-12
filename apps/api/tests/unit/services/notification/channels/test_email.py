@@ -9,9 +9,9 @@ store are replaced with fakes that fail the test if the email path ever calls th
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 from itsdangerous import URLSafeSerializer
 from pydantic import ValidationError
@@ -42,14 +42,15 @@ from app.services.notification.channels import email as email_module
 from app.services.notification.channels.email import EmailChannelAdapter, PlainEmail
 from app.services.notification.unsubscribe import _SALT
 from app.services.notification_service import EMAIL_RENDERERS
-from app.utils.email_utils import normalize_email
 
-_USER_ID = "user-1"
+_USER_ID = "c6c289e49e9c05b214586038"
 _UNSUB_SECRET = "test-unsub-secret"
 _API_HOST = "https://api.test"
 _FRONTEND_URL = "https://app.test"
 _BRIEF_URL = "https://heygaia.link/brief42short"
-_EDITION_IMAGE_URL = "https://cdn.test/briefing/editions/user-1/briefing_daily_2026-10-14.png"
+_EDITION_IMAGE_URL = (
+    "https://cdn.test/briefing/editions/c6c289e49e9c05b214586038/briefing_daily_2026-10-14.png"
+)
 
 
 def _expected_unsubscribe_url(user_id: str) -> str:
@@ -115,7 +116,7 @@ _NOW = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
 _STORED_BRIEF = BriefingModel(
     id=_BRIEF_ID,
     user_id=_USER_ID,
-    date="2026-10-14",
+    date=date(2026, 10, 14),
     payload=_BRIEF,
     edition=EditionRender(key=_EDITION_KEY),
 )
@@ -433,43 +434,8 @@ class TestDeliverSkips:
 
         assert status.skipped is True
         assert status.status == NotificationStatus.FAILED
-        assert status.error_message == "email: no email address on file"
+        assert status.error_message == "email: no user on file"
         assert status.channel_type == NotificationChannel.EMAIL
-        assert not route.called
-
-    async def test_skips_when_user_has_no_email(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(id=_USER_ID, email=None)
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        assert status.skipped is True
-        assert status.error_message == "email: no email address on file"
-        assert not route.called
-
-    async def test_skips_when_email_is_not_a_valid_address(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(id=_USER_ID, email="not-an-address")
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        assert status.skipped is True
-        assert status.error_message == "email: no email address on file"
-        assert not route.called
-
-    async def test_a_missing_address_is_never_replaced_by_a_placeholder(
-        self, user_on_file: AsyncMock, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A missing address yields the empty string, never a placeholder."""
-        user_on_file.return_value = UserDocument(id=_USER_ID, email=None)
-        normalizer = MagicMock(side_effect=normalize_email)
-        monkeypatch.setattr(email_module, "normalize_email", normalizer)
-        route = _mock_send()
-
-        status = await _adapter().deliver(_content(), _USER_ID)
-
-        normalizer.assert_called_once_with("")
-        assert status.skipped is True
         assert not route.called
 
     async def test_reads_the_user_by_id(self, user_on_file: AsyncMock) -> None:
@@ -513,16 +479,6 @@ class TestDeliverRequestShape:
         headers = _sent_body(route)["headers"]
         assert headers == _expected_unsubscribe_headers("another-user")
         assert headers["List-Unsubscribe"] != _UNSUB_HEADERS["List-Unsubscribe"]
-
-    async def test_mailto_address_is_normalized(self, user_on_file: AsyncMock) -> None:
-        user_on_file.return_value = UserDocument(
-            id=_USER_ID, email="mailto:Someone@Example.com?subject=hi"
-        )
-        route = _mock_send()
-
-        await _adapter().deliver(_content(), _USER_ID)
-
-        assert _sent_body(route)["to"] == ["someone@example.com"]
 
     async def test_missing_title_and_body_fall_back_to_defaults(self) -> None:
         route = _mock_send()

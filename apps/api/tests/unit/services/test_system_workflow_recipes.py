@@ -163,7 +163,7 @@ async def test_installing_a_recipe_stores_it_against_the_workflow_as_provisioned
         playbook_id=stored.playbook_id,
     )
     assert stored.workflow_hash == workflow_hash("Send a reminder.", steps)
-    assert stored.authored_run == "recipe:calendar:meeting_reminder"
+    assert stored.authored_run_id is None
     expected = SYSTEM_RECIPES["calendar:meeting_reminder"]()
     assert (
         PlaybookBody.model_validate(stored.model_dump(include=set(PlaybookBody.model_fields)))

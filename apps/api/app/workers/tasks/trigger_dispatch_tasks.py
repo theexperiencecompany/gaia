@@ -6,7 +6,7 @@ imports the trigger stack back (to tear subscriptions down) — calling it from 
 would close a real import cycle. Handing the work to a task cuts it, since the handler
 only needs a task name.
 
-It also keeps the webhook path fast (a Mongo scan across every subscriber can't delay
+It also keeps the webhook path fast (a Postgres scan across every subscriber can't delay
 the workflow queueing that follows) and lands failures in their own wide-event boundary
 instead of a handler's.
 
@@ -15,18 +15,18 @@ inside process_event, after handler normalization, with the trigger names handle
 """
 
 import asyncio
-from typing import Any
 
 from app.services.triggers.subscription_dispatch import dispatch_to_subscribed_todos
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
 
 
 async def dispatch_todo_subscriptions(
-    ctx: dict[str, Any],  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
+    ctx: ArqJobContext,  # noqa: ARG001 -- ARQ injects ctx positionally into every registered task
     trigger_names: list[str],
     trigger_id: str | None,
     user_id: str | None,
-    payload: dict[str, Any],
+    payload: dict[str, object],
 ) -> str:
     """Run every subscribed todo's action for one fired trigger.
 

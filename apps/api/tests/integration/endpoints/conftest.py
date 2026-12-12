@@ -3,14 +3,17 @@
 Drives the router over ASGITransport with its external seams (provider
 credentials service, instance and local repositories, startup-validation seed
 checks) rebound to in-memory fakes via monkeypatch on the endpoint module own
-namespace, so no test touches Mongo or Redis. Fakes mirror the real APIs
+namespace, so no test touches Postgres or Redis. Fakes mirror the real APIs
 (admin_exists, find_by_key and upsert_value, resolve, upsert, delete, invalidate).
 
 HTTP probes use respx, the repo-wide pattern for mocking httpx.
 """
 
+from collections.abc import AsyncIterator
+
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import JsonValue
 import pytest
 
 from app.api.v1.dependencies.oauth_dependencies import get_current_user
@@ -20,7 +23,12 @@ from app.api.v1.endpoints.setup_composio import router as setup_composio_router
 from app.api.v1.endpoints.setup_composio_toolkits import router as setup_composio_toolkits_router
 from app.config.settings import settings
 from app.constants.auth import InstanceRole, RegistrationPolicy
-from app.constants.providers import PROVIDER_FEATURES, CredentialSource, ProviderFeature
+from app.constants.providers import (
+    PROVIDER_FEATURES,
+    CredentialProviderName,
+    CredentialSource,
+    ProviderFeature,
+)
 from app.core.exception_handlers import register_exception_handlers
 from app.db.repositories.instance_settings import instance_settings_repository
 from app.models.auth_models import LocalCredentialDocument
@@ -52,7 +60,7 @@ class FakeProviderService:
     async def resolve(self, provider: str) -> ProviderConfig | None:
         return self.configs.get(provider)
 
-    async def inspect(self, provider: str) -> CredentialResolution:
+    async def inspect(self, provider: CredentialProviderName) -> CredentialResolution:
         """Mirrors the real precedence: a saved config wins over the environment."""
         from_env = env_config(provider)
         if stored := self.configs.get(provider):
@@ -101,13 +109,13 @@ class FakeInstanceSettings:
         self.reset()
 
     def reset(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)
         return None if value is None else InstanceSettingsDocument(key=key, value=value)
 
-    async def set_value(self, key: str, value: dict[str, object]) -> None:
+    async def set_value(self, key: str, value: dict[str, JsonValue]) -> None:
         self.values[key] = value
 
 
@@ -201,14 +209,14 @@ def _client(
 
 
 @pytest.fixture
-async def client() -> AsyncClient:
+async def client() -> AsyncIterator[AsyncClient]:
     """Authed as the instance admin against a minimal app mounting the router."""
     async with _client(authenticated=True) as c:
         yield c
 
 
 @pytest.fixture
-async def nonadmin_client() -> AsyncClient:
+async def nonadmin_client() -> AsyncIterator[AsyncClient]:
     """Authed as a member account, which may not administer the instance."""
     async with _client(
         authenticated=True, user_id=NON_ADMIN_USER_ID, role=InstanceRole.MEMBER
@@ -217,7 +225,7 @@ async def nonadmin_client() -> AsyncClient:
 
 
 @pytest.fixture
-async def anon_client() -> AsyncClient:
+async def anon_client() -> AsyncIterator[AsyncClient]:
     """Client with no auth override — proves which routes are public."""
     async with _client(authenticated=False) as c:
         yield c

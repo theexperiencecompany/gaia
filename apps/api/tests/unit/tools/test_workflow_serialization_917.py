@@ -53,7 +53,6 @@ def _workflow() -> Workflow:
             cron_expression="0 9 * * *",
             next_run=datetime.now(UTC) + timedelta(hours=12),
         ),
-        scheduled_at=datetime.now(UTC) + timedelta(hours=12),
     )
 
 

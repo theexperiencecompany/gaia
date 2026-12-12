@@ -106,7 +106,8 @@ async def hold_for_brief(user_id: str, source: HeldSource, texts: Iterable[str])
                 PendingBriefItemDocument(
                     user_id=user_id,
                     source=source.kind,
-                    source_id=source.id,
+                    workflow_id=source.id if source.kind is BriefItemSource.WORKFLOW else None,
+                    todo_id=source.id if source.kind is BriefItemSource.TODO else None,
                     source_title=source.title,
                     conversation_id=source.conversation_id,
                     text=stripped,

@@ -6,6 +6,7 @@ message, as one structured answer. The day-zero hello is still a silent agent tu
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 
 from app.agents.prompts.brief_fact_prompts import FACT_LINES_NOTE
 from app.agents.prompts.comms_prompts import GAIA_PERSONA, GAIA_VOICE
@@ -469,7 +470,7 @@ class VoiceSituation:
 
 def build_briefing_voice_prompt(
     *,
-    date_local: str,
+    date_local: date,
     blocks: VoicePromptBlocks,
     situation: VoiceSituation,
     recent: RecentLines,
@@ -588,7 +589,7 @@ _SERIES_TOTAL = value_slot_text(SlotKind.SERIES, SERIES_PLACEHOLDER, SeriesField
 
 
 def build_weekly_voice_prompt(
-    *, date_local: str, blocks: VoicePromptBlocks, recent: RecentLines, fence: str, goodbye: bool
+    *, date_local: date, blocks: VoicePromptBlocks, recent: RecentLines, fence: str, goodbye: bool
 ) -> str:
     """Voice pass over the week's code-built facts: what moved, what waits, and the week ahead.
 

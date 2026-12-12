@@ -7,6 +7,13 @@ import pytest
 from app.constants.user_activity import ActivityStatus
 from app.models.user_models import AuthenticatedUser
 from tests.unit.services.conversation.log_helpers import EMPTY
+from tests.workflow_run_ledger import RunLedger
+
+
+@pytest.fixture(autouse=True)
+def _fires_write_no_ledger(run_ledger: RunLedger) -> RunLedger:
+    """Every worker suite runs fires, so each test gets the ledger stand-in."""
+    return run_ledger
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +81,7 @@ def _free_conversation():
     """Default every workflow fire to "nothing else runs in this conversation".
 
     A fire is admitted to its workflow's conversation before it spends anything, so
-    without this every existing test would reach Mongo for the conversation and its
+    without this every existing test would reach the database for the conversation and its
     log, and Redis for the admission key. The overlap tests patch the same seams to
     say it is busy.
     """

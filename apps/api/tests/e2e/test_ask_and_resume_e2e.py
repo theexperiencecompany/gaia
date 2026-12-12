@@ -5,8 +5,8 @@ chat app it was sent to that the chat agent passes on, or connecting the integra
 continues the run that asked, on its own executor thread.
 
 Real: the worker's run step and tasks, the todo's chat, the executor lock and stream on Redis,
-both compiled graphs on the Postgres checkpointer, the waits collection and the notifications
-on real Mongo, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
+both compiled graphs on the Postgres checkpointer, the waits table and the notifications
+on real Postgres, the wait-met jobs read off the real ARQ queue. Substituted: both graphs' model
 (scripted), the tool store, the memory engine and the WebSocket fan-out (recorded).
 
 Not exercised: a real LLM (so not whether a real chat agent picks the right open item), a real
@@ -25,8 +25,8 @@ from uuid import uuid4
 
 from arq.connections import ArqRedis
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.prompts.wait_prompts import QUESTION_ANSWERED_LEAD
 from app.constants.chat import ConversationSource
@@ -37,11 +37,14 @@ from app.constants.waits import (
     WaitCondition,
     WaiterKind,
 )
+from app.db.repositories.notifications import notification_repository
 from app.db.repositories.todos import todo_repository
+from app.db.repositories.waits import wait_repository
 from app.models.conversation_log_models import Reply, TodoWoke, WorkFinished, WorkOutcome
 from app.models.conversation_send_models import SendMessageRequest
 from app.models.jev_models import JevDecisionsResponse, JevNoulAnswer
 from app.models.user_models import AuthenticatedUser
+from app.models.wait_models import WaitDocument
 from app.models.workflow_models import TriggerType
 from app.services.conversation.send import submit_message
 from app.services.delivery.chat_channel import ChatChannel
@@ -65,7 +68,7 @@ from tests.e2e.test_tracked_todo_chat_e2e import (
 
 pytestmark = [
     pytest.mark.e2e,
-    pytest.mark.usefixtures("conversation_indexes", "offline_todo_seams", "mongo_db"),
+    pytest.mark.usefixtures("offline_todo_seams"),
 ]
 
 QUESTION = "Share the Hospitality Program Tasks database with GAIA, or tell me which one to use?"
@@ -127,12 +130,8 @@ async def _bot_says(conversation_id: str, user_id: str) -> list[str]:
     return [e.text for e in await replayed(conversation_id, user_id) if isinstance(e, Reply)]
 
 
-async def _questions(mongo_db: AsyncIOMotorDatabase, user_id: str) -> list[dict[str, Any]]:
-    return (
-        await mongo_db["waits"]
-        .find({"user_id": user_id, "condition": WaitCondition.QUESTION_ANSWERED.value})
-        .to_list(None)
-    )
+async def _questions(user_id: str) -> list[WaitDocument]:
+    return await wait_repository.find_open(user_id, WaitCondition.QUESTION_ANSWERED)
 
 
 async def _finished_work(conversation_id: str, user_id: str) -> list[WorkFinished]:
@@ -167,7 +166,7 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         due = datetime.now(UTC)
@@ -183,9 +182,9 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         async with open_stack(executor=[_ask(), *executor_run(SYNCED)], comms=comms) as stack:
             with _paid():
                 first = await execute_tracked_todo({}, todo_id, scheduled_for=occurrence_stamp(due))
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             asked = await _finished_work(conversation_id, owner.user_id)
-            questions = await _questions(mongo_db, owner.user_id)
+            questions = await _questions(owner.user_id)
             threads_when_asked = await stack.threads_of(conversation_id)
             model_calls_when_asked = len(stack.executor_model.chat_messages_log)
 
@@ -212,13 +211,13 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
             True,
         )
         (question,) = questions
-        assert (question["waiter"], question["waiter_id"], question["subject_id"]) == (
-            WaiterKind.TODO.value,
+        assert (question.waiter, question.waiter_id, question.subject_id) == (
+            WaiterKind.TODO,
             todo_id,
             conversation_id,
         )
         # The question reached the user once, on the approvals' path (in the app here).
-        (note,) = await mongo_db["notifications"].find({"user_id": owner.user_id}).to_list(None)
+        (note,) = await notification_repository.list_for_user(owner.user_id)
         assert QUESTION in str(note)
         assert held == f"asking:{todo_id}"
         assert model_calls_while_held == model_calls_when_asked
@@ -232,7 +231,7 @@ class TestATodoRunThatAsksWaitsForTheAnswer:
         # And it finished, the question closed.
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
+        assert await _questions(owner.user_id) == []
 
 
 class TestConnectingTheIntegrationContinuesTheRun:
@@ -240,7 +239,7 @@ class TestConnectingTheIntegrationContinuesTheRun:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         todo_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -253,7 +252,7 @@ class TestConnectingTheIntegrationContinuesTheRun:
         ) as stack:
             with _paid():
                 await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
 
             # Connecting Notion reports the wait met, as the integration status writer does.
@@ -282,8 +281,8 @@ class TestConnectingTheIntegrationContinuesTheRun:
         )
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
-        assert await mongo_db["waits"].count_documents({"user_id": owner.user_id}) == 0
+        assert await _questions(owner.user_id) == []
+        assert await wait_repository.count_for_user(owner.user_id) == 0
 
 
 class TestAReplyInTheChatAppContinuesTheRun:
@@ -291,7 +290,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         todo_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -304,10 +303,10 @@ class TestAReplyInTheChatAppContinuesTheRun:
         ) as stack:
             with _paid(), _told_in_telegram():
                 await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            conversation_id = (await _chat_of(mongo_db, todo_id))["conversation_id"]
+            conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
             threads_when_asked = await stack.threads_of(conversation_id)
-            (question,) = await _questions(mongo_db, owner.user_id)
-            _aim_answer(stack, 1, str(question["_id"]))
+            (question,) = await _questions(owner.user_id)
+            _aim_answer(stack, 1, question.id)
 
             telegram = await _reply_in_telegram(owner, ANSWER)
             (wake,) = await _jobs(worker_pool, "execute_tracked_todo")
@@ -326,13 +325,13 @@ class TestAReplyInTheChatAppContinuesTheRun:
         assert threads_after[executor_thread] == threads_when_asked[executor_thread]
         finished = await _finished_work(conversation_id, owner.user_id)
         assert [(w.outcome, w.report) for w in finished][-1] == (WorkOutcome.DONE, SYNCED)
-        assert await _questions(mongo_db, owner.user_id) == []
+        assert await _questions(owner.user_id) == []
 
     async def test_with_two_open_questions_the_answer_reaches_the_one_the_agent_named(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
+        pg_engine: AsyncEngine,
         worker_pool: ArqRedis,
     ) -> None:
         first_id = await _new_due_tracked_todo(owner, datetime.now(UTC))
@@ -347,9 +346,7 @@ class TestAReplyInTheChatAppContinuesTheRun:
                     doc = await todo_repository.get_by_id(todo_id)
                     assert doc is not None
                     await _execute_on_executor(doc, user_data=owner, user_tz=Timezone.utc())
-            asked = {
-                q["waiter_id"]: str(q["_id"]) for q in await _questions(mongo_db, owner.user_id)
-            }
+            asked = {q.waiter_id: q.id for q in await _questions(owner.user_id)}
             _aim_answer(stack, 2, asked[second_id])
 
             telegram = await _reply_in_telegram(owner, "the work one")
@@ -362,5 +359,5 @@ class TestAReplyInTheChatAppContinuesTheRun:
         assert wake[0] == second_id
         assert wake[1].payload["answer"] == "the work one"
         assert ran == f"success:{second_id}"
-        (still_open,) = await _questions(mongo_db, owner.user_id)
-        assert (still_open["waiter_id"], still_open["subject_name"]) == (first_id, QUESTION)
+        (still_open,) = await _questions(owner.user_id)
+        assert (still_open.waiter_id, still_open.subject_name) == (first_id, QUESTION)

@@ -33,6 +33,13 @@ DOC = "tools/lints/README.md#mutation-pragmas"
 
 _PRAGMA = re.compile(r"#\s*pragma:.*no mutate")
 _CONTEXT_TOKENS = frozenset({"start", "end", "block"})
+#: mutmut refuses to parse a file whose start/end blocks do not pair, so none of it is mutated.
+_UNPAIRED = {
+    "start": "a 'no mutate start' inside a block that never ended",
+    "end": "a 'no mutate end' with no open 'no mutate start'",
+}
+_NEVER_ENDED = "a 'no mutate start' with no 'no mutate end' after it"
+_PAIR_FIX = "pair every '# pragma: no mutate start' with one '# pragma: no mutate end'"
 _ONLY_CLOSERS = re.compile(r"^[\s)\]},]*$")
 # A name or attribute argument holds nothing mutmut mutates on its own line.
 _PLAIN_ARGUMENT = re.compile(r"^\s*(\w+=)?[\w.]+,?\s*$")
@@ -123,6 +130,7 @@ def _scan(path: Path) -> list[Violation]:
     stack: list[_Open] = []
     previous: tokenize.TokenInfo | None = None
     in_block = False
+    block_start = 0
     violations: list[Violation] = []
     for tok in tokenize.generate_tokens(io.StringIO(source).readline):
         if tok.type == tokenize.OP and tok.string in _OPENERS:
@@ -132,16 +140,24 @@ def _scan(path: Path) -> list[Violation]:
         elif tok.type == tokenize.OP and tok.string in _CLOSERS and stack:
             stack.pop()
         elif tok.type == tokenize.COMMENT and _PRAGMA.search(tok.string):
-            if not stack and _pragma_token(tok.string) in {"start", "end"}:
-                in_block = _pragma_token(tok.string) == "start"
-            reason = _misplaced(tok, stack, lines[tok.start[0] - 1])
+            token = _pragma_token(tok.string)
+            reason = None
+            if not stack and token in {"start", "end"}:
+                if (token == "start") == in_block:
+                    reason = _UNPAIRED[token]
+                in_block = token == "start"
+                if token == "start":
+                    block_start = tok.start[0]
+            reason = reason or _misplaced(tok, stack, lines[tok.start[0] - 1])
             if reason is not None:
                 violations.append(
                     Violation(
                         path=path,
                         line=tok.start[0],
                         detail=reason,
-                        fix=(
+                        fix=_PAIR_FIX
+                        if reason in _UNPAIRED.values()
+                        else (
                             "put the pragma on the line where the mutated expression starts "
                             "(a call's first line for its arguments), or wrap the whole "
                             "statement in '# pragma: no mutate start' / '# pragma: no mutate end'"
@@ -150,6 +166,10 @@ def _scan(path: Path) -> list[Violation]:
                 )
         if tok.type not in {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE}:
             previous = tok
+    if in_block:
+        violations.append(
+            Violation(path=path, line=block_start, detail=_NEVER_ENDED, fix=_PAIR_FIX)
+        )
     return violations
 
 

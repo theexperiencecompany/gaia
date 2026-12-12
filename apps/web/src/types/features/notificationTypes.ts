@@ -1,6 +1,7 @@
 import type {
   ActionExecutionResponse,
   NotificationActionView,
+  NotificationChannelView,
 } from "@shared/api/generated";
 
 export type {
@@ -84,10 +85,13 @@ export enum BulkActions {
   ARCHIVE = "archive",
 }
 
+/** A channel a notification is delivered on, as the API names it. */
+export type DeliveryChannelType = NotificationChannelView["channel_type"];
+
 // Hook options
 export interface UseNotificationsOptions {
   status?: SharedNotificationStatus;
   limit?: number;
   offset?: number;
-  channel_type?: string;
+  channel_type?: DeliveryChannelType;
 }

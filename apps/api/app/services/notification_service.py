@@ -1,5 +1,6 @@
 from fastapi import Request
 
+from app.constants.notifications import DeliveryChannelType
 from app.models.notification.notification_models import (
     ActionResult,
     BulkActions,
@@ -67,7 +68,7 @@ class NotificationService:
         self,
         user_id: str,
         status: NotificationStatus | None = None,
-        channel_type: str | None = None,
+        channel_type: DeliveryChannelType | None = None,
     ) -> int:
         return await self.orchestrator.storage.get_notification_count(user_id, status, channel_type)
 
@@ -76,7 +77,9 @@ class NotificationService:
     ) -> dict[str, bool]:
         return await self.orchestrator.bulk_actions(notification_ids, user_id, action)
 
-    async def mark_all_read(self, user_id: str, channel_type: str | None = None) -> int:
+    async def mark_all_read(
+        self, user_id: str, channel_type: DeliveryChannelType | None = None
+    ) -> int:
         return await self.orchestrator.mark_all_read(user_id, channel_type=channel_type)
 
     # WebSocket management

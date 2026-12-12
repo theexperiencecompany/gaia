@@ -26,7 +26,6 @@ from app.models.onboarding_models import (
     InboxTriageOutput,
     ProfileCardDesign,
     SocialProfile,
-    UserProfileMetadata,
     WritingStyleExampleBlocks,
     WritingStyleProfile,
 )
@@ -44,7 +43,7 @@ from app.services.onboarding.intelligence_service import (
 )
 
 MODULE = "app.services.onboarding.intelligence_service"
-USER = "user-42"
+USER = "6d894aa3ee802549d7f340e7"
 
 
 def _ctx(**overrides: Any) -> OnboardingContext:
@@ -470,7 +469,7 @@ class TestPersistSocialProfiles:
 
     async def test_a_write_failure_is_swallowed(self) -> None:
         with patch(f"{MODULE}.user_repository") as repo:
-            repo.set_social_profiles_if_unset = AsyncMock(side_effect=RuntimeError("mongo"))
+            repo.set_social_profiles_if_unset = AsyncMock(side_effect=RuntimeError("db"))
             await _persist_social_profiles(USER, [SocialProfile(platform="x", url="u")])
 
 
@@ -518,7 +517,7 @@ class TestPersistProfiles:
 
     async def test_a_write_failure_is_swallowed(self) -> None:
         with patch(f"{MODULE}.user_repository") as repo:
-            repo.set_writing_style_and_triage = AsyncMock(side_effect=RuntimeError("mongo"))
+            repo.set_writing_style_and_triage = AsyncMock(side_effect=RuntimeError("db"))
             await _persist_profiles(USER, _style(), None)
 
 
@@ -530,10 +529,6 @@ class TestPersistProfiles:
 @pytest.fixture
 def holo_stack() -> Any:
     with (
-        patch(
-            f"{MODULE}.get_user_metadata",
-            AsyncMock(return_value=UserProfileMetadata(account_number=1, member_since="2026")),
-        ),
         patch(
             f"{MODULE}.generate_profile_card_design",
             return_value=ProfileCardDesign(
@@ -552,34 +547,29 @@ def holo_stack() -> Any:
 class TestRunHoloCard:
     async def test_saves_the_generated_card(self, holo_stack: Any) -> None:
         _, save = holo_stack
-        user = UserDocument(id=USER)
-        with patch(
-            f"{MODULE}.get_user_metadata",
-            AsyncMock(return_value=UserProfileMetadata(account_number=1, member_since="2026")),
-        ) as metadata:
-            assert await _run_holo_card(_ctx(), user, []) is True
+        user = UserDocument(email="user@example.com", id=USER)
+        assert await _run_holo_card(_ctx(), user, []) is True
 
         args = save.await_args.args
         assert args[0] == USER
         assert args[1].house == "mistgrove"
         assert args[1].personality_phrase == "a phrase"
-        # Both the id and the already-loaded document: without the document the
-        # lookup re-reads Mongo, without the id it reads the wrong person.
-        metadata.assert_awaited_once_with(USER, user=user)
 
     async def test_done_line_reports_each_phase_duration(self, holo_stack: Any) -> None:
         """Each duration is the rounded difference of its own bracket, the only trace of where time goes."""
-        clock = [0.0, 10.0, 10.5, 20.0, 21.2345, 30.0, 30.75, 31.0]
+        clock = [0.0, 20.0, 21.2345, 30.0, 30.75, 31.0]
         with (
             patch(f"{MODULE}.time.monotonic", side_effect=clock),
             patch(f"{MODULE}.log") as log,
         ):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is True
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is True
+            )
 
         done = [c for c in log.info.call_args_list if "holo_card done" in c.args[0]]
         assert len(done) == 1
         kwargs = done[0].kwargs
-        assert kwargs["meta_duration_s"] == 0.5
         assert kwargs["phrase_bio_duration_s"] == 1.23
         assert kwargs["save_duration_s"] == 0.75
         assert kwargs["duration_s"] == 31.0
@@ -602,7 +592,7 @@ class TestRunHoloCard:
                 ),
                 clarify_answers=[{"kind": "goal", "value": "grow the team"}],
             ),
-            UserDocument(id=USER),
+            UserDocument(email="user@example.com", id=USER),
             [SocialProfile(platform="x", url="u1")],
         )
 
@@ -623,7 +613,9 @@ class TestRunHoloCard:
             EmailSummary(sender=f"s{i}@x.com", subject="s", why_important="w") for i in range(6)
         ]
         await _run_holo_card(
-            _ctx(triage=_triage(important_emails=emails)), UserDocument(id=USER), []
+            _ctx(triage=_triage(important_emails=emails)),
+            UserDocument(email="user@example.com", id=USER),
+            [],
         )
 
         summary = content.await_args.args[1]
@@ -634,7 +626,7 @@ class TestRunHoloCard:
         content, _ = holo_stack
         await _run_holo_card(
             _ctx(clarify_answers=[{"kind": "goal", "value": "   "}]),
-            UserDocument(id=USER),
+            UserDocument(email="user@example.com", id=USER),
             [],
         )
 
@@ -645,27 +637,35 @@ class TestRunHoloCard:
     ) -> None:
         content, _ = holo_stack
         await _run_holo_card(
-            _ctx(clarify_answers=[{"value": "some note"}]), UserDocument(id=USER), []
+            _ctx(clarify_answers=[{"value": "some note"}]),
+            UserDocument(email="user@example.com", id=USER),
+            [],
         )
 
         assert "Context: some note" in content.await_args.args[1]
 
     async def test_absent_signals_produce_an_empty_summary(self, holo_stack: Any) -> None:
         content, _ = holo_stack
-        await _run_holo_card(_ctx(), UserDocument(id=USER), [])
+        await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
 
         assert content.await_args.args[1] == ""
 
     async def test_a_failed_card_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
         # The caller links the public card page off this; a card that never got
         # persisted 404s there.
-        with patch(f"{MODULE}.get_user_metadata", AsyncMock(side_effect=RuntimeError("mongo"))):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
+        with patch(f"{MODULE}.generate_profile_card_design", side_effect=ValueError("bad design")):
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is False
+            )
 
     async def test_a_failed_save_reports_itself_as_not_viewable(self, holo_stack: Any) -> None:
-        # The card only becomes viewable once its content lands in Mongo.
+        # The card only becomes viewable once its content lands in Postgres.
         with patch(
             f"{MODULE}.user_repository.save_personalization",
-            AsyncMock(side_effect=RuntimeError("mongo")),
+            AsyncMock(side_effect=RuntimeError("db")),
         ):
-            assert await _run_holo_card(_ctx(), UserDocument(id=USER), []) is False
+            assert (
+                await _run_holo_card(_ctx(), UserDocument(email="user@example.com", id=USER), [])
+                is False
+            )

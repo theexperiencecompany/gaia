@@ -859,7 +859,6 @@ const workflowCreatedFixture: WorkflowCreatedData = {
   trigger_config: {
     type: "schedule",
     cron_expression: "0 8 * * 1-5",
-    enabled: true,
     timezone: null,
     trigger_name: null,
   },

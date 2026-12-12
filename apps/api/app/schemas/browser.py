@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.constants.browser import (
     BrowserEventKind,
+    BrowserLoginSource,
     BrowserSessionStatus,
     HandoffDecision,
     HandoffMode,
@@ -19,6 +20,7 @@ from app.constants.browser import (
     LiveViewCloseCode,
     SensitiveCategory,
 )
+from app.constants.chat import ConversationSource
 from app.schemas.common import ResponseModel
 from app.utils.sites import site_of
 from shared.py.analytics.catalog.properties import Identifier
@@ -129,7 +131,7 @@ class BrowserTaskResponse(BaseModel):
     steps: int
     created_at: datetime | None
     conversation_id: str
-    source: str
+    source: ConversationSource | None
     frames: list[BrowserTaskFrame] = Field(
         description="Recap frames (screenshot + caption), in order."
     )
@@ -189,7 +191,7 @@ class BrowserLoginResponse(BaseModel):
     expires_at: datetime | None
     # Provenance, present only for logins the CLI imported: source is a
     # BrowserLoginSource value ("import"); the time comes from updated_at.
-    source: str | None
+    source: BrowserLoginSource | None
     source_browser: str | None
     source_ip: str | None
 

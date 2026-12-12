@@ -9,6 +9,7 @@ from prometheus_client import REGISTRY
 import pytest
 
 from app.constants.chat import ConversationSource
+from app.constants.platform_links import Platform
 from app.models.bot_models import BotChatRequest, BotDelivery, BotSessionDocument, PartialReply
 from app.models.calendar_models import GoogleCalendarEventDateTime
 from app.models.chat_models import ConversationModel
@@ -22,7 +23,7 @@ from app.models.conversation_send_models import (
 )
 from app.models.message_models import FileData, SelectedCalendarEventData
 from app.models.user_models import AuthenticatedUser
-from app.services.conversation.ports import Appended
+from app.services.conversation.ports import Alongside, Appended
 from app.services.conversation.send import (
     submit_barge_in,
     submit_bot_message,
@@ -61,19 +62,26 @@ CALENDAR_EVENT = SelectedCalendarEventData(
 
 
 class OpenedOnlyLog(InMemoryConversationLog):
-    """The in-memory log that, like Mongo's, refuses an append to a conversation nobody created."""
+    """The in-memory log that, like the real log, refuses an append to a conversation nobody created."""
 
     def __init__(self, clock: Callable[[], datetime]) -> None:
         super().__init__(clock)
         self.opened: set[str] = set()
-        # Whose name each accepted append was written under; Mongo scopes every write by it.
+        # Whose name each accepted append was written under; the real log scopes every write by it.
         self.writers: list[str] = []
 
-    async def append(self, conversation_id: str, user_id: str, entry: Entry) -> Appended:
+    async def append(
+        self,
+        conversation_id: str,
+        user_id: str,
+        entry: Entry,
+        *,
+        alongside: Alongside | None = None,
+    ) -> Appended:
         if conversation_id not in self.opened:
             raise ConversationNotFoundError(message=f"conversation {conversation_id} is missing")
         self.writers.append(user_id)
-        return await super().append(conversation_id, user_id, entry)
+        return await super().append(conversation_id, user_id, entry, alongside=alongside)
 
 
 async def _no_lapse() -> None:
@@ -114,11 +122,17 @@ def _world(effects: RecordingEffects) -> Iterator[World]:
     runtime = Runtime(effects=effects, make_log=make_log)
     log = holder[0]
 
+    def assert_opened(conversation_id: str) -> None:
+        assert conversation_id in log.opened, "an upload was attached to a missing conversation"
+
     async def create(model: ConversationModel, _user: AuthenticatedUser, **_: object) -> None:
         log.opened.add(model.conversation_id)
 
     files = MagicMock()
-    files.attach_uploads = AsyncMock()
+    # An upload is attached only to a conversation that exists, so record whether it did.
+    files.attach_uploads = AsyncMock(
+        side_effect=lambda _ids, _user, conversation_id: assert_opened(conversation_id)
+    )
     files.get_uploads = AsyncMock(return_value=[UPLOAD])
     bots = MagicMock()
     bots.get_or_create_session = AsyncMock(return_value=CONVERSATION)
@@ -225,10 +239,11 @@ async def test_a_first_send_opens_the_conversation_logs_the_message_titles_and_c
         artifacts_unseeded=True,
     )
     world.adopt.assert_awaited_once_with(USER, CONVERSATION)
-    # Once on the send that found no conversation, once on the retry after opening it.
-    uploads = [call(["f1"], USER, CONVERSATION)] * 2
-    assert world.files.attach_uploads.await_args_list == uploads
-    assert world.files.get_uploads.await_args_list == uploads
+    # Read on the send that found no conversation and on the retry after opening it; attached
+    # only by the append that landed, since an upload names a conversation that must exist.
+    upload = call(["f1"], USER, CONVERSATION)
+    assert world.files.get_uploads.await_args_list == [upload] * 2
+    assert world.files.attach_uploads.await_args_list == [upload]
     world.title.assert_called_once_with(CONVERSATION, world.user, message)
     world.spawn.assert_called_once_with("title-coroutine", name="conversation-title")
     world.capture.assert_called_once_with(
@@ -380,7 +395,9 @@ async def test_a_bot_message_lands_in_its_session_under_its_platform_message_id(
             source="telegram", has_files=True, stream_id="telegram:77", is_retry=False
         ),
     )
-    world.token.assert_called_once_with(user_id=USER, platform="telegram", platform_user_id="pu1")
+    world.token.assert_called_once_with(
+        user_id=USER, platform=Platform.TELEGRAM, platform_user_id="pu1"
+    )
 
 
 async def test_a_bot_message_into_a_session_still_owing_a_cut_reply_follows_from_its_cursor(
@@ -393,7 +410,7 @@ async def test_a_bot_message_into_a_session_still_owing_a_cut_reply_follows_from
     session = BotSessionDocument(
         session_key=f"telegram:{CONVERSATION}",
         conversation_id=CONVERSATION,
-        platform="telegram",
+        platform=Platform.TELEGRAM,
         platform_user_id="pu1",
         delivery=cut,
     )

@@ -11,9 +11,12 @@ recipient should see and nothing else: no ids, no thread ids, no addresses, no
 raw canvas.
 """
 
+import base64
 from dataclasses import dataclass
+import datetime as dt
 from datetime import UTC, datetime
 from enum import StrEnum
+import hashlib
 from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import (
@@ -21,12 +24,14 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
 
 from app.constants.briefing import BriefingKind
-from app.models.document_models import MongoDocument, UserScopedDocument
+from app.models.document_models import OwnedDocument, StoredDocument
+from app.models.field_types import Int64, NonBlankStr
 from app.models.message_models import SafePathId
 from app.models.openui_artifact_models import ArtifactKind
 from app.models.workflow_execution_models import WorkflowExecutionStatus
@@ -80,6 +85,33 @@ class WorkspaceFileTarget(BaseModel):
 
 #: One of the owner's things a link points at, told apart by its type.
 LinkTarget = Annotated[RecordTarget | WorkspaceFileTarget, Field(discriminator="type")]
+
+
+#: 10 base32 characters (50 bits) of the target's hash: unique per owner, short enough to copy whole.
+SHORT_ID_LENGTH = 10
+LINK_TARGET_ADAPTER: TypeAdapter[LinkTarget] = TypeAdapter(LinkTarget)
+
+
+def target_short_id(target: LinkTarget) -> str:
+    """Return the id a placeholder stands for a target by: the same for a target every time."""
+    digest = hashlib.sha256(LINK_TARGET_ADAPTER.dump_json(target)).digest()
+    return base64.b32encode(digest).decode().lower()[:SHORT_ID_LENGTH]
+
+
+class DeletedTarget(BaseModel):
+    """What a link points at once its owner deleted the target: its kind, the key cleared."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    type: ShortLinkTargetType
+    #: A deleted chat's file keeps its path; only the chat's key is cleared.
+    path: str | None = None
+
+    @model_validator(mode="after")
+    def _only_a_workspace_file_keeps_a_path(self) -> "DeletedTarget":
+        if self.path is not None and self.type is not ShortLinkTargetType.WORKSPACE_FILE:
+            raise ValueError("only a workspace file keeps a path")
+        return self
 
 
 class LinkViewerKind(StrEnum):
@@ -203,7 +235,7 @@ class LinkSnapshot(BaseModel):
 
     filename: str
     mime: str
-    size_bytes: int
+    size_bytes: Int64
     render: RenderMode
     content_id: str | None = None
     #: sha256 of the bytes, so republishing an unchanged file is skipped.
@@ -215,7 +247,7 @@ class LinkSnapshot(BaseModel):
     published_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
-class ShortLink(UserScopedDocument):
+class ShortLink(OwnedDocument):
     """A capability URL as stored in the ``short_links`` collection. Doubles as
     the repository's document model (``ShortLinksRepository`` in
     ``app/db/repositories/short_links.py``). Identity is the globally-unique
@@ -224,8 +256,9 @@ class ShortLink(UserScopedDocument):
 
     model_config = ConfigDict(extra="ignore", from_attributes=True)
 
-    slug: str
-    target: LinkTarget
+    slug: NonBlankStr
+    #: A deleted target leaves the link in place, answering target_deleted.
+    target: LinkTarget | DeletedTarget
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
     #: The live/dead switch the unique live-target index is partial on.
@@ -238,6 +271,11 @@ class ShortLink(UserScopedDocument):
     snapshot: LinkSnapshot | None = None
     #: Reports crossed the threshold; the link shows "removed" until an admin restores it.
     suspended: bool = False
+
+    @property
+    def live_target(self) -> LinkTarget | None:
+        """Return the target while it exists; None once its owner deleted it."""
+        return None if isinstance(self.target, DeletedTarget) else self.target
 
     @model_validator(mode="after")
     def _revoked_says_why(self) -> Self:
@@ -284,7 +322,7 @@ class PublicBriefing(_PublicView):
     target_type: Literal[ShortLinkTargetType.BRIEFING]
     kind: BriefingKind
     kicker: str
-    date: str
+    date: dt.date
     headline: str
     #: The full brief in the app, where its owner is sent; None for every other viewer.
     full_url: str | None = None
@@ -469,7 +507,7 @@ class StopSharingResult(ResponseModel):
     revoked: bool
 
 
-class LinkReport(MongoDocument):
+class LinkReport(StoredDocument):
     """One viewer reporting one link, stored in link_reports; a viewer counts once per link."""
 
     model_config = ConfigDict(extra="ignore", from_attributes=True)
@@ -477,7 +515,7 @@ class LinkReport(MongoDocument):
     slug: str
     reason: ReportReason
     #: The signed-in reporter's user id, else a keyed hash of their address and browser.
-    reporter_key: str
+    reporter_key: NonBlankStr
     signed_in: bool
     #: The reporter's account is old enough to count toward suspension; fresh accounts are cheap.
     trusted: bool = False

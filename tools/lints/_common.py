@@ -142,6 +142,16 @@ def ruff_exempt_files(files: Sequence[Path], code: str, repo_root: Path | None) 
     return frozenset(exempt)
 
 
+def app_relative(path: Path) -> str | None:
+    """Path relative to the app/ package root, e.g. services/notes_service.py; None outside one."""
+    posix = path.as_posix()
+    marker = "/app/"
+    idx = posix.rfind(marker)
+    if idx == -1:
+        return posix if posix.startswith("app/") else None
+    return posix[idx + len(marker) :]
+
+
 def display(path: Path) -> str:
     """Path relative to CWD when possible (keeps ``file:line`` clickable)."""
     try:

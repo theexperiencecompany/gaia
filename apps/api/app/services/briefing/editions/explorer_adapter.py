@@ -154,16 +154,8 @@ def edition_calendar(payload: BriefingPayload, family: EditionFamily) -> list[Br
     )
 
 
-def _date_parts(iso_date: str) -> tuple[str, int, str, str, int, str]:
-    """Split an ISO date into (weekday, day, month, monthShort, year, dateLong).
-
-    An unparseable or empty date degrades to blanks rather than raising; dateLong falls
-    back to the raw string so the date is never silently dropped.
-    """
-    try:
-        parsed = date.fromisoformat(iso_date)
-    except ValueError:
-        return "", 0, "", "", 0, iso_date
+def _date_parts(parsed: date) -> tuple[str, int, str, str, int, str]:
+    """Split a day into (weekday, day, month, monthShort, year, dateLong)."""
     weekday = _WEEKDAYS[parsed.weekday()]
     month = _MONTHS[parsed.month - 1]
     return (

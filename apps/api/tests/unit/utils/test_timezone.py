@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 
+from app.models.agent_config import home_timezone_from_config
 from app.utils import timezone as timezone_module
 from app.utils.timezone import (
     TIMEZONE_KOLKATA,
@@ -23,7 +24,6 @@ from app.utils.timezone import (
     TimezoneSource,
     _known_zone_names,
     format_local_time,
-    home_timezone_from_config,
     is_valid_timezone,
     is_within_local_daytime,
     resolve_home_timezone,

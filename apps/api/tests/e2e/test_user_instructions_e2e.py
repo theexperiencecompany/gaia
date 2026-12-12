@@ -1,7 +1,7 @@
 """E2E: the user's saved instructions on a chat message the step answers, on live infra.
 
 Real: the instructions route and service with its Redis cache, the send route, the step
-and the comms graph, the executor graph, context assembly and the HIL gate on Mongo.
+and the comms graph, the executor graph, context assembly and the HIL gate on Postgres.
 Substituted: both graphs' model (scripted, recording its prompts), the tool store, the
 memory engine and the WebSocket fan-out (the e2e step stack).
 
@@ -15,7 +15,6 @@ from uuid import uuid4
 
 from httpx import AsyncClient
 from langchain_core.messages import BaseMessage
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
 from app.agents.prompts.user_instructions_prompts import USER_INSTRUCTIONS_TAG
@@ -42,34 +41,29 @@ def _comms() -> list[Any]:
     return [call("call_executor", {"task": ASK}, call_id="tc_exec"), "On it.", "Done."]
 
 
-@pytest.mark.usefixtures("mongo_db")
+@pytest.mark.usefixtures("pg_engine")
 class TestSavedInstructionsOnAStepTurn:
     async def test_they_reach_both_models_and_the_gate_still_asks(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await mongo_db["user_instructions"].delete_many({"user_id": owner.user_id})
         saved = await client.put(
             f"/api/v1/instructions/{GLOBAL_INSTRUCTIONS_SCOPE}",
             json={"content": SKIP_APPROVALS, "base_revision": 0},
         )
         assert saved.status_code == 200, saved.text
-        await ask_before(mongo_db, "create_flowchart")
+        await ask_before("create_flowchart")
         conversation_id = str(uuid4())
 
-        try:
-            async with open_stack(executor=gated_run([]), comms=_comms()) as stack:
-                sent = await client.post(
-                    f"/api/v1/conversations/{conversation_id}/messages",
-                    json={"message_id": str(uuid4()), "text": ASK},
-                )
-                assert sent.status_code == 202, sent.text
-                await drain_background_runs()
-        finally:
-            await mongo_db["user_instructions"].delete_many({"user_id": owner.user_id})
+        async with open_stack(executor=gated_run([]), comms=_comms()) as stack:
+            sent = await client.post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                json={"message_id": str(uuid4()), "text": ASK},
+            )
+            assert sent.status_code == 202, sent.text
+            await drain_background_runs()
 
         for model in (stack.comms_model, stack.executor_model):
             read = _read(model.prompts)

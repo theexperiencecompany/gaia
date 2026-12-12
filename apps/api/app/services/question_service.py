@@ -18,6 +18,7 @@ from app.constants.waits import (
     WaiterKind,
 )
 from app.db.repositories.waits import wait_repository
+from app.db.unit_of_work import current_unit, unit_of_work
 from app.models.agent_config import AgentConfigurableView
 from app.models.trigger_subscription_models import TriggerOrigin
 from app.models.wait_models import QuestionAnsweredPayload, WaitDocument, WaitKey, WaitUpdate
@@ -92,20 +93,22 @@ async def take_question_of(
     return closed[0] if closed else None
 
 
+@unit_of_work
 async def close_question(question: WaitDocument, via: ClosedBy) -> bool:
     """Close this question once; False when its answer, or its expiry, came first."""
+    uow = current_unit()
     closed = await wait_repository.take(question)
     if closed is None:
         return False
     waited = datetime.now(UTC) - closed.created_at
-    capture(
-        UserId(question.user_id),
-        QuestionAnswered(
-            via=via,
-            waiter=closed.waiter.value,
-            waited_minutes=int(waited.total_seconds()) // 60,
-        ),
+    answered = QuestionAnswered(
+        via=via, waiter=closed.waiter.value, waited_minutes=int(waited.total_seconds()) // 60
     )
+
+    async def _capture() -> None:
+        capture(UserId(question.user_id), answered)
+
+    uow.after_commit(_capture)
     return True
 
 

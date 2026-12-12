@@ -7,6 +7,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.todos import todo_repository
 from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.users import user_repository
+from app.db.unit_of_work import unit_of_work
 from app.memory.engine import memory_engine
 from app.models.onboarding_models import OnboardingResetCounts
 from app.models.user_models import (
@@ -110,9 +111,8 @@ async def complete_onboarding(
             await provision_briefing_workflows(user_id)
             return _onboarding_user(existing)
 
-        timezone = onboarding_data.timezone.strip() if onboarding_data.timezone else None
-        if timezone:
-            await set_user_timezone(user_id, timezone)
+        if onboarding_data.timezone:
+            await set_user_timezone(user_id, onboarding_data.timezone)
 
         # The wizard submits only once the chosen platform's link has landed
         # (or the user went on without one), so the link is on this document.
@@ -285,9 +285,16 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         language=answers.language,
         **heard_from,
     )
-    updated_user = await user_repository.update_onboarding_preferences(user_id, preferences)
-    if updated_user is None:
-        raise HTTPException(status_code=404, detail="User not found")
+
+    @unit_of_work
+    async def save() -> UserDocument:
+        updated = await user_repository.update_onboarding_preferences(user_id, preferences)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
+        return updated
+
+    updated_user = await save()
 
     # Detached on purpose: the wizard's next screens are the latency budget for
     # the model call the seeded conversation needs; a miss only costs the chips.
@@ -297,7 +304,6 @@ async def save_onboarding_answers(user_id: str, answers: OnboardingAnswers) -> O
         ),
         name=f"prewarm_first_question:{user_id}",
     )
-    await record_onboarding_step(user_id, OnboardingStep.QUESTIONS_ANSWERED, answers=answers)
     # On the person, so every later event and cohort can be cut by acquisition source.
     if answers.heard_from is not None:
         identify_user(UserId(user_id), {"heard_from": answers.heard_from.value})
@@ -395,49 +401,24 @@ async def reset_onboarding(
                 user_id=user_id,
             )
 
-    todos_deleted = 0
-    try:
-        todos_deleted = await todo_repository.delete_onboarding_todos(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete todos",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
-    conversation_deleted = 0
-    for conversation_id in seeded_conversation_ids:
-        try:
-            deleted = await conversation_repository.delete(conversation_id, user_id=user_id)
-            conversation_deleted += int(deleted)
-        except Exception as e:
-            log.warning(
-                f"{LogTag.ONBOARDING} reset_onboarding failed to delete conversation",
-                conversation_id=conversation_id,
-                error=str(e),
-                error_type=type(e).__name__,
-                user_id=user_id,
-            )
-
-    demo_conversations_deleted = 0
-    try:
-        demo_conversations_deleted = await conversation_repository.delete_onboarding_demos(user_id)
-    except Exception as e:
-        log.warning(
-            f"{LogTag.ONBOARDING} reset_onboarding failed to delete demo conversations",
-            error=str(e),
-            error_type=type(e).__name__,
-            user_id=user_id,
-        )
-
     integrations_disconnected = (
         0 if keep_connections else await _disconnect_user_integrations(user_id)
     )
     memories_cleared = 0 if keep_connections else await _clear_user_memories(user_id)
 
-    await user_repository.reset_onboarding(user_id)
+    @unit_of_work
+    async def delete_seeded() -> tuple[int, int, int]:
+        todos = await todo_repository.delete_onboarding_todos(user_id)
+        conversations = 0
+        for conversation_id in seeded_conversation_ids:
+            conversations += int(
+                await conversation_repository.delete(conversation_id, user_id=user_id)
+            )
+        demos = await conversation_repository.delete_onboarding_demos(user_id)
+        await user_repository.reset_onboarding(user_id)
+        return todos, conversations, demos
 
+    todos_deleted, conversation_deleted, demo_conversations_deleted = await delete_seeded()
     counts = OnboardingResetCounts(
         workflows_deleted=workflows_deleted,
         todos_deleted=todos_deleted,

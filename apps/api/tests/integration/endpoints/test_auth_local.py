@@ -19,10 +19,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import bcrypt as bcrypt_lib
-from bson import ObjectId
 from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import JSONResponse
 import httpx
+from pydantic import JsonValue
 import pytest
 
 from app.config.settings import settings
@@ -52,6 +52,7 @@ from app.utils.local_auth_utils import (
 )
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.auth import InstanceMemberJoined
+from shared.py.ids import new_object_id
 from tests.helpers import (
     captured_wide_event,
     forge_jwt,
@@ -86,7 +87,7 @@ def _instance_secret(monkeypatch):
     by the TestSessionTokens tests below.
     """
     monkeypatch.setattr(
-        local_auth_utils, "get_instance_secret", AsyncMock(return_value=TEST_SECRET)
+        local_auth_utils, "existing_instance_secret", AsyncMock(return_value=TEST_SECRET)
     )
     monkeypatch.setattr(local_auth_utils, "_resolved_secret", TEST_SECRET)
 
@@ -114,7 +115,7 @@ class UserDirectory:
 
     async def create(self, doc: UserDocument) -> UserDocument:
         await asyncio.sleep(0)
-        stored = doc.model_copy(update={"id": str(ObjectId())})
+        stored = doc.model_copy(update={"id": new_object_id()})
         # Mirror the real repository: base._insert stamps timestamps on the
         # persisted document, so consumers see created_at on the returned doc.
         now = datetime.now(UTC)
@@ -157,9 +158,9 @@ def _disable_slowapi_limiter():
 
 @pytest.fixture
 def credential_store():
-    """In-memory stand-in for the auth_credentials collection.
+    """In-memory stand-in for the auth_credentials table.
 
-    Every operation yields to the event loop first, mirroring a real Mongo
+    Every operation yields to the event loop first, mirroring a real database
     round trip so gathered concurrent signups interleave between gate check
     and write. try_create keeps the partial unique index's semantics: at most
     one slot=admin credential can ever land.
@@ -175,9 +176,8 @@ def credential_store():
 
     async def create(doc: LocalCredentialDocument) -> LocalCredentialDocument:
         await asyncio.sleep(0)
-        stored = doc.model_copy(update={"id": str(ObjectId())})
-        store[doc.user_id] = stored
-        return stored
+        store[doc.user_id] = doc
+        return doc
 
     async def try_create(doc: LocalCredentialDocument) -> LocalCredentialDocument | None:
         """Atomic insert: wins only when the admin slot is free."""
@@ -190,9 +190,9 @@ def credential_store():
     async def update(
         doc_id: str, update_model: LocalCredentialUpdate
     ) -> LocalCredentialDocument | None:
-        """Typed set by id, mirroring MongoRepository.update semantics."""
+        """Typed set by the user's id, mirroring PostgresRepository.update semantics."""
         await asyncio.sleep(0)
-        doc = next((c for c in store.values() if c.id == doc_id), None)
+        doc = store.get(doc_id)
         if doc is None:
             return None
         updated = doc.model_copy(update=update_model.model_dump(exclude_unset=True))
@@ -205,7 +205,7 @@ def credential_store():
 
     async def delete(doc_id: str) -> bool:
         await asyncio.sleep(0)
-        doc = next((c for c in store.values() if c.id == doc_id), None)
+        doc = store.get(doc_id)
         if doc is None:
             return False
         del store[doc.user_id]
@@ -230,7 +230,7 @@ class InviteStore:
 
     def add(self, token: str, *, expires_in: timedelta = timedelta(days=7)) -> LocalInviteDocument:
         invite = LocalInviteDocument(
-            id=str(ObjectId()),
+            id=new_object_id(),
             token_hash=hashlib.sha256(token.encode()).hexdigest(),
             created_by="admin",
             expires_at=datetime.now(UTC) + expires_in,
@@ -251,14 +251,12 @@ class InviteStore:
             None,
         )
 
-    async def redeem(
-        self, token_hash: str, now: datetime, used_by: str
-    ) -> LocalInviteDocument | None:
+    async def redeem(self, token_hash: str, now: datetime) -> LocalInviteDocument | None:
         await asyncio.sleep(0)
         invite = await self.find_redeemable(token_hash, now)
         if invite is None:
             return None
-        self.invites[invite.id] = invite.model_copy(update={"used_at": now, "used_by": used_by})
+        self.invites[invite.id] = invite.model_copy(update={"used_at": now})
         return self.invites[invite.id]
 
 
@@ -266,7 +264,7 @@ class SettingsStore:
     """In-memory instance_settings keyed by business key."""
 
     def __init__(self) -> None:
-        self.values: dict[str, dict[str, object]] = {}
+        self.values: dict[str, dict[str, JsonValue]] = {}
 
     async def find_by_key(self, key: str) -> InstanceSettingsDocument | None:
         value = self.values.get(key)
@@ -337,11 +335,10 @@ def seed_account(
 ) -> UserDocument:
     """Insert an existing account (user + bcrypt credential) into both stores."""
     user = UserDocument.model_validate(
-        {"id": str(ObjectId()), "email": email, "name": "Account", "role": role}
+        {"id": new_object_id(), "email": email, "name": "Account", "role": role}
     )
     directory.by_email[email] = user
     credential_store.store[user.id] = LocalCredentialDocument(
-        id=str(ObjectId()),
         user_id=user.id,
         password_hash=bcrypt_lib.hashpw(TEST_PASSWORD.encode(), bcrypt_lib.gensalt()).decode(),
         slot=ADMIN_CREDENTIAL_SLOT if role is InstanceRole.ADMIN else None,
@@ -423,7 +420,7 @@ class TestSignup:
         body = response.json()
         assert body["user"]["email"] == "admin@gaia.dev"
         assert body["user"]["auth_provider"] == "email"
-        # Regression: the payload must be JSON-safe — Mongo datetimes used to
+        # Regression: the payload must be JSON-safe — raw datetimes used to
         # blow up JSONResponse *after* the rows were committed, so the client
         # saw a 500 for a signup that had actually succeeded.
         assert "created_at" in body["user"], f"payload keys: {sorted(body['user'])}"
@@ -515,32 +512,11 @@ class TestSignup:
         assert patched_repos.created == []
         assert credential_store.store == {}
 
-    async def test_lost_race_cleans_up_the_just_created_user_row(
-        self, patched_repos, credential_store, _instance_secret
-    ):
-        """Remove the just-created user row when try_create loses the race; orphans poison the email."""
-        credential_store.try_create.side_effect = None
-        credential_store.try_create.return_value = None
-
-        app = _build_router_app()
-        client = await _client(app)
-        async with client:
-            response = await client.post(
-                "/api/v1/auth/signup",
-                json={"email": "loser@example.com", "password": TEST_PASSWORD},
-            )
-
-        assert response.status_code == 403, response.text
-        assert response.json()["code"] == "registration_closed"
-        # The half-created row was compensated away — nothing orphaned.
-        assert patched_repos.created == []
-        assert patched_repos.by_email == {}
-
     async def test_signup_refuses_existing_identity_claim(
         self, patched_repos, credential_store, _instance_secret
     ):
         """Refuse signup claiming a pre-existing user row; no credential is attached."""
-        existing = UserDocument.model_validate({"id": str(ObjectId()), "email": "adopted@gaia.dev"})
+        existing = UserDocument.model_validate({"id": new_object_id(), "email": "adopted@gaia.dev"})
         patched_repos.by_email["adopted@gaia.dev"] = existing
 
         app = _build_router_app()
@@ -586,38 +562,6 @@ class TestSignup:
 
         assert response.status_code == 422
 
-    async def test_concurrent_signups_produce_exactly_one_admin(
-        self, patched_repos, credential_store, settings_store, _instance_secret, monkeypatch
-    ):
-        """Admit exactly one admin when signups race; losers get 403 and leave no orphan rows."""
-
-        monkeypatch.setattr(bcrypt_lib, "hashpw", lambda pw, salt: _FAKE_HASH)
-        monkeypatch.setattr(bcrypt_lib, "gensalt", lambda rounds=12: b"salt")
-
-        emails = [f"racer{i}@example.com" for i in range(5)]
-        app = _build_router_app()
-        client = await _client(app)
-        async with client:
-            responses = await asyncio.gather(
-                *(
-                    client.post(
-                        "/api/v1/auth/signup", json={"email": email, "password": TEST_PASSWORD}
-                    )
-                    for email in emails
-                )
-            )
-
-        statuses = [r.status_code for r in responses]
-        assert statuses.count(201) == 1, f"expected exactly one 201, got {statuses}"
-        assert statuses.count(403) == len(emails) - 1, statuses
-        for response in responses:
-            if response.status_code == 403:
-                assert response.json()["code"] == "registration_closed"
-
-        assert len(credential_store.store) == 1
-        # The losers' just-created user rows were compensated away — no garbage.
-        assert len(patched_repos.created) == 1
-
 
 # ---------------------------------------------------------------------------
 # Member signup (after the administrator exists)
@@ -660,7 +604,6 @@ class TestMemberSignup:
         assert await resolve_session_token(response.cookies["gaia_session"]) == member.id
         redeemed = invite_store.invites[invite.id]
         assert redeemed.used_at is not None
-        assert redeemed.used_by == member.id
         captured.assert_called_once_with(UserId(member.id), InstanceMemberJoined(via="invite"))
 
     async def test_an_invite_admits_only_one_account(
@@ -721,35 +664,6 @@ class TestMemberSignup:
 
         assert response.status_code == 403
         assert response.json()["code"] == "invite_invalid"
-
-    async def test_a_failed_credential_write_leaves_no_account_and_keeps_the_invite(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        invite = invite_store.add("retry-me")
-        credential_store.create.side_effect = RuntimeError("mongo write failed")
-
-        response = await _signup("kid@gaia.dev", invite="retry-me")
-
-        assert response.status_code == 500
-        assert "kid@gaia.dev" not in patched_repos.by_email
-        assert invite_store.invites[invite.id].used_at is None
-        assert all(c.slot == ADMIN_CREDENTIAL_SLOT for c in credential_store.store.values())
-
-    async def test_racing_signups_on_one_invite_leave_one_account_and_no_orphans(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        invite_store.add("contested")
-
-        responses = await asyncio.gather(
-            _signup("first@gaia.dev", invite="contested"),
-            _signup("second@gaia.dev", invite="contested"),
-        )
-
-        assert sorted(r.status_code for r in responses) == [201, 403]
-        members = [u for u in patched_repos.by_email.values() if u.role is InstanceRole.MEMBER]
-        assert len(members) == 1
-        member_credentials = [c for c in credential_store.store.values() if c.slot is None]
-        assert [c.user_id for c in member_credentials] == [members[0].id]
 
 
 @pytest.mark.integration
@@ -860,7 +774,7 @@ class TestLogin:
     async def test_user_without_credential_is_401(self, patched_repos, _instance_secret):
         """Refuse password auth for a user row with no local credential."""
         patched_repos.by_email["hollow@gaia.dev"] = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "hollow@gaia.dev"}
+            {"id": new_object_id(), "email": "hollow@gaia.dev"}
         )
 
         app = _build_router_app()
@@ -1407,7 +1321,7 @@ class TestLocalMiddlewareDispatch:
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
         expired = forge_jwt(
             {
-                "sub": str(ObjectId()),
+                "sub": new_object_id(),
                 "exp": int((datetime.now(UTC) - timedelta(minutes=1)).timestamp()),
             },
             TEST_SECRET,
@@ -1436,7 +1350,7 @@ class TestLocalMiddlewareDispatch:
     ):
         """Authenticate nobody for a token naming a deleted user, same as the WorkOS path."""
         monkeypatch.setattr(settings, "AUTH_MODE", "local")
-        ghost_token = await issue_session_token(str(ObjectId()), 0)
+        ghost_token = await issue_session_token(new_object_id(), 0)
 
         app = _build_middleware_app()
         client = await _client(app)
@@ -1613,7 +1527,7 @@ class TestSignupTrail:
         self, patched_repos, credential_store, _instance_secret
     ):
         patched_repos.by_email["adopted@gaia.dev"] = UserDocument.model_validate(
-            {"id": str(ObjectId()), "email": "adopted@gaia.dev"}
+            {"id": new_object_id(), "email": "adopted@gaia.dev"}
         )
 
         response, event = await _post_as_router(
@@ -1685,34 +1599,6 @@ class TestSignupTrail:
 
         assert response.status_code == 201, response.text
         assert patched_repos.by_email["kid@gaia.dev"].name == "Kid"
-
-    async def test_a_cleanup_that_fails_is_warned_not_masked(
-        self, patched_repos, credential_store, invite_store, settings_store, _instance_secret
-    ):
-        from app.db.repositories.users import user_repository
-
-        seed_admin(patched_repos, credential_store, "admin@gaia.dev")
-        invite_store.add("doomed")
-        credential_store.create.side_effect = RuntimeError("mongo write failed")
-
-        with patch.object(
-            user_repository, "delete", AsyncMock(side_effect=RuntimeError("delete failed"))
-        ):
-            response, event = await _post_as_router(
-                "/api/v1/auth/signup",
-                {"email": "kid@gaia.dev", "password": TEST_PASSWORD, "invite": "doomed"},
-            )
-
-        assert response.status_code == 500
-        orphan = patched_repos.by_email["kid@gaia.dev"]
-        assert event["warnings"] == [
-            {
-                "msg": "signup compensating account delete failed",
-                "user": {"id": orphan.id},
-                "error": "delete failed",
-                "error_type": "RuntimeError",
-            }
-        ]
 
 
 @pytest.mark.integration

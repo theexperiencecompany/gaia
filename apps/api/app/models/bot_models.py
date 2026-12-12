@@ -3,13 +3,14 @@
 Pydantic models for bot chat, sessions, and related operations.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.platform_links import Platform
-from app.models.document_models import MongoDocument
+from app.models.document_models import StoredDocument
+from app.models.field_types import NonBlankStr
 from app.models.message_models import FileData
 from app.schemas.common import ResponseModel
 
@@ -327,24 +328,20 @@ class BotDelivery(BaseModel):
         )
 
 
-class BotSessionDocument(MongoDocument):
-    """A bot chat session — the mapping from a platform conversation to a GAIA
-    ``conversation_id``, keyed by a unique ``session_key``.
+class BotSessionDocument(StoredDocument):
+    """A bot chat session: the mapping from a platform conversation to a GAIA conversation_id.
 
-    ``created_at``/``updated_at`` are ISO-format STRINGS (the collection's TTL
-    anchor), written raw by the repository rather than as BSON dates. Modelling
-    them as ``str`` is what lets the DM-session merge compare recency across the
-    typed boundary; the repository sets ``auto_stamp_timestamps = False`` so the
-    base never replaces them with a ``datetime`` and breaks the TTL.
+    Keyed by a unique session_key. updated_at is the session's last use, the clock its
+    retention runs on.
     """
 
-    session_key: str
+    session_key: NonBlankStr
     conversation_id: str
-    platform: str
+    platform: Platform
     platform_user_id: str
     channel_id: str | None = None
-    created_at: str | None = None
-    updated_at: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime | None = None
     # None until the conversation logs something its bot renders; reset when the session is repointed.
     delivery: BotDelivery | None = None
 

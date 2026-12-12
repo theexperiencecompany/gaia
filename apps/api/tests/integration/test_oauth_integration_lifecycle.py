@@ -7,16 +7,18 @@ the real oauth/integration services (oauth_state_service,
 integration_connection_service, user_integration_status, user_integrations,
 integration_resolver, oauth_config, oauth_service, integration_pause).
 
-Mocked: Redis, MongoDB collections, the Composio service, and the MCP client.
+Mocked: Redis, the repositories, the Composio service, and the MCP client.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.config.oauth_config import (
     OAUTH_INTEGRATIONS,
@@ -27,9 +29,11 @@ from app.constants.integrations import (
     AccountConnectOutcome,
     IntegrationStatus,
 )
+from app.constants.outbox import OutboxEffect
+from app.db.repositories.integrations import integration_repository
 from app.db.repositories.scouts import scouts_repository
 from app.db.repositories.signal_memory import signal_memory_repository
-from app.db.repositories.user_integrations import ConnectTransition
+from app.db.repositories.user_integrations import ConnectTransition, user_integration_repository
 from app.models.integration_models import (
     Integration,
     IntegrationAccount,
@@ -69,14 +73,22 @@ from app.services.workflow.integration_pause import (
     resume_workflows_for_reconnected_integration,
 )
 from app.utils.errors import AppError
+from shared.py.ids import new_object_id
+from tests.helpers import drop_postgres_user, ensure_postgres_user
 from tests.integration_account_factories import with_nickname
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
+# Mocked Redis for every test: the cache invalidators reach redis_cache on each write.
+pytestmark = pytest.mark.usefixtures("fake_redis")
+
 USER_ID = "507f1f77bcf86cd799439011"
 USER_ID_2 = "507f1f77bcf86cd799439022"
+
+#: Reads the provider accounts a test's user had revoked, directly or owed to the outbox.
+Revoked = Callable[[], Awaitable[list[str]]]
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -113,18 +125,6 @@ def _make_mock_redis() -> AsyncMock:
     return redis
 
 
-def _matches_guard(account: IntegrationAccount, guard: Mapping[str, object]) -> bool:
-    """Evaluate a transition guard: a field equals a value, or differs from it under $ne."""
-    for field, expected in guard.items():
-        actual = getattr(account, field)
-        if isinstance(expected, dict) and "$ne" in expected:
-            if actual == expected["$ne"]:
-                return False
-        elif actual != expected:
-            return False
-    return True
-
-
 class _FakeUserIntegrationRepo:
     """In-memory stand-in for user_integration_repository.
 
@@ -132,9 +132,9 @@ class _FakeUserIntegrationRepo:
     record per (user_id, integration_id), connected_at stamped on the
     connected transition and expired_at/expired_reason on the expired one
     (cleared again on reconnect) — so the lifecycle/idempotence/isolation
-    assertions hold at the repository seam. The repository's Mongo+Redis
+    assertions hold at the repository seam. The repository's Postgres+Redis
     behaviour itself is covered by
-    tests/contracts/test_user_integrations_repository.py.
+    tests/contracts/postgres/test_user_integrations_repository.py.
     """
 
     def __init__(self) -> None:
@@ -216,57 +216,6 @@ class _FakeUserIntegrationRepo:
         self.docs[(user_id, integration_id)] = doc
         return doc
 
-    async def append_account_if_absent(
-        self, user_id: str, integration_id: str, account: IntegrationAccount
-    ) -> UserIntegrationDocument:
-        key = (user_id, integration_id)
-        existing = self.docs.get(key) or UserIntegrationDocument(
-            user_id=user_id, integration_id=integration_id
-        )
-        if existing.find_provider_account(account.connected_account_id) is not None:
-            self.docs[key] = existing
-            return existing
-        doc = existing.model_copy(
-            update={
-                "accounts": [*existing.accounts, account],
-                "primary_account_id": existing.primary_account_id or account.id,
-                "status": account.status,
-                "connected_at": datetime.now(UTC),
-                "expired_at": None,
-                "expired_reason": None,
-            }
-        )
-        self.docs[key] = doc
-        return doc
-
-    async def transition_account(
-        self,
-        user_id: str,
-        integration_id: str,
-        account_id: str,
-        *,
-        guard: Mapping[str, object],
-        updates: Mapping[str, object],
-    ) -> UserIntegrationDocument | None:
-        doc = self.docs.get((user_id, integration_id))
-        account = doc.find_account(account_id) if doc else None
-        if doc is None or account is None or not _matches_guard(account, guard):
-            return None
-        updated = doc.model_copy(
-            update={
-                "accounts": [
-                    a.model_copy(update=dict(updates)) if a.id == account_id else a
-                    for a in doc.accounts
-                ],
-                "status": IntegrationStatus.CONNECTED,
-                "connected_at": datetime.now(UTC),
-                "expired_at": None,
-                "expired_reason": None,
-            }
-        )
-        self.docs[(user_id, integration_id)] = updated
-        return updated
-
     async def set_account_nickname(
         self, user_id: str, integration_id: str, account_id: str, nickname: str | None
     ) -> UserIntegrationDocument | None:
@@ -298,10 +247,6 @@ def _patched_repo(repo: _FakeUserIntegrationRepo):
         ),
         patch(
             "app.services.integrations.user_integrations.user_integration_repository",
-            repo,
-        ),
-        patch(
-            "app.services.integrations.integration_accounts.user_integration_repository",
             repo,
         ),
     ):
@@ -492,7 +437,6 @@ class TestRedirectPathSafety:
 
 
 @pytest.mark.integration
-@pytest.mark.usefixtures("fake_redis")
 class TestUserIntegrationStatusTracking:
     """Status upsert logic in update_user_integration_status."""
 
@@ -877,7 +821,6 @@ class TestDisconnectIntegration:
 
 
 @pytest.mark.integration
-@pytest.mark.usefixtures("fake_redis")
 class TestConnectionStatusLifecycle:
     """Full connect -> verify -> disconnect -> verify lifecycle."""
 
@@ -905,7 +848,6 @@ class TestConnectionStatusLifecycle:
 
 
 @pytest.mark.integration
-@pytest.mark.usefixtures("fake_redis")
 class TestReconnectionFlow:
     """Connect -> disconnect -> reconnect without duplicate records."""
 
@@ -1009,7 +951,6 @@ class TestWorkflowResumeOnReconnect:
 
 
 @pytest.mark.integration
-@pytest.mark.usefixtures("fake_redis")
 class TestMultiProviderSupport:
     """Multiple integrations for the same user stored independently."""
 
@@ -1099,8 +1040,8 @@ class TestIntegrationResolver:
         assert resolved.mcp_config.server_url == "https://mcp.deepwiki.com/mcp"
         assert resolved.requires_auth is False
 
-    async def test_resolve_custom_integration_from_mongodb(self) -> None:
-        """Resolving a custom integration falls back to MongoDB."""
+    async def test_resolve_custom_integration_from_the_database(self) -> None:
+        """Resolving a custom integration falls back to the stored custom row."""
         custom = Integration.model_validate(
             {
                 "integration_id": "my-custom-server",
@@ -1142,7 +1083,7 @@ class TestIntegrationResolver:
 
     async def test_resolve_platform_takes_priority_over_custom(self) -> None:
         """Platform integration is returned even if a custom doc exists with same ID."""
-        # "gmail" exists in OAUTH_INTEGRATIONS, so even if MongoDB had a doc
+        # "gmail" exists in OAUTH_INTEGRATIONS, so even if the database had a row
         # with integration_id="gmail", the platform one wins.
         mock_get = AsyncMock(
             return_value=Integration.model_validate(
@@ -1442,14 +1383,17 @@ class _Composio:
 
 
 @pytest.mark.integration
+@pytest.mark.real_services
 class TestMultipleAccounts:
-    """Real lifecycle + account services against the in-memory repository; Composio mocked at its client."""
+    """Real lifecycle + account services on real Postgres (the record lock needs a transaction); Composio mocked at its client."""
 
     @pytest.fixture
-    def repo(self, fake_redis: object) -> Iterator[_FakeUserIntegrationRepo]:
-        repository = _FakeUserIntegrationRepo()
-        with _patched_repo(repository):
-            yield repository
+    async def user_id(self, pg_engine: AsyncEngine) -> AsyncIterator[str]:
+        user_id = new_object_id()
+        await ensure_postgres_user(pg_engine, user_id)
+        await integration_repository.register_platform(OAUTH_INTEGRATIONS)
+        yield user_id
+        await drop_postgres_user(pg_engine, user_id)
 
     @pytest.fixture
     def composio(self) -> Iterator[_Composio]:
@@ -1472,14 +1416,37 @@ class TestMultipleAccounts:
             yield fake
 
     @pytest.fixture
+    def revoked(self, pg_engine: AsyncEngine, user_id: str, composio: _Composio) -> Revoked:
+        """Read the provider accounts revoked now, then those owed to the outbox, for this user."""
+
+        async def read() -> list[str]:
+            async with pg_engine.connect() as connection:
+                owed = await connection.execute(
+                    text(
+                        "SELECT payload ->> 'connected_account_id' FROM outbox"
+                        " WHERE user_id = :user_id AND effect = :effect ORDER BY created_at"
+                    ),
+                    {"user_id": user_id, "effect": OutboxEffect.PROVIDER_ACCOUNT_REVOKE.value},
+                )
+                return [*composio.revoked, *owed.scalars()]
+
+        return read
+
+    @pytest.fixture
     def resync(self) -> Iterator[AsyncMock]:
         with patch(f"{LIFECYCLE}.resync_primary_bound_triggers", AsyncMock()) as resync:
             yield resync
 
     @staticmethod
-    def _gaia(repo: _FakeUserIntegrationRepo, provider_id: str) -> str:
+    async def _record(user_id: str) -> UserIntegrationDocument:
+        record = await user_integration_repository.get_for_user(user_id, "gmail")
+        assert record is not None
+        return record
+
+    @classmethod
+    async def _gaia(cls, user_id: str, provider_id: str) -> str:
         """GAIA's id for the account the provider knows as provider_id."""
-        account = repo.docs[(USER_ID, "gmail")].find_provider_account(provider_id)
+        account = (await cls._record(user_id)).find_provider_account(provider_id)
         assert account is not None
         return account.id
 
@@ -1490,100 +1457,100 @@ class TestMultipleAccounts:
         return gmail
 
     async def test_the_first_account_becomes_primary_named_by_its_identity(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work")
 
         assert isinstance(connected, AccountConnected)
         assert connected.primary_changed is True
         assert connected.outcome is AccountConnectOutcome.ADDED
-        doc = repo.docs[(USER_ID, "gmail")]
+        doc = await self._record(user_id)
         assert doc.status == "connected"
-        assert doc.primary_account_id == self._gaia(repo, "ca_work")
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_work")
         assert [(a.label, a.identity) for a in doc.accounts] == [
             ("work@acme.com", {"email": "work@acme.com"})
         ]
 
     async def test_a_second_mailbox_is_added_beside_the_primary(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio, revoked: Revoked
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_home")
 
         assert isinstance(connected, AccountConnected)
         assert connected.primary_changed is False
         # Another mailbox on a connected integration is a new connect, not a reconnect.
         assert connected.outcome is AccountConnectOutcome.ADDED
-        doc = repo.docs[(USER_ID, "gmail")]
+        doc = await self._record(user_id)
         assert [a.label for a in doc.accounts] == ["work@acme.com", "me@gmail.com"]
-        assert doc.primary_account_id == self._gaia(repo, "ca_work")
-        assert composio.revoked == []
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_work")
+        assert await revoked() == []
 
     async def test_adding_a_mailbox_already_connected_replaces_it_and_says_so(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio, revoked: Revoked
     ) -> None:
         """The new grant takes the old one's place, nickname and primacy included; nothing is added."""
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
         await update_account(
-            USER_ID,
+            user_id,
             "gmail",
-            self._gaia(repo, "ca_work"),
+            await self._gaia(user_id, "ca_work"),
             nickname="Work",
             rename=True,
             make_primary=False,
         )
 
-        work_id = self._gaia(repo, "ca_work")
+        work_id = await self._gaia(user_id, "ca_work")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work_again")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work_again")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.ALREADY_CONNECTED
         # Same identity, same GAIA account: what points at it outlives the provider swap,
         # while the primary's provider-bound triggers must move to the new grant.
         assert (connected.primary_changed, connected.primary_restored) == (False, True)
-        doc = repo.docs[(USER_ID, "gmail")]
+        doc = await self._record(user_id)
         assert [(a.id, a.connected_account_id, a.display_name) for a in doc.accounts] == [
             (work_id, "ca_work_again", "Work")
         ]
         assert doc.primary_account_id == work_id
-        assert composio.revoked == ["ca_work"]
+        assert await revoked() == ["ca_work"]
 
     async def test_adding_the_identity_of_an_expired_account_is_a_reconnect(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await expire_account(USER_ID, "gmail", "ca_work", trigger="webhook")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await expire_account(user_id, "gmail", "ca_work", trigger="webhook")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work_again")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work_again")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.RECONNECTED
-        assert [a.status for a in repo.docs[(USER_ID, "gmail")].accounts] == ["connected"]
+        assert [a.status for a in (await self._record(user_id)).accounts] == ["connected"]
 
     async def test_an_expired_account_signed_back_in_is_restored_in_place(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio, revoked: Revoked
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
         await update_account(
-            USER_ID,
+            user_id,
             "gmail",
-            self._gaia(repo, "ca_work"),
+            await self._gaia(user_id, "ca_work"),
             nickname="Work",
             rename=True,
             make_primary=False,
         )
-        await expire_account(USER_ID, "gmail", "ca_work", trigger="webhook", reason="expired")
+        await expire_account(user_id, "gmail", "ca_work", trigger="webhook", reason="expired")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.RECONNECTED
         assert connected.primary_restored is True
         assert connected.primary_changed is False
-        doc = repo.docs[(USER_ID, "gmail")]
+        doc = await self._record(user_id)
         assert [
             (a.connected_account_id, a.display_name, a.status, a.expired_at, a.expired_reason)
             for a in doc.accounts
@@ -1591,43 +1558,45 @@ class TestMultipleAccounts:
             ("ca_work", "Work", "connected", None, None),
             ("ca_home", "me@gmail.com", "connected", None, None),
         ]
-        assert doc.primary_account_id == self._gaia(repo, "ca_work")
-        assert composio.revoked == []
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_work")
+        assert await revoked() == []
 
     async def test_restoring_a_secondary_account_leaves_the_primary_alone(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
-        await expire_account(USER_ID, "gmail", "ca_home", trigger="webhook")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
+        await expire_account(user_id, "gmail", "ca_home", trigger="webhook")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_home")
 
         assert isinstance(connected, AccountConnected)
         assert connected.primary_restored is False
-        assert repo.docs[(USER_ID, "gmail")].primary_account_id == self._gaia(repo, "ca_work")
+        assert (await self._record(user_id)).primary_account_id == await self._gaia(
+            user_id, "ca_work"
+        )
 
     async def test_signing_an_expired_account_in_as_someone_new_renames_it(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
         """The account now holds the other person's grant, so the old nickname no longer fits."""
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
         await update_account(
-            USER_ID,
+            user_id,
             "gmail",
-            self._gaia(repo, "ca_work"),
+            await self._gaia(user_id, "ca_work"),
             nickname="Work",
             rename=True,
             make_primary=False,
         )
-        await expire_account(USER_ID, "gmail", "ca_work", trigger="webhook")
+        await expire_account(user_id, "gmail", "ca_work", trigger="webhook")
         composio.emails["ca_work"] = "someone.else@acme.com"
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.RECONNECTED
-        [account] = repo.docs[(USER_ID, "gmail")].accounts
+        [account] = (await self._record(user_id)).accounts
         assert (account.display_name, account.identity, account.status) == (
             "someone.else@acme.com",
             {"email": "someone.else@acme.com"},
@@ -1635,132 +1604,136 @@ class TestMultipleAccounts:
         )
 
     async def test_signing_an_expired_account_in_as_another_connected_one_drops_it(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio, resync: AsyncMock
+        self, user_id: str, composio: _Composio, revoked: Revoked, resync: AsyncMock
     ) -> None:
         """Keeping it would leave two entries acting as one mailbox under different names."""
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
-        await expire_account(USER_ID, "gmail", "ca_work", trigger="webhook")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
+        await expire_account(user_id, "gmail", "ca_work", trigger="webhook")
         composio.emails["ca_work"] = "me@gmail.com"
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.ALREADY_CONNECTED
         assert connected.account.connected_account_id == "ca_home"
-        doc = repo.docs[(USER_ID, "gmail")]
+        doc = await self._record(user_id)
         assert [a.connected_account_id for a in doc.accounts] == ["ca_home"]
-        assert doc.primary_account_id == self._gaia(repo, "ca_home")
-        assert composio.revoked == ["ca_work"]
-        resync.assert_awaited_once_with(USER_ID, self._gmail())
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_home")
+        assert await revoked() == ["ca_work"]
+        resync.assert_awaited_once_with(user_id, self._gmail())
 
     async def test_a_callback_for_a_working_account_already_recorded_changes_nothing(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
 
-        connected = await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        connected = await record_connected_account(user_id, self._gmail(), "ca_work")
 
         assert isinstance(connected, AccountConnected)
         assert connected.outcome is AccountConnectOutcome.ALREADY_CONNECTED
-        assert [a.connected_account_id for a in repo.docs[(USER_ID, "gmail")].accounts] == [
+        assert [a.connected_account_id for a in (await self._record(user_id)).accounts] == [
             "ca_work"
         ]
 
     async def test_a_new_identity_over_the_limit_is_revoked_and_rejected(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio, revoked: Revoked
     ) -> None:
         for n in range(MAX_ACCOUNTS_PER_INTEGRATION):
-            await record_connected_account(USER_ID, self._gmail(), f"ca_{n}")
+            await record_connected_account(user_id, self._gmail(), f"ca_{n}")
 
-        outcome = await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        outcome = await record_connected_account(user_id, self._gmail(), "ca_home")
 
         assert outcome == AccountLimitReached(limit=MAX_ACCOUNTS_PER_INTEGRATION)
-        assert len(repo.docs[(USER_ID, "gmail")].accounts) == MAX_ACCOUNTS_PER_INTEGRATION
-        assert composio.revoked == ["ca_home"]
+        assert len((await self._record(user_id)).accounts) == MAX_ACCOUNTS_PER_INTEGRATION
+        assert await revoked() == ["ca_home"]
 
     async def test_removing_the_primary_promotes_the_oldest_live_account(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio, resync: AsyncMock
+        self, user_id: str, composio: _Composio, revoked: Revoked, resync: AsyncMock
     ) -> None:
         for account_id in ("ca_work", "ca_home", "ca_0"):
-            await record_connected_account(USER_ID, self._gmail(), account_id)
+            await record_connected_account(user_id, self._gmail(), account_id)
 
-        doc = await remove_account(USER_ID, "gmail", self._gaia(repo, "ca_work"))
+        doc = await remove_account(user_id, "gmail", await self._gaia(user_id, "ca_work"))
 
         assert doc is not None
-        assert doc.primary_account_id == self._gaia(repo, "ca_home")
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_home")
         assert [a.connected_account_id for a in doc.accounts] == ["ca_home", "ca_0"]
-        assert composio.revoked == ["ca_work"]
+        assert await revoked() == ["ca_work"]
         # Workflow triggers lived on the removed primary.
-        resync.assert_awaited_once_with(USER_ID, self._gmail())
+        resync.assert_awaited_once_with(user_id, self._gmail())
 
     async def test_removing_a_secondary_account_leaves_triggers_alone(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio, resync: AsyncMock
+        self, user_id: str, composio: _Composio, resync: AsyncMock
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
 
-        await remove_account(USER_ID, "gmail", self._gaia(repo, "ca_home"))
+        await remove_account(user_id, "gmail", await self._gaia(user_id, "ca_home"))
 
-        assert repo.docs[(USER_ID, "gmail")].primary_account_id == self._gaia(repo, "ca_work")
+        assert (await self._record(user_id)).primary_account_id == await self._gaia(
+            user_id, "ca_work"
+        )
         resync.assert_not_awaited()
 
     async def test_removing_the_last_account_is_a_full_disconnect(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
 
         with patch(f"{LIFECYCLE}.disconnect_integration", AsyncMock()) as disconnect:
-            doc = await remove_account(USER_ID, "gmail", self._gaia(repo, "ca_work"))
+            doc = await remove_account(user_id, "gmail", await self._gaia(user_id, "ca_work"))
 
         assert doc is None
-        disconnect.assert_awaited_once_with(USER_ID, "gmail")
+        disconnect.assert_awaited_once_with(user_id, "gmail")
 
     async def test_making_an_account_primary_moves_the_triggers_onto_it(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio, resync: AsyncMock
+        self, user_id: str, composio: _Composio, resync: AsyncMock
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
 
         doc = await update_account(
-            USER_ID,
+            user_id,
             "gmail",
-            self._gaia(repo, "ca_home"),
+            await self._gaia(user_id, "ca_home"),
             nickname=None,
             rename=False,
             make_primary=True,
         )
 
-        assert doc.primary_account_id == self._gaia(repo, "ca_home")
-        resync.assert_awaited_once_with(USER_ID, self._gmail())
+        assert doc.primary_account_id == await self._gaia(user_id, "ca_home")
+        resync.assert_awaited_once_with(user_id, self._gmail())
 
     async def test_an_expired_account_cannot_be_made_primary(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
-        await record_connected_account(USER_ID, self._gmail(), "ca_home")
-        await expire_account(USER_ID, "gmail", "ca_home", trigger="webhook")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_home")
+        await expire_account(user_id, "gmail", "ca_home", trigger="webhook")
 
         with pytest.raises(AppError) as exc:
             await update_account(
-                USER_ID,
+                user_id,
                 "gmail",
-                self._gaia(repo, "ca_home"),
+                await self._gaia(user_id, "ca_home"),
                 nickname=None,
                 rename=False,
                 make_primary=True,
             )
 
         assert exc.value.status_code == 409
-        assert repo.docs[(USER_ID, "gmail")].primary_account_id == self._gaia(repo, "ca_work")
+        assert (await self._record(user_id)).primary_account_id == await self._gaia(
+            user_id, "ca_work"
+        )
 
     async def test_an_unreadable_identity_still_keeps_the_account_under_a_numbered_label(
-        self, repo: _FakeUserIntegrationRepo, composio: _Composio
+        self, user_id: str, composio: _Composio
     ) -> None:
         composio.service.composio.tools.execute.side_effect = RuntimeError("profile down")
 
-        await record_connected_account(USER_ID, self._gmail(), "ca_work")
+        await record_connected_account(user_id, self._gmail(), "ca_work")
 
-        (account,) = repo.docs[(USER_ID, "gmail")].accounts
+        (account,) = (await self._record(user_id)).accounts
         assert account.label == "Gmail account 1"
         assert account.identity == {}

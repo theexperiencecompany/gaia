@@ -1,31 +1,38 @@
 """What one fire did, read where it is authoritative.
 
-The execution record and the playbook come from Mongo; the playbook
-lifecycle's own account of the fire (mode, reason, for_each counts, a discard)
+The execution record, the workflow and the playbook come from their repositories; the
+playbook lifecycle's own account of the fire (mode, reason, for_each counts, a discard)
 comes from the worker's wide events, which the worker writes as JSON lines. A
 scenario asserts on this Observation and nothing else: never on prose.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from datetime import datetime
+import asyncio
+from collections.abc import Coroutine, Iterator
 import json
 from pathlib import Path
 import re
 import time
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, Field
-from pymongo import MongoClient
-from pymongo.database import Database
 import redis
 
 from app.config.settings import settings
 from app.constants.cache import EXECUTOR_BUSY_PREFIX, RATE_LIMIT_KEY_PREFIX
-from app.db.mongodb.mongodb import MONGO_DATABASE_NAME
+from app.db.postgresql import close_postgresql_db, init_postgresql_engine
+from app.db.repositories.playbooks import playbook_repository
+from app.db.repositories.todos import todo_repository
+from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.db.repositories.workflows import workflow_repository
+from app.models.playbook_models import ForEachStep
+from app.models.workflow_execution_models import RecordedCall
+from app.models.workflow_models import WorkflowUpdate
 
 from .client import EXECUTION_WAIT_SECONDS, SETTLE_SECONDS, Execution, GaiaClient
+
+_T = TypeVar("_T")
 
 FINISHED = frozenset({"success", "failed", "skipped"})
 PLAYBOOK_DECISION_TOOLS = frozenset({"write_playbook", "decline_playbook", "disable_playbook"})
@@ -97,12 +104,25 @@ class WorkerLog:
 
 
 class Store:
-    """Direct reads of the collections a fire writes; the drive changes state through the API."""
+    """Direct reads of the rows a fire writes, for one user; the drive changes state through the API.
 
-    def __init__(self) -> None:
-        client: MongoClient[dict[str, Any]] = MongoClient(settings.MONGO_DB)
-        self.db: Database[dict[str, Any]] = client[MONGO_DATABASE_NAME]
+    Workflows, playbooks, runs and todos are read through their repositories on one event loop
+    the store owns, so the Postgres engine stays on the loop it connected from.
+    """
+
+    def __init__(self, user_id: str) -> None:
         self.redis = redis.Redis.from_url(settings.REDIS_URL)
+        self.user_id = user_id
+        self._loop = asyncio.new_event_loop()
+        init_postgresql_engine()
+
+    def _run(self, work: Coroutine[Any, Any, _T]) -> _T:
+        return self._loop.run_until_complete(work)
+
+    def close(self) -> None:
+        """Close the Postgres engine and the store's loop."""
+        self._run(close_postgresql_db())
+        self._loop.close()
 
     def wait_for_executor_lock(self, workflow_id: str, limit: int = LOCK_WAIT_SECONDS) -> None:
         """Wait until no executor holds the workflow's conversation.
@@ -111,10 +131,12 @@ class Store:
         finishing is recorded as skipped or queued, by design; the drive fires
         as a scheduler would, one run at a time, so it waits for the lock.
         """
-        latest = self.db["workflow_executions"].find_one(
-            {"workflow_id": workflow_id}, sort=[("started_at", -1)]
+        latest, _ = self._run(
+            workflow_executions_repository.list_for_workflow(
+                workflow_id, self.user_id, limit=1, offset=0
+            )
         )
-        conversation_id = (latest or {}).get("conversation_id")
+        conversation_id = latest[0].conversation_id if latest else None
         if not conversation_id:
             return
         key = f"{EXECUTOR_BUSY_PREFIX}{conversation_id}"
@@ -139,41 +161,42 @@ class Store:
         return cast(int, self.redis.delete(*keys)) if keys else 0
 
     def playbook(self, workflow_id: str) -> PlaybookState | None:
-        raw = self.db["playbooks"].find_one({"workflow_id": workflow_id})
-        if raw is None:
+        stored = self._run(playbook_repository.get_for_workflow(workflow_id, self.user_id))
+        if stored is None:
             return None
-        steps: list[dict[str, Any]] = raw.get("steps") or []
         return PlaybookState(
-            playbook_id=raw["playbook_id"],
-            revision=raw.get("revision", 0),
-            last_run_status=raw.get("last_run_status", "not_run"),
-            suspect_streak=raw.get("suspect_streak", 0),
-            heal_attempts=raw.get("heal_attempts", 0),
-            tools=_tools(steps),
-            has_for_each=any(step.get("for_each") is not None for step in steps),
+            playbook_id=stored.playbook_id,
+            revision=stored.revision,
+            last_run_status=stored.last_run_status.value,
+            suspect_streak=stored.suspect_streak,
+            heal_attempts=stored.heal_attempts,
+            tools=[step.tool for step in stored.steps],
+            has_for_each=any(isinstance(step, ForEachStep) for step in stored.steps),
         )
 
     def workflow(self, workflow_id: str) -> WorkflowState:
-        raw = self.db["workflows"].find_one({"_id": workflow_id})
-        if raw is None:
+        stored = self._run(workflow_repository.get_for_user(workflow_id, self.user_id))
+        if stored is None:
             raise RuntimeError(f"workflow {workflow_id} vanished")
-        discard = raw.get("last_playbook_discard") or {}
+        discard = stored.last_playbook_discard
         return WorkflowState(
-            activated=bool(raw.get("activated")),
-            deactivated_reason=raw.get("deactivated_reason"),
-            blocked_on_integrations=list(raw.get("blocked_on_integrations") or []),
-            last_discard_reason=discard.get("reason"),
+            activated=stored.activated,
+            deactivated_reason=stored.deactivated_reason,
+            blocked_on_integrations=stored.blocked_on_integrations,
+            last_discard_reason=discard.reason if discard else None,
         )
+
+    def _trace(self, execution_id: str) -> list[RecordedCall]:
+        stored = self._run(workflow_executions_repository.get_for_user(execution_id, self.user_id))
+        return stored.trace if stored else []
 
     def decisions(self, execution_id: str) -> list[str]:
         """Each playbook decision in the fire's trace, as "<tool>:<ok | error code>"."""
-        row = self.db["workflow_executions"].find_one({"execution_id": execution_id}) or {}
         found: list[str] = []
-        for call in row.get("trace") or []:
-            name = str(call.get("tool_name"))
-            if name in PLAYBOOK_DECISION_TOOLS:
-                error = ERROR_CODE.search(str(call.get("result_digest")))
-                found.append(f"{name}:{error.group(1) if error else 'ok'}")
+        for call in self._trace(execution_id):
+            if call.tool_name in PLAYBOOK_DECISION_TOOLS:
+                error = ERROR_CODE.search(call.result_digest)
+                found.append(f"{call.tool_name}:{error.group(1) if error else 'ok'}")
         return found
 
     def refusals(self, execution_id: str) -> list[str]:
@@ -182,44 +205,36 @@ class Store:
         Read from the trace, written with the execution, rather than the worker's
         log: the executor's wide event can land seconds after the fire settles.
         """
-        row = self.db["workflow_executions"].find_one({"execution_id": execution_id}) or {}
         return [
-            str(call.get("result_digest"))
-            for call in row.get("trace") or []
-            if call.get("tool_name") == "write_playbook"
-            and ERROR_CODE.search(str(call.get("result_digest")))
+            call.result_digest
+            for call in self._trace(execution_id)
+            if call.tool_name == "write_playbook" and ERROR_CODE.search(call.result_digest)
         ]
 
     def executions(self, workflow_id: str) -> list[Execution]:
-        rows = self.db["workflow_executions"].find({"workflow_id": workflow_id})
-        return [
-            Execution(
-                execution_id=row["execution_id"],
-                status=row.get("status", "running"),
-                started_at=row["started_at"],
-                error_message=row.get("error_message"),
-                summary=row.get("summary"),
+        stored, _ = self._run(
+            workflow_executions_repository.list_for_workflow(
+                workflow_id, self.user_id, limit=0, offset=0
             )
-            for row in rows.sort("started_at", -1)
-        ]
+        )
+        return [Execution.model_validate(execution.model_dump()) for execution in stored]
 
     def count_todos(self, user_id: str, title_regex: str) -> int:
-        return self.db["todos"].count_documents(
-            {"user_id": user_id, "title": {"$regex": title_regex}}
-        )
+        pattern = re.compile(title_regex)
+        todos = self._run(todo_repository.list_for_user(user_id))
+        return sum(1 for todo in todos if pattern.search(todo.title))
 
-    def count_notifications(self, user_id: str, since: datetime, title_regex: str) -> int:
-        return self.db["notifications"].count_documents(
-            {
-                "user_id": user_id,
-                "created_at": {"$gte": since},
-                "original_request.content.title": {"$regex": title_regex},
-            }
-        )
+    def tool_names(self, execution_id: str) -> list[str]:
+        """The tools the fire called, in order, from its recorded trace."""
+        return [call.tool_name for call in self._trace(execution_id)]
 
     def edit_workflow_prompt(self, workflow_id: str, prompt: str) -> None:
         """Edit the prompt behind the API's back, so the stale-hash discard is exercised without regenerating the steps."""
-        self.db["workflows"].update_one({"_id": workflow_id}, {"$set": {"prompt": prompt}})
+        self._run(
+            workflow_repository.update_for_user(
+                workflow_id, self.user_id, WorkflowUpdate(prompt=prompt)
+            )
+        )
 
 
 def fire_and_observe(
@@ -268,7 +283,3 @@ def _read_playbook_event(observation: Observation, event: dict[str, Any]) -> Non
             observation.for_each.append(ForEachCount.model_validate(playbook["for_each"]))
     if str(event.get("message", "")).endswith("Playbook discarded"):
         observation.discards.append(str(event.get("reason")))
-
-
-def _tools(steps: list[dict[str, Any]]) -> list[str]:
-    return [str(step["tool"]) for step in steps if step.get("tool")]

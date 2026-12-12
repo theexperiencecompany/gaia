@@ -1,23 +1,22 @@
-"""The stored shape of a conversation entry and its head, and the expressions the append protocol commits with.
+"""How a conversation's log entries are stored: one conversation_entries row each, and the windows reads ask for.
 
-An entry is one conversation log entry, keyed by (user_id, conversation_id, seq) and
-(user_id, conversation_id, id). The head is the conversations document: log_head is the
-highest committed seq and outbox holds the committed entries not yet copied into
-conversation_entries.
+A row keeps the fields every read keys on as columns (kind, text, reply_id, task_id, approval_id,
+pinned, tool_data, revision) and the rest of the entry, shaped by its kind, in body. Only the
+log's append inserts a row, in the transaction that moves the head's log_head to its seq.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Final, get_args
 
-import bson
-from pydantic import TypeAdapter
-from pymongo.errors import DocumentTooLarge, OperationFailure, PyMongoError
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import ColumnElement, false, null, or_
+from sqlalchemy.engine import RowMapping
 
-from app.constants.db import MONGO_TOO_LARGE_CODES
+from app.db.tables.conversations import ConversationEntryRow
 from app.models.conversation_log_models import (
     ApprovalDecided,
     ApprovalRequested,
@@ -31,39 +30,8 @@ from app.models.conversation_log_models import (
     WorkFinished,
     WorkStarted,
 )
-from app.models.conversation_models import (
-    ConversationHead,
-    EntryKey,
-    MessageShape,
-    StoredEntry,
-)
 from app.utils.errors import ConversationStoreError
-from shared.py.wide_events import log
-
-LOG_HEAD_FIELD = "log_head"
-OUTBOX_FIELD = "outbox"
-#: The conversation log's fold, its step holder {epoch, alive_key} and the last epoch handed out.
-STATE_FIELD = "state"
-RUNNER_FIELD = "runner"
-RUNNER_EPOCH_FIELD = "runner_epoch"
-#: The update fragment that advances a head's sync clock, which batch sync and the activity signal read.
-ADVANCE_SYNC_CLOCK: dict[str, object] = {"$currentDate": {"updatedAt": True}}
-#: On an amendable log entry (a reply, a user message): bumped by each amend, staged through the outbox.
-REVISION_FIELD = "revision"
-#: On a migrated entry: each field's hash as the migration wrote it (the next pass sets only what changed).
-MIGRATION_FIELDS_FIELD = "migration_fields"
-#: On an entry whose tool outputs the retention sweep dropped: set once it did.
-OUTPUTS_DROPPED_FIELD = "outputs_dropped"
-#: Head fields that never reach a ConversationDocument (or the client it is returned to).
-HEAD_INTERNAL_FIELDS = (
-    LOG_HEAD_FIELD,
-    OUTBOX_FIELD,
-    STATE_FIELD,
-    RUNNER_FIELD,
-    RUNNER_EPOCH_FIELD,
-)
-#: The kinds the conversation log appends; a stored entry with any other kind, or none, is a message.
-LOG_KINDS: list[str] = [kind.value for kind in EntryKind]
+from shared.py.ids import new_object_id
 
 #: The fold of a log with no entries yet: what a head that stores no state holds.
 EMPTY_LOG_STATE = ConversationState(
@@ -80,89 +48,97 @@ OPENER_KINDS: frozenset[str] = frozenset(
     {EntryKind.REPLY, EntryKind.WORK_STARTED, EntryKind.APPROVAL_REQUESTED}
 )
 
-#: Derived from the log's stored state: live work is paused on the user's approval.
-AWAITING_APPROVAL: dict[str, object] = {
-    "$anyElementTrue": [
-        {
-            "$map": {
-                "input": {"$ifNull": [f"${STATE_FIELD}.work", []]},
-                "as": "work",
-                "in": {"$gt": [{"$size": {"$ifNull": ["$$work.pending_approvals", []]}}, 0]},
-            }
-        }
-    ]
+ENTRIES = ConversationEntryRow.__table__.c
+_KIND = "kind"
+_TEXT = "text"
+#: Each entry kind's model, so a row reads back only the column fields its kind declares.
+_MODELS: Final[dict[str, type[BaseModel]]] = {
+    str(model.model_fields[_KIND].default): model for model in get_args(get_args(Entry)[0])
 }
-#: Added to every head read, which never ships the embedded array.
-AWAITING_APPROVAL_STAGE: dict[str, object] = {
-    "$addFields": {"awaiting_approval": AWAITING_APPROVAL}
-}
-DROP_EMBEDDED_STAGE: dict[str, object] = {"$project": {"messages": 0}}
-#: Cards whose message is not committed yet wait on the head under this field, by message id;
-#: a turn saves within itself, so ones a day old are dropped by the next commit.
-FOLDED_CARDS_FIELD = "folded_cards"
-FOLDED_CARDS_KEEP_SECONDS = 86_400
-#: What an append reads of its head: identity and the log.
-_APPEND_HEAD_FIELDS: dict[str, object] = {
-    "conversation_id": 1,
-    "user_id": 1,
-    LOG_HEAD_FIELD: 1,
-    OUTBOX_FIELD: 1,
-    STATE_FIELD: 1,
-    RUNNER_FIELD: 1,
-    RUNNER_EPOCH_FIELD: 1,
-}
-_EXISTING_FIELDS: dict[str, object] = {"_id": 0, "id": 1, "seq": 1}
-#: Where head_with_unsettled puts the collection's entries it read beside the head.
-UNSETTLED_ROWS_FIELD = "unsettled_rows"
-_HEAD_OF_ENTRY = "_head"
-#: Each outbox entry of a head, one document apiece.
-_OUTBOX_AS_ENTRIES: list[dict[str, object]] = [
-    {"$project": {"_id": 0, "entry": {"$objectToArray": f"${OUTBOX_FIELD}"}}},
-    {"$unwind": "$entry"},
-    {"$replaceRoot": {"newRoot": "$entry.v"}},
-]
-#: A head the protocol may commit on at log_head 0: empty, or written before log_head existed with no messages.
-EMPTY_LOG: dict[str, object] = {
-    "$or": [
-        {LOG_HEAD_FIELD: 0},
-        {LOG_HEAD_FIELD: {"$exists": False}, "messages.0": {"$exists": False}},
-    ]
-}
+#: Entry fields stored as their own columns; every other field is stored in body.
+_COLUMN_FIELDS: Final = (_TEXT, "reply_id", "task_id", "approval_id", "pinned", "revision")
+_TOOL_DATA = "tool_data"
+#: The columns a read selects, by name, for logged_from_row.
+ENTRY_COLUMNS: Final = tuple(
+    ENTRIES[name] for name in ("seq", "at", "entry_id", "kind", *_COLUMN_FIELDS, _TOOL_DATA, "body")
+)
+#: The columns a window names entries by: an opener's reply, task or approval.
+_NAMED_COLUMNS: Final = {name: ENTRIES[name] for name in ("reply_id", "task_id", "approval_id")}
 
 
-@dataclass(frozen=True)
-class Head:
-    """A conversation head as the protocol reads it: the parsed log and the conversation document's own fields."""
-
-    document: ConversationHead
-    fields: dict[str, object]
-
-    @property
-    def conversation_id(self) -> str:
-        return self.document.conversation_id
-
-    @property
-    def user_id(self) -> str:
-        return self.document.user_id
-
-    @property
-    def log_head(self) -> int:
-        return self.document.log_head or 0
-
-    @property
-    def outbox(self) -> dict[int, StoredEntry]:
-        return self.document.outbox
-
-    def known_seqs(self) -> dict[str, int]:
-        """Every entry id this head's reads saw, outbox and collection both, by seq."""
-        stored = {row.id: row.seq for row in self.document.existing}
-        return {**stored, **{entry.id: seq for seq, entry in self.outbox.items()}}
+def current_state(state: ConversationState | None, log_head: int) -> ConversationState:
+    """Return the stored fold at log_head, the empty fold for a head with none yet."""
+    return (state or EMPTY_LOG_STATE).model_copy(update={"head": log_head})
 
 
-def current_state(head: ConversationHead) -> ConversationState:
-    """Return the stored fold at log_head: a seq holding a message folds as an entry that changes nothing."""
-    stored = head.state or EMPTY_LOG_STATE
-    return stored.model_copy(update={"head": head.log_head or 0})
+def entry_values(conversation_id: str, user_id: str, logged: LoggedEntry) -> dict[str, object]:
+    """Return the conversation_entries row an appended entry is inserted as."""
+    return {
+        "id": new_object_id(),
+        "conversation_id": conversation_id,
+        "user_id": user_id,
+        "seq": logged.seq,
+        "at": logged.at,
+        "entry_id": logged.entry.id,
+        **content_values(logged),
+    }
+
+
+def content_values(logged: LoggedEntry) -> dict[str, object]:
+    """Return the columns an entry's content is stored in: its keyed fields, its cards, and the rest as body."""
+    fields = logged.entry.model_dump(mode="json")
+    del fields["id"]
+    values: dict[str, object] = {"kind": fields.pop("kind")}
+    for name in _COLUMN_FIELDS:
+        if name in fields:
+            values[name] = fields.pop(name)
+    if values.get(_TEXT) == "":
+        values[_TEXT] = null()
+    if _TOOL_DATA in fields:
+        # An entry with no cards stores NULL, as the transfer writes an empty list.
+        values[_TOOL_DATA] = fields.pop(_TOOL_DATA) or null()
+    values["body"] = fields
+    return values
+
+
+class _StoredEntry(BaseModel):
+    """The ENTRY_COLUMNS of one conversation_entries row, as a read returns them."""
+
+    seq: int
+    at: datetime
+    entry_id: str
+    kind: str
+    text: object = None
+    reply_id: object = None
+    task_id: object = None
+    approval_id: object = None
+    pinned: object = None
+    revision: object = None
+    tool_data: object = None
+    body: object = None
+
+
+def logged_from_row(row: RowMapping | Mapping[str, object]) -> LoggedEntry:
+    """Read a conversation_entries row (selected with ENTRY_COLUMNS) back as the log entry it holds."""
+    stored = _StoredEntry.model_validate(dict(row))
+    model = _MODELS.get(stored.kind)
+    unreadable = ConversationStoreError(
+        message="a stored conversation entry is not a log entry this build reads",
+        meta={"seq": str(stored.seq), "kind": stored.kind},
+    )
+    if model is None or not isinstance(stored.body, dict):
+        raise unreadable
+    fields: dict[str, object] = {**stored.body, "id": stored.entry_id, "kind": stored.kind}
+    for name in (*_COLUMN_FIELDS, _TOOL_DATA):
+        if name in model.model_fields and getattr(stored, name) is not None:
+            fields[name] = getattr(stored, name)
+    if _TEXT in model.model_fields and stored.text is None:
+        # content_values stores an empty text as NULL (the column refuses "").
+        fields[_TEXT] = ""
+    try:
+        return LoggedEntry.model_validate({"seq": stored.seq, "at": stored.at, "entry": fields})
+    except ValidationError as error:
+        raise unreadable from error
 
 
 def openers_outside(
@@ -200,254 +176,12 @@ def openers_outside(
     return {field: sorted(names - held) for field, (names, held) in wanted.items() if names - held}
 
 
-def newest(stored: StoredEntry | None, staged: StoredEntry) -> StoredEntry:
-    """Pick the copy of one entry a read returns: the staged one unless the collection already holds its revision."""
-    if stored is None:
-        return staged
-    if staged.revision is None:
-        return stored
-    return staged if stored.revision is None or staged.revision > stored.revision else stored
-
-
-_ENTRY: TypeAdapter[Entry] = TypeAdapter(Entry)
-#: A stored entry's keys beside the log entry's own fields; id is both, so it stays.
-_POSITION_KEYS = (
-    "conversation_id",
-    "user_id",
-    "seq",
-    "at",
-    "content_hash",
-    MIGRATION_FIELDS_FIELD,
-    OUTPUTS_DROPPED_FIELD,
-)
-
-
-@dataclass(frozen=True)
-class StoredRow:
-    """A stored log entry with the conversation it belongs to."""
-
-    conversation_id: str
-    logged: LoggedEntry
-
-
-def head_from_raw(raw: Mapping[str, object]) -> Head:
-    """Parse a head read into the log's view and the conversation document's own fields."""
-    return Head(document=ConversationHead.model_validate(raw), fields=head_fields(raw))
-
-
-def head_with_existing(
-    conversation_id: str, user_id: str, ids: Sequence[str], *, entries_collection: str
-) -> list[dict[str, object]]:
-    """Read the head, then which of ids the collection holds, in one aggregate.
-
-    The $lookup runs after its head is read, so an entry flushed out of the outbox in
-    between is still seen in the collection.
-    """
-    return [
-        {"$match": {"conversation_id": conversation_id, "user_id": user_id}},
-        {"$project": _APPEND_HEAD_FIELDS},
-        {
-            "$lookup": {
-                "from": entries_collection,
-                "pipeline": [
-                    {
-                        "$match": {
-                            "user_id": user_id,
-                            "conversation_id": conversation_id,
-                            "id": {"$in": list(ids)},
-                        }
-                    },
-                    {"$project": _EXISTING_FIELDS},
-                ],
-                "as": "existing",
-            }
-        },
-    ]
-
-
-def head_with_unsettled(
-    conversation_id: str, user_id: str, *, entries_collection: str
-) -> list[dict[str, object]]:
-    """Read the head, then the collection's entries after what it settled or stopped through its log_head, in one aggregate."""
-    since = {
-        "$max": [
-            {"$ifNull": [f"${STATE_FIELD}.settled_through", 0]},
-            {"$ifNull": [f"${STATE_FIELD}.stopped_through", 0]},
-        ]
-    }
-    after_since = {"$gt": ["$seq", "$$since"]}
-    through_head = {"$lte": ["$seq", "$$head"]}
-    return [
-        {"$match": {"conversation_id": conversation_id, "user_id": user_id}},
-        {"$project": _APPEND_HEAD_FIELDS},
-        {
-            "$lookup": {
-                "from": entries_collection,
-                "let": {"since": since, "head": {"$ifNull": [f"${LOG_HEAD_FIELD}", 0]}},
-                "pipeline": [
-                    {
-                        "$match": {
-                            "user_id": user_id,
-                            "conversation_id": conversation_id,
-                            "$expr": {"$and": [after_since, through_head]},
-                        }
-                    }
-                ],
-                "as": UNSETTLED_ROWS_FIELD,
-            }
-        },
-    ]
-
-
-def _counted_heads(excluding: Mapping[str, object] | None) -> dict[str, object]:
-    """Match the heads whose entries a cross-conversation read counts: all but the excluded."""
-    return {"$nor": [dict(excluding)]} if excluding else {}
-
-
-def outbox_entries_matching(
-    user_id: str, match: Mapping[str, object], *, excluding: Mapping[str, object] | None
-) -> list[dict[str, object]]:
-    """Read the user's outbox entries that match, from the heads a cross-conversation read counts."""
-    heads: dict[str, object] = {
-        "user_id": user_id,
-        OUTBOX_FIELD: {"$exists": True, "$ne": {}},
-        **_counted_heads(excluding),
-    }
-    return [{"$match": heads}, *_OUTBOX_AS_ENTRIES, {"$match": dict(match)}]
-
-
-def stored_entries_matching(
-    user_id: str,
-    match: Mapping[str, object],
-    *,
-    excluding: Mapping[str, object] | None,
-    heads_collection: str,
-    limit: int,
-) -> list[dict[str, object]]:
-    """Read the user's stored entries that match and whose head is live and counted.
-
-    An entry with no head is a deleted conversation's leftover: it is never read.
-    """
-    pipeline: list[dict[str, object]] = [
-        {"$match": {"user_id": user_id, **match}},
-        {
-            "$lookup": {
-                "from": heads_collection,
-                "localField": "conversation_id",
-                "foreignField": "conversation_id",
-                "pipeline": [
-                    {"$match": {"user_id": user_id, **_counted_heads(excluding)}},
-                    # only the joined head's presence is read: its fields and count are just bytes
-                    {"$project": {"_id": 1}},  # pragma: no mutate
-                    {"$limit": 1},  # pragma: no mutate
-                ],
-                "as": _HEAD_OF_ENTRY,
-            }
-        },
-        {"$match": {f"{_HEAD_OF_ENTRY}.0": {"$exists": True}}},
-        {"$project": {_HEAD_OF_ENTRY: 0}},
-    ]
-    return [*pipeline, {"$limit": limit}] if limit else pipeline
-
-
-def head_fields(raw: Mapping[str, object]) -> dict[str, object]:
-    """Drop the protocol's own fields from a head, leaving the conversation document."""
-    return {key: value for key, value in raw.items() if key not in HEAD_INTERNAL_FIELDS}
-
-
-def logged_of(stored: StoredEntry) -> LoggedEntry:
-    """Read a stored entry (from the collection or an outbox) back as the log entry it holds."""
-    fields = {k: v for k, v in stored.document().items() if k not in _POSITION_KEYS}
-    return LoggedEntry(
-        seq=stored.seq, at=committed_at(stored), entry=_ENTRY.validate_python(fields)
-    )
-
-
-def stored_at(at: datetime) -> datetime:
-    """Return at as Mongo keeps it, to the millisecond, so a live entry equals its reread."""
-    return at.replace(microsecond=at.microsecond // 1000 * 1000)
-
-
-def log_document(conversation_id: str, user_id: str, logged: LoggedEntry) -> dict[str, object]:
-    """Return a log entry as its conversation_entries document stores it."""
-    return {
-        **logged.entry.model_dump(),
-        "conversation_id": conversation_id,
-        "user_id": user_id,
-        "seq": logged.seq,
-        "at": logged.at,
-    }
-
-
-def committed_at(stored: StoredEntry) -> datetime:
-    """Return a stored entry's commit time; one without a commit time is corrupt."""
-    if stored.at is None:
-        raise ConversationStoreError(
-            message="a stored conversation entry has no commit time",
-            meta={"conversation_id": stored.conversation_id, "seq": str(stored.seq)},
-        )
-    return stored.at
-
-
-def stored_row(raw: Mapping[str, object]) -> StoredRow:
-    """Read a stored entry with the conversation it belongs to."""
-    stored = StoredEntry.model_validate(raw)
-    return StoredRow(conversation_id=stored.conversation_id, logged=logged_of(stored))
-
-
-def at_its_seq(entry: StoredEntry) -> dict[str, object]:
-    """Match the stored entry holding this entry's seq in its conversation."""
-    return {"user_id": entry.user_id, "conversation_id": entry.conversation_id, "seq": entry.seq}
-
-
-def is_same_entry(stored: Mapping[str, object] | None, entry: StoredEntry) -> bool:
-    """Whether stored is this entry (same id at its seq), so inserting it again found it flushed."""
-    return stored is not None and EntryKey.model_validate(stored).id == entry.id
-
-
-def is_too_large(exc: Exception) -> bool:
-    """Return whether the write was refused for passing Mongo's document size cap, by the driver or the server."""
-    return isinstance(exc, DocumentTooLarge) or (
-        isinstance(exc, OperationFailure) and exc.code in MONGO_TOO_LARGE_CODES
-    )
-
-
-@contextmanager
-def store_errors(operation: str, *, entry: Mapping[str, object] | None = None) -> Iterator[None]:
-    """Raise the repository's error instead of the driver's for a failed conversation-store call, logging its cause first.
-
-    entry is the document the call writes: its size is logged, never its content.
-    """
-    try:
-        yield
-    # DocumentTooLarge is the driver refusing before it sends: no PyMongoError, so it is raised as it comes.
-    except (PyMongoError, DocumentTooLarge) as exc:
-        cause: dict[str, object] = {
-            "operation": operation,
-            "error_type": type(exc).__name__,
-            "mongo_code": exc.code if isinstance(exc, OperationFailure) else None,
-            "too_large": is_too_large(exc),
-            "entry_bytes": None if entry is None else len(bson.encode(entry)),
-        }
-        log.error("conversation store call failed", **cause)
-        if isinstance(exc, DocumentTooLarge):
-            raise
-        raise ConversationStoreError(
-            message=f"conversation store {operation} failed", why=str(exc), meta=cause
-        ) from exc
-
-
-def at_log_head(log_head: int) -> dict[str, object]:
-    """Match a head still at log_head; an empty log also matches a head written before log_head existed."""
-    return {LOG_HEAD_FIELD: log_head} if log_head else EMPTY_LOG
-
-
 @dataclass(frozen=True)
 class EntryWindow:
     """Which log entries of a conversation a read asks for: a seq range, the newest limit, these ids or replies.
 
-    kinds narrows the read (every log kind by default); ids, reply_ids and named together match
-    an entry with one of the ids, one of the reply ids, or one of a named field's values.
+    kinds narrows the read (every kind by default); ids, reply_ids and named together match an
+    entry with one of the ids, one of the reply ids, or one of a named column's values.
     """
 
     after_seq: int = 0
@@ -456,55 +190,33 @@ class EntryWindow:
     newest_first: bool = False
     ids: Sequence[str] | None = None
     reply_ids: Sequence[str] | None = None
-    # An entry whose field holds one of the names, as openers_outside names them.
+    # An entry whose column holds one of the names, as openers_outside names them.
     named: Mapping[str, Sequence[str]] | None = None
     kinds: frozenset[str] | None = None
     # Only the entries the user pinned.
     pinned: bool = False
 
-    def upper(self, log_head: int) -> int:
-        return log_head if self.before_seq is None else min(log_head, self.before_seq - 1)
-
-    def seq_range(self, log_head: int) -> dict[str, int]:
-        return {"$gt": self.after_seq, "$lte": self.upper(log_head)}
-
-    def clauses(self) -> dict[str, object]:
-        named = [
-            *([{"id": {"$in": list(self.ids)}}] if self.ids is not None else []),
-            *([{"reply_id": {"$in": list(self.reply_ids)}}] if self.reply_ids is not None else []),
-            *({field: {"$in": list(names)}} for field, names in (self.named or {}).items()),
+    def clauses(self, log_head: int) -> list[ColumnElement[bool]]:
+        """Return the conditions an entry of a conversation at log_head meets to be in the window."""
+        upper = log_head if self.before_seq is None else min(log_head, self.before_seq - 1)
+        clauses: list[ColumnElement[bool]] = [
+            ENTRIES.seq > self.after_seq,
+            ENTRIES.seq <= upper,
         ]
-        return {
-            "kind": {"$in": sorted(self._kinds())},
-            **({"$or": named} if named else {}),
-            **({"pinned": True} if self.pinned else {}),
-        }
+        if self.kinds is not None:
+            clauses.append(ENTRIES.kind.in_(sorted(self.kinds)))
+        if self.pinned:
+            clauses.append(ENTRIES.pinned)
+        if self.ids is not None or self.reply_ids is not None or self.named is not None:
+            clauses.append(or_(false(), *self._named_clauses()))
+        return clauses
 
-    def admits(self, entry: StoredEntry, log_head: int) -> bool:
-        in_range = self.after_seq < entry.seq <= self.upper(log_head)
-        return (
-            in_range
-            and entry.shape().kind in self._kinds()
-            and self._names(entry.id, entry.shape())
-            and (entry.shape().pinned or not self.pinned)
-        )
-
-    def take(self, union: Mapping[int, StoredEntry]) -> list[StoredEntry]:
-        seqs = sorted(union, reverse=True)
-        if self.limit:
-            seqs = seqs[: self.limit]
-        if not self.newest_first:
-            seqs.reverse()
-        return [union[seq] for seq in seqs]
-
-    def _kinds(self) -> frozenset[str]:
-        return self.kinds if self.kinds is not None else frozenset(LOG_KINDS)
-
-    def _names(self, entry_id: str, shape: MessageShape) -> bool:
-        if self.ids is None and self.reply_ids is None and self.named is None:
-            return True
-        return (
-            entry_id in (self.ids or ())
-            or shape.reply_id in (self.reply_ids or ())
-            or any(getattr(shape, field) in names for field, names in (self.named or {}).items())
-        )
+    def _named_clauses(self) -> list[ColumnElement[bool]]:
+        named: list[ColumnElement[bool]] = []
+        if self.ids is not None:
+            named.append(ENTRIES.entry_id.in_(list(self.ids)))
+        if self.reply_ids is not None:
+            named.append(ENTRIES.reply_id.in_(list(self.reply_ids)))
+        for field, names in (self.named or {}).items():
+            named.append(_NAMED_COLUMNS[field].in_(list(names)))
+        return named

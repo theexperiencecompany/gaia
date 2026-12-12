@@ -107,7 +107,7 @@ MUTATION_WAVE = 6
 # limit (a matrix over it is refused, and a skipped lane counts as a pass).
 MAX_SHARDS = 24
 POOLS = ("unit", "services")
-# The one test tier that needs live Mongo and Redis: `plan` groups by it and
+# The one test tier that needs live Postgres and Redis: `plan` groups by it and
 # `shard` re-derives its own pool from it, through `needs_services`.
 SERVICES_TIER = "tests/contracts/"
 
@@ -124,6 +124,10 @@ SHARD_DEADLINE_SECONDS = 1680
 # What the plan aims to fit in one shard: setup plus 420 s ends a shard before
 # ts-build-test (616 s median on a PR). Replaying #1799, 600 s kept the worst at 1133 s.
 SHARD_BUDGET_SECONDS = 420
+# Every part pays mutmut's stats and clean-test passes again (~550 s on a 24-file
+# contract module), so cutting a module finer past this only adds setup: todos.py went
+# 49 parts, then 174, on #2232, each part a few mutants behind 9 minutes of setup.
+MAX_PARTS = 12
 # mutmut's cap inside a module: CAP_FACTOR x its estimate, never under the old
 # fixed 720 s, never past what the deadline leaves after wrap-up.
 CAP_FACTOR = 3
@@ -177,6 +181,13 @@ PLUGIN_FENCE = (
 )
 PLAIN_RUN_ADDOPTS = f"addopts={PLUGIN_FENCE} --timeout=300"
 LOCAL_LOG_DIR = Path("verify-logs/mutation")
+# A wide local run's lanes each take two mutant workers: a module's startup is serial.
+LOCAL_WORKERS_PER_LANE = 2
+# Measured: a lane's mutmut process holds ~0.5 GB and each forked worker ~0.15 GB more.
+LOCAL_LANE_MEMORY_BYTES = 2 * 1024**3
+# Services lanes at once: each holds its own test databases, and test-services.sh makes 16
+# RabbitMQ vhosts, gw0 being the unit lanes'.
+LOCAL_MAX_SERVICES_LANES = 8
 # Held for a whole local run: each run clears LOCAL_LOG_DIR, which a second one would do mid-run.
 LOCAL_LOCK = Path("verify-logs/mutation.lock")
 SHARD_LOG_TAIL_BYTES = 200_000
@@ -444,6 +455,15 @@ def _compact(value: object) -> str:
     return json.dumps(value, separators=(",", ":"))
 
 
+def _planned_group() -> str:
+    """Return this shard's group from the plan file detect uploaded, empty when there is none."""
+    plan, label = os.environ.get("MUTATION_PLAN"), os.environ.get("SHARD_LABEL")
+    if not plan or not label or not Path(plan).is_file():
+        return ""
+    groups: dict[str, str] = json.loads(Path(plan).read_text())
+    return groups[label]
+
+
 def _say(*lines: str) -> None:
     for line in lines:
         print(line, file=sys.stderr, flush=True)
@@ -587,7 +607,11 @@ def _line_groups(
 
     A line is never cut, so a line over the budget on its own is a run of its own.
     """
-    capacity = (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant
+    capacity = max(
+        (SHARD_BUDGET_SECONDS - MODULE_OVERHEAD_SECONDS) / seconds_per_mutant,
+        # every closed run then holds over total / MAX_PARTS, so there are at most MAX_PARTS
+        sum(n for _, n in mutant_lines) / MAX_PARTS + max(n for _, n in mutant_lines),
+    )
     groups: list[list[int]] = [[]]
     filled = 0
     for line, n in sorted(mutant_lines):
@@ -874,10 +898,12 @@ def cmd_plan(_args: list[str]) -> int:
     shards = pack(entries)
     include = [shard.matrix_entry(n, len(shards)) for n, shard in enumerate(shards, start=1)]
     # The label alone is the matrix value, so the job row reads `mutation
-    # (<label>)`; the job looks its group and pool up in shard_defs.
-    shard_defs = {
-        entry["label"]: {"group": entry["group"], "pool": entry["pool"]} for entry in include
-    }
+    # (<label>)`; the job looks its pool up in shard_defs and its group in the plan file,
+    # an artifact because a split module's groups outgrew the 1 MB of job outputs.
+    shard_defs = {entry["label"]: {"pool": entry["pool"]} for entry in include}
+    plan_out = os.environ.get("MUTATION_PLAN_OUT")
+    if plan_out:
+        Path(plan_out).write_text(_compact({entry["label"]: entry["group"] for entry in include}))
     github_output = os.environ.get("GITHUB_OUTPUT")
     if github_output:
         with open(github_output, "a") as handle:
@@ -919,7 +945,7 @@ def parse_group(raw: str) -> list[ModuleWork]:
 
 def unreachable_service() -> str | None:
     """Return why the contract tier's services cannot be reached, or None when both answer."""
-    for name, fallback in (("MONGO_DB", 27017), ("REDIS_URL", 6379)):
+    for name, fallback in (("POSTGRES_URL", 5432), ("REDIS_URL", 6379)):
         url = os.environ.get(name, "")
         if not url:
             return f"{name} is unset — nothing published this lane service endpoints"
@@ -936,8 +962,8 @@ def services_precondition(work: Sequence[ModuleWork]) -> str | None:
     """Return why this shard must not run, or None; drops an inherited flag a unit shard must not see.
 
     A contract test without services SKIPS, so its mutants read as uncovered
-    (a false green); USE_REAL_SERVICES on a unit shard swaps the global mongodb
-    mock for a real client, so every mutant dies of a connection error.
+    (a false green); USE_REAL_SERVICES on a unit shard swaps the unit tier's
+    fakes for real clients, so every mutant dies of a connection error.
     """
     if any(w.needs_services for w in work):
         if os.environ.get("USE_REAL_SERVICES") != "1":
@@ -1163,7 +1189,7 @@ def cmd_shard(_args: list[str]) -> int:
     except UsageError as exc:
         print(f"::error::{exc}")
         return 2
-    raw = os.environ.get("GROUP", "")
+    raw = os.environ.get("GROUP") or _planned_group()
     if not raw:
         print("::error::mutation shard started with no GROUP — the plan job did not emit one")
         return 1
@@ -1302,6 +1328,42 @@ def cmd_local(args: list[str]) -> int:
         return _run_local(args)
 
 
+def local_lanes(modules: list[ModuleWork], services_lanes: int = 1) -> list[list[ModuleWork]]:
+    """Split modules into lanes that run side by side, the services lanes first.
+
+    Services modules are dealt over at most services_lanes lanes, each later given its own
+    xdist worker id (local_services_worker): the test-services databases, Redis DB and vhost
+    are keyed on it, so lanes never empty each other's rows mid-test. A services lane runs its
+    modules one after another, so they start first.
+    """
+    services = [m for m in modules if m.needs_services]
+    count = min(max(services_lanes, 1), len(services))
+    shared = [services[i::count] for i in range(count)]
+    return shared + [[m] for m in modules if not m.needs_services]
+
+
+def local_services_worker(lane_index: int) -> str:
+    """Return the xdist worker id services lane lane_index runs its contract tests as.
+
+    gw0 stays with the unit lanes, which share it as they always have.
+    """
+    return f"gw{lane_index + 1}"
+
+
+def local_parallelism(lanes: int, budget: int, ram_bytes: int) -> tuple[int, int]:
+    """Return how many lanes run at once and how many mutant workers each gets.
+
+    Modules x workers split one CPU budget. A module spends most of its run on serial startup
+    (copy, clean run, stats), so many lanes of two workers finish a wide diff far sooner than a
+    few lanes of many; a lone lane still takes the whole budget. Each lane holds about
+    LOCAL_LANE_MEMORY_BYTES, so RAM caps the lane count too.
+    """
+    by_cpu = max(budget // LOCAL_WORKERS_PER_LANE, 1)
+    by_memory = max(ram_bytes // LOCAL_LANE_MEMORY_BYTES, 1)
+    jobs = max(min(lanes, by_cpu, by_memory), 1)
+    return jobs, max(budget // jobs, 1)
+
+
 def _run_local(args: list[str]) -> int:
     shutil.rmtree(LOCAL_LOG_DIR, ignore_errors=True)
     LOCAL_LOG_DIR.mkdir(parents=True)
@@ -1318,20 +1380,20 @@ def _run_local(args: list[str]) -> int:
         return 0
     print(f"mutation: {len(modules)} module(s), logs in {LOCAL_LOG_DIR}/")
 
-    # Two levels of parallelism multiply (modules x mutant workers), so they
-    # split one budget, two cores left for the OS; most runs touch one or two
-    # modules, so the weighting favours mutmut's children.
     nproc = os.cpu_count() or 2
     budget = int(os.environ.get("MUTATION_CPU_BUDGET") or (nproc - 2 if nproc > 3 else 1))
-    jobs = max(min(int(os.environ.get("MUTATION_JOBS") or len(modules)), 4, budget), 1)
-    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), max(budget // jobs, 1))
+    lanes = local_lanes(modules, min(budget // LOCAL_WORKERS_PER_LANE, LOCAL_MAX_SERVICES_LANES))
+    ram = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    jobs, workers = local_parallelism(len(lanes), budget, ram)
+    jobs = int(os.environ.get("MUTATION_JOBS") or jobs)
+    children = isolated_children(os.environ.get("MUTMUT_MAX_CHILDREN"), workers)
     print(
         f"mutation: {len(modules)} module(s) on {nproc} vCPUs — budget {budget}, "
         f"{jobs} in parallel x {children} mutant worker(s)",
         flush=True,
     )
 
-    def run_one(work: ModuleWork) -> tuple[ModuleWork, str]:
+    def run_one(work: ModuleWork, lane_env: dict[str, str]) -> tuple[ModuleWork, str]:
         slug = work.module.replace("/", "_")
         output = LOCAL_LOG_DIR / f"{slug}.out"
         with output.open("w") as out:
@@ -1342,6 +1404,7 @@ def _run_local(args: list[str]) -> int:
                     "GROUP": _compact([work.to_group()]),
                     "SHARD_LOG": str(LOCAL_LOG_DIR / f"{slug}.log"),
                     "MUTMUT_MAX_CHILDREN": children,
+                    **lane_env,
                 },
                 stdout=out,
                 stderr=subprocess.STDOUT,
@@ -1361,8 +1424,16 @@ def _run_local(args: list[str]) -> int:
         print(line, flush=True)
         return work, status
 
+    def run_lane(index: int, lane: list[ModuleWork]) -> list[tuple[ModuleWork, str]]:
+        lane_env = (
+            {"PYTEST_XDIST_WORKER": local_services_worker(index)} if lane[0].needs_services else {}
+        )
+        return [run_one(work, lane_env) for work in lane]
+
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        outcomes = list(pool.map(run_one, modules))
+        outcomes = [
+            outcome for lane in pool.map(run_lane, range(len(lanes)), lanes) for outcome in lane
+        ]
 
     errored = [w.module for w, status in outcomes if status == "error"]
     failed = [w.module for w, status in outcomes if status == "survivors"]

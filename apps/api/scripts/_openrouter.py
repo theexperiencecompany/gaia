@@ -125,7 +125,7 @@ def default_cache_dir() -> Path:
 
     Under the invoking user's cache home, not a shared temp directory: a
     world-writable path would let anyone pre-create it and decide what this
-    backfill believes a call cost, which is written to usage_daily. Ephemeral
+    backfill believes a call cost, which is written to the ledger. Ephemeral
     either way — it only makes a re-run cheaper.
     """
     xdg = os.environ.get("XDG_CACHE_HOME")

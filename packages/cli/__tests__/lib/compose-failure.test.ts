@@ -99,21 +99,18 @@ describe("explainComposeFailure", () => {
   it("names a service that never became healthy", () => {
     const failure = explainComposeFailure(
       [
-        "dependency failed to start: container gaia-selfhost-mongo-1 is unhealthy",
+        "dependency failed to start: container gaia-selfhost-postgres-1 is unhealthy",
       ],
       [],
       UP,
     );
 
-    expect(failure.cause).toBe("GAIA's MongoDB didn't start.");
-    expect(failure.service).toBe("mongo");
+    expect(failure.cause).toBe("GAIA's PostgreSQL didn't start.");
+    expect(failure.service).toBe("postgres");
   });
 
   // Verbatim from a real `up` (Compose v5) whose one-shot dependency exited 1.
-  it.each([
-    ["migrate", "data update"],
-    ["gaia-migrate", "data migration"],
-  ])(
+  it.each([["migrate", "data update"]])(
     "names the one-shot %s that failed, so its log tail is shown",
     (service, name) => {
       const failure = explainComposeFailure(

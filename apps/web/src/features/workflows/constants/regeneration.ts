@@ -1,8 +1,8 @@
 /**
  * Step-regeneration reasons — the single source of truth shared by the steps
  * panel dropdown (label/description/icon) and the modal orchestrator
- * (instruction sent to the regenerate API). Keeping these together stops the
- * dropdown copy and the API instruction from silently drifting apart.
+ * (reason sent to the regenerate API). Keeping these together stops the
+ * dropdown copy and the API reason from silently drifting apart.
  */
 
 import {
@@ -20,8 +20,8 @@ export interface RegenerationReason {
   label: string;
   /** Dropdown secondary description. */
   description: string;
-  /** Instruction string sent to the regenerate-steps API. */
-  instruction: string;
+  /** Reason sent to the regenerate-steps API. */
+  reason: string;
   icon: FC<{ className?: string }>;
 }
 
@@ -30,28 +30,28 @@ export const REGENERATION_REASONS: readonly RegenerationReason[] = [
     key: "too_complex",
     label: "Too complex",
     description: "Simplify with fewer steps",
-    instruction: "Simplify workflow",
+    reason: "Simplify workflow",
     icon: Minimize01Icon,
   },
   {
     key: "missing_functionality",
     label: "Missing functionality",
     description: "Add specific features",
-    instruction: "Add missing functionality",
+    reason: "Add missing functionality",
     icon: PlusSignIcon,
   },
   {
     key: "wrong_tools",
     label: "Wrong tools",
     description: "Use different integrations",
-    instruction: "Use different tools",
+    reason: "Use different tools",
     icon: Wrench01Icon,
   },
   {
     key: "alternative_approach",
     label: "Alternative approach",
     description: "Try a completely different strategy",
-    instruction: "Generate alternative approach",
+    reason: "Generate alternative approach",
     icon: ShuffleIcon,
   },
 ] as const;

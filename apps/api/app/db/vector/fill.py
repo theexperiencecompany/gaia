@@ -1,6 +1,6 @@
 """Fill the Postgres vectors of todos, canvases, uploaded files and published integrations under the active model.
 
-Mongo is the source of truth and nothing is copied: a source row with no vector under the
+The source tables are the truth and nothing is copied: a source row with no vector under the
 model is embedded with the text the write path embeds. Idempotent and resumable; a model
 change fills beside the old model's rows. Pruning the vectors of deleted sources is opt-in,
 because a vector written while the walk runs would read as an orphan.
@@ -19,22 +19,23 @@ from app.db.postgresql import Base, get_db_session
 from app.db.repositories.files import file_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.todos import todo_repository
-from app.db.vector.public_integration_store import (
-    public_integration_text,
-    upsert_public_integrations,
-)
-from app.embeddings.engine import active_model, embed_batch
-from app.embeddings.fill import PAGE, Tally
-from app.models.vector_db_models import (
+from app.db.tables.vectors import (
     CanvasEmbedding,
     DocumentEmbedding,
     PublicIntegrationEmbedding,
     TodoEmbedding,
 )
-from app.services.files.store import build_chunks, replace_file_vectors, stored_summary
+from app.db.vector.canvas_vectors import CanvasRow, upsert_canvas_embeddings
+from app.db.vector.document_vectors import replace_file_vectors
+from app.db.vector.public_integration_store import (
+    public_integration_text,
+    upsert_public_integrations,
+)
+from app.db.vector.todo_vectors import create_todo_content_for_embedding, upsert_todo_embeddings
+from app.embeddings.engine import active_model, embed_batch
+from app.embeddings.fill import PAGE, Tally
+from app.services.files.store import build_chunks, stored_summary
 from app.services.todo_canvas_storage import canvas_row
-from app.utils.canvas_vector_utils import CanvasRow, upsert_canvas_embeddings
-from app.utils.todo_vector_utils import create_todo_content_for_embedding, upsert_todo_embeddings
 from shared.py.wide_events import log
 
 TODOS: Final = "todos"
@@ -154,7 +155,7 @@ async def _fill_documents(user_id: str | None, *, dry_run: bool) -> tuple[Tally,
     chunk_ids: set[str] = set()
     after: str | None = None
     while page := await file_repository.page_after(after, limit=PAGE, user_id=user_id):
-        after = page[-1].id
+        after = page[-1].file_id
         tally.seen += len(page)
         chunks_by_file = {
             file.file_id: build_chunks(file.file_id, stored_summary(file)) for file in page

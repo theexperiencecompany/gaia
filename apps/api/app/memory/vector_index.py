@@ -9,9 +9,9 @@ from collections.abc import Sequence
 import uuid
 
 from app.constants.memory import MEMORY_VECTOR_MODEL
+from app.db.vector import memory_vectors
 from app.embeddings import hosted
 from app.embeddings.engine import active_model
-from app.memory import vector_store
 from shared.py.wide_events import log
 
 
@@ -26,7 +26,7 @@ async def index_memories(user_id: str, memories: Sequence[tuple[uuid.UUID, str]]
         return
     try:
         vectors = await hosted.embed_documents([content for _, content in memories])
-        await vector_store.upsert_memories(
+        await memory_vectors.upsert_memories(
             user_id,
             MEMORY_VECTOR_MODEL,
             [(memory_id, vector) for (memory_id, _), vector in zip(memories, vectors, strict=True)],

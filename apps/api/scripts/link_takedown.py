@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from app.db.postgresql import run_with_postgres
 from app.services.links import abuse
 from app.services.links.service import get_link
 
@@ -33,7 +34,7 @@ def main() -> None:
     parser.add_argument("--slug", required=True, help="the link's slug (heygaia.link/<slug>)")
     parser.add_argument("--restore", action="store_true", help="lift a report suspension")
     args = parser.parse_args()
-    print(asyncio.run(_run(args.slug, restore=args.restore)))
+    print(asyncio.run(run_with_postgres(_run(args.slug, restore=args.restore))))
 
 
 if __name__ == "__main__":

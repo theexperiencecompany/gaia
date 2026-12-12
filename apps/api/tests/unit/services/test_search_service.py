@@ -75,8 +75,8 @@ def _conversation_results() -> ConversationSearchResults:
 
 def _note_hits() -> list[NoteSearchHit]:
     return [
-        NoteSearchHit(id="n1", note_id="note1", plaintext="Python is great for data science"),
-        NoteSearchHit(id="n2", note_id="note2", plaintext="Learning Python basics"),
+        NoteSearchHit(id="n1", plaintext="Python is great for data science"),
+        NoteSearchHit(id="n2", plaintext="Learning Python basics"),
     ]
 
 
@@ -175,6 +175,21 @@ class TestSearchMessagesErrors:
         assert exc_info.value.status_code == 500
         assert "Failed to perform search" in exc_info.value.detail
 
+    async def test_a_hit_that_loses_its_shown_item_fails_the_search_instead_of_dropping_it(
+        self, mock_conversation_repo, mock_note_repo, mock_get_context_window
+    ):
+        mock_conversation_repo.search.return_value = _conversation_results()
+        mock_note_repo.search_by_plaintext.return_value = []
+        first_hit = _conversation_results().messages[0].item
+
+        with (
+            patch.object(search_service, "shown_items", AsyncMock(return_value=[first_hit])),
+            pytest.raises(HTTPException) as exc_info,
+        ):
+            await search_messages("Python", FAKE_USER_ID)
+
+        assert exc_info.value.status_code == 500
+
     async def test_error_detail_contains_exception_message(
         self, mock_conversation_repo, mock_note_repo, mock_get_context_window
     ):
@@ -220,7 +235,7 @@ async def test_a_found_reply_shows_its_link_read_under_the_searching_user(
     mock_note_repo.search_by_plaintext.return_value = []
     live = AsyncMock(return_value=[ShortLink(slug="ab12cd", user_id=FAKE_USER_ID, target=target)])
 
-    with patch.object(short_link_repository, "live_for_owner", live):
+    with patch.object(short_link_repository, "live_by_short_ids", live):
         results = await search_messages("plan", FAKE_USER_ID)
 
     [message] = results.messages

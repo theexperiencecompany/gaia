@@ -12,10 +12,17 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 caller_dir="${MISE_ORIGINAL_CWD:-$PWD}"
 
 args=()
+extras=()
 for arg in "$@"; do
   path="${arg%%::*}"
   if [[ "$arg" != -* && "$arg" != /* && -e "$caller_dir/$path" ]]; then
     arg="$caller_dir/$arg"
+  fi
+  # tools/db-migration's tests run as its nx target does: the tool with its extras installed,
+  # and apps/api importable for the conftest's tests.offline_env.
+  if [[ "$arg" != -* && "$arg" == *tools/db-migration* && ${#extras[@]} -eq 0 ]]; then
+    extras=(--with-editable "$repo_root/tools/db-migration[anonymise]")
+    export PYTHONPATH="$repo_root/apps/api${PYTHONPATH:+:$PYTHONPATH}"
   fi
   args+=("$arg")
 done
@@ -23,12 +30,7 @@ done
 cd "$repo_root/apps/api"
 # -c pins the config: pytest picks its rootdir from the paths' common ancestor, so one
 # path outside apps/api dropped pytest.ini (asyncio_mode=auto) and failed every async test.
-# The real uv, never mise's shim: a shim re-applies the worktree's .env.worktree over the
-# caller's environment, so under `test-services.sh exec` the lane's REDIS_URL and Mongo
-# lost to the dev stack's and every services test reached the wrong (or no) database.
-# A shim is a symlink to the mise binary wherever MISE_SHIMS_DIR puts it.
-uv_bin="$(command -v uv)"
-if [[ "$(basename "$(readlink -f "$uv_bin")")" == mise ]]; then
-  uv_bin="$(mise which uv)"
-fi
-exec "$uv_bin" run --group backend --group dev pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}
+# The real uv: under `test-services.sh exec` a shim sent every services test to the
+# dev stack's Redis and Postgres instead of the lane's.
+uv_bin="$(bash "$repo_root/scripts/dev/real-uv.sh")"
+exec "$uv_bin" run --group backend --group dev ${extras[@]+"${extras[@]}"} pytest -c pytest.ini -p no:xdist -q ${args[@]+"${args[@]}"}

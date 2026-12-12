@@ -178,7 +178,7 @@ async def _uploaded_files_block(
 ) -> str:
     """Describe the files a user turn uploaded, or an empty string when it uploaded none.
 
-    Mongo is the only source: filename, summary and the workspace path are read
+    The database is the only source: filename, summary and the workspace path are read
     from the stored document, so an agent is never told a file is missing when
     it is on disk (or present when it is not).
     """

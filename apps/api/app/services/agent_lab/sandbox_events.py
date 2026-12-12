@@ -10,7 +10,8 @@ from typing import Final
 
 from app.constants.todos import TodoActivityEvent
 from app.db.repositories.todos import todo_repository
-from app.services.agent_lab.lab_runs import SANDBOX_RUN_TRIGGER, run_subscriptions
+from app.models.trigger_configs import SANDBOX_RUN_TRIGGER
+from app.services.agent_lab.lab_runs import run_subscriptions
 from app.services.todo_activity import record_todo_activity
 from app.services.triggers.subscription_dispatch import fire_subscription
 

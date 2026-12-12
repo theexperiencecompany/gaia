@@ -20,6 +20,7 @@ from app.models.workflow_models import (
     TriggerType,
     UpdateWorkflowRequest,
     Workflow,
+    WorkflowOrigin,
 )
 from app.models.workflow_tool_models import (
     DataT,
@@ -203,14 +204,23 @@ def drafted_workflow(
 
 
 async def create_drafted(
-    drafted: DraftedWorkflow, user_id: str, writer: StreamWriter, user_timezone: str
+    drafted: DraftedWorkflow,
+    user_id: str,
+    writer: StreamWriter,
+    user_timezone: str,
+    *,
+    source_conversation_id: str | None,
 ) -> WorkflowToolSuccess[WorkflowStatusData]:
     """Create a drafted workflow the chat agent made and show its workflow_created card."""
     from app.services.workflow.service import WorkflowService
 
     request = CreateWorkflowRequest(**drafted.model_dump(), generate_immediately=True)
     workflow = await WorkflowService.create_workflow(
-        request=request, user_id=user_id, user_timezone=user_timezone
+        request=request,
+        user_id=user_id,
+        user_timezone=user_timezone,
+        created_via=WorkflowOrigin.CHAT_AGENT,
+        source_conversation_id=source_conversation_id,
     )
     created = WorkflowCreatedData(
         id=workflow.id,
@@ -220,7 +230,6 @@ async def create_drafted(
             type=workflow.trigger_config.type,
             cron_expression=workflow.trigger_config.cron_expression,
             trigger_name=workflow.trigger_config.trigger_name,
-            enabled=workflow.trigger_config.enabled,
             timezone=workflow.trigger_config.timezone,
         ),
         integration_ids=workflow.integration_ids,
@@ -248,6 +257,8 @@ async def create_workflow_directly(
     writer: StreamWriter,
     delivery: WorkflowDelivery,
     user_timezone: str = "UTC",
+    *,
+    source_conversation_id: str | None,
 ) -> WorkflowToolSuccess[WorkflowStatusData] | None:
     """Create a workflow straight from a finalized draft; None when that fails, so the draft is asked about instead."""
     log.set(
@@ -259,7 +270,11 @@ async def create_workflow_directly(
     )
     try:
         return await create_drafted(
-            drafted_workflow(draft, delivery, user_timezone), user_id, writer, user_timezone
+            drafted_workflow(draft, delivery, user_timezone),
+            user_id,
+            writer,
+            user_timezone,
+            source_conversation_id=source_conversation_id,
         )
     except asyncio.CancelledError:
         raise
@@ -311,7 +326,7 @@ Current workflow:
 - Description: {workflow.description}
 - Trigger: {trigger_desc}
 {gate_line}- Prompt:
-{workflow.effective_prompt}
+{workflow.prompt}
 
 The user wants to change:
 "{user_request}"
@@ -357,7 +372,7 @@ async def _edited_fields(
     if draft.description and draft.description != (workflow.description or ""):
         update_fields["description"] = draft.description
     new_prompt = draft.prompt or draft.description
-    if new_prompt and new_prompt != workflow.effective_prompt:
+    if new_prompt and new_prompt != workflow.prompt:
         update_fields["prompt"] = new_prompt
     # An empty list means "the draft omitted the field", not "clear them" — a
     # draft that forgot to re-emit integration_ids must not silently strip
@@ -398,7 +413,6 @@ def _edited_trigger(
     return (
         TriggerConfig(
             type=new_type,
-            enabled=workflow.activated,
             cron_expression=draft.cron_expression,
             trigger_name=draft.trigger_slug,
             # Keep the zone the schedule was authored in. "Move it to 8am"

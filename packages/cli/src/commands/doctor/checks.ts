@@ -68,13 +68,12 @@ export const EXPECTED_SERVICES: Record<ComposeProject, readonly string[]> = {
   "gaia-selfhost": [
     "postgres",
     "redis",
-    "mongo",
     "rabbitmq",
     "gaia-backend",
     "gaia-web",
     "proxy",
   ],
-  "gaia-dev": ["postgres", "redis", "mongo", "rabbitmq"],
+  "gaia-dev": ["postgres", "redis", "rabbitmq"],
 };
 
 export function classifyContainerState(
@@ -98,7 +97,7 @@ export function areServicesRunning(
   );
 }
 
-/** "postgres stopped, gaia-web restarting, mongo missing". */
+/** "postgres stopped, gaia-web restarting, redis missing". */
 export function describeUnhealthyServices(
   containers: ComposeContainerInfo[],
   expected: readonly string[],

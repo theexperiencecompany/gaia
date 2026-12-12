@@ -7,7 +7,7 @@
 import type { ScreenItem } from "../../libs/shared/ts/src/conversation/types";
 import type { Account } from "./fixtures";
 import { API_BASE_URL } from "./harness";
-import { mongosh } from "./mongo";
+import { psql } from "./postgres";
 
 async function api(
   account: Account,
@@ -123,31 +123,31 @@ async function conversationExists(
   return response.ok;
 }
 
-export function seedInAppNotification(email: string, title: string): void {
-  // In chat, send_notification folds into the reply it would duplicate, so an
-  // in-app notification is stored the way the delivery service stores one.
-  const script = `
-    const user = db.users.findOne({ email: ${JSON.stringify(email)} });
-    if (!user) throw new Error("no dev user");
-    const id = new UUID().toString().replace(/^UUID\\("|"\\)$/g, "");
-    const now = new Date();
-    const channels = [{ channel_type: "inapp", status: "delivered", delivered_at: now,
-      error_message: null, retry_count: 0, skipped: false }];
-    const content = { title: ${JSON.stringify(title)}, body: "e2e", actions: [] };
-    db.notifications.insertOne({ id, user_id: String(user._id), status: "delivered",
-      created_at: now, delivered_at: now, read_at: null, channels,
-      original_request: { id, user_id: String(user._id), source: "workflow_completed",
-        type: "info", priority: 3, content, metadata: {}, created_at: now,
-        channels: [{ channel_type: "inapp", enabled: true, priority: 1, config: {} }],
-        message_class: "routine" } });`;
-  mongosh(script);
+/**
+ * Deliver an in-app notification through the dev seed. In chat, send_notification
+ * folds into the reply it would duplicate, so the seed stands in.
+ */
+export async function seedInAppNotification(
+  account: Account,
+  title: string,
+): Promise<void> {
+  await api(account, "/dev/seed", {
+    method: "POST",
+    body: JSON.stringify({ email: account.email, notifications: [title] }),
+  });
 }
 
 export function backdateApproval(conversationId: string): void {
-  const script = `
-    const r = db.conversation_entries.updateMany(
-      { conversation_id: ${JSON.stringify(conversationId)}, kind: "approval_requested" },
-      { $set: { expires_at: new Date(Date.now() - 24 * 3600 * 1000) } });
-    if (r.matchedCount === 0) throw new Error("no approval_requested entry to backdate");`;
-  mongosh(script);
+  const updated = psql(
+    `WITH backdated AS (
+      UPDATE conversation_entries
+      SET body = jsonb_set(body, '{expires_at}', to_jsonb(now() - interval '1 day'))
+      WHERE conversation_id = :'conversation_id' AND kind = 'approval_requested'
+      RETURNING 1)
+    SELECT count(*) FROM backdated`,
+    { conversation_id: conversationId },
+  );
+  if (Number(updated) === 0) {
+    throw new Error("no approval_requested entry to backdate");
+  }
 }

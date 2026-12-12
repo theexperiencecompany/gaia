@@ -1,8 +1,8 @@
 """Layer 3 — acquire_sandbox central death-eviction (#3).
 
 Mocks the AsyncSandbox boundary (is_running, kill) and patches _acquire_or_create
-+ the mongo collection. Asserts on REAL pool state (is the dead entry gone?) and
-the real mongo side effect (state=dead) — not mock.called. mark_sandbox_dead runs
++ the sandbox repository. Asserts on REAL pool state (is the dead entry gone?) and
+the real repository side effect (state=dead) — not mock.called. mark_sandbox_dead runs
 for real so we exercise the actual eviction path all four tools depend on.
 """
 
@@ -15,7 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 import uuid
 
-from e2b import NotFoundException, SandboxState, TimeoutException
+from e2b import AsyncSandbox, NotFoundException, SandboxState, TimeoutException
 import pytest
 
 from app.services.sandbox import lifecycle
@@ -45,7 +45,7 @@ async def _run(
 
     coll = AsyncMock()
     with (
-        patch.object(lifecycle.AsyncSandbox, "get_info", control_plane),
+        patch.object(AsyncSandbox, "get_info", control_plane),
         patch.object(lifecycle, "_acquire_or_create", side_effect=fake_acquire_or_create),
         patch.object(lifecycle, "_template_for", AsyncMock(return_value="gaia-coder")),
         patch.object(lifecycle, "e2b_sandbox_repository", coll),
@@ -80,7 +80,7 @@ async def test_dead_sandbox_is_evicted_when_tool_op_fails() -> None:
     ):
         assert isinstance(raised, RuntimeError), "original exception must propagate"
         assert pool.get(uid) is None, "a dead sandbox must be evicted from the pool"
-        assert _dead_state_written(coll), "mongo must be marked state=dead"
+        assert _dead_state_written(coll), "the repository must be marked state=dead"
         sched.assert_not_called()  # do not schedule a pause on a dead sandbox
 
 

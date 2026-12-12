@@ -47,7 +47,6 @@ def _reminder_mock(**overrides: Any) -> MagicMock:
     defaults = {
         "id": "rem-1",
         "user_id": FAKE_USER_ID,
-        "agent": "static",
         "payload": {"title": "Test", "body": "Body"},
         "status": "scheduled",
     }
@@ -313,7 +312,7 @@ class TestUpdateReminderTool:
         assert result == {"status": "updated"}
         update = mock_scheduler.update_reminder.call_args[0][1]
         assert update.repeat == "0 9 * * *"
-        # Only the field the caller touched is set — the repository's $set uses
+        # Only the field the caller touched is set — the repository update uses
         # exclude_unset, so anything else here would null out stored data.
         assert update.model_fields_set == {"repeat"}
 

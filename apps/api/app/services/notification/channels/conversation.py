@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from app.constants.notifications import CHANNEL_TYPE_CONVERSATION
+from app.constants.notifications import CHANNEL_TYPE_CONVERSATION, DeliveryChannelType
 from app.models.conversation_log_models import Notice
 from app.models.notification.notification_models import ChannelDeliveryStatus, NotificationRequest
 from app.services.conversation.log import accept
@@ -26,7 +26,7 @@ class ConversationChannelAdapter(ChannelAdapter[ConversationPayload]):
     """Delivers into request.conversation_id; routing only picks it for a request that names one."""
 
     @property
-    def channel_type(self) -> str:
+    def channel_type(self) -> DeliveryChannelType:
         return CHANNEL_TYPE_CONVERSATION
 
     def can_handle(self, notification: NotificationRequest) -> bool:

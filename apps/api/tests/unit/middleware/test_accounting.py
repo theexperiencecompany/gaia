@@ -70,7 +70,7 @@ _LANE: dict[str, object] = {
     "max_input_tokens": DEFAULT_MAX_TOKENS,
 }
 
-#: A real Mongo id: a budget stop records the refusal against it.
+#: A real ObjectId-format id: a budget stop records the refusal against it.
 USER_ID = "6812f0b3c9a14e2b7d5a91cd"
 
 CONFIG: dict[str, Any] = {
@@ -116,7 +116,7 @@ def _state(message: AIMessage) -> AgentState[Any]:
 def _accounting_env(config: dict[str, Any] = CONFIG):
     # Pricing + the budget write moved behind record_llm_call (llm_metering);
     # patch them there so these tests exercise the middleware against a fixed
-    # price and no real Redis/Mongo.
+    # price and no real Redis/Postgres.
     return (
         patch.object(accounting, "current_run_config", lambda: config),
         patch.object(llm_metering, "calculate_token_cost", _fixed_cost),
@@ -311,13 +311,13 @@ async def test_the_provider_calls_wall_time_reaches_the_ledger_in_milliseconds()
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
 
     # 50.1234 ms of provider time. Deliberately not a round number: a value
-    # that survives rounding to 2dp is what distinguishes the real
+    # that survives rounding to whole milliseconds is what distinguishes the real
     # measurement from one scaled, offset or rounded differently.
-    with _metered_env([100.0, 100.0501234]) as record:
+    with _metered_env([100.0, 100.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args.kwargs["context"].duration_ms == 50.12
+    assert record.await_args.kwargs["context"].duration_ms == 499
 
 
 async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time() -> None:
@@ -330,14 +330,14 @@ async def test_one_model_call_emits_exactly_one_llm_call_line_with_its_wall_time
         usage_patch,
         patch.object(llm_calls_repository, "create", AsyncMock()),
         patch.object(accounting, "get_budget_stop_reason", AsyncMock(return_value=_WITHIN_BUDGET)),
-        patch.object(time, "monotonic", side_effect=[100.0, 100.0501234]),
+        patch.object(time, "monotonic", side_effect=[100.0, 100.4994]),
         emitted_log_records() as records,
     ):
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
     (line,) = [record for record in records if record["message"] == "llm_call"]
-    assert line["extra"]["duration_ms"] == 50.12
+    assert line["extra"]["duration_ms"] == 499
 
 
 async def test_the_dev_unlimited_flag_lets_the_model_call_through(
@@ -368,12 +368,12 @@ async def test_the_latency_is_consumed_by_the_call_it_measured() -> None:
     """The measurement is popped, not read, or a multi-step run reattributes one call's wall time to the next."""
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
 
-    with _metered_env([100.0, 100.0501234]) as record:
+    with _metered_env([100.0, 100.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args_list[0].kwargs["context"].duration_ms == 50.12
+    assert record.await_args_list[0].kwargs["context"].duration_ms == 499
     assert record.await_args_list[1].kwargs["context"].duration_ms is None
 
 
@@ -381,14 +381,14 @@ async def test_overlapping_stamps_do_not_clobber() -> None:
     """Two in-flight stamps on one thread unwind LIFO, each aafter_model getting its own."""
     mw = LLMAccountingMiddleware(agent_name="comms_agent")
 
-    with _metered_env([100.0, 100.0501234, 200.0, 200.0501234]) as record:
+    with _metered_env([100.0, 100.4994, 200.0, 200.4994]) as record:
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
         await mw.aafter_model(_state(_ai()), None)
 
-    assert record.await_args_list[0].kwargs["context"].duration_ms == 50.12
-    assert record.await_args_list[1].kwargs["context"].duration_ms == 50.12
+    assert record.await_args_list[0].kwargs["context"].duration_ms == 499
+    assert record.await_args_list[1].kwargs["context"].duration_ms == 499
     assert "executor_conv-1" not in mw._invoke_ms
     assert "executor_conv-1" not in mw._start_ts
 
@@ -428,7 +428,7 @@ async def test_metered_call_observes_llm_call_histogram() -> None:
         )
         or 0.0
     )
-    with _metered_env([100.0, 100.0501234]):
+    with _metered_env([100.0, 100.4994]):
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
@@ -446,12 +446,12 @@ async def test_metered_call_records_the_exact_provider_seconds() -> None:
     labels = {"model": "gemini-3-pro", "agent": "comms_agent"}
     before = REGISTRY.get_sample_value("llm_call_seconds_sum", labels) or 0.0
 
-    with _metered_env([100.0, 100.0501234]):
+    with _metered_env([100.0, 100.4994]):
         await mw.awrap_model_call(_model_request(), _answering_handler)
         await mw.aafter_model(_state(_ai()), None)
 
-    # 50.12 ms of provider time -> 0.05012 s.
-    assert REGISTRY.get_sample_value("llm_call_seconds_sum", labels) == before + 50.12 / 1000.0
+    # 499 ms of provider time -> 0.499 s.
+    assert REGISTRY.get_sample_value("llm_call_seconds_sum", labels) == before + 499 / 1000.0
 
 
 async def test_the_metered_call_carries_the_request_tree_it_belongs_to() -> None:
@@ -470,6 +470,36 @@ async def test_the_metered_call_carries_the_request_tree_it_belongs_to() -> None
 
 
 # --- the emitted model context ------------------------------------------------ #
+
+
+async def test_a_call_in_a_chat_step_is_stamped_with_the_seq_that_caused_it() -> None:
+    step = {"epoch": 1, "batch_start": 3, "cause_through": 17, "answers": [], "asked": True}
+    config = {"configurable": {**_LEDGER_CONFIG["configurable"], "conversation_step": step}}
+    config_patch, cost_patch, usage_patch = _accounting_env(config)
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
+    ):
+        await mw.aafter_model(_state(_ai()), None)
+
+    assert record.await_args.kwargs["context"].cause_seq == 17
+
+
+async def test_a_call_outside_a_chat_step_has_no_cause_seq() -> None:
+    config_patch, cost_patch, usage_patch = _accounting_env(_LEDGER_CONFIG)
+    mw = LLMAccountingMiddleware(agent_name="comms_agent")
+    with (
+        config_patch,
+        cost_patch,
+        usage_patch,
+        patch.object(accounting, "record_llm_call", AsyncMock(return_value=0.5)) as record,
+    ):
+        await mw.aafter_model(_state(_ai()), None)
+
+    assert record.await_args.kwargs["context"].cause_seq is None
 
 
 async def test_model_context_carries_the_usage_and_identity_of_the_call() -> None:
@@ -839,6 +869,7 @@ async def test_a_fallback_reply_is_priced_as_the_model_that_served_it() -> None:
         patch.object(accounting, "current_run_config", lambda: lane_config),
         patch.object(llm_metering, "record_model_call_usage", AsyncMock()),
         patch.object(llm_calls_repository, "create", AsyncMock()) as ledger,
+        patch.object(llm_metering, "capture_llm_call"),
     ):
         await mw.abefore_model({"messages": []}, None)
         await mw.aafter_model(_state(reply), None)

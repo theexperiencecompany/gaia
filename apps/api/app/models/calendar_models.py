@@ -17,8 +17,10 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from app.models.document_models import MongoDocument
+from app.models.document_models import OwnedDocument
+from app.models.wire_models import WireModel
 from app.schemas.common import ResponseModel
+from app.utils.timezone import ValidTimezone
 
 
 class CalendarPreferencesUpdateRequest(BaseModel):
@@ -254,7 +256,7 @@ class CalendarEventPageResponse(BaseModel):
     next_page_token: str | None = Field(default=None, serialization_alias="nextPageToken")
 
 
-class CalendarEventFetchResult(BaseModel):
+class CalendarEventFetchResult(WireModel):
     """Result of paging one calendar's events to exhaustion — internal to the
     calendar service."""
 
@@ -282,7 +284,7 @@ class CalendarListCard(ResponseModel):
     backgroundColor: str | None
 
 
-class CalendarSearchResult(BaseModel):
+class CalendarSearchResult(WireModel):
     """Result of a native Google Calendar search across the user's calendars."""
 
     query: str
@@ -298,14 +300,14 @@ class GoogleConferenceSolutionKey(BaseModel):
     type: str
 
 
-class GoogleConferenceCreateRequest(BaseModel):
+class GoogleConferenceCreateRequest(WireModel):
     """Google ``conferenceData.createRequest`` — asks Google to mint a Meet link."""
 
     requestId: str
     conferenceSolutionKey: GoogleConferenceSolutionKey
 
 
-class GoogleConferenceData(BaseModel):
+class GoogleConferenceData(WireModel):
     """``conferenceData`` asking Google to attach a Meet link to a new event."""
 
     createRequest: GoogleConferenceCreateRequest
@@ -446,7 +448,7 @@ class BatchEventDeleteRequest(BaseModel):
     events: list[EventDeleteRequest] = Field(..., title="List of events to delete")
 
 
-class RecurrenceRule(BaseModel):
+class RecurrenceRule(WireModel):
     """Recurrence rule (RRULE) for a recurring event following RFC 5545."""
 
     frequency: Literal["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] = Field(
@@ -578,7 +580,7 @@ class RecurrenceRule(BaseModel):
                     raise ValueError(f"Invalid date: {date}") from e
         return v
 
-    model_config = {"extra": "forbid"}
+    model_config = ConfigDict(extra="forbid")
 
 
 class RecurrenceData(BaseModel):
@@ -606,7 +608,7 @@ class RecurrenceData(BaseModel):
     model_config = {"extra": "forbid"}
 
 
-class EventUpdateRequest(BaseModel):
+class EventUpdateRequest(WireModel):
     """Request to update one event's fields, identified by id and calendar."""
 
     event_id: str = Field(..., title="Event ID to update")
@@ -616,10 +618,10 @@ class EventUpdateRequest(BaseModel):
     start: str | None = Field(default=None, title="Updated start time in ISO 8601 format")
     end: str | None = Field(default=None, title="Updated end time in ISO 8601 format")
     is_all_day: bool | None = Field(default=None, title="Updated all-day status")
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, title="Timezone for the event (e.g., 'America/Los_Angeles', 'UTC')"
     )
-    timezone_offset: str | None = Field(
+    timezone_offset: ValidTimezone | None = Field(
         default=None, title="Updated timezone offset in (+|-)HH:MM format"
     )
     original_summary: str | None = Field(
@@ -630,11 +632,9 @@ class EventUpdateRequest(BaseModel):
     )
 
 
-class CalendarPreferencesDocument(MongoDocument):
-    """A user's calendar preferences as stored in the ``calendar`` collection —
-    the ids of the calendars they have selected. Global, keyed by ``user_id``."""
+class CalendarPreferencesDocument(OwnedDocument):
+    """A user's calendar preferences: the ids of the calendars they have selected. One per user."""
 
-    user_id: str
     selected_calendars: list[str] = Field(default_factory=list)
 
 
@@ -676,7 +676,7 @@ class EventCreateRequest(BaseCalendarEvent):
         default=None, title="Start time in ISO format or date for all-day events"
     )
     end: str | None = Field(default=None, title="End time in ISO format or date for all-day events")
-    timezone: str | None = Field(
+    timezone: ValidTimezone | None = Field(
         default=None, title="Timezone for the event (e.g., 'America/Los_Angeles', 'UTC')"
     )
 
@@ -695,7 +695,7 @@ class EventCreateRequest(BaseCalendarEvent):
             # parsed value is a validity probe only, discarded after this check —
             # never treat it as UTC-aware.
             try:
-                datetime.strptime(v, "%Y-%m-%d")
+                datetime.strptime(v, "%Y-%m-%d")  # noqa: DTZ007 -- validity probe, value discarded
             except ValueError as e:
                 raise ValueError(
                     f"{field_name} must be in ISO format (YYYY-MM-DDTHH:MM:SS) or date format (YYYY-MM-DD)"

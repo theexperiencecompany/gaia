@@ -16,7 +16,7 @@ from app.models.scheduler_models import DeactivationReason
 from app.models.user_activity_models import UserActivityDates
 from app.models.user_models import UserDocument
 from app.services.user_activity.status import activity_status_of
-from app.workers.tasks.workflow_tasks import execute_workflow_by_id
+from app.workers.tasks.workflow_tasks import _Refusal, execute_workflow_by_id
 
 MODULE = "app.workers.tasks.workflow_tasks"
 OWNER = "6812f0b3c9a14e2b7d5a91dd"
@@ -27,7 +27,8 @@ def _workflow(system_workflow_key: str | None = None) -> MagicMock:
     wf.id = "wf-1"
     wf.user_id = OWNER
     wf.steps = []
-    wf.repeat = None
+    wf.recurrence = None
+    wf.due_at = None
     wf.activated = True
     wf.system_workflow_key = system_workflow_key
     return wf
@@ -46,10 +47,12 @@ def scheduler() -> Iterator[MagicMock]:
         patch(
             f"{MODULE}.user_repository.get",
             AsyncMock(
-                return_value=UserDocument.model_validate({"onboarding": {"completed": True}})
+                return_value=UserDocument.model_validate(
+                    {"email": "user@example.com", "onboarding": {"completed": True}}
+                )
             ),
         ),
-        patch(f"{MODULE}._admit_fire", AsyncMock(return_value="admitted")),
+        patch(f"{MODULE}._admit_fire", AsyncMock(return_value=_Refusal("admitted"))),
     ):
         scheduler.pause_for_reason = AsyncMock()
         yield scheduler

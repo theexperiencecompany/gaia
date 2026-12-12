@@ -57,29 +57,6 @@ services:
     networks:
       - gaia_network
 
-  mongo:
-    image: mongo:8.3.13
-    logging: *default_logging
-    volumes:
-      - mongo_data:/data/db
-    restart: on-failure
-    # Linux 6.19+ (Ubuntu 26.04): mongod refuses to start, or its TCMalloc
-    # crashes, unless rseq is off (SERVER-121912); the same pair as the dev compose.
-    environment:
-      GLIBC_TUNABLES: glibc.pthread.rseq=0
-    security_opt:
-      - seccomp:seccomp-mongo.json
-    healthcheck:
-      # A TCP probe: mongosh boots a Node shell per check (3-5s CPU every 10s).
-      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/27017"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-      start_interval: 2s
-    networks:
-      - gaia_network
-
   rabbitmq:
     image: rabbitmq:4.1.8-management
     logging: *default_logging
@@ -162,13 +139,9 @@ services:
           condition: service_healthy
         redis:
           condition: service_healthy
-        mongo:
-          condition: service_healthy
         rabbitmq:
           condition: service_healthy
       migrate:
-        condition: service_completed_successfully
-      gaia-migrate:
         condition: service_completed_successfully
     networks:
       - gaia_network
@@ -182,7 +155,7 @@ services:
       start_period: 10m
       start_interval: 5s
 
-  # The release's data migrations (apps/api/scripts/post_deploy.py), run to the end before
+  # The release step (apps/api/scripts/post_deploy.py: schema, then data migrations), run to the end before
   # this image's API starts; a failed step fails the start and the next one retries.
   migrate:
     logging: *default_logging
@@ -201,23 +174,6 @@ services:
     networks:
       - gaia_network
 
-  # One-shot, before the API starts: moves conversations still in
-  # an older build's shape into this one's and verifies them, or exits 1 and
-  # keeps it stopped (the API refuses to boot on unmigrated data anyway).
-  # Compose recreates the old API before running it, so no old build
-  # writes during the migration. With nothing to migrate it is a few reads.
-  gaia-migrate:
-    logging: *default_logging
-    image: ${GAIA_API_IMAGE:-ghcr.io/theexperiencecompany/gaia}:${GAIA_VERSION:-latest}
-    env_file: *backend_env_files
-    environment: *backend_environment
-    command: ["python", "-m", "scripts.migrate_conversations"]
-    restart: "no"
-    depends_on:
-      mongo:
-        condition: service_healthy
-    networks:
-      - gaia_network
 
   gaia-web:
     logging: *default_logging
@@ -285,7 +241,6 @@ services:
 volumes:
   pgdata:
   redis_data:
-  mongo_data:
   rabbitmq_data:
   models_cache:
   # Pinned: the API names it to the Docker daemon when it creates a sandbox.

@@ -131,7 +131,7 @@ class OwnerNotFoundError(AppError):
 
 
 async def resolve_dev_bypass_user(connection: HTTPConnection) -> tuple[str, UserDocument | None]:
-    """Resolve the dev-bypass target to its Mongo user; the single definition of bypass semantics for both HTTP and WS.
+    """Resolve the dev-bypass target to its user; the single definition of bypass semantics for both HTTP and WS.
 
     Precedence: X-Dev-User header (per-request impersonation) > dev_bypass_user cookie (per-browser-profile override) > DEV_AUTH_BYPASS_EMAIL default. Callers own their own failure handling (401 vs WS close).
     """
@@ -151,7 +151,7 @@ def with_local_onboarding_completed(
 
     Local mode has no hosted pipeline so a stored False would lock the admin
     out of chat; workos deployments pass through untouched and nothing writes
-    back to Mongo.
+    back to the user row.
     """
     if onboarding is None or not settings.deployment.local_auth:
         return onboarding
@@ -200,13 +200,11 @@ def build_user_context(
         chat_channel_priority=user_doc.chat_channel_priority,
         starred_voice_ids=user_doc.starred_voice_ids,
         selected_voice_id=user_doc.selected_voice_id,
-        first_name=user_doc.first_name,
         email_memory_processed=user_doc.email_memory_processed,
         email_memory_processed_at=user_doc.email_memory_processed_at,
         email_memory_count=user_doc.email_memory_count,
-        integration_scan_states=user_doc.integration_scan_states,
+        gmail_scanned_at=user_doc.gmail_scanned_at,
         role=user_doc.role,
-        is_active=user_doc.is_active,
         memory_backfilled=user_doc.memory_backfilled,
         last_inactive_email_sent=user_doc.last_inactive_email_sent,
         inactive_email_count=user_doc.inactive_email_count,
@@ -219,6 +217,9 @@ def build_user_context(
         marketing_contact_added_at=user_doc.marketing_contact_added_at,
         feature_flags=user_doc.feature_flags,
         quiet_hours=user_doc.quiet_hours,
+        signup_method=user_doc.signup_method,
+        last_login_at=user_doc.last_login_at,
+        last_login_method=user_doc.last_login_method,
     )
 
 
@@ -244,7 +245,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
     auth_provider is None; the document fields match an interactive turn so the
     agent sees the same timezone and onboarding. None when no such user, including
-    an id that is not an ObjectId (SYSTEM_USER_ID among them).
+    an id that is not an ObjectId.
     """
     user_doc = await user_repository.get(user_id)
     if user_doc is None:
@@ -253,10 +254,7 @@ async def load_user_context(user_id: str) -> AuthenticatedUser | None:
 
 
 async def require_owner(user_id: str) -> AuthenticatedUser:
-    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id.
-
-    SYSTEM_USER_ID is refused here like any id with no users row: it owns templates only.
-    """
+    """Return the user a record or background run belongs to; raise OwnerNotFoundError for any other id."""
     owner = await load_user_context(user_id)
     if owner is None:
         raise OwnerNotFoundError(user_id)

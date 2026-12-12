@@ -28,11 +28,6 @@ export type DependencyReadiness =
 
 /** Compose service and the likely cause, per dependency name the API reports. */
 const DEPENDENCY_HINTS: Record<string, { service: string; cause: string }> = {
-  mongodb: {
-    service: "mongo",
-    cause:
-      "a full disk is the usual cause; users, chats and settings live here",
-  },
   postgres: {
     service: "postgres",
     cause: "a full disk is the usual cause; agent state lives here",
