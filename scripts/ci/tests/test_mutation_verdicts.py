@@ -72,7 +72,13 @@ if args[:1] == ["-c"]:
     # What mutmut was asked to do, for the test to read back.
     seen = {{
         name: os.environ.get(name)
-        for name in ("MUTMUT_CHANGED_RANGES", "MUTMUT_MAX_CHILDREN", "MUTMUT_WORKER_SLOT_DIR")
+        for name in (
+            "MUTMUT_CHANGED_RANGES",
+            "MUTMUT_MAX_CHILDREN",
+            "MUTMUT_WORKER_SLOT_DIR",
+            "OPENBLAS_NUM_THREADS",
+            "OMP_NUM_THREADS",
+        )
     }}
     seen["slot_dir_exists"] = Path(seen["MUTMUT_WORKER_SLOT_DIR"] or "/nonexistent").is_dir()
     (plan / "seen.json").write_text(json.dumps(seen))
@@ -743,6 +749,16 @@ def test_a_contract_mapped_module_gets_every_mutant_worker_on_its_own_slot(
     seen = _seen(tmp_path)
     assert seen["MUTMUT_MAX_CHILDREN"] == "6"
     assert seen["slot_dir_exists"] is True
+
+
+def test_mutmut_runs_with_single_threaded_native_math_pools(tmp_path: Path) -> None:
+    """Regression: PR #2236's stats run hit RLIMIT_DATA on OpenBLAS's reserved, never-used pools."""
+    root = _sandbox(tmp_path)
+    _write_scenario(tmp_path / "scenarios", MODULE, Run(results={KILLED: "killed"}))
+    output = _run_shard(tmp_path, root, json.loads(_group(MODULE)), OPENBLAS_NUM_THREADS="8")
+    assert output.startswith("rc=0"), output
+    seen = _seen(tmp_path)
+    assert (seen["OPENBLAS_NUM_THREADS"], seen["OMP_NUM_THREADS"]) == ("1", "1")
 
 
 @pytest.mark.parametrize("cap", ["0", "-5", "ten", ""])

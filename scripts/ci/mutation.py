@@ -203,6 +203,9 @@ WORKER_SLOT_DIR = "worker-slots"
 # Sizes the suite's Redis DB block; a child count past it would share a DB.
 REDIS_DBS_MODULE = "apps/api/tests/redis_dbs.py"
 WORKER_SLOT_DIR_ENV = "MUTMUT_WORKER_SLOT_DIR"
+# numpy's and scipy's OpenBLAS each reserve a buffer pool per core (1 GB on a 16-core box,
+# never resident) that RLIMIT_DATA counts; parallel mutant children want no pool anyway.
+SINGLE_THREADED_NATIVE_POOLS = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 # ModuleWork.label of one part of a split module, as shard.durations.json keys it.
 _PART_LABEL = re.compile(r"(?P<module>\S+) \(part (?P<part>\d+)/(?P<parts>\d+)\)")
 _RESULT_LINE = re.compile(r"^\s+(?P<name>\S+__mutmut_\d+): (?P<status>.+)$")
@@ -1487,6 +1490,7 @@ def run_mutmut(
     (workdir / WORKER_SLOT_DIR).mkdir()
     env = {
         **os.environ,
+        **SINGLE_THREADED_NATIVE_POOLS,
         "MUTMUT_MAX_CHILDREN": children,
         "MUTMUT_CHANGED_RANGES": request.scope,
         "MUTMUT_SCOPED_MODULE": request.module,
