@@ -441,12 +441,6 @@ class WorkflowService:
                         user_id=user_id,
                     )
             raise
-
-        # Outside the try: once the draft's waiter is released, no later failure may roll the workflow back.
-        if request.draft_id:
-            await report_wait_met(
-                user_id, WaitCondition.WORKFLOW_TRIGGER_CONFIGURED, request.draft_id
-            )
         return created
 
     @staticmethod

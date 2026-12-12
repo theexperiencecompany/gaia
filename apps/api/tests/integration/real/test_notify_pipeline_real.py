@@ -19,7 +19,7 @@ import pytest
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish_todo_run
 from app.constants.chat import CONVERSATION_ENTRIES_COLLECTION
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
-from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.conversation_log import conversation_log_repository
@@ -372,7 +372,7 @@ async def _asked(oid: ObjectId, conversation_id: str) -> WaitDocument:
             waiter=WaiterKind.TODO,
             waiter_id="todo-1",
         ),
-        WaitUpdate(subject_name=QUESTION, stream_id=None, number=2),
+        WaitUpdate(subject_name=QUESTION, stream_id=None),
     )
     assert kept is not None
     return kept
@@ -390,9 +390,7 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
         await notify_question_pending(asked, "call-ask-1")
 
     link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(mongo_db)] == [
-        f"**2. {QUESTION}**\n\n{QUESTION_REPLY_PROMPT}\n\n{link}"
-    ]
+    assert [n["text"] for n in await _notices(mongo_db)] == [f"**{QUESTION}**\n\n{link}"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [

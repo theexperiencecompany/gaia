@@ -6,18 +6,9 @@ conversation screen. What is left here is telling the people who are not looking
 in the same turn.
 """
 
-from collections.abc import Mapping
-import json
-
-from app.constants.hil import (
-    HIL_CLASSIFIER_MAX_ARG_CHARS,
-    HIL_CLASSIFIER_MAX_ARGS,
-    HIL_CLASSIFIER_MAX_DETAIL_CHARS,
-)
 from app.services.analytics_service import capture
 from app.services.hil.notify import notify_approval_pending
 from app.services.hil.utils import GatedApproval
-from app.utils.general_utils import clip_text
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.hil import HilCardShown
 from shared.py.wide_events import log, spawn_logged_task
@@ -49,24 +40,3 @@ async def announce_approval(approval: GatedApproval, *, background: bool) -> Non
         conversation_id=approval.conversation_id,
         approval_id=approval.approval_id,
     )
-
-
-def build_action_detail(summary: str, args: Mapping[str, object]) -> str:
-    """Richer rendering of a gated call for the conversational classifier.
-
-    Adds every argument up to a bound (non-scalars as compact JSON) so the
-    classifier sees content the one-line summary omits. Capped by
-    HIL_CLASSIFIER_MAX_DETAIL_CHARS; the per-value clip stops one pathological
-    arg from eating the whole budget. No LLM here.
-    """
-    lines = [summary]
-    arg_lines = []
-    for key, value in list((args or {}).items())[:HIL_CLASSIFIER_MAX_ARGS]:
-        rendered = (
-            value if isinstance(value, (str, int, float, bool)) else json.dumps(value, default=str)
-        )
-        arg_lines.append(f"  {key}: {clip_text(str(rendered), HIL_CLASSIFIER_MAX_ARG_CHARS)}")
-    if arg_lines:
-        lines.append("Arguments:")
-        lines.extend(arg_lines)
-    return clip_text("\n".join(lines), HIL_CLASSIFIER_MAX_DETAIL_CHARS)

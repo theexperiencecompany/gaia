@@ -14,9 +14,7 @@ from typing import Literal, Self
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.constants.log_tags import LogTag
-from app.constants.workflows import WorkflowDelivery
 from app.models.trigger_gate_models import GateCondition
-from app.models.workflow_card_models import WorkflowDraftData
 from app.models.workflow_models import TriggerType
 from app.utils.markdown_utils import json_blocks
 from shared.py.wide_events import log
@@ -99,26 +97,6 @@ class FinalizedOutput(BaseModel):
     def backend_trigger_type(self) -> TriggerType:
         """Return this draft's trigger in the vocabulary the rest of the system uses."""
         return TRIGGER_TYPE_BY_DRAFT_TYPE.get(self.trigger_type, TriggerType.MANUAL)
-
-    def to_card(self, delivery: WorkflowDelivery, draft_id: str) -> WorkflowDraftData:
-        """Return the workflow_draft card for this draft.
-
-        delivery is not the assistant's to choose: the calling agent sets it from
-        the user's intent, and the draft carries it to the confirming modal.
-        """
-        return WorkflowDraftData(
-            suggested_title=self.title,
-            suggested_description=self.description,
-            prompt=self.prompt,
-            trigger_type=self.backend_trigger_type,
-            trigger_slug=self.trigger_slug,
-            integration_ids=self.integration_ids,
-            cron_expression=self.cron_expression,
-            runs_only_when=self.runs_only_when,
-            direct_create=self.direct_create,
-            delivery=delivery,
-            draft_id=draft_id,
-        )
 
 
 # =============================================================================

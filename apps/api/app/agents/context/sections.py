@@ -26,7 +26,7 @@ from app.agents.context.fetchers import (
     build_gaia_knowledge_block,
     build_memory_recall_block,
     build_new_user_guidance_block,
-    build_open_pendings_block,
+    build_open_items_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
 )
@@ -72,7 +72,7 @@ class SectionId(StrEnum):
     INTEGRATIONS_MANIFEST = "integrations_manifest"
     CONNECTED_DEVICES = "connected_devices"
     SKILLS = "skills"
-    OPEN_PENDINGS = "open_pendings"
+    OPEN_ITEMS = "open_items"
     CORE_MEMORY = "core_memory"
     AGENDA_ACTIVITY = "agenda_activity"
     MEMORY_RECALL = "memory_recall"
@@ -309,14 +309,15 @@ SECTIONS: tuple[Section, ...] = (
     # cached 12h (was re-read every worker call in the volatile slot). Same
     # once-per-change prefix-invalidation trade integrations_manifest makes.
     Section(SectionId.SKILLS, PromptSlot.DYNAMIC_STABLE, WORKER_TIERS, 70, _skills),
-    # Open approval pendings: ledger state that changes on user/agent decisions,
-    # not per turn — same stability trade as integrations_manifest above.
+    # What waits on the user: ledger and question state that changes on decisions and
+    # answers, not per turn (same stability trade as integrations_manifest above).
+    # Comms reads it to answer them; workers to withdraw a step no longer needed.
     Section(
-        SectionId.OPEN_PENDINGS,
+        SectionId.OPEN_ITEMS,
         PromptSlot.DYNAMIC_STABLE,
-        WORKER_TIERS,
+        frozenset({AgentTier.COMMS, *WORKER_TIERS}),
         75,
-        build_open_pendings_block,
+        build_open_items_block,
     ),
     # The memory core's documents, not the whole core: the agenda and the
     # activity journal are split off into their own volatile section, because

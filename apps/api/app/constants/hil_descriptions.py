@@ -14,6 +14,7 @@ from app.constants.browser import (
     SUBMIT_STEP_ARGUMENT,
     BrowserTool,
 )
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 
 
 class DetailRole(StrEnum):
@@ -249,6 +250,21 @@ HIL_TOOL_DESCRIPTIONS: dict[str, ToolDescription] = {
         ("ask again before the actions of permission", " {title}"),
         "remove it",
         (DetailField("Permission", ("permission_id",), DetailRole.TITLE),),
+    ),
+    CREATE_DRAFTED_WORKFLOW_TOOL: ToolDescription(
+        "Create a workflow",
+        ("create the workflow", " {title}"),
+        "create it",
+        (
+            DetailField("Workflow", ("title",), DetailRole.TITLE),
+            DetailField("What it does", ("description",)),
+            DetailField("Trigger", ("trigger_config.type",)),
+            DetailField("Schedule", ("trigger_config.cron_expression",)),
+            DetailField("Event", ("trigger_config.trigger_name",)),
+            DetailField("Runs only when", ("runs_only_when",)),
+            DetailField("Results", ("delivery",)),
+        ),
+        ask="Want me to",
     ),
     "update_integration_instructions": ToolDescription(
         "Change GAIA's instructions for an integration",
