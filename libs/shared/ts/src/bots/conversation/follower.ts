@@ -93,6 +93,26 @@ const SKIP_TIMELINE_CARDS: ReadonlySet<string> = new Set([
   APPROVAL_REQUEST_TOOL_NAME,
 ]);
 
+/**
+ * Telegram's skipped cards: the shared ones, plus the web search card.
+ * Telegram has no web search widget, so its `search_results` card is never
+ * delivered there, as a widget, a rich message, or text. Dropped in
+ * {@link renderTimelineCards}, the last point that knows the tool name
+ * (`surface.sendCard` receives only the card).
+ */
+const TELEGRAM_SKIPPED_TIMELINE_CARDS: ReadonlySet<string> = new Set([
+  ...SKIP_TIMELINE_CARDS,
+  "search_results",
+]);
+
+function skippedTimelineCards(
+  platform: StreamingOptions["platform"],
+): ReadonlySet<string> {
+  return platform === "telegram"
+    ? TELEGRAM_SKIPPED_TIMELINE_CARDS
+    : SKIP_TIMELINE_CARDS;
+}
+
 /** Card types whose payload needs server preparation (connect links, action tokens). */
 const PREPARE_CARD_TOOLS: ReadonlySet<string> = new Set([
   "integration_connection_required",
@@ -643,10 +663,11 @@ export class ConversationFollower {
   ): Promise<boolean> {
     const skips = new Map(seenCounts);
     const totals = new Map<string, number>();
+    const skipped = skippedTimelineCards(this.options.platform);
     const entries: CardSourceEntry[] = [];
     for (const { card } of timeline.cards) {
       const { tool_name: name, data } = card;
-      if (SKIP_TIMELINE_CARDS.has(name)) continue;
+      if (skipped.has(name)) continue;
       if (Array.isArray(data)) {
         const count = data.length;
         totals.set(name, (totals.get(name) ?? 0) + count);

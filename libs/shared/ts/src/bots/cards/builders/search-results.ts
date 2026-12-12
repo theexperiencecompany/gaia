@@ -6,8 +6,9 @@ import { cappedList, httpsUrl, joinMeta, snippet, urlHost } from "./card-parts";
 const SEARCH_TITLE = "Search results";
 const NEWS_HEADING = "News";
 /**
- * Past this many the list stops and says how many more there are: two lists of
- * four keep the card inside a Telegram widget's 600 px.
+ * Past this many the list stops and says how many more there are, so the
+ * card stays compact on every platform that shows it. Telegram never
+ * receives it (no web search widget there); see the conversation follower.
  */
 const MAX_LISTED_RESULTS = 4;
 /** Enough of a snippet to tell results apart. */
