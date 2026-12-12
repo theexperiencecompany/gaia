@@ -1584,11 +1584,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # mutation.py history reads these on the PR's next run; tiny, unlike the log.
-          # The proofs are the clean modules, which the next plan does not mutate again.
+          # The proofs are the clean modules, which the next plan does not mutate again;
+          # the lower bounds are the capped ones, which it cuts finer.
           name: mutation-durations-${{ strategy.job-index }}
           path: |
             ${{ runner.temp }}/shard.durations.json
             ${{ runner.temp }}/shard.proofs.json
+            ${{ runner.temp }}/shard.lower-bounds.json
           retention-days: 14
           if-no-files-found: ignore
       - name: Upload the verdict

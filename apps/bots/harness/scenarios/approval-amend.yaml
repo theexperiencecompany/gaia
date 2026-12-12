@@ -1,8 +1,8 @@
 # "Yes, but change this" typed to a pending approval on Telegram, instead of a
-# button. The reply classifier (JEV, scripted by [[jev:amend]]) reads it as an
-# approval with a change: the call as it stood never runs, nobody says "Got it"
-# before the change is made, and GAIA asks again with the change; a plain yes
-# then runs the changed call and reports once (bugs 13 and 20).
+# button. The chat agent answers the approval with the change: the call as it
+# stood never runs, nobody says "Got it" before the change is made, and the work
+# asks again for the changed call; a plain yes then runs it and the result is its
+# one reply (bugs 13 and 20, and #2237's one-reply decisions).
 #
 # The reply is the change the work receives, so under the stub it also scripts
 # the work's next step.
@@ -19,17 +19,23 @@ turns:
     expect:
       - eventTypes: [awaiting-approval]
       - bubbles: ["Want me to add “am-plain”"]
-  - send: 'yes but call it am-changed [[jev:amend]] [[tool:create_todo {"title":"am-changed"}]] [[say:Added am-changed.]]'
+  - send: 'yes but call it am-changed [[tool:create_todo {"title":"am-changed"}]] [[say:Added am-changed.]]'
     settleMs: 15000
     expect:
       - eventTypes: [awaiting-approval]
-      # The re-ask says what changed (bug 20: it once hid the change behind an early "Got it").
-      - bubbles: ["Updated title to am-changed — still OK to add it?"]
+      # The re-ask names the changed call (bug 20: it once hid the change behind an early "Got it").
+      - bubbles: ["Want me to add “am-changed”"]
       - excludes: ["Got it", "Added am-plain.", "Added am-changed."]
-  - send: "yes"
+  # Under the stub the change is a new call, so both approvals are open here. A bare
+  # "yes" would be the chat agent's to read (it never decides several at once), so the
+  # reply names the redo's number; the real chat agent answers the first with the change.
+  - send: "yes 2"
     settleMs: 15000
     expect:
-      # The first bubble is the ack, one of a few short phrasings, so any text matches it.
-      - bubbles: ["", "Added am-changed."]
+      - bubbles: ["Added am-changed."]
       - excludes: ["am-plain"]
+      # The call as it stood never runs, even silently: no am-plain todo exists after the yes.
+      - noTodosTitled: ["am-plain"]
+      # And the changed call ran exactly once.
+      - createdTodos: ["am-changed"]
       - noTakeBacks: true
