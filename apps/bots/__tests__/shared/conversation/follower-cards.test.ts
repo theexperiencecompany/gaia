@@ -3,7 +3,7 @@
  * - timeline.cards on ReplyItem, NoticeItem, and settled WorkItem (plus held_cards deduplication)
  * - prepareCard enrichment for integration_connection_required, email_compose_data, approval_request
  * - interactive approval cards via surface.sendCard vs text fallback via formatApprovalPrompt
- * - the web search card is not delivered on Telegram, and is on every other platform
+ * - the web search card is not delivered on any bot platform (web only)
  */
 import { getFixture } from "@gaia/shared";
 import {
@@ -325,7 +325,7 @@ describe("ConversationFollower card delivery", () => {
     expect(notices).toEqual([]);
   });
 
-  it("still delivers the web search card on a non-Telegram platform", async () => {
+  it("does not deliver the web search card on Slack either", async () => {
     const { surface: base, calls } = recorder();
     const cards: Card[] = [];
     const follower = new ConversationFollower(
@@ -337,10 +337,27 @@ describe("ConversationFollower card delivery", () => {
 
     await feed(follower, [screenFrame([]), insertFrame(searchReply())]);
 
+    expect(cards).toEqual([]);
     expect(sent(calls).map((s) => s.text)).toEqual([
       "The Eiffel Tower is in Paris.",
     ]);
-    expect(cards).toHaveLength(1);
-    expect(cards[0]?.title).toContain("Search results");
+    expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+  });
+
+  it("does not fall back to the web search card's text on WhatsApp", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, [screenFrame([]), insertFrame(searchReply())]);
+
+    expect(sent(calls).map((s) => s.text)).toEqual([
+      "The Eiffel Tower is in Paris.",
+    ]);
+    expect(calls.filter((c) => c.op === "notice")).toEqual([]);
   });
 });

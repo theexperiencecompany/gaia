@@ -333,3 +333,11 @@ it("posts nothing for a tool bots don't show", () => {
     toolCardsFor({ tool_name: "memory_data", data: { memories: [] } }),
   ).toEqual([]);
 });
+
+it("posts nothing for search_results: web shows it, bots never do", () => {
+  const data = getFixture("search_results")?.data;
+  expect(toolCardsFor({ tool_name: "search_results", data })).toEqual([]);
+  expect(
+    expandTimelineCard({ tool_name: "search_results", data: [data] }),
+  ).toEqual([]);
+});
