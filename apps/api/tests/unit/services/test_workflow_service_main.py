@@ -3070,35 +3070,6 @@ class TestTriggerConfiguredWaits:
 
         report.assert_not_awaited()
 
-    @pytest.mark.parametrize("draft_id", ["draft-1", None])
-    @patch("app.services.workflow.service.report_wait_met", new_callable=AsyncMock)
-    @patch(
-        "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
-        new_callable=AsyncMock,
-        return_value=True,
-    )
-    @patch("app.services.workflow.service.workflow_scheduler")
-    @patch(f"{_REPO}.create", new_callable=_stores)
-    async def test_a_workflow_created_from_a_draft_meets_the_drafts_wait(
-        self,
-        _mock_create: AsyncMock,
-        _mock_scheduler: MagicMock,
-        _mock_queue: AsyncMock,
-        report: AsyncMock,
-        draft_id: str | None,
-    ) -> None:
-        request = _make_create_request().model_copy(update={"draft_id": draft_id})
-
-        with patch("app.utils.auth_utils.user_repository.get", new=users_get):
-            await _create(request, USER_ID)
-
-        if draft_id:
-            report.assert_awaited_once_with(
-                USER_ID, WaitCondition.DRAFT_TRIGGER_CONFIGURED, draft_id
-            )
-        else:
-            report.assert_not_awaited()
-
     @pytest.mark.parametrize("queued", [True, False])
     @patch("app.services.workflow.service.log")
     @patch(
@@ -3131,7 +3102,6 @@ class TestTriggerConfiguredWaits:
         ]
         assert len(failed_logs) == (0 if queued else 1)
 
-    @patch("app.services.workflow.service.report_wait_met", new_callable=AsyncMock)
     @patch(
         "app.services.workflow.service.WorkflowQueueService.queue_workflow_generation",
         new_callable=AsyncMock,
@@ -3148,17 +3118,16 @@ class TestTriggerConfiguredWaits:
     )
     @patch("app.services.workflow.service.workflow_scheduler")
     @patch(f"{_REPO}.create", new_callable=_stores)
-    async def test_steps_generated_now_are_not_queued_again_and_the_draft_is_met(
+    async def test_steps_generated_now_are_not_queued_again(
         self,
         _mock_create: AsyncMock,
         _mock_scheduler: MagicMock,
         mock_generate: AsyncMock,
         _mock_get: AsyncMock,
         mock_queue: AsyncMock,
-        report: AsyncMock,
     ) -> None:
         request = _make_create_request().model_copy(
-            update={"draft_id": "draft-1", "generate_immediately": True, "steps": None}
+            update={"generate_immediately": True, "steps": None}
         )
 
         with patch("app.utils.auth_utils.user_repository.get", new=users_get):
@@ -3168,9 +3137,7 @@ class TestTriggerConfiguredWaits:
         assert workflow_id and user_id == USER_ID
         _mock_get.assert_awaited_once_with(workflow_id, USER_ID)
         mock_queue.assert_not_awaited()
-        report.assert_awaited_once_with(USER_ID, WaitCondition.DRAFT_TRIGGER_CONFIGURED, "draft-1")
 
-    @patch("app.services.workflow.service.report_wait_met", new_callable=AsyncMock)
     @patch(
         "app.services.workflow.service.WorkflowService._generate_workflow_steps",
         new_callable=AsyncMock,
@@ -3178,15 +3145,14 @@ class TestTriggerConfiguredWaits:
     )
     @patch("app.services.workflow.service.workflow_scheduler")
     @patch(f"{_REPO}.create", new_callable=_stores)
-    async def test_a_creation_that_fails_after_its_write_leaves_the_draft_waiting(
+    async def test_a_step_generation_that_fails_after_the_write_is_raised(
         self,
         _mock_create: AsyncMock,
         _mock_scheduler: MagicMock,
         _mock_generate: AsyncMock,
-        report: AsyncMock,
     ) -> None:
         request = _make_create_request().model_copy(
-            update={"draft_id": "draft-1", "generate_immediately": True, "steps": None}
+            update={"generate_immediately": True, "steps": None}
         )
 
         with (
@@ -3194,8 +3160,6 @@ class TestTriggerConfiguredWaits:
             pytest.raises(RuntimeError, match="generation failed"),
         ):
             await _create(request, USER_ID)
-
-        report.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

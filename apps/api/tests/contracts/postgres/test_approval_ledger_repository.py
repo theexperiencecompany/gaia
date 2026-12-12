@@ -293,6 +293,30 @@ class TestSettle:
         assert row.decided_at is not None
 
 
+class TestAmendArgs:
+    async def test_a_pending_rows_args_become_the_edit_and_bump_version(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _register(conversation_id, user_id)
+
+        assert await ledger.amend_args(approval_id, {"title": "Evening digest"}) is True
+
+        row = await ledger.get_by_approval_id(approval_id)
+        assert row is not None
+        assert (row.args, row.v, row.outcome) == ({"title": "Evening digest"}, 1, None)
+
+    async def test_a_decided_row_keeps_its_args_and_says_so(
+        self, conversation_id: str, user_id: str
+    ) -> None:
+        approval_id = await _approved(conversation_id, user_id)
+
+        assert await ledger.amend_args(approval_id, {"title": "Evening digest"}) is False
+
+        row = await ledger.get_by_approval_id(approval_id)
+        assert row is not None
+        assert (row.args, row.v) == ({"to": "a@b.c", "nested": {"n": 1}}, 1)
+
+
 class TestExecution:
     async def test_racing_claims_start_an_approved_action_once(
         self, conversation_id: str, user_id: str

@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.constants.hil import (
     STANDING_PERMISSION_MAX_CHARS,
-    ApprovalDecision,
     BackgroundOwner,
     PermissionScope,
 )
@@ -222,31 +221,3 @@ class ApprovalLedgerDocument(Document, ApprovalProposal):
         if (self.owner_run_type is None) != (self.owner_id is None):
             raise ValueError("owner_run_type and owner_id are set together")
         return self
-
-
-# What a bot user's chat reply to pending approvals resolves to (services/hil/conversational.py).
-DecisionAction = Literal[ApprovalDecision, "unrelated"]
-
-
-class DecisionResult(BaseModel):
-    """Classification of a user's reply to a single pending approval."""
-
-    action: DecisionAction
-    feedback: str | None = None
-
-
-class BatchItemDecision(BaseModel):
-    """One pending action's verdict from the user's reply."""
-
-    index: int = Field(description="1-based index of the pending action")
-    action: Literal[ApprovalDecision, "leave"]
-    feedback: str | None = None
-
-
-class BatchDecisionResult(BaseModel):
-    """Classification of a reply against several pending approvals."""
-
-    unrelated: bool = Field(
-        description="True when the message is a new request, not an answer to the pending actions"
-    )
-    decisions: list[BatchItemDecision] = Field(default_factory=list)

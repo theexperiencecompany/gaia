@@ -2130,6 +2130,7 @@ OAUTH_INTEGRATIONS: list[OAuthIntegration] = [
             server_url="https://mcp.posthog.com/mcp",
             requires_auth=True,
         ),
+        result_auth_error_codes=("INVALID_API_KEY",),
         subagent_config=SubAgentConfig(
             has_subagent=True,
             agent_name="posthog_agent",

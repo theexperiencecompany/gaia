@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
+
+import type { DraftedWorkflow } from "@shared/api/generated";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import type { WorkflowDraftData } from "@/types/features/toolDataTypes";
 import WorkflowDraftCard from "./WorkflowDraftCard";
 
 vi.mock("./WorkflowModal", () => ({ default: () => null }));
@@ -10,18 +10,12 @@ vi.mock("./WorkflowModal", () => ({ default: () => null }));
 afterEach(cleanup);
 
 function renderDraft(cron: string) {
-  const draft: WorkflowDraftData = {
-    suggested_title: "Standup digest",
-    suggested_description: "Summarise standup notes",
+  const draft: DraftedWorkflow = {
+    title: "Standup digest",
+    description: "Summarise standup notes",
     prompt: "Summarise standup notes",
-    trigger_type: "schedule",
-    trigger_slug: null,
-    cron_expression: cron,
-    integration_ids: [],
+    trigger_config: { type: "schedule", cron_expression: cron },
     delivery: "now",
-    runs_only_when: null,
-    draft_id: "draft-1",
-    direct_create: false,
   };
   render(<WorkflowDraftCard draft={draft} />);
 }

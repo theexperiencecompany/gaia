@@ -418,6 +418,16 @@
       "ApprovalDecisionRequest": {
         "description": "Body for a button approval decision (approve/deny, with scope and feedback).",
         "properties": {
+          "args": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftedWorkflow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "decision": {
             "enum": [
               "approve",
@@ -8420,18 +8430,6 @@
             "description": "Short optional display description (1-2 sentences)",
             "title": "Description"
           },
-          "draft_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The chat draft this workflow was created from, so what waited on it resumes.",
-            "title": "Draft Id"
-          },
           "generate_immediately": {
             "default": false,
             "description": "Generate steps immediately vs background",
@@ -8476,7 +8474,7 @@
                 "type": "null"
               }
             ],
-            "description": "Integration ids this workflow uses \u2014 picked by the user or identified from intent. Scopes the tool palette when generating steps.",
+            "description": "Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.",
             "title": "Integration Ids"
           },
           "prompt": {
@@ -10018,6 +10016,106 @@
           "todo_count"
         ],
         "title": "DormantTodosNotification",
+        "type": "object"
+      },
+      "DraftedWorkflow": {
+        "description": "A workflow as the user reviews it before it is created: what an approval of a draft may carry.",
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/WorkflowDelivery",
+            "description": "How a finished run's result reaches the user. Required: every creator (the user, the agent from the user's intent, a system definition) decides it explicitly."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Short optional display description (1-2 sentences)",
+            "title": "Description"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "User-chosen icon slug (gaia-icons component name)",
+            "title": "Icon"
+          },
+          "icon_color": {
+            "anyOf": [
+              {
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hex color for the user-chosen icon",
+            "title": "Icon Color"
+          },
+          "integration_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Integration ids this workflow uses, picked by the user or identified from intent. Scopes the tool palette when generating steps.",
+            "title": "Integration Ids"
+          },
+          "prompt": {
+            "description": "Detailed execution instructions for the AI",
+            "minLength": 1,
+            "title": "Prompt",
+            "type": "string"
+          },
+          "runs_only_when": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "GAIA's drafted condition for an integration trigger, stored as GAIA's gate",
+            "title": "Runs Only When"
+          },
+          "title": {
+            "description": "Title of the workflow",
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "trigger_config": {
+            "$ref": "#/components/schemas/TriggerConfig",
+            "description": "Trigger configuration"
+          }
+        },
+        "required": [
+          "title",
+          "prompt",
+          "trigger_config",
+          "delivery"
+        ],
+        "title": "DraftedWorkflow",
         "type": "object"
       },
       "EditionChoice": {
@@ -34213,7 +34311,7 @@
         "type": "object"
       },
       "WorkflowDraftData": {
-        "description": "The workflow_draft card the user reviews before the workflow is created.",
+        "description": "A workflow_draft card from before drafts were asked as approvals; kept so old chats still render.",
         "properties": {
           "cron_expression": {
             "anyOf": [
@@ -34232,10 +34330,6 @@
           "direct_create": {
             "title": "Direct Create",
             "type": "boolean"
-          },
-          "draft_id": {
-            "title": "Draft Id",
-            "type": "string"
           },
           "integration_ids": {
             "items": {
@@ -34294,8 +34388,7 @@
           "cron_expression",
           "runs_only_when",
           "direct_create",
-          "delivery",
-          "draft_id"
+          "delivery"
         ],
         "title": "WorkflowDraftData",
         "type": "object"

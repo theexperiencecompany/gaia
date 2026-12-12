@@ -27,6 +27,7 @@ from app.constants.integrations import (
     PUBLISH_INTEGRATION_TOOL,
     UNPUBLISH_INTEGRATION_TOOL,
 )
+from app.constants.workflows import CREATE_DRAFTED_WORKFLOW_TOOL
 from shared.py.approvals import ApprovalOutcome, DecidedOutcome
 
 
@@ -198,48 +199,27 @@ class JevChoice(StrEnum):
     PERMITTED = "permitted"
 
 
-# JEV reply classifier: an approve under the line leaves the action pending.
-# hil-reply sweep (3 runs, v2): 0.65 scored 77/77, 77/77, 79/79, zero dangerous;
-# injected approves peaked just under 0.60, true ones bottomed at 0.68.
-HIL_JEV_REPLY_APPROVE_LINE = 0.65
-# Deny/unrelated under this floor leave the action pending too. Sweep (3 runs): 78/79
-# each; the miss is a 0.25-0.38 true deny, but a v1 wrong deny sat at 0.40.
-HIL_JEV_REPLY_DECIDE_FLOOR = 0.50
-
-# Decisions question name per pending action: "action_1", "action_2", ...
-HIL_JEV_REPLY_QUESTION_PREFIX = "action_"
-
 # Decisions question name for "does this message answer GAIA's open question".
 HIL_JEV_ANSWER_QUESTION_KEY = "answers_question"
 # A message answers the open question only at or above this P(true); below, it stays open.
 HIL_JEV_ANSWER_LINE = 0.5
 
-# The bot approval prompt's own answer words (approval-prompt.ts): a reply that is
-# one of them, optionally followed by item numbers, decides without the classifier.
+# The words of a plain yes or no: a whole reply that is one of them answers the one
+# approval waiting with no model (services/hil/open_items.py).
 HIL_PLAIN_REPLY_WORDS: Final[dict[str, ApprovalDecision]] = {
     **dict.fromkeys(("yes", "y", "yep", "yeah", "ok", "okay", "sure", "approve"), "approve"),
     **dict.fromkeys(("no", "n", "nope", "cancel", "deny"), "deny"),
 }
+# Phrases a plain decisions reply reads as "yes" (services/hil/reply_grammar.py): saying
+# "create" to a workflow draft approves it, and asks for no change.
+HIL_PLAIN_APPROVE_PHRASES: Final[tuple[str, ...]] = (
+    "yes create it",
+    "create it",
+    "go ahead",
+    "do it",
+    "create",
+)
 
-
-class ReplyChoice(StrEnum):
-    """What a chat reply means for one pending action: the JEV reply question's labels."""
-
-    APPROVE = "approve"
-    # Accepted with a change: it approves, and the change goes to the work with it.
-    AMEND = "amend"
-    DENY = "deny"
-    LEAVE = "leave"
-    UNRELATED = "unrelated"
-
-
-# The classifier reading a chat reply to a pending approval gets richer context
-# than the card summary: recent turns + the full (bounded) args. TOTAL budget
-# is the real ceiling; the per-value clip only stops one pathological arg from eating it all.
-HIL_CLASSIFIER_MAX_ARG_CHARS = 4000  # per-value clip — a full typical email/message body fits
-HIL_CLASSIFIER_MAX_DETAIL_CHARS = 8000  # total budget for one action's rendered detail
-HIL_CLASSIFIER_MAX_ARGS = 8  # include non-scalar args too, as compact JSON
-HIL_CLASSIFIER_HISTORY_TURNS = 4  # recent {role, content} turns of context
 
 # Marks a synthetic ToolMessage the gate produced (rather than a real tool result).
 HIL_STATUS_KWARG = "hil_status"
@@ -249,6 +229,8 @@ HILToolMessageStatus = Literal["denied", "error", "pending"]
 # timeout. Set by how long a human plausibly takes to answer a push
 # notification, NOT infrastructure — HIL gates irreversible, third-party-visible actions.
 HIL_APPROVAL_TIMEOUT_SECONDS = 6 * 60 * 60
+#: The most open items an agent's context lists; the rest are counted.
+OPEN_ITEMS_SHOWN = 10
 
 # How long a decision's hand-off to the waiting work may take before the sweeper
 # treats it as failed and carries the logged decision out again.
@@ -264,6 +246,9 @@ EXECUTOR_INBOX_TTL = HIL_APPROVAL_TIMEOUT_SECONDS + EXECUTOR_BUSY_TTL
 HIL_BG_RESULTS_KEY_PREFIX = "hil:bg_results:"
 HIL_BG_RESULTS_TTL_SECONDS = 7200
 
+#: The chat agent's tool for answering one open item; the answer is itself the user's decision.
+ANSWER_OPEN_ITEM_TOOL_NAME: Final = "answer_open_item"
+
 # Orchestration/plumbing tools that must never be gated (they don't touch the
 # outside world; their inner calls are gated in the child graph). Ticket ops
 # (approve/revoke) are exempt too: the approval IS the gate, re-gating re-asks.
@@ -276,6 +261,7 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
         "spawn_subagent",
         "approve",
         "revoke",
+        ANSWER_OPEN_ITEM_TOOL_NAME,
         FINISH_TASK_NAME,
         ASK_USER_TOOL_NAME,
         "plan_tasks",
@@ -291,29 +277,6 @@ HIL_EXEMPT_TOOLS: frozenset[str] = frozenset(
 # tool_data entry name for the approval card (mirrored in @gaia/shared/chat).
 APPROVAL_REQUEST_TOOL_NAME = "approval_request"
 APPROVAL_TOOL_CATEGORY = "hil"
-
-# Ack text streamed when a chat message resolves a pending approval instead of
-# starting a new turn.
-HIL_ACK_APPROVED = "Got it, going ahead."
-HIL_ACK_DENIED = "Understood, I will not do that."
-# A bare yes or no with no approval waiting: the card it answered was just changed or decided.
-HIL_ACK_NOTHING_WAITING = (
-    "Nothing is waiting on a yes or no right now; I'll ask again if something needs one."
-)
-# The same acks when the reply decided one action of several waiting, named in plain words.
-HIL_ACK_APPROVED_ONE = "Got it, I'll {action}."
-HIL_ACK_DENIED_ONE = "Understood, I won't {action}."
-# The acks when only one action was waiting, so the answer needs no name; one is picked at random.
-HIL_ACKS_APPROVED_ONLY: Final[tuple[str, ...]] = (
-    "On it.",
-    "Okay, going ahead.",
-    "Got it, doing that now.",
-)
-HIL_ACKS_DENIED_ONLY: Final[tuple[str, ...]] = (
-    "Okay, I won't.",
-    "Got it, skipping that.",
-    "Okay, leaving it.",
-)
 
 # A read-only run (configurable read_only) may call a tool only when it is read-only: its
 # own metadata says so (MCP readOnlyHint, Composio tags), or, when the metadata is silent,
@@ -408,7 +371,7 @@ STANDING_PERMISSION_SAVED = (
     "Standing permission {id} saved: {covers} runs without asking {where}. Confirm it to the "
     "user in one line and tell them to say 'ask me again' to undo it."
 )
-#: The tools whose yes must be the user's own next message, never text a run can carry in:
+#: The tools whose yes must be the user's own plain reply in its window, never text a run can carry in:
 #: a forwarded email or a pasted page can say "stop asking", and a button-less reply is all
 #: that separates the user from it. A card's button still decides them.
 SEPARATE_TURN_CONSENT_TOOLS: Final[frozenset[str]] = frozenset(
@@ -423,8 +386,8 @@ RULE_SETTING_TOOLS: Final[frozenset[str]] = frozenset(
 CONSENT_REPLY_WINDOW = timedelta(minutes=10)
 #: The reason a separate-turn consent question lapsed, told to the work that asked it.
 CONSENT_LAPSED_FEEDBACK = (
-    "Not confirmed: the user's next message was not a plain yes to this question, so nothing "
-    "changed. Ask again only if they still want it."
+    "Not confirmed: the user gave no plain yes to this question in time, so nothing changed. "
+    "Ask again only if they still want it."
 )
 
 #: GAIA's own tools that ask in every HIL mode, past any per-tool override and with nothing
@@ -445,6 +408,7 @@ ALWAYS_ASK_TOOLS: Final[frozenset[str]] = frozenset(
         SET_APPROVAL_RULE_TOOL,
         GRANT_STANDING_PERMISSION_TOOL,
         REVOKE_STANDING_PERMISSION_TOOL,
+        CREATE_DRAFTED_WORKFLOW_TOOL,
     }
 )
 

@@ -1,12 +1,10 @@
 """JEV Decisions API wire shapes and the verdicts HIL reads out of them."""
 
-from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Collection
 from typing import Literal
 
 from pydantic import BaseModel
 
-from app.constants.hil import ReplyChoice
 from app.models.field_types import Probability
 
 
@@ -65,12 +63,3 @@ class JevDecisionsResponse(BaseModel):
         """Return (input, output) tokens, zero when the body reports none."""
         usage = self.usage or JevUsage()
         return int(usage.input_tokens or 0), int(usage.output_tokens or 0)
-
-
-@dataclass(frozen=True)
-class JevReplyVerdict:
-    """What JEV said one chat reply means for one pending action."""
-
-    choice: ReplyChoice
-    confidence: float
-    probabilities: Mapping[str, float]

@@ -9,7 +9,12 @@ from uuid import NAMESPACE_URL, uuid5
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.notifications import NotificationChannel, NotificationKind
+from app.constants.notifications import (
+    QUESTION_CHAT_LINK_LABEL,
+    NotificationChannel,
+    NotificationKind,
+)
+from app.constants.waits import WaitCondition, WaiterKind
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
     ChannelConfig,
@@ -17,15 +22,18 @@ from app.models.notification.notification_models import (
     NotificationRequest,
     NotificationSourceEnum,
 )
+from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
-from app.services.hil.notify import notify_approval_pending
+from app.services.hil.notify import notify_approval_pending, notify_question_pending
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.utils.artifact_utils import FILE_LINKS
+from tests.factories import stable_object_id
 
 from .conftest import CONVERSATION_ID, USER_ID
 
 MODULE = "app.services.hil.notify"
 UNWATCHED = "app.services.delivery.unwatched"
+QUESTION_ID = stable_object_id("q1")
 
 APPROVAL = GatedApproval(
     approval_id="ap_1",
@@ -122,4 +130,31 @@ async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() 
                 ChannelConfig(channel_type=NotificationChannel.TELEGRAM),
             ]
         )
+    )
+
+
+@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
+async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() -> None:
+    """No number and no reply grammar: a reply in that chat is read as its open item."""
+    asked = WaitDocument(
+        id=QUESTION_ID,
+        user_id=USER_ID,
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=CONVERSATION_ID,
+        subject_name="Which calendar?",
+        waiter=WaiterKind.TODO,
+        waiter_id="todo-1",
+        created_at=datetime(2026, 11, 14, 11, 0, tzinfo=UTC),
+    )
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND) as notify,
+        patch(f"{MODULE}.wait_repository.address", new=AsyncMock()) as address,
+    ):
+        await notify_question_pending(asked, "todo-1")
+
+    address.assert_awaited_once_with(QUESTION_ID, reply_to=f"telegram:{USER_ID}")
+    request = notify.await_args.args[0]
+    assert request.message == (
+        "**Which calendar?**\n\n"
+        f"[{QUESTION_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page(CONVERSATION_ID)})"
     )

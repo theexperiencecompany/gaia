@@ -48,6 +48,8 @@ Dev compose (`docker-compose.yml`). The self-host compose publishes only the pro
 mise dev          # API + web natively, infra in docker. Port 8000 free for hot reload.
 mise dev:vm      # API in docker (with JuiceFS FUSE mount) + web natively.
                   # Use when working on workspace v2, file uploads, artifacts, sandbox file ops.
+                  # Builds the image from this checkout on every start and, in a linked
+                  # worktree, uses that worktree's own Postgres database.
 
 # Via Nx (preferred for ad-hoc docker control — auto-loads .env if present)
 nx docker:up docker

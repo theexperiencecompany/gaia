@@ -1,6 +1,7 @@
 """Workflow constants."""
 
 from enum import StrEnum
+from typing import Final
 
 
 class WorkflowDelivery(StrEnum):
@@ -25,3 +26,6 @@ EXECUTE_WORKFLOW_TASK = "execute_workflow_by_id"
 
 # The job that waits on a chat fire whose run outlived its first job, then closes it out.
 CONTINUE_WORKFLOW_FIRE_TASK = "continue_workflow_fire"
+
+#: The always-asked tool that creates a drafted workflow from the draft its approval stores.
+CREATE_DRAFTED_WORKFLOW_TOOL: Final = "create_drafted_workflow"

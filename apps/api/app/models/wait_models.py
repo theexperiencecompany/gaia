@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict
 
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.document_models import UserScopedDocument
-from app.models.field_types import Int32, NonBlankStr
+from app.models.field_types import NonBlankStr
 
 
 class WaitKey(BaseModel):
@@ -34,8 +34,6 @@ class WaitDocument(UserScopedDocument):
     waiter_id: NonBlankStr
     stream_id: str | None = None
     created_at: datetime
-    #: A question's short number, which a reply names when several are open.
-    number: Int32 | None = None
     #: The bot chat a question was sent to (bot_chat_address), where a reply answers it.
     reply_to: str | None = None
 
@@ -47,7 +45,6 @@ class WaitUpdate(BaseModel):
 
     subject_name: str
     stream_id: str | None
-    number: Int32 | None = None
 
 
 class WaitMetPayload(BaseModel):

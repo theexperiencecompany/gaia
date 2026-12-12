@@ -72,7 +72,9 @@ services:
       # feeds POSTGRES_URL straight to psycopg, and db/postgresql.py adapts
       # this same URL for the asyncpg SQLAlchemy engine. The +asyncpg dialect
       # form makes psycopg fail with: missing "=" after "postgresql+asyncpg://".
-      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/langgraph
+      # A worktree's own Postgres database (`mise dev:vm` sets it from .env.worktree), so one
+      # branch's rows never reach another branch's migrations; `langgraph` in the main checkout.
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       REDIS_URL: redis://redis:6379/0
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       # Dev overrides the Infisical/cloud JUICEFS_META_URL_TEMPLATE (redis DB
@@ -262,7 +264,7 @@ services:
       - GAIA_SERVICE_NAME=migrate
       - PYTHONPATH=/app/apps/api
       - UV_NO_SYNC=1
-      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/langgraph
+      - POSTGRES_URL=postgresql://postgres:postgres@postgres:5432/${POSTGRES_DB_NAME:-langgraph}
       - REDIS_URL=redis://redis:6379/0
       - RABBITMQ_URL=amqp://guest:guest@rabbitmq:5672/
     command: ["python", "-m", "scripts.post_deploy", "--apply"]

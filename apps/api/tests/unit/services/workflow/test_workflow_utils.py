@@ -23,13 +23,18 @@ from app.services.workflow.workflow_utils import (
     _regenerated_after_prompt_edit,
     apply_workflow_edit,
     build_edit_workflow_task,
+    create_drafted,
     create_workflow_directly,
+    drafted_workflow,
     get_workflow_id,
 )
+from shared.py.analytics import UserId
+from shared.py.analytics.catalog.workflows import WorkflowCreated
 
 USER_ID = "507f1f77bcf86cd799439011"
 CONVERSATION_ID = "conv_workflow_request"
 SERVICE = "app.services.workflow.service.WorkflowService"
+UTILS = "app.services.workflow.workflow_utils"
 
 
 def _draft(**overrides: object) -> FinalizedOutput:
@@ -601,3 +606,70 @@ class TestCreateWorkflowDirectly:
         created = mock_create.await_args.kwargs
         assert created["source_conversation_id"] == CONVERSATION_ID
         assert created["created_via"] is WorkflowOrigin.CHAT_AGENT
+
+    async def test_it_is_created_for_the_user_on_their_clock(self) -> None:
+        with patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create:
+            mock_create.return_value = _workflow(TriggerConfig(type=TriggerType.MANUAL))
+            await create_workflow_directly(
+                draft=_draft(cron_expression="0 9 * * *"),
+                user_id=USER_ID,
+                writer=MagicMock(),
+                delivery=WorkflowDelivery.NOW,
+                user_timezone="Asia/Kolkata",
+                source_conversation_id=None,
+            )
+
+        kwargs = mock_create.await_args.kwargs
+        assert kwargs["user_id"] == USER_ID
+        assert kwargs["user_timezone"] == "Asia/Kolkata"
+        assert kwargs["request"].trigger_config.timezone == "Asia/Kolkata"
+
+
+@pytest.mark.unit
+class TestCreateDrafted:
+    """The one creator behind both a direct create and an approved draft."""
+
+    async def test_the_workflow_is_created_for_the_user_with_its_steps_planned_now(self) -> None:
+        drafted = drafted_workflow(
+            _draft(cron_expression="0 9 * * *"), WorkflowDelivery.NOW, "Asia/Kolkata"
+        )
+
+        with (
+            patch(f"{SERVICE}.create_workflow", new_callable=AsyncMock) as mock_create,
+            patch(f"{UTILS}.capture") as capture,
+        ):
+            mock_create.return_value = _workflow(
+                TriggerConfig(type=TriggerType.SCHEDULE, cron_expression="0 9 * * *"), id="wf_1"
+            )
+            result = await create_drafted(
+                drafted,
+                USER_ID,
+                MagicMock(),
+                "Asia/Kolkata",
+                source_conversation_id=CONVERSATION_ID,
+            )
+
+        kwargs = mock_create.await_args.kwargs
+        assert kwargs["user_id"] == USER_ID
+        assert kwargs["user_timezone"] == "Asia/Kolkata"
+        assert kwargs["request"].generate_immediately is True
+        assert kwargs["created_via"] is WorkflowOrigin.CHAT_AGENT
+        assert kwargs["source_conversation_id"] == CONVERSATION_ID
+        assert result["data"] == {"status": "created", "workflow_id": "wf_1"}
+        assert "Morning digest" in result["message"]
+        capture.assert_called_once_with(
+            UserId(USER_ID),
+            WorkflowCreated(origin="chat_agent", trigger_type="schedule", delivery="now"),
+        )
+
+    async def test_a_workflow_that_fails_to_save_is_not_counted(self) -> None:
+        drafted = drafted_workflow(_draft(), WorkflowDelivery.NOW, "UTC")
+
+        with (
+            patch(f"{SERVICE}.create_workflow", AsyncMock(side_effect=RuntimeError("db down"))),
+            patch(f"{UTILS}.capture") as capture,
+            pytest.raises(RuntimeError, match="db down"),
+        ):
+            await create_drafted(drafted, USER_ID, MagicMock(), "UTC", source_conversation_id=None)
+
+        capture.assert_not_called()

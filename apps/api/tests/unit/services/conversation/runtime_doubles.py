@@ -11,8 +11,6 @@ from typing import Protocol
 from app.agents.core.comms_ledger import Closing, close, still_open
 from app.constants.hil import (
     DECISION_OUTCOME,
-    HIL_ACK_APPROVED,
-    HIL_ACK_DENIED,
     ApprovalDecision,
 )
 from app.db.repositories import conversations as conversations_repository
@@ -36,15 +34,14 @@ from app.models.conversation_log_models import (
     UserMessage,
     WithdrawApprovals,
 )
-from app.models.message_models import MessageDict
 from app.models.work_cancel_models import WorkCancelled
+from app.services.conversation import ports as conversation_ports
 from app.services.conversation.log import accept
 from app.services.conversation.ports import (
     NOTHING_KEPT,
     Alongside,
     Answered,
     Appended,
-    ApprovalAnswer,
     CancelReason,
     ClaimLost,
     ConversationAnalyticsEvent,
@@ -488,6 +485,8 @@ class Started:
     context: tuple[int, ...]
     # Said after the batch when the attempt goes on in this run.
     note: str | None = None
+    # What the batch's plain yes or no already decided.
+    decided: str | None = None
 
 
 @dataclass(frozen=True)
@@ -668,6 +667,7 @@ class ScriptedRunner:
                 tuple(item.seq for item in batch.waking),
                 tuple(item.seq for item in context),
                 note,
+                batch.decided,
             )
         )
         script = self._scripts.pop(0) if self._scripts else self.unscripted
@@ -788,50 +788,35 @@ class RecordingAnalytics:
 
 @dataclass
 class ScriptedApprovals:
-    """Resolves typed replies as the HIL resolver does: each approval its own decision, accepted once."""
+    """Answers a plain reply as answer_plain_reply does: decides the one approval waiting, logged once."""
 
+    # The decision the scripted reply gives; None reads it as no plain answer.
     decision: ApprovalDecision | None = None
-    # Per-approval decisions; an approval not named here takes decision.
-    each: dict[str, ApprovalDecision] = field(default_factory=dict)
     asked: list[str] = field(default_factory=list)
-    histories: list[list[MessageDict]] = field(default_factory=list)
     ports: RuntimePorts | None = None
-    # A yes with a change: the work asks again, so the answer carries no ack.
-    amend: bool = False
-    # A question GAIA's background work sent to this bot chat is open.
-    question_waits: bool = False
-    # Each chat asked whether a question waits on it, as (conversation, user).
-    answer_checks: list[tuple[str, str]] = field(default_factory=list)
 
-    async def awaits_answer(self, conversation_id: str, user_id: str) -> bool:
-        self.answer_checks.append((conversation_id, user_id))
-        return self.question_waits
-
-    async def resolve(
-        self, conversation_id: str, user_id: str, message_text: str, history: list[MessageDict]
-    ) -> ApprovalAnswer | None:
+    async def __call__(
+        self, conversation_id: str, user_id: str, message_text: str
+    ) -> conversation_ports.PlainReplyAnswer | None:
         self.asked.append(message_text)
-        self.histories.append(history)
-        if self.decision is None:
+        if self.decision is None or self.ports is None:
             return None
-        if self.ports is None:
-            return ApprovalAnswer(ack=None if self.amend else _ACK[self.decision])
         state = await self.ports.log.state(conversation_id, user_id)
-        pending = sorted(approval for item in state.work for approval in item.pending_approvals)
-        decisions = [self.each.get(approval, self.decision) for approval in pending]
-        for approval_id, decision in zip(pending, decisions, strict=True):
-            entry = ApprovalDecided(
-                id=f"approval:{approval_id}:decided",
-                approval_id=approval_id,
-                outcome=DECISION_OUTCOME[decision],
-                decider=ApprovalDecider.USER,
-            )
-            await accept(self.ports, conversation_id, user_id, entry)
-        ack = _ACK["approve" if "approve" in decisions else "deny"]
-        return ApprovalAnswer(ack=None if self.amend else ack)
-
-
-_ACK: dict[ApprovalDecision, str] = {"approve": HIL_ACK_APPROVED, "deny": HIL_ACK_DENIED}
+        if len(state.asking) != 1:
+            return None
+        [approval_id] = state.asking
+        entry = ApprovalDecided(
+            id=f"approval:{approval_id}:decided",
+            approval_id=approval_id,
+            outcome=DECISION_OUTCOME[self.decision],
+            decider=ApprovalDecider.USER,
+        )
+        await accept(self.ports, conversation_id, user_id, entry)
+        if self.decision == "approve":
+            return conversation_ports.PlainReplyAnswer(turn_fact=None)
+        return conversation_ports.PlainReplyAnswer(
+            turn_fact=f"decided {approval_id}: {self.decision}"
+        )
 
 
 CONVERSATION = "c1"

@@ -5,7 +5,7 @@ Clean and lean workflow models for GAIA workflow system.
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, StrEnum
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Self, TypedDict
 import uuid
 
 from pydantic import (
@@ -384,8 +384,8 @@ class WorkflowWithIntegrations(Workflow):
     )
 
 
-class CreateWorkflowRequest(BaseModel):
-    """Request model for creating a new workflow."""
+class DraftedWorkflow(BaseModel):
+    """A workflow as the user reviews it before it is created: what an approval of a draft may carry."""
 
     title: str = Field(min_length=1, description="Title of the workflow")
     description: str | None = Field(
@@ -406,14 +406,6 @@ class CreateWorkflowRequest(BaseModel):
         default=None,
         description="GAIA's drafted condition for an integration trigger, stored as GAIA's gate",
     )
-    steps: list[WorkflowStep] | None = Field(
-        default=None,
-        description="Optional pre-existing steps (e.g., from explore/community workflows). If provided, step generation will be skipped.",
-        max_length=10,
-    )
-    generate_immediately: bool = Field(
-        default=False, description="Generate steps immediately vs background"
-    )
     delivery: WorkflowDelivery = Field(
         description=(
             "How a finished run's result reaches the user. Required: every creator "
@@ -424,23 +416,9 @@ class CreateWorkflowRequest(BaseModel):
     integration_ids: list[str] | None = Field(
         default=None,
         description=(
-            "Integration ids this workflow uses — picked by the user or identified "
+            "Integration ids this workflow uses, picked by the user or identified "
             "from intent. Scopes the tool palette when generating steps."
         ),
-    )
-    draft_id: str | None = Field(
-        default=None,
-        description="The chat draft this workflow was created from, so what waited on it resumes.",
-    )
-
-    # System workflow fields — set by provisioner, not by regular API users
-    source_integration: str | None = Field(
-        default=None,
-        description="Which integration provisioned this workflow.",
-    )
-    system_workflow_key: str | None = Field(
-        default=None,
-        description="Stable key linking to the original definition in code.",
     )
 
     @field_validator("title", "prompt")
@@ -460,13 +438,36 @@ class CreateWorkflowRequest(BaseModel):
         return v.strip() if v else None
 
     @model_validator(mode="after")
-    def runs_only_when_needs_an_event(self) -> "CreateWorkflowRequest":
+    def runs_only_when_needs_an_event(self) -> Self:
         """Refuse a drafted condition on a trigger that carries no event for it to read."""
         if self.runs_only_when is not None and self.trigger_config.type is not (
             TriggerType.INTEGRATION
         ):
             raise ValueError("runs_only_when needs an integration trigger")
         return self
+
+
+class CreateWorkflowRequest(DraftedWorkflow):
+    """Request model for creating a new workflow."""
+
+    steps: list[WorkflowStep] | None = Field(
+        default=None,
+        description="Optional pre-existing steps (e.g., from explore/community workflows). If provided, step generation will be skipped.",
+        max_length=10,
+    )
+    generate_immediately: bool = Field(
+        default=False, description="Generate steps immediately vs background"
+    )
+
+    # System workflow fields — set by provisioner, not by regular API users
+    source_integration: str | None = Field(
+        default=None,
+        description="Which integration provisioned this workflow.",
+    )
+    system_workflow_key: str | None = Field(
+        default=None,
+        description="Stable key linking to the original definition in code.",
+    )
 
 
 class CreateWorkflowFromTodoRequest(BaseModel):

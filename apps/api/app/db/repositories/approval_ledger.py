@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from pydantic import JsonValue
 from sqlalchemy import ColumnElement, or_, update as sql_update
 
 from app.constants.hil import BackgroundOwner
@@ -114,6 +115,13 @@ class ApprovalLedgerRepository(PostgresRepository[ApprovalLedgerDocument, Approv
             sort=[("delivering_since", ASCENDING)],
             limit=_LIST_LIMIT,
         )
+
+    async def amend_args(self, approval_id: str, args: dict[str, JsonValue]) -> bool:
+        """Replace a pending row's args with the user's edit; False once the row is decided."""
+        amended = await self._transition(
+            approval_id, {"args": args, **_BUMP_VERSION}, ApprovalLedgerRow.outcome.is_(None)
+        )
+        return amended is not None
 
     async def settle(
         self,

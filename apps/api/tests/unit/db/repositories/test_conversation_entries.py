@@ -16,6 +16,7 @@ from app.db.repositories.conversation_entries import (
 )
 from app.models.conversation_log_models import (
     ApprovalDecided,
+    ConversationState,
     Entry,
     LoggedEntry,
     Notice,
@@ -139,6 +140,19 @@ def test_the_current_state_is_the_stored_fold_at_the_log_head() -> None:
     folded = EMPTY_LOG_STATE.model_copy(update={"stopped_through": 3})
     assert current_state(folded, 7) == folded.model_copy(update={"head": 7})
     assert current_state(None, 0) == EMPTY_LOG_STATE
+
+
+def test_a_state_stored_with_the_retired_amended_approvals_still_reads() -> None:
+    stored = {
+        **EMPTY_LOG_STATE.model_dump(mode="json"),
+        "stopped_through": 3,
+        "amended_approvals": [{"seq": 2, "approval_id": "ap1"}],
+    }
+
+    state = current_state(ConversationState.model_validate(stored), 4)
+
+    assert state == EMPTY_LOG_STATE.model_copy(update={"head": 4, "stopped_through": 3})
+    assert "amended_approvals" not in state.model_dump(mode="json")
 
 
 def test_an_entry_with_no_text_is_stored_with_null_text_not_an_empty_string() -> None:

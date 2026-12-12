@@ -60,6 +60,7 @@ from app.services.conversation.work_log import (
     stopped_since_decided,
 )
 from app.services.hil.draft_send import draft_digest
+from app.services.hil.editable_args import edited_args
 from app.services.hil.errors import (
     ApprovalRequestForbiddenError,
     ApprovalRequestNotFoundError,
@@ -137,10 +138,18 @@ async def decide_ledger(
 async def decide_ledger_card(
     approval_id: str, *, user_id: str, tap: ApprovalDecisionRequest
 ) -> LedgerDecision:
-    """Commit a card tap; an approved "always" tap also stops asking for the tool."""
+    """Commit a card tap; an approved "always" tap also stops asking for the tool.
+
+    A tap carrying the user's edit of the call checks it with the tool's own model first, so a
+    bad edit commits nothing; the edit replaces the pending call, and the approval runs it.
+    """
     row = await _owned_row(approval_id, user_id)
     if tap.scope == "always_tool" and asks_every_time(row.tool_name, row.args):
         raise ToolAlwaysAsksError()
+    if tap.args is not None:
+        await approval_ledger_repository.amend_args(
+            approval_id, edited_args(row.tool_name, tap.args)
+        )
     decision = await _commit_decision(
         row, user_id=user_id, kind=tap.decision, feedback=tap.feedback, via="card"
     )

@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.agents.core.background.todo_run_delivery import FinishedTodoRun, finish_todo_run
 from app.constants.conversation import CONVERSATION_LIST_CHANGED_EVENT
-from app.constants.notifications import QUESTION_REPLY_PROMPT, ProactiveMessageClass
+from app.constants.notifications import ProactiveMessageClass
 from app.constants.waits import WaitCondition, WaiterKind
 from app.constants.workflows import WorkflowDelivery
 from app.db.repositories.approval_ledger import approval_ledger_repository, new_approval_id
@@ -434,7 +434,7 @@ async def _asked(oid: str, conversation_id: str, todo_id: str) -> WaitDocument:
             waiter=WaiterKind.TODO,
             waiter_id=todo_id,
         ),
-        WaitUpdate(subject_name=QUESTION, stream_id=None, number=2),
+        WaitUpdate(subject_name=QUESTION, stream_id=None),
     )
     assert kept is not None
     return kept
@@ -453,9 +453,7 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
         await notify_question_pending(asked, "call-ask-1")
 
     link = f"[Answer it in GAIA]({FILE_LINKS.conversation_page(todo_chat)})"
-    assert [n["text"] for n in await _notices(pg_engine)] == [
-        f"**2. {QUESTION}**\n\n{QUESTION_REPLY_PROMPT}\n\n{link}"
-    ]
+    assert [n["text"] for n in await _notices(pg_engine)] == [f"**{QUESTION}**\n\n{link}"]
     assert [w["destination_id"] for w in delivered.bot_messages] == [TELEGRAM_USER_ID]
     # A reply in that Telegram chat answers it.
     assert [q.id for q in await questions_sent_to(str(LINKED_OID), f"telegram:{LINKED_OID}")] == [

@@ -1,54 +1,96 @@
-"""Read a bot reply that is in the approval prompt's own grammar, with no model.
+"""Read a reply that is only plain decisions, with no model.
 
-The prompt (libs/shared/ts/src/bots/conversation/approval-prompt.ts) offers "yes" or
-"no" for one approval, and "yes" to all, "no" to all or "yes 1 and 3" for several.
-A reply that is exactly that is decided here; anything else is the classifier's.
-A question sent to a chat app is answered the same way: a reply that leads with the
-question's number answers that one.
+The instant path (open_items.py) decides such a reply in code: "yes", "no to all", "1 yes 2 no",
+"yes 1 and 3". The gate reads a bare yes or no too. Anything else is the chat agent's to read.
 """
 
-from collections.abc import Collection
 from dataclasses import dataclass
+import itertools
 import re
 
-from app.constants.hil import HIL_PLAIN_REPLY_WORDS, ApprovalDecision
+from app.constants.hil import HIL_PLAIN_APPROVE_PHRASES, HIL_PLAIN_REPLY_WORDS, ApprovalDecision
 
-_PLAIN_REPLY = re.compile(r"(?P<word>[a-z]+)(?P<items>(?:\s*(?:,|&|\band\b)?\s*\d+)*)")
-_ITEM = re.compile(r"\d+")
-_NUMBERED = re.compile(r"#?(?P<number>\d+)\s*[.:)-]?\s+(?P<answer>\S.*)", re.DOTALL)
 _DECORATION = "*_~`.! "
+_APPROVE_PHRASE = re.compile(
+    r"\b(?:" + "|".join(map(re.escape, HIL_PLAIN_APPROVE_PHRASES)) + r")\b"
+)
+# Joiners carry no decision: "yes 1, 3", "yes 1 and 3", "yes to both", "yes #2".
+_JOINER = re.compile(r"[,;&#:]|\band\b|\bto\b")
+_EVERY = frozenset({"all", "both"})
+
+
+def read_plain_reply(message: str) -> ApprovalDecision | None:
+    """Return the decision a reply that is only a plain yes or no gives, else None."""
+    return HIL_PLAIN_REPLY_WORDS.get(message.strip(_DECORATION).lower())
 
 
 @dataclass(frozen=True)
-class PlainReply:
-    """One decision, for the approval numbers it names or, when none, for every one."""
+class PlainDecisions:
+    """A reply made only of decisions: one for every open approval, or one per number the user saw."""
 
+    every: ApprovalDecision | None = None
+    numbered: tuple[tuple[int, ApprovalDecision], ...] = ()
+
+
+@dataclass
+class _Clause:
     decision: ApprovalDecision
-    items: tuple[int, ...] = ()
+    numbers: list[int]
+    every: bool = False
 
 
-def read_plain_reply(message: str, numbers: Collection[int]) -> PlainReply | None:
-    """Return the reply's decision when it is the prompt's grammar over the open approvals' numbers, else None."""
-    match = _PLAIN_REPLY.fullmatch(message.strip(_DECORATION).lower())
-    if match is None or match.group("word") not in HIL_PLAIN_REPLY_WORDS:
+def read_plain_decisions(message: str) -> PlainDecisions | None:
+    """Return the decisions a reply made only of plain decisions gives, else None."""
+    text = _APPROVE_PHRASE.sub(" yes ", message.strip(_DECORATION).lower())
+    tokens = [token for token, _ in itertools.groupby(_JOINER.sub(" ", text).split())]
+    if not tokens or not all(_known(token) for token in tokens):
         return None
-    items = tuple(sorted({int(item) for item in _ITEM.findall(match.group("items"))}))
-    if any(item not in numbers for item in items):
+    clauses = _numbers_first(tokens) if tokens[0].isdigit() else _decision_first(tokens)
+    if clauses is None:
         return None
-    return PlainReply(HIL_PLAIN_REPLY_WORDS[match.group("word")], items)
-
-
-@dataclass(frozen=True)
-class NumberedAnswer:
-    """A reply that leads with the number of the question it answers."""
-
-    number: int
-    answer: str
-
-
-def read_numbered_answer(message: str, numbers: Collection[int]) -> NumberedAnswer | None:
-    """Return the answer a reply gives to the open question whose number it leads with, else None."""
-    match = _NUMBERED.fullmatch(message.strip())
-    if match is None or int(match.group("number")) not in numbers:
+    if len(clauses) == 1 and not clauses[0].numbers:
+        return PlainDecisions(every=clauses[0].decision)
+    if any(clause.every or not clause.numbers for clause in clauses):
         return None
-    return NumberedAnswer(int(match.group("number")), match.group("answer").strip())
+    numbered: dict[int, ApprovalDecision] = {}
+    for clause in clauses:
+        for number in clause.numbers:
+            if numbered.setdefault(number, clause.decision) != clause.decision:
+                return None
+    return PlainDecisions(numbered=tuple(sorted(numbered.items())))
+
+
+def _known(token: str) -> bool:
+    return token in HIL_PLAIN_REPLY_WORDS or token in _EVERY or token.isdigit()
+
+
+def _numbers_first(tokens: list[str]) -> list[_Clause] | None:
+    """Read "1 yes 2 no": each decision takes the numbers just before it."""
+    clauses: list[_Clause] = []
+    numbers: list[int] = []
+    for token in tokens:
+        if token.isdigit():
+            numbers.append(int(token))
+        elif token in _EVERY or not numbers:
+            return None
+        else:
+            clauses.append(_Clause(HIL_PLAIN_REPLY_WORDS[token], numbers))
+            numbers = []
+    return None if numbers else clauses
+
+
+def _decision_first(tokens: list[str]) -> list[_Clause] | None:
+    """Read "yes 1 and 3, no 2" or "yes to both": each decision takes what follows it."""
+    clauses: list[_Clause] = []
+    for token in tokens:
+        if token in HIL_PLAIN_REPLY_WORDS:
+            clauses.append(_Clause(HIL_PLAIN_REPLY_WORDS[token], []))
+        elif not clauses or clauses[-1].every:
+            return None
+        elif token in _EVERY:
+            if clauses[-1].numbers:
+                return None
+            clauses[-1].every = True
+        else:
+            clauses[-1].numbers.append(int(token))
+    return clauses

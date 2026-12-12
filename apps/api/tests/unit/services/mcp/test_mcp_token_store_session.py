@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
@@ -127,3 +128,53 @@ async def test_the_unavailable_token_reason_names_the_stored_state(
         await _save(session_factory, **fields)
 
     assert await store.oauth_token_unavailable_reason("posthog") == reason
+
+
+async def _add_grant(factory, integration_id: str, **fields: object) -> None:
+    fields.setdefault("status", MCPCredentialStatus.CONNECTED)
+    fields.setdefault("auth_type", MCPAuthType.OAUTH)
+    fields.setdefault("refresh_token", "refresh")
+    async with factory() as session:
+        session.add(MCPCredential(user_id="user-1", integration_id=integration_id, **fields))
+        await session.commit()
+
+
+async def test_a_grant_is_due_only_when_its_stored_expiry_is_within_a_day(
+    session_factory,
+) -> None:
+    now = datetime(2026, 12, 10, 12, tzinfo=UTC)
+    await _add_grant(session_factory, "expires-soon", token_expires_at=now + timedelta(hours=20))
+    await _add_grant(session_factory, "already-expired", token_expires_at=now - timedelta(days=3))
+    await _add_grant(
+        session_factory, "expires-in-exactly-a-day", token_expires_at=now + timedelta(days=1)
+    )
+    await _add_grant(session_factory, "expires-later", token_expires_at=now + timedelta(days=3))
+    await _add_grant(
+        session_factory,
+        "no-expiry-idle-for-weeks",
+        token_expires_at=None,
+        updated_at=now - timedelta(days=30),
+    )
+    await _add_grant(
+        session_factory,
+        "no-refresh-token",
+        refresh_token=None,
+        token_expires_at=now + timedelta(hours=1),
+    )
+    await _add_grant(
+        session_factory,
+        "signed-out",
+        status=MCPCredentialStatus.ERROR,
+        token_expires_at=now + timedelta(hours=1),
+    )
+    await _add_grant(
+        session_factory,
+        "bearer",
+        auth_type=MCPAuthType.BEARER,
+        token_expires_at=now + timedelta(hours=1),
+    )
+
+    due = await mcp_token_store.grants_due_for_renewal(now)
+
+    assert [grant.integration_id for grant in due] == ["already-expired", "expires-soon"]
+    assert {grant.user_id for grant in due} == {"user-1"}

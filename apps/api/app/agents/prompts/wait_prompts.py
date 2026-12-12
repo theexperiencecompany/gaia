@@ -9,13 +9,13 @@ from typing import Final
 
 from app.constants.waits import WaitCondition
 
-_TRIGGER_SET_UP = 'The user just finished setting up the trigger of the workflow "{name}".'
 #: What the user did, per condition; {name} is the subject's display name.
 WAIT_MET_SENTENCES = MappingProxyType(
     {
         WaitCondition.INTEGRATION_CONNECTED: "The user just connected {name}.",
-        WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: _TRIGGER_SET_UP,
-        WaitCondition.DRAFT_TRIGGER_CONFIGURED: _TRIGGER_SET_UP,
+        WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: (
+            'The user just finished setting up the trigger of the workflow "{name}".'
+        ),
     }
 )
 

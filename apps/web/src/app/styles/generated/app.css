@@ -983,6 +983,7 @@
 @source "../../../features/workflows/components/WorkflowModal.tsx";
 @source "../../../features/workflows/components/WorkflowPage.tsx";
 @source "../../../features/workflows/components/WorkflowSkeletons.tsx";
+@source "../../../features/workflows/constants/drafts.ts";
 @source "../../../features/workflows/constants/explore.ts";
 @source "../../../features/workflows/constants/gates.ts";
 @source "../../../features/workflows/constants/regeneration.ts";
@@ -1000,6 +1001,7 @@
 @source "../../../features/workflows/triggers/utils.ts";
 @source "../../../features/workflows/utils/creator.ts";
 @source "../../../features/workflows/utils/cronUtils.ts";
+@source "../../../features/workflows/utils/draftedWorkflow.ts";
 @source "../../../features/workflows/utils/gateEdit.ts";
 @source "../../../features/workflows/utils/integrationMentions.ts";
 @source "../../[locale]/(desktop)/desktop-popup/layout.tsx";
@@ -1189,6 +1191,7 @@
 @source "../../../features/workflows/components/shared/WorkflowSteps.tsx";
 @source "../../../features/workflows/components/workflow-modal/modalState.ts";
 @source "../../../features/workflows/components/workflow-modal/PanelHeader.tsx";
+@source "../../../features/workflows/components/workflow-modal/useDraftApproval.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowModalActions.ts";
 @source "../../../features/workflows/components/workflow-modal/useWorkflowSaveGate.ts";
 @source "../../../features/workflows/components/workflow-modal/WorkflowDeliveryField.tsx";
@@ -1282,6 +1285,7 @@
 @source "../../../features/chat/components/bubbles/bot/DeepResearchResultsTabs.tsx";
 @source "../../../features/chat/components/bubbles/bot/DeviceApprovalPrompt.tsx";
 @source "../../../features/chat/components/bubbles/bot/DeviceOnboardingPrompt.tsx";
+@source "../../../features/chat/components/bubbles/bot/DraftedWorkflowApproval.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailComposeSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailSentSection.tsx";
 @source "../../../features/chat/components/bubbles/bot/EmailThreadCard.tsx";

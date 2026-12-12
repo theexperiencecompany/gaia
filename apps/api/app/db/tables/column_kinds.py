@@ -45,7 +45,6 @@ class Process(StrEnum):
     AGENT_RUN = "an agent run"
     WORK_ITEM = "a background work item"
     STREAMING_REPLY = "a reply still streaming"
-    WORKFLOW_DRAFT = "a workflow draft card"
 
 
 class Author(StrEnum):

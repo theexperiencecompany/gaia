@@ -228,16 +228,19 @@ def into_first_inbox(source: Database[RawDocument]) -> Normaliser:
     return todo_in_first_inbox
 
 
-def waits_draft_condition(document: RawDocument) -> RawDocument:
-    """Give a draft's trigger wait its own condition; Mongo kept it under the workflow's, told apart by its uuid."""
-    if document.get("condition") != WaitCondition.WORKFLOW_TRIGGER_CONFIGURED or is_object_id(
-        str(document.get("subject_id"))
+def no_draft_waits(document: RawDocument) -> RawDocument:
+    """Drop a draft's trigger wait: a drafted workflow is created by approving it, so nothing resumes it.
+
+    Mongo kept it under the workflow's condition, told apart by its uuid subject.
+    """
+    if document.get("condition") == WaitCondition.WORKFLOW_TRIGGER_CONFIGURED and not (
+        is_object_id(str(document.get("subject_id")))
     ):
-        return document
-    return {**document, "condition": WaitCondition.DRAFT_TRIGGER_CONFIGURED.value}
+        raise Superseded("waits: a draft's trigger wait; approving the draft creates the workflow")
+    return document
 
 
-#: The table key each condition's subject names; a draft's subject is no row.
+#: The table key each condition's subject names.
 WAIT_SUBJECT_KEYS: dict[WaitCondition, KeySet] = {
     WaitCondition.INTEGRATION_CONNECTED: INTEGRATIONS,
     WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: WORKFLOW_OWNERS,
@@ -318,7 +321,7 @@ PRODUCTIVITY_SPECS: tuple[CollectionSpec, ...] = (
         "waits",
         wait_repository,
         Rules(
-            normalisers=(waits_draft_condition,),
+            normalisers=(no_draft_waits, drop_fields("number")),
             references=(OWNED, *WAIT_REFERENCES),
             dropped=frozenset({"claimed_by", "claimed_at"}),
         ),

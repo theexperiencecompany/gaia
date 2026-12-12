@@ -1,13 +1,12 @@
 """The one way GAIA asks the user something: a question (ask_user), kept as a wait of the run's owner.
 
 A question is open in the conversation it was asked in until it is answered, its owner
-starts a new run, or QUESTION_TTL passes. Each carries a short number, so a reply in the bot
-chat it was sent to can name it. An answer given anywhere but the asking chat (a bot reply,
-the event it waited on) resumes its owner's run here, on the thread that asked.
+starts a new run, or QUESTION_TTL passes. An answer given anywhere but the asking chat (a
+reply in the bot chat it was sent to, the event it waited on) resumes its owner's run here,
+on the thread that asked.
 """
 
 from datetime import UTC, datetime
-from itertools import count
 from typing import Literal
 
 from app.agents.prompts.wait_prompts import question_answered_brief
@@ -43,7 +42,7 @@ class QuestionNotResumedError(RuntimeError):
 async def ask_question(
     run: AgentConfigurableView, user_id: str, question: str
 ) -> WaitDocument | None:
-    """Keep the run's owner waiting on its question, under the lowest number free; None for a run speaking for nobody."""
+    """Keep the run's owner waiting on its question; None for a run speaking for nobody."""
     waiter = waiter_of(run)
     if waiter is None or not run.conversation_id:
         return None
@@ -55,14 +54,8 @@ async def ask_question(
         waiter=kind,
         waiter_id=waiter_id,
     )
-    taken = {
-        wait.number
-        for wait in await wait_repository.find_open(user_id, QUESTION)
-        if wait.subject_id != run.conversation_id or wait.waiter_id != waiter_id
-    }
-    number = next(n for n in count(1) if n not in taken)
     asked = await wait_repository.keep(
-        key, WaitUpdate(subject_name=question, stream_id=run.stream_id, number=number)
+        key, WaitUpdate(subject_name=question, stream_id=run.stream_id)
     )
     capture(UserId(user_id), QuestionAsked(waiter=kind.value))
     return asked

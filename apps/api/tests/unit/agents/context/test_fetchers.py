@@ -37,7 +37,7 @@ from app.agents.context.fetchers import (
     build_gaia_knowledge_block,
     build_memory_recall_block,
     build_new_user_guidance_block,
-    build_open_pendings_block,
+    build_open_items_block,
     build_provider_metadata_block,
     build_tracked_todos_block,
     build_workspace_session_banner,
@@ -61,6 +61,7 @@ from app.agents.prompts.new_user_prompts import (
     build_new_user_guidance,
 )
 from app.agents.workspace.paths import session_dir
+from app.constants.hil import OPEN_ITEMS_SHOWN
 from app.constants.integrations import IntegrationStatus
 from app.constants.log_tags import LogTag
 from app.constants.todos import GAIA_TRACKED_LABEL
@@ -77,7 +78,12 @@ from app.models.user_models import (
     OnboardingPreferences,
     OnboardingSubdocument,
 )
-from app.services.hil.pending import PendingApproval
+from app.services.hil.open_items import OpenItem, OpenItemKind
+from app.services.hil.prompts import (
+    OPEN_ITEMS_ANSWER_LINE,
+    OPEN_ITEMS_HEADER,
+    OPEN_ITEMS_REVOKE_LINE,
+)
 from app.services.integrations.user_integrations import ConnectedIntegration
 from app.utils.artifact_utils import FILE_LINKS
 
@@ -1672,49 +1678,54 @@ class TestNoVolatileSectionIsClipped:
 
 
 @pytest.mark.unit
-class TestOpenPendingsBlock:
-    REVOKE_RULE = (
-        'If a step is no longer needed, withdraw it with execute(tool_name="revoke", '
-        'data={"id": "<id>"}).'
-    )
-
-    def _doc(
+class TestOpenItemsBlock:
+    def _item(
         self,
-        approval_id: str = "ap_1",
+        item_id: str = "ap_1",
         summary: str = "Send it",
-        user_id: str = "u1",
-        created_at: object = None,
-    ) -> MagicMock:
-        doc = MagicMock()
-        doc.approval_id = approval_id
-        doc.tool_name = "GMAIL_SEND_EMAIL"
-        doc.summary = summary
-        doc.user_id = user_id
-        doc.created_at = datetime.now(UTC) - timedelta(days=3) if created_at is None else created_at
-        return doc
-
-    def _ctx(self, conversation_id: str | None = "c1") -> SectionContext:
-        return SectionContext(
-            tier=AgentTier.EXECUTOR, user_id="u1", conversation_id=conversation_id
+        created_at: datetime | None = None,
+        number: int | None = 1,
+        kind: OpenItemKind = OpenItemKind.APPROVAL,
+    ) -> OpenItem:
+        return OpenItem(
+            id=item_id,
+            kind=kind,
+            owner="this chat",
+            summary=summary,
+            created_at=datetime.now(UTC) - timedelta(days=3) if created_at is None else created_at,
+            expires_at=None,
+            number=number,
         )
 
-    async def _render(self, docs: list[MagicMock]) -> str:
-        numbered = [PendingApproval(number=number, row=doc) for number, doc in enumerate(docs, 1)]
+    def _ctx(
+        self, conversation_id: str | None = "c1", tier: AgentTier = AgentTier.EXECUTOR
+    ) -> SectionContext:
+        return SectionContext(tier=tier, user_id="u1", conversation_id=conversation_id)
+
+    async def _render(self, items: list[OpenItem], tier: AgentTier = AgentTier.EXECUTOR) -> str:
         with patch(
-            "app.agents.context.fetchers.pending_approvals", new=AsyncMock(return_value=numbered)
-        ) as pending:
-            text = await build_open_pendings_block(self._ctx())
-        pending.assert_awaited_once_with("c1", "u1")
+            "app.agents.context.fetchers.open_items", new=AsyncMock(return_value=items)
+        ) as read:
+            text = await build_open_items_block(self._ctx(tier=tier))
+        read.assert_awaited_once_with("u1", "c1")
         return text
 
-    async def test_renders_each_pending_with_age_and_revoke_rule(self) -> None:
-        text = await self._render([self._doc(), self._doc("ap_2", "File it")])
+    async def test_a_worker_reads_each_item_with_its_number_age_and_the_revoke_rule(self) -> None:
+        question = self._item("q1", "Which calendar?", number=None, kind=OpenItemKind.QUESTION)
+        text = await self._render([self._item(), self._item("ap_2", "File it", number=2), question])
 
         assert text == (
-            "OPEN PENDINGS (awaiting the user's decision):\n"
-            "- ap_1 | GMAIL_SEND_EMAIL | 3d | Send it\n"
-            "- ap_2 | GMAIL_SEND_EMAIL | 3d | File it\n" + self.REVOKE_RULE
+            f"{OPEN_ITEMS_HEADER}\n"
+            "- [1] id=ap_1 | approval | asked 3d | Send it\n"
+            "- [2] id=ap_2 | approval | asked 3d | File it\n"
+            "- id=q1 | question | asked 3d | Which calendar?\n" + OPEN_ITEMS_REVOKE_LINE
         )
+
+    async def test_comms_is_told_to_answer_with_the_tool(self) -> None:
+        text = await self._render([self._item()], tier=AgentTier.COMMS)
+
+        assert text.splitlines()[-1] == OPEN_ITEMS_ANSWER_LINE
+        assert "answer_open_item" in OPEN_ITEMS_ANSWER_LINE
 
     @pytest.mark.parametrize(
         ("age", "bucket"),
@@ -1725,49 +1736,43 @@ class TestOpenPendingsBlock:
         ],
     )
     async def test_age_is_bucketed_to_the_day(self, age: timedelta, bucket: str) -> None:
-        text = await self._render([self._doc(created_at=datetime.now(UTC) - age)])
+        text = await self._render([self._item(created_at=datetime.now(UTC) - age)])
 
-        assert f"- ap_1 | GMAIL_SEND_EMAIL | {bucket} | Send it" in text.splitlines()
+        assert f"- [1] id=ap_1 | approval | asked {bucket} | Send it" in text.splitlines()
 
-    async def test_a_row_without_a_timestamp_shows_an_unknown_age(self) -> None:
-        text = await self._render([self._doc(created_at="not-a-datetime")])
+    async def test_caps_at_the_limit_with_overflow_count(self) -> None:
+        items = [self._item(f"ap_{i}", f"s{i}", number=i + 1) for i in range(OPEN_ITEMS_SHOWN + 2)]
 
-        assert "- ap_1 | GMAIL_SEND_EMAIL | ? | Send it" in text.splitlines()
+        lines = (await self._render(items)).splitlines()
 
-    async def test_caps_at_ten_with_overflow_count(self) -> None:
-        docs = [self._doc(approval_id=f"ap_{i}", summary=f"s{i}") for i in range(12)]
+        assert lines[-2:] == ["(+2 more open)", OPEN_ITEMS_REVOKE_LINE]
+        assert [line.split(" | ")[0] for line in lines[1 : OPEN_ITEMS_SHOWN + 1]] == [
+            f"- [{i + 1}] id=ap_{i}" for i in range(OPEN_ITEMS_SHOWN)
+        ]
 
-        lines = (await self._render(docs)).splitlines()
+    async def test_exactly_the_limit_carries_no_overflow_line(self) -> None:
+        items = [self._item(f"ap_{i}") for i in range(OPEN_ITEMS_SHOWN)]
 
-        assert lines[-2:] == ["(+2 more open)", self.REVOKE_RULE]
-        assert [line.split(" | ")[0] for line in lines[1:11]] == [f"- ap_{i}" for i in range(10)]
+        lines = (await self._render(items)).splitlines()
 
-    async def test_exactly_ten_pendings_carry_no_overflow_line(self) -> None:
-        docs = [self._doc(approval_id=f"ap_{i}") for i in range(10)]
-
-        lines = (await self._render(docs)).splitlines()
-
-        assert len(lines) == 12
-        assert lines[-1] == self.REVOKE_RULE
+        assert len(lines) == OPEN_ITEMS_SHOWN + 2
         assert not any("more open" in line for line in lines)
 
     async def test_empty_and_missing_conversation_render_empty(self) -> None:
         with patch(
-            "app.agents.context.fetchers.pending_approvals", new=AsyncMock(return_value=[])
-        ) as pending:
-            assert await build_open_pendings_block(self._ctx()) == ""
-            assert await build_open_pendings_block(self._ctx(None)) == ""
-            pending.assert_awaited_once()
+            "app.agents.context.fetchers.open_items", new=AsyncMock(return_value=[])
+        ) as read:
+            assert await build_open_items_block(self._ctx()) == ""
+            assert await build_open_items_block(self._ctx(None)) == ""
+            read.assert_awaited_once()
 
-    async def test_ledger_failure_degrades_to_empty_and_is_logged(self) -> None:
+    async def test_a_failed_read_renders_empty_and_is_logged_as_an_error(self) -> None:
         async with captured_wide_event() as event:
             with patch(
-                "app.agents.context.fetchers.pending_approvals",
+                "app.agents.context.fetchers.open_items",
                 new=AsyncMock(side_effect=ConnectionError("database down")),
             ):
-                text = await build_open_pendings_block(self._ctx())
+                text = await build_open_items_block(self._ctx())
 
         assert text == ""
-        assert event["warnings"] == [
-            {"msg": "open_pendings_fetch_failed", "error_type": "ConnectionError"}
-        ]
+        assert [error["msg"] for error in event["errors"]] == ["open_items_fetch_failed"]

@@ -15,7 +15,7 @@ from gaia_db_migration.mapping.keys import (
     WORKFLOW_RUN_OWNERS,
 )
 from gaia_db_migration.references import KeyIndex, apply_references
-from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference, When
+from gaia_db_migration.spec import KeySet, OnMissing, Quarantined, Reference, Superseded, When
 from pydantic import BaseModel, Field, computed_field
 import pytest
 
@@ -443,14 +443,21 @@ def normalised_wait(document: dict[str, object]) -> dict[str, object]:
     return document
 
 
-def test_a_draft_trigger_wait_mongo_kept_under_the_workflow_condition_gets_its_own() -> None:
+def test_a_draft_trigger_wait_mongo_kept_under_the_workflow_condition_is_dropped() -> None:
     draft = wait(
         condition="workflow_trigger_configured", subject_id="9b2c1f5e-1d1f-4c0e-8f1b-2e6c7d1a9f00"
     )
 
-    assert normalised_wait(draft)["condition"] == "draft_trigger_configured"
+    with pytest.raises(Superseded, match="draft"):
+        normalised_wait(draft)
     workflow = wait(condition="workflow_trigger_configured", subject_id=WORKFLOW_ID)
     assert normalised_wait(workflow)["condition"] == "workflow_trigger_configured"
+
+
+def test_a_questions_retired_number_does_not_move() -> None:
+    question = wait(condition="question_answered", subject_id="c1", number=2)
+
+    assert "number" not in normalised_wait(question)
 
 
 def test_a_wait_on_a_live_subject_for_a_live_waiter_moves_to_the_columns_of_its_kinds() -> None:
@@ -484,18 +491,6 @@ def test_a_wait_on_or_for_a_row_that_is_gone_goes_with_it(fields: dict[str, obje
 
     with pytest.raises(Quarantined, match="orphan"):
         apply_references(normalised_wait(wait(**fields)), WAITS.references, known)
-
-
-def test_a_draft_trigger_wait_names_no_row_and_moves_as_its_draft() -> None:
-    draft_id = "9b2c1f5e-1d1f-4c0e-8f1b-2e6c7d1a9f00"
-    document = wait(condition="workflow_trigger_configured", subject_id=draft_id)
-
-    resolved = apply_references(
-        normalised_wait(document), WAITS.references, wait_index(conversations={("c1", "u1")})
-    )
-
-    (row,) = WAITS.move(resolved).rows["waits"]
-    assert (row["condition"], row["subject_draft_id"]) == ("draft_trigger_configured", draft_id)
 
 
 USERS_SPEC = next(spec for spec in SPECS if spec.collection == "users")

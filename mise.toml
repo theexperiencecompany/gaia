@@ -364,6 +364,25 @@ if [ -n "$bypass" ]; then
   export DEV_AUTH_BYPASS_EMAIL="$DEV_USER"
 fi
 
+# Before any container is touched: a linked worktree without its .env.worktree would replace
+# the main checkout's containers and use the shared databases.
+bash scripts/dev/require-worktree-env.sh
+
+# The image tag and the containers are shared by every worktree, and `up` never rebuilds an
+# image that exists: another branch's lockfile and libs/shared would run here. Build from
+# this checkout (BuildKit cache: seconds when nothing changed), then drop every container
+# running that image so they start from it and this worktree's mounts.
+( cd infra/docker && docker compose $(test -f .env && echo '--env-file .env') build gaia-backend \
+  && docker compose $(test -f .env && echo '--env-file .env') rm -sf gaia-backend migrate browser-host browser-host-chrome )
+
+# A linked worktree's containers use its own Postgres database in the shared server, so
+# another branch's rows never fail this branch's migrations. It must exist before the backend connects.
+if [ "${GAIA_WT_SLOT:-0}" != 0 ]; then
+  export POSTGRES_DB_NAME="$(bash scripts/dev/ensure-postgres-db.sh --name)"
+  ( cd infra/docker && docker compose $(test -f .env && echo '--env-file .env') up -d --no-recreate --wait postgres )
+  bash scripts/dev/ensure-postgres-db.sh
+fi
+
 if [ "${usage_sim:-}" = "true" ]; then
   # The stub runs on the host; the container reaches it via host.docker.internal,
   # so the stub must bind 0.0.0.0 (loopback is unreachable from the container).

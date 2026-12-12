@@ -385,11 +385,10 @@ class PlaybookRow(Base):
     )
 
 
-#: The column each condition's subject is stored in: a key to its kind's table, or a draft's id.
+#: The column each condition's subject is stored in: a key to its kind's table.
 WAIT_SUBJECT_COLUMNS: dict[WaitCondition, str] = {
     WaitCondition.INTEGRATION_CONNECTED: "subject_integration_id",
     WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: "subject_workflow_id",
-    WaitCondition.DRAFT_TRIGGER_CONFIGURED: "subject_draft_id",
     WaitCondition.QUESTION_ANSWERED: "subject_conversation_id",
 }
 #: The column each kind of waiter is stored in: a key to its kind's table.
@@ -412,15 +411,12 @@ class WaitRow(Base):
     subject_integration_id: Mapped[str | None] = mapped_column(Text)
     subject_workflow_id: Mapped[str | None] = mapped_column(Text)
     subject_conversation_id: Mapped[str | None] = mapped_column(Text)
-    subject_draft_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.WORKFLOW_DRAFT))
     subject_name: Mapped[str] = mapped_column(Text, nullable=False)
     waiter: Mapped[str] = mapped_column(Text, nullable=False)
     waiter_conversation_id: Mapped[str | None] = mapped_column(Text)
     waiter_todo_id: Mapped[str | None] = mapped_column(Text)
     waiter_workflow_id: Mapped[str | None] = mapped_column(Text)
     stream_id: Mapped[str | None] = mapped_column(Text, **process_id(Process.AGENT_RUN))
-    #: A question's short number, which a reply names when several are open.
-    number: Mapped[int | None] = mapped_column(Integer)
     #: The bot chat a question was sent to, where a reply answers it.
     reply_to: Mapped[str | None] = mapped_column(Text)
     claimed_by: Mapped[str | None] = mapped_column(Text)

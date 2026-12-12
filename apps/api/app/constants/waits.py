@@ -14,8 +14,6 @@ class WaitCondition(StrEnum):
     INTEGRATION_CONNECTED = "integration_connected"
     #: subject: the workflow id.
     WORKFLOW_TRIGGER_CONFIGURED = "workflow_trigger_configured"
-    #: subject: the draft id of a workflow not created yet.
-    DRAFT_TRIGGER_CONFIGURED = "draft_trigger_configured"
     #: subject: the conversation the question was asked in; subject_name is the question.
     QUESTION_ANSWERED = "question_answered"
 
@@ -40,7 +38,6 @@ WAIT_TTL: Final[Mapping[WaitCondition, timedelta]] = MappingProxyType(
     {
         WaitCondition.INTEGRATION_CONNECTED: ASK_TTL,
         WaitCondition.WORKFLOW_TRIGGER_CONFIGURED: ASK_TTL,
-        WaitCondition.DRAFT_TRIGGER_CONFIGURED: ASK_TTL,
         WaitCondition.QUESTION_ANSWERED: QUESTION_TTL,
     }
 )
@@ -58,8 +55,6 @@ RESUME_WAITER_RETRY_DELAY: Final = timedelta(seconds=30)
 WAIT_MET_TRIGGER: Final = "gaia_wait_met"
 #: The trigger name of the run its question's answer continues, on the thread that asked.
 QUESTION_ANSWERED_TRIGGER: Final = "gaia_question_answered"
-#: What a bot reply that answered a question is acknowledged with; the run reports on its own.
-QUESTION_ANSWERED_ACK: Final = "Got it, picking that back up."
 #: How long a yes to GAIA's question still confirms an irreversible action (a send, a payment, a delete).
 IRREVERSIBLE_CONFIRM_WINDOW: Final = timedelta(hours=1)
 #: The workflow run context key carrying why the run was started.
