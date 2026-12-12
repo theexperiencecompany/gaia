@@ -6,10 +6,21 @@ from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import NAMESPACE_URL, uuid5
 
+from arq.connections import ArqRedis
+from fakeredis.aioredis import FakeRedis
+import pytest
 import time_machine
 
 from app.constants.chat import ConversationSource
-from app.constants.notifications import QUESTION_CHAT_LINK_LABEL, NotificationKind
+from app.constants.notifications import (
+    ASK_BATCH_SCHEDULED_KEY_PREFIX,
+    ASK_BATCH_SCHEDULED_MARGIN,
+    ASK_BATCH_TASK,
+    ASK_BATCH_WINDOW,
+    ASK_HANDOFFS_KEY_PREFIX,
+    ASK_HANDOFFS_TTL_SECONDS,
+    NotificationKind,
+)
 from app.constants.waits import WaitCondition, WaiterKind
 from app.models.notification.details_models import ApprovalNotification
 from app.models.notification.notification_models import (
@@ -20,7 +31,15 @@ from app.models.notification.notification_models import (
 )
 from app.models.wait_models import WaitDocument
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
-from app.services.hil.notify import notify_approval_pending, notify_question_pending
+from app.services.hil.notify import (
+    PendingHandoffAsk,
+    clear_handoff_asks,
+    notify_approval_pending,
+    notify_question_pending,
+    pending_handoff_asks,
+    queue_handoff_ask,
+    schedule_ask_batch,
+)
 from app.services.hil.utils import GatedApproval, GatedCall
 from app.utils.artifact_utils import FILE_LINKS
 
@@ -117,10 +136,8 @@ async def test_an_approval_in_background_work_also_goes_to_the_users_chat_app() 
     )
 
 
-@time_machine.travel(datetime(2026, 11, 14, 12, 0, tzinfo=UTC), tick=False)
-async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() -> None:
-    """No number and no reply grammar: a reply in that chat is read as its open item."""
-    asked = WaitDocument(
+def _asked() -> WaitDocument:
+    return WaitDocument(
         id="q1",
         user_id=USER_ID,
         condition=WaitCondition.QUESTION_ANSWERED,
@@ -130,15 +147,100 @@ async def test_a_question_sent_to_the_chat_app_is_answered_by_any_reply_there() 
         waiter_id="todo-1",
         created_at=datetime(2026, 11, 14, 11, 0, tzinfo=UTC),
     )
+
+
+async def test_a_question_from_background_work_is_queued_not_sent(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
     with (
         _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND) as notify,
-        patch(f"{MODULE}.wait_repository.address", new=AsyncMock()) as address,
+        patch(
+            f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)
+        ) as queue,
     ):
-        await notify_question_pending(asked, "todo-1")
+        await notify_question_pending(_asked())
 
-    address.assert_awaited_once_with("q1", reply_to=f"telegram:{USER_ID}")
-    request = notify.await_args.args[0]
-    assert request.message == (
-        "**Which calendar?**\n\n"
-        f"[{QUESTION_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page(CONVERSATION_ID)})"
+    queue.assert_awaited_once_with(_asked())
+    notify.assert_not_awaited()
+    [job] = await arq_queue.queued_jobs()
+    assert (job.function, job.args) == (ASK_BATCH_TASK, (USER_ID,))
+    # One job per user, run once the window has passed, and marked as waiting until it starts.
+    assert job.score - int(job.enqueue_time.timestamp() * 1000) == int(
+        ASK_BATCH_WINDOW.total_seconds() * 1000
     )
+    mark = f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{USER_ID}"
+    assert await fake_redis.get(mark) == "1"
+    assert await fake_redis.ttl(mark) == int(
+        (ASK_BATCH_WINDOW + ASK_BATCH_SCHEDULED_MARGIN).total_seconds()
+    )
+
+
+async def test_five_questions_inside_one_window_are_one_queued_job(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)),
+    ):
+        for _ in range(5):
+            await notify_question_pending(_asked())
+
+    assert len(await arq_queue.queued_jobs()) == 1
+
+
+async def test_a_question_already_queued_or_told_is_not_queued_again(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.BACKGROUND),
+        patch(f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=False)),
+    ):
+        await notify_question_pending(_asked())
+
+    assert await arq_queue.queued_jobs() == []
+
+
+async def test_a_question_in_a_chat_its_bot_follows_is_not_queued(
+    arq_queue: ArqRedis, fake_redis: FakeRedis
+) -> None:
+    with (
+        _user_whose_chat_app_is_telegram(ConversationSource.TELEGRAM) as notify,
+        patch(
+            f"{MODULE}.wait_repository.queue_announcement", new=AsyncMock(return_value=True)
+        ) as queue,
+    ):
+        await notify_question_pending(_asked())
+
+    queue.assert_not_awaited()
+    notify.assert_not_awaited()
+    assert await arq_queue.queued_jobs() == []
+
+
+async def test_a_browser_ask_is_kept_for_the_batch_until_it_is_told(
+    fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    ask = PendingHandoffAsk(conversation_id="c1", text="Sign in", link="[Open the browser](u)")
+
+    await queue_handoff_ask(USER_ID, "h1", ask)
+    await queue_handoff_ask(USER_ID, "h1", ask)
+
+    assert await pending_handoff_asks(USER_ID) == {"h1": ask}
+    assert await pending_handoff_asks("someone-else") == {}
+    assert await fake_redis.ttl(f"{ASK_HANDOFFS_KEY_PREFIX}{USER_ID}") == ASK_HANDOFFS_TTL_SECONDS
+    [job] = await arq_queue.queued_jobs()
+    assert job.args == (USER_ID,)
+
+    await clear_handoff_asks(USER_ID, ["h1"])
+    assert await pending_handoff_asks(USER_ID) == {}
+
+
+async def test_a_job_that_cannot_be_queued_leaves_no_mark_that_would_silence_the_user(
+    fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    with (
+        patch(f"{MODULE}.enqueue_worker_job", new=AsyncMock(side_effect=ConnectionError("down"))),
+        pytest.raises(ConnectionError),
+    ):
+        await schedule_ask_batch(USER_ID)
+
+    assert await fake_redis.exists(f"{ASK_BATCH_SCHEDULED_KEY_PREFIX}{USER_ID}") == 0

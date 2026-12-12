@@ -5,11 +5,18 @@ live for its condition's WAIT_TTL from the latest ask; a TTL index on created_at
 once the longest of those has passed.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from pymongo.errors import DuplicateKeyError
 
-from app.constants.waits import RESUME_WAITER_LEASE, WAIT_TTL, WaitCondition, WaiterKind
+from app.constants.waits import (
+    RESUME_WAITER_LEASE,
+    WAIT_TTL,
+    AskAnnouncement,
+    WaitCondition,
+    WaiterKind,
+)
 from app.db.repositories.base import UserScopedRepository
 from app.models.wait_models import WaitDocument, WaitKey, WaitUpdate
 
@@ -87,6 +94,45 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         """Record the bot chat a question was sent to, where a reply answers it."""
         await self._raw_collection().update_one(
             self._identity_filter(wait_id), {"$set": {"reply_to": reply_to}}
+        )
+
+    async def queue_announcement(self, wait: WaitDocument) -> bool:
+        """Queue a question to be told to the user; False when it was queued or told already."""
+        queued = await self._apply_raw_update(
+            {
+                **self._identity_filter(wait.id),
+                "user_id": wait.user_id,
+                "announcement": None,
+            },
+            {"$set": {"announcement": AskAnnouncement.PENDING.value}},
+        )
+        return queued is not None
+
+    async def claim_announcements(self, user_id: str) -> list[WaitDocument]:
+        """Take every live ask queued for the user, oldest first, marking each told as it is taken.
+
+        One document at a time, each by its own atomic write: an ask queued while the rest
+        are taken stays queued for the next batch instead of being marked told unseen.
+        """
+        claimed: list[WaitDocument] = []
+        while (
+            wait := await self._apply_raw_update(
+                {
+                    "user_id": user_id,
+                    "announcement": AskAnnouncement.PENDING.value,
+                    "$or": _live_by_condition(),
+                },
+                {"$set": {"announcement": AskAnnouncement.SENT.value}},
+            )
+        ) is not None:
+            claimed.append(wait)
+        return sorted(claimed, key=lambda wait: wait.created_at)
+
+    async def release_announcements(self, wait_ids: Sequence[str]) -> None:
+        """Queue claimed asks again after the batch that took them failed to tell the user."""
+        await self._raw_collection().update_many(
+            {"_id": {"$in": [self._id_value(wait_id) for wait_id in wait_ids]}},
+            {"$set": {"announcement": AskAnnouncement.PENDING.value}},
         )
 
     async def claim(self, wait_id: str, *, user_id: str, job_id: str) -> WaitDocument | None:

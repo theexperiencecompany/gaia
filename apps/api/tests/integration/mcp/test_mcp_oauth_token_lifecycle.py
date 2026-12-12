@@ -19,6 +19,8 @@ from mcp_use.client.connectors.http import HttpConnector
 import pytest
 
 from app.config.settings import settings
+from app.constants.integrations import IntegrationStatus
+from app.constants.mcp import MCP_GRANT_REJECTED_REASON
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
@@ -43,6 +45,8 @@ class _FakeAuthorizationServer:
     grant_owner: dict[str, str] = field(default_factory=dict)
     token_requests: list[dict[str, str]] = field(default_factory=list)
     live_access_tokens: set[str] = field(default_factory=set)
+    revoked: bool = False
+    status_write: AsyncMock = field(default_factory=AsyncMock)
 
     def issue_code(self, client_id: str) -> str:
         code = secrets.token_urlsafe(8)
@@ -58,6 +62,8 @@ class _FakeAuthorizationServer:
             return httpx.Response(200 if bearer in self.live_access_tokens else 401)
         form = {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
         self.token_requests.append(form)
+        if self.revoked and form["grant_type"] == "refresh_token":
+            return httpx.Response(400, json={"error": "invalid_grant"})
         grant = form.get("code") or form.get("refresh_token", "")
         if self.grant_owner.pop(grant, None) != form.get("client_id"):
             return httpx.Response(401, json={"error": "invalid_client"})
@@ -138,10 +144,12 @@ class _InMemoryTokenStore(MCPTokenStore):
 
     async def forget_rejected_grant(
         self, integration_id: str, refresh_token: str, client_id: str | None = None
-    ) -> None:
-        if refresh_token == self._refresh_token:
-            self._access_token = None
-            self._refresh_token = None
+    ) -> bool:
+        if refresh_token != self._refresh_token:
+            return False
+        self._access_token = None
+        self._refresh_token = None
+        return True
 
 
 @pytest.fixture
@@ -170,7 +178,11 @@ def auth_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[_FakeAuthorizationS
             AsyncMock(return_value=_cimd_discovery()),
         ),
         patch("app.services.mcp.mcp_oauth.update_user_integration_status", AsyncMock()),
+        patch(
+            "app.services.mcp.token_management.update_user_integration_status", AsyncMock()
+        ) as status,
     ):
+        server.status_write = status
         yield server
 
 
@@ -256,3 +268,24 @@ async def test_a_live_session_refreshes_a_token_the_server_expired_and_retries(
         "authorization_code",
         "refresh_token",
     ]
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+async def test_a_grant_the_server_revoked_ends_with_the_integration_signed_out(
+    auth_server: _FakeAuthorizationServer,
+) -> None:
+    """A dead grant left the integrations page saying Connected while every call failed."""
+    store = _InMemoryTokenStore()
+    await _connect(store, auth_server)
+    auth_server.revoked = True
+
+    refreshed = await try_refresh_token(
+        store, INTEGRATION_ID, MCPConfig(server_url=MCP_URL), _cimd_discovery()
+    )
+
+    assert refreshed is False
+    assert await store.get_refresh_token(INTEGRATION_ID) is None
+    auth_server.status_write.assert_awaited_once_with(
+        "user-1", INTEGRATION_ID, IntegrationStatus.EXPIRED, MCP_GRANT_REJECTED_REASON
+    )

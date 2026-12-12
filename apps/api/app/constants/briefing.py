@@ -367,6 +367,8 @@ class BriefItemSource(StrEnum):
 
     WORKFLOW = "workflow"
     TODO = "todo"
+    #: A question or sign-in a todo or workflow run needs the user for.
+    ASK = "ask"
 
 
 class EditionChoice(StrEnum):

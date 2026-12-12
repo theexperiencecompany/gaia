@@ -1,6 +1,7 @@
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
+from arq.connections import ArqRedis
 import fakeredis.aioredis
 import pytest
 
@@ -20,13 +21,13 @@ from app.constants.browser import (
     SensitiveCategory,
 )
 from app.constants.chat import ConversationSource
-from app.constants.notifications import ProactiveMessageClass
+from app.constants.notifications import ASK_BROWSER_LINK_LABEL, ASK_CHAT_LINK_LABEL
 from app.db.repositories.bot_sessions import bot_session_repository
 from app.db.repositories.browser_tasks import browser_task_repository
 from app.db.repositories.conversations import conversation_repository
 from app.models.bot_models import BotSessionDocument
 from app.models.conversation_log_models import WorkOutcome
-from app.models.notification.notification_models import NotificationRequest, notification_id
+from app.models.notification.notification_models import NotificationRequest
 from app.schemas.browser import BrowserHandoffSnapshot
 from app.services.browser import handoff, live
 from app.services.browser.exceptions import BrowserWaitsOnUser
@@ -36,7 +37,9 @@ from app.services.browser.registry import get_handoff_entry
 from app.services.browser.store import load_record, save_record
 from app.services.delivery import unwatched
 from app.services.delivery.chat_channel import ChatChannel
+from app.services.hil.notify import pending_handoff_asks
 from app.services.notification_service import notification_service
+from app.utils.artifact_utils import FILE_LINKS
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.browser import BrowserHandoffResolved
 from tests.unit.services.browser.conftest import FakeHostClient, browser_owner, live_browser
@@ -68,6 +71,7 @@ class _Shown:
 def shown(
     monkeypatch: pytest.MonkeyPatch,
     fake_redis: fakeredis.aioredis.FakeRedis,
+    arq_queue: ArqRedis,
     leases: FakeHostClient,
 ) -> _Shown:
     leases.url = "https://accounts.test/login"
@@ -257,15 +261,12 @@ async def test_a_background_runs_handoff_reaches_the_users_chat_app(
 
     [card] = shown.cards
     assert card.live_view_url == f"https://live.test/s1/{_USER}/{card.handoff_id}"
-    [sent] = shown.sent
-    assert sent.id == notification_id(_USER, "browser_handoff", card.handoff_id)
-    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
-    # The ask the card carries is the one text the chat app gets, link included.
-    assert sent.message == "\n\n".join(card.chat_ask)
-    assert card.chat_ask[0] == "Solve the CAPTCHA"
-    assert card.live_view_url in sent.message
-    # Held past quiet hours it would lapse unanswered: it is delivered now.
-    assert sent.message_class is ProactiveMessageClass.EXPIRING
+    # Nothing is sent at once: the ask waits for the user's ask batch, with the live browser's link.
+    assert shown.sent == []
+    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    assert queued.conversation_id == "c1"
+    assert queued.text == "Solve the CAPTCHA"
+    assert queued.link == f"[{ASK_BROWSER_LINK_LABEL}]({card.live_view_url})"
 
 
 async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
@@ -281,8 +282,9 @@ async def test_a_background_runs_question_links_the_chat_it_is_answered_in(
 
     [card] = shown.cards
     assert card.live_view_url is None
-    [sent] = shown.sent
-    assert "/c/c1" in sent.message
+    assert shown.sent == []
+    queued = (await pending_handoff_asks(_USER))[card.handoff_id]
+    assert queued.link == f"[{ASK_CHAT_LINK_LABEL}]({FILE_LINKS.conversation_page('c1')})"
 
 
 def _bot_chat(monkeypatch: pytest.MonkeyPatch, channel_id: str | None) -> None:
@@ -425,10 +427,8 @@ async def test_a_bot_chat_no_session_follows_reaches_the_user_where_their_result
     await hand_over(browser, "Which size?", HandoffKind.VERIFICATION, HandoffMode.REPLY)
 
     [card] = shown.cards
-    assert card.chat_ask[0] == "Which size?"
-    assert "/c/c1" in card.chat_ask[-1]
-    [sent] = shown.sent
-    assert [c.channel_type for c in sent.channels] == ["push", "whatsapp"]
+    assert shown.sent == []
+    assert (await pending_handoff_asks(_USER))[card.handoff_id].text == "Which size?"
     looked_up.assert_awaited_with("c1")
 
 

@@ -162,6 +162,28 @@ class TestFindQuestions:
             {"_id": ObjectId(WAIT_ID)}, {"$set": {"reply_to": "telegram:u"}}
         )
 
+    async def test_a_queued_ask_is_taken_by_the_write_that_marks_it_told(
+        self, collection: MagicMock
+    ) -> None:
+        collection.find_one_and_update = AsyncMock(side_effect=[_raw(), None])
+
+        taken = await WaitsRepository().claim_announcements(USER)
+
+        assert [w.id for w in taken] == [WAIT_ID]
+        [(filter_, update), _end] = (c.args for c in collection.find_one_and_update.await_args_list)
+        assert filter_["user_id"] == USER
+        assert filter_["announcement"] == "pending"
+        assert update == {"$set": {"announcement": "sent"}}
+
+    async def test_asks_a_failed_batch_took_are_queued_again(self, collection: MagicMock) -> None:
+        collection.update_many = AsyncMock()
+
+        await WaitsRepository().release_announcements([WAIT_ID])
+
+        collection.update_many.assert_awaited_once_with(
+            {"_id": {"$in": [ObjectId(WAIT_ID)]}}, {"$set": {"announcement": "pending"}}
+        )
+
 
 class TestClaim:
     async def test_leases_the_users_live_wait_to_the_job(self, collection: MagicMock) -> None:

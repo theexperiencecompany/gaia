@@ -7,8 +7,8 @@ a reply in chat when the run it starts reaches the browser (live.py); either
 way a normal executor run carries on on the same browser (live.settle_handoff).
 A Stop on the card is a Stop of the conversation, which releases it. A sign-in
 the user finishes is saved for that site as the handoff settles. A background
-run's chat has no follower, so its ask is also sent to the user; every chat app's card
-carries the ask its bot shows (handoff_notify.py).
+run's chat has no follower, so its ask is queued for the user's ask batch (hil/notify.py);
+the card of a chat a bot follows carries the ask that bot shows (handoff_notify.py).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from app.services.browser.cards import show_handoff
 from app.services.browser.handoff_notify import (
     AskedIn,
     chat_ask_bubbles,
-    notify_handoff_pending,
+    queue_handoff_pending,
 )
 from app.services.browser.live import BrowserOwner, LiveBrowser
 from app.services.browser.live_view import create_live_view_link
@@ -83,12 +83,12 @@ async def hand_over(browser: LiveBrowser, reason: str, kind: HandoffKind, mode: 
         ),
     )
     if asked_in is not None:
-        asked = chat_ask_bubbles(card, owner.conversation_id, asked_in)
+        asked = chat_ask_bubbles(card, asked_in)
         card = card.model_copy(update={"chat_ask": asked})
     await show_handoff(browser, card)
     if reach is not None:
         # After the card: the card is the hand-off of record, the chat app only a copy of it.
-        await notify_handoff_pending(owner.user_id, card, reach)
+        await queue_handoff_pending(owner.user_id, owner.conversation_id, card)
     return HANDOFF_ASKED
 
 

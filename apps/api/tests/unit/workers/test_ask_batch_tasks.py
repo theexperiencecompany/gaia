@@ -1,0 +1,458 @@
+"""Asks from background runs reach the user as one message, or as lines in the brief."""
+
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from arq.connections import ArqRedis
+from fakeredis.aioredis import FakeRedis
+import pytest
+
+from app.constants.briefing import BriefItemSource
+from app.constants.chat import ConversationSource
+from app.constants.notifications import ProactiveMessageClass
+from app.constants.waits import AskAnnouncement, WaitCondition, WaiterKind
+from app.constants.workflows import WorkflowDelivery
+from app.models.notification.notification_models import notification_id
+from app.models.wait_models import WaitDocument
+from app.services.delivery.chat_channel import ChatChannel
+from app.services.hil.notify import PendingHandoffAsk, clear_ask_batch_mark, schedule_ask_batch
+from app.utils.artifact_utils import FILE_LINKS
+from app.workers.tasks.ask_batch_tasks import deliver_ask_batch
+
+USER = "6812f0b3c9a14e2b7d5a91cc"
+MODULE = "app.workers.tasks.ask_batch_tasks"
+CHAT = ChatChannel(source=ConversationSource.TELEGRAM, platform_user_id="tg-1", basis="priority")
+
+
+def _ask(n: int, *, waiter: WaiterKind = WaiterKind.TODO) -> WaitDocument:
+    return WaitDocument(
+        id=f"w{n}",
+        user_id=USER,
+        condition=WaitCondition.QUESTION_ANSWERED,
+        subject_id=f"chat-{n}",
+        subject_name=f"Question {n}?",
+        waiter=waiter,
+        waiter_id=f"todo-{n}",
+        created_at=datetime(2026, 12, 10, 8, 0, tzinfo=UTC),
+        announcement=AskAnnouncement.PENDING,
+    )
+
+
+@dataclass
+class World:
+    """What the batch reads and what it did: the user's open asks, their todos' delivery, and what left."""
+
+    asks: list[WaitDocument] = field(default_factory=list)
+    handoffs: dict[str, PendingHandoffAsk] = field(default_factory=dict)
+    delivery: dict[str, WorkflowDelivery] = field(default_factory=dict)
+    notify: AsyncMock = field(default_factory=AsyncMock)
+    hold: AsyncMock = field(default_factory=AsyncMock)
+    announced: list[str] = field(default_factory=list)
+    released: list[str] = field(default_factory=list)
+    marks_cleared: int = 0
+    expired: set[str] = field(default_factory=lambda: {"posthog", "notion"})
+    address: AsyncMock = field(default_factory=AsyncMock)
+    carries: AsyncMock = field(default_factory=lambda: AsyncMock(return_value=True))
+
+
+@pytest.fixture
+def world() -> Iterator[World]:
+    state = World()
+
+    async def claim_announcements(user_id: str) -> list[WaitDocument]:
+        assert user_id == USER
+        taken = [ask for ask in state.asks if ask.id not in state.announced]
+        state.announced.extend(ask.id for ask in taken)
+        return taken
+
+    async def release_announcements(wait_ids: list[str]) -> None:
+        state.released.extend(wait_ids)
+        state.announced[:] = [wait_id for wait_id in state.announced if wait_id not in wait_ids]
+
+    async def find_open(user_id: str, condition: WaitCondition) -> list[WaitDocument]:
+        assert (user_id, condition) == (USER, WaitCondition.INTEGRATION_CONNECTED)
+        return [ask for ask in state.asks if ask.condition is condition]
+
+    async def is_expired(user_id: str, integration_id: str) -> bool:
+        assert user_id == USER
+        return integration_id in state.expired
+
+    async def clear_mark(user_id: str) -> None:
+        assert user_id == USER
+        state.marks_cleared += 1
+
+    async def get_todo(todo_id: str, *, user_id: str) -> SimpleNamespace:
+        assert user_id == USER
+        return SimpleNamespace(title=f"Todo {todo_id}", delivery=state.delivery[todo_id])
+
+    async def get_workflow(workflow_id: str, user_id: str) -> SimpleNamespace:
+        assert user_id == USER
+        return SimpleNamespace(
+            title=f"Workflow {workflow_id}", delivery=state.delivery[workflow_id]
+        )
+
+    async def handoffs(user_id: str) -> dict[str, PendingHandoffAsk]:
+        assert user_id == USER
+        return dict(state.handoffs)
+
+    async def clear_handoffs(user_id: str, handoff_ids: list[str]) -> None:
+        assert user_id == USER
+        for handoff_id in handoff_ids:
+            state.handoffs.pop(handoff_id, None)
+
+    async def reaches(user_id: str) -> ChatChannel:
+        assert user_id == USER
+        return CHAT
+
+    with (
+        patch(f"{MODULE}.wait_repository.claim_announcements", new=claim_announcements),
+        patch(f"{MODULE}.wait_repository.release_announcements", new=release_announcements),
+        patch(f"{MODULE}.wait_repository.find_open", new=find_open),
+        patch(f"{MODULE}.user_integration_repository.is_expired", new=is_expired),
+        patch(f"{MODULE}.clear_ask_batch_mark", new=clear_mark),
+        patch(f"{MODULE}.wait_repository.address", new=state.address),
+        patch(f"{MODULE}.todo_repository.get", new=get_todo),
+        patch(f"{MODULE}.workflow_repository.get_for_user", new=get_workflow),
+        patch(f"{MODULE}.pending_handoff_asks", new=handoffs),
+        patch(f"{MODULE}.clear_handoff_asks", new=clear_handoffs),
+        patch(f"{MODULE}.brief_carries_today", new=state.carries),
+        patch(f"{MODULE}.hold_for_brief", new=state.hold),
+        patch(f"{MODULE}.resolve_proactive_target", new=reaches),
+        patch(f"{MODULE}.notification_service.notify", new=state.notify),
+    ):
+        yield state
+
+
+def _sent(world: World) -> str:
+    world.notify.assert_awaited_once()
+    return world.notify.await_args.args[0].message
+
+
+async def test_five_asks_inside_one_window_are_one_notification(world: World) -> None:
+    world.asks = [_ask(n) for n in range(1, 6)]
+    world.delivery = {f"todo-{n}": WorkflowDelivery.NOW for n in range(1, 6)}
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    for n in range(1, 6):
+        assert f"Question {n}?" in message
+        assert FILE_LINKS.conversation_page(f"chat-{n}") in message
+    assert "5 things need you" in message
+    assert sorted(world.announced) == ["w1", "w2", "w3", "w4", "w5"]
+
+
+async def test_an_ask_of_a_brief_delivery_todo_is_held_for_the_brief_and_sends_nothing(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF}
+
+    result = await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()
+    assert world.hold.await_args.args[0] == USER
+    source = world.hold.await_args.args[1]
+    assert (source.kind, source.id, source.title, source.conversation_id) == (
+        BriefItemSource.ASK,
+        "todo-1",
+        "Todo todo-1",
+        "chat-1",
+    )
+    assert result == f"ask batch {USER}: sent 0, held 1"
+    assert list(world.hold.await_args.args[2]) == ["Question 1?"]
+    assert world.announced == ["w1"]
+
+
+async def test_an_ask_of_a_brief_delivery_workflow_is_held_under_the_workflows_name(
+    world: World,
+) -> None:
+    world.asks = [_ask(1, waiter=WaiterKind.WORKFLOW)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF}
+
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()
+    assert world.hold.await_args.args[1].title == "Workflow todo-1"
+
+
+async def test_a_brief_ask_goes_now_when_no_brief_runs_today_to_carry_it(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF}
+
+    with patch(f"{MODULE}.brief_carries_today", new=AsyncMock(return_value=False)):
+        await deliver_ask_batch({}, USER)
+
+    world.hold.assert_not_awaited()
+    assert "Question 1?" in _sent(world)
+
+
+async def test_the_same_ask_is_sent_once_however_often_the_batch_runs(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_awaited_once()
+
+
+async def test_a_sign_in_and_the_question_about_it_are_one_item(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {
+        "h1": PendingHandoffAsk(
+            conversation_id="chat-1",
+            text="Sign in to Notion in the browser",
+            link="https://app.example/live/abc",
+        )
+    }
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "One thing needs you" in message
+    assert "Sign in to Notion in the browser" in message
+    assert "https://app.example/live/abc" in message
+    assert "Question 1?" not in message
+    assert world.announced == ["w1"]
+    assert world.handoffs == {}
+
+
+async def test_a_sign_in_with_no_question_is_still_sent(world: World) -> None:
+    world.handoffs = {
+        "h1": PendingHandoffAsk(
+            conversation_id="chat-9", text="Solve the captcha", link="https://app.example/live/x"
+        )
+    }
+
+    await deliver_ask_batch({}, USER)
+
+    assert "Solve the captcha" in _sent(world)
+    assert world.handoffs == {}
+
+
+async def test_nothing_waiting_sends_nothing(world: World) -> None:
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()
+
+
+async def test_the_one_message_is_addressed_to_the_users_chat_app_and_each_question_to_that_chat(
+    world: World,
+) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+
+    request = world.notify.await_args.args[0]
+    assert request.id == notification_id(USER, "ask_batch", "w1,w2")
+    assert request.user_id == USER
+    assert [c.channel_type for c in request.channels] == ["push", "telegram"]
+    assert request.content.title == "2 things need you"
+    assert request.content.body == "Question 1?\nQuestion 2?"
+    assert request.message_class is ProactiveMessageClass.ROUTINE
+    reply_to = f"telegram:{USER}"
+    assert [call.args for call in world.address.await_args_list] == [("w1",), ("w2",)]
+    assert {call.kwargs["reply_to"] for call in world.address.await_args_list} == {reply_to}
+
+
+async def test_one_message_names_each_ask_in_order_under_the_heading(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+
+    page = FILE_LINKS.conversation_page
+    assert _sent(world) == (
+        "2 things need you:\n\n"
+        f"**Question 1?**\n[Open the chat]({page('chat-1')})\n\n"
+        f"**Question 2?**\n[Open the chat]({page('chat-2')})"
+    )
+
+
+async def test_a_browser_step_is_sent_past_quiet_hours_because_it_lapses(world: World) -> None:
+    world.handoffs = {
+        "h1": PendingHandoffAsk(conversation_id="c", text="Solve it", link="[Open the browser](u)")
+    }
+
+    await deliver_ask_batch({}, USER)
+
+    assert world.notify.await_args.args[0].message_class is ProactiveMessageClass.EXPIRING
+
+
+async def test_a_chat_waiters_question_is_sent_now_whatever_the_brief_does(world: World) -> None:
+    world.asks = [_ask(1, waiter=WaiterKind.CHAT)]
+
+    await deliver_ask_batch({}, USER)
+
+    assert "Question 1?" in _sent(world)
+    world.hold.assert_not_awaited()
+    world.carries.assert_not_awaited()
+
+
+async def test_the_brief_is_asked_about_only_when_an_ask_reports_there(world: World) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+
+    world.carries.assert_not_awaited()
+
+
+async def test_a_batch_with_a_brief_ask_and_a_now_ask_holds_one_and_sends_the_other(
+    world: World,
+) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF, "todo-2": WorkflowDelivery.NOW}
+
+    result = await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "Question 2?" in message and "Question 1?" not in message
+    assert "One thing needs you" in message
+    assert result == f"ask batch {USER}: sent 1, held 1"
+    world.carries.assert_awaited_once_with(USER)
+
+
+async def test_every_brief_ask_is_held_and_counted(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.BRIEF, "todo-2": WorkflowDelivery.BRIEF}
+
+    result = await deliver_ask_batch({}, USER)
+
+    assert result == f"ask batch {USER}: sent 0, held 2"
+
+
+def _signed_out(n: int) -> WaitDocument:
+    return _ask(n).model_copy(
+        update={
+            "id": f"s{n}",
+            "condition": WaitCondition.INTEGRATION_CONNECTED,
+            "subject_id": "posthog",
+            "subject_name": "PostHog",
+        }
+    )
+
+
+async def test_three_runs_hitting_the_same_signed_out_integration_are_one_item_and_one_line(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(n) for n in (1, 2, 3)]
+    world.delivery = {f"todo-{n}": WorkflowDelivery.NOW for n in (1, 2, 3)}
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert message.count("PostHog has signed out") == 1
+    assert "One thing needs you" in message
+    assert "/integrations?connect=posthog" in message
+    assert sorted(world.announced) == ["s1", "s2", "s3"]
+
+
+async def test_a_signed_out_integration_already_told_and_still_open_is_not_told_again(
+    world: World,
+) -> None:
+    world.asks = [_signed_out(1), _signed_out(2)]
+    world.announced = ["s1"]
+
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()
+
+
+async def test_a_question_about_a_runs_own_sign_in_is_not_a_second_item(world: World) -> None:
+    world.asks = [_ask(1), _signed_out(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "PostHog has signed out" in message
+    assert "Question 1?" not in message
+    assert "One thing needs you" in message
+
+
+async def test_an_ask_queued_while_the_batch_sends_is_left_for_the_next_batch(
+    world: World, fake_redis: FakeRedis, arq_queue: ArqRedis
+) -> None:
+    """The batch took its asks before sending; one queued during the send was not marked told and schedules a job."""
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    late = _ask(2)
+    await schedule_ask_batch(USER)
+
+    async def a_late_ask_arrives(_request: object) -> None:
+        world.asks.append(late)
+        await schedule_ask_batch(USER)
+
+    world.notify.side_effect = a_late_ask_arrives
+    with patch(f"{MODULE}.clear_ask_batch_mark", new=clear_ask_batch_mark):
+        await deliver_ask_batch({}, USER)
+
+    assert world.announced == ["w1"]
+    assert len(await arq_queue.queued_jobs()) == 2
+
+    world.notify.side_effect = None
+    await deliver_ask_batch({}, USER)
+    assert "Question 2?" in world.notify.await_args.args[0].message
+    assert world.announced == ["w1", "w2"]
+
+
+async def test_a_batch_that_fails_to_send_queues_what_it_took_again(world: World) -> None:
+    world.asks = [_ask(1), _ask(2)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW, "todo-2": WorkflowDelivery.NOW}
+    world.notify.side_effect = RuntimeError("delivery down")
+
+    with pytest.raises(RuntimeError, match="delivery down"):
+        await deliver_ask_batch({}, USER)
+
+    assert sorted(world.released) == ["w1", "w2"]
+    assert world.announced == []
+
+
+async def test_the_batch_says_no_job_is_waiting_before_it_takes_anything(world: World) -> None:
+    await deliver_ask_batch({}, USER)
+
+    assert world.marks_cleared == 1
+
+
+async def test_two_signed_out_integrations_are_two_items(world: World) -> None:
+    other = _signed_out(2).model_copy(update={"subject_id": "notion", "subject_name": "Notion"})
+    world.asks = [_signed_out(1), other]
+
+    await deliver_ask_batch({}, USER)
+
+    message = _sent(world)
+    assert "2 things need you" in message
+    assert "PostHog has signed out" in message and "Notion has signed out" in message
+
+
+async def test_the_question_a_browser_step_stands_for_is_addressed_to_the_chat_app(
+    world: World,
+) -> None:
+    world.asks = [_ask(1)]
+    world.delivery = {"todo-1": WorkflowDelivery.NOW}
+    world.handoffs = {
+        "h1": PendingHandoffAsk(conversation_id="chat-1", text="Sign in", link="[Open](u)")
+    }
+
+    await deliver_ask_batch({}, USER)
+
+    world.address.assert_awaited_once_with("w1", reply_to=f"telegram:{USER}")
+
+
+async def test_runs_hitting_an_integration_that_does_not_read_signed_out_tell_nothing(
+    world: World,
+) -> None:
+    """A run met a gap, but the integration is not signed out now (reconnected, or never connected): no sign-in line."""
+    world.asks = [_signed_out(1), _signed_out(2)]
+    world.expired = set()
+
+    await deliver_ask_batch({}, USER)
+
+    world.notify.assert_not_awaited()

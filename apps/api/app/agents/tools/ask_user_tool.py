@@ -9,7 +9,7 @@ from typing import Annotated
 
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableConfig
-from langchain_core.tools import InjectedToolCallId, ToolException, tool
+from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.agents.core.agent_utils import ToolCallView
@@ -54,7 +54,6 @@ async def ask_user(
         "helps them answer. Never two questions.",
     ],
     config: RunnableConfig,
-    tool_call_id: Annotated[str, InjectedToolCallId],
     choices: Annotated[
         list[str] | None, "The options to pick from, when the answer is one of a few."
     ] = None,
@@ -89,7 +88,7 @@ async def ask_user(
             run, user_id, WaitCondition.INTEGRATION_CONNECTED, integration.id, integration.name
         )
     try:
-        await notify_question_pending(asked, tool_call_id)
+        await notify_question_pending(asked)
     except Exception:
         # Undelivered, it must not hold its owner's runs for days; the run's failure retries the ask.
         await wait_repository.take(asked)

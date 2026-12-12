@@ -401,3 +401,72 @@ class TestOpenQuestionsAreFoundByKindAndByTheChatTheyWereSentTo:
         assert await repo.find_open(USER, QUESTION, reply_to="whatsapp:u1") == []
         await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
         assert await repo.find_open(USER, QUESTION, reply_to="telegram:u1") == []
+
+
+class TestAQuestionIsToldToTheUserOnce:
+    async def test_a_question_is_queued_once_and_a_repeat_ask_of_it_is_not_queued_again(
+        self, repo: WaitsRepository
+    ) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+
+        assert await repo.queue_announcement(asked) is True
+        assert await repo.queue_announcement(asked) is False
+        [queued] = await repo.claim_announcements(USER)
+        assert queued.id == asked.id
+        assert await repo.claim_announcements(USER) == []
+        # The run asks again, perhaps reworded: the wait was told already.
+        await repo.keep(
+            _key(
+                condition=QUESTION,
+                subject_id="todo-chat",
+                waiter=WaiterKind.TODO,
+                waiter_id="todo-1",
+            ),
+            WaitUpdate(subject_name="Which database, then?", stream_id="stream-2"),
+        )
+        [again] = await repo.find_open(USER, QUESTION)
+        assert await repo.queue_announcement(again) is False
+        assert await repo.claim_announcements(USER) == []
+
+    async def test_only_the_users_own_live_queued_asks_are_taken_by_age(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        await _keep(repo)
+        [first, second] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(second)
+        await repo.queue_announcement(first)
+
+        assert await repo.claim_announcements(OTHER) == []
+        taken = await repo.claim_announcements(USER)
+        # Mongo keeps milliseconds, so two quick asks may tie: the order is by time, ties either way.
+        assert {w.id for w in taken} == {first.id, second.id}
+        assert [w.created_at for w in taken] == sorted(w.created_at for w in taken)
+
+    async def test_an_ask_queued_after_the_batch_took_the_others_stays_queued(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        [first] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(first)
+        await repo.claim_announcements(USER)
+
+        await _ask(repo, waiter_id="todo-2", conversation_id="other-chat")
+        late = next(w for w in await repo.find_open(USER, QUESTION) if w.id != first.id)
+        await repo.queue_announcement(late)
+
+        assert [w.id for w in await repo.claim_announcements(USER)] == [late.id]
+        await repo.release_announcements([late.id])
+        assert [w.id for w in await repo.claim_announcements(USER)] == [late.id]
+
+    async def test_an_expired_ask_is_not_taken(
+        self, repo: WaitsRepository, raw_collection: WaitsCollection
+    ) -> None:
+        await _ask(repo)
+        [asked] = await repo.find_open(USER, QUESTION)
+        await repo.queue_announcement(asked)
+        await _asked_ago(raw_collection, QUESTION_TTL + timedelta(minutes=1))
+
+        assert await repo.claim_announcements(USER) == []
