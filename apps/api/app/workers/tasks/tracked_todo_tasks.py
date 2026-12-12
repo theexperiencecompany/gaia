@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run_delivery import (
     FinishedTodoRun,
     finish_todo_run,
     hand_unfinished_run_to_job,
-    report_form_of,
     report_unfinished_run,
 )
 from app.agents.prompts.wait_prompts import question_answered_brief
@@ -929,7 +928,6 @@ def _todo_run(
         trigger_type=trigger_type,
         runs_once=doc.runs_once,
         wake=wake,
-        report_form=report_form_of(doc),
         attribution=current_analytics_context().attribution,
         message_class=message_class,
     )

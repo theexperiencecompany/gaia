@@ -32,8 +32,10 @@ def _repo(tmp_path: Path) -> Path:
     (scripts / "lib").mkdir(parents=True)
     for name in (
         "pytest.sh",
+        "browser.sh",
         *VERDICT_FILES,
         "lib/log.sh",
+        "lib/pinned-release.sh",
         "lib/cpu-slots.sh",
         "lib/runner-host.sh",
     ):
@@ -539,14 +541,19 @@ PROVEN_ON_BASE = (
 )
 
 
-def _base_and_head(tmp_path: Path, head_files: dict[str, str]) -> Path:
-    """Commit a base whose app.y lacks X, then a head that adds X and ``head_files``."""
+def _base_and_head(
+    tmp_path: Path, head_files: dict[str, str], base_files: dict[str, str] | None = None
+) -> Path:
+    """Commit a base whose app.y lacks X (plus ``base_files``), then a head that adds X and ``head_files``."""
     root = _repo(tmp_path)
     api = root / "apps" / "api"
     (api / "app").mkdir()
     (api / "app" / "__init__.py").write_text("")
     (api / "app" / "y.py").write_text("Y = 1\n")
     (api / "pytest.ini").write_text("[pytest]\nmarkers =\n    regression: pins a bug\n")
+    for rel, body in (base_files or {}).items():
+        (api / rel).parent.mkdir(parents=True, exist_ok=True)
+        (api / rel).write_text(body)
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     _git(root, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "base")
     (api / "app" / "y.py").write_text("Y = 1\nX = 2\n")
@@ -559,7 +566,7 @@ def _base_and_head(tmp_path: Path, head_files: dict[str, str]) -> Path:
 
 
 def _prove_on_base(
-    tmp_path: Path, root: Path, path_prefix: str = "", **env: str
+    tmp_path: Path, root: Path, path_prefix: str = "", uv_stub: str = UV_STUB, **env: str
 ) -> tuple[subprocess.CompletedProcess[str], int]:
     """Run regression-proof against HEAD~1 with a real pytest; return the run and its pytest starts."""
     venv_bin = root / ".venv" / "bin"
@@ -568,7 +575,7 @@ def _prove_on_base(
     (venv_bin / "python").chmod(0o755)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "uv").write_text(UV_STUB)
+    (bin_dir / "uv").write_text(uv_stub)
     (bin_dir / "uv").chmod(0o755)
     starts = tmp_path / "pytest-starts"
     result = subprocess.run(
@@ -638,6 +645,133 @@ def test_regression_proof_still_proves_the_sibling_of_an_unimportable_module(
     assert "FAILED tests.unit.test_b::test_pins_x" in result.stdout
     # the one run that hit the collection error, then one run per test file
     assert starts == 1 + 2
+
+
+def test_regression_proof_boots_the_base_app_with_the_base_offline_env(tmp_path: Path) -> None:
+    """The Postgres PR dropped MONGO_DB from offline_env; the base's Settings still required it."""
+    root = _base_and_head(
+        tmp_path,
+        {"tests/offline_env.py": "", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={
+            "app/y.py": "import os\n\nREQUIRED = os.environ['BASE_SETTING']\nY = 1\n",
+            "tests/__init__.py": "",
+            "tests/offline_env.py": "import os\n\nos.environ.setdefault('BASE_SETTING', 'x')\n",
+            "tests/conftest.py": "import tests.offline_env  # noqa: F401\n",
+        },
+    )
+    result, _ = _prove_on_base(tmp_path, root)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
+
+
+BASE_LOCK_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+if [ "$1" = "sync" ] && [ "$2" = "--frozen" ]; then
+  mkdir -p .venv/bin .venv/site
+  echo "BASE_DEP = 1" > .venv/site/basedep.py
+  printf '#!/usr/bin/env bash\\nexport PYTHONPATH="%s/.venv/site:$PYTHONPATH"\\nexec {sys.executable} "$@"\\n' "$PWD" > .venv/bin/python
+  chmod +x .venv/bin/python
+  exit 0
+fi
+exit 2
+"""
+
+
+def test_regression_proof_runs_the_base_in_the_venv_its_own_lock_installs(
+    tmp_path: Path,
+) -> None:
+    """The Postgres PR dropped motor from uv.lock; the base app still imported it from the head's venv."""
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n", "app/y.py": "import basedep\n\nY = 1\n"},
+    )
+    result, _ = _prove_on_base(tmp_path, root, uv_stub=BASE_LOCK_UV_STUB)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "pass"
+
+
+RECORDING_LOCK_UV_STUB = f"""\
+#!/usr/bin/env bash
+if [ "$2" = "--no-project" ]; then shift 2; exec {sys.executable} "$@"; fi
+if [ "$1" = "sync" ]; then
+  echo "$*" >> "$UV_CALLS"
+  mkdir -p .venv/bin
+  printf '#!/usr/bin/env bash\\nif [ "$1 $2" = "-m playwright" ]; then echo "$0 $*" >> "$BROWSER_CALLS"; exit 0; fi\\nexec {sys.executable} "$@"\\n' > .venv/bin/python
+  chmod +x .venv/bin/python
+  exit 0
+fi
+exit 2
+"""
+
+
+def test_regression_proof_syncs_no_base_venv_when_no_regression_test_is_new(
+    tmp_path: Path,
+) -> None:
+    """The sync ran before the selection, so a diff with nothing to prove still paid for it."""
+    root = _base_and_head(
+        tmp_path,
+        {
+            "../../uv.lock": "head lock\n",
+            "tests/unit/test_a.py": "def test_a():\n    assert True\n",
+        },
+        base_files={"../../uv.lock": "base lock\n"},
+    )
+    calls = tmp_path / "uv-calls"
+    result, _ = _prove_on_base(tmp_path, root, uv_stub=RECORDING_LOCK_UV_STUB, UV_CALLS=str(calls))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _verdicts(tmp_path)["regression-proof"]["status"] == "skip"
+    assert not calls.exists(), calls.read_text()
+
+
+def test_regression_proof_installs_the_base_playwrights_chromium_for_a_render_test(
+    tmp_path: Path,
+) -> None:
+    """A base on another Playwright lacked its Chromium, and the launch failure read as proof."""
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/integration/render/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n"},
+    )
+    browser_calls = tmp_path / "browser-calls"
+    result, _ = _prove_on_base(
+        tmp_path,
+        root,
+        uv_stub=RECORDING_LOCK_UV_STUB,
+        UV_CALLS=str(tmp_path / "uv-calls"),
+        BROWSER_CALLS=str(browser_calls),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    [call] = browser_calls.read_text().splitlines()
+    assert "-m playwright install chromium-headless-shell" in call, call
+    assert call.split()[0].endswith("/.venv/bin/python"), call
+    assert not call.startswith(str(root / ".venv")), call
+
+
+def test_regression_proof_leaves_the_browser_alone_for_a_test_that_needs_none(
+    tmp_path: Path,
+) -> None:
+    root = _base_and_head(
+        tmp_path,
+        {"../../uv.lock": "head lock\n", "tests/unit/test_a.py": PROVEN_ON_BASE},
+        base_files={"../../uv.lock": "base lock\n"},
+    )
+    browser_calls = tmp_path / "browser-calls"
+    result, _ = _prove_on_base(
+        tmp_path,
+        root,
+        uv_stub=RECORDING_LOCK_UV_STUB,
+        UV_CALLS=str(tmp_path / "uv-calls"),
+        BROWSER_CALLS=str(browser_calls),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not browser_calls.exists()
 
 
 GREEN_ON_BASE = (

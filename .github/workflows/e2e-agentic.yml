@@ -5,9 +5,9 @@ name: e2e agentic
 # (scripts/ci/sim-stack.sh) and the dev auth bypass, one fresh account per test.
 #
 # Agent steps replay from the committed cache (.e2e/cache, read-only in CI)
-# with no model calls. When the UI changed under a recording, the agent takes
-# over live on OpenCode Go (OPENCODE_API_KEY) and the check after it still
-# decides the verdict; re-record locally to make it replay again. The 32-test
+# and never call a model (E2E_REPLAY_ONLY): a step whose recording no longer
+# matches fails as REPLAY_STALE, and a step with no recording fails with the
+# re-record command. Re-record locally and commit the cache. The 32-test
 # screen family is tagged `screen` and runs in its own sharded merge-queue lane
 # (web-e2e-screen).
 #
@@ -29,8 +29,9 @@ jobs:
     env:
       CI: "true"
       E2E_TELEMETRY_DISABLED: "1"
-      # The agent's model, for a step whose recording no longer replays.
-      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+      # Replay committed recordings only; tests/support/model.ts and
+      # e2e.config.ts read it.
+      E2E_REPLAY_ONLY: "1"
       # The screen family drives the scripted LLM. Without this it skips every
       # chat flow, which is most of the suite.
       E2E_SIM: "1"
@@ -118,11 +119,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-      # Non-blocking: after a green run, the agent explores what the PR changed
-      # and posts its findings as a PR comment of their own. The planner skips a
-      # change no user can see, and a finding never fails the lane.
+      # Non-blocking and on request: on a PR labelled e2e-explore, after a green
+      # run, the agent explores what the PR changed and posts its findings as a
+      # PR comment of their own. The one step here that calls the model. The
+      # planner skips a change no user can see, and a finding never fails the lane.
       - name: Explore what the PR changed
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'e2e-explore')
         continue-on-error: true
         timeout-minutes: 9
         run: >-
@@ -131,6 +133,8 @@ jobs:
           --changed-since HEAD^1 --max-steps 3 --timeout 420000
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          E2E_REPLAY_ONLY: "0"
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
 
       - name: Upload the report
         if: ${{ !cancelled() }}

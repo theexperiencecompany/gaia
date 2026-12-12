@@ -165,13 +165,14 @@ def _chosen(
 ) -> list[tuple[OpenItem, ApprovalDecision]] | None:
     """Pair each decision with the item it names; None when a number names no open approval.
 
-    A decision for every item needs every open item to be an approval: a yes to a question is the AI's to read.
+    A decision naming no number decides only a lone open approval: with several open, which
+    one it means is the AI's to read, and a yes to a question is too.
     """
     approvals = [item for item in items if item.kind is not OpenItemKind.QUESTION]
     if plain.every is not None:
-        if not approvals or len(approvals) != len(items):
+        if len(items) != 1 or len(approvals) != 1:
             return None
-        return [(item, plain.every) for item in approvals]
+        return [(approvals[0], plain.every)]
     by_number = {item.number: item for item in approvals if item.number is not None}
     if any(number not in by_number for number, _ in plain.numbered):
         return None

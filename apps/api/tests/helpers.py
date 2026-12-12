@@ -47,9 +47,10 @@ from langchain_core.language_models.fake_chat_models import (
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCall
 from langgraph.store.base import SearchOp
 from loguru import logger as loguru_logger
-from motor.motor_asyncio import AsyncIOMotorCollection
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorCollection
 from prometheus_client import REGISTRY, CollectorRegistry
 from pydantic import Field, SecretStr
+from pymongo.periodic_executor import PeriodicExecutor
 from redis.asyncio.client import PubSub
 import respx
 from starlette.exceptions import HTTPException
@@ -477,6 +478,40 @@ def worker_mongo_db_name(base_name: str | None = None) -> str:
     base = base_name if base_name is not None else os.environ.get("GAIA_MONGO_DB_BASE", "gaia_test")
     worker = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
     return f"{base}_{worker}"
+
+
+#: pymongo's monitor threads notice a stop on their next 0.5 s tick; a client still running past this is stuck.
+MOTOR_CLIENT_STOP_SECONDS = 2.0
+
+
+def _still_running(executor: PeriodicExecutor) -> bool:
+    """Say whether a pymongo executor's thread is alive; its handle is a weakref that dies with the thread."""
+    try:
+        return executor._thread is not None and executor._thread.is_alive()
+    except ReferenceError:
+        return False
+
+
+def close_motor_client(client: AsyncIOMotorClient) -> None:
+    """Close a per-test Motor client and wait for its background threads, failing when one keeps running.
+
+    A closed client's 3 threads outlive it by up to 0.5 s; at a few milliseconds a test, hundreds
+    pile up, and under the mutation lane's data cap the next one cannot start.
+    """
+    delegate = client.delegate
+    executors = [delegate._kill_cursors_executor]
+    for server in delegate._topology._servers.values():
+        executors += [server._monitor._executor, server._monitor._rtt_monitor._executor]
+    client.close()
+    deadline = time.monotonic() + MOTOR_CLIENT_STOP_SECONDS
+    for executor in executors:
+        executor.join(max(deadline - time.monotonic(), 0))
+    running = [executor for executor in executors if _still_running(executor)]
+    if running:
+        raise RuntimeError(
+            f"{len(running)} Motor client thread(s) still running "
+            f"{MOTOR_CLIENT_STOP_SECONDS}s after close: {running}"
+        )
 
 
 def worker_rabbitmq_url(base_url: str) -> str:
