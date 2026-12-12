@@ -15,7 +15,29 @@ const DEFAULT_MODEL = process.env.OPENCODE_MODEL || "deepseek-v4.1-flash";
 /** One per worker, so the provider can route and prompt-cache a whole run. */
 const SESSION = `gaia-e2e_${randomUUID()}`;
 
+/**
+ * CI's mode: agent steps replay committed recordings and never reach a model.
+ * A stale recording fails as REPLAY_STALE (strict cache); a step with no
+ * recording reaches the model below, which refuses with the fix.
+ */
+export const REPLAY_ONLY = process.env.E2E_REPLAY_ONLY === "1";
+
+const RE_RECORD =
+  "E2E_REPLAY_ONLY: this agent step has no replayable recording, and CI never calls the model. " +
+  "Re-record it locally: boot the sim stack (mise dev --sim), run `pnpm exec e2e run <file>:<line>` " +
+  "with E2E_REPLAY_ONLY unset, and commit the changed .e2e/cache files.";
+
+function replayOnlyModel(modelId: string) {
+  return createOpenAICompatible({
+    name: "replay-only",
+    baseURL: "http://replay-only.invalid",
+    fetch: () => Promise.reject(new Error(RE_RECORD)),
+  }).chatModel(modelId);
+}
+
 export function agentModel(modelId: string = DEFAULT_MODEL) {
+  if (REPLAY_ONLY) return replayOnlyModel(modelId);
+
   const apiKey = process.env.OPENCODE_API_KEY;
 
   if (apiKey === undefined || apiKey === "") {
