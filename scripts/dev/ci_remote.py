@@ -75,6 +75,7 @@ sys.path.insert(0, str(__file__.rsplit("/", 1)[0]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import PR_NUMBER_RE, current_branch, eprint, exit_code, parse_repo, resolve_pr
 from lib.github import GitHub, GitHubError, field_of
+from lib.mutation_report import failures_beside_runner_fault, runner_fault, split_shard_log
 
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
@@ -147,6 +148,8 @@ SHARD_LOG_MEMBER = "shard.log"
 NO_STATE_MARK = "MUTATION RUN FAILED (no state produced)"
 # pytest-timeout's own line, one per test killed at MUTANT_TEST_TIMEOUT.
 PYTEST_TIMEOUT_RE = re.compile(r"Timeout >\d+(?:\.\d+)?s")
+# The line a split module's log section opens with (mutation.py writes it after the marker).
+PART_LINE_RE = re.compile(r"(?:\s*\n)*part (?P<part>\d+/\d+), ")
 # A module outcome that is a test weakness, not an infrastructure casualty.
 MUTATION_WEAKNESS = ("survivors", "gap")
 RUNNER_HEALTH_TIMEOUT_S = 20
@@ -185,6 +188,15 @@ class Shard(TypedDict):
     modules: list[dict]
     timeout_hits: int
     no_state: bool
+    #: Each module part's own log section, by section_key; a log with no markers has none.
+    sections: dict[str, SectionEvidence]
+
+
+class SectionEvidence(TypedDict):
+    """What one module part's section of a shard log says about why it failed."""
+
+    timeout_hits: int
+    runner_fault: str | None
 
 
 class Check(TypedDict):
@@ -742,6 +754,16 @@ def read_shard(name: str, run_id: int, blob: bytes) -> Shard:
         modules=modules,
         timeout_hits=len(PYTEST_TIMEOUT_RE.findall(log)),
         no_state=NO_STATE_MARK in log,
+        sections={
+            section_key(module, PART_LINE_RE.match(section)): SectionEvidence(
+                timeout_hits=len(PYTEST_TIMEOUT_RE.findall(section)),
+                # A section that also fails a test on its own is that test's, not the runner's.
+                runner_fault=None
+                if failures_beside_runner_fault(section)
+                else runner_fault(section),
+            )
+            for module, section in split_shard_log(log)
+        },
     )
 
 
@@ -772,6 +794,12 @@ def shard_for_check(check: Check, shards: list[Shard]) -> Shard | None:
     return None
 
 
+def section_key(module: str, part: re.Match[str] | str | None) -> str:
+    """Name a module part as the shard record and its log both can: the module, then (part N/M)."""
+    label = part["part"] if isinstance(part, re.Match) else part
+    return f"{module} (part {label})" if label else module
+
+
 def module_line(module: dict, shard: Shard) -> str:
     """One module's outcome in the vocabulary a reader acts on.
 
@@ -780,8 +808,12 @@ def module_line(module: dict, shard: Shard) -> str:
     tests were being killed at the per-mutant cap, that is an oversubscribed
     box and not a test weakness, so it says so and says it is safe to re-run.
     """
-    name = module.get("module", "?")
+    name = section_key(module.get("module", "?"), module.get("part"))
     status = module.get("status", "?")
+    # A log split by module reads each part's own section; an unmarked log, the shard's whole.
+    evidence = shard["sections"].get(name) or SectionEvidence(
+        timeout_hits=0 if shard["sections"] else shard["timeout_hits"], runner_fault=None
+    )
     if status in MUTATION_WEAKNESS:
         survivors = module.get("survivors") or []
         if not survivors:
@@ -792,11 +824,17 @@ def module_line(module: dict, shard: Shard) -> str:
             for s in survivors
         ]
         return f"{name}  survivors: " + "; ".join(shown)
-    if status == "error" and shard["no_state"] and shard["timeout_hits"]:
+    if status == "error" and shard["no_state"] and evidence["timeout_hits"]:
         return (
             f"{name}  error — mutmut produced no state "
-            f"({plural(shard['timeout_hits'], 'test')} hit the per-test timeout); "
+            f"({plural(evidence['timeout_hits'], 'test')} hit the per-test timeout); "
             "no survivors; safe to re-run"
+        )
+    if status == "error" and shard["no_state"] and (fault := evidence["runner_fault"]):
+        return (
+            f"{name}  error — mutmut produced no state: a runner fault "
+            f"({fault}) broke the clean run, not a failing assertion; "
+            "re-run once, and if it repeats the tests are leaking that resource"
         )
     if status == "error" and shard["no_state"]:
         return (

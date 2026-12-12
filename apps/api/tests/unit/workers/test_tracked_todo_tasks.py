@@ -110,7 +110,6 @@ from app.models.brief_settings_models import BriefingSchedule
 from app.models.conversation_log_models import (
     ApprovalDecided,
     LoggedEntry,
-    TodoReportForm,
     TodoWoke,
 )
 from app.models.hil_models import ApprovalLedgerDocument
@@ -329,7 +328,6 @@ def _asked_run() -> FinishedTodoRun:
         user_id=OWNER_ID,
         conversation_id=TODO_CHAT_ID,
         trigger_type=TriggerType.SCHEDULED_TODO,
-        report_form=TodoReportForm.WRITE_UP,
         result_text="Share the Hospitality Program Tasks database with GAIA?",
         write_up="Can you share the Hospitality Program Tasks database with GAIA?",
         reply=ReplyOutcome.ANSWERED,
@@ -2211,7 +2209,6 @@ class TestExecuteTodoWithRetrySuccess:
             user_id=OWNER_ID,
             conversation_id="conv-1",
             trigger_type=TriggerType.SCHEDULED_TODO,
-            report_form=TodoReportForm.WRITE_UP,
             result_text="Checked.",
             write_up="Checked.",
             reply=ReplyOutcome.ANSWERED,
@@ -4339,7 +4336,6 @@ class TestExecuteOnExecutor:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
         assert "Execute the following scheduled task: Check the deploy" in request.task
         assert "Details: verify staging" in request.task
         assert "Canvas (canvas.md):\n## Current State\nall good" in request.task
@@ -5031,7 +5027,6 @@ class TestResumeTrackedTodo:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
 
     async def test_a_resume_says_the_approval_woke_it(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))

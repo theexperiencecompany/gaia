@@ -170,15 +170,14 @@ class WorkflowFired(_Entry):
 
 
 class TodoReportForm(StrEnum):
-    """What a tracked todo's run owes the user: a write-up, or its report as the todo's guidance formed it."""
+    """The report form a run logged before every report became a write-up; read from old entries only."""
 
     WRITE_UP = "write_up"
-    # The reply only decides whether the report goes; the report goes as written.
     AS_WRITTEN = "as_written"
 
 
 class TodoRun(BaseModel):
-    """One run of a tracked todo: the todo, the run, what woke it and the report it owes."""
+    """One run of a tracked todo: the todo, the run and what woke it."""
 
     model_config = WIRE_CONFIG
 
@@ -190,7 +189,6 @@ class TodoRun(BaseModel):
     # Read when the run starts: a run that completes its todo tears its watches down.
     runs_once: bool
     wake: TodoRunWake
-    report_form: TodoReportForm
     attribution: Attribution
     # URGENT when an event the trigger gate let through quiet hours woke the run.
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE

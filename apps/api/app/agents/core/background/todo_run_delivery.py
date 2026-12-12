@@ -2,10 +2,10 @@
 
 The run's work is logged in its todo's chat, and the reply the conversation step
 writes for that work is its write-up, guided by write_up_note. What reaches the
-user is decided here from that reply: a silent or failed one sends nothing, a
-report its todo's guidance forms goes as written, and any other goes as the reply
-wrote it; the todo's stored delivery alone decides where, into the next brief or
-now. activity.md records what happened either way. A step the todo
+user is decided here from that reply: a run that declared nothing for the user, or
+a silent or failed reply, sends nothing, and any other goes as the reply wrote it,
+never as the run's own report; the todo's stored delivery alone decides where, into
+the next brief or now. activity.md records what happened either way. A step the todo
 store fails is finished by a durable job, keyed by the run, never by running the
 todo again.
 """
@@ -105,12 +105,14 @@ class FinishedTodoRun(BaseModel):
     user_id: str
     conversation_id: str
     trigger_type: TriggerType
-    report_form: TodoReportForm
-    #: The run's own report: what an as-written todo sends, and the activity summary.
+    #: The run's own report: its record and the activity summary, never a message.
     result_text: str
     #: The reply that reported the run, and how it settled.
     write_up: str
     reply: ReplyOutcome
+    # Retired: every report is a write-up. Still written, as write_up, so a worker from before
+    # that change (which requires it) delivers a finish job queued during a rollout.
+    report_form: TodoReportForm = TodoReportForm.WRITE_UP
     #: The run's own finish_task declaration: result_text is its record, not a message.
     nothing_for_user: bool = False
     #: The run ended waiting on the user's answer to its question, which reached them on its own.
@@ -120,11 +122,6 @@ class FinishedTodoRun(BaseModel):
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE
     #: Set once the message step is done; only the finish entry is left then.
     finish_entry: str | None = None
-
-
-def report_form_of(todo: TodoDocument) -> TodoReportForm:
-    """Return the report a run of the todo owes: as written when its kind's guidance forms it, else a write-up."""
-    return TodoReportForm.AS_WRITTEN if todo.owns_report_form else TodoReportForm.WRITE_UP
 
 
 async def write_up_note(run: TodoRun) -> str:
@@ -253,8 +250,7 @@ def _held_back(finished: FinishedTodoRun, todo: TodoDocument) -> TodoRunDelivery
     # Read now, not when the run started: the run itself may have turned it off.
     if todo.delivery is WorkflowDelivery.SILENT:
         return TodoRunDeliveryOutcome.NOTIFY_OFF
-    # Only a kind whose run guidance defines the declaration may silence itself with it.
-    if finished.nothing_for_user and finished.report_form is TodoReportForm.AS_WRITTEN:
+    if finished.nothing_for_user:
         return TodoRunDeliveryOutcome.NOTHING_TO_REPORT
     if finished.reply is ReplyOutcome.FAILED:
         return TodoRunDeliveryOutcome.NARRATION_FAILED
@@ -272,17 +268,12 @@ def _canvas_section(todo: TodoDocument | None, heading: str, max_chars: int) -> 
 
 
 async def _send(finished: FinishedTodoRun, todo: TodoDocument) -> _Resolution:
-    """Hold the result for the next brief, or send it now through the one notify pipeline.
+    """Hold the write-up for the next brief, or send it now through the one notify pipeline.
 
-    It is the write-up, or the report itself when the todo's guidance forms it. A brief
-    todo's result goes now when no daily brief still runs today to carry it. Keyed by the run,
-    so the durable job that retries a finish sends nothing twice.
+    A brief todo's result goes now when no daily brief still runs today to carry it. Keyed by
+    the run, so the durable job that retries a finish sends nothing twice.
     """
-    # A retelling drops the headings an as-written todo's guidance requires.
-    as_written = finished.report_form is TodoReportForm.AS_WRITTEN
-    message = await resolve_link_placeholders(
-        todo.user_id, finished.result_text if as_written else finished.write_up
-    )
+    message = await resolve_link_placeholders(todo.user_id, finished.write_up)
     if todo.delivery is WorkflowDelivery.BRIEF and await brief_carries_today(todo.user_id):
         await hold_for_brief(
             todo.user_id,

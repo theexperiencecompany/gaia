@@ -29,6 +29,7 @@ from app.api.v1.middleware.tiered_rate_limiter import (
     RateLimitExceededException,
 )
 from app.config.rate_limits import RateLimitPeriod
+from app.config.settings import settings
 from app.constants.agents import (
     PLAYBOOK_FALLBACK_CONTEXT_KEY,
     PLAYBOOK_REPLAY_STREAM_ID_PREFIX,
@@ -105,6 +106,7 @@ from app.models.workflow_models import (
 )
 from app.models.workflow_trigger_models import WorkflowTriggerContext
 from app.services.analytics_service import capture
+from app.services.briefing.formats import listed
 from app.services.briefing.held import HeldSource, brief_will_carry, hold_for_brief
 from app.services.conversation.log import Accepted, accept
 from app.services.conversation.outcome import EntryOutcome, await_outcome
@@ -577,6 +579,20 @@ async def _limit_notice_already_sent(workflow: Workflow) -> bool:
     return not await workflow_repository.claim_limit_notice(workflow.user_id, workflow.id)
 
 
+def _paused_notice_text(workflow_title: str, missing: list[IntegrationRef]) -> str:
+    """Say which workflow paused, for which apps, with a link that reconnects each one."""
+    frontend = settings.FRONTEND_URL.rstrip("/")  # pragma: no mutate — "XX/XX" strips the same "/"
+    apps = listed([ref.name for ref in missing])
+    verb = "isn't" if len(missing) == 1 else "aren't"
+    links = listed(
+        [f"[{ref.name}]({frontend}{integration_connect_path(ref.id)})" for ref in missing]
+    )
+    return (
+        f"{workflow_title} is paused because {apps} {verb} connected. "
+        f"Reconnect {links} and it'll resume automatically."
+    )
+
+
 async def _notify_workflow_paused_for_integrations(
     workflow: Workflow, missing: list[IntegrationRef], fired_at: datetime
 ) -> None:
@@ -586,8 +602,8 @@ async def _notify_workflow_paused_for_integrations(
     error. The workflow is already paused, so a lost notice costs one
     message, not one per occurrence.
     """
-    names = ", ".join(ref.name for ref in missing)
     first = missing[0]
+    message = _paused_notice_text(workflow.title, missing)
     try:
         await notification_service.notify(
             NotificationRequest(
@@ -598,11 +614,8 @@ async def _notify_workflow_paused_for_integrations(
                 source=NotificationSourceEnum.INTEGRATION_EXPIRED,
                 type=NotificationType.WARNING,
                 content=NotificationContent(
-                    title=f"Workflow Paused: {workflow.title}",
-                    body=(
-                        f"'{workflow.title}' needs {names}, which isn't connected. "
-                        f"It's paused and will run again once you reconnect."
-                    ),
+                    title=workflow.title,
+                    body=message,
                     actions=[
                         NotificationAction(
                             type=ActionType.REDIRECT,
@@ -623,6 +636,7 @@ async def _notify_workflow_paused_for_integrations(
                     workflow_id=workflow.id,
                     missing_integrations=[ref.id for ref in missing],
                 ),
+                message=message,
             )
         )
     except Exception as notify_err:

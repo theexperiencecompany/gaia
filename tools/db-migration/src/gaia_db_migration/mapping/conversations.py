@@ -263,8 +263,9 @@ class StoredEntry(BaseModel):
 
 #: The legacy notify flag a run's trigger folds into its workflow_delivery on read.
 ENTRY_FOLDED_FIELDS = frozenset({f"run.trigger.{LEGACY_RUN_NOTIFY_KEY}"})
-#: The retired background browser job's flag; no entry sets it now.
-RETIRED_ENTRY_FIELDS = frozenset({"result_follows"})
+#: Retired entry keys no reader needs: the background browser job's flag, and a todo run's
+#: report_form, kept on Mongo only so an older process could read entries during a rollout.
+RETIRED_ENTRY_FIELDS = frozenset({"result_follows", "report_form"})
 
 
 def _entry(document: RawDocument) -> StoredEntry:

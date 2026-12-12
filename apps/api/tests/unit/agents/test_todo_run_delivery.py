@@ -18,7 +18,6 @@ from app.agents.core.background.todo_run_delivery import (
     FinishedTodoRun,
     finish_todo_run,
     hand_unfinished_run_to_job,
-    report_form_of,
     write_up_note,
 )
 from app.agents.prompts.comms_prompts import tracked_todo_delivery_note
@@ -178,16 +177,13 @@ async def deliver(
     message_class: ProactiveMessageClass = ProactiveMessageClass.ROUTINE,
 ) -> None:
     """Write the run up as the step does, under its note, then hand what its reply settled to delivery."""
-    form = report_form_of(seams.todo) if seams.todo is not None else kind.report_form
-    run = kind.model_copy(update={"report_form": form})
-    seams.note = await write_up_note(run)
+    seams.note = await write_up_note(kind)
     finished = FinishedTodoRun(
         run_id="s1",
-        todo_id=run.todo_id,
+        todo_id=kind.todo_id,
         user_id=USER_ID,
         conversation_id="run-conv",
-        trigger_type=run.trigger_type,
-        report_form=form,
+        trigger_type=kind.trigger_type,
         result_text=report,
         write_up=seams.write_up if reply is ReplyOutcome.ANSWERED else "",
         reply=reply,
@@ -308,55 +304,52 @@ class TestResultsThatReachNobody:
         )
 
 
-class TestABriefingThatOwnsItsForm:
-    """The desk's run guidance sets its briefing's form; comms decides only whether it is sent."""
+class TestEveryReportReachesTheUserOnlyAsItsWriteUp:
+    """The run's own report is its record; what the user reads is always the write-up."""
 
-    BRIEFING = "1 need you\n\nNeeds you\n- Priya · pitch deck · by Fri · draft ready"
+    REPORT = (
+        "Relevant event: two duplicate github_pr_event synchronize payloads for PR 55. "
+        "CI run 48468047788 passed lint. No reply is needed on the Vercel alert threads."
+    )
+    WRITE_UP = "The Vercel build on PR 55 is still running; lint and types passed."
 
-    def _desk(self) -> TodoDocument:
-        return _todo(
-            external_ref=todo_models.ExternalRef(
-                source=todo_models.ExternalRefSource.INBOX_DESK, id="int-1"
+    @pytest.mark.parametrize(
+        "source",
+        [todo_models.ExternalRefSource.GMAIL_THREAD, todo_models.ExternalRefSource.INBOX_DESK],
+    )
+    @pytest.mark.parametrize("sent_on", [None, ConversationSource.TELEGRAM])
+    async def test_a_mail_todos_raw_report_is_never_sent(
+        self, source: todo_models.ExternalRefSource, sent_on: ConversationSource | None
+    ) -> None:
+        """Regression, seen live on Dec 10: a thread todo's raw run report reached Telegram as written."""
+        todo = _todo(external_ref=todo_models.ExternalRef(source=source, id="ref-1"))
+        with _seams(todo=todo, write_up=self.WRITE_UP, sent_on=sent_on) as seams:
+            await deliver(seams, WATCHING, self.REPORT)
+
+        request = seams.send.await_args.args[0]
+        assert (request.content.body, request.message) == (self.WRITE_UP, self.WRITE_UP)
+
+    async def test_a_finish_job_queued_with_the_old_report_form_still_sends_the_write_up(
+        self,
+    ) -> None:
+        """A durable job queued before the deploy carries the retired field; it must still load."""
+        with _seams(todo=_thread_todo(), write_up=self.WRITE_UP) as seams:
+            await finish_todo_run(
+                _finished(report_form="as_written", result_text=self.REPORT, write_up=self.WRITE_UP)
             )
-        )
 
-    @pytest.mark.regression
-    async def test_a_desk_briefing_reaches_the_app_as_the_desk_wrote_it(self) -> None:
-        """Regression: comms retold a sectioned desk briefing as flat lines, its headings gone."""
-        with _seams(todo=self._desk(), write_up="Priya: send the deck by Friday.") as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING)
+        assert seams.send.await_args.args[0].message == self.WRITE_UP
 
-        assert seams.in_app.await_args.args[0].content.body == self.BRIEFING
-
-    async def test_a_desk_briefing_reaches_a_chat_app_as_the_desk_wrote_it(self) -> None:
-        with _seams(
-            todo=self._desk(),
-            write_up="Priya: send the deck by Friday.",
-            sent_on=ConversationSource.TELEGRAM,
-        ) as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING)
-
-        assert seams.send.await_args.args[0].message == self.BRIEFING
-
-    async def test_its_write_up_can_still_keep_a_desk_briefing_quiet(self) -> None:
-        with _seams(todo=self._desk()) as seams:
-            await deliver(seams, SCHEDULED, self.BRIEFING, reply=ReplyOutcome.SILENT)
+    async def test_its_write_up_can_still_keep_a_mail_todo_quiet(self) -> None:
+        with _seams(todo=_thread_todo()) as seams:
+            await deliver(seams, WATCHING, self.REPORT, reply=ReplyOutcome.SILENT)
 
         seams.send.assert_not_awaited()
-        seams.in_app.assert_not_awaited()
         assert seams.event().outcome == "silenced"
-
-    @pytest.mark.regression
-    async def test_a_thread_todos_alert_reaches_the_user_as_written(self) -> None:
-        """Regression: comms retold a thread's one-email alert, dropping its who, what and where."""
-        with _seams(todo=_thread_todo()) as seams:
-            await deliver(seams, SCHEDULED, "report")
-
-        assert seams.in_app.await_args.args[0].content.body == "report"
 
 
 class TestARunThatFoundNothingForTheUser:
-    """A report-form todo's run declares it; its note is the run's record, never a message."""
+    """A run declares it; its note is the run's record, never a message."""
 
     NOTE = "Nothing needs the user now; the next briefing lists this open Stripe thread."
 
@@ -402,16 +395,14 @@ class TestARunThatFoundNothingForTheUser:
     async def test_a_run_that_did_not_declare_it_is_still_left_to_comms(self) -> None:
         with _seams(todo=_thread_todo()) as seams:
             await deliver(seams, WATCHING, "Priya · pitch deck")
-        assert seams.in_app.await_args.args[0].content.body == "Priya · pitch deck"
-
-    async def test_a_todo_that_sets_no_report_form_is_written_up_whatever_its_run_declared(
-        self,
-    ) -> None:
-        """Only a kind whose guidance defines the declaration may silence itself with it."""
-        with _seams(todo=_todo()) as seams:
-            await deliver(seams, SCHEDULED, "report", nothing_for_user=True)
         assert seams.in_app.await_args.args[0].content.body == "Deploy failed."
-        assert seams.event().outcome == "delivered"
+
+    async def test_any_todos_run_that_declares_it_sends_nothing(self) -> None:
+        """A watch check with nothing for the user is never a message, whatever its todo's kind."""
+        with _seams(todo=_todo()) as seams:
+            await deliver(seams, WATCHING, self.NOTE, nothing_for_user=True)
+        seams.send.assert_not_awaited()
+        assert seams.event().outcome == "nothing_to_report"
 
     async def test_with_delivery_off_the_run_is_recorded_as_delivery_off(self) -> None:
         with _seams(todo=_thread_todo(delivery=WorkflowDelivery.SILENT)) as seams:
@@ -706,7 +697,6 @@ def _finished(**fields: object) -> FinishedTodoRun:
             "user_id": USER_ID,
             "conversation_id": "run-conv",
             "trigger_type": TriggerType.SCHEDULED_TODO,
-            "report_form": "write_up",
             "result_text": "report",
             "write_up": "Deploy failed.",
             "reply": ReplyOutcome.ANSWERED,
@@ -840,16 +830,16 @@ class TestABriefTodoFeedsTheMorningBrief:
             activated=True,
             trigger_config=SimpleNamespace(next_run=_DESK_RAN_AT + timedelta(hours=22)),
         )
-        with _seams(todo=_desk(), daily_brief=brief_went) as seams:
-            await deliver(seams, SCHEDULED, _DESK_FINDINGS)
+        with _seams(todo=_desk(), write_up=_DESK_FINDINGS, daily_brief=brief_went) as seams:
+            await deliver(seams, SCHEDULED, "report")
 
         seams.hold.assert_not_awaited()
         assert seams.send.await_args.args[0].message == _DESK_FINDINGS
         assert seams.event().outcome == "delivered"
 
     async def test_each_finding_is_held_as_one_brief_item_and_nothing_is_sent(self) -> None:
-        with _seams(todo=_desk(), daily_brief=_LIVE_BRIEF) as seams:
-            await deliver(seams, SCHEDULED, _DESK_FINDINGS)
+        with _seams(todo=_desk(), write_up=_DESK_FINDINGS, daily_brief=_LIVE_BRIEF) as seams:
+            await deliver(seams, SCHEDULED, "report")
 
         seams.send.assert_not_awaited()
         held = [call.args[0] for call in seams.hold.await_args_list]
@@ -906,3 +896,8 @@ class TestABriefTodoFeedsTheMorningBrief:
 
         seams.send.assert_awaited_once()
         seams.hold.assert_not_awaited()
+
+
+def test_a_queued_finish_still_carries_the_form_a_worker_from_before_the_change_requires() -> None:
+    """A rollout runs old workers beside new ones; they reject a finish job with no report_form."""
+    assert _finished().model_dump(mode="json")["report_form"] == "write_up"

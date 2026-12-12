@@ -27,12 +27,9 @@ from shared.py.wide_events import log
 PAYWALL_FEATURE_REMINDER = "reminder"
 
 
-def _reminder_result_text(payload: StaticReminderPayload) -> str:
-    """Format the reminder body as GAIA would voice it into a chat: bold title, then body."""
-    segments = [
-        seg for seg in (f"**{payload.title}**" if payload.title else "", payload.body) if seg
-    ]
-    return "\n".join(segments)
+def _reminder_text(payload: StaticReminderPayload) -> str:
+    """Return the reminder in the user's own words: its title, then its body when it has one."""
+    return "\n".join(part for part in (payload.title, payload.body) if part)
 
 
 async def _deliver_reminder(reminder: ReminderModel) -> ProactiveTarget | None:
@@ -56,7 +53,7 @@ async def _deliver_reminder(reminder: ReminderModel) -> ProactiveTarget | None:
             # The user set this reminder for now: quiet hours do not hold it.
             message_class=ProactiveMessageClass.USER_TIMED,
             conversation_id=reminder.source_conversation_id,
-            message=_reminder_result_text(reminder.payload),
+            message=_reminder_text(reminder.payload),
         )
     )
     log.info("Static reminder sent notification", reminder_id=reminder.id, user_id=reminder.user_id)

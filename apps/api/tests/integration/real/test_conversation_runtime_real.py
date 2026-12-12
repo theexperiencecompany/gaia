@@ -62,7 +62,6 @@ from app.agents.core.background.todo_run import (
     TodoRunRequest,
     run_todo_on_executor,
 )
-from app.agents.core.background.todo_run_delivery import report_form_of
 from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManager
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
@@ -2181,8 +2180,8 @@ async def test_a_stop_after_a_yes_the_running_work_never_read_starts_no_run(
 # ---- tracked todo runs on the step ----
 
 
-def _todo_doc(user_id: str, *, as_written: bool = False) -> TodoDocument:
-    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if as_written else None
+def _todo_doc(user_id: str, *, thread: bool = False) -> TodoDocument:
+    ref = ExternalRef(source=ExternalRefSource.GMAIL_THREAD, id="thread_1") if thread else None
     return TodoDocument.model_validate(
         {
             "id": stable_object_id("todo_acme"),
@@ -2272,7 +2271,6 @@ def _todo_request(rig: Rig, todo: TodoDocument) -> TodoRunRequest:
             wake=TodoRunWake(
                 kind=TodoWakeKind.TRIGGER, trigger_names=["gmail"], approval_summary=None
             ),
-            report_form=report_form_of(todo),
             attribution=worker_context(Trigger.INTEGRATION_TRIGGER).attribution,
         ),
         task="Check the Acme thread for a reply",
@@ -2311,6 +2309,25 @@ async def test_a_todo_wake_gets_one_write_up_in_its_chat_and_that_write_up_is_wh
     assert "result sent on telegram" in delivery.finished.await_args.args[3]
     # The todo's chat is reached from the todo: its write-up leaves no unread dot.
     assert await _unread(rig) is False
+
+
+@pytest.mark.service
+@pytest.mark.regression
+async def test_a_thread_todos_raw_report_never_reaches_the_user(rig_for: RigFactory) -> None:
+    """Regression, Dec 10: a Gmail thread todo's run report reached Telegram as written, ids and all."""
+    report = (
+        "Relevant event: duplicate github_pr_event payloads for PR 55, CI run 48468047788. "
+        "No reply is needed on the Vercel alert threads."
+    )
+    model = gated("The Vercel build on PR 55 is still running; lint and types passed")
+    todo = _todo_doc("owner", thread=True)
+    async with _todo_rig(rig_for, model, todo, _fake_executor(report)) as (rig, delivery):
+        await run_todo_on_executor(_todo_request(rig, todo))
+        await rig.settle()
+    delivery.sent.assert_awaited_once()
+    request = delivery.sent.await_args.args[0]
+    assert request.message == "The Vercel build on PR 55 is still running; lint and types passed"
+    assert report not in (request.message, request.content.body)
 
 
 #: A run's lock from a worker that exited mid-run: old enough to judge, its liveness lapsed.
@@ -2404,7 +2421,7 @@ async def test_a_todo_run_that_found_nothing_for_the_user_settles_silent_and_sen
     rig_for: RigFactory,
 ) -> None:
     model = gated()
-    todo = _todo_doc("owner", as_written=True)
+    todo = _todo_doc("owner", thread=True)
     executor = _fake_executor("No new mail on the thread", nothing_for_user=True)
     async with _todo_rig(rig_for, model, todo, executor) as (rig, delivery):
         await run_todo_on_executor(_todo_request(rig, todo))

@@ -338,6 +338,5 @@ class TestAnAccountThatCouldNotBeSavedIsReadAgain:
         assert f"older than {MAX_NEXT_CHECK_AHEAD.days} days" in learn
 
 
-def test_the_learner_reports_on_its_own_form_and_is_never_listed_as_work() -> None:
-    assert ExternalRefSource.APP_LEARNER.owns_report_form
+def test_the_learner_is_never_listed_as_work() -> None:
     assert ExternalRefSource.APP_LEARNER.stands_open

@@ -1521,7 +1521,9 @@ jobs:
       # diff queues further waves here instead of overloading a shard or the box. A
       # wave of 4 held shards 5-6 back ~13 min (run 40206323992) on
       # GitHub-hosted runners; on the box the CPU governor queues what it cannot fit.
-      max-parallel: 6
+      # TEMPORARY for #2232 only (revert before merge): its ~500-module diff needs every
+      # shard at once; hosted runners are free on this public repo. Master stays at 6.
+      max-parallel: 18
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
