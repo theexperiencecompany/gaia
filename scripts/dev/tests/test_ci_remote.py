@@ -2595,3 +2595,54 @@ def test_a_runner_fault_in_one_module_never_relabels_another_modules_failure(
     assert "runner fault" in lines["app/services/x.py"]
     assert "runner fault" not in lines["app/services/z.py"]
     assert "a re-run will not help" in lines["app/services/z.py"]
+
+
+def _error_lines(out: str) -> dict[str, str]:
+    """Key each errored module's line by what precedes its verdict: the module, plus its part."""
+    lines: dict[str, str] = {}
+    for line in out.splitlines():
+        if "  error — " in line:
+            lines[line.split("  error — ")[0].strip()] = line
+    return lines
+
+
+def test_a_runner_fault_in_one_part_never_relabels_another_part_of_that_module(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Parts of one module share its log marker; the part line in each section tells them apart."""
+    first = {**ERROR_MODULE, "part": "1/2"}
+    second = {**ERROR_MODULE, "part": "2/2"}
+    log = (
+        "=== app/services/x.py ===\n"
+        "part 1/2, estimated 60s, mutmut cap 300s\n"
+        "RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+        "=== app/services/x.py ===\n"
+        "part 2/2, estimated 60s, mutmut cap 300s\n"
+        "AssertionError: assert [] == ['unknown']\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [first, second], log)
+    assert run_cli(monkeypatch, []) == 1
+    lines = _error_lines(capsys.readouterr().out)
+    assert "runner fault" in lines["app/services/x.py (part 1/2)"]
+    assert "a re-run will not help" in lines["app/services/x.py (part 2/2)"]
+
+
+def test_one_modules_timeouts_never_relabel_another_modules_runner_fault(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = {**ERROR_MODULE, "module": "app/services/z.py", "path": "apps/api/app/services/z.py"}
+    log = (
+        "=== app/services/x.py ===\n"
+        "E       Failed: Timeout >45.0s\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+        "=== app/services/z.py ===\n"
+        "RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [ERROR_MODULE, other], log)
+    assert run_cli(monkeypatch, []) == 1
+    lines = _error_lines(capsys.readouterr().out)
+    assert "hit the per-test timeout" in lines["app/services/x.py"]
+    assert "runner fault" in lines["app/services/z.py"]
