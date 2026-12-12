@@ -42,7 +42,7 @@
       // unrecorded. async-await-in-loop wants the awaits collected, but running
       // them together would apply steps out of order against one database.
       {
-        "files": ["packages/cli/src/upgrades/runner.ts"],
+        "files": ["**/cli/src/upgrades/runner.ts"],
         "rules": ["react-doctor/async-await-in-loop"]
       },
       // The desktop app's bundled static pages (offline.html) load only in an
