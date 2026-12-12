@@ -133,29 +133,39 @@ async function asDevUser<T>(
   return (await res.json()) as T;
 }
 
-/** One failure per todo created since `since` whose title is one of `titles`. */
-async function todosTitled(
+/** Why the todos created since `since` break the assertion's todo expectations; [] when they hold. */
+async function todoFailures(
   apiUrl: string,
   email: string,
   since: Date,
-  titles: readonly string[],
+  assertion: ScenarioAssertion,
 ): Promise<string[]> {
-  if (titles.length === 0) return [];
+  if (!assertion.noTodosTitled && !assertion.createdTodos) return [];
   const todos = await asDevUser<TodoListResponse>(
     apiUrl,
     email,
     "GET",
     "/api/v1/todos?per_page=100",
   );
-  return todos.data
-    .filter(
-      (todo) =>
-        titles.includes(todo.title) && new Date(todo.created_at) >= since,
-    )
+  const created = todos.data.filter(
+    (todo) => new Date(todo.created_at) >= since,
+  );
+  const failures = created
+    .filter((todo) => assertion.noTodosTitled?.includes(todo.title))
     .map(
       (todo) =>
         `a todo titled ${JSON.stringify(todo.title)} was created at ${todo.created_at}`,
     );
+  if (assertion.createdTodos) {
+    const got = created.map((todo) => todo.title).sort();
+    const want = [...assertion.createdTodos].sort();
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      failures.push(
+        `expected todos created ${JSON.stringify(want)}, got ${JSON.stringify(got)}`,
+      );
+    }
+  }
+  return failures;
 }
 
 /**
@@ -371,15 +381,9 @@ export async function runScenario(
       );
       const turnEvents = transcript.getEvents().slice(before);
       for (const assertion of turn.expect ?? []) {
-        const todoFailures = await todosTitled(
-          apiUrl,
-          user.email,
-          runStartedAt,
-          assertion.noTodosTitled ?? [],
-        );
         for (const failure of [
           ...evaluateAssertion(turnEvents, assertion),
-          ...todoFailures,
+          ...(await todoFailures(apiUrl, user.email, runStartedAt, assertion)),
         ]) {
           failures.push(`turn ${index + 1} (${turnLabel(turn)}): ${failure}`);
         }

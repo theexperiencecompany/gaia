@@ -36,4 +36,6 @@ turns:
       - excludes: ["am-plain"]
       # The call as it stood never runs, even silently: no am-plain todo exists after the yes.
       - noTodosTitled: ["am-plain"]
+      # And the changed call ran exactly once.
+      - createdTodos: ["am-changed"]
       - noTakeBacks: true

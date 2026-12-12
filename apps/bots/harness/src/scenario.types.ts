@@ -62,6 +62,8 @@ export interface ScenarioAssertion {
    * after the turn settles: a call can run with nothing in the chat to show it.
    */
   noTodosTitled?: string[];
+  /** Exactly the titles of the todos created during this run, in any order. */
+  createdTodos?: string[];
 }
 
 /** One message of a {@link ScenarioTurn.burst}. */
