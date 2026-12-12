@@ -22,6 +22,8 @@ class PendingBriefItemDocument(UserScopedDocument):
     source_title: str
     conversation_id: str
     text: str
+    #: The question wait a held ASK stands for; the item goes once that wait is closed.
+    ask_wait_id: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 

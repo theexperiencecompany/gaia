@@ -15,7 +15,7 @@ from pymongo.errors import DuplicateKeyError
 import pytest
 import time_machine
 
-from app.constants.waits import QUESTION_TTL, WaitCondition, WaiterKind
+from app.constants.waits import ASK_CLAIM_LEASE, QUESTION_TTL, WaitCondition, WaiterKind
 from app.db.repositories.waits import WaitsRepository
 from app.models.wait_models import WaitKey, WaitUpdate
 
@@ -162,18 +162,45 @@ class TestFindQuestions:
             {"_id": ObjectId(WAIT_ID)}, {"$set": {"reply_to": "telegram:u"}}
         )
 
-    async def test_a_queued_ask_is_taken_by_the_write_that_marks_it_told(
+    async def test_a_queued_ask_is_claimed_for_the_batch_by_one_atomic_write_each(
         self, collection: MagicMock
     ) -> None:
         collection.find_one_and_update = AsyncMock(side_effect=[_raw(), None])
 
-        taken = await WaitsRepository().claim_announcements(USER)
+        taken = await WaitsRepository().claim_announcements(USER, "batch-1")
 
         assert [w.id for w in taken] == [WAIT_ID]
         [(filter_, update), _end] = (c.args for c in collection.find_one_and_update.await_args_list)
         assert filter_["user_id"] == USER
-        assert filter_["announcement"] == "pending"
-        assert update == {"$set": {"announcement": "sent"}}
+        assert filter_["_id"] == {"$nin": []}
+        pending, rerun, lapsed = filter_["$and"][1]["$or"]
+        assert pending == {"announcement": "pending"}
+        assert rerun == {"announcement": "claimed", "announcement_claimed_by": "batch-1"}
+        assert lapsed["announcement"] == "claimed"
+        assert lapsed["announcement_claimed_at"]["$lt"] == NOW - ASK_CLAIM_LEASE
+        assert update["$set"]["announcement"] == "claimed"
+        assert update["$set"]["announcement_claimed_by"] == "batch-1"
+        assert update["$set"]["announcement_claimed_at"] == NOW
+
+    async def test_a_claim_never_takes_the_same_ask_twice_in_one_batch(
+        self, collection: MagicMock
+    ) -> None:
+        """Its own claim matches the rerun clause, so each take must exclude what was taken."""
+        collection.find_one_and_update = AsyncMock(side_effect=[_raw(), None])
+
+        await WaitsRepository().claim_announcements(USER, "batch-1")
+
+        _first, second = (c.args[0] for c in collection.find_one_and_update.await_args_list)
+        assert second["_id"] == {"$nin": [ObjectId(WAIT_ID)]}
+
+    async def test_asks_the_user_was_told_are_marked_sent(self, collection: MagicMock) -> None:
+        collection.update_many = AsyncMock()
+
+        await WaitsRepository().mark_announced([WAIT_ID])
+
+        collection.update_many.assert_awaited_once_with(
+            {"_id": {"$in": [ObjectId(WAIT_ID)]}}, {"$set": {"announcement": "sent"}}
+        )
 
     async def test_asks_a_failed_batch_took_are_queued_again(self, collection: MagicMock) -> None:
         collection.update_many = AsyncMock()

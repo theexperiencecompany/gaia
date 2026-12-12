@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pymongo.errors import DuplicateKeyError
 
 from app.constants.waits import (
+    ASK_CLAIM_LEASE,
     RESUME_WAITER_LEASE,
     WAIT_TTL,
     AskAnnouncement,
@@ -108,25 +109,57 @@ class WaitsRepository(UserScopedRepository[WaitDocument, WaitUpdate]):
         )
         return queued is not None
 
-    async def claim_announcements(self, user_id: str) -> list[WaitDocument]:
-        """Take every live ask queued for the user, oldest first, marking each told as it is taken.
+    async def claim_announcements(self, user_id: str, batch_id: str) -> list[WaitDocument]:
+        """Take every live ask queued for the user, oldest first, for the batch to tell.
 
         One document at a time, each by its own atomic write: an ask queued while the rest
-        are taken stays queued for the next batch instead of being marked told unseen.
+        are taken stays queued for the next batch. A claim past ASK_CLAIM_LEASE is up for
+        taking again, so a batch that died holding asks loses none.
         """
         claimed: list[WaitDocument] = []
         while (
             wait := await self._apply_raw_update(
                 {
                     "user_id": user_id,
-                    "announcement": AskAnnouncement.PENDING.value,
-                    "$or": _live_by_condition(),
+                    "_id": {"$nin": [self._id_value(wait.id) for wait in claimed]},
+                    "$and": [
+                        {"$or": _live_by_condition()},
+                        {
+                            "$or": [
+                                {"announcement": AskAnnouncement.PENDING.value},
+                                # A job ARQ reran after a restart takes back what it held.
+                                {
+                                    "announcement": AskAnnouncement.CLAIMED.value,
+                                    "announcement_claimed_by": batch_id,
+                                },
+                                {
+                                    "announcement": AskAnnouncement.CLAIMED.value,
+                                    "announcement_claimed_at": {
+                                        "$lt": datetime.now(UTC) - ASK_CLAIM_LEASE
+                                    },
+                                },
+                            ]
+                        },
+                    ],
                 },
-                {"$set": {"announcement": AskAnnouncement.SENT.value}},
+                {
+                    "$set": {
+                        "announcement": AskAnnouncement.CLAIMED.value,
+                        "announcement_claimed_by": batch_id,
+                        "announcement_claimed_at": datetime.now(UTC),
+                    }
+                },
             )
         ) is not None:
             claimed.append(wait)
         return sorted(claimed, key=lambda wait: wait.created_at)
+
+    async def mark_announced(self, wait_ids: Sequence[str]) -> None:
+        """Record that the user was told these asks, or that the brief carries them."""
+        await self._raw_collection().update_many(
+            {"_id": {"$in": [self._id_value(wait_id) for wait_id in wait_ids]}},
+            {"$set": {"announcement": AskAnnouncement.SENT.value}},
+        )
 
     async def release_announcements(self, wait_ids: Sequence[str]) -> None:
         """Queue claimed asks again after the batch that took them failed to tell the user."""

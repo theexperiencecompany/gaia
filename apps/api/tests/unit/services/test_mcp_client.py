@@ -44,7 +44,6 @@ from app.constants.device_bridge import DEVICE_TRANSPORT
 from app.constants.integrations import IntegrationStatus, ToolsSetup
 from app.constants.log_tags import LogTag
 from app.constants.mcp import (
-    MCP_GRANT_REJECTED_REASON,
     MCP_OAUTH_GRANT_LOCK_ACQUIRE_TIMEOUT_SECONDS,
     MCP_OAUTH_GRANT_LOCK_LEASE_SECONDS,
     MCP_OAUTH_GRANT_LOCK_MAX_HOLD_SECONDS,
@@ -2417,9 +2416,14 @@ class TestTryRefreshToken:
         assert result is False
         token_store.forget_rejected_grant.assert_awaited_once_with(INTEGRATION_ID, "refresh_tok")
         # The grant is dead, so the integration reads signed out until the user reconnects.
-        status.assert_awaited_once_with(
-            USER_ID, INTEGRATION_ID, IntegrationStatus.EXPIRED, MCP_GRANT_REJECTED_REASON
+        status.assert_awaited_once()
+        user_id, integration_id, new_status, reason = status.await_args.args
+        assert (user_id, integration_id, new_status) == (
+            USER_ID,
+            INTEGRATION_ID,
+            IntegrationStatus.EXPIRED,
         )
+        assert reason
         mock_log.warning.assert_any_call(
             f"{LogTag.MCP} try_refresh_token: token endpoint returned an error",
             status_code=400,

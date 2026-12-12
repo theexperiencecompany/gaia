@@ -389,8 +389,8 @@ async def test_a_question_asked_in_a_todos_chat_reaches_the_chat_app_once_answer
     # A run resumed after a crash replays the same ask call.
     for _ in range(2):
         await notify_question_pending(asked)
-    await deliver_ask_batch({}, str(LINKED_OID))
-    await deliver_ask_batch({}, str(LINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
     link = f"[Open the chat]({FILE_LINKS.conversation_page(todo_chat)})"
     assert [n["text"] for n in await _notices(mongo_db)] == [
@@ -411,7 +411,7 @@ async def test_a_question_for_a_user_with_no_chat_app_reaches_the_app_with_a_lin
     asked = await _asked(UNLINKED_OID, todo_chat)
 
     await notify_question_pending(asked)
-    await deliver_ask_batch({}, str(UNLINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(UNLINKED_OID))
 
     assert delivered.bot_messages == []
     (open_question,) = await wait_repository.find_open(
@@ -431,7 +431,7 @@ async def test_a_question_in_a_chat_its_bot_follows_sends_nothing_more(
     await _telegram_chat_its_bot_follows(conversations_collection, "conv-9")
 
     await notify_question_pending(await _asked(LINKED_OID, "conv-9"))
-    await deliver_ask_batch({}, str(LINKED_OID))
+    await deliver_ask_batch({"job_id": "test-batch"}, str(LINKED_OID))
 
     assert delivered.bot_messages == []
     assert delivered.pushes == []

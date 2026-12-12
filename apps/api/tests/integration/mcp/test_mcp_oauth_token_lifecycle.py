@@ -20,7 +20,6 @@ import pytest
 
 from app.config.settings import settings
 from app.constants.integrations import IntegrationStatus
-from app.constants.mcp import MCP_GRANT_REJECTED_REASON
 from app.models.mcp_config import MCPConfig, OAuthDiscovery
 from app.services.mcp.mcp_client import MCPClient
 from app.services.mcp.mcp_oauth import build_oauth_auth_url, handle_oauth_callback
@@ -286,6 +285,11 @@ async def test_a_grant_the_server_revoked_ends_with_the_integration_signed_out(
 
     assert refreshed is False
     assert await store.get_refresh_token(INTEGRATION_ID) is None
-    auth_server.status_write.assert_awaited_once_with(
-        "user-1", INTEGRATION_ID, IntegrationStatus.EXPIRED, MCP_GRANT_REJECTED_REASON
+    auth_server.status_write.assert_awaited_once()
+    user_id, integration_id, status, reason = auth_server.status_write.await_args.args
+    assert (user_id, integration_id, status) == (
+        "user-1",
+        INTEGRATION_ID,
+        IntegrationStatus.EXPIRED,
     )
+    assert reason

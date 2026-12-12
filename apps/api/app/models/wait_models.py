@@ -37,6 +37,9 @@ class WaitDocument(UserScopedDocument):
     reply_to: str | None = None
     #: Set once a question is queued for the user; it stays through repeat asks, so one wait is told once.
     announcement: AskAnnouncement | None = None
+    #: The ask batch holding this ask and since when, while its announcement is claimed.
+    announcement_claimed_by: str | None = None
+    announcement_claimed_at: datetime | None = None
 
 
 class WaitUpdate(BaseModel):

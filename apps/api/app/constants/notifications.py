@@ -59,6 +59,9 @@ ASK_BATCH_WINDOW: Final = timedelta(minutes=5)
 #: The worker job that sends a user's gathered asks, and the prefix of the key marking one waiting.
 ASK_BATCH_TASK: Final = "deliver_ask_batch"
 ASK_BATCH_SCHEDULED_KEY_PREFIX: Final = "ask-batch-scheduled:"
+#: Tries of an ask batch whose message failed to go out, and the first wait between them (it doubles).
+ASK_BATCH_MAX_TRIES: Final = 4
+ASK_BATCH_RETRY_DELAY: Final = timedelta(minutes=2)
 #: A scheduled mark outlives its job by this much, so a lost job cannot silence the user's asks for good.
 ASK_BATCH_SCHEDULED_MARGIN: Final = timedelta(minutes=5)
 #: Where a user's browser asks wait for the batch, and how long one waits before it lapses.

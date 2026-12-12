@@ -12,6 +12,7 @@ from app.constants.delivery_alerts import (
 from app.constants.email import SIGNUP_EMAIL_TASK
 from app.constants.mcp import RENEW_MCP_GRANT_TASK
 from app.constants.notifications import (
+    ASK_BATCH_MAX_TRIES,
     ASK_BATCH_TASK,
     DEFERRED_CHAT_MESSAGE_TASK,
 )
@@ -150,7 +151,9 @@ _resume_waiter = func(
     arq_task(resume_waiter), name=RESUME_WAITER_TASK, max_tries=RESUME_WAITER_MAX_TRIES
 )
 # Named from the constant the ask queue enqueues by.
-_deliver_ask_batch = func(arq_task(deliver_ask_batch), name=ASK_BATCH_TASK)
+_deliver_ask_batch = func(
+    arq_task(deliver_ask_batch), name=ASK_BATCH_TASK, max_tries=ASK_BATCH_MAX_TRIES
+)
 _resume_tracked_todo = arq_task(resume_tracked_todo)
 _continue_executor_run = arq_task(continue_executor_run)
 _continue_tracked_todo = arq_task(continue_tracked_todo)

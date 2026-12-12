@@ -14,6 +14,7 @@ from app.services.briefing.candidates.app_names import integration_name
 from app.services.briefing.formats import opening_line
 from app.services.briefing.held import held_text
 from app.services.todos.inbox_desk import INBOX_DESK_REF
+from app.utils.artifact_utils import FILE_LINKS
 
 
 async def held_candidates(
@@ -48,6 +49,10 @@ async def held_candidates(
                 app=GAIA_APP_NAME,
                 state=ItemState.NOTE,
                 title=held_text(doc),
+                # A held question links the run that asked it, where it is answered.
+                url=FILE_LINKS.conversation_page(doc.conversation_id)
+                if doc.source is BriefItemSource.ASK
+                else None,
                 # Only a workflow result is held from a run that succeeded; a todo run's report says itself how it went.
                 outcome=BriefOutcome.FINISHED if doc.source is BriefItemSource.WORKFLOW else None,
             )

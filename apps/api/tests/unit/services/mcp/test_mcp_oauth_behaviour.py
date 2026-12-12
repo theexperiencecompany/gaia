@@ -1,6 +1,7 @@
 """MCP OAuth flow: exact client_id resolution errors, scope string, DCR request and callback side effects."""
 
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 import secrets
 from types import SimpleNamespace
@@ -401,6 +402,30 @@ class TestHandleOauthCallback:
         )
         flow.status.assert_awaited_once_with("user-1", INTEGRATION_ID, "connected")
         flow.connect.assert_awaited_once_with(INTEGRATION_ID)
+
+    @pytest.mark.regression
+    @respx.mock
+    async def test_the_new_tokens_and_connected_are_written_under_the_grant_lock_a_refresh_holds(
+        self, respx_mock: respx.MockRouter
+    ) -> None:
+        """A refresh that drops the old grant must finish marking it signed out before a reconnect lands."""
+        flow = _Callback()
+        events: list[str] = []
+
+        @asynccontextmanager
+        async def hold() -> AsyncIterator[bool]:
+            events.append("lock")
+            yield True
+            events.append("unlock")
+
+        flow.store.grant_lock.return_value.hold = hold
+        flow.store.store_oauth_tokens.side_effect = lambda **_: events.append("tokens")
+        flow.status.side_effect = lambda *_: events.append("connected")
+
+        await flow.run(respx_mock)
+
+        flow.store.grant_lock.assert_called_once_with(INTEGRATION_ID)
+        assert events == ["lock", "tokens", "connected", "unlock"]
 
     @respx.mock
     async def test_invalid_state_is_rejected_with_the_csrf_message(

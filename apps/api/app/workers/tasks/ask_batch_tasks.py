@@ -1,19 +1,23 @@
 """Tell a user everything GAIA's own work is waiting on them for, as one message.
 
-A question, a browser step or a signed-out integration (its status reads expired) from a todo's or a workflow's run
-is queued when it is made (hil/notify.py). Once ASK_BATCH_WINDOW has passed, this job
-takes what is queued and sends it: each ask's own text, as the run wrote it, with its
-link, under one short heading. A question of a todo or workflow that reports in the brief
-is held for the brief instead. A sign-in and the question the run asked about it are one
-item, and an integration signed out is one item however many runs hit it.
+A question, a browser step or a signed-out integration (its status reads expired) from a
+todo's or a workflow's run is queued when it is made (hil/notify.py). Once ASK_BATCH_WINDOW
+has passed, this job takes what is queued and sends it: each ask's own text, as the run
+wrote it, with its link, under one short heading. A question of a todo or workflow that
+reports in the brief is held for the brief instead. A sign-in and the question the run
+asked about it are one item, and an integration signed out is one item however many runs
+hit it.
 """
 
-from collections.abc import Mapping
 from dataclasses import dataclass
+
+from arq import Retry
 
 from app.config.settings import settings
 from app.constants.briefing import BriefItemSource
 from app.constants.notifications import (
+    ASK_BATCH_MAX_TRIES,
+    ASK_BATCH_RETRY_DELAY,
     ASK_CHAT_LINK_LABEL,
     ASK_SIGN_IN_LINE,
     ASK_SIGN_IN_LINK_LABEL,
@@ -29,12 +33,15 @@ from app.db.repositories.waits import wait_repository
 from app.db.repositories.workflows import workflow_repository
 from app.models.notification.notification_models import (
     NotificationContent,
+    NotificationRecord,
     NotificationRequest,
     NotificationSourceEnum,
+    NotificationStatus,
     notification_id,
 )
 from app.models.wait_models import WaitDocument
 from app.services.briefing.held import HeldSource, brief_carries_today, hold_for_brief
+from app.services.browser.store import load_record
 from app.services.delivery.chat_channel import (
     ChatChannel,
     bot_chat_address,
@@ -50,7 +57,12 @@ from app.services.hil.notify import (
 from app.services.notification_service import notification_service
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.integration_links import integration_connect_path
+from app.workers.task_envelope import ArqJobContext
 from shared.py.wide_events import log
+
+
+class AskBatchUndeliveredError(RuntimeError):
+    """A channel the ask message was sent to failed, so the asks must be told again."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,31 +125,46 @@ def _message(asks: list[_Ask]) -> str:
     return f"{_heading(len(asks))}:\n\n{items}"
 
 
-async def deliver_ask_batch(_ctx: Mapping[str, object], user_id: str) -> str:
+async def deliver_ask_batch(ctx: ArqJobContext, user_id: str) -> str:
     """Send the user's queued asks as one message and hold the ones their todo reports in the brief.
 
-    Each ask is marked told by the write that takes it, so an ask queued meanwhile waits for
-    the next batch; a batch that fails queues what it took again.
+    The asks are claimed for this job and marked told only once the message went out. A failed
+    send queues them again and retries the job a few times, then lets the failure surface.
     """
+    batch_id = ctx["job_id"]
     await clear_ask_batch_mark(user_id)
-    taken = await wait_repository.claim_announcements(user_id)
-    handoffs = await pending_handoff_asks(user_id)
+    taken = await wait_repository.claim_announcements(user_id, batch_id)
     try:
-        sent, held = await _tell(user_id, taken, handoffs)
-    except Exception:
+        sent, held = await _tell(user_id, taken)
+    except Exception as failure:
         await wait_repository.release_announcements([wait.id for wait in taken])
-        raise
+        job_try = ctx.get("job_try", 1)
+        if job_try >= ASK_BATCH_MAX_TRIES:
+            raise
+        log.warning(
+            "hil.ask_batch_failed",
+            user_id=user_id,
+            error_type=type(failure).__name__,
+            error=str(failure),
+            job_try=job_try,
+        )
+        raise Retry(defer=ASK_BATCH_RETRY_DELAY * 2 ** (job_try - 1)) from failure
     return f"ask batch {user_id}: sent {sent}, held {held}"
 
 
-async def _tell(
-    user_id: str, taken: list[WaitDocument], handoffs: dict[str, PendingHandoffAsk]
-) -> tuple[int, int]:
+async def _tell(user_id: str, taken: list[WaitDocument]) -> tuple[int, int]:
     """Hold what reports in the brief, send the rest as one message; returns how many of each."""
+    handoffs = await _still_waiting(user_id, await pending_handoff_asks(user_id))
     integration_waits = await wait_repository.find_open(
         user_id, WaitCondition.INTEGRATION_CONNECTED
     )
-    questions = _unexplained_questions(taken, integration_waits)
+    sign_ins, covered = await _sign_in_asks(user_id, taken, integration_waits)
+    questions = [
+        wait
+        for wait in taken
+        if wait.condition is WaitCondition.QUESTION_ANSWERED
+        and (wait.waiter, wait.waiter_id) not in covered
+    ]
     owners = {wait.id: await _owner_of(wait) for wait in questions}
     reports_in_brief = any(
         owner and owner.delivery is WorkflowDelivery.BRIEF for owner in owners.values()
@@ -148,12 +175,24 @@ async def _tell(
         handoff = _handoff_about(wait, handoffs)
         ask = _handoff_ask(*handoff, wait) if handoff else _question_ask(wait)
         owner = owners[wait.id]
-        if reports_in_brief and owner and owner.delivery is WorkflowDelivery.BRIEF:
-            held_source = HeldSource(
-                BriefItemSource.ASK, wait.waiter_id, owner.title, wait.subject_id
+        # A browser step lapses within minutes: it never waits for the brief.
+        if (
+            reports_in_brief
+            and owner
+            and owner.delivery is WorkflowDelivery.BRIEF
+            and not ask.handoff_ids
+        ):
+            await hold_for_brief(
+                user_id,
+                HeldSource(
+                    BriefItemSource.ASK,
+                    wait.waiter_id,
+                    owner.title,
+                    wait.subject_id,
+                    ask_wait_id=wait.id,
+                ),
+                [ask.text],
             )
-            await hold_for_brief(user_id, held_source, [ask.text])
-            await clear_handoff_asks(user_id, list(ask.handoff_ids))
             held += 1
         else:
             asks.append(ask)
@@ -163,23 +202,27 @@ async def _tell(
         for handoff_id, handoff in handoffs.items()
         if handoff.conversation_id not in asked_about
     )
-    asks.extend(await _sign_in_asks(user_id, taken, integration_waits))
+    asks.extend(sign_ins)
     if asks:
         await _send(user_id, asks)
+    await wait_repository.mark_announced([wait.id for wait in taken])
     return len(asks), held
 
 
-def _unexplained_questions(
-    taken: list[WaitDocument], integration_waits: list[WaitDocument]
-) -> list[WaitDocument]:
-    """Return the taken questions, less the ones a run asked about its own sign-in: the sign-in is that ask."""
-    waiters = {(wait.waiter, wait.waiter_id) for wait in integration_waits}
-    return [
-        wait
-        for wait in taken
-        if wait.condition is WaitCondition.QUESTION_ANSWERED
-        and (wait.waiter, wait.waiter_id) not in waiters
-    ]
+async def _still_waiting(
+    user_id: str, handoffs: dict[str, PendingHandoffAsk]
+) -> dict[str, PendingHandoffAsk]:
+    """Return the queued browser steps the user still has to take; drop the ones they finished or stopped."""
+    waiting: dict[str, PendingHandoffAsk] = {}
+    finished: list[str] = []
+    for handoff_id, handoff in handoffs.items():
+        record = await load_record(handoff.conversation_id)
+        if record and record.handoff and record.handoff.handoff_id == handoff_id:
+            waiting[handoff_id] = handoff
+        else:
+            finished.append(handoff_id)
+    await clear_handoff_asks(user_id, finished)
+    return waiting
 
 
 def _handoff_about(
@@ -196,19 +239,35 @@ def _handoff_about(
 
 
 async def _sign_in_asks(
-    user_id: str, taken: list[WaitDocument], told_before: list[WaitDocument]
-) -> list[_Ask]:
-    """Return one ask for each integration that reads signed out and was not told already, however many runs hit it."""
+    user_id: str, taken: list[WaitDocument], integration_waits: list[WaitDocument]
+) -> tuple[list[_Ask], set[tuple[WaiterKind, str]]]:
+    """Return one ask for each integration newly signed out, and the waiters whose sign-in is told.
+
+    An integration already told and still signed out is not told again, but its waiters' questions
+    about it are still covered. One that does not read signed out covers nothing.
+    """
     taken_ids = {wait.id for wait in taken}
-    told = {wait.subject_id for wait in told_before if wait.id not in taken_ids}
-    by_integration: dict[str, list[WaitDocument]] = {}
+    told = {wait.subject_id for wait in integration_waits if wait.id not in taken_ids}
+    fresh: dict[str, list[WaitDocument]] = {}
     for wait in taken:
         if wait.condition is WaitCondition.INTEGRATION_CONNECTED and wait.subject_id not in told:
-            by_integration.setdefault(wait.subject_id, []).append(wait)
-    return [
-        _sign_in_ask(waits)
-        for integration_id, waits in by_integration.items()
+            fresh.setdefault(wait.subject_id, []).append(wait)
+    signed_out = {
+        integration_id
+        for integration_id in {*told, *fresh}
         if await user_integration_repository.is_expired(user_id, integration_id)
+    }
+    covered = {
+        (wait.waiter, wait.waiter_id) for wait in integration_waits if wait.subject_id in signed_out
+    }
+    return [_sign_in_ask(waits) for key, waits in fresh.items() if key in signed_out], covered
+
+
+def _failed_channels(record: NotificationRecord) -> list[str]:
+    return [
+        channel.channel_type
+        for channel in record.channels
+        if channel.status is NotificationStatus.FAILED and not channel.skipped
     ]
 
 
@@ -222,8 +281,9 @@ async def _send(user_id: str, asks: list[_Ask]) -> None:
                 await wait_repository.address(
                     wait.id, reply_to=bot_chat_address(chat.source, user_id)
                 )
-    ids = sorted([*(wait.id for wait in waits), *(id_ for ask in asks for id_ in ask.handoff_ids)])
-    await notification_service.notify(
+    handoff_ids = [id_ for ask in asks for id_ in ask.handoff_ids]
+    ids = sorted([*(wait.id for wait in waits), *handoff_ids])
+    notified = await notification_service.notify(
         NotificationRequest(
             id=notification_id(user_id, "ask_batch", ",".join(ids)),
             user_id=user_id,
@@ -235,11 +295,11 @@ async def _send(user_id: str, asks: list[_Ask]) -> None:
             message=_message(asks),
             # A browser step lapses within minutes: quiet hours must not hold it.
             message_class=(
-                ProactiveMessageClass.EXPIRING
-                if any(ask.handoff_ids for ask in asks)
-                else ProactiveMessageClass.ROUTINE
+                ProactiveMessageClass.EXPIRING if handoff_ids else ProactiveMessageClass.ROUTINE
             ),
         )
     )
-    await clear_handoff_asks(user_id, [id_ for ask in asks for id_ in ask.handoff_ids])
+    if failed := _failed_channels(notified.record):
+        raise AskBatchUndeliveredError(f"{', '.join(failed)} failed to deliver {len(asks)} asks")
+    await clear_handoff_asks(user_id, handoff_ids)
     log.info("hil.ask_batch_sent", user_id=user_id, asks=len(asks))
