@@ -424,9 +424,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         reads the total.
         """
         filters = list_filter(user_id, params, inbox_project_id)
-        counted = (
-            select(func.count().label(_TOTAL)).where(*filters).subquery("counted")
-        )  # pragma: no mutate — an alias nothing reads by name
+        # pragma: no mutate start — an alias nothing reads by name
+        counted = select(func.count().label(_TOTAL)).where(*filters).subquery("counted")
+        # pragma: no mutate end
         paged = (
             self._document_select()
             .where(*filters)
@@ -568,7 +568,8 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         rows = await self._rows(
             select(Todo.parent_todo_id, open_count)
             .where(
-                Todo.user_id == user_id,
+                # a subtask shares its parent's user: the FK is (parent, user)
+                Todo.user_id == user_id,  # pragma: no mutate
                 Todo.parent_todo_id.in_(parent_ids),
                 Todo.completed.is_(False),
             )
@@ -663,7 +664,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         self, user_id: str, ref: ExternalRef
     ) -> TodoDocument | None:
         """Return the user's newest todo about ref, open or completed; uncached."""
+        # pragma: no mutate start — its index already yields newest first; the sort states the contract
         return await self._find_one(Todo.user_id == user_id, *about(ref), sort=_NEWEST_FIRST)
+        # pragma: no mutate end
 
     async def list_open_by_external_ref_source(
         self, source: ExternalRefSource

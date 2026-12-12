@@ -1474,6 +1474,19 @@ class TestStandingPermissions:
             id=bo.id,
         ) == [(bo.id, "same-id")]
 
+    async def test_granting_takes_turns_on_the_users_row(self, repo, new_user, pg_engine):
+        user = await repo.create(new_user())
+
+        waited = await _held_back_by_a_row_share(
+            pg_engine,
+            user.id,
+            lambda: repo.add_standing_permission(
+                user.id, _permission("p", "send", datetime.now(UTC))
+            ),
+        )
+
+        assert waited
+
     async def test_revoking_takes_turns_on_the_users_row(self, repo, new_user, pg_engine):
         user = await repo.create(new_user())
         await repo.add_standing_permission(user.id, _permission("p", "send", datetime.now(UTC)))
