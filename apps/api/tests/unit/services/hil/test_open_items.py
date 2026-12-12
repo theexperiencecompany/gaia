@@ -213,19 +213,20 @@ class TestAPlainReply:
 
         assert [c.args[0] for c in seams.decide.await_args_list] == ["ap1", "ap3"]
 
-    @pytest.mark.parametrize("message", ["yes to both", "yes"])
-    async def test_a_yes_to_every_item_approves_each(self, seams: Seams, message: str) -> None:
-        with _waiting(_row("ap1"), _row("ap2")):
-            await answer_plain_reply(CHAT, USER, message)
-
-        assert [(c.args[0], c.kwargs["kind"]) for c in seams.decide.await_args_list] == [
-            ("ap1", "approve"),
-            ("ap2", "approve"),
-        ]
-
-    async def test_a_no_to_every_item_tells_the_turn_each_it_declined(self, seams: Seams) -> None:
+    @pytest.mark.regression
+    @pytest.mark.parametrize("message", ["yes", "no", "yes to both", "no to all"])
+    async def test_a_decision_naming_no_number_with_several_approvals_open_is_left_to_the_ai(
+        self, seams: Seams, message: str
+    ) -> None:
+        """Regression: a yes after "yes but call it X" approved the superseded call beside its redo."""
         with _waiting(_row("ap1"), _row("ap2", "Set briefing schedule")):
-            answer = await answer_plain_reply(CHAT, USER, "no to all")
+            assert await answer_plain_reply(CHAT, USER, message) is None
+
+        seams.decide.assert_not_awaited()
+
+    async def test_two_numbered_noes_tell_the_turn_each_it_declined(self, seams: Seams) -> None:
+        with _waiting(_row("ap1"), _row("ap2", "Set briefing schedule")):
+            answer = await answer_plain_reply(CHAT, USER, "1 no 2 no")
 
         assert answer == PlainReplyAnswer(
             turn_fact=INSTANT_DENY_FACT.format(

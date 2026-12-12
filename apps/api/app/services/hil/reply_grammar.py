@@ -1,7 +1,8 @@
 """Read a reply that is only plain decisions, with no model.
 
-The instant path (open_items.py) decides such a reply in code: "yes", "no to all", "1 yes 2 no",
-"yes 1 and 3". The gate reads a bare yes or no too. Anything else is the chat agent's to read.
+The instant path (open_items.py) decides such a reply in code: "1 yes 2 no", "yes 1 and 3", and
+"yes" or "no to all" while one approval is open. The gate reads a bare yes or no too. Anything else
+is the chat agent's to read.
 """
 
 from dataclasses import dataclass
@@ -26,7 +27,7 @@ def read_plain_reply(message: str) -> ApprovalDecision | None:
 
 @dataclass(frozen=True)
 class PlainDecisions:
-    """A reply made only of decisions: one for every open approval, or one per number the user saw."""
+    """A reply made only of decisions: one naming no number, or one per number the user saw."""
 
     every: ApprovalDecision | None = None
     numbered: tuple[tuple[int, ApprovalDecision], ...] = ()
