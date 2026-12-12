@@ -293,6 +293,13 @@ CLEAN: list[tuple[str, dict[str, object]]] = [
     ("short_link:denied", {**WEB_SERVER, "target_type": "todo_deliverable", "reason": "forbidden"}),
     ("short_link:rotated", {**WEB, "target_type": "todo_deliverable", "access": "owner"}),
     ("short_link:revoked", {**WEB, "target_type": "todo_deliverable", "reason": "owner"}),
+    ("connected_app:consent_declined", {**WEB, "registration": "dcr"}),
+    (
+        "connected_app:authorized",
+        {**WEB_SERVER, "registration": "dcr", "access": "read_write", "reauthorized": False},
+    ),
+    ("connected_app:access_narrowed", {**WEB, "registration": "dcr"}),
+    ("connected_app:revoked", {**WEB, "reason": "user"}),
     (
         "chat:message_submitted",
         {**BOT, "source": "telegram", "stream_id": "s-bot", "is_retry": False, "has_files": False},

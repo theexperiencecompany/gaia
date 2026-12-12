@@ -8,11 +8,20 @@ NOON_UTC = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 
 class ClockAtUtcPlusThree:
+    """A host three hours east of UTC: a naive reading is local, whatever the test machine's zone."""
+
     @staticmethod
     def now(tz: tzinfo | None = None) -> datetime:
         if tz is None:
             return (NOON_UTC + timedelta(hours=3)).replace(tzinfo=None)
         return NOON_UTC.astimezone(tz)
+
+    @staticmethod
+    def fromtimestamp(timestamp: float, tz: tzinfo | None = None) -> datetime:
+        instant = datetime.fromtimestamp(timestamp, UTC)
+        if tz is None:
+            return (instant + timedelta(hours=3)).replace(tzinfo=None)
+        return instant.astimezone(tz)
 
 
 class RotationRetryCache:

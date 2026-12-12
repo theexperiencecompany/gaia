@@ -15,6 +15,7 @@ from app.api.v1.middleware.client_type import (
     REQUEST_ORIGIN_HEADER,
     request_client_source,
 )
+from app.config.connected_apps import AuthorizationServerAddresses, authorization_server_addresses
 from app.config.settings import settings
 from app.config.workos import get_async_workos_client
 from app.constants.analytics import POSTHOG_PROVIDER_KEY, POSTHOG_SESSION_HEADER
@@ -27,6 +28,11 @@ from app.constants.auth import (
     WOS_SESSION_COOKIE,
     WOS_SESSION_MAX_AGE_SECONDS,
 )
+from app.constants.connected_apps import (
+    AUTHORIZATION_SERVER_PATHS,
+    CONNECTED_APP_AUTH_PROVIDER,
+    MCP_RESOURCE_PATH,
+)
 from app.constants.error_codes import NOT_AUTHENTICATED
 from app.constants.log_tags import LogTag
 from app.core.lazy_loader import providers
@@ -35,6 +41,7 @@ from app.db.repositories.users import user_repository
 from app.models.chat_models import ConversationSource
 from app.models.user_models import AuthenticatedUser
 from app.schemas.errors import ErrorEnvelope, error_response
+from app.services.connected_apps.access import resolve_access
 from app.services.turn_timings import TurnStep, turn_step
 from app.utils.auth_utils import (
     authenticate_workos_session,
@@ -60,6 +67,29 @@ def get_current_user(request: Request) -> AuthenticatedUser | None:
     """Return the authenticated user on request.state, or None."""
     user = getattr(request.state, "user", None)
     return user if isinstance(user, AuthenticatedUser) else None
+
+
+def is_mcp_path(path: str) -> bool:
+    """Whether path is the MCP resource; /api/v1/mcp is a different surface and never matches."""
+    return path == MCP_RESOURCE_PATH or path.startswith(f"{MCP_RESOURCE_PATH}/")
+
+
+def _bearer_challenge(
+    addresses: AuthorizationServerAddresses, *, token_presented: bool
+) -> Response:
+    """Answer an /mcp request without a usable bearer the way RFC 6750 and RFC 9728 want.
+
+    No error code when no token was sent. Unknown, expired, revoked and idle are one answer,
+    invalid_token: the app's move is the same, refresh and then re-authorize.
+    """
+    challenge = f'Bearer resource_metadata="{addresses.resource_metadata}"'
+    if token_presented:
+        challenge += ', error="invalid_token"'
+    return error_response(
+        401,
+        ErrorEnvelope(message="A connected app's access token is required", code=NOT_AUTHENTICATED),
+        headers={"WWW-Authenticate": challenge},
+    )
 
 
 #: Routes a third party calls on its own schedule, not a user's request.
@@ -188,6 +218,8 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             else (None if settings.deployment.local_auth else get_async_workos_client())
         )
         self.exclude_paths = exclude_paths or [
+            # The connected-apps OAuth endpoints authenticate the app themselves (client auth, PKCE).
+            *sorted(AUTHORIZATION_SERVER_PATHS),
             "/docs",
             "/redoc",
             "/openapi.json",
@@ -250,6 +282,7 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             "/api/v1/auth/login",
             "/api/v1/setup/status",
             "/api/v1/setup/catalog",
+            *AUTHORIZATION_SERVER_PATHS,
         }
         self._exclude_exact: set[str] = _exact_candidates.intersection(self.exclude_paths)
         # Everything else in exclude_paths is an intentional prefix (docs covers
@@ -279,6 +312,11 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         """Authenticate, then invoke the next handler. Refresh cookies on the way out."""
+        # Before the exclusions, the dev bypass and local mode: /mcp is only ever a connected
+        # app's bearer, in every deployment mode.
+        if is_mcp_path(request.url.path):
+            return await self._dispatch_connected_app(request, call_next)
+
         if self._is_excluded(request.url.path):
             self._publish_user(request)
             return await call_next(request)
@@ -393,6 +431,44 @@ class WorkOSAuthMiddleware(BaseHTTPMiddleware):
             impersonated=True,
         )
         request.state.authenticated = True
+
+    async def _dispatch_connected_app(
+        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Run an /mcp request as the user a connected app's access token names.
+
+        A preflight carries no credentials and passes; so does every request where no
+        authorization server runs, for the 404 the unmounted resource answers. A store
+        failure inside resolve_access raises, so an outage is a 5xx and never a 401 that
+        would make the app discard its tokens.
+        """
+        request.state.user = None
+        request.state.authenticated = False
+        request.state.connected_app = None
+        addresses = authorization_server_addresses()
+        if request.method == "OPTIONS" or addresses is None:
+            self._publish_user(request)
+            return await call_next(request)
+        auth_header = request.headers.get("Authorization", "")
+        if not auth_header.startswith("Bearer "):
+            return _bearer_challenge(addresses, token_presented=False)
+        caller = await resolve_access(auth_header.split(" ", 1)[1].strip())
+        if caller is None:
+            return _bearer_challenge(addresses, token_presented=True)
+        request.state.user = build_user_context(
+            caller.user, auth_provider=CONNECTED_APP_AUTH_PROVIDER
+        )
+        request.state.authenticated = True
+        request.state.connected_app = caller.principal
+        log.set(
+            connected_app={
+                "grant_id": caller.principal.grant_id,
+                "client_id": caller.principal.client_id,
+                "scopes": sorted(scope.value for scope in caller.principal.scopes),
+            }
+        )
+        self._publish_user(request)
+        return await call_next(request)
 
     async def _dispatch_dev_bypass(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]

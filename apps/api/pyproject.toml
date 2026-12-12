@@ -41,6 +41,7 @@ dependencies = [
   "genson>=1.4.0",
   "filetype>=1.2.0",
   "pgvector>=0.5.1",
+  "mcp>=1.30,<2",
 ]
 
 [tool.taskipy.tasks]

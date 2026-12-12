@@ -7,16 +7,20 @@ through gaia-sim, which runs the shared bot pipeline against the bot API route.
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+import hashlib
 from http import HTTPStatus
 import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import time
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 import httpx
@@ -114,6 +118,10 @@ class Stack:
             headers={DEV_USER_HEADER: self.email},
             timeout=HTTP_TIMEOUT_S,
         )
+
+    def root(self) -> httpx.Client:
+        """Return a client for the API's root routes as an outside app calls them: no user, no browser session."""
+        return httpx.Client(base_url=self.api_url, timeout=HTTP_TIMEOUT_S)
 
     def browser(self) -> dict[str, str]:
         """Return the headers the web app adds to every request: its PostHog session."""
@@ -586,3 +594,100 @@ def bot(stack: Stack, transcript: Path) -> None:
     )
     if result.returncode != 0:
         raise JourneyError(f"gaia-sim exited {result.returncode}: {result.stderr[-1000:]}")
+
+
+#: A public app the journey registers; its redirect URI only receives the code, nothing listens there.
+CONNECTED_APP_REDIRECT_URI = "http://127.0.0.1:53682/callback"
+CONNECTED_APP_SCOPES = "gaia:read gaia:write"
+
+
+def _pkce() -> tuple[str, str]:
+    """Return a PKCE verifier and its S256 challenge."""
+    verifier = secrets.token_urlsafe(48)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    return verifier, base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def _query_value(url: str, key: str) -> str:
+    values = parse_qs(urlsplit(url).query).get(key)
+    if not values:
+        raise JourneyError(f"{key} missing from {url}")
+    return values[0]
+
+
+def _consent_request(root: httpx.Client, client_id: str, challenge: str) -> str:
+    """Start an app's authorize request and return the consent request it parks."""
+    response = _expect(
+        root.get(
+            "/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": CONNECTED_APP_REDIRECT_URI,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "scope": CONNECTED_APP_SCOPES,
+                "state": "analytics-e2e",
+            },
+        ),
+        HTTPStatus.FOUND,
+    )
+    return _query_value(response.headers["location"], "request")
+
+
+def connected_app(stack: Stack) -> None:
+    """Connect an outside app: decline it once, approve read and write, let it take tokens, narrow it, disconnect it."""
+    with stack.root() as root, stack.client() as api:
+        registration = {
+            "client_name": "Analytics e2e app",
+            "redirect_uris": [CONNECTED_APP_REDIRECT_URI],
+            "token_endpoint_auth_method": "none",
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "scope": CONNECTED_APP_SCOPES,
+        }
+        client_id = _expect(root.post("/register", json=registration), HTTPStatus.CREATED).json()[
+            "client_id"
+        ]
+        verifier, challenge = _pkce()
+        declined = _consent_request(root, client_id, challenge)
+        _expect(
+            api.post(f"/connected-apps/consent/{declined}/decline", headers=stack.browser()),
+            HTTPStatus.OK,
+        )
+        approved = _consent_request(root, client_id, challenge)
+        redirect = _expect(
+            api.post(
+                "/connected-apps/approve",
+                json={"request_id": approved, "access": "read_write"},
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        ).json()["redirect_url"]
+        _expect(
+            root.post(
+                "/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "code": _query_value(redirect, "code"),
+                    "redirect_uri": CONNECTED_APP_REDIRECT_URI,
+                    "client_id": client_id,
+                    "code_verifier": verifier,
+                },
+            ),
+            HTTPStatus.OK,
+        )
+        grants = _expect(api.get("/connected-apps/grants", headers=stack.browser()), HTTPStatus.OK)
+        grant_id = grants.json()["apps"][0]["grant_id"]
+        _expect(
+            api.patch(
+                f"/connected-apps/grants/{grant_id}",
+                json={"access": "read"},
+                headers=stack.browser(),
+            ),
+            HTTPStatus.OK,
+        )
+        _expect(
+            api.delete(f"/connected-apps/grants/{grant_id}", headers=stack.browser()),
+            HTTPStatus.NO_CONTENT,
+        )

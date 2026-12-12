@@ -51,6 +51,38 @@ def test_every_app_module_imports_cleanly() -> None:
     assert not failures, "import failures:\n" + "\n".join(failures[:30])
 
 
+#: The only modules that speak the mcp library's authorization-server types; everything else
+#: speaks GAIA's own (ConnectedAppPrincipal, ConnectedAppAccess, the grant row).
+MCP_SERVER_AUTH_IMPORTERS = frozenset(
+    {
+        "app.api.authorization_server",
+        "app.config.connected_apps",
+        "app.services.connected_apps.provider",
+    }
+)
+
+
+def _imports_of(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(), filename=str(path))
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            names.add(node.module)
+    return names
+
+
+def test_mcp_server_auth_stays_behind_the_connected_apps_provider() -> None:
+    """import-linter squashes an external package to its root, so this fence lives here."""
+    importers: set[str] = set()
+    for path in _git_tracked_py_files():
+        if any(name.startswith("mcp.server.auth") for name in _imports_of(path)):
+            importers.add(".".join(path.relative_to(APP_DIR.parent).with_suffix("").parts))
+
+    assert importers == MCP_SERVER_AUTH_IMPORTERS
+
+
 def test_the_conversation_core_imports_without_settings() -> None:
     """The log, frames, reducer, verdict and the step on its ports never load settings, a database or LangGraph."""
     probe = (
