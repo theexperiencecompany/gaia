@@ -19,7 +19,7 @@ from scripts.migrate_conversations import CATCH_UP_NEEDED_EXIT, check, migrate_c
 from app.db.mongodb.indexes import UNMIGRATED_HEAD_KEYS, UNMIGRATED_HEAD_OPTIONS
 from app.db.repositories.conversation_migration_guard import refuse_unmigrated_conversations
 from app.utils.errors import UnmigratedConversationError
-from tests.helpers import worker_mongo_db_name
+from tests.helpers import close_motor_client, worker_mongo_db_name
 
 pytestmark = pytest.mark.usefixtures("entries_collection")
 
@@ -38,7 +38,7 @@ async def db(mongodb_url: str) -> AsyncIterator[AsyncIOMotorDatabase]:
     database = client[worker_mongo_db_name()]
     yield database
     await database[LEDGER].drop()
-    client.close()
+    close_motor_client(client)
 
 
 async def _legacy(raw_collection: AsyncIOMotorCollection, **message: object) -> str:
