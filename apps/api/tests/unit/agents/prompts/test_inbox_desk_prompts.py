@@ -935,7 +935,9 @@ def test_the_thread_contract_keeps_an_action_todo_undrafted_until_the_thread_sho
     guidance = _thread_guidance()
 
     assert f"{ACTION_NEEDED_LABEL} (the user must act themselves" in guidance
-    assert f"An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up" in guidance
+    assert f"An {ACTION_NEEDED_LABEL} todo gets no reply draft and no follow-up nudge" in guidance
+    # The preparation rule drafts a reply only when one is owed, so the two never disagree.
+    assert "a reply draft only when a reply is owed" in guidance
 
 
 @pytest.mark.regression

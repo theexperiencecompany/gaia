@@ -584,7 +584,7 @@ EMAIL_TODO_ACCESS_RULE = (
     "site the work needs. Finish it yourself only when you are signed in to all of them and the "
     "work is low-stakes and reversible (reading, drafting, filing something the user can undo); "
     "payments, deletions, sending as the user and anything irreversible are never finished alone. "
-    "Otherwise prepare it: save the draft, collect the facts it needs, and write in Current State "
+    "Otherwise prepare it: collect the facts and steps it needs (and a reply draft only when a reply is owed), and write in Current State "
     "what blocks it (signed out of a site, a fact only the user has, a decision), then ask_user "
     "ONE question naming that block and what you prepared. Never open a live browser or send the "
     "user to sign in somewhere to continue an email todo: a missing sign-in is the block you report."
@@ -602,7 +602,7 @@ GMAIL_THREAD_RUN_GUIDANCE = f"""EMAIL THREAD: this todo owns Gmail thread {{ref_
 - Your schedule woke you, so a follow-up is due: if the user sent the last message and is still waiting, draft a nudge and record it in Current State, unless Current State says the user discarded the nudge for it.
 - One live draft per thread: before saving a draft, delete the one named in Current State while the thread still has it (GMAIL_DELETE_DRAFT with its draft_id), then record the new id, the date you saved it and its exact Gmail subject there.
 - Whenever a reply thread stays open, set the next check with update_tracked_todo scheduled_at: 3 business days out for {WAITING_FOR_REPLY_LABEL} with waiting_on='event' (the thread watch wakes you; this is the backup), 2 for {NEEDS_REPLY_LABEL} with waiting_on='time' once it has a draft or waits on a fact only the user has; a {NEEDS_REPLY_LABEL} thread that still has neither (a draft call failed) is checked again in '30m', so a missing draft is never left for days.
-- An {ACTION_NEEDED_LABEL} todo gets no draft and no follow-up: complete it when the thread shows the action done (a later "payment successful"), otherwise leave it for the user with its next check 3 business days out (waiting_on='event').
+- An {ACTION_NEEDED_LABEL} todo gets no reply draft and no follow-up nudge, since nobody awaits a reply (the work the email asks for follows the access rule above). Complete it when the thread shows the action done (a later "payment successful"), otherwise leave it for the user with its next check 3 business days out (waiting_on='event').
 - Everything is answered and nobody is waiting: delete your draft while the thread still has it, then complete_tracked_todo.
 {EMAIL_TODO_ACCESS_RULE}
 Your final report is {INBOX_MAIL_ALERT_FORM} only when the user has to act before the desk's next briefing (its time is in this prompt when the desk is this todo's parent, otherwise the next morning): someone needs an answer today, a time they were offered is about to pass, a deadline moved up. News alone, like an answer they were waiting on, waits for the briefing, and so does anything that arrives at night and can be handled in the morning. Otherwise your report is only that nothing needs the user now: the briefing lists this thread while it stays open, nudge and draft included. {NOTHING_FOR_USER_FINISH}

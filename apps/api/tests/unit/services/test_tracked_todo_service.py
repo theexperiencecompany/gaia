@@ -25,6 +25,7 @@ from app.constants.todos import (
     CANVAS_EVIDENCE_SECTION,
     CANVAS_SECTIONS,
     GAIA_TRACKED_LABEL,
+    MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
@@ -261,6 +262,17 @@ class TestAnEmailTodoActsWhenItCanFinish:
         assert first_check == datetime(
             2026, 10, 14, 8, slot_minute(user_clock.id), tzinfo=ZoneInfo(_KOLKATA)
         )
+
+    @time_machine.travel(_MORNING, tick=False)
+    async def test_a_deadline_beyond_the_next_check_limit_is_checked_at_the_limit(
+        self, mock_repo, mock_deps, watch, user_clock
+    ):
+        """Regression: a renewal due next month overwrote the check with a date require_open_state refuses."""
+        deadline = _MORNING + MAX_NEXT_CHECK_AHEAD + timedelta(days=20)
+
+        first_check = await self._first_check(mock_deps, due_date=deadline)
+
+        assert first_check == _MORNING + MAX_NEXT_CHECK_AHEAD
 
     @time_machine.travel(_MORNING, tick=False)
     async def test_a_deadline_that_is_this_instant_is_not_ahead(

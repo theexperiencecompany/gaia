@@ -26,6 +26,7 @@ from app.constants.todos import (
     CANVAS_STANDING_RULES_SECTION,
     EXECUTE_TRACKED_TODO_TASK,
     GAIA_TRACKED_LABEL,
+    MAX_NEXT_CHECK_AHEAD,
     REOPEN_CLEARED_SCHEDULE_FIELDS,
     REOPEN_RESET_COUNTERS,
     SUB_TODO_PARENT_WAKE_DELAY,
@@ -289,7 +290,7 @@ async def _action_needed_first_check(
 ) -> TodoUpdate:
     """Return the schedule with an action-needed email todo's first check set by the email, never a guessed hour.
 
-    The email's own deadline when it is still ahead, otherwise the next brief, which
+    The email's own deadline when it is still ahead (looked at again by the next-check limit when it is further out), otherwise the next brief, which
     lists the todo. Any other todo, and a user with no brief, keeps the schedule it came with.
     """
     if (
@@ -300,7 +301,9 @@ async def _action_needed_first_check(
         return schedule
     deadline = schedule.due_date
     if deadline is not None and deadline > now:
-        return schedule.model_copy(update={"scheduled_at": deadline})
+        return schedule.model_copy(
+            update={"scheduled_at": min(deadline, now + MAX_NEXT_CHECK_AHEAD)}
+        )
     user = await user_repository.get(user_id)
     if user is None:
         raise LookupError(f"Cannot schedule an email todo for unknown user {user_id}")

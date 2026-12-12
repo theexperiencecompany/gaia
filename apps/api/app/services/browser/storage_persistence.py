@@ -87,6 +87,12 @@ async def last_login_saved_on(user_id: str, domain: str) -> datetime | None:
     )
 
 
+async def login_saved_on_for_loading(user_id: str, domain: str) -> datetime | None:
+    """Return when the login a load for domain would seed was saved (domain or a parent), or None when it has none."""
+    record = await _saved_profile_for(user_id, domain)
+    return record.updated_at if record else None
+
+
 async def load_storage_state(user_id: str, domain: str | None) -> StorageState | None:
     """Load and decrypt the saved storage_state for user_id+domain, or the nearest parent domain.
 

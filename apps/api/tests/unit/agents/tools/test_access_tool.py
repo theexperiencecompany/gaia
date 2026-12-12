@@ -22,7 +22,7 @@ SAVED = datetime(2026, 12, 1, 9, 30, tzinfo=UTC)
 async def _ask(target: str, *, records: list, saved: datetime | None = None) -> str:
     with (
         patch(f"{TOOL}.get_user_integration_records", AsyncMock(return_value=records)),
-        patch(f"{TOOL}.last_login_saved_on", AsyncMock(return_value=saved)),
+        patch(f"{TOOL}.login_saved_on_for_loading", AsyncMock(return_value=saved)),
     ):
         answer = await check_access.ainvoke({"site_or_integration": target}, CONFIG)
     return answer
@@ -34,7 +34,7 @@ class TestAConnectedApp:
 
         answer = await _ask("gmail", records=[record])
 
-        assert "connected" in answer.lower() and "cannot" not in answer.lower()
+        assert answer.startswith("Gmail is connected") and "cannot" not in answer.lower()
 
     @pytest.mark.parametrize("status", [IntegrationStatus.EXPIRED, IntegrationStatus.CREATED])
     async def test_a_signed_out_or_never_signed_in_integration_cannot_be_used(
@@ -74,18 +74,30 @@ class TestHowTheTargetIsRead:
     async def test_the_records_and_the_login_are_the_users_own(self) -> None:
         with (
             patch(f"{TOOL}.get_user_integration_records", AsyncMock(return_value=[])) as records,
-            patch(f"{TOOL}.last_login_saved_on", AsyncMock(return_value=None)) as login,
+            patch(f"{TOOL}.login_saved_on_for_loading", AsyncMock(return_value=None)) as login,
         ):
             await check_access.ainvoke({"site_or_integration": "gmail"}, CONFIG)
             await check_access.ainvoke({"site_or_integration": "example.com"}, CONFIG)
 
-        records.assert_awaited_once_with(USER_ID)
+        records.assert_awaited_with(USER_ID)
         login.assert_awaited_once_with(USER_ID, "example.com")
 
     async def test_a_target_that_names_nothing_is_the_models_to_correct(self) -> None:
         answer = await _ask("", records=[])
 
         assert "neither a connected app nor a website" in answer
+
+
+class TestACustomApp:
+    async def test_a_connected_custom_app_is_found_by_its_id(self) -> None:
+        """Regression: custom MCP apps live only in the user's records and fell through to the website lookup."""
+        record = make_integration_record(
+            user_id=USER_ID, integration_id="3f9c1a2e-7b44-4d0a-9a51-2c8e5b6d7f10"
+        )
+
+        answer = await _ask("3f9c1a2e-7b44-4d0a-9a51-2c8e5b6d7f10", records=[record])
+
+        assert answer.startswith("3f9c1a2e-7b44-4d0a-9a51-2c8e5b6d7f10 is connected")
 
 
 class TestASite:
@@ -102,7 +114,7 @@ class TestASite:
     async def test_a_url_is_read_as_its_site(self) -> None:
         with (
             patch(f"{TOOL}.get_user_integration_records", AsyncMock(return_value=[])),
-            patch(f"{TOOL}.last_login_saved_on", AsyncMock(return_value=SAVED)) as login,
+            patch(f"{TOOL}.login_saved_on_for_loading", AsyncMock(return_value=SAVED)) as login,
         ):
             await check_access.ainvoke(
                 {"site_or_integration": "https://www.cloud.google.com/iam"}, CONFIG

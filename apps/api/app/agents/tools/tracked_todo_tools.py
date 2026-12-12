@@ -451,12 +451,14 @@ async def create_tracked_todo(
     ) as refused:
         return _refused_create_text(refused, user_tz_name)
 
-    if planned.first_fire:
-        schedule_error = await _schedule_execution_after_create(created.todo.id, planned.first_fire)
+    # The service may have moved the first check (an email's own deadline); queue the saved one.
+    first_fire = created.todo.scheduled_at if planned.first_fire else None
+    if first_fire:
+        schedule_error = await _schedule_execution_after_create(created.todo.id, first_fire)
         if schedule_error:
             return schedule_error
 
-    return format_create_output(created, planned.first_fire, user_tz_name, planned.notes)
+    return format_create_output(created, first_fire, user_tz_name, planned.notes)
 
 
 @tool
