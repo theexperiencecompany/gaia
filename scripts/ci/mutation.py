@@ -444,6 +444,15 @@ def _compact(value: object) -> str:
     return json.dumps(value, separators=(",", ":"))
 
 
+def _planned_group() -> str:
+    """Return this shard's group from the plan file detect uploaded, empty when there is none."""
+    plan, label = os.environ.get("MUTATION_PLAN"), os.environ.get("SHARD_LABEL")
+    if not plan or not label or not Path(plan).is_file():
+        return ""
+    groups: dict[str, str] = json.loads(Path(plan).read_text())
+    return groups[label]
+
+
 def _say(*lines: str) -> None:
     for line in lines:
         print(line, file=sys.stderr, flush=True)
@@ -874,10 +883,12 @@ def cmd_plan(_args: list[str]) -> int:
     shards = pack(entries)
     include = [shard.matrix_entry(n, len(shards)) for n, shard in enumerate(shards, start=1)]
     # The label alone is the matrix value, so the job row reads `mutation
-    # (<label>)`; the job looks its group and pool up in shard_defs.
-    shard_defs = {
-        entry["label"]: {"group": entry["group"], "pool": entry["pool"]} for entry in include
-    }
+    # (<label>)`; the job looks its pool up in shard_defs and its group in the plan file,
+    # an artifact because a split module's groups outgrew the 1 MB of job outputs.
+    shard_defs = {entry["label"]: {"pool": entry["pool"]} for entry in include}
+    plan_out = os.environ.get("MUTATION_PLAN_OUT")
+    if plan_out:
+        Path(plan_out).write_text(_compact({entry["label"]: entry["group"] for entry in include}))
     github_output = os.environ.get("GITHUB_OUTPUT")
     if github_output:
         with open(github_output, "a") as handle:
@@ -1163,7 +1174,7 @@ def cmd_shard(_args: list[str]) -> int:
     except UsageError as exc:
         print(f"::error::{exc}")
         return 2
-    raw = os.environ.get("GROUP", "")
+    raw = os.environ.get("GROUP") or _planned_group()
     if not raw:
         print("::error::mutation shard started with no GROUP — the plan job did not emit one")
         return 1
