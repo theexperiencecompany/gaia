@@ -38,7 +38,7 @@ from app.models.conversation_log_models import (
     WorkflowRun,
 )
 from app.models.trigger_gate_models import QuietHoursBypass
-from app.services.conversation.comms_input import work_cards_note
+from app.services.conversation.comms_input import work_cards_note, work_files_note
 from app.services.conversation.comms_runner import CommsTurn, step_turn_ref
 from app.services.conversation.mongo_log_base import not_found
 from app.services.conversation.reply_analytics import UNPROMPTED, spoken_context
@@ -204,9 +204,15 @@ async def _delivery_note(
         return [HumanMessage(content=await write_up_note(run)) for _work, run in reported]
     if await conversation_repository.is_workflow_execution(claim.conversation_id):
         return [HumanMessage(content=PLATFORM_DELIVERY_NOTE)]
+    files: list[AnyMessage] = [
+        HumanMessage(content=note) for work in finished if (note := work_files_note(work))
+    ]
     if source in BOT_CONVERSATION_SOURCES or source is ConversationSource.VOICE:
-        return []
-    return [HumanMessage(content=note) for work in finished if (note := work_cards_note(work))]
+        return files
+    cards: list[AnyMessage] = [
+        HumanMessage(content=note) for work in finished if (note := work_cards_note(work))
+    ]
+    return files + cards
 
 
 def _workflow_run(batch: Batch) -> WorkflowRun | None:

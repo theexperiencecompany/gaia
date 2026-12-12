@@ -66,7 +66,7 @@ from app.models.todo_models import (
     TrackedTodoCreation,
 )
 from app.models.user_models import UserDocument
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.services.todos import errors as todo_errors
 from app.services.todos.errors import ExternalRefTakenError, OpenStateError, UnwatchedTodoKeptError
 from app.services.todos.todo_service import TodoService

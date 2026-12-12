@@ -26,7 +26,8 @@ from app.models.openui_artifact_models import (
 )
 from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.tool_card_registry import tool_card
-from app.services.links.placeholders import LINK_NOTE, link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import LINK_NOTE
 from app.services.links.service import attach_link
 from app.services.openui_artifacts.create import ArtifactCreationError, create_openui_artifact
 from app.services.openui_artifacts.generate import ArtifactRequest

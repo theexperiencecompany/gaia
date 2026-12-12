@@ -33,7 +33,7 @@ from app.services.conversation.ports import (
     Streamed,
     Summarized,
 )
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from shared.py.conversation_wire import ToolDataEntry
 
 WEB_RUN: RunnableConfig = {"configurable": {"conversation_source": ConversationSource.WEB.value}}

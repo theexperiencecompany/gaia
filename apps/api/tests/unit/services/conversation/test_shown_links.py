@@ -14,7 +14,8 @@ from app.models.conversation_screen_models import ScreenInsertFrame, ScreenUpdat
 from app.models.short_link_models import RecordTarget, ShortLink, ShortLinkTargetType
 from app.services.conversation.event_stream import event_lines, follow_screen
 from app.services.conversation.shown_links import shown_frame
-from app.services.links.placeholders import UNAVAILABLE_LINK, link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import UNAVAILABLE_LINK
 from app.services.links.urls import build_url
 from shared.py.conversation_wire import BubbleTextDelta, ReplyDeltaFrame, ReplyItem
 from tests.factories import make_reply_item

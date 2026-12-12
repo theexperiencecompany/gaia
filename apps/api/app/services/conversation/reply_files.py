@@ -1,20 +1,25 @@
-"""The files a reply delivers: the session artifacts its run and the work it narrates wrote, as artifact_data cards."""
+"""The files a reply delivers: the session artifacts its work wrote that the replying model attached."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 from app.constants.chat import ARTIFACT_CARD
 from app.models.artifact_models import ArtifactCard
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
 
 
-def reply_files(cards: Iterable[ToolDataEntry], opens_at: str) -> tuple[ReplyFile, ...]:
-    """Return each file the cards wrote, once per path, in the order they were written, each opening on opens_at and carrying its link."""
+def reply_files(
+    cards: Iterable[ToolDataEntry], attached: Collection[str], opens_at: str
+) -> tuple[ReplyFile, ...]:
+    """Return each attached path the cards wrote, once, in the order they were written, each opening on opens_at and carrying its link."""
     files: dict[str, ReplyFile] = {}
     for card in cards:
         if card["tool_name"] != ARTIFACT_CARD:
             continue
         written = ArtifactCard.model_validate(card["data"])
+        if written.path not in attached:
+            continue
         if written.event != "upsert":
+            files.pop(written.path, None)
             continue
         held = files.get(written.path)
         if held is None:

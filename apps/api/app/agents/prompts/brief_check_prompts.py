@@ -73,6 +73,9 @@ SHARED_HEADING = (
     "group one that says what sets it apart"
 )
 
+MUST_SHOW_LEFT_OUT = (
+    "items {ids} must show and the brief places none of them; write each in, in your own words"
+)
 APP_LEFT_OUT = (
     "{app} has items waiting on the user and the brief places none of them; place at least one"
 )

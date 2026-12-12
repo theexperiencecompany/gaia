@@ -19,10 +19,9 @@ from app.models.short_link_models import (
     WorkspaceFileTarget,
 )
 from app.services.links import placeholders
+from app.services.links.placeholder_tokens import PLACEHOLDER_PREFIX, link_placeholder
 from app.services.links.placeholders import (
-    PLACEHOLDER_PREFIX,
     UNAVAILABLE_LINK,
-    link_placeholder,
     releasable_end,
     resolve_link_placeholders,
 )

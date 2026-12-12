@@ -11,6 +11,7 @@ from app.constants.conversation import (
     REACTION_NOTE,
     SERVER_RESTART_NOTE,
     WORK_DONE_NOTE,
+    WORK_FILES_NOTE,
     WORK_UNFINISHED_NOTE,
     WORKFLOW_RUN_REQUEST,
 )
@@ -28,8 +29,9 @@ from app.services.conversation.comms_input import (
     absorbed_messages,
     attempt_messages,
     entry_messages,
+    work_files_note,
 )
-from shared.py.conversation_wire import FailureReason, ReplyOutcome
+from shared.py.conversation_wire import FailureReason, ReplyOutcome, ToolDataEntry
 from tests.unit.services.conversation.log_helpers import (
     barge,
     finished,
@@ -274,3 +276,47 @@ def test_only_a_settle_failed_by_a_restart_tells_the_model_it_was_cut_off() -> N
     )
     assert [m.content for m in entry_messages(logged(4, recovered))] == [SERVER_RESTART_NOTE]
     assert entry_messages(logged(5, model_error)) == []
+
+
+def _file(event: str, path: str) -> ToolDataEntry:
+    return {"tool_name": "artifact_data", "data": {"event": event, "path": path}}
+
+
+def test_the_files_finished_work_wrote_are_named_for_the_reply_to_attach() -> None:
+    work = WorkFinished(
+        id="w",
+        task_id="t",
+        outcome=WorkOutcome.DONE,
+        report="done",
+        tool_data=(
+            _file("upsert", "summary.md"),
+            _file("upsert", "scratch.txt"),
+            _file("upsert", "summary.md"),
+            _file("remove", "scratch.txt"),
+        ),
+    )
+
+    assert work_files_note(work) == WORK_FILES_NOTE.format(paths="summary.md")
+
+
+def test_files_are_listed_in_the_order_written_and_other_cards_name_no_file() -> None:
+    work = WorkFinished(
+        id="w",
+        task_id="t",
+        outcome=WorkOutcome.DONE,
+        report="done",
+        tool_data=(
+            {"tool_name": "weather_data", "data": {"city": "Pune"}},
+            _file("remove", "never-written.txt"),
+            _file("upsert", "b.md"),
+            _file("upsert", "a.md"),
+        ),
+    )
+
+    assert work_files_note(work) == WORK_FILES_NOTE.format(paths="b.md, a.md")
+
+
+def test_work_that_wrote_no_file_names_none() -> None:
+    work = WorkFinished(id="w", task_id="t", outcome=WorkOutcome.DONE, report="done")
+
+    assert work_files_note(work) is None

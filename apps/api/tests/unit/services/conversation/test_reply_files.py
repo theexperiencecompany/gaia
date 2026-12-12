@@ -1,83 +1,67 @@
-"""reply_files: each file a reply's cards wrote, once per path, in the order they were written."""
+"""reply_files: exactly the files the replying model attached, once per path, in the order the work wrote them."""
 
 from app.constants.chat import ARTIFACT_CARD
 from app.services.conversation.reply_files import reply_files
 from shared.py.conversation_wire import ReplyFile, ToolDataEntry
 
+PAGE = "https://app.test/c/c1"
 
-def _artifact(event: str, path: str, content_type: str | None = None) -> ToolDataEntry:
+
+def _artifact(
+    event: str, path: str, content_type: str | None = None, short_url: str | None = None
+) -> ToolDataEntry:
     return {
         "tool_name": ARTIFACT_CARD,
-        "data": {"event": event, "path": path, "content_type": content_type},
+        "data": {
+            "event": event,
+            "path": path,
+            "content_type": content_type,
+            "short_url": short_url,
+        },
     }
 
 
-def test_each_written_file_is_listed_once_with_its_type_past_other_cards() -> None:
-    cards: list[ToolDataEntry] = [
-        _artifact("upsert", "/a/report.pdf", "application/pdf"),
-        {"tool_name": "search", "data": {"q": "x"}},
-        _artifact("delete", "/a/old.txt"),
-        _artifact("upsert", "/a/chart.png", "image/png"),
-        _artifact("upsert", "/a/report.pdf", "text/plain"),
+def test_the_work_changed_two_files_and_the_model_attached_one_so_one_is_sent() -> None:
+    cards = [_artifact("upsert", "notes.txt", "text/plain"), _artifact("upsert", "report.pdf")]
+
+    assert reply_files(cards, ("report.pdf",), PAGE) == (
+        ReplyFile(path="report.pdf", content_type=None, opens_at=PAGE),
+    )
+
+
+def test_the_model_attached_none_so_none_are_sent() -> None:
+    cards = [_artifact("upsert", "notes.txt"), _artifact("upsert", "report.pdf")]
+
+    assert reply_files(cards, (), PAGE) == ()
+
+
+def test_files_come_in_the_order_the_work_wrote_them_not_the_order_attached() -> None:
+    cards = [_artifact("upsert", "a.png", "image/png"), _artifact("upsert", "b.pdf")]
+
+    files = reply_files(cards, ("b.pdf", "a.png"), PAGE)
+
+    assert [f.path for f in files] == ["a.png", "b.pdf"]
+
+
+def test_a_file_written_twice_is_sent_once_with_its_newest_link_and_a_deleted_one_not_at_all() -> (
+    None
+):
+    cards = [
+        _artifact("upsert", "r.pdf", short_url="https://heygaia.link/old"),
+        _artifact("upsert", "r.pdf"),
+        _artifact("upsert", "r.pdf", short_url="https://heygaia.link/new"),
+        _artifact("upsert", "gone.txt"),
+        _artifact("delete", "gone.txt"),
     ]
 
-    page = "https://app.test/c/c1"
+    files = reply_files(cards, ("r.pdf", "gone.txt"), PAGE)
 
-    assert reply_files(cards, page) == (
-        ReplyFile(path="/a/report.pdf", content_type="application/pdf", opens_at=page),
-        ReplyFile(path="/a/chart.png", content_type="image/png", opens_at=page),
-    )
+    assert [(f.path, f.short_url) for f in files] == [("r.pdf", "https://heygaia.link/new")]
 
 
-def test_a_file_carries_the_link_its_writing_tool_attached() -> None:
-    """Regression: the runtime merge dropped the short link a bot captions a file message with."""
-    linked: ToolDataEntry = {
-        "tool_name": ARTIFACT_CARD,
-        "data": {
-            "event": "upsert",
-            "path": "report.pdf",
-            "content_type": "application/pdf",
-            "short_url": "https://heygaia.link/ab12cd",
-        },
-    }
-    page = "https://app.test/c/c1"
-
-    assert reply_files([_artifact("upsert", "report.pdf", "application/pdf"), linked], page) == (
-        ReplyFile(
-            path="report.pdf",
-            content_type="application/pdf",
-            opens_at=page,
-            short_url="https://heygaia.link/ab12cd",
-        ),
-    )
+def test_an_attached_path_no_work_wrote_is_sent_as_nothing() -> None:
+    assert reply_files([_artifact("upsert", "a.pdf")], ("typo.pdf",), PAGE) == ()
 
 
-def test_a_files_link_survives_a_later_card_that_carries_none() -> None:
-    linked: ToolDataEntry = {
-        "tool_name": ARTIFACT_CARD,
-        "data": {
-            "event": "upsert",
-            "path": "report.pdf",
-            "short_url": "https://heygaia.link/ab12cd",
-        },
-    }
-    page = "https://app.test/c/c1"
-
-    [file] = reply_files([linked, _artifact("upsert", "report.pdf")], page)
-
-    assert file.short_url == "https://heygaia.link/ab12cd"
-
-
-def test_a_file_written_twice_carries_its_newest_link() -> None:
-    def linked(url: str) -> ToolDataEntry:
-        return {
-            "tool_name": ARTIFACT_CARD,
-            "data": {"event": "upsert", "path": "report.pdf", "short_url": url},
-        }
-
-    [file] = reply_files(
-        [linked("https://heygaia.link/old"), linked("https://heygaia.link/new")],
-        "https://app.test/c/c1",
-    )
-
-    assert file.short_url == "https://heygaia.link/new"
+def test_a_file_deleted_by_work_an_earlier_segment_wrote_is_sent_as_nothing() -> None:
+    assert reply_files([_artifact("delete", "old.pdf")], ("old.pdf",), PAGE) == ()

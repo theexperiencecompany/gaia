@@ -27,7 +27,7 @@ from app.constants.sandbox import (
     BASH_MAX_TIMEOUT_SECONDS,
 )
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 from app.services.sandbox import SandboxAcquisitionError
 from app.services.storage import ArtifactInfo, FsOps, fs_timer
 from shared.py.wide_events import log

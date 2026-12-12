@@ -17,7 +17,7 @@ from app.models.short_link_models import RecordTarget, ShortLinkTargetType
 from app.models.stream_events import MessageBoundaryPayload
 from app.patches.openai_reasoning_done_patch import apply as apply_reasoning_done
 from app.services.conversation.graph_payloads import GraphStreamState, payloads_for_stream_event
-from app.services.links.placeholders import link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
 
 _ACK = "I’m checking Gmail now and preparing whatever is missing, draft-only."
 

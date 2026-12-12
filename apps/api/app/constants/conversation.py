@@ -106,6 +106,13 @@ WORK_CARDS_NOTE = (
     "They show its raw items, so do not re-type them row by row or rebuild them as a component. "
     "They are not your reply: still tell the user what the work found and what matters in it.]"
 )
+#: Names the files finished work wrote, which reach the user only when the reply attaches them.
+WORK_FILES_NOTE = (
+    "[The work above wrote these files: {paths}.\nThe user receives none of them unless you list "
+    "its path in attach on an answered call in this same reply; a link or a path in your words is "
+    "not the file. Attach a file only when the user asked to be sent it; telling them what the work "
+    "did or changed is not asking, so then call no attach at all and describe it in words.]"
+)
 WORK_CARD_LINE = "- {name}: {count}{maker}"
 WORK_CARD_MAKER = ", made by {subagent}"
 WORK_UNFINISHED_NOTE = (

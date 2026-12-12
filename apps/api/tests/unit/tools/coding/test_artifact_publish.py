@@ -21,7 +21,8 @@ from app.agents.workspace.paths import MountRole, detect_content_type, session_a
 from app.config.settings import settings
 from app.constants.sandbox import ARTIFACT_ENUMERATE_TIMEOUT_SECONDS
 from app.models.short_link_models import ShortLink, ShortLinkTargetType, WorkspaceFileTarget
-from app.services.links.placeholders import LINK_NOTE, link_placeholder
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import LINK_NOTE
 from app.services.storage import ArtifactInfo
 
 WRITER = "app.agents.tools.coding._context.current_stream_writer"

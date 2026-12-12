@@ -19,6 +19,7 @@ from app.constants.conversation import (
     DECIDED_APPROVAL_LINE,
     DECIDED_APPROVALS_NOTE,
     WORK_CARDS_NOTE,
+    WORK_FILES_NOTE,
 )
 from app.constants.notifications import ProactiveMessageClass
 from app.constants.workflows import WorkflowDelivery
@@ -400,6 +401,29 @@ async def test_finished_works_cards_are_not_named_where_the_reply_is_not_read_be
     turn = await build_comms_turn(CLAIM, _batch(6, [_with_cards()]))
 
     assert turn.closing == [seams.context.clock]
+
+
+def _with_files() -> Entry:
+    cards = (
+        {"tool_name": "artifact_data", "data": {"event": "upsert", "path": "summary.md"}},
+        {"tool_name": "artifact_data", "data": {"event": "upsert", "path": "scratch.txt"}},
+    )
+    return finished("w6", "t1").model_copy(update={"tool_data": cards})
+
+
+@pytest.mark.parametrize(
+    "surface", [ConversationSource.TELEGRAM, ConversationSource.VOICE, ConversationSource.WEB]
+)
+async def test_finished_works_files_are_named_on_every_surface_so_the_reply_can_attach_them(
+    seams: Seams, surface: ConversationSource
+) -> None:
+    seams.conversations.get_source.return_value = surface
+
+    turn = await build_comms_turn(CLAIM, _batch(6, [_with_files()]))
+
+    assert turn.closing[0] == HumanMessage(
+        content=WORK_FILES_NOTE.format(paths="summary.md, scratch.txt")
+    )
 
 
 async def test_a_workflows_finished_work_is_written_for_a_plain_text_platform(

@@ -751,7 +751,7 @@ def _artifact(path: str) -> ToolDataEntry:
     return {"tool_name": "artifact_data", "data": data}
 
 
-def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each() -> None:
+def test_a_reply_delivers_exactly_the_files_the_model_attached_once_each() -> None:
     started = WorkStarted(id="work:t1", task_id="t1", cause_through=1, answers=("u1",))
     finished = WorkFinished(
         id="work:t1:finished",
@@ -764,11 +764,27 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         id="r:reply",
         reply_id="r",
         attempt_id="1",
-        text="here",
+        text="here you go",
         narrates=("t1",),
-        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf")),
+        tool_data=(_artifact("out/a.pdf"), _artifact("out/b.pdf"), _artifact("out/stray.txt")),
     )
-    log = [logged(1, user("u1")), logged(2, started), logged(3, finished), logged(4, reply)]
+    settle = ReplySettled(
+        id="r:settled",
+        reply_id="r",
+        outcome=ReplyOutcome.ANSWERED,
+        answers=("u1",),
+        through=1,
+        quote_target=None,
+        narrates=("t1",),
+        attached=("out/a.pdf", "out/b.pdf"),
+    )
+    log = [
+        logged(1, user("u1")),
+        logged(2, started),
+        logged(3, finished),
+        logged(4, reply),
+        logged(5, settle),
+    ]
     [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
     assert item.kind is ScreenItemKind.REPLY
     page = TEST_FILE_LINKS.conversation_page(CONVERSATION_ID)
@@ -777,6 +793,20 @@ def test_a_reply_delivers_the_files_it_and_the_work_it_narrates_wrote_once_each(
         ("out/b.pdf", page),
     ]
     assert page.endswith(f"/c/{CONVERSATION_ID}")
+
+
+def test_a_reply_the_model_attached_nothing_to_delivers_no_file() -> None:
+    reply = Reply(
+        id="r:reply",
+        reply_id="r",
+        attempt_id="1",
+        text="I changed out/a.pdf",
+        tool_data=(_artifact("out/a.pdf"),),
+    )
+    log = [logged(1, user("u1")), logged(2, reply)]
+    [*_, item] = project_screen(CONVERSATION_ID, log, TEST_FILE_LINKS)
+    assert item.kind is ScreenItemKind.REPLY
+    assert item.files == ()
 
 
 def test_a_reply_and_its_work_name_the_newest_user_message_they_answer_as_the_retry_target() -> (

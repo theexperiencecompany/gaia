@@ -21,9 +21,14 @@ from app.models.brief_composition_models import (
     ComposedItem,
     ComposedItems,
     ComposedLead,
+    placed_items,
 )
 from app.services.briefing.checked_call import CheckedCall, Rejected, checked_structured_call
-from app.services.briefing.composition.checks import WRITTEN_FIELDS, composition_problems
+from app.services.briefing.composition.checks import (
+    WRITTEN_FIELDS,
+    composition_problems,
+    must_show_problems,
+)
 from app.services.briefing.composition.headings import heading_problems
 from app.services.briefing.composition.prompt import composition_prompt
 from app.services.briefing.composition.repair import headed, repaired, salvaged
@@ -36,6 +41,7 @@ from app.services.briefing.slots import (
     render_slots,
     series_figures,
 )
+from shared.py.wide_events import log
 
 
 @dataclass(frozen=True)
@@ -104,6 +110,12 @@ def _contract_problems(
     return composition_problems(answer, pool, values)
 
 
+def _must_show_left_out(composition: BriefComposition, pool: FactPool) -> list[str]:
+    return must_show_problems(
+        (item.id for block in composition.blocks for item in placed_items(block)), pool
+    )
+
+
 def _groups(composition: BriefComposition) -> list[int]:
     """Return the block number, from 1, of every group in the composition."""
     return [n for n, b in enumerate(composition.blocks, start=1) if isinstance(b, ComposedItems)]
@@ -131,7 +143,12 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
     async def held(answer: BriefComposition) -> Composed | Rejected[BriefComposition]:
         """Check the contract, then every heading; what a salvage keeps shows only headings that passed."""
         kept = repaired(answer, pool)
-        problems = _contract_problems(kept, pool, values, spec.must_place)
+        # Judged on the answer as written: repair places a must-show item itself, but only the composer words it.
+        left_out = _must_show_left_out(answer, pool)
+        problems = _contract_problems(kept, pool, values, spec.must_place) + left_out
+        if left_out:
+            # The retry and the salvage see the answer as written, not with a line code placed for it.
+            kept = answer
         # A contract break leaves every heading unjudged, so each gives way to its derived one.
         misfits: Collection[int] = _groups(kept)
         if not problems:
@@ -144,6 +161,12 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
         )
         return Rejected(problems, note, headed(kept, pool, misfits))
 
+    def salvage(last: BriefComposition | None) -> Composed:
+        composition = last or BriefComposition(blocks=[])
+        if left_out := _must_show_left_out(composition, pool):
+            log.error("briefing.must_show_left_out", problems=left_out)
+        return done(salvaged(composition, pool, values), salvaged=True)
+
     return await checked_structured_call(
         user_id,
         composition_prompt(pool, spec.frame, pool_block(pool)),
@@ -154,8 +177,6 @@ async def compose_brief(user_id: str, pool: FactPool, spec: BriefKindSpec) -> Co
             attempts=MAX_COMPOSITION_ATTEMPTS,
             check=held,
             unreadable=_unreadable_note,
-            salvage=lambda last: done(
-                salvaged(last or BriefComposition(blocks=[]), pool, values), salvaged=True
-            ),
+            salvage=salvage,
         ),
     )

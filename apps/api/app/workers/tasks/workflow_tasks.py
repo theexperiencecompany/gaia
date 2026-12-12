@@ -106,7 +106,8 @@ from app.services.conversation.work_log import (
     record_work_finished,
 )
 from app.services.cost_budget import format_reset_date
-from app.services.links.placeholders import link_placeholder, resolve_link_placeholders
+from app.services.links.placeholder_tokens import link_placeholder
+from app.services.links.placeholders import resolve_link_placeholders
 from app.services.links.service import attach_link
 from app.services.notification_service import notification_service
 from app.services.question_service import open_question_of, take_question_of
