@@ -478,6 +478,25 @@ def test_an_assertion_failure_beside_a_runner_fault_is_still_named(tmp_path: Pat
     assert "re-run once" not in summary
 
 
+def test_an_assertion_that_mentions_a_resource_error_is_not_a_runner_fault(
+    tmp_path: Path,
+) -> None:
+    outcome = _shard(
+        tmp_path,
+        Run(
+            output=(
+                "RuntimeError: can't start new thread\n"
+                "FAILED tests/unit/test_x.py::test_oom - AssertionError: expected MemoryError\n"
+                "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+            ),
+            rc=1,
+            mutants={"x": ""},
+        ),
+    )
+    summary = str(outcome.verdict["summary"])
+    assert "(first: tests/unit/test_x.py::test_oom) beside a runner fault" in summary
+
+
 def test_a_skip_carries_its_reason(tmp_path: Path) -> None:
     outcome = _shard(tmp_path, Run(output="could not find any test case for any mutant\n", rc=1))
     assert "nothing on the changed lines for a test to pin" in str(outcome.verdict["summary"])

@@ -1222,5 +1222,6 @@ def failures_beside_runner_fault(log: str) -> list[str]:
     A test whose setup or teardown hit the fault is the fault's, whatever else its lines say.
     """
     lines = list(_SUMMARY_FAILURE.finditer(log))
-    faulted = {line["test"] for line in lines if re.search(_RUNNER_FAULT_ERROR, line["why"])}
+    # The reason must BE the resource error: an assertion that merely mentions one is not it.
+    faulted = {line["test"] for line in lines if re.match(_RUNNER_FAULT_ERROR, line["why"])}
     return list(dict.fromkeys(line["test"] for line in lines if line["test"] not in faulted))

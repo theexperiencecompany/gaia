@@ -75,7 +75,7 @@ sys.path.insert(0, str(__file__.rsplit("/", 1)[0]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import PR_NUMBER_RE, current_branch, eprint, exit_code, parse_repo, resolve_pr
 from lib.github import GitHub, GitHubError, field_of
-from lib.mutation_report import runner_fault, split_shard_log
+from lib.mutation_report import failures_beside_runner_fault, runner_fault, split_shard_log
 
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
@@ -757,7 +757,10 @@ def read_shard(name: str, run_id: int, blob: bytes) -> Shard:
         sections={
             section_key(module, PART_LINE_RE.match(section)): SectionEvidence(
                 timeout_hits=len(PYTEST_TIMEOUT_RE.findall(section)),
-                runner_fault=runner_fault(section),
+                # A section that also fails a test on its own is that test's, not the runner's.
+                runner_fault=None
+                if failures_beside_runner_fault(section)
+                else runner_fault(section),
             )
             for module, section in split_shard_log(log)
         },

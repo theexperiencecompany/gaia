@@ -2646,3 +2646,21 @@ def test_one_modules_timeouts_never_relabel_another_modules_runner_fault(
     lines = _error_lines(capsys.readouterr().out)
     assert "hit the per-test timeout" in lines["app/services/x.py"]
     assert "runner fault" in lines["app/services/z.py"]
+
+
+def test_a_section_that_fails_a_test_of_its_own_never_reads_as_a_runner_fault(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The shard-record fallback must agree with the verdict: name the failing test, not a re-run."""
+    log = (
+        "=== app/services/x.py ===\n"
+        "RuntimeError: can't start new thread\n"
+        "FAILED tests/unit/test_x.py::test_kinds - assert [] == ['unknown']\n"
+        "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [ERROR_MODULE], log)
+    assert run_cli(monkeypatch, []) == 1
+    line = _error_lines(capsys.readouterr().out)["app/services/x.py"]
+    assert "runner fault" not in line
+    assert "a re-run will not help" in line
