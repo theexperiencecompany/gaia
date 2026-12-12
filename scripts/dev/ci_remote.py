@@ -75,7 +75,7 @@ sys.path.insert(0, str(__file__.rsplit("/", 1)[0]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ci"))
 from gaia_gh import PR_NUMBER_RE, current_branch, eprint, exit_code, parse_repo, resolve_pr
 from lib.github import GitHub, GitHubError, field_of
-from lib.mutation_report import runner_fault
+from lib.mutation_report import runner_fault, split_shard_log
 
 SCHEMA_VERSION = 2
 MAX_CHECK_PAGES = 6  # 100/page -> up to 600 check runs; plenty for any PR
@@ -186,7 +186,7 @@ class Shard(TypedDict):
     modules: list[dict]
     timeout_hits: int
     no_state: bool
-    runner_fault: str | None
+    runner_faults: dict[str, str]
 
 
 class Check(TypedDict):
@@ -744,7 +744,11 @@ def read_shard(name: str, run_id: int, blob: bytes) -> Shard:
         modules=modules,
         timeout_hits=len(PYTEST_TIMEOUT_RE.findall(log)),
         no_state=NO_STATE_MARK in log,
-        runner_fault=runner_fault(log),
+        runner_faults={
+            module: fault
+            for module, section in split_shard_log(log)
+            if (fault := runner_fault(section))
+        },
     )
 
 
@@ -801,10 +805,10 @@ def module_line(module: dict, shard: Shard) -> str:
             f"({plural(shard['timeout_hits'], 'test')} hit the per-test timeout); "
             "no survivors; safe to re-run"
         )
-    if status == "error" and shard["no_state"] and shard["runner_fault"]:
+    if status == "error" and shard["no_state"] and (fault := shard["runner_faults"].get(name)):
         return (
             f"{name}  error — mutmut produced no state: a runner fault "
-            f"({shard['runner_fault']}) broke the clean run, not a failing assertion; "
+            f"({fault}) broke the clean run, not a failing assertion; "
             "re-run once, and if it repeats the tests are leaking that resource"
         )
     if status == "error" and shard["no_state"]:
