@@ -15,10 +15,12 @@ from uuid import uuid4
 
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage
-from motor.motor_asyncio import AsyncIOMotorDatabase
 import pytest
 
+from app.db.repositories.approval_ledger import approval_ledger_repository
+from app.db.repositories.todos import todo_repository
 from app.models.conversation_log_models import ApprovalRequested
+from app.models.hil_models import ApprovalLedgerDocument
 from app.models.user_models import AuthenticatedUser
 from app.services.hil.open_items import open_items
 from tests.e2e._harness.background import drain_background_runs
@@ -67,27 +69,25 @@ def _aim(stack: Stack, approval_id: str) -> None:
     scripted.tool_calls[0]["args"]["item_id"] = approval_id
 
 
-async def _todo_titles(mongo_db: AsyncIOMotorDatabase, owner: AuthenticatedUser) -> list[str]:
-    rows = await mongo_db["todos"].find({"user_id": owner.user_id}).to_list(None)
-    return sorted(row["title"] for row in rows)
+async def _todo_titles(owner: AuthenticatedUser) -> list[str]:
+    return sorted(todo.title for todo in await todo_repository.list_for_user(owner.user_id))
 
 
-async def _ledger(mongo_db: AsyncIOMotorDatabase, approval_id: str) -> dict[str, Any]:
-    row = await mongo_db["approval_ledger"].find_one({"approval_id": approval_id})
+async def _ledger(approval_id: str) -> ApprovalLedgerDocument:
+    row = await approval_ledger_repository.get_by_approval_id(approval_id)
     assert row is not None
     return row
 
 
-@pytest.mark.usefixtures("mongo_db")
+@pytest.mark.usefixtures("pg_engine")
 class TestAYesWithAChangeToATodoApproval:
     async def test_only_the_changed_todo_is_created(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
-        await ask_before(mongo_db, "create_todo")
+        await ask_before("create_todo")
         conversation_id = str(uuid4())
         executor = prompt_reading(
             [
@@ -125,24 +125,23 @@ class TestAYesWithAChangeToATodoApproval:
 
         assert waiting == [second.approval_id]
 
-        assert await _todo_titles(mongo_db, owner) == [CHANGED]
+        assert await _todo_titles(owner) == [CHANGED]
         # The change closed the first call when it was handled; it never ran.
-        superseded = await _ledger(mongo_db, first.approval_id)
-        assert (superseded["outcome"], superseded["action"]) == ("approved", None)
-        assert superseded["feedback"] == f"call it {CHANGED}"
-        redone = await _ledger(mongo_db, second.approval_id)
-        assert (redone["outcome"], redone["action"]) == ("approved", "executed")
+        superseded = await _ledger(first.approval_id)
+        assert (superseded.outcome, superseded.action) == ("approved", None)
+        assert superseded.feedback == f"call it {CHANGED}"
+        redone = await _ledger(second.approval_id)
+        assert (redone.outcome, redone.action) == ("approved", "executed")
 
     @pytest.mark.regression
     async def test_a_yes_with_two_todo_approvals_open_runs_neither(
         self,
         open_stack: OpenStack,
         owner: AuthenticatedUser,
-        mongo_db: AsyncIOMotorDatabase,
         client: AsyncClient,
     ) -> None:
         """Regression: with a redo asked beside the call it replaced, a plain yes ran both."""
-        await ask_before(mongo_db, "create_todo")
+        await ask_before("create_todo")
         conversation_id = str(uuid4())
         executor = prompt_reading(
             [_found_todo(), _proposes(PLAIN, "tc_plain"), _proposes(CHANGED, "tc_changed"), WAITING]
@@ -161,6 +160,6 @@ class TestAYesWithAChangeToATodoApproval:
 
         assert [request.args_preview["title"] for request in asked] == [PLAIN, CHANGED]
         for request in asked:
-            row = await _ledger(mongo_db, request.approval_id)
-            assert row["outcome"] is None, row
-        assert await _todo_titles(mongo_db, owner) == []
+            row = await _ledger(request.approval_id)
+            assert row.outcome is None, row
+        assert await _todo_titles(owner) == []
