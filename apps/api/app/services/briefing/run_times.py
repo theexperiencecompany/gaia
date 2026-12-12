@@ -124,19 +124,38 @@ def describe_briefing_schedule(slots: Mapping[str, BriefSlot]) -> str:
     return ", plus ".join(runs)
 
 
-def next_brief_lands(slots: Mapping[str, BriefSlot], now_local: datetime) -> str | None:
-    """Say when the next brief of any kind lands on the user's clock ("tomorrow at 7:12 AM"); None when briefs are off."""
+def _next_brief_slot(
+    slots: Mapping[str, BriefSlot], now_local: datetime
+) -> tuple[int, time] | None:
+    """Return the soonest brief's days ahead (0 is today) and local time; None when briefs are off."""
     if not slots:
         return None
-    ahead, at = min(
+    return min(
         (days, slot.at)
         for slot in slots.values()
         for days in range(8)  # pragma: no mutate — day 7 repeats day 0's weekday, so 8+ never wins
         if (now_local + timedelta(days=days)).weekday() in slot.days
         and (days or now_local.time() < slot.at)
     )
-    day = {0: "today", 1: "tomorrow"}.get(ahead, weekday(now_local + timedelta(days=ahead)))
+
+
+def next_brief_lands(slots: Mapping[str, BriefSlot], now_local: datetime) -> str | None:
+    """Say when the next brief of any kind lands on the user's clock ("tomorrow at 7:12 AM"); None when briefs are off."""
+    ahead = _next_brief_slot(slots, now_local)
+    if ahead is None:
+        return None
+    days, at = ahead
+    day = {0: "today", 1: "tomorrow"}.get(days, weekday(now_local + timedelta(days=days)))
     return f"{day} at {clock_time(at)}"
+
+
+def next_brief_at(slots: Mapping[str, BriefSlot], now_local: datetime) -> datetime | None:
+    """Return the instant the next brief of any kind lands, in now_local's zone; None when briefs are off."""
+    ahead = _next_brief_slot(slots, now_local)
+    if ahead is None:
+        return None
+    days, at = ahead
+    return datetime.combine((now_local + timedelta(days=days)).date(), at, tzinfo=now_local.tzinfo)
 
 
 def briefing_cron(key: str, user: UserDocument, schedule: BriefingSchedule) -> str:

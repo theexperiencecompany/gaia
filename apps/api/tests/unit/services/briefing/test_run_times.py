@@ -188,6 +188,32 @@ class TestNextBriefLands:
         assert run_times.next_brief_lands(_slots(NO_BRIEFS), now_local) is None
 
 
+class TestNextBriefAt:
+    @pytest.mark.parametrize(
+        ("briefs", "now", "lands"),
+        [
+            (make_schedule(), datetime(2026, 10, 14, 7), datetime(2026, 10, 14, 9, 12)),
+            (make_schedule(), datetime(2026, 10, 14, 9, 12), datetime(2026, 10, 15, 9, 12)),
+            (WEEKDAYS, datetime(2026, 10, 16, 20), datetime(2026, 10, 18, 17, 12)),
+        ],
+        ids=["today", "at-the-minute", "weekdays-friday-evening"],
+    )
+    def test_it_is_the_instant_the_soonest_brief_lands(
+        self, briefs: BriefingSchedule, now: datetime, lands: datetime
+    ) -> None:
+        now_local = now.replace(tzinfo=_KOLKATA)
+
+        assert run_times.next_brief_at(_slots(briefs, 9), now_local) == lands.replace(
+            tzinfo=_KOLKATA
+        )
+
+    def test_briefs_off_promise_none(self) -> None:
+        assert (
+            run_times.next_brief_at(_slots(NO_BRIEFS), datetime(2026, 10, 14, tzinfo=_KOLKATA))
+            is None
+        )
+
+
 class TestTheInboxDesksRecurrence:
     @pytest.mark.parametrize(
         ("briefs", "hour", "recurrence"),

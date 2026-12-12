@@ -159,6 +159,15 @@ def test_the_thread_state_is_this_todos_label_never_a_gmail_label() -> None:
     assert "set the label to match" not in guidance
 
 
+def test_an_email_todo_checks_access_and_never_opens_a_browser_to_chase_a_sign_in() -> None:
+    guidance = GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
+
+    assert todo_constants.CHECK_ACCESS_TOOL in guidance
+    assert "low-stakes and reversible" in guidance
+    assert "ask_user ONE question" in guidance
+    assert "Never open a live browser" in guidance
+
+
 def _thread_guidance() -> str:
     return GMAIL_THREAD_RUN_GUIDANCE.format(ref_id="18c2f0a9b7d4e611")
 
@@ -906,10 +915,11 @@ def test_an_action_todo_is_due_on_its_deadline_or_today_and_gets_no_draft() -> N
     step = "\n".join(_step(THREAD_TODO_STEP))
 
     assert f'labels=["{ACTION_NEEDED_LABEL}"], due_date=the deadline the line names' in step
-    # an open todo needs a next step: the thread watch, with the due date as its backup check
+    # an open todo needs a next step: the thread watch, and a first check GAIA sets from the email
     assert (
         "otherwise today, waiting_on='event' (the thread watch wakes it) with "
-        "scheduled_at=that due date as its backup check (tomorrow when it is today)"
+        "scheduled_at='1d' (GAIA sets its first check itself: the email's own deadline while it "
+        "is ahead, otherwise the next brief)"
     ) in step
     assert "For each TO_REPLY thread:" in _mail_step("e")
 
