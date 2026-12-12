@@ -17,11 +17,7 @@ from app.models.notification.notification_models import notification_id
 from app.models.reminder_models import AgentType, ReminderModel, StaticReminderPayload
 from app.services.delivery.chat_channel import ChatChannel, InApp, ProactiveTarget
 from app.services.notification.orchestrator import Notified
-from app.tasks.reminder_tasks import (
-    _execute_static_reminder,
-    _reminder_result_text,
-    execute_reminder_by_agent,
-)
+from app.tasks.reminder_tasks import _execute_static_reminder, execute_reminder_by_agent
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.delivery import ProactiveDestinationBasis, ProactiveDestinationKind
 from shared.py.analytics.catalog.reminders import ReminderCompleted
@@ -79,7 +75,8 @@ async def test_a_fired_reminder_is_one_notification_keyed_by_its_occurrence(
     (request,) = notify.await_args.args
     assert request.id == notification_id(USER_ID, "reminder", REMINDER_ID, "3")
     assert request.content.title == "Water the plants"
-    assert request.message == "**Water the plants**\nNow"
+    # Regression: code wrapped the title in bold markup, which Telegram showed as asterisks.
+    assert (request.message, request.content.body) == ("Water the plants\nNow", "Now")
     assert request.conversation_id == "conv-1"
     # Routed by the pipeline, not pinned by the producer.
     assert request.channels == []
@@ -199,21 +196,10 @@ async def test_a_reminder_with_no_id_is_refused_and_named_in_the_wide_event() ->
     mock_capture.assert_not_called()
 
 
-class TestReminderResultText:
-    """GAIA voices bold title then body with one blank segment dropped; asserted exactly so a changed marker or separator is caught."""
+async def test_a_reminder_without_a_body_is_its_title_alone(notify: AsyncMock) -> None:
+    await _execute_static_reminder(
+        _reminder(payload=StaticReminderPayload(title="Stretch your back", body=""))
+    )
 
-    def test_title_and_body(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="Take pills", body="2 now")) == (
-            "**Take pills**\n2 now"
-        )
-
-    def test_title_only(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="Take pills", body="")) == (
-            "**Take pills**"
-        )
-
-    def test_body_only_has_no_bold_and_no_leading_newline(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="", body="2 now")) == "2 now"
-
-    def test_both_empty(self) -> None:
-        assert _reminder_result_text(StaticReminderPayload(title="", body="")) == ""
+    (request,) = notify.await_args.args
+    assert request.message == "Stretch your back"

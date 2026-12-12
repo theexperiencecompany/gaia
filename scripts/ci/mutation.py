@@ -207,6 +207,9 @@ WORKER_SLOT_DIR = "worker-slots"
 # Sizes the suite's Redis DB block; a child count past it would share a DB.
 REDIS_DBS_MODULE = "apps/api/tests/redis_dbs.py"
 WORKER_SLOT_DIR_ENV = "MUTMUT_WORKER_SLOT_DIR"
+# numpy's and scipy's OpenBLAS each reserve a buffer pool per core (1 GB on a 16-core box,
+# never resident) that RLIMIT_DATA counts; parallel mutant children want no pool anyway.
+SINGLE_THREADED_NATIVE_POOLS = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
 # ModuleWork.label of one part of a split module, as shard.durations.json keys it.
 _PART_LABEL = re.compile(r"(?P<module>\S+) \(part (?P<part>\d+)/(?P<parts>\d+)\)")
 _RESULT_LINE = re.compile(r"^\s+(?P<name>\S+__mutmut_\d+): (?P<status>.+)$")
@@ -1553,6 +1556,7 @@ def run_mutmut(
     (workdir / WORKER_SLOT_DIR).mkdir()
     env = {
         **os.environ,
+        **SINGLE_THREADED_NATIVE_POOLS,
         "MUTMUT_MAX_CHILDREN": children,
         "MUTMUT_CHANGED_RANGES": request.scope,
         "MUTMUT_SCOPED_MODULE": request.module,
@@ -1711,6 +1715,20 @@ def no_state_outcome(module: str, workdir: Path, log: str) -> Outcome | None:
             Status.ERROR,
             f"{module} reached no verdict: {timed_out} test(s) hit the {MUTANT_TEST_TIMEOUT}s "
             "per-test timeout before mutmut graded a mutant, so no survivors were measured",
+        )
+    if fault := report.runner_fault(log):
+        if beside := report.failures_beside_runner_fault(log):
+            return Outcome(
+                Status.ERROR,
+                f"{module} reached no verdict: {len(beside)} test(s) fail on the unmutated code "
+                f"(first: {beside[0]}) beside a runner fault ({fault}); fix that test, "
+                "not a survivor",
+            )
+        return Outcome(
+            Status.ERROR,
+            f"{module} reached no verdict: a runner fault ({fault}) broke the clean run "
+            "before mutmut graded a mutant, not a failing assertion; re-run once, and if it "
+            "repeats the tests are leaking that resource",
         )
     if failed := _FAILED_TEST.findall(log):
         return Outcome(

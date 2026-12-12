@@ -106,10 +106,10 @@ def inbox_desk_state(doc: TodoDocument) -> str | None:
 
 
 def delivery_guidance(doc: TodoDocument) -> str:
-    """State where the run's final report goes; a kind that sets its own report form gets no second one."""
+    """State where the run's final report goes; a kind whose run guidance forms the report gets no second form."""
     if doc.delivery is WorkflowDelivery.SILENT:
         return SILENT_RUN_GUIDANCE
-    if doc.owns_report_form:
+    if doc.external_ref is not None and doc.external_ref.source in EXTERNAL_REF_RUN_GUIDANCE:
         return DELIVERED_RESULT_RULES
     return DELIVERED_RESULT_GUIDANCE
 

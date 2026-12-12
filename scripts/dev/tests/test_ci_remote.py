@@ -2547,3 +2547,120 @@ def test_a_terminated_read_under_json_says_so_on_stdout(
         signal.signal(signal.SIGTERM, previous)
     assert code == 143
     assert "SIGTERM" in json.loads(capsys.readouterr().out)["error"]
+
+
+# PR #2236, run 48911647478: the runner ran out of threads while a contract test set up its
+# Mongo client, so the clean stats run "failed" on two errors that are the box, not the code.
+RUNNER_FAULT_LOG = (
+    "=== app/services/x.py ===\n"
+    "tests/contracts/test_conversation_entries_migration.py::test_a_card ERROR [ 88%]\n"
+    "    _start_new_thread(self._bootstrap, ())\n"
+    "RuntimeError: can't start new thread\n"
+    "ERROR tests/contracts/test_conversation_entries_migration.py::test_a_card"
+    " - RuntimeError: can't start new thread\n"
+    "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+)
+
+
+def test_no_state_from_a_runner_fault_is_safe_to_rerun(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wire_shard_record(wire, [ERROR_MODULE], RUNNER_FAULT_LOG)
+    assert run_cli(monkeypatch, []) == 1
+    out = capsys.readouterr().out
+    assert "runner fault (RuntimeError: can't start new thread)" in out
+    assert "re-run once, and if it repeats the tests are leaking that resource" in out
+    assert "a re-run will not help" not in out
+
+
+def test_a_runner_fault_in_one_module_never_relabels_another_modules_failure(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Regression: one module's thread error made every errored module in the shard read as one."""
+    other = {**ERROR_MODULE, "module": "app/services/z.py", "path": "apps/api/app/services/z.py"}
+    log = (
+        f"{RUNNER_FAULT_LOG}"
+        "=== app/services/z.py ===\n"
+        "tests/unit/test_z.py::test_z FAILED [ 50%]\n"
+        "AssertionError: assert [] == ['unknown']\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [ERROR_MODULE, other], log)
+    assert run_cli(monkeypatch, []) == 1
+    lines = {
+        line.split()[0]: line
+        for line in capsys.readouterr().out.splitlines()
+        if "  error — " in line
+    }
+    assert "runner fault" in lines["app/services/x.py"]
+    assert "runner fault" not in lines["app/services/z.py"]
+    assert "a re-run will not help" in lines["app/services/z.py"]
+
+
+def _error_lines(out: str) -> dict[str, str]:
+    """Key each errored module's line by what precedes its verdict: the module, plus its part."""
+    lines: dict[str, str] = {}
+    for line in out.splitlines():
+        if "  error — " in line:
+            lines[line.split("  error — ")[0].strip()] = line
+    return lines
+
+
+def test_a_runner_fault_in_one_part_never_relabels_another_part_of_that_module(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Parts of one module share its log marker; the part line in each section tells them apart."""
+    first = {**ERROR_MODULE, "part": "1/2"}
+    second = {**ERROR_MODULE, "part": "2/2"}
+    log = (
+        "=== app/services/x.py ===\n"
+        "part 1/2, estimated 60s, mutmut cap 300s\n"
+        "RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+        "=== app/services/x.py ===\n"
+        "part 2/2, estimated 60s, mutmut cap 300s\n"
+        "AssertionError: assert [] == ['unknown']\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [first, second], log)
+    assert run_cli(monkeypatch, []) == 1
+    lines = _error_lines(capsys.readouterr().out)
+    assert "runner fault" in lines["app/services/x.py (part 1/2)"]
+    assert "a re-run will not help" in lines["app/services/x.py (part 2/2)"]
+
+
+def test_one_modules_timeouts_never_relabel_another_modules_runner_fault(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = {**ERROR_MODULE, "module": "app/services/z.py", "path": "apps/api/app/services/z.py"}
+    log = (
+        "=== app/services/x.py ===\n"
+        "E       Failed: Timeout >45.0s\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+        "=== app/services/z.py ===\n"
+        "RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [ERROR_MODULE, other], log)
+    assert run_cli(monkeypatch, []) == 1
+    lines = _error_lines(capsys.readouterr().out)
+    assert "hit the per-test timeout" in lines["app/services/x.py"]
+    assert "runner fault" in lines["app/services/z.py"]
+
+
+def test_a_section_that_fails_a_test_of_its_own_never_reads_as_a_runner_fault(
+    wire, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The shard-record fallback must agree with the verdict: name the failing test, not a re-run."""
+    log = (
+        "=== app/services/x.py ===\n"
+        "RuntimeError: can't start new thread\n"
+        "FAILED tests/unit/test_x.py::test_kinds - assert [] == ['unknown']\n"
+        "ERROR tests/contracts/test_m.py::test_a_card - RuntimeError: can't start new thread\n"
+        "MUTATION RUN FAILED (no state produced) — see mutmut's output above.\n"
+    )
+    wire_shard_record(wire, [ERROR_MODULE], log)
+    assert run_cli(monkeypatch, []) == 1
+    line = _error_lines(capsys.readouterr().out)["app/services/x.py"]
+    assert "runner fault" not in line
+    assert "a re-run will not help" in line

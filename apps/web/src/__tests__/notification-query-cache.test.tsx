@@ -5,6 +5,7 @@
 //
 //  1. a websocket push must land in the very list the UI renders, and
 //  2. a failed mark-as-read must roll the optimistic update back.
+//  3. a delivered notification's toast renders its body as markdown.
 //
 // Both are exercised through the real hooks against a real QueryClient —
 // only the network, the websocket transport, toasts and Next's router are
@@ -68,6 +69,7 @@ vi.mock("@/services/syncService", () => ({
 import { notificationKeys } from "@/features/notification/api/queryKeys";
 import { useNotifications } from "@/features/notification/hooks/useNotifications";
 import { useNotificationWebSocket } from "@/features/notification/hooks/useNotificationWebSocket";
+import { toast } from "@/lib/toast";
 import {
   NotificationStatus,
   type NotificationView,
@@ -208,5 +210,49 @@ describe("notification query cache", () => {
     expect(cached?.notifications.map((n) => `${n.id}:${n.status}`)).toEqual([
       "a:delivered",
     ]);
+  });
+});
+
+// Regression (#2236): a paused workflow's toast showed "[Gmail](https://…)" as literal text.
+describe("a delivered notification's toast", () => {
+  beforeEach(() => {
+    handlers.clear();
+    getNotifications.mockReset();
+    vi.mocked(toast.info).mockReset();
+  });
+
+  it("renders its body's links as links, not markdown source", () => {
+    // A link's preview loads once in view (jsdom has no IntersectionObserver).
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+        takeRecords = vi.fn(() => []);
+      },
+    );
+    getNotifications.mockResolvedValue(page([]));
+    const reconnect = "https://heygaia.io/integrations?connect=gmail";
+    const notice = makeNotification("paused");
+    notice.content.body = `Morning digest is paused because Gmail isn't connected. Reconnect [Gmail](${reconnect}) and it'll resume automatically.`;
+    const queryClient = withProviders(<Probe />);
+
+    act(() => {
+      emit("notification.delivered", {
+        type: "notification.delivered",
+        notification: notice,
+      });
+    });
+
+    const [, options] = vi.mocked(toast.info).mock.calls[0];
+    render(
+      <QueryClientProvider client={queryClient}>
+        {options?.description}
+      </QueryClientProvider>,
+    );
+    const link = screen.getByRole("link", { name: "Gmail" });
+    expect(link.getAttribute("href")).toBe(reconnect);
+    expect(screen.queryByText(/\[Gmail\]\(/)).toBeNull();
   });
 });

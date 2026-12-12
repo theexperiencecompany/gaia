@@ -9,6 +9,7 @@ limit wall speak once per window, is what turns a message per occurrence into
 one message.
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -18,6 +19,7 @@ import pytest
 import time_machine
 
 from app.api.v1.middleware.tiered_rate_limiter import RateLimitExceededException
+from app.config.settings import settings
 from app.constants.notifications import NotificationKind
 from app.models.notification.details_models import WorkflowPausedNotification
 from app.models.notification.notification_models import (
@@ -38,6 +40,13 @@ from app.workers.tasks.workflow_tasks import (
 
 MODULE = "app.workers.tasks.workflow_tasks"
 PAUSE_MODULE = "app.services.workflow.integration_pause"
+FRONTEND = "https://heygaia.io"
+
+
+@pytest.fixture(autouse=True)
+def frontend_url() -> Iterator[None]:
+    with patch.object(settings, "FRONTEND_URL", f"{FRONTEND}/"):
+        yield
 
 
 def _workflow(user_id: str = "6812f0b3c9a14e2b7d5a91cc") -> MagicMock:
@@ -109,9 +118,10 @@ class TestADisconnectedIntegrationPausesTheWorkflow:
         _, _, notify, _ = await _run_task(_workflow(), GMAIL, {"trigger_type": "schedule"})
 
         assert notify.await_count == 1
-        assert notify.await_args.args[0].content.body == (
-            "'Morning roadmap digest' needs Gmail, which isn't connected. "
-            "It's paused and will run again once you reconnect."
+        assert notify.await_args.args[0].message == (
+            "Morning roadmap digest is paused because Gmail isn't connected. "
+            f"Reconnect [Gmail]({FRONTEND}/integrations?connect=gmail) "
+            "and it'll resume automatically."
         )
 
     async def test_the_skip_reason_names_every_integration_the_fire_lacked(self) -> None:
@@ -180,7 +190,7 @@ class TestTheLimitNoticeSpeaksOncePerWindow:
 class TestTheNoticeTellsTheUserWhatToReconnect:
     """The pause notice must be actionable: which workflow, which integration, and one click to fix it.
 
-    These pin the copy and the link, because a notice naming the wrong integration is the loop it
+    These pin the facts and the link, because a notice naming the wrong integration is the loop it
     was written to end.
     """
 
@@ -190,14 +200,18 @@ class TestTheNoticeTellsTheUserWhatToReconnect:
             await _notify_workflow_paused_for_integrations(_workflow(), missing, FIRED_AT)
         return notify.await_args.args[0]
 
-    async def test_it_names_the_workflow_and_every_integration_it_waits_on(self) -> None:
+    @pytest.mark.regression
+    async def test_it_names_the_workflow_and_links_every_app_it_waits_on(self) -> None:
+        """Regression: the f-string said "needs Gmail, Notion, which isn't connected", with no link."""
         request = await self._sent(GMAIL_AND_NOTION)
 
-        assert request.content.title == "Workflow Paused: Morning roadmap digest"
-        assert request.content.body == (
-            "'Morning roadmap digest' needs Gmail, Notion, which isn't connected. "
-            "It's paused and will run again once you reconnect."
+        sentence = (
+            "Morning roadmap digest is paused because Gmail and Notion aren't connected. "
+            f"Reconnect [Gmail]({FRONTEND}/integrations?connect=gmail) and "
+            f"[Notion]({FRONTEND}/integrations?connect=notion) and it'll resume automatically."
         )
+        assert (request.content.title, request.message) == ("Morning roadmap digest", sentence)
+        assert request.content.body == sentence
 
     @pytest.mark.regression
     async def test_the_button_connects_the_first_missing_integration_in_place(self) -> None:

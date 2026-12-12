@@ -54,15 +54,6 @@ class ExternalRefSource(StrEnum):
     APP_LEARNER = "app_learner"
 
     @property
-    def owns_report_form(self) -> bool:
-        """Whether this kind's run guidance sets its final report's form, so it reaches the user as written."""
-        return self in (
-            ExternalRefSource.INBOX_DESK,
-            ExternalRefSource.GMAIL_THREAD,
-            ExternalRefSource.APP_LEARNER,
-        )
-
-    @property
     def stands_open(self) -> bool:
         """Whether this kind's todo is never finished, so the brief never lists it as work in progress."""
         return self in (ExternalRefSource.INBOX_DESK, ExternalRefSource.APP_LEARNER)
@@ -719,11 +710,6 @@ class TodoDocument(UserScopedDocument):
     def runs_once(self) -> bool:
         """Whether nothing will wake this todo again: no recurrence and no watch."""
         return not (self.recurrence or self.trigger_subscriptions)
-
-    @property
-    def owns_report_form(self) -> bool:
-        """Whether the outside object this todo is about is a kind whose run guidance sets its report's form."""
-        return self.external_ref is not None and self.external_ref.source.owns_report_form
 
 
 class TodoUpdate(BaseModel):
