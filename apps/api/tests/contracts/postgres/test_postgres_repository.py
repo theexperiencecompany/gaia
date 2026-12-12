@@ -313,6 +313,22 @@ class TestDriverErrorTranslation:
         with pytest.raises(RepositoryError):
             await _Plans().count()
 
+    async def test_a_method_a_later_repository_adds_translates_driver_errors(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _Plans(PlansRepository):
+            async def how_many(self) -> int:
+                return await self._count()
+
+        dead = create_async_engine("postgresql+asyncpg://gaia:gaia@127.0.0.1:1/none")
+
+        async def accessor() -> AsyncEngine:
+            return dead
+
+        monkeypatch.setattr(postgresql_module, "get_postgresql_engine", accessor)
+        with pytest.raises(RepositoryError):
+            await _Plans().how_many()
+
 
 class TestInsertValues:
     def test_a_business_keyed_document_without_its_key_is_refused_by_name(self) -> None:
@@ -506,8 +522,15 @@ class TestMisconfiguration:
         assert caught.value.message == "_Bad.table maps no Table"
 
     def test_generated_columns_are_exactly_the_computed_ones(self) -> None:
-        assert RemindersRepository._generated_columns == frozenset(("title", "body"))
-        assert PlansRepository._generated_columns == frozenset()
+        # Defined here, not at import, so the class setup runs inside the test.
+        class _Reminders(RemindersRepository):
+            pass
+
+        class _Plans(PlansRepository):
+            pass
+
+        assert _Reminders._generated_columns == frozenset(("title", "body"))
+        assert _Plans._generated_columns == frozenset()
 
     def test_extra_fields_error_names_the_model_and_the_table_and_how_to_fix(self) -> None:
         class Loose(StoredDocument, extra="allow"):
