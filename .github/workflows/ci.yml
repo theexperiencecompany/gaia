@@ -1504,7 +1504,9 @@ jobs:
     # serve a contract shard (test-services.sh serves lanes 0-12), and a
     # 30-minute shard there starved the short lanes. The pool decides only
     # whether the services are brought up.
-    runs-on: ${{ fromJSON(needs.select-runner.outputs.services) }}
+    # TEMPORARY for #2232 only (revert before merge): shards 18+ go to the temporary
+    # gaia-mac self-hosted runners, so all 24 run in one wave past the 20-job hosted cap.
+    runs-on: ${{ strategy.job-index >= 18 && fromJSON('["self-hosted","gaia-mac"]') || fromJSON(needs.select-runner.outputs.services) }}
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SHARD_POOL: ${{ fromJSON(needs.detect.outputs.mutation_shard_defs)[matrix.shard].pool }}
@@ -1523,7 +1525,8 @@ jobs:
       # GitHub-hosted runners; on the box the CPU governor queues what it cannot fit.
       # TEMPORARY for #2232 only (revert before merge): its ~500-module diff needs every
       # shard at once; hosted runners are free on this public repo. Master stays at 6.
-      max-parallel: 18
+      # TEMPORARY (revert before merge): 24 with shards 18+ on the gaia-mac runners above.
+      max-parallel: 24
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
