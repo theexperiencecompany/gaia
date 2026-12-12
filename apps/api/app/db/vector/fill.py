@@ -15,10 +15,11 @@ from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.expression import SQLColumnExpression
 
 from app.constants.log_tags import LogTag
-from app.db.postgresql import Base, get_db_session
+from app.db.postgresql import get_db_session
 from app.db.repositories.files import file_repository
 from app.db.repositories.integrations import integration_repository
 from app.db.repositories.todos import todo_repository
+from app.db.sql_base import Base
 from app.db.vector.public_integration_store import (
     public_integration_text,
     upsert_public_integrations,

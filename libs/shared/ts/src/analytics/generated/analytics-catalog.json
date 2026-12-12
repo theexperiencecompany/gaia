@@ -3168,6 +3168,38 @@
       }
     },
     {
+      "event": "connected_app:revoked",
+      "class": "ConnectedAppRevoked",
+      "owner": "server",
+      "domain": "connected_app",
+      "description": "A connected app's grant ended, by the user or on its own.",
+      "previous_names": [],
+      "budget_per_user_day": 50,
+      "at_most_once_ttl_seconds": null,
+      "base_properties": "Attribution",
+      "properties": {
+        "additionalProperties": false,
+        "description": "A connected app's grant ended, by the user or on its own.",
+        "properties": {
+          "reason": {
+            "enum": [
+              "user",
+              "refresh_reuse",
+              "idle",
+              "member_removed"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ConnectedAppRevoked",
+        "type": "object"
+      }
+    },
+    {
       "event": "cta:get_started_clicked",
       "class": "CtaGetStartedClicked",
       "owner": "web",

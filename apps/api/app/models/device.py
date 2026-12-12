@@ -17,7 +17,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from app.constants.device_bridge import DEVICE_REFRESH_RETRY_PREFIX
-from app.db.postgresql import Base
+from app.db.sql_base import Base
 from app.models.refresh_credential import RefreshCredentialMixin
 
 

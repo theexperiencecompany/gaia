@@ -470,6 +470,7 @@ class TestRemoveMember:
             AsyncMock(side_effect=RuntimeError("composio down")),
         )
         monkeypatch.setattr(member_offboarding, "revoke_all_links_for_user", AsyncMock())
+        monkeypatch.setattr(member_offboarding, "revoke_all_for_removed_member", AsyncMock())
         offboarding.side_effect = member_offboarding.stop_acting_for_removed_member
 
         resp = await admin_client.delete(f"{API}/{member.id}")

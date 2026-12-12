@@ -149,6 +149,12 @@ class TestMongoInventory:
 
 
 @pytest.mark.unit
+class TestPgUserTables:
+    def test_connected_app_grants_are_erased_with_the_account(self) -> None:
+        assert "connected_app_grants" in PG_USER_TABLES
+
+
+@pytest.mark.unit
 class TestPgInventory:
     def test_counts_every_user_table_and_omits_the_empty_ones(self) -> None:
         """Postgres is scanned by the fixed PG_USER_TABLES list, not a catalogue query."""

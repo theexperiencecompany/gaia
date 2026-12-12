@@ -2,11 +2,10 @@
 
 from collections.abc import AsyncIterator, Iterator
 import contextlib
-from datetime import UTC, datetime, timedelta, tzinfo
 from enum import Enum
 import hashlib
 from typing import ClassVar
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import String, select
@@ -20,12 +19,13 @@ from app.services import refresh_credential
 from app.services.refresh_credential import (
     CredentialRevoked,
     InvalidRefreshToken,
+    RetryRecordNotStored,
     RotatedCredential,
     generate_refresh_token,
     hash_refresh_token,
     rotate_refresh_credential,
 )
-from tests.refresh_credential_fakes import RotationRetryCache
+from tests.refresh_credential_fakes import NOON_UTC, ClockAtUtcPlusThree, RotationRetryCache
 
 pytestmark = pytest.mark.unit
 
@@ -51,19 +51,6 @@ class _Credential(RefreshCredentialMixin, _Base):
     @property
     def is_active(self) -> bool:
         return self.status == _Status.ACTIVE
-
-
-_NOON_UTC = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
-
-
-class _ClockAtUtcPlusThree:
-    """A host clock three hours ahead of UTC: only an explicit timezone yields real UTC."""
-
-    @staticmethod
-    def now(tz: tzinfo | None = None) -> datetime:
-        if tz is None:
-            return (_NOON_UTC + timedelta(hours=3)).replace(tzinfo=None)
-        return _NOON_UTC.astimezone(tz)
 
 
 class _Revoker:
@@ -203,10 +190,10 @@ class TestRotation:
     ) -> None:
         await _seed(sessions, "c1", "old")
 
-        with patch.object(refresh_credential, "datetime", _ClockAtUtcPlusThree):
+        with patch.object(refresh_credential, "datetime", ClockAtUtcPlusThree):
             await rotate_refresh_credential(_Credential, "old", _Revoker())
 
-        assert (await _row(sessions, "c1")).last_seen_at == _NOON_UTC.replace(tzinfo=None)
+        assert (await _row(sessions, "c1")).last_seen_at == NOON_UTC.replace(tzinfo=None)
 
     async def test_a_rotation_records_its_replacement_for_the_grace_window(
         self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
@@ -307,3 +294,59 @@ class TestRotation:
         row = await _row(sessions, "c1")
         assert row.refresh_token_hash == hash_refresh_token("old")
         assert cache.store == {}
+
+    async def test_a_rotation_whose_retry_record_was_not_stored_leaves_the_token_working(
+        self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
+    ) -> None:
+        await _seed(sessions, "c1", "old")
+
+        with (
+            patch.object(cache, "set", AsyncMock(return_value=False)),
+            pytest.raises(RetryRecordNotStored),
+        ):
+            await rotate_refresh_credential(_Credential, "old", _Revoker())
+
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token("old")
+        rotated = await rotate_refresh_credential(_Credential, "old", _Revoker())
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token(
+            rotated.refresh_token
+        )
+
+    async def test_a_retry_record_left_by_a_rotation_whose_commit_failed_hands_out_no_unstored_token(
+        self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
+    ) -> None:
+        await _seed(sessions, "c1", "old")
+        revoker = _Revoker()
+        with (
+            patch.object(
+                AsyncSession, "commit", AsyncMock(side_effect=RuntimeError("commit failed"))
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            await rotate_refresh_credential(_Credential, "old", revoker)
+        (unstored,) = cache.store.values()
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token("old")
+
+        retried = await rotate_refresh_credential(_Credential, "old", revoker)
+
+        assert retried.refresh_token != unstored.refresh_token
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token(
+            retried.refresh_token
+        )
+        with pytest.raises(InvalidRefreshToken):
+            await rotate_refresh_credential(_Credential, unstored.refresh_token, revoker)
+        assert revoker.revoked_ids == []
+
+    async def test_a_retry_record_of_a_rotation_that_never_committed_does_not_shadow_the_token(
+        self, sessions: async_sessionmaker[AsyncSession], cache: RotationRetryCache
+    ) -> None:
+        await _seed(sessions, "c1", "old")
+        ghost = RotatedCredential(credential_id="c1", user_id="user-of-c1", refresh_token="ghost")
+        await cache.set(f"{_RETRY_PREFIX}{hash_refresh_token('old')}", ghost, ttl=60)
+
+        rotated = await rotate_refresh_credential(_Credential, "old", _Revoker())
+
+        assert rotated.refresh_token != "ghost"
+        assert (await _row(sessions, "c1")).refresh_token_hash == hash_refresh_token(
+            rotated.refresh_token
+        )

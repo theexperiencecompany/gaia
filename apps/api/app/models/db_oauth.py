@@ -7,7 +7,7 @@ from sqlalchemy import DateTime, Enum as SQLEnum, Integer, String, Text, UniqueC
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
-from app.db.postgresql import Base
+from app.db.sql_base import Base
 
 
 class MCPAuthType(str, Enum):
