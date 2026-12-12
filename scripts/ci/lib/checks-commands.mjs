@@ -115,15 +115,22 @@ const exemptFromHardCap = (p) =>
 const SCANNED_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
 
 // `git` is intentionally resolved via PATH; CI runners always have it.
-const gitLsFiles = (patterns) =>
+const gitLines = (args) =>
   execFileSync( // NOSONAR javascript:S4036
     "git", // NOSONAR javascript:S4036
-    ["ls-files", ...patterns],
+    args,
     { encoding: "utf8" },
   )
     .trim()
     .split("\n")
     .filter(Boolean);
+
+// Tracked files present in the working tree: an unstaged `rm` stays in the
+// index, so plain `ls-files` would hand the gates a path that cannot be read.
+function gitLsFiles(patterns) {
+  const deleted = new Set(gitLines(["ls-files", "--deleted", ...patterns]));
+  return gitLines(["ls-files", ...patterns]).filter((p) => !deleted.has(p));
+}
 
 function sizeFiles(args) {
   const explicit = explicitFileList(args);
@@ -891,7 +898,7 @@ function cmdHeroStyleOverrides(argv) {
 
   const wrappers = new Map();
   for (const file of gitLsFiles([`${HEROUI_WRAPPER_DIR}*.tsx`])) {
-    if (isTestFile(file) || !existsSync(file)) continue;
+    if (isTestFile(file)) continue;
     const names = heroWrappersIn(file, readFileSync(file, "utf8"));
     if (names.size > 0) wrappers.set(file.replace(/\.tsx$/, ""), names);
   }

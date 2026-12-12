@@ -118,6 +118,28 @@ def test_components_per_file_full_scan_reaches_the_repo(tmp_path: Path) -> None:
     assert "apps/web/src/features/many.tsx" in process.stderr
 
 
+@pytest.mark.parametrize(
+    ("sub", "rel"),
+    [
+        ("file-sizes", "src/gone.ts"),
+        ("components-per-file", "apps/web/src/features/gone.tsx"),
+        ("types-location", "apps/web/src/gone.ts"),
+    ],
+)
+def test_a_full_scan_skips_a_file_deleted_but_not_staged(
+    tmp_path: Path, sub: str, rel: str
+) -> None:
+    # A plain `rm` leaves the path in the index, so `git ls-files` still lists it.
+    repo = _repo(tmp_path)
+    _add(repo, rel, 10)
+    (repo / rel).unlink()
+
+    process = _run(repo, sub)
+
+    assert process.returncode == 0, process.stdout + process.stderr
+    assert "ENOENT" not in process.stderr
+
+
 def test_types_location_full_scan_reaches_the_repo(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     types = "\n".join(f"export type T{i} = {{ a: number }};" for i in range(4))
