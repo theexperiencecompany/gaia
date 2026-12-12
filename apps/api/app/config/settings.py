@@ -91,6 +91,9 @@ class Settings(BrowserHostSettings):
     # docker-compose.sandbox.yml override (`gaia up --code-sandbox`), which is
     # also what mounts the Docker socket it needs.
     LOCAL_CODE_SANDBOX: bool = False
+    # Answers every request 503 MAINTENANCE and closes every WebSocket with 1013 without
+    # touching a database; flip with an env var and a restart (see MaintenanceMiddleware).
+    MAINTENANCE_MODE: bool = False
     # Where files live; unset is the deployment's default (see deployment_profile).
     BLOB_STORE: BlobStoreKind | None = None
     # Where blobs live under BLOB_STORE=local; the self-host compose mounts the

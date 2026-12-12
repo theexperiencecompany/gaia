@@ -23,6 +23,10 @@ class LogTag:
 SSE_DATA_PREFIX = "data:"
 # The frame shapes this worker reads, sent as the events route's wire parameter.
 EVENTS_WIRE = 2
+
+# The API's code for a 503 while GAIA is switched off for an upgrade (apps/api/app/constants/error_codes.py).
+MAINTENANCE_ERROR_CODE = "MAINTENANCE"
+MAINTENANCE_LINE = "GAIA is being upgraded right now. Please try again in a few minutes."
 # The frontend's data-channel topics: display events, and the session's conversation id and title.
 FRONTEND_STREAM_TOPIC = "backend-stream-event"
 CONVERSATION_ID_TOPIC = "conversation-id"
@@ -74,6 +78,8 @@ __all__ = [
     "LogTag",
     "SSE_DATA_PREFIX",
     "EVENTS_WIRE",
+    "MAINTENANCE_ERROR_CODE",
+    "MAINTENANCE_LINE",
     "FRONTEND_STREAM_TOPIC",
     "CONVERSATION_ID_TOPIC",
     "CONVERSATION_DESCRIPTION_TOPIC",

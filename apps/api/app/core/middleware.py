@@ -13,6 +13,7 @@ from app.api.v1.middleware.activity import ActivityRecordingMiddleware
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware, WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement import EntitlementMiddleware
 from app.api.v1.middleware.logging import LoggingMiddleware
+from app.api.v1.middleware.maintenance import MaintenanceMiddleware
 from app.api.v1.middleware.profiling import ProfilingMiddleware
 from app.api.v1.middleware.rate_limiter import (
     RateLimitMiddleware,
@@ -67,16 +68,6 @@ def configure_middleware(app: FastAPI) -> None:
     # Starlette skips text/event-stream, so SSE chunks still flush as produced.
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 
-    # CORS (inside Logging so preflight rejections are visible in Loki)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=get_allowed_origins(),
-        allow_origin_regex=get_allowed_origin_regex(),
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
-        allow_headers=["*"],
-    )
-
     # Inside PostHog's: reads the attribution it binds to tell the user's own requests apart.
     app.add_middleware(ActivityRecordingMiddleware)
 
@@ -91,6 +82,21 @@ def configure_middleware(app: FastAPI) -> None:
     # are logged and its log.set()/log.error() calls reach the wide event.
     # It builds its own WorkOS client, and none on a local-auth instance.
     app.add_middleware(WorkOSAuthMiddleware)
+
+    # Answers 503 before any auth middleware can read a database; inside CORS so the
+    # browser can read that 503's body.
+    app.add_middleware(MaintenanceMiddleware)
+
+    # CORS: outside auth and maintenance so every response they answer carries the headers,
+    # inside Logging so preflight rejections are visible in Loki.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=get_allowed_origins(),
+        allow_origin_regex=get_allowed_origin_regex(),
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["*"],
+    )
 
     # Wide-event boundary — outermost (see block comment above).
     app.add_middleware(LoggingMiddleware)

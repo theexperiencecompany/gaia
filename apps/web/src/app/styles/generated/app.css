@@ -106,6 +106,7 @@
 @source "../../../stores/composerStore.ts";
 @source "../../../stores/layoutStore.ts";
 @source "../../../stores/loginModalStore.ts";
+@source "../../../stores/maintenanceStore.ts";
 @source "../../../stores/notificationBannerStore.ts";
 @source "../../../stores/setupChecklistStore.ts";
 @source "../../../stores/todoStore.ts";
@@ -664,6 +665,7 @@
 @source "../../../features/mail/hooks/useUnreadEmailsQuery.ts";
 @source "../../../features/mail/utils/mailUtils.ts";
 @source "../../../features/mail/utils/sanitizeEmailHtml.ts";
+@source "../../../features/maintenance/components/MaintenanceScreen.tsx";
 @source "../../../features/memory/api/memoryApi.ts";
 @source "../../../features/memory/components/AddMemoryModal.tsx";
 @source "../../../features/memory/components/CoreDocuments.tsx";

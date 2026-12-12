@@ -1,0 +1,92 @@
+"""While GAIA is upgraded the API answers 503 MAINTENANCE: the session says one line and ends."""
+
+import asyncio
+from collections.abc import AsyncIterable
+from types import SimpleNamespace
+from typing import cast
+
+import aiohttp
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+from livekit import rtc
+from livekit.agents.voice import SpeechHandle
+import pytest
+from src.constants import MAINTENANCE_LINE
+from src.conversation import VoiceConversation
+
+ROOM = SimpleNamespace(name="voice_u1", local_participant=None)
+
+
+class SpokenLine:
+    """A speech handle that records the line and is already played out."""
+
+    def __init__(self, text: AsyncIterable[str], spoken: list[str]) -> None:
+        self._text = text
+        self._spoken = spoken
+
+    async def wait_for_playout(self) -> None:
+        self._spoken.extend([piece async for piece in self._text])
+
+
+class RecordingSpeaker:
+    def __init__(self) -> None:
+        self.spoken: list[str] = []
+        self.closed = False
+
+    def say(self, text: AsyncIterable[str]) -> SpeechHandle:
+        return cast(SpeechHandle, SpokenLine(text, self.spoken))
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def _conversation_against(
+    status: int, body: dict[str, str]
+) -> tuple[TestServer, VoiceConversation]:
+    async def refuse(_request: web.Request) -> web.Response:
+        return web.json_response(body, status=status)
+
+    app = web.Application()
+    app.router.add_post("/api/v1/conversations/c1/messages", refuse)
+    server = TestServer(app)
+    await server.start_server()
+    conversation = VoiceConversation(str(server.make_url("")), cast(rtc.Room, ROOM), "u1")
+    conversation.agent_token = "token"
+    conversation.conversation_id = "c1"
+    conversation.speaker = RecordingSpeaker()
+    return server, conversation
+
+
+def test_a_maintenance_503_is_spoken_once_and_ends_the_session() -> None:
+    async def scenario() -> None:
+        server, conversation = await _conversation_against(
+            503, {"message": "upgrading", "code": "MAINTENANCE"}
+        )
+        try:
+            await conversation.send_turn("what is on my calendar")
+        finally:
+            await conversation.aclose()
+            await server.close()
+
+        speaker = cast(RecordingSpeaker, conversation.speaker)
+        assert speaker.spoken == [MAINTENANCE_LINE]
+        assert speaker.closed
+
+    asyncio.run(scenario())
+
+
+def test_any_other_503_is_still_an_error_and_the_session_stays_up() -> None:
+    async def scenario() -> None:
+        server, conversation = await _conversation_against(503, {"message": "down"})
+        try:
+            with pytest.raises(aiohttp.ClientResponseError, match="503"):
+                await conversation.send_turn("what is on my calendar")
+        finally:
+            await conversation.aclose()
+            await server.close()
+
+        speaker = cast(RecordingSpeaker, conversation.speaker)
+        assert speaker.spoken == []
+        assert not speaker.closed
+
+    asyncio.run(scenario())
