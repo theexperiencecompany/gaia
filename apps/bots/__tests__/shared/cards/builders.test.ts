@@ -256,21 +256,21 @@ describe("code_data card", () => {
 });
 
 describe("email_thread_data card", () => {
-  it("skips whitespace-only content.text to read html or snippet", () => {
-    const card = postedCard({
-      tool_name: "email_thread_data",
-      data: {
-        subject: "Update",
-        messages: [
-          {
-            from: "vee@fund.com",
-            content: { text: "   \n ", html: "<p>Real HTML body</p>" },
-            snippet: "fallback",
-          },
-        ],
-      },
-    });
-    expect(renderCardText(card)).toContain("Real HTML body");
+  it("posts nothing on bots: web shows the thread view, bots never do", () => {
+    const data = {
+      subject: "Update",
+      messages: [
+        {
+          from: "vee@fund.com",
+          content: { text: "Real body", html: "<p>Real HTML body</p>" },
+          snippet: "fallback",
+        },
+      ],
+    };
+    expect(toolCardsFor({ tool_name: "email_thread_data", data })).toEqual([]);
+    expect(
+      expandTimelineCard({ tool_name: "email_thread_data", data: [data] }),
+    ).toEqual([]);
   });
 });
 

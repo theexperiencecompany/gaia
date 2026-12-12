@@ -1,8 +1,9 @@
 /**
  * Which `tool_data` / `timeline.cards` entries become a bot card, and how — the
  * bot counterpart of the web's tool renderers. A tool without a builder is not
- * shown on bots; the agent's own reply covers it. Web search results are such
- * a tool: web renders them, bots never build the card.
+ * shown on bots; the agent's own reply covers it. Web search results and
+ * the Gmail thread view are such tools: web renders them, bots never build
+ * those cards.
  *
  * @module
  */
@@ -21,7 +22,6 @@ import {
 import { buildDeviceApprovalCards } from "./builders/device-approval";
 import { buildDeviceOnboardingCards } from "./builders/device-onboarding";
 import { buildEmailComposeCards } from "./builders/email-compose";
-import { buildEmailThreadCards } from "./builders/email-thread";
 import {
   type BotIntegrationConnectionData,
   buildIntegrationConnectionCards,
@@ -42,7 +42,6 @@ interface CardToolDataMap {
   [APPROVAL_REQUEST_TOOL_NAME]: Parameters<typeof buildApprovalCards>[0];
   rate_limit_data: RateLimitData;
   email_compose_data: Parameters<typeof buildEmailComposeCards>[0];
-  email_thread_data: Parameters<typeof buildEmailThreadCards>[0];
   calendar_fetch_data: Parameters<typeof buildCalendarFetchCards>[0];
   deep_research_results: Parameters<typeof buildDeepResearchCards>[0];
   weather_data: Parameters<typeof buildWeatherCards>[0];
@@ -78,7 +77,6 @@ const CARD_TOOLS: { [K in CardToolName]: CardTool<CardToolDataMap[K]> } = {
   },
   rate_limit_data: { build: buildRateLimitCards },
   email_compose_data: { build: buildEmailComposeCards },
-  email_thread_data: { build: buildEmailThreadCards },
   calendar_fetch_data: { build: buildCalendarFetchCards },
   deep_research_results: {
     build: buildDeepResearchCards,
