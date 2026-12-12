@@ -329,6 +329,18 @@ class TestGateSkipRecord:
         stored = await repo.get(doc.id, user_id=USER_U)
         assert stored.trigger_subscriptions[0].gate.skipped_count == 0
 
+    async def test_a_watch_whose_trigger_data_holds_an_instant_stores_it_as_json(
+        self, repo, make_doc
+    ):
+        since = datetime(2026, 12, 1, 9, tzinfo=UTC)
+        watch = _subscription(trigger_data={"since": since})
+
+        created = await repo.create(make_doc(user_id=USER_U1, trigger_subscriptions=[watch]))
+
+        stored = await repo.get(created.id, user_id=USER_U1)
+        assert stored is not None
+        assert stored.trigger_subscriptions[0].trigger_data == {"since": "2026-12-01T09:00:00Z"}
+
     async def test_a_watch_without_a_gate_is_left_without_one(self, repo, make_doc):
         watch = _subscription(gate=None)
         doc = await repo.create(make_doc(user_id=USER_U, trigger_subscriptions=[watch]))
@@ -1365,6 +1377,23 @@ class TestTodosRepository:
         updated = await repo.add_references(created.id, user_id=USER_U, references=[second, third])
         assert updated is not None and updated.references == [first, second, third]
 
+    async def test_adding_references_moves_the_todos_activity(self, repo, make_doc, pg_engine):
+        created = await repo.create(make_doc(user_id=USER_U))
+        target = await repo.create(make_doc(user_id=USER_U, title="target"))
+        idle_since = datetime(2026, 9, 1, tzinfo=UTC)
+        await _set_columns(pg_engine, created.id, activity_at=idle_since)
+
+        updated = await repo.add_references(created.id, user_id=USER_U, references=[target.id])
+
+        assert updated is not None and updated.activity_at is not None
+        assert updated.activity_at > idle_since
+
+    async def test_a_refresh_of_a_todo_that_is_gone_names_it(self, repo):
+        gone = new_object_id()
+
+        with pytest.raises(RepositoryError, match=f"todo {gone} vanished mid-write"):
+            await repo._refresh(gone)
+
     async def test_a_todo_created_with_references_reads_them_back_in_order(self, repo, make_doc):
         first = await repo.create(make_doc(user_id=USER_U, title="r1"))
         second = await repo.create(make_doc(user_id=USER_U, title="r2"))
@@ -2356,6 +2385,19 @@ class TestClearTriggerSubscriptions:
         assert [sub.id for sub in before.trigger_subscriptions] == [w.id for w in watches]
         after = await repo.get(created.id, user_id=USER_U1)
         assert after is not None and after.trigger_subscriptions == []
+
+    async def test_clearing_watches_moves_the_todos_activity(self, repo, make_doc, pg_engine):
+        created = await repo.create(
+            make_doc(user_id=USER_U1, trigger_subscriptions=[_subscription()])
+        )
+        idle_since = datetime(2026, 9, 1, tzinfo=UTC)
+        await _set_columns(pg_engine, created.id, activity_at=idle_since)
+
+        await repo.clear_trigger_subscriptions(created.id, user_id=USER_U1)
+
+        after = await repo.get(created.id, user_id=USER_U1)
+        assert after is not None and after.activity_at is not None
+        assert after.activity_at > idle_since
 
     async def test_a_todo_without_watches_has_nothing_to_clear(self, repo, make_doc):
         created = await repo.create(make_doc(user_id=USER_U1))

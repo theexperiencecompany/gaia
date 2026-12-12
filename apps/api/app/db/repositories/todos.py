@@ -319,14 +319,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
 
     async def _lock(self, todo_id: str, user_id: str, *where: ColumnElement[bool]) -> bool:
         """Lock the user's todo row (when it matches where) for this unit, so child writes take turns."""
-        return bool(
-            await self._scalars(
-                # no mutate: SELECT NULL FOR UPDATE locks the same row
-                select(Todo.id)
-                .where(*owned(todo_id, user_id), *where)
-                .with_for_update()  # pragma: no mutate
-            )
-        )
+        # no mutate: SELECT NULL FOR UPDATE locks the same row
+        lock = select(Todo.id).with_for_update()  # pragma: no mutate
+        return bool(await self._scalars(lock.where(*owned(todo_id, user_id), *where)))
 
     async def _touch(self, todo_id: str, user_id: str, **values: object) -> None:
         """Mark the todo acted on now, setting values with it."""
@@ -429,19 +424,17 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         reads the total.
         """
         filters = list_filter(user_id, params, inbox_project_id)
-        # no mutate: a subquery alias name
         counted = (
             select(func.count().label(_TOTAL)).where(*filters).subquery("counted")
-        )  # pragma: no mutate
-        page = (
+        )  # pragma: no mutate — an alias nothing reads by name
+        paged = (
             self._document_select()
             .where(*filters)
             .order_by(*self._order_by(_NEWEST_FIRST))
             .offset((params.page - 1) * params.per_page)
             .limit(params.per_page)
-            # no mutate: a subquery alias name
-            .subquery("page")  # pragma: no mutate
         )
+        page = paged.subquery("page")  # pragma: no mutate — an alias nothing reads by name
         rows = await self._rows(
             select(counted.c[_TOTAL], page)
             .select_from(counted.outerjoin(page, true()))
@@ -1059,12 +1052,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         if not await self._lock(todo_id, user_id):
             return None
         before = await self._find_one(Todo.id == todo_id)
-        dropped = await self._scalars(
-            # no mutate: RETURNING NULL still yields one row per deleted watch
-            delete(Watch)
-            .where(Watch.todo_id == todo_id, *which)
-            .returning(Watch.id)  # pragma: no mutate
-        )
+        # no mutate: RETURNING NULL still yields one row per deleted watch
+        drop = delete(Watch).returning(Watch.id)  # pragma: no mutate
+        dropped = await self._scalars(drop.where(Watch.todo_id == todo_id, *which))
         if not dropped:
             return None
         await self._touch(todo_id, user_id)
