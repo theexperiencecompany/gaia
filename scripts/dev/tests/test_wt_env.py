@@ -7,12 +7,14 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import wt_env  # the path insert above must precede this import
 from wt_env import ENV_FILE, RESERVED_PORTS, SLOT_COUNT, Allocation, allocate, preferred_slot
 
 SCRIPT = Path(__file__).resolve().parents[1] / "wt_env.py"
+DEV_COMPOSE = Path(__file__).resolve().parents[3] / "infra" / "docker" / "docker-compose.yml"
 
 
 GIT_LOCATION_VARIABLES = (
@@ -85,6 +87,24 @@ def test_no_two_usable_slots_share_a_port_and_none_takes_a_reserved_one() -> Non
             assert seen.setdefault(port, slot) == slot, (
                 f"slots {seen[port]} and {slot} share {port}"
             )
+
+
+def _dev_stack_host_ports() -> set[int]:
+    services = yaml.safe_load(DEV_COMPOSE.read_text())["services"]
+    published = (port for service in services.values() for port in service.get("ports", []))
+    # "[ip:]${VAR:-host}:container" or "host:container"; the host side is the default before the last colon.
+    return {int(entry.rsplit(":", 1)[0].rsplit(":-", 1)[-1].rstrip("}")) for entry in published}
+
+
+def test_no_usable_slot_binds_a_port_the_shared_dev_stack_publishes() -> None:
+    dev_stack = _dev_stack_host_ports()
+    # mongo_express: slot 170's Redis landed on it and broke the API's Redis
+    assert 8083 in dev_stack
+    for slot in range(1, SLOT_COUNT + 1):
+        allocation = Allocation(slot)
+        if allocation.is_clear_of(RESERVED_PORTS):
+            clashes = dev_stack.intersection(allocation.ports().values())
+            assert not clashes, f"slot {slot} binds {sorted(clashes)}"
 
 
 def test_a_linked_slot_names_its_own_database_redis_and_vhost() -> None:

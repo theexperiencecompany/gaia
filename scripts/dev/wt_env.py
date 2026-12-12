@@ -25,15 +25,31 @@ ENV_FILE = ".env.worktree"
 DEV_POSTGRES_URL = (
     "postgresql://postgres:postgres@localhost:5432/langgraph"  # pragma: allowlist secret
 )
-TEST_SERVICES = Path(__file__).resolve().parents[2] / "scripts" / "ci" / "test-services.sh"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TEST_SERVICES = REPO_ROOT / "scripts" / "ci" / "test-services.sh"
+DEV_COMPOSE = REPO_ROOT / "infra" / "docker" / "docker-compose.yml"
 SLOT_COUNT = 199
 PORT_STEP = 10
-# Ports a linked worktree must never take: the main checkout's own, the shared docker
-# infra's, and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
+# The default host side of a published port: `- "[ip:]${VAR:-8083}:8081"` or `- "8083:8081"`.
+_COMPOSE_HOST_PORT = re.compile(
+    r'^\s*-\s*"(?:[\d.]+:)?(?:\$\{\w+:-(\d+)\}|(\d+)):\d+"', re.MULTILINE
+)
+
+
+def dev_stack_ports() -> frozenset[int]:
+    """Return the default host port of every port the shared dev compose stack publishes."""
+    matches = _COMPOSE_HOST_PORT.findall(DEV_COMPOSE.read_text())
+    return frozenset(int(default or literal) for default, literal in matches)
+
+
+# Ports a linked worktree must never take: the main checkout's own, the shared dev stack's,
+# other local tools', and the macOS AirPlay receiver's. reserved_test_lane_ports() adds the test lanes'.
 MAIN_CHECKOUT_PORTS = (3000, 3200, 3201, 3202, 3203, 3204, 8000, 9100, 9797)
-SHARED_INFRA_PORTS = (5432, 5672, 6379, 8080, 8765, 8888, 15672, 15692, 27017)
+OTHER_LOCAL_PORTS = (8080, 8765)
 AIRPLAY_PORTS = (5000, 7000)
-RESERVED_PORTS = frozenset((*MAIN_CHECKOUT_PORTS, *SHARED_INFRA_PORTS, *AIRPLAY_PORTS))
+RESERVED_PORTS = frozenset(
+    (*MAIN_CHECKOUT_PORTS, *dev_stack_ports(), *OTHER_LOCAL_PORTS, *AIRPLAY_PORTS)
+)
 _SLOT_LINE = re.compile(r"^GAIA_WT_SLOT=(\d+)$", re.MULTILINE)
 _LEGACY_API_PORT_LINE = re.compile(r"^API_PORT=(\d+)$", re.MULTILINE)
 _BOTS = ("DISCORD", "SLACK", "TELEGRAM", "WHATSAPP", "IMESSAGE")
