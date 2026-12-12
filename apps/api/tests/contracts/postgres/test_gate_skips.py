@@ -213,6 +213,25 @@ class TestWatchGate:
         assert gate.skipped_count == 8
         assert len(gate.recent_skips) == GATE_RECENT_SKIPS_KEPT
 
+    async def test_a_watch_without_a_gate_records_nothing(
+        self, todos: TodosRepository, pg_engine: AsyncEngine
+    ) -> None:
+        todo_id, watch_id = await _watched(todos, None)
+
+        await todos.remember_subscription_gate_skip(
+            user_id=OWNER, subscription_id=watch_id, skip=_skip(1)
+        )
+
+        async with pg_engine.connect() as connection:
+            rows = await connection.execute(
+                text(
+                    "SELECT (SELECT count(*) FROM todo_watch_gate_skips WHERE todo_id = :todo),"
+                    " gate_skipped_count FROM todo_trigger_subscriptions WHERE id = :watch"
+                ),
+                {"todo": todo_id, "watch": watch_id},
+            )
+        assert rows.one() == (0, 0)
+
     async def test_the_newest_skips_are_kept_oldest_first(self, todos: TodosRepository) -> None:
         todo_id, watch_id = await _watched(todos, _gate())
 

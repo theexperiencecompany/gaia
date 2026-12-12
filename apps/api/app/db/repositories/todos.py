@@ -693,10 +693,9 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         sections, and migration is idempotent, so the sweep pages this with the last id as cursor.
         """
         after = () if after_id is None else (Todo.id > after_id,)
-        # no mutate: ascending is any direction but -1
-        return await self._find(
-            labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit
-        )  # pragma: no mutate
+        # pragma: no mutate start — ascending is any direction but -1
+        return await self._find(labelled(GAIA_TRACKED_LABEL), *after, sort=[("id", 1)], limit=limit)
+        # pragma: no mutate end
 
     async def find_active_by_composio_trigger(self, composio_trigger_id: str) -> list[TodoDocument]:
         """Every user's incomplete todos actively subscribed to composio_trigger_id (per-resource dispatch)."""
@@ -730,7 +729,7 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         statement = (
             select(Todo.user_id)
             .select_from(Watch)
-            .join(Todo, Todo.id == Watch.todo_id)
+            .join(Todo)
             .where(
                 Watch.trigger_name == trigger_name,
                 Watch.status == TriggerSubscriptionStatus.ACTIVE.value,
@@ -1267,19 +1266,15 @@ class TodosRepository(CachedUserScopedPostgresRepository[TodoDocument, TodoUpdat
         """Count skip on the gate of the user's run watch and keep it among the newest few."""
         holder = (
             select(Watch.todo_id)
-            .join(Todo, Todo.id == Watch.todo_id)
+            .join(Todo)
             .where(Watch.id == subscription_id, Todo.user_id == user_id)
         )
         for todo_id in await self._scalars(holder):
+            # the holder query already names the watch's todo; this keys the update to its row
+            same_todo = Watch.todo_id == str(todo_id)  # pragma: no mutate
             counted = await self._rowcount(
                 sql_update(Watch)
-                .where(
-                    # no mutate: a watch id is unique, so the holder query already names its todo
-                    Watch.todo_id == str(todo_id),  # pragma: no mutate
-                    Watch.id == subscription_id,
-                    # no mutate: trailing comma
-                    Watch.gate.is_not(None),  # pragma: no mutate
-                )
+                .where(same_todo, Watch.id == subscription_id, Watch.gate.is_not(None))
                 .values(gate_skipped_count=Watch.gate_skipped_count + 1)
             )
             if counted:

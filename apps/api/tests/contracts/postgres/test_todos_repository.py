@@ -1402,6 +1402,26 @@ class TestTodosRepository:
         )
         assert created.references == [second.id, first.id]
 
+    async def test_references_read_back_in_position_order_not_storage_order(
+        self, repo, make_doc, pg_engine
+    ):
+        first = await repo.create(make_doc(user_id=USER_U, title="r1"))
+        second = await repo.create(make_doc(user_id=USER_U, title="r2"))
+        created = await repo.create(make_doc(user_id=USER_U, references=[first.id, second.id]))
+        # rewriting both rows stores the first reference before the second again, at swapped positions
+        async with pg_engine.begin() as connection:
+            await connection.execute(
+                text(
+                    "UPDATE todo_references SET position = CASE WHEN position = 0 THEN 11 ELSE 10 END"
+                    " WHERE todo_id = :t"
+                ),
+                {"t": created.id},
+            )
+
+        stored = await repo.get_by_id(created.id)
+
+        assert stored is not None and stored.references == [second.id, first.id]
+
     async def test_an_update_replaces_the_references(self, repo, make_doc):
         first = await repo.create(make_doc(user_id=USER_U, title="r1"))
         second = await repo.create(make_doc(user_id=USER_U, title="r2"))
