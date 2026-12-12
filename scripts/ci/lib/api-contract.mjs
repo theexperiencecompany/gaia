@@ -38,6 +38,8 @@ const isApiTypeDir = (file) => API_TYPE_DIRS.some((rx) => rx.test(file));
 // SETS agree once `created_at`/`createdAt` are normalised to one spelling.
 const TWIN_FIELD_RATIO = 0.8;
 const TWIN_MIN_FIELDS = 3;
+// A model of three fields (id, title, description) names no shape: every list item has them.
+const TWIN_MIN_MODEL_FIELDS = 4;
 const normaliseField = (field) => field.replace(/_/g, "").toLowerCase();
 
 const BASELINES = "scripts/ci/baselines/";
@@ -101,7 +103,7 @@ function schemaFieldSets(schemas) {
   const sets = new Map();
   for (const [name, def] of Object.entries(schemas)) {
     const fields = Object.keys(def.properties ?? {});
-    if (fields.length >= TWIN_MIN_FIELDS) {
+    if (fields.length >= TWIN_MIN_MODEL_FIELDS) {
       sets.set(name, new Set(fields.map(normaliseField)));
     }
   }
