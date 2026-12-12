@@ -2,7 +2,6 @@ import type { WorkflowListResponse } from "@gaia/shared/api/generated";
 import { expect } from "e2e";
 import { test } from "../support/fixtures";
 import { apiUrl } from "../support/flows/api";
-import { SIM_ENABLED } from "../support/harness";
 
 const CREATE_TITLE = "Weekly status digest";
 const RUN_TITLE = "Say the marker";
@@ -107,13 +106,7 @@ test.describe("workflows", () => {
       ).toBeVisible();
     },
   );
-});
 
-test.describe("workflows: scripted run", {
-  skip: SIM_ENABLED
-    ? false
-    : "Requires the sim stack (`mise dev --sim`, E2E_SIM=1).",
-}, () => {
   withRunnableWorkflow(
     "runs a workflow and shows the scripted result in chat",
     async ({ agent, app, screen, runnable }) => {
