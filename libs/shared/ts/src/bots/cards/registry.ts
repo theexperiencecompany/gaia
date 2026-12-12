@@ -1,18 +1,15 @@
 /**
  * Which `tool_data` / `timeline.cards` entries become a bot card, and how — the
  * bot counterpart of the web's tool renderers. A tool without a builder is not
- * shown on bots; the agent's own reply covers it.
+ * shown on bots; the agent's own reply covers it. Web search results and
+ * the Gmail thread view are such tools: web renders them, bots never build
+ * those cards.
  *
  * @module
  */
 
 import { APPROVAL_REQUEST_TOOL_NAME } from "../../chat/approvals";
-import type {
-  NewsResult,
-  RateLimitData,
-  SearchResults,
-  WebResult,
-} from "../../chat/types";
+import type { RateLimitData } from "../../chat/types";
 import { wideLog } from "../utils/wide-events";
 import { buildApprovalCards, isApprovalPosted } from "./builders/approval";
 import { buildCalendarFetchCards } from "./builders/calendar-fetch";
@@ -25,13 +22,11 @@ import {
 import { buildDeviceApprovalCards } from "./builders/device-approval";
 import { buildDeviceOnboardingCards } from "./builders/device-onboarding";
 import { buildEmailComposeCards } from "./builders/email-compose";
-import { buildEmailThreadCards } from "./builders/email-thread";
 import {
   type BotIntegrationConnectionData,
   buildIntegrationConnectionCards,
 } from "./builders/integration-connection";
 import { buildRateLimitCards } from "./builders/rate-limit";
-import { buildSearchResultsCards } from "./builders/search-results";
 import { buildSupportTicketCards } from "./builders/support-ticket";
 import { buildTwitterSearchCards } from "./builders/twitter-search";
 import { buildTwitterUserCards } from "./builders/twitter-user";
@@ -47,9 +42,7 @@ interface CardToolDataMap {
   [APPROVAL_REQUEST_TOOL_NAME]: Parameters<typeof buildApprovalCards>[0];
   rate_limit_data: RateLimitData;
   email_compose_data: Parameters<typeof buildEmailComposeCards>[0];
-  email_thread_data: Parameters<typeof buildEmailThreadCards>[0];
   calendar_fetch_data: Parameters<typeof buildCalendarFetchCards>[0];
-  search_results: Parameters<typeof buildSearchResultsCards>[0];
   deep_research_results: Parameters<typeof buildDeepResearchCards>[0];
   weather_data: Parameters<typeof buildWeatherCards>[0];
   twitter_user_data: Parameters<typeof buildTwitterUserCards>[0];
@@ -84,9 +77,7 @@ const CARD_TOOLS: { [K in CardToolName]: CardTool<CardToolDataMap[K]> } = {
   },
   rate_limit_data: { build: buildRateLimitCards },
   email_compose_data: { build: buildEmailComposeCards },
-  email_thread_data: { build: buildEmailThreadCards },
   calendar_fetch_data: { build: buildCalendarFetchCards },
-  search_results: { build: buildSearchResultsCards },
   deep_research_results: {
     build: buildDeepResearchCards,
     isPosted: isDeepResearchPosted,
@@ -177,32 +168,6 @@ function expandEmailCompose(data: unknown): CardSourceEntry[] {
     : [];
 }
 
-function collectUniqueUrls<T extends { url?: string }>(
-  items: readonly T[] | undefined,
-  seenUrls: Set<string>,
-  target: T[],
-): void {
-  for (const item of items ?? []) {
-    if (!item?.url || seenUrls.has(item.url)) continue;
-    seenUrls.add(item.url);
-    target.push(item);
-  }
-}
-
-function expandSearchResults(data: unknown): CardSourceEntry[] {
-  if (!Array.isArray(data)) return [{ tool_name: "search_results", data }];
-  const seenUrls = new Set<string>();
-  const web: WebResult[] = [];
-  const news: NewsResult[] = [];
-  let query: string | undefined;
-  for (const item of data as SearchResults[]) {
-    if (!query && item?.query) query = item.query;
-    collectUniqueUrls(item?.web, seenUrls, web);
-    collectUniqueUrls(item?.news, seenUrls, news);
-  }
-  return [{ tool_name: "search_results", data: { web, news, query } }];
-}
-
 function expandRateLimit(data: unknown): CardSourceEntry[] {
   if (!Array.isArray(data)) return [{ tool_name: "rate_limit_data", data }];
   const seen = new Set<string>();
@@ -230,7 +195,6 @@ const TIMELINE_EXPANDERS: Readonly<
     dedupeObjectsByKey("device_approval_required", data, "code"),
   approval_request: (data) =>
     dedupeObjectsByKey("approval_request", data, "approval_id"),
-  search_results: expandSearchResults,
   rate_limit_data: expandRateLimit,
 };
 

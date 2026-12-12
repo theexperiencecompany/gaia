@@ -3,13 +3,16 @@
  * - timeline.cards on ReplyItem, NoticeItem, and settled WorkItem (plus held_cards deduplication)
  * - prepareCard enrichment for integration_connection_required, email_compose_data, approval_request
  * - interactive approval cards via surface.sendCard vs text fallback via formatApprovalPrompt
+ * - the web search card and the Gmail thread card are not delivered on any bot platform (web only)
  */
+import { getFixture } from "@gaia/shared";
 import {
   type Card,
   ConversationFollower,
   type FollowSurface,
 } from "@gaia/shared/bots";
 import { describe, expect, it, vi } from "vitest";
+import { ToolTimelineSchema } from "../../../../../libs/shared/ts/src/conversation/entries";
 import {
   approvalAsked,
   groupedTimeline,
@@ -25,6 +28,7 @@ import {
   feed,
   NON_EDITING,
   recorder,
+  SLACK,
   sent,
   startAfter,
 } from "./follower-platform";
@@ -36,6 +40,19 @@ function connectionPayload(id: string, name: string) {
     category: "productivity",
     message: `Reconnect ${name} to continue.`,
     connect_url: null,
+  };
+}
+
+/** A web search reply: the agent's words plus the search_results timeline card. */
+function searchReply() {
+  return {
+    ...replyItem("r1", 2, ["The Eiffel Tower is in Paris."], "answered"),
+    timeline: groupedTimeline([
+      {
+        tool_name: "search_results",
+        data: getFixture("search_results")?.data,
+      },
+    ]),
   };
 }
 
@@ -285,5 +302,110 @@ describe("ConversationFollower card delivery", () => {
           b.kind === "text" && b.markdown.includes("Reply **yes** to approve"),
       ),
     ).toBe(true);
+  });
+
+  it("does not deliver the web search card on Telegram, in any form", async () => {
+    const { surface: base, calls } = recorder();
+    const cards: Card[] = [];
+    const follower = new ConversationFollower(
+      startAfter(0),
+      EDITING,
+      withCardSurface(base, cards),
+      "c1",
+    );
+
+    await feed(follower, [screenFrame([]), insertFrame(searchReply())]);
+
+    expect(cards).toEqual([]);
+    // The reply itself still lands; the card's text (its results) never does,
+    // not even as the text fallback a card without sendCard would get.
+    expect(sent(calls).map((s) => s.text)).toEqual([
+      "The Eiffel Tower is in Paris.",
+    ]);
+    const notices = calls.filter((c) => c.op === "notice");
+    expect(notices).toEqual([]);
+  });
+
+  it("does not deliver the web search card on Slack either", async () => {
+    const { surface: base, calls } = recorder();
+    const cards: Card[] = [];
+    const follower = new ConversationFollower(
+      startAfter(0),
+      SLACK,
+      withCardSurface(base, cards),
+      "c1",
+    );
+
+    await feed(follower, [screenFrame([]), insertFrame(searchReply())]);
+
+    expect(cards).toEqual([]);
+    expect(sent(calls).map((s) => s.text)).toEqual([
+      "The Eiffel Tower is in Paris.",
+    ]);
+    expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+  });
+
+  it("does not fall back to the web search card's text on WhatsApp", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+
+    await feed(follower, [screenFrame([]), insertFrame(searchReply())]);
+
+    expect(sent(calls).map((s) => s.text)).toEqual([
+      "The Eiffel Tower is in Paris.",
+    ]);
+    expect(calls.filter((c) => c.op === "notice")).toEqual([]);
+  });
+
+  it("does not deliver the Gmail thread card on WhatsApp, not even as text", async () => {
+    const { surface, calls } = recorder();
+    const follower = new ConversationFollower(
+      startAfter(0),
+      NON_EDITING,
+      surface,
+      "c1",
+    );
+    // email_thread_data is not a grouped card: its timeline data is the
+    // thread object itself, not a list of them.
+    const timeline = ToolTimelineSchema.parse({
+      steps: [],
+      cards: [
+        {
+          key: "email-thread",
+          card: {
+            tool_name: "email_thread_data",
+            tool_category: "",
+            data: {
+              subject: "Update",
+              messages: [
+                {
+                  from: "vee@fund.com",
+                  content: { text: "Real body" },
+                  snippet: "fallback",
+                },
+              ],
+            },
+            timestamp: null,
+          },
+        },
+      ],
+      progress: null,
+    });
+
+    await feed(follower, [
+      screenFrame([]),
+      insertFrame({
+        ...replyItem("r1", 2, ["Here is the update."], "answered"),
+        timeline,
+      }),
+    ]);
+
+    expect(sent(calls).map((s) => s.text)).toEqual(["Here is the update."]);
+    expect(calls.filter((c) => c.op === "notice")).toEqual([]);
   });
 });
