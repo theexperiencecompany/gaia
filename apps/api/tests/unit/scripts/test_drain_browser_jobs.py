@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from arq.connections import ArqRedis
 import fakeredis.aioredis
+from playwright.sync_api import StorageState
 import pytest
 from redis.typing import EncodableT, FieldT
 from scripts.drain_browser_jobs import BROWSER_QUEUE, migrate
@@ -17,6 +18,7 @@ from app.db.repositories.conversation_log import conversation_log_repository
 from app.models.hil_models import ApprovalLedgerDocument
 from app.services.browser import host_client
 from app.services.browser.exceptions import BrowserSessionGone
+from app.services.browser.host_client import HostAddress
 from scripts import drain_browser_jobs as drain
 from shared.py.approvals import ApprovalOutcome
 
@@ -95,7 +97,7 @@ def hosts(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def delete_session() -> Iterator[AsyncMock]:
-    with patch.object(host_client, "delete_session", AsyncMock()) as mock:
+    with patch.object(host_client, "delete_session", autospec=True) as mock:
         yield mock
 
 
@@ -140,27 +142,32 @@ class TestDrainBrowserJobs:
         assert await redis.exists(*FEEDS, "browser:jobs:live", "browser:jobs:suspect") == 0
         assert [await redis.exists(key) for key in SURVIVORS] == [1, 1, 1]
 
+    @pytest.mark.regression
     async def test_apply_releases_each_live_jobs_session_once(
         self, redis, queued, delete_session, cancel
     ) -> None:
         await migrate(apply=True)
 
-        released = sorted(call.args for call in delete_session.await_args_list)
+        released = sorted(
+            (host.session_id, host.host_url)
+            for (host,) in (call.args for call in delete_session.await_args_list)
+        )
         assert released == [("sess-a", CHROME_HOST), ("sess-b", CHROME_HOST)]
 
     async def test_a_session_the_chrome_host_lost_is_tried_on_the_primary_host(
         self, redis, queued, delete_session, cancel
     ) -> None:
-        async def only_the_primary_holds_it(session_id: str, host_url: str) -> None:
-            if host_url == CHROME_HOST:
+        async def only_the_primary_holds_it(host: HostAddress) -> StorageState:
+            if host.host_url == CHROME_HOST:
                 raise BrowserSessionGone("gone")
+            return StorageState(cookies=[], origins=[])
 
         delete_session.side_effect = only_the_primary_holds_it
 
         report = await migrate(apply=True)
 
         assert report.released_sessions == 2
-        assert [call.args[1] for call in delete_session.await_args_list] == [
+        assert [call.args[0].host_url for call in delete_session.await_args_list] == [
             CHROME_HOST,
             PRIMARY_HOST,
             CHROME_HOST,
