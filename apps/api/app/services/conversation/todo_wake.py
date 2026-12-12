@@ -4,7 +4,6 @@ from app.models.conversation_log_models import (
     Batch,
     ConversationState,
     FinishedWork,
-    TodoReportForm,
     TodoRun,
     TodoWoke,
     WorkFinished,
@@ -45,13 +44,12 @@ async def nothing_to_report(
 ) -> bool:
     """Return whether batch is only work with nothing for the user yet.
 
-    That is a todo run that found nothing, in a report written as the todo's guidance forms it;
-    any other input needs a reply.
+    That is a todo run that declared it found nothing; any other input needs a reply.
     """
     silent_todos = {
         work.id
-        for work, run in await todo_runs_reported(log, conversation_id, user_id, batch)
-        if work.nothing_for_user and run.report_form is TodoReportForm.AS_WRITTEN
+        for work, _run in await todo_runs_reported(log, conversation_id, user_id, batch)
+        if work.nothing_for_user
     }
     return all(
         isinstance(logged.entry, WorkFinished) and logged.entry.id in silent_todos

@@ -101,6 +101,7 @@ def harness(tmp_path: Path) -> PlanRun:
         matrix: list[dict[str, object]],
         measured: dict[str, dict[str, float]] | None = None,
         proofs: dict[str, dict[str, str]] | None = None,
+        bounds: dict[str, dict[str, dict[str, float]]] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], dict[str, str]]:
         # measured: run id -> {module: seconds}, as `history` lands earlier runs' shards.
         # proofs: run id -> {module: proof key}, the clean modules those shards proved.
@@ -114,6 +115,11 @@ def harness(tmp_path: Path) -> PlanRun:
             shard = history / run_id / "mutation-durations-1"
             shard.mkdir(parents=True)
             (shard / "shard.proofs.json").write_text(json.dumps(proven))
+        # bounds: run id -> {label: {seconds, mutants}}, the runs those shards stopped at their cap.
+        for run_id, bounded in (bounds or {}).items():
+            shard = history / run_id / "mutation-durations-2"
+            shard.mkdir(parents=True)
+            (shard / "shard.lower-bounds.json").write_text(json.dumps(bounded))
         # The changed-file list the real `matrix` filtering runs over: every
         # module in the fixture, under the apps/api/app/ prefix it selects on.
         _stub_changes(
@@ -749,6 +755,44 @@ class TestAModuleOverTheBudgetIsSplitIntoParts:
 
         assert all("seconds" not in p for p in self._parts(outputs))
         assert int(outputs["count"]) == 4
+
+    def _fine_entry(self) -> dict[str, object]:
+        # Eight lines of half a budget each: the estimate cuts them two lines to a part.
+        lines = [[10 + n, self.PER_LINE // 2] for n in range(8)]
+        return self._entry() | {
+            "changed_lines": [[10, 17]],
+            "mutants": 4 * self.PER_LINE,
+            "mutant_lines": lines,
+        }
+
+    def test_a_part_stopped_at_its_cap_is_cut_finer_on_the_next_plan(
+        self, harness: PlanRun
+    ) -> None:
+        """#2232: a capped part burned its shard's budget, and every later plan packed it the same."""
+        capped = {f"{self.MODULE} (part 1/4)": {"seconds": 1075, "mutants": self.PER_LINE}}
+
+        _, before = harness([self._fine_entry()])
+        process, after = harness([self._fine_entry()], bounds={"101": capped})
+
+        assert process.returncode == 0, process.stderr
+        assert len(self._parts(before)) == 4
+        # 1075 s over a budget's worth of mutants: no two lines fit one budget any more,
+        # and a line is never cut, so each takes a part and a shard of its own.
+        parts = self._parts(after)
+        assert [int(p["mutants"]) for p in parts] == [self.PER_LINE // 2] * 8
+        assert int(after["count"]) == 8
+        assert all(float(p["at_least"]) > SHARD_BUDGET_SECONDS / 2 for p in parts)
+
+    def test_a_newer_runs_measurement_replaces_an_older_bound(self, harness: PlanRun) -> None:
+        capped = {f"{self.MODULE} (part 1/4)": {"seconds": 1075, "mutants": self.PER_LINE}}
+
+        _, outputs = harness(
+            [self._fine_entry()], {"205": {self.MODULE: 100.0}}, bounds={"101": capped}
+        )
+
+        ((module,),) = _groups(outputs)
+        assert module["seconds"] == "100.0"
+        assert "at_least" not in module
 
 
 GH_STUB = """#!/usr/bin/env python3

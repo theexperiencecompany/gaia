@@ -15,7 +15,6 @@ from app.models.conversation_log_models import (
     Entry,
     Reply,
     ReplySettled,
-    TodoReportForm,
     TodoWoke,
     UserMessage,
     WorkFinished,
@@ -213,7 +212,7 @@ async def test_a_message_with_no_approval_waiting_is_run_not_read_as_a_decision(
 
 async def test_a_todo_run_that_found_nothing_settles_silently_without_a_run() -> None:
     rt = Runtime()
-    woke = TodoWoke(id="tw", run=todo_run(TodoReportForm.AS_WRITTEN))
+    woke = TodoWoke(id="tw", run=todo_run())
     work = WorkStarted(id="w", task_id="t1", cause_through=1, answers=("tw",))
     # The executor runs the todo itself; only its result wakes the step.
     await send(rt, woke, work)

@@ -42,7 +42,6 @@ from app.models.conversation_log_models import (
     LoggedEntry,
     Reply,
     ReplySettled,
-    TodoReportForm,
     TodoWoke,
     WorkFinished,
     WorkOutcome,
@@ -482,7 +481,6 @@ class TestWhatTheRunsReplySettledTo:
             "written up",
             "report",
         )
-        assert finished.report_form is TodoReportForm.WRITE_UP
 
     def test_an_urgent_run_is_handed_on_as_urgent(self) -> None:
         urgent = replace(

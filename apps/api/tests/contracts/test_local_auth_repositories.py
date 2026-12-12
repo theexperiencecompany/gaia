@@ -27,7 +27,7 @@ from app.models.auth_models import (
     LocalCredentialDocument,
     LocalInviteDocument,
 )
-from tests.helpers import worker_mongo_db_name
+from tests.helpers import close_motor_client, worker_mongo_db_name
 
 LEGACY_SLOT_INDEX = "slot_1"
 
@@ -55,7 +55,7 @@ async def collections(
     yield colls
     for coll in colls.values():
         await coll.drop()
-    client.close()
+    close_motor_client(client)
 
 
 def _credential(user_id: str, *, slot: str | None = None) -> LocalCredentialDocument:
