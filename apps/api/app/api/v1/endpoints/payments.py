@@ -307,7 +307,7 @@ async def get_payment_history_endpoint(
         raise HTTPException(status_code=500, detail="Failed to read payment history") from e
 
 
-@router.get("/invoices/{payment_id}")
+@router.get("/invoices/{payment_id}", response_class=Response)
 @limiter.limit("20/minute")
 async def download_invoice_endpoint(
     request: Request,  # noqa: ARG001 -- framework contract

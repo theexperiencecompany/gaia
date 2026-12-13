@@ -3620,6 +3620,8 @@ class TestCallStepDocGuard:
             )
 
         assert isinstance(answered, _StepFailure)
+        assert answered.position == 1
+        assert answered.label == _DOC_TOOL_NAME
         assert "could not be kept" in answered.reason
 
     async def test_a_lookup_failure_is_a_reported_step_not_a_raise(self) -> None:
@@ -3638,6 +3640,8 @@ class TestCallStepDocGuard:
             )
 
         assert isinstance(answered, _StepFailure)
+        assert answered.position == 1
+        assert answered.label == _DOC_TOOL_NAME
         assert "lookup failed" in answered.reason
         replay.assert_not_awaited()
 

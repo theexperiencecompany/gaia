@@ -22,6 +22,7 @@ import pytest
 from app.agents.tools.execute.dispatch import (
     ToolExecutionResult,
     ToolSpace,
+    _doc_account_segment,
     _doc_create_guard,
     dispatch_config_for,
     dispatch_tool,
@@ -35,7 +36,8 @@ from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
 from app.constants.log_tags import LogTag
-from app.models.execute_models import DispatchError, DispatchErrorKind
+from app.models.agent_config import ComposioAccountSelection
+from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
 from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from shared.py.analytics import UserId
 from shared.py.analytics.catalog.agents import ToolExecuteFailed, ToolUsed
@@ -1182,6 +1184,7 @@ async def _create_in_graph(
     tool: MagicMock,
     config: RunnableConfig,
     data: dict[str, object],
+    account: str | None = None,
 ) -> ToolExecutionResult:
     with (
         patch(
@@ -1195,6 +1198,7 @@ async def _create_in_graph(
             tool_name="GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
             data=data,
             config=config,
+            account=account,
         )
 
 
@@ -1288,6 +1292,30 @@ class TestDocCreateOnce:
 
         assert tool.ainvoke.await_count == 2
 
+    async def test_the_same_document_in_another_account_is_a_new_create(
+        self, account_record: AsyncMock
+    ) -> None:
+        """The logical key carries the non-primary account: Work's document must not answer for Personal."""
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        tool = _doc_tool()
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        def _config(thread: str, call: str) -> RunnableConfig:
+            return {
+                "configurable": {
+                    "user_id": USER_ID,
+                    "thread_id": thread,
+                    "execute_call_id": call,
+                    "workflow_id": "wf_1",
+                }
+            }
+
+        await _create_in_graph(tool, _config("t1", "call-1"), data)
+        await _create_in_graph(tool, _config("t2", "call-2"), data, account="Personal")
+        await _create_in_graph(tool, _config("t3", "call-3"), data, account="Personal")
+
+        assert tool.ainvoke.await_count == 2
+
     async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
         tool = _doc_tool()
         data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
@@ -1325,6 +1353,24 @@ _DOC_ARGS: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\
 _WF_CONFIG: RunnableConfig = {"configurable": {"workflow_id": "wf_1"}}
 
 
+def _choice(account_id: str, *, primary: bool) -> AccountChoice:
+    return AccountChoice(
+        selection=ComposioAccountSelection(toolkit="gmail", connected_account_id=account_id),
+        display_name=account_id,
+        is_primary=primary,
+        account_count=2,
+    )
+
+
+class TestDocAccountSegment:
+    def test_the_primary_account_keys_by_the_empty_segment(self) -> None:
+        assert _doc_account_segment(None) == ""
+        assert _doc_account_segment(_choice("ca_work", primary=True)) == ""
+
+    def test_a_non_primary_account_keys_by_its_connected_id(self) -> None:
+        assert _doc_account_segment(_choice("ca_personal", primary=False)) == "ca_personal"
+
+
 class TestDocCreateGuard:
     """The guard's keying and reuse, read directly off its return values."""
 
@@ -1334,6 +1380,17 @@ class TestDocCreateGuard:
 
         assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
         assert prior is None
+
+    async def test_the_account_segment_is_part_of_the_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            claimed.return_value = None
+            key, prior = await _doc_create_guard(
+                USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None, "ca_personal"
+            )
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS, "ca_personal")
+        assert prior is None
+        claimed.assert_awaited_once_with(key)
 
     async def test_no_user_means_no_key(self) -> None:
         with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
