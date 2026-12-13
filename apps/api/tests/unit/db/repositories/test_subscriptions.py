@@ -1,4 +1,4 @@
-"""Unit tests for the subscriptions repository: the per-user wipe and the event-fenced update."""
+"""Unit tests for the subscriptions repository: the per-user wipe, the newest-row read and the event-fenced update."""
 
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
@@ -15,6 +15,22 @@ class TestDeleteAllForUser:
 
         delete_many.assert_awaited_once_with({"user_id": "user-1"})
         assert deleted == 3
+
+
+class TestGetLatestForUser:
+    async def test_the_newest_row_is_read_with_a_limit_of_one(self) -> None:
+        repo = SubscriptionsRepository()
+        newest = object()
+        with patch.object(repo, "_find", new=AsyncMock(return_value=[newest])) as find:
+            latest = await repo.get_latest_for_user("user-1")
+
+        assert latest is newest
+        find.assert_awaited_once_with({"user_id": "user-1"}, sort=[("created_at", -1)], limit=1)
+
+    async def test_no_rows_read_as_no_latest(self) -> None:
+        repo = SubscriptionsRepository()
+        with patch.object(repo, "_find", new=AsyncMock(return_value=[])):
+            assert await repo.get_latest_for_user("user-1") is None
 
 
 class TestApplyUpdateByDodoId:

@@ -1109,16 +1109,23 @@ SERVICE = "app.services.payments.payment_service.payment_service"
 
 class TestCustomerPortalEndpoint:
     async def test_opens_the_portal_for_the_caller(self, client: AsyncClient):
-        with patch(
-            f"{SERVICE}.get_customer_portal_url",
-            new_callable=AsyncMock,
-            return_value=CustomerPortalLink(url="https://portal.dodo.test/sess"),
-        ) as minted:
+        with (
+            patch(
+                f"{SERVICE}.get_customer_portal_url",
+                new_callable=AsyncMock,
+                return_value=CustomerPortalLink(url="https://portal.dodo.test/sess"),
+            ) as minted,
+            patch("app.api.v1.endpoints.payments.log") as route_log,
+        ):
             response = await client.post(CUSTOMER_PORTAL_URL)
 
         assert response.status_code == 200
         assert response.json() == {"url": "https://portal.dodo.test/sess"}
         minted.assert_awaited_once_with(FAKE_USER.user_id)
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {"operation": "customer_portal"},
+        }
 
     async def test_a_service_404_passes_through(self, client: AsyncClient):
         with patch(
@@ -1153,9 +1160,12 @@ class TestPaymentHistoryEndpoint:
             created_at=datetime(2026, 1, 1, tzinfo=UTC),
             payment_method="card",
         )
-        with patch(
-            f"{SERVICE}.get_payment_history", new_callable=AsyncMock, return_value=[entry]
-        ) as history:
+        with (
+            patch(
+                f"{SERVICE}.get_payment_history", new_callable=AsyncMock, return_value=[entry]
+            ) as history,
+            patch("app.api.v1.endpoints.payments.log") as route_log,
+        ):
             response = await client.get(PAYMENT_HISTORY_URL, params={"limit": 2})
 
         assert response.status_code == 200
@@ -1170,6 +1180,10 @@ class TestPaymentHistoryEndpoint:
             }
         ]
         history.assert_awaited_once_with(FAKE_USER.user_id, limit=2)
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {"operation": "payment_history"},
+        }
 
     async def test_a_service_error_passes_through(self, client: AsyncClient):
         with patch(
@@ -1196,11 +1210,14 @@ class TestPaymentHistoryEndpoint:
 
 class TestInvoiceDownloadEndpoint:
     async def test_returns_the_pdf_as_an_attachment(self, client: AsyncClient):
-        with patch(
-            f"{SERVICE}.get_invoice_pdf_bytes",
-            new_callable=AsyncMock,
-            return_value=b"%PDF-1.4 fake",
-        ) as download:
+        with (
+            patch(
+                f"{SERVICE}.get_invoice_pdf_bytes",
+                new_callable=AsyncMock,
+                return_value=b"%PDF-1.4 fake",
+            ) as download,
+            patch("app.api.v1.endpoints.payments.log") as route_log,
+        ):
             response = await client.get("/api/v1/payments/invoices/pay_1")
 
         assert response.status_code == 200
@@ -1208,6 +1225,10 @@ class TestInvoiceDownloadEndpoint:
         assert response.headers["content-type"] == "application/pdf"
         assert response.headers["content-disposition"] == 'attachment; filename="invoice-pay_1.pdf"'
         download.assert_awaited_once_with(FAKE_USER.user_id, "pay_1")
+        assert route_log.set.call_args.kwargs == {
+            "user": {"id": FAKE_USER.user_id},
+            "payment": {"operation": "invoice_download", "payment_id": "pay_1"},
+        }
 
     async def test_a_service_404_passes_through(self, client: AsyncClient):
         with patch(
