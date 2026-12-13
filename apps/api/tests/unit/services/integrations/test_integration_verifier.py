@@ -302,7 +302,9 @@ class TestVerifyGuards:
         mock_repo.get_for_user = AsyncMock(side_effect=[created, connected])
         mock_repo.record_verification = AsyncMock(return_value=False)
         service = MagicMock()
-        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+        # The provider denies, so the stale snapshot alone would stay CREATED;
+        # only the re-read can surface the callback's CONNECTED.
+        service.check_connection_status = AsyncMock(return_value={"gmail": False})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -311,10 +313,11 @@ class TestVerifyGuards:
             result = await verify_user_integration(USER_ID, "gmail")
 
         assert result is IntegrationStatus.CONNECTED
+        assert mock_repo.get_for_user.await_args_list[1].args == (USER_ID, "gmail")
         mock_repo.record_verification.assert_awaited_once_with(
             USER_ID,
             "gmail",
-            status=IntegrationStatus.CONNECTED,
+            status=IntegrationStatus.CREATED,
             expected_status=IntegrationStatus.CREATED,
         )
         mock_repo.invalidate_caches.assert_not_awaited()

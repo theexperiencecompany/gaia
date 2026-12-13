@@ -135,6 +135,7 @@ class TestPurgeDocCreateClaims:
             await purge_doc_create_claims("user1")
 
         client.delete.assert_awaited_once_with(*keys)
+        client.scan_iter.assert_called_once_with(match="execute:doc-create:user1:*")
 
     async def test_no_claims_means_no_delete(self) -> None:
         async def scan():
