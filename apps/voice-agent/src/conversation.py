@@ -114,7 +114,7 @@ class Speaker(Protocol):
 
     def say(self, text: AsyncIterable[str]) -> SpeechHandle: ...
 
-    async def aclose(self) -> None: ...
+    def shutdown(self, *, drain: bool = True) -> None: ...
 
 
 class VoiceConversation:
@@ -171,11 +171,15 @@ class VoiceConversation:
             self._follower = asyncio.create_task(self._follow(conversation_id, seq))
 
     async def _end_for_maintenance(self) -> None:
-        """Say the maintenance line, then end the session."""
+        """Say the maintenance line, then ask the session to end.
+
+        shutdown, not aclose: the close drains the session's speech tasks, and the user-turn
+        callback this may run in is one of them, so awaiting it here would wait on itself.
+        """
         if self.speaker is None:
             raise RuntimeError("the voice session has no speaker yet")
         await self.speaker.say(_one_utterance(MAINTENANCE_LINE)).wait_for_playout()
-        await self.speaker.aclose()
+        self.speaker.shutdown()
 
     async def forward(self, payload: str) -> None:
         """Send a display event to the frontend over the room's data channel."""

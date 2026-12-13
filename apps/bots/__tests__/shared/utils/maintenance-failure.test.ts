@@ -5,6 +5,7 @@ import {
   GaiaApiError,
 } from "@gaia/shared/bots";
 import { describe, expect, it } from "vitest";
+import { listActiveUntilAnswered } from "../../../../../libs/shared/ts/src/bots/adapter/resume-list";
 import { isLostReply } from "../../../../../libs/shared/ts/src/bots/delivery-failures";
 import { isTransientBotFailure } from "../../../../../libs/shared/ts/src/bots/utils/failure-reasons";
 
@@ -27,9 +28,27 @@ describe("maintenance 503", () => {
     );
   });
 
-  it("is not retried and is not an alertable lost reply", () => {
-    expect(isTransientBotFailure(BOT_FAILURE_REASON.MAINTENANCE)).toBe(false);
+  it("is transient, and not an alertable lost reply", () => {
+    expect(isTransientBotFailure(BOT_FAILURE_REASON.MAINTENANCE)).toBe(true);
     expect(isLostReply(BOT_FAILURE_REASON.MAINTENANCE)).toBe(false);
+  });
+
+  // Regression for #2226: a bot booted in the window gave up its resume list and never followed again.
+  it("keeps the startup resume list asking until the API is back", async () => {
+    let calls = 0;
+    const list = async () => {
+      calls += 1;
+      if (calls === 1) throw maintenance();
+      return [];
+    };
+
+    const active = await listActiveUntilAnswered(
+      list,
+      new AbortController().signal,
+    );
+
+    expect(active).toEqual([]);
+    expect(calls).toBe(2);
   });
 
   it("tells the user to send the message again, because it was dropped", () => {

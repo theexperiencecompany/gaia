@@ -36,7 +36,7 @@ class RecordingSpeaker:
     def say(self, text: AsyncIterable[str]) -> SpeechHandle:
         return cast(SpeechHandle, SpokenLine(text, self.spoken))
 
-    async def aclose(self) -> None:
+    def shutdown(self, *, drain: bool = True) -> None:
         self.closed = True
 
 

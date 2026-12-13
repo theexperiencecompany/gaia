@@ -18,7 +18,7 @@ export const BOT_FAILURE_REASON = {
   BOT_API_KEY_INVALID: "bot_api_key_invalid",
   UNAUTHORIZED: "unauthorized",
   PLAN_REQUIRED: "plan_required",
-  /** GAIA is switched off for an upgrade; the message was not accepted and nothing retries it. */
+  /** GAIA is switched off for an upgrade; a user's message is refused once, background calls retry. */
   MAINTENANCE: "maintenance",
   NOT_FOUND: "not_found",
   RATE_LIMITED: "rate_limited",
@@ -39,12 +39,13 @@ export type BotFailureReason =
   (typeof BOT_FAILURE_REASON)[keyof typeof BOT_FAILURE_REASON];
 
 /**
- * The failures a retry can get past: the platform or network, not the request.
- * Everything else (a chat that is gone, a blocked bot, a rejected request) fails
- * the same way on every attempt.
+ * The failures a retry can get past: the platform or network, or a maintenance window
+ * that ends, not the request. Everything else (a chat that is gone, a blocked bot, a
+ * rejected request) fails the same way on every attempt.
  */
 const TRANSIENT_FAILURE_REASONS: ReadonlySet<BotFailureReason> = new Set([
   BOT_FAILURE_REASON.SERVER_ERROR,
+  BOT_FAILURE_REASON.MAINTENANCE,
   BOT_FAILURE_REASON.TIMEOUT,
   BOT_FAILURE_REASON.RATE_LIMITED,
   BOT_FAILURE_REASON.BACKEND_UNREACHABLE,
