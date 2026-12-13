@@ -320,13 +320,6 @@ jobs:
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
-      # TEMPORARY for #2232 only (revert before merge): proofs from founder-approved local runs
-      # on the home server and Macs. plan still recomputes every key from this tree, so a proof
-      # counts only for unchanged inputs; the plan re-publishes the ones it uses.
-      - name: Add the local mutation proofs
-        if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation') && hashFiles('mutation-local-proofs/*.proofs.json') != ''
-        run: mkdir -p "$RUNNER_TEMP/mutation-history/local/proofs" && cp mutation-local-proofs/*.proofs.json "$RUNNER_TEMP/mutation-history/local/proofs/"
-
       - name: Plan the mutation shards (one per changed module)
         id: plan
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
@@ -1523,9 +1516,7 @@ jobs:
     # serve a contract shard (test-services.sh serves lanes 0-12), and a
     # 30-minute shard there starved the short lanes. The pool decides only
     # whether the services are brought up.
-    # TEMPORARY for #2232 only (revert before merge): shards 18+ go to the temporary
-    # gaia-mac self-hosted runners, so all 24 run in one wave past the 20-job hosted cap.
-    runs-on: ${{ strategy.job-index >= 18 && fromJSON('["self-hosted","gaia-mac"]') || fromJSON(needs.select-runner.outputs.services) }}
+    runs-on: ${{ fromJSON(needs.select-runner.outputs.services) }}
     env:
       GAIA_PR_BASE: ${{ needs.detect.outputs.base_ref }}
       SHARD_POOL: ${{ fromJSON(needs.detect.outputs.mutation_shard_defs)[matrix.shard].pool }}
@@ -1533,9 +1524,7 @@ jobs:
     # Above the step timeout below, so a slow shard is failed by the step (which
     # keeps its log artifact) rather than cancelled by the job (which retains
     # nothing).
-    # TEMPORARY for #2232 only (revert before merge): a gaia-mac shard spends ~11 min on
-    # checkout and a fresh install before its 28-minute deadline starts.
-    timeout-minutes: ${{ strategy.job-index >= 18 && 50 || 35 }}
+    timeout-minutes: 35
     strategy:
       # Every module reports: this gate's value is the complete list.
       fail-fast: false
@@ -1544,10 +1533,7 @@ jobs:
       # diff queues further waves here instead of overloading a shard or the box. A
       # wave of 4 held shards 5-6 back ~13 min (run 40206323992) on
       # GitHub-hosted runners; on the box the CPU governor queues what it cannot fit.
-      # TEMPORARY for #2232 only (revert before merge): its ~500-module diff needs every
-      # shard at once; hosted runners are free on this public repo. Master stays at 6.
-      # TEMPORARY (revert before merge): 24 with shards 18+ on the gaia-mac runners above.
-      max-parallel: 24
+      max-parallel: 6
       matrix:
         shard: ${{ fromJSON(needs.detect.outputs.mutation_shards) }}
     steps:
