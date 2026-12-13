@@ -2504,8 +2504,7 @@ class TestSegments:
         assert (outcome.spawns, outcome.checkins, outcome.segments) == (1, 1, 2)
 
     async def test_the_inbox_desk_respawn_pattern_is_named_at_the_checkin(self) -> None:
-        """The production failure shape: a long sweep that re-delegates the same
-        sub-task in stronger words instead of finishing (the 60-minute trace)."""
+        """The production failure shape: re-delegating the same sub-task in stronger words."""
         spawns = [
             (
                 "updates",
