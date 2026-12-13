@@ -236,6 +236,11 @@ export const api = {
     path: P,
     ...[init]: InitArg<Init<P, "get">>
   ) => call<string>("get", path, { ...init, parseAs: "text" }),
+  /** GET a route whose body is binary — a PDF download through the authenticated client. */
+  blob: <P extends PathsWith<"get">>(
+    path: P,
+    ...[init]: InitArg<Init<P, "get">>
+  ) => call<Blob>("get", path, { ...init, parseAs: "blob" }),
 };
 
 /**

@@ -17,7 +17,6 @@ export type {
   UserSubscriptionStatus,
 } from "@shared/api/generated";
 
-import { apiOrigin } from "@/lib/api/client";
 import { api } from "@/lib/api/typed";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 
@@ -103,10 +102,13 @@ class PricingApi {
     });
   }
 
-  // The invoice PDF endpoint URL; opened as a top-level navigation so the
-  // browser's cookies carry auth (the typed client has no blob path).
-  invoiceUrl(paymentId: string): string {
-    return `${apiOrigin}/api/v1/payments/invoices/${paymentId}`;
+  // The invoice PDF, fetched through the authenticated client: an OS-browser
+  // navigation would lose the desktop app's Electron-session auth (401).
+  downloadInvoice(paymentId: string): Promise<Blob> {
+    return api.blob("/api/v1/payments/invoices/{payment_id}", {
+      path: { payment_id: paymentId },
+      silent: true,
+    });
   }
 }
 

@@ -83,16 +83,30 @@ export function SubscriptionSettings() {
           nextBillingLabel={null}
         />
 
-        {needsRecovery && (
-          <SettingsSection title="Actions">
-            <div className="px-4 py-3.5">
+        <SettingsSection title="Actions">
+          <div className="space-y-2 px-4 py-3.5">
+            {needsRecovery ? (
               <CancelSubscriptionAction
                 subscription={latest}
                 refetchStatus={refetchStatus}
               />
-            </div>
-          </SettingsSection>
-        )}
+            ) : (
+              <GaiaButton
+                variant="accent-soft"
+                onPress={() =>
+                  openUpgradeModal(undefined, {
+                    dismissible: true,
+                    source: "settings_subscription",
+                  })
+                }
+                size="sm"
+                className="w-full"
+              >
+                View plans
+              </GaiaButton>
+            )}
+          </div>
+        </SettingsSection>
       </SettingsPage>
     );
   }

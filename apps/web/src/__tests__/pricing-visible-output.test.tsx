@@ -432,6 +432,22 @@ describe("subscription settings", () => {
     );
   });
 
+  it("a former subscriber keeps billing history and a way back in", () => {
+    mockStatus = {
+      ...subscribed(PRO_MONTHLY, { status: "cancelled" }),
+      subscription: null,
+      is_subscribed: false,
+      has_subscription: false,
+      plan_type: "free",
+      status: "cancelled",
+    };
+    const { container } = render(<SubscriptionSettings />);
+    const text = visibleText(container);
+    expect(text).toContain("Ended");
+    expect(text).toContain("Manage billing");
+    expect(text).toContain("View plans");
+  });
+
   it("a never-subscribed user", () => {
     mockStatus = {
       ...subscribed(null),

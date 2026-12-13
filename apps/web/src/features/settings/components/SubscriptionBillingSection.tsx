@@ -15,6 +15,17 @@ interface SubscriptionBillingSectionProps {
   nextBillingLabel: string | null;
 }
 
+/** Fetch the PDF through the authenticated client and save it (a desktop session's auth never reaches an OS browser). */
+async function downloadInvoice(paymentId: string) {
+  const blob = await pricingApi.downloadInvoice(paymentId);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `invoice-${paymentId}.pdf`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 /** The dated facts about a subscription, its portal action, and its charges. */
 export function SubscriptionBillingSection({
   subscription,
@@ -94,13 +105,7 @@ export function SubscriptionBillingSection({
             <button
               type="button"
               className="text-sm text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
-              onClick={() =>
-                window.open(
-                  pricingApi.invoiceUrl(entry.payment_id),
-                  "_blank",
-                  "noopener,noreferrer",
-                )
-              }
+              onClick={() => void downloadInvoice(entry.payment_id)}
             >
               Invoice
             </button>

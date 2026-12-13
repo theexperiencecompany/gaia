@@ -14,12 +14,20 @@ export function ManageBillingButton({ fullWidth }: ManageBillingButtonProps) {
   const [isOpening, setIsOpening] = useState(false);
 
   const openPortal = async () => {
+    // Reserve the tab inside the click's activation window: a window.open
+    // after the awaited request can be popup-blocked once activation expires.
+    const tab = window.open("", "_blank", "noopener,noreferrer");
     setIsOpening(true);
     try {
       const { url } = await pricingApi.createCustomerPortal();
-      window.open(url, "_blank", "noopener,noreferrer");
+      if (tab) {
+        tab.location.href = url;
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
     } catch {
       // The typed client already toasted the failure.
+      tab?.close();
     } finally {
       setIsOpening(false);
     }
