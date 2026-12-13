@@ -320,6 +320,13 @@ jobs:
           MUTATION_HISTORY_DIR: ${{ runner.temp }}/mutation-history
         run: python3 scripts/ci/mutation.py history
 
+      # TEMPORARY for #2232 only (revert before merge): proofs from founder-approved local runs
+      # on the home server and Macs. plan still recomputes every key from this tree, so a proof
+      # counts only for unchanged inputs; the plan re-publishes the ones it uses.
+      - name: Add the local mutation proofs
+        if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation') && hashFiles('mutation-local-proofs/*.proofs.json') != ''
+        run: mkdir -p "$RUNNER_TEMP/mutation-history/local/proofs" && cp mutation-local-proofs/*.proofs.json "$RUNNER_TEMP/mutation-history/local/proofs/"
+
       - name: Plan the mutation shards (one per changed module)
         id: plan
         if: contains(fromJSON(steps.affected.outputs.jobs), 'test-mutation')
