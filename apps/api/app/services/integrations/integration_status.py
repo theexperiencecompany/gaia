@@ -49,8 +49,9 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
     result: dict[str, bool] = {}
 
     user_integrations = await user_integration_repository.list_for_user(user_id, limit=100)
+    stored_status = {ui.integration_id: ui.status for ui in user_integrations}
     mongo_status = {
-        ui.integration_id: ui.status == IntegrationStatus.CONNECTED for ui in user_integrations
+        iid: status == IntegrationStatus.CONNECTED for iid, status in stored_status.items()
     }
 
     # Track which platform integrations need external verification
@@ -62,19 +63,21 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
             result[integration.id] = False
             continue
 
-        # If user has this integration in MongoDB, use that status
-        if integration.id in mongo_status:
-            result[integration.id] = mongo_status[integration.id]
+        # A verified CONNECTED row is trusted as stored.
+        if stored_status.get(integration.id) == IntegrationStatus.CONNECTED:
+            result[integration.id] = True
             continue
 
-        # Not in MongoDB - check external services (legacy support)
-        if integration.managed_by == MANAGED_BY_MCP:
-            # All MCPs (auth or not) use MongoDB user_integrations as source of truth
-            # If not in mongo_status, they're not connected
-            result[integration.id] = False
-        elif integration.managed_by == MANAGED_BY_COMPOSIO:
+        # A created/expired Composio row is an attempt, not a grant: ask the
+        # provider. This heals a lost OAuth callback on the read path interest.
+        if integration.managed_by == MANAGED_BY_COMPOSIO:
             composio_providers.append(integration.provider)
             composio_id_to_provider[integration.id] = integration.provider
+            continue
+
+        # MCP and other managed rows: Mongo is the source of truth; the stale
+        # overlay below downgrades unusable auth-MCP credentials.
+        result[integration.id] = mongo_status.get(integration.id, False)
 
     if composio_providers:
         result.update(

@@ -108,6 +108,7 @@ class UserIntegrationsRepository(
                     "$set": {
                         "status": IntegrationStatus.CONNECTED,
                         "connected_at": now,
+                        "last_verified_at": now,
                         "expired_at": None,
                         "expired_reason": None,
                     },
@@ -147,6 +148,7 @@ class UserIntegrationsRepository(
             "status": status,
             "user_id": user_id,
             "integration_id": integration_id,
+            "last_verified_at": datetime.now(UTC),
         }
         if status == IntegrationStatus.CONNECTED:
             set_fields["connected_at"] = datetime.now(UTC)
@@ -161,6 +163,60 @@ class UserIntegrationsRepository(
             upsert=True,
         )
         return doc is not None
+
+    async def record_verification(
+        self,
+        user_id: str,
+        integration_id: str,
+        *,
+        status: IntegrationStatus,
+        expired_reason: str | None = None,
+    ) -> bool:
+        """Write the provider-confirmed status and its verification time.
+
+        Mirrors set_status's stamps: a verified connect clears the expiry, a
+        verified death records it. Upserted so a verification for a row the
+        callback never created still lands.
+        """
+        now = datetime.now(UTC)
+        set_fields: dict[str, object] = {
+            "status": status,
+            "user_id": user_id,
+            "integration_id": integration_id,
+            "last_verified_at": now,
+        }
+        if status == IntegrationStatus.CONNECTED:
+            set_fields["connected_at"] = now
+            set_fields["expired_at"] = None
+            set_fields["expired_reason"] = None
+        elif status == IntegrationStatus.EXPIRED:
+            set_fields["expired_at"] = now
+            set_fields["expired_reason"] = expired_reason
+        doc = await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
+            upsert=True,
+        )
+        return doc is not None
+
+    async def list_unverified(
+        self, *, before: datetime, limit: int
+    ) -> list[UserIntegrationDocument]:
+        """Rows never verified or verified before the given horizon, oldest first.
+
+        Bounded sweep set for the daily reconciler across users; the
+        last_verified_at index serves the sort, never-verified rows first.
+        """
+        return await self._find(
+            {
+                "$or": [
+                    {"last_verified_at": None},
+                    {"last_verified_at": {"$lt": before}},
+                ]
+            },
+            sort=[("last_verified_at", 1)],
+            limit=limit,
+        )
 
     async def set_tools_setup(
         self,
@@ -198,6 +254,7 @@ class UserIntegrationsRepository(
             "accounts": [a.model_dump() for a in accounts],
             "primary_account_id": primary_account_id,
             "status": status,
+            "last_verified_at": now,
         }
         if status == IntegrationStatus.CONNECTED:
             set_fields["connected_at"] = now
@@ -252,6 +309,7 @@ class UserIntegrationsRepository(
             {
                 "status": IntegrationStatus.CONNECTED,
                 "connected_at": now,
+                "last_verified_at": now,
                 "expired_at": None,
                 "expired_reason": None,
             }
@@ -321,6 +379,7 @@ class UserIntegrationsRepository(
                         },
                         "status": {_COND: [present, "$status", account.status.value]},
                         "connected_at": {_COND: [present, "$connected_at", now]},
+                        "last_verified_at": {_COND: [present, "$last_verified_at", now]},
                         "expired_at": {_COND: [present, "$expired_at", None]},
                         "expired_reason": {_COND: [present, "$expired_reason", None]},
                         "updated_at": {_COND: [present, "$updated_at", now]},

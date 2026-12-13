@@ -1692,6 +1692,12 @@ async def create_user_integration_indexes() -> None:
                 [("user_id", 1), ("status", 1)],
                 name="user_status",
             ),
+            # Daily verification sweep: never-verified (null) rows first.
+            _create_index_safe(
+                user_integrations_collection,
+                [("last_verified_at", 1)],
+                name="user_integration_last_verified",
+            ),
         )
 
     except Exception as e:

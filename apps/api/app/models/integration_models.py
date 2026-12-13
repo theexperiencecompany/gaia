@@ -316,6 +316,9 @@ class UserIntegrationDocument(UserScopedDocument):
     status: IntegrationStatus = IntegrationStatus.CREATED
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     connected_at: datetime | None = None
+    #: When the stored status was last confirmed against the provider. Null is
+    #: "never verified" (legacy rows); the reconciler fills it.
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     expired_reason: str | None = None
     # The post-connect tool discovery of an MCP; None when no connect ever reported one.
@@ -343,6 +346,7 @@ class UserIntegrationUpdate(BaseModel):
 
     status: IntegrationStatus | None = None
     connected_at: datetime | None = None
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     expired_reason: str | None = None
 
@@ -494,6 +498,7 @@ class UserIntegrationResponse(BaseModel):
     status: IntegrationStatus
     created_at: datetime
     connected_at: datetime | None = None
+    last_verified_at: datetime | None = None
     expired_at: datetime | None = None
     tools_setup: ToolsSetup | None = None
 

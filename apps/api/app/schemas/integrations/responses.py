@@ -168,6 +168,8 @@ class MyIntegrationItem(CamelModel, CloneCountMixin):
     status: MyIntegrationStatus
     # When the upstream grant died, so the UI can say how long it has been broken.
     expired_at: datetime | None = None
+    # When the stored status was last confirmed against the provider.
+    last_verified_at: datetime | None = None
     requires_auth: bool = False
     auth_type: Literal["none", "oauth", "bearer"] | None = None
     is_featured: bool = False

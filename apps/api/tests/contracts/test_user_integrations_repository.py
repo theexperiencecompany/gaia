@@ -602,3 +602,48 @@ class TestTheReadCache:
 
         assert int(await redis.get(repo.cache_policy.generation_key("u"))) == int(before["u"]) + 1
         assert await redis.get(repo.cache_policy.generation_key("v")) == before["v"]
+
+
+class TestRecordVerification:
+    """Provider-confirmed writes: the verifier's only persistence path."""
+
+    async def test_a_created_row_verifies_to_connected(self, repo):
+        await repo.create(_ui("u", "gmail", status="created"))
+
+        assert await repo.record_verification("u", "gmail", status=IntegrationStatus.CONNECTED)
+
+        doc = await repo.get_for_user("u", "gmail")
+        assert doc.status == IntegrationStatus.CONNECTED
+        assert doc.connected_at is not None
+        assert doc.last_verified_at is not None
+        assert doc.expired_at is None
+
+    async def test_a_dead_grant_records_its_expiry(self, repo):
+        await repo.create(_ui("u", "gmail", status="connected"))
+
+        assert await repo.record_verification(
+            "u", "gmail", status=IntegrationStatus.EXPIRED, expired_reason="revoked"
+        )
+
+        doc = await repo.get_for_user("u", "gmail")
+        assert doc.status == IntegrationStatus.EXPIRED
+        assert doc.expired_reason == "revoked"
+        assert doc.expired_at is not None
+        assert doc.last_verified_at is not None
+
+    async def test_verification_upserts_a_row_the_callback_never_created(self, repo):
+        assert await repo.record_verification("u", "gmail", status=IntegrationStatus.CONNECTED)
+
+        doc = await repo.get_for_user("u", "gmail")
+        assert doc is not None and doc.status == IntegrationStatus.CONNECTED
+
+    async def test_list_unverified_returns_never_and_stale_oldest_first(self, repo):
+        stale = datetime.now(UTC) - timedelta(days=2)
+        fresh = datetime.now(UTC)
+        await repo.create(_ui("u", "never"))
+        await repo.create(_ui("u", "stale", last_verified_at=stale))
+        await repo.create(_ui("u", "fresh", last_verified_at=fresh))
+
+        rows = await repo.list_unverified(before=datetime.now(UTC) - timedelta(hours=12), limit=10)
+
+        assert [d.integration_id for d in rows] == ["never", "stale"]

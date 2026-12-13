@@ -137,6 +137,32 @@ class TestGetAllIntegrationsStatus:
 
         assert result["notion"] is False
 
+    async def test_a_created_row_the_provider_confirms_heals_to_connected(
+        self,
+        mock_user_integration_repo,
+        mock_composio_service,
+    ):
+        """A lost OAuth callback leaves created; the provider check heals the read."""
+        mock_user_integration_repo.list_for_user = AsyncMock(
+            return_value=[_ui_doc("notion", IntegrationStatus.CREATED)]
+        )
+        mock_composio_service.check_connection_status = AsyncMock(return_value={"notion": True})
+
+        integration = MagicMock()
+        integration.id = "notion"
+        integration.available = True
+        integration.managed_by = "composio"
+        integration.provider = "notion"
+        integration.composio_config = MagicMock()
+
+        with patch(
+            "app.config.oauth_config.OAUTH_INTEGRATIONS",
+            [integration],
+        ):
+            result = await get_all_integrations_status("user123")
+
+        assert result["notion"] is True
+
     @pytest.mark.regression
     async def test_connected_auth_mcp_without_recoverable_credentials_is_reconciled(
         self,

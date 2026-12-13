@@ -113,6 +113,7 @@ async def get_user_integrations(user_id: str) -> UserIntegrationsListResponse:
                 status=ui.status,
                 created_at=ui.created_at,
                 connected_at=ui.connected_at,
+                last_verified_at=ui.last_verified_at,
                 expired_at=ui.expired_at,
                 tools_setup=ui.tools_setup,
                 integration=integration,
