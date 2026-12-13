@@ -49,6 +49,7 @@ from app.constants.execute import DOC_CREATE_TOOLS
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflow_executions import workflow_executions_repository
+from app.models.agent_config import AgentConfigurableView
 from app.models.agent_models import AgentConfigurable
 from app.models.playbook_models import (
     AskKind,
@@ -603,8 +604,9 @@ async def _call_step(
     # document must not be created by a re-fired run of this workflow.
     doc_key: str | None = None
     if call.tool_name in DOC_CREATE_TOOLS:
-        doc_user = run.configurable.get("user_id")
-        doc_workflow = run.configurable.get("workflow_id")
+        view = AgentConfigurableView.model_validate(run.configurable)
+        doc_user = view.user_id
+        doc_workflow = view.workflow_id
         if doc_user and doc_workflow:
             doc_key = doc_create_key(doc_user, doc_workflow, call.tool_name, call.args)
             prior = await claimed_doc_create(doc_key)
