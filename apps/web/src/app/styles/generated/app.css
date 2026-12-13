@@ -812,6 +812,7 @@
 @source "../../../features/settings/components/HilApprovalMode.tsx";
 @source "../../../features/settings/components/IntegrationInstructionsSettings.tsx";
 @source "../../../features/settings/components/LinkedAccountsSettings.tsx";
+@source "../../../features/settings/components/ManageBillingButton.tsx";
 @source "../../../features/settings/components/MembersSettings.tsx";
 @source "../../../features/settings/components/MemorySettings.tsx";
 @source "../../../features/settings/components/NestedMenuTooltip.tsx";
@@ -850,6 +851,7 @@
 @source "../../../features/settings/hooks/useMembers.ts";
 @source "../../../features/settings/hooks/useNestedMenu.ts";
 @source "../../../features/settings/hooks/useOpenPlatformChat.ts";
+@source "../../../features/settings/hooks/usePaymentHistory.ts";
 @source "../../../features/settings/hooks/usePlatformLinks.tsx";
 @source "../../../features/settings/hooks/useProviderCatalog.ts";
 @source "../../../features/settings/hooks/useProviderConfigs.ts";

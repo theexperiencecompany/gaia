@@ -3876,6 +3876,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/customer-portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Customer Portal Endpoint
+         * @description Mint a Dodo customer-portal session (invoices, payment method, cancel, reactivation).
+         */
+        post: operations["payments_create_customer_portal_endpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payments/discount-codes": {
         parameters: {
             query?: never;
@@ -3888,6 +3908,46 @@ export interface paths {
          * @description Get the discount codes the clients advertise.
          */
         get: operations["payments_get_discount_codes_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/invoices/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Invoice Endpoint
+         * @description Download one of this user's invoice PDFs.
+         */
+        get: operations["payments_download_invoice_endpoint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/payment-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Payment History Endpoint
+         * @description This user's charges, newest first (Dodo is the ledger).
+         */
+        get: operations["payments_get_payment_history_endpoint"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10164,6 +10224,17 @@ export interface components {
             valid: boolean;
         };
         /**
+         * CustomerPortalLink
+         * @description A hosted Dodo portal session: invoices, payment method, cancel, reactivation.
+         */
+        CustomerPortalLink: {
+            /**
+             * Url
+             * @description Dodo customer portal URL
+             */
+            url: string;
+        };
+        /**
          * CustomIntegrationConnectionResult
          * @description How connecting a newly created custom integration went.
          */
@@ -14516,6 +14587,8 @@ export interface components {
             isFeatured?: boolean;
             /** Ispublic */
             isPublic?: boolean | null;
+            /** Lastverifiedat */
+            lastVerifiedAt?: string | null;
             /**
              * Managedby
              * @enum {string}
@@ -15486,6 +15559,33 @@ export interface components {
             open_message_ids?: string[];
             /** Reply Id */
             reply_id: string;
+        };
+        /**
+         * PaymentHistoryEntry
+         * @description One charge from Dodo's payment ledger, flattened for display.
+         *
+         *     Dodo is the ledger — nothing local records individual charges — so these are
+         *     read live from ``payments.list`` rather than a collection.
+         */
+        PaymentHistoryEntry: {
+            /**
+             * Amount
+             * @description Charged amount in the currency's minor unit
+             */
+            amount: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Payment Id */
+            payment_id: string;
+            /** Payment Method */
+            payment_method?: string | null;
+            /** Status */
+            status?: string | null;
         };
         /** PaymentVerificationResponse */
         PaymentVerificationResponse: {
@@ -18812,6 +18912,8 @@ export interface components {
             created_at?: string | null;
             /** Currency */
             currency?: string | null;
+            /** Customer Id */
+            customer_id?: string | null;
             /** Dodo Subscription Id */
             dodo_subscription_id: string;
             /**
@@ -21234,6 +21336,8 @@ export interface components {
              * @default false
              */
             is_subscribed: boolean;
+            /** @description Newest subscription in any status; the recovery surface for on_hold/failed users, whose active ``subscription`` stays null */
+            latest_subscription: components["schemas"]["SubscriptionDocument"] | null;
             /** @description Legacy field - check current_plan */
             plan_type: components["schemas"]["PlanType"] | null;
             /** @description Legacy field - check subscription */
@@ -22589,6 +22693,7 @@ export type CreateWorkflowRequest = components['schemas']['CreateWorkflowRequest
 export type CredentialProviderName = components['schemas']['CredentialProviderName'];
 export type CredentialSource = components['schemas']['CredentialSource'];
 export type CronValidationResponse = components['schemas']['CronValidationResponse'];
+export type CustomerPortalLink = components['schemas']['CustomerPortalLink'];
 export type CustomIntegrationConnectionResult = components['schemas']['CustomIntegrationConnectionResult'];
 export type DailyBriefDays = components['schemas']['DailyBriefDays'];
 export type DailyBriefSettings = components['schemas']['DailyBriefSettings'];
@@ -22890,6 +22995,7 @@ export type OpenWeatherWind = components['schemas']['OpenWeatherWind'];
 export type PaginatedNotificationsResponse = components['schemas']['PaginatedNotificationsResponse'];
 export type PaginationMeta = components['schemas']['PaginationMeta'];
 export type PartialReply = components['schemas']['PartialReply'];
+export type PaymentHistoryEntry = components['schemas']['PaymentHistoryEntry'];
 export type PaymentVerificationResponse = components['schemas']['PaymentVerificationResponse'];
 export type PendingApprovalRef = components['schemas']['PendingApprovalRef'];
 export type PeopleSearchDataCard = components['schemas']['PeopleSearchDataCard'];
@@ -33987,6 +34093,53 @@ export interface operations {
             };
         };
     };
+    payments_create_customer_portal_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerPortalLink"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     payments_get_discount_codes_endpoint: {
         parameters: {
             query?: never;
@@ -34021,6 +34174,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountCodesResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_download_invoice_endpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    payments_get_payment_history_endpoint: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentHistoryEntry"][];
                 };
             };
             /** @description Unprocessable Entity */
