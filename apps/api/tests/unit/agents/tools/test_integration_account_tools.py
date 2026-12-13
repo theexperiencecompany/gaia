@@ -227,7 +227,7 @@ class TestSetPrimaryIntegrationAccount:
             USER_ID, "googlecalendar", seams.get_record.return_value.accounts, "ca_2"
         )
         seams.workflow_triggers.assert_awaited_once()
-        seams.purge_claims.assert_awaited_once_with(USER_ID)
+        seams.purge_claims.assert_awaited_once_with(USER_ID, "googlecalendar")
         seams.name.assert_not_awaited()
 
     async def test_an_expired_account_cannot_become_primary(self, seams: Seams) -> None:

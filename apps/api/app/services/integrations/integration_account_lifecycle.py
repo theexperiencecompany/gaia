@@ -415,10 +415,10 @@ async def _set_primary_account(
         )
     if record.primary_account_id == account_id:
         return record
+    # Purge before the commit: a purge failure leaves the primary unchanged
+    # and the promotion retryable instead of stranded behind the early return.
+    await purge_doc_create_claims(user_id, integration_id)
     saved = await save_accounts(user_id, integration_id, record.accounts, account_id)
-    # Primary creates key under the empty account segment: without this purge
-    # a re-fired workflow would answer with the former primary's document.
-    await purge_doc_create_claims(user_id)
     await resync_primary_bound_triggers(user_id, integration)
     capture(
         UserId(user_id),

@@ -205,7 +205,7 @@ class TestUpdateAccount:
             )
 
         assert result.primary_account_id == "ca_2"
-        purge_claims.assert_awaited_once_with(USER_ID)
+        purge_claims.assert_awaited_once_with(USER_ID, "gmail")
         assert seams.get_record.await_args_list == [call(USER_ID, "gmail")] * 2
         seams.save.assert_awaited_once_with(USER_ID, "gmail", record.accounts, "ca_2")
         _assert_triggers_resynced(seams)

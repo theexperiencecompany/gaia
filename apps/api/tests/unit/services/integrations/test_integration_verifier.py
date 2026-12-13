@@ -322,6 +322,23 @@ class TestVerifyGuards:
         )
         mock_repo.invalidate_caches.assert_not_awaited()
 
+    async def test_a_row_deleted_during_verification_reads_as_none(self, mock_repo):
+        """The conditional write matches nothing and the re-read finds no row: the sweep must not count it verified."""
+        created = _doc("gmail", IntegrationStatus.CREATED)
+        mock_repo.get_for_user = AsyncMock(side_effect=[created, None])
+        mock_repo.record_verification = AsyncMock(return_value=False)
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": False})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is None
+        mock_repo.invalidate_caches.assert_not_awaited()
+
     async def test_no_row_is_none_and_writes_nothing(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=None)
 

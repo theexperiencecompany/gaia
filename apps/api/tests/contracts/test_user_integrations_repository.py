@@ -662,6 +662,42 @@ class TestRecordVerification:
         assert doc.status == IntegrationStatus.EXPIRED
         assert doc.expired_reason == "revoked"
 
+    async def test_same_status_reverification_preserves_transition_timestamps(self, repo):
+        await repo.create(_ui("u", "gmail", status="connected"))
+        first = await repo.get_for_user("u", "gmail")
+
+        assert await repo.record_verification(
+            "u",
+            "gmail",
+            status=IntegrationStatus.CONNECTED,
+            expected_status=IntegrationStatus.CONNECTED,
+        )
+
+        again = await repo.get_for_user("u", "gmail")
+        assert again.connected_at == first.connected_at
+        assert again.last_verified_at is not None
+
+        assert await repo.record_verification(
+            "u",
+            "gmail",
+            status=IntegrationStatus.EXPIRED,
+            expired_reason="revoked",
+            expected_status=IntegrationStatus.CONNECTED,
+        )
+        expired = await repo.get_for_user("u", "gmail")
+        assert expired.expired_reason == "revoked"
+        first_expiry = expired.expired_at
+
+        assert await repo.record_verification(
+            "u",
+            "gmail",
+            status=IntegrationStatus.EXPIRED,
+            expected_status=IntegrationStatus.EXPIRED,
+        )
+        rechecked = await repo.get_for_user("u", "gmail")
+        assert rechecked.expired_at == first_expiry
+        assert rechecked.expired_reason == "revoked"
+
     async def test_list_unverified_returns_never_and_stale_oldest_first(self, repo):
         stale_old = datetime.now(UTC) - timedelta(days=2)
         stale_new = datetime.now(UTC) - timedelta(days=1)
