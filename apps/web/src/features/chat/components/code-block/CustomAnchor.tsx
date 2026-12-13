@@ -396,7 +396,8 @@ const CustomAnchor = memo(
               {...props}
               className={cn(
                 props.className,
-                "not-prose max-w-full align-bottom",
+                "not-prose max-w-full",
+                truncatesLabel ? "align-bottom" : "align-baseline",
               )}
             />
           )}
@@ -405,10 +406,10 @@ const CustomAnchor = memo(
             ref={elementRef}
             href={href}
             className={cn(
-              "max-w-full cursor-pointer rounded-sm px-1 align-bottom text-sm font-medium transition-all",
+              "max-w-full cursor-pointer rounded-sm px-1 text-sm font-medium transition-all",
               truncatesLabel
-                ? "inline-block truncate"
-                : "inline-flex items-center gap-1 wrap-anywhere",
+                ? "inline-block truncate align-bottom"
+                : "inline-flex items-center gap-1 align-baseline wrap-anywhere",
               lightBackground ? LIGHT_BUBBLE_LINK : DARK_BUBBLE_LINK,
             )}
             rel="noopener noreferrer"
