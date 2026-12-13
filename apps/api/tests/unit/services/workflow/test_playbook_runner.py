@@ -42,7 +42,7 @@ from app.agents.workspace.offload import mark_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
-from app.models.agent_models import get_user_id
+from app.models.agent_models import AgentConfigurable, get_user_id
 from app.models.playbook_models import (
     DEFAULT_ASK_MAX_TOKENS,
     AskKind,
@@ -76,6 +76,7 @@ from app.services.workflow.playbook.evaluator import (
 from app.services.workflow.playbook.runner import (
     PlaybookNarration,
     PlaybookRunResult,
+    ReplaySubject,
     _call_step,
     _empty_where_previous_had_items,
     _fill_asks,
@@ -3501,7 +3502,7 @@ _DOC_TOOL_NAME = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
 _DOC_STEP_ARGS = {"title": "Scope", "markdown_text": "# Body"}
 
 
-def _guard_run(configurable: dict[str, Any], trigger: dict[str, Any] | None = None) -> _Run:
+def _guard_run(configurable: AgentConfigurable, trigger: dict[str, Any] | None = None) -> _Run:
     return _Run(
         registry=MagicMock(),
         base=RunContext(user=USER, now=datetime.now(UTC), trigger=trigger or {}, last_run={}),
@@ -3712,7 +3713,8 @@ class TestForEachItemIdentity:
 
 class TestNewRunWorkflowStamp:
     async def test_a_subject_without_a_workflow_stamps_empty(self) -> None:
-        subject = SimpleNamespace(user_id=USER_ID)  # type: ignore[arg-type] -- a subject with no workflow_id is exactly the case under test
+        # A subject with no workflow_id is exactly the case under test.
+        subject = cast(ReplaySubject, SimpleNamespace(user_id=USER_ID))
 
         with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock) as registry:
             run = await _new_run(
@@ -3728,7 +3730,7 @@ class TestNewRunWorkflowStamp:
         registry.assert_awaited_once()
 
     async def test_a_subject_workflow_is_stamped(self) -> None:
-        subject = SimpleNamespace(user_id=USER_ID, workflow_id="wf_9")
+        subject = cast(ReplaySubject, SimpleNamespace(user_id=USER_ID, workflow_id="wf_9"))
 
         with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock):
             run = await _new_run(

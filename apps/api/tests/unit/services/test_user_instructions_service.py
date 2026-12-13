@@ -5,6 +5,7 @@ The real repository runs against an in-memory collection, so only Mongo I/O is f
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -46,7 +47,9 @@ def connected_checks(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
         asked.append((user_id, scope))
         return True
 
-    monkeypatch.setattr(svc.user_integration_repository, "is_connected", check)
+    monkeypatch.setattr(
+        "app.db.repositories.user_integrations.user_integration_repository.is_connected", check
+    )
     return asked
 
 
@@ -66,7 +69,7 @@ def integration_syncs(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 @pytest.fixture
-def captured() -> MagicMock:
+def captured() -> Iterator[MagicMock]:
     with patch.object(svc, "capture") as capture:
         yield capture
 
@@ -225,7 +228,10 @@ class TestValidation:
     async def test_the_global_scope_needs_no_connected_integration(
         self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
         saved = await svc.write_instructions(
             new_user_id(),
             GLOBAL_INSTRUCTIONS_SCOPE,
@@ -237,7 +243,10 @@ class TestValidation:
     async def test_an_unconnected_integration_scope_is_a_404(
         self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
         with pytest.raises(AppError) as exc_info:
             await svc.write_instructions(
                 new_user_id(), "slack", "hi", updated_by=InstructionsEditor.USER
@@ -254,7 +263,10 @@ class TestValidation:
     async def test_an_unsafe_scope_is_a_400(
         self, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch, evil: str
     ) -> None:
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", always_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            always_connected,
+        )
         with pytest.raises(AppError) as exc_info:
             await svc.write_instructions(
                 new_user_id(), evil, "hi", updated_by=InstructionsEditor.USER

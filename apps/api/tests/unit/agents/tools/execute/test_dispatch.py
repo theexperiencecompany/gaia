@@ -1181,7 +1181,7 @@ def _doc_tool() -> MagicMock:
 async def _create_in_graph(
     tool: MagicMock,
     config: RunnableConfig,
-    data: dict[str, str],
+    data: dict[str, object],
 ) -> ToolExecutionResult:
     with (
         patch(
@@ -1220,7 +1220,7 @@ class TestDocCreateOnce:
                 "workflow_id": "wf_1",
             }
         }
-        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
 
         first = await _create_in_graph(tool, first_config, data)
         second = await _create_in_graph(tool, second_config, data)
@@ -1281,7 +1281,7 @@ class TestDocCreateOnce:
                 "workflow_id": "wf_1",
             }
         }
-        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
 
         await _create_in_graph(tool, config, data)
         await _create_in_graph(tool, other, data)
@@ -1290,7 +1290,7 @@ class TestDocCreateOnce:
 
     async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
         tool = _doc_tool()
-        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
 
         await _create_in_graph(tool, CONFIG, data)
         await _create_in_graph(tool, CONFIG, data)
@@ -1321,7 +1321,7 @@ class TestDocCreateOnce:
 
 
 _DOC_TOOL = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
-_DOC_ARGS = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+_DOC_ARGS: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
 _WF_CONFIG: RunnableConfig = {"configurable": {"workflow_id": "wf_1"}}
 
 

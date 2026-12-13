@@ -1,5 +1,6 @@
 """GET/PUT /api/v1/instructions/{scope}, run through the real service against an in-memory store."""
 
+from collections.abc import Iterator
 from unittest.mock import MagicMock, call, patch
 
 from httpx import AsyncClient
@@ -29,7 +30,7 @@ def fake_collection(monkeypatch: pytest.MonkeyPatch) -> FakeCollection:
 
 
 @pytest.fixture
-def route_log() -> MagicMock:
+def route_log() -> Iterator[MagicMock]:
     with patch("app.api.v1.endpoints.instructions.log") as log:
         yield log
 
@@ -71,7 +72,9 @@ class TestGetInstructions:
             asked.append((user_id, scope))
             return False
 
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", check)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected", check
+        )
 
         resp = await client.get(f"{URL}/slack")
 
@@ -82,7 +85,10 @@ class TestGetInstructions:
     async def test_an_unsafe_scope_is_a_400(
         self, client: AsyncClient, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", always_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            always_connected,
+        )
 
         resp = await client.get(f"{URL}/caf%C3%A9")
 
@@ -127,7 +133,10 @@ class TestUpdateInstructions:
     async def test_an_unconnected_integration_is_refused_before_anything_is_written(
         self, client: AsyncClient, fake_collection: FakeCollection, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setattr(svc.user_integration_repository, "is_connected", never_connected)
+        monkeypatch.setattr(
+            "app.db.repositories.user_integrations.user_integration_repository.is_connected",
+            never_connected,
+        )
 
         resp = await client.put(f"{URL}/slack", json={"content": "hi", "base_revision": 0})
 
