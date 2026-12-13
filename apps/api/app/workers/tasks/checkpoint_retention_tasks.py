@@ -1,25 +1,20 @@
-"""ARQ task that garbage-collects LangGraph Postgres checkpoints.
+"""ARQ task that garbage-collects LangGraph Postgres checkpoints, nightly, in four phases.
 
-prune_checkpoint_versions runs nightly in three phases over
-checkpoints/checkpoint_writes/checkpoint_blobs (AsyncPostgresSaver):
-
-1. Orphan sweep — deletes a thread whole when its conversation no longer
-   exists in Mongo; backstop for delete_conversation's best-effort cleanup.
-2. Stale spawn sweep — reclaims a spawned subagent's thread once past the
-   retention window; the orphan sweep can't catch it because the thread
-   embeds a live conversation's uuid.
-3. Version prune — DeltaChannel (app/override/langgraph_bigtool/utils.py) stores only
-   per-step deltas between snapshots and reconstruction walks back to the nearest one
-   (BaseCheckpointSaver.aget_delta_channel_history), so this keeps the contiguous parent
-   chain from each head back to that snapshot and deletes only strictly-older ancestors;
-   dropping anything between reconstructs it as empty. Heads with pending writes are skipped.
+1. Orphan sweep: deletes a thread whose conversation no longer exists in Postgres.
+2. Stale spawn sweep: reclaims a spawned subagent's thread past the retention window;
+   the orphan sweep can't, since the thread embeds a live conversation's uuid.
+3. Version prune: messages is a DeltaChannel, reconstructed by walking back to the
+   nearest snapshot, so this keeps that contiguous parent chain from each head and
+   deletes only strictly older ancestors. Heads with pending writes are skipped.
+4. Superseded state strip: a head and its parent stay whole; older checkpoints are
+   read only for the messages replay, so their other writes and blobs go.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import re
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -36,6 +31,7 @@ from app.constants.general import (
     CHECKPOINT_PRUNE_MIN_CHECKPOINTS,
     CHECKPOINT_SPAWN_SWEEP_MAX_THREADS,
     CHECKPOINT_SPAWN_THREAD_RETENTION_DAYS,
+    CHECKPOINT_STRIP_BATCH_THREADS,
     SPAWN_THREAD_PREFIX,
 )
 from app.constants.log_tags import LogTag
@@ -312,8 +308,71 @@ async def prune_thread_versions(pool: AsyncConnectionPool) -> dict[str, int]:
         return totals
 
 
+# live = the checkpoints a thread resumes from: its head, plus the parent whose
+# __pregel_tasks writes the saver reads as pending sends for a pre-v4 head.
+_STRIP_SUPERSEDED_SQL = """
+WITH live AS (
+    SELECT c.thread_id, c.checkpoint_ns, c.checkpoint_id, c.parent_checkpoint_id
+    FROM checkpoints c
+    WHERE c.thread_id = ANY(%(threads)s)
+      AND c.checkpoint_id = (
+          SELECT max(h.checkpoint_id) FROM checkpoints h
+          WHERE h.thread_id = c.thread_id AND h.checkpoint_ns = c.checkpoint_ns
+      )
+),
+writes AS (
+    DELETE FROM checkpoint_writes w
+    WHERE w.thread_id = ANY(%(threads)s) AND w.channel <> %(delta_channel)s
+      AND NOT EXISTS (
+          SELECT 1 FROM live l
+          WHERE l.thread_id = w.thread_id AND l.checkpoint_ns = w.checkpoint_ns
+            AND w.checkpoint_id IN (l.checkpoint_id, l.parent_checkpoint_id)
+      )
+    RETURNING octet_length(w.blob) AS size
+),
+blobs AS (
+    DELETE FROM checkpoint_blobs b
+    WHERE b.thread_id = ANY(%(threads)s) AND b.channel <> %(delta_channel)s
+      AND NOT EXISTS (
+          SELECT 1 FROM live l
+          JOIN checkpoints c
+            ON c.thread_id = l.thread_id AND c.checkpoint_ns = l.checkpoint_ns
+           AND c.checkpoint_id IN (l.checkpoint_id, l.parent_checkpoint_id)
+          WHERE c.thread_id = b.thread_id AND c.checkpoint_ns = b.checkpoint_ns
+            AND c.checkpoint->'channel_versions'->>b.channel = b.version
+      )
+    RETURNING octet_length(b.blob) AS size
+)
+SELECT (SELECT count(*) FROM writes),
+       (SELECT count(*) FROM blobs),
+       (SELECT coalesce(sum(size), 0) FROM writes) + (SELECT coalesce(sum(size), 0) FROM blobs)
+"""
+
+
+async def strip_superseded_state(pool: AsyncConnectionPool) -> dict[str, int]:
+    """Delete the non-messages writes and blobs no thread's head or head's parent uses."""
+    async with pool.connection() as conn, conn.cursor() as cur:
+        await cur.execute("SELECT DISTINCT thread_id FROM checkpoints ORDER BY thread_id")
+        thread_ids = [row[0] for row in await cur.fetchall()]
+
+    totals = {"stripped_writes": 0, "stripped_blobs": 0, "stripped_bytes": 0}
+    for start in range(0, len(thread_ids), CHECKPOINT_STRIP_BATCH_THREADS):
+        params = {
+            "threads": thread_ids[start : start + CHECKPOINT_STRIP_BATCH_THREADS],
+            "delta_channel": CHECKPOINT_MESSAGES_CHANNEL,
+        }
+        async with pool.connection() as conn, conn.cursor() as cur:
+            await cur.execute(_STRIP_SUPERSEDED_SQL, params)
+            writes, blobs, size = cast(TupleRow, await cur.fetchone())
+            await conn.commit()
+        totals["stripped_writes"] += writes
+        totals["stripped_blobs"] += blobs
+        totals["stripped_bytes"] += size
+    return totals
+
+
 async def prune_checkpoint_versions(_ctx: dict[str, Any]) -> str:
-    """Nightly: sweep orphaned and stale-spawn threads, then prune checkpoint versions."""
+    """Nightly: sweep orphaned and stale-spawn threads, prune versions, strip superseded state."""
 
     manager = await get_checkpointer_manager()
     pool = manager.pool
@@ -322,8 +381,9 @@ async def prune_checkpoint_versions(_ctx: dict[str, Any]) -> str:
     orphan = await sweep_orphan_threads(pool, checkpointer)
     spawn = await sweep_stale_spawn_threads(pool, checkpointer)
     prune = await prune_thread_versions(pool)
+    strip = await strip_superseded_state(pool)
 
-    summary = {**orphan, **spawn, **prune}
+    summary = {**orphan, **spawn, **prune, **strip}
     log.set(checkpoint_retention=summary)
     log.info(f"{LogTag.WORKER} checkpoint retention swept + pruned", **summary)
     return (
@@ -331,5 +391,5 @@ async def prune_checkpoint_versions(_ctx: dict[str, Any]) -> str:
         f"stale_spawns={spawn['spawn_threads_deleted']} "
         f"pruned_threads={prune['threads_pruned']} "
         f"checkpoints_deleted={orphan['orphan_checkpoints_deleted'] + prune['checkpoints_deleted']} "
-        f"bytes_estimate={prune['bytes_estimate']}"
+        f"bytes_estimate={prune['bytes_estimate'] + strip['stripped_bytes']}"
     )
