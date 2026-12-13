@@ -42,6 +42,8 @@ export function getStatusColor(status: string): ChipColor {
     case "failed":
     case "on_hold":
       return "warning";
+    case "created":
+      return "default";
     case "cancelled":
     case "expired":
       return "danger";

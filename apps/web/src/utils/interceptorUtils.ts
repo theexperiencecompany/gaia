@@ -43,7 +43,8 @@ export const processAxiosError = (
   if (data instanceof ArrayBuffer) {
     try {
       data = JSON.parse(new TextDecoder().decode(data));
-    } catch {
+    } catch (decodeError) {
+      console.error("Failed to decode binary error body", decodeError);
       data = undefined;
     }
   }
