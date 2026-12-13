@@ -19,7 +19,7 @@ from langchain.agents.middleware.types import (
 )
 from langchain.tools import InjectedToolCallId
 from langchain_core.language_models import LanguageModelLike
-from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from langgraph.errors import GraphBubbleUp
@@ -46,7 +46,6 @@ from app.agents.prompts.spawn_subagent_prompts import (
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.agents.workspace.offload import read_offload
 from app.agents.workspace.skill_loader import skills_by_subagent
-from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
 from app.constants.llm import SPAWN_SEGMENT_STEPS
@@ -242,7 +241,13 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         inherited = list(inherited_tool_names or [])
         inherited += [name for name in preloaded.bind if name not in inherited]
         ctx = await self._build_context(
-            task, context, parent_configurable, tool_call_id, inherited, preloaded.messages
+            task,
+            context,
+            parent_configurable,
+            tool_call_id,
+            inherited,
+            preloaded.messages,
+            integration_ids,
         )
         # The task names the row, so the UI shows what is running rather than
         # three identical "Subagent" rows.
@@ -272,6 +277,7 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
         tool_call_id: str,
         inherited_tool_names: list[str] | None,
         preloaded_messages: Sequence[AnyMessage] = (),
+        integration_ids: Sequence[str] = (),
     ) -> SubagentExecutionContext:
         inherited = (
             [name for name in (inherited_tool_names or []) if name not in self._excluded_tools]
@@ -343,15 +349,13 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 configurable=new_configurable,
                 user_id=user_id,
                 retrieval_query=task,
+                skill_integration_ids=tuple(
+                    skill_id
+                    for skill_id in _spawn_skill_ids(task, inherited)
+                    if skill_id not in integration_ids
+                ),
             ),
         )
-
-        skill_messages = [
-            HumanMessage(content=block)
-            for skill_id in _spawn_skill_ids(task, inherited)
-            if (block := integration_skills_block(skill_id))
-        ]
-        messages = [*messages, *skill_messages]
 
         return SubagentExecutionContext(
             subagent_graph=graph,

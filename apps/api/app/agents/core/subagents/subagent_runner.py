@@ -219,6 +219,7 @@ class ThreadSeed:
     user_id: str | None = None
     subagent_id: str | None = None
     retrieval_query: str | None = None
+    skill_integration_ids: tuple[str, ...] = ()
     #: The comms turn's request this thread serves; see SectionContext.request_query.
     request_query: str | None = None
 
@@ -254,6 +255,7 @@ async def build_initial_messages(
             request_query=seed.request_query,
             user_id=user_id,
             subagent_id=subagent_id,
+            skill_integration_ids=seed.skill_integration_ids,
         ),
     )
     assembled, note = await asyncio.gather(

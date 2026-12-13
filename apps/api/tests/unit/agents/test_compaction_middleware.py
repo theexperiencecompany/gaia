@@ -747,16 +747,16 @@ class TestDigestComposition:
         # a corrupted wording must fail this test, not hide inside a substring
         assert "XXquery_json/grepXX" not in body
         assert (
-            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
-            "— do not write bash/Python to parse it"
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
         ) in body
 
     def test_jsonl_pointer_also_offers_query_json(self) -> None:
         body = self._build(fmt="jsonl").content
         assert "query_json/grep" in body
         assert (
-            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
-            "— do not write bash/Python to parse it"
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
         ) in body
 
     @pytest.mark.parametrize("fmt", ["json", "jsonl", "text"])
@@ -774,7 +774,7 @@ class TestDigestComposition:
 
         assert _re.search(r"(?<!X)grep(?!X)", body)
         assert "query_json" not in body
-        assert "mine it with `grep` — do not write bash/Python to parse it" in body
+        assert "mine it with `grep`. Only to ACT on many matches" in body
 
     def test_pointer_reports_size_in_kb(self) -> None:
         assert f"{9000 / 1024:.1f} KB" in self._build(spilled=True).content
@@ -880,8 +880,8 @@ class TestStubSpillBody:
         assert WROTE[1] in msg.content
         assert "query_json" in msg.content
         assert (
-            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
-            "— do not write bash/Python to parse it"
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
         ) in msg.content
         assert msg.status == "error"
         kw = msg.additional_kwargs
@@ -905,7 +905,7 @@ class TestStubSpillBody:
         )
         assert "grep" in msg.content
         assert "query_json" not in msg.content
-        assert "mine it with `grep` — do not write bash/Python to parse it" in msg.content
+        assert "mine it with `grep`. Only to ACT on many matches" in msg.content
 
     def test_stub_jsonl_body_offers_query_json_bulk_mining(self) -> None:
         msg = _stub_spill_message(
@@ -919,8 +919,8 @@ class TestStubSpillBody:
             existing_additional_kwargs={},
         )
         assert (
-            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
-            "— do not write bash/Python to parse it"
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep`"
+            ". Only to ACT on many matches"
         ) in msg.content
 
     @pytest.mark.parametrize("fmt", ["json", "text"])

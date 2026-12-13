@@ -235,12 +235,21 @@ async def _skills(ctx: SectionContext) -> str:
             error_type=type(e).__name__,
             error=str(e),
         )
+    appended: set[str] = set()
     if ctx.subagent_id:
         # ``subagent_id`` carries the agent_name ("docgen_agent") but
         # skills_by_subagent is keyed by the subagent id ("docgen"). Mapped the
         # same way the loader builds those keys, or this silently finds nothing.
-        if integration_block := integration_skills_block(target_to_subagent(ctx.subagent_id)):
+        target = target_to_subagent(ctx.subagent_id)
+        if integration_block := integration_skills_block(target):
             block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(target)
+    for skill_id in ctx.skill_integration_ids:
+        if skill_id in appended:
+            continue
+        if integration_block := integration_skills_block(skill_id):
+            block = f"{block}\n\n{integration_block}" if block else integration_block
+            appended.add(skill_id)
     return block
 
 

@@ -328,7 +328,7 @@ def _stub_spill_message(
         f"{summary}\n\n"
         f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
-        f"[Do NOT `read` the whole file back into context, that undoes the offload. "
+        f"[Mine only the matching slice into context with the tools below; "
         f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
         f"For a single lookup, {mine}.]"
     )
@@ -408,8 +408,8 @@ def _summarized_compact_message(
             f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}. If the "
             f"digest missed something you need: "
             f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
-            f"For a single lookup, mine just that with {mine}. Do NOT "
-            f"read the whole file back into context.]"
+            f"For a single lookup, mine just that with {mine}; the full output "
+            f"stays on disk.]"
         )
         additional["workspace_path"] = sandbox_path
         additional["compaction_strategy"] = "llm_summary_workspace_spill"

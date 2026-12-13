@@ -14,7 +14,7 @@ the ordering, and the failure paths that never reach a service at all.
 from dataclasses import replace
 from functools import partial
 from typing import Any, TypedDict, Unpack
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from tests.helpers import captured_wide_event
@@ -550,6 +550,44 @@ class TestSkills:
 
         block.assert_called_once_with("docgen")
         assert rendered == "## Available skills\n- inbox-triage\n\n## Gmail skills\n- archive"
+
+    async def test_spawn_skill_integration_ids_are_appended(self) -> None:
+        block = MagicMock(side_effect=lambda skill_id: f"## {skill_id} skills")
+        with (
+            patch(
+                "app.agents.context.sections.get_available_skills_text",
+                AsyncMock(return_value=""),
+            ),
+            patch("app.agents.context.sections.integration_skills_block", block),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(AgentTier.SPAWN, skill_integration_ids=("gmail", "notion", "gmail"))
+            )
+
+        assert rendered == "## gmail skills\n\n## notion skills"
+        assert [call.args[0] for call in block.call_args_list] == ["gmail", "notion"]
+
+    async def test_a_seed_id_already_appended_for_the_subagent_is_not_duplicated(self) -> None:
+        block = MagicMock(side_effect=lambda skill_id: f"## {skill_id} skills")
+        with (
+            patch(
+                "app.agents.context.sections.get_available_skills_text",
+                AsyncMock(return_value="## Available skills\n- inbox-triage"),
+            ),
+            patch("app.agents.context.sections.integration_skills_block", block),
+        ):
+            rendered = await section("skills").fetch(
+                ctx(
+                    AgentTier.SPAWN,
+                    subagent_id="docgen_agent",
+                    skill_integration_ids=("docgen", "gmail"),
+                )
+            )
+
+        assert [call.args[0] for call in block.call_args_list] == ["docgen", "gmail"]
+        assert rendered == (
+            "## Available skills\n- inbox-triage\n\n## docgen skills\n\n## gmail skills"
+        )
 
     async def test_integration_skills_stand_alone_when_there_are_no_installable_ones(self) -> None:
         with (

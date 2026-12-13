@@ -795,37 +795,28 @@ class TestSpawnSkillIds:
 
 
 class TestSpawnSkillInjection:
-    async def test_the_child_context_carries_the_matched_skills_index(self) -> None:
-        from langchain_core.messages import HumanMessage
+    """Matched integrations ride the seed; the skills section renders their indexes."""
 
-        fake_skills = {
-            "gmail": [
-                SimpleNamespace(
-                    name="Search context",
-                    slug="gmail-search-context",
-                    description="Search Gmail correctly",
-                )
-            ]
-        }
+    async def _seed_ids(self, integration_ids: list[str]) -> tuple[str, ...]:
+        fake_skills: dict[str, list[object]] = {"gmail": []}
         mw = _ready_middleware()
         with (
             _context_harness() as h,
             patch(f"{MODULE}.skills_by_subagent", return_value=fake_skills),
-            patch(
-                "app.agents.workspace.system_docs.skills_by_subagent",
-                return_value=fake_skills,
-            ),
         ):
-            ctx = await mw._build_context(
+            await mw._build_context(
                 "check my gmail drafts",
                 "",
                 _make_spawn_config(conversation_id="conv-9")["configurable"],
                 "call_skill",
                 [],
+                (),
+                integration_ids,
             )
+        return h.seed.skill_integration_ids
 
-        contents = [
-            str(m.content) for m in ctx.initial_state["messages"] if isinstance(m, HumanMessage)
-        ]
-        assert any("Available skills for gmail" in text for text in contents)
-        assert h.task == "Task:\ncheck my gmail drafts"
+    async def test_matched_integrations_ride_the_seed(self) -> None:
+        assert await self._seed_ids([]) == ("gmail",)
+
+    async def test_already_preloaded_integrations_are_not_seeded_again(self) -> None:
+        assert await self._seed_ids(["gmail"]) == ()

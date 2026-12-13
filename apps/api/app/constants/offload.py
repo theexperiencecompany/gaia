@@ -23,8 +23,7 @@ OFFLOAD_JSON_FORMATS = frozenset({"json", "jsonl"})
 # tool ({mining}: query_json for structured records, grep otherwise); only bulk
 # ACTING on many matches is one code-mode script, never a call per item.
 OFFLOAD_BULK_SCRIPT_INSTRUCTION = (
-    "To READ or SUMMARIZE the whole file, mine it with {mining} — do not write "
-    "bash/Python to parse it. "
+    "To READ or SUMMARIZE the whole file, mine it with {mining}. "
     "Only to ACT on many matches (send/draft/delete each), write ONE `bash` script "
     "(skill: code-mode-scripting) that loads {path}, filters it, acts on each match "
     "through `gaia.execute`, and prints counts; never one tool call per item or one query per page"
