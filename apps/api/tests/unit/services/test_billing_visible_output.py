@@ -190,7 +190,6 @@ def billing_backends(payment_service: DodoPaymentService) -> Iterator[MagicMock]
     subscriptions = MagicMock()
     subscriptions.get_active_for_user = AsyncMock(return_value=None)
     subscriptions.get_latest_for_user = AsyncMock(return_value=None)
-    subscriptions.has_any_for_user = AsyncMock(return_value=False)
     subscriptions.list_for_user = AsyncMock(return_value=[])
     dodo = MagicMock()
     dodo.payments.list = MagicMock(return_value=SimpleNamespace(items=[]))
@@ -207,7 +206,6 @@ def billing_backends(payment_service: DodoPaymentService) -> Iterator[MagicMock]
 def _subscribe(subscriptions: MagicMock, payment_service: DodoPaymentService) -> None:
     subscriptions.get_active_for_user.return_value = ZAR_SUBSCRIPTION
     subscriptions.get_latest_for_user.return_value = ZAR_SUBSCRIPTION
-    subscriptions.has_any_for_user.return_value = True
     subscriptions.list_for_user.return_value = [ZAR_SUBSCRIPTION]
     payment_service.client.payments.list.return_value = SimpleNamespace(items=CHARGES)
 

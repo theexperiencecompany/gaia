@@ -13,8 +13,6 @@ import type {
 
 export type {
   CheckoutSource,
-  CustomerPortalLink,
-  PaymentHistoryEntry,
   PaymentVerificationResponse,
   UserSubscriptionStatus,
 } from "@shared/api/generated";

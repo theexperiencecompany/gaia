@@ -3650,7 +3650,7 @@ class TestForEachItemIdentity:
 
 class TestNewRunWorkflowStamp:
     async def test_a_subject_without_a_workflow_stamps_empty(self) -> None:
-        subject = SimpleNamespace(user_id=USER_ID)  # type: ignore[arg-type]
+        subject = SimpleNamespace(user_id=USER_ID)  # type: ignore[arg-type] -- a subject with no workflow_id is exactly the case under test
 
         with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock) as registry:
             run = await _new_run(

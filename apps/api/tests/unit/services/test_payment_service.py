@@ -126,7 +126,6 @@ def mock_subscription_repository():
         mock_repo.list_for_user = AsyncMock(return_value=[])
         mock_repo.update = AsyncMock()
         mock_repo.apply_update_by_dodo_id = AsyncMock(return_value=True)
-        mock_repo.has_any_for_user = AsyncMock(return_value=False)
         yield mock_repo
 
 
