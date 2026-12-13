@@ -405,6 +405,24 @@ class TestCreateWaitIndexes:
         )
 
 
+class TestCreateUserIntegrationIndexes:
+    @patch("app.db.mongodb.indexes.get_async_collection")
+    async def test_the_verification_sweep_index_is_created(
+        self, mock_get_collection: MagicMock
+    ) -> None:
+        """The daily reconciler sorts by last_verified_at across users."""
+        collection = MagicMock()
+        collection.create_index = AsyncMock()
+        mock_get_collection.return_value = collection
+
+        await indexes_module.create_user_integration_indexes()
+
+        mock_get_collection.assert_called_once_with("user_integrations")
+        collection.create_index.assert_any_await(
+            [("last_verified_at", 1)], name="user_integration_last_verified"
+        )
+
+
 class TestCreateBrowserTasksIndexes:
     @patch("app.db.mongodb.indexes.get_async_collection")
     async def test_history_and_a_domains_newest_handoff_each_have_an_index(
