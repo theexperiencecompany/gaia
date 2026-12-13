@@ -14,7 +14,7 @@ from app.db.repositories.conversations import conversation_repository
 from app.db.repositories.users import user_repository
 from app.models.user_models import UserDocument
 from app.scripts.retire_unlinked_bot_sessions import Verdict, _plan, _run
-from tests.helpers import ensure_postgres_conversation, pg_advisory_lock
+from tests.helpers import ensure_postgres_conversation
 
 pytestmark = pytest.mark.service
 
@@ -23,7 +23,6 @@ FOREIGN_OID = "6acc0dac0cc0a00000000202"
 PREVIOUS_OID = "6acc0dac0cc0a00000000204"
 OIDS = (HEALTHY_OID, FOREIGN_OID, PREVIOUS_OID)
 PREVIOUS = str(PREVIOUS_OID)
-BOT_SESSIONS_LOCK_ID = 743_002_001
 
 
 async def _user(oid: str, telegram_id: str | None) -> None:
@@ -57,20 +56,16 @@ async def _wipe() -> None:
 
 
 @pytest.fixture(autouse=True)
-async def _seed(
-    pg_engine: AsyncEngine, real_redis: object, postgres_url: str
-) -> AsyncIterator[None]:
-    # The repair reads every session, so the test holds the table alone.
-    async with pg_advisory_lock(postgres_url, BOT_SESSIONS_LOCK_ID):
-        await _wipe()
-        await _user(HEALTHY_OID, "tg-healthy")
-        await _user(FOREIGN_OID, "tg-foreign")
-        await _user(PREVIOUS_OID, None)
-        await _session(pg_engine, "tg-healthy", "c-healthy", str(HEALTHY_OID))
-        await _session(pg_engine, "tg-unlinked", "c-unlinked", PREVIOUS)
-        await _session(pg_engine, "tg-foreign", "c-foreign", PREVIOUS)
-        yield
-        await _wipe()
+async def _seed(pg_engine: AsyncEngine, real_redis: object) -> AsyncIterator[None]:
+    await _wipe()
+    await _user(HEALTHY_OID, "tg-healthy")
+    await _user(FOREIGN_OID, "tg-foreign")
+    await _user(PREVIOUS_OID, None)
+    await _session(pg_engine, "tg-healthy", "c-healthy", str(HEALTHY_OID))
+    await _session(pg_engine, "tg-unlinked", "c-unlinked", PREVIOUS)
+    await _session(pg_engine, "tg-foreign", "c-foreign", PREVIOUS)
+    yield
+    await _wipe()
 
 
 async def test_plan_judges_each_session() -> None:

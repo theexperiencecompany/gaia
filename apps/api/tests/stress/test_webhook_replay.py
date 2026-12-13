@@ -244,7 +244,7 @@ def _dodo_subscription_active_payload() -> dict[str, Any]:
                 "zipcode": "94105",
             },
             "status": "active",
-            "currency": "usd",
+            "currency": "USD",
             "quantity": 1,
             "recurring_pre_tax_amount": 2000,
             "payment_frequency_count": 1,
@@ -262,6 +262,7 @@ class TestDodoWebhookReplay:
         payload = _dodo_subscription_active_payload()
         processed_repo = _FakeProcessedWebhookRepository()
         subs_repo = _FakeSubscriptionRepository()
+        outbox = AsyncMock()
         track = MagicMock()
         invalidate_cache = AsyncMock()
 
@@ -273,6 +274,10 @@ class TestDodoWebhookReplay:
             patch(
                 "app.services.payments.subscription_events.subscription_repository",
                 subs_repo,
+            ),
+            patch(
+                "app.services.payments.subscription_events.outbox_repository",
+                outbox,
             ),
             patch(
                 "app.services.payments.subscription_events.user_repository.get",
@@ -297,6 +302,7 @@ class TestDodoWebhookReplay:
         assert len(subs_repo.created) == 1
         assert subs_repo.created[0].dodo_subscription_id == "sub_xyz789"
         assert processed_repo.outcomes == [("wh_dodo_001", "processed")]
+        outbox.add.assert_awaited_once()
         track.assert_called_once()
         invalidate_cache.assert_awaited_once()
 
@@ -305,6 +311,7 @@ class TestDodoWebhookReplay:
         payload = _dodo_subscription_active_payload()
         processed_repo = _FakeProcessedWebhookRepository()
         subs_repo = _FakeSubscriptionRepository()
+        outbox = AsyncMock()
 
         with (
             patch(
@@ -314,6 +321,10 @@ class TestDodoWebhookReplay:
             patch(
                 "app.services.payments.subscription_events.subscription_repository",
                 subs_repo,
+            ),
+            patch(
+                "app.services.payments.subscription_events.outbox_repository",
+                outbox,
             ),
             patch(
                 "app.services.payments.subscription_events.user_repository.get",
@@ -336,3 +347,4 @@ class TestDodoWebhookReplay:
         assert sorted([first.status, second.status]) == ["ignored", "processed"]
         assert len(subs_repo.created) == 1
         assert processed_repo.outcomes == [("wh_dodo_race", "processed")]
+        outbox.add.assert_awaited_once()

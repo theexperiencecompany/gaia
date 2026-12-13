@@ -22,6 +22,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.constants.payments import SubscriptionWorkflowSync
+from app.models.outbox_models import SubscriptionAutomationSync
 from app.models.payment_models import SubscriptionDocument, SubscriptionStatus, SubscriptionUpdate
 from app.models.webhook_models import DodoSubscriptionData
 from app.services.payments.subscription_events import (
@@ -55,7 +57,7 @@ def _subscription_data(status: str) -> DodoSubscriptionData:
                 "zipcode": "94105",
             },
             "status": status,
-            "currency": "usd",
+            "currency": "USD",
             "quantity": 1,
             "recurring_pre_tax_amount": 2000,
             "payment_frequency_count": 1,
@@ -77,7 +79,7 @@ def _lapsed_row() -> SubscriptionDocument:
             "product_id": "prod_abc123",
             "status": SubscriptionStatus.ON_HOLD.value,
             "quantity": 1,
-            "currency": "usd",
+            "currency": "USD",
             "recurring_pre_tax_amount": 2000,
             "last_event_at": LAPSED_AT,
         }
@@ -149,7 +151,7 @@ class _RacingSubscriptionRepository:
 @pytest.mark.usefixtures("_reducer_side_effects")
 class TestConcurrentSubscriptionEvents:
     async def test_an_older_event_writing_last_cannot_restore_a_lapsed_subscription(
-        self, reactivate_workflows: AsyncMock
+        self, outbox: AsyncMock
     ) -> None:
         """Both reducers read the on-hold row and the older activation writes second."""
         repo = _RacingSubscriptionRepository(_lapsed_row(), write_order=[EXPIRED_AT, ACTIVATED_AT])
@@ -176,10 +178,10 @@ class TestConcurrentSubscriptionEvents:
         assert repo.row.last_event_at == EXPIRED_AT
         assert expired.outcome is SubscriptionEventOutcome.APPLIED
         assert activated.outcome is SubscriptionEventOutcome.STALE
-        reactivate_workflows.assert_not_awaited()
+        assert _owed_automation(outbox) == [(USER_ID, SubscriptionWorkflowSync.PAUSE)]
 
     async def test_the_newer_event_still_applies_when_it_writes_last(
-        self, reactivate_workflows: AsyncMock
+        self, outbox: AsyncMock
     ) -> None:
         """The mirror image: a guard that refused every second writer would drop it."""
         repo = _RacingSubscriptionRepository(_lapsed_row(), write_order=[ACTIVATED_AT, EXPIRED_AT])
@@ -208,18 +210,30 @@ class TestConcurrentSubscriptionEvents:
             SubscriptionEventOutcome.APPLIED,
             SubscriptionEventOutcome.APPLIED,
         )
-        reactivate_workflows.assert_awaited_once_with(USER_ID)
+        assert sorted(_owed_automation(outbox)) == [
+            (USER_ID, SubscriptionWorkflowSync.PAUSE),
+            (USER_ID, SubscriptionWorkflowSync.RESUME),
+            (USER_ID, SubscriptionWorkflowSync.RESUME_PAUSED),
+        ]
+
+
+def _owed_automation(outbox: AsyncMock) -> list[tuple[str, SubscriptionWorkflowSync]]:
+    """Return each workflow sync the reducers owed the outbox, in the order they owed it."""
+    return [
+        (item.payload.user_id, item.payload.sync)
+        for call in outbox.add.await_args_list
+        for item in call.args[0]
+        if isinstance(item.payload, SubscriptionAutomationSync)
+    ]
 
 
 @pytest.fixture
-def reactivate_workflows() -> Any:
-    """Patch the workflow resume at its source module, since the reducer defers the import."""
+def outbox() -> Any:
+    """Stand in for the outbox the reducer owes its automation syncs to, in the write's own unit."""
     with patch(
-        "app.services.workflow.subscription_pause.reactivate_workflows_for_restored_subscription",
-        new_callable=AsyncMock,
-    ) as mock_fn:
-        mock_fn.return_value = 0
-        yield mock_fn
+        "app.services.payments.subscription_events.outbox_repository", new_callable=AsyncMock
+    ) as repository:
+        yield repository
 
 
 @pytest.fixture
@@ -233,11 +247,6 @@ def _reducer_side_effects() -> Any:
         patch(
             "app.services.payments.subscription_events.track_subscription_event",
             MagicMock(),
-        ),
-        patch(
-            "app.services.workflow.subscription_pause.deactivate_workflows_for_lapsed_subscription",
-            new_callable=AsyncMock,
-            return_value=0,
         ),
     ):
         yield

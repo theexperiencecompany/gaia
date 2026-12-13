@@ -59,7 +59,6 @@ from tests.helpers import (
     drop_postgres_user,
     ensure_postgres_user,
     log_history,
-    pg_advisory_lock,
     pick_free_port,
     worker_redis_url,
 )
@@ -250,36 +249,26 @@ async def live_api_server(
         await server.stop()
 
 
-# Held for a whole bridge-table test: the teardown TRUNCATE is table-wide, and on
-# another xdist worker it deleted a device between a test's seed and its insert.
-BRIDGE_TABLES_LOCK_ID = 743_001_995
-
-
 @pytest.fixture
-async def clean_bridge_tables(
-    live_api_server: LiveApiServer, postgres_url: str
-) -> AsyncIterator[None]:
-    """Run the test alone on the device-bridge tables, then truncate them.
+async def clean_bridge_tables(live_api_server: LiveApiServer) -> AsyncIterator[None]:
+    """Truncate the device-bridge tables after the test.
 
     Without this, rows a previous run committed for the same test-user id accumulate across runs and corrupt assert-exact-count tests. Runs in teardown only, before live_api_server disposes the engine (teardown order is the reverse of setup order).
     """
     from app.core.lazy_loader import providers
 
-    async with pg_advisory_lock(postgres_url, BRIDGE_TABLES_LOCK_ID):
-        yield
+    yield
 
-        engine = await providers.aget("postgresql_engine")
-        if engine is None:
-            return
-        try:
-            async with engine.begin() as conn:
-                await conn.execute(
-                    text("TRUNCATE bridge_device_mcp_servers, bridge_devices CASCADE")
-                )
-        except ProgrammingError:
-            # First-ever run against a fresh DB where no device-bridge test has
-            # created the tables yet — nothing to clean up.
-            pass
+    engine = await providers.aget("postgresql_engine")
+    if engine is None:
+        return
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("TRUNCATE bridge_device_mcp_servers, bridge_devices CASCADE"))
+    except ProgrammingError:
+        # First-ever run against a fresh DB where no device-bridge test has
+        # created the tables yet — nothing to clean up.
+        pass
 
 
 @pytest.fixture
