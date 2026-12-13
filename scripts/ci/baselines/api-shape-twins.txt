@@ -15,25 +15,17 @@
 # This file only ever shrinks. A line that no longer matches anything is
 # reported as removable and does not fail the gate.
 
-apps/mobile/src/config/openui/components/content.tsx:CarouselItem=NotificationContentView
 apps/mobile/src/features/auth/api/auth-api.ts:UserInfoResponse=AuthenticatedUserResponse
 apps/mobile/src/features/auth/types/index.ts:UserInfo=AuthenticatedUserResponse
-apps/mobile/src/features/chat/api/chat-api.ts:FileUploadResponse=FileDeletedResponse
-apps/mobile/src/features/chat/components/composer/composer.tsx:ReplyToData=ReplyToMessageData
-apps/mobile/src/features/chat/tool-data/cards/calendar-delete-card.tsx:CalendarDeleteOption=EventDeleteRequest
 apps/mobile/src/features/chat/tool-data/cards/calendar-edit-card.tsx:CalendarEditOption=EventDeleteRequest
-apps/mobile/src/features/chat/tool-data/cards/chart-card.tsx:ChartDisplayData=SupportRequestCreate
-apps/mobile/src/features/chat/tool-data/cards/connection-status-card.tsx:ConnectionStatusData=IntegrationSuccessResponse
 apps/mobile/src/features/chat/tool-data/cards/integration-list-card.tsx:SuggestedIntegration=IntegrationConfigItem
 apps/mobile/src/features/chat/tool-data/cards/support-ticket-card.tsx:SupportResponse=SupportRequestSubmissionResponse
 apps/mobile/src/features/chat/tool-data/cards/support-ticket-card.tsx:SupportTicketData=SupportRequestCreate
 apps/mobile/src/features/integrations/api/integrations-api.ts:ConnectionTestResult=CustomIntegrationConnectionResult
 apps/mobile/src/features/integrations/api/integrations-api.ts:CreateCustomIntegrationParams=CreateCustomIntegrationRequest
 apps/mobile/src/features/integrations/components/CreateMCPIntegrationSheet.tsx:FormState=CreateCustomIntegrationRequest
-apps/mobile/src/features/integrations/hooks/useCommunityIntegrations.ts:CommunityIntegrationsPage=CommunityListResponse
 apps/mobile/src/features/notes/api/notes-api.ts:Note=MemoryEntry
 apps/mobile/src/features/notifications/types/inapp-notification-types.ts:InAppNotificationsListResponse=PaginatedNotificationsResponse
-apps/mobile/src/features/search/api/search-api.ts:SearchResponse=SearchResultsResponse
 apps/mobile/src/features/settings/api/settings-api.ts:UserProfile=AuthenticatedUserResponse
 apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportRequest=Body_support_submit_support_request_with_attachments
 apps/mobile/src/features/settings/components/SupportScreen.tsx:SupportResponse=SupportRequestSubmissionResponse
@@ -41,13 +33,9 @@ apps/mobile/src/features/settings/components/sections/memory-section.tsx:Memory=
 apps/mobile/src/features/todos/components/create/todo-create-sheet.tsx:ManualSelections=TodoModel
 apps/mobile/src/features/todos/types/todo-types.ts:TodoCreate=TodoModel
 apps/mobile/src/features/workflows/components/edit-workflow-modal.tsx:EditFormState=SelectedWorkflowDataInput
-apps/mobile/src/features/workflows/components/edit-workflow-modal.tsx:RawTriggerConfig=PromptTriggerHint
-apps/mobile/src/features/workflows/components/workflow-execution-history.tsx:WorkflowExecutionHistoryProps=WorkflowExecutionsResponse
-apps/mobile/src/features/workflows/hooks/use-workflow-executions.ts:UseWorkflowExecutionsResult=WorkflowExecutionsResponse
 apps/mobile/src/features/workflows/types/trigger-types.ts:TriggerFieldSchema=TriggerConfigFieldSchema
 apps/mobile/src/features/workflows/types/trigger-types.ts:TriggerSchema=WorkflowTriggerResponse
 apps/mobile/src/features/workflows/types/workflow-types.ts:UpdateWorkflowPayload=CreateWorkflowRequest
-apps/mobile/src/features/workflows/types/workflow-types.ts:WorkflowExecutionsListResponse=WorkflowExecutionsResponse
 apps/mobile/src/lib/analytics.ts:UserTraits=AuthenticatedUserResponse
 # A server-rendered view model: its description is a rendered ReactNode, three generic names match.
 apps/web/src/app/[locale]/(landing)/marketplace/[slug]/ToolList.tsx:ToolListItem=UserFeatureFlagResponse
@@ -55,9 +43,7 @@ apps/web/src/components/ui/map.tsx:MapArcDatum=GmailMessageSummary
 # One of the ten raw-apiauth feature files the concurrent migration is moving
 # onto the typed client; expected to go with it.
 apps/web/src/features/integrations/components/MCPIntegrationModal.tsx:MCPFormData=CreateCustomIntegrationRequest
-apps/web/src/features/integrations/data/combosData.ts:IntegrationCombo=IntegrationContent
 apps/web/src/features/landing/components/demo/constants.ts:DummyIntegration=DeviceResponse
-apps/web/src/features/landing/components/demo/founders-demo/types.ts:ChatMessage=ReplyToMessageData
 apps/web/src/features/landing/components/demo/integrations-demo/integrationsDemoConstants.ts:DemoIntegration=MyIntegrationItem
 apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoProject=ProjectResponse
 apps/web/src/features/landing/components/demo/todos-demo/todosDemoConstants.types.ts:DemoSubTask=SubTaskInput
@@ -68,28 +54,21 @@ apps/web/src/features/landing/components/features/demos/MCPSupportDemo.tsx:Tool=
 apps/web/src/features/landing/components/features/demos/SkillsDemo.tsx:DemoSkill=MyIntegrationItem
 apps/web/src/features/landing/components/sections/ComparisonGrid.tsx:CompetitorInfo=ComposioCatalogEntry
 apps/web/src/features/landing/data/featuresData.types.ts:FeatureBenefit=CreateWorkflowRequest
-apps/web/src/features/landing/data/featuresData.types.ts:FeatureData=IntegrationContent
 apps/web/src/features/memory/components/MemoryEmptyState.tsx:MemoryEmptyStateProps=CreateWorkflowRequest
 apps/web/src/features/memory/components/MemoryManagement.tsx:OverviewStat=SkillTarget
 apps/web/src/features/skills/components/SkillPreviewModal.tsx:SkillPreview=BuiltinSkillInfo
 apps/web/src/features/support/hooks/useContactSupport.ts:ContactFormData=Body_support_submit_support_request_with_attachments
 apps/web/src/features/use-cases/components/MetaInfoCard.tsx:MetaInfoCardProps=SkillTarget
 apps/web/src/features/workflows/components/shared/useWorkflowCardActions.ts:UseWorkflowCardActionsParams=SelectedWorkflowDataInput
-apps/web/src/features/workflows/hooks/useWorkflowExecutions.ts:UseWorkflowExecutionsResult=WorkflowExecutionsResponse
 # Owned by the concurrent lib/api migration, which deletes ErrorBody outright.
 apps/web/src/lib/blog.types.ts:Author=AuthorDetails
-apps/web/src/lib/seo.ts:PageMetadataOptions=SupportRequestCreate
-apps/web/src/stores/chatStore.ts:OptimisticMessage=ReplyToMessageData
 apps/web/src/types/features/calendarTypes.ts:GoogleCalendarEvent=GoogleCalendarEventResource
 apps/web/src/types/features/workflowTypes.ts:UseCase=PublicWorkflowCard
 libs/shared/ts/src/bots/types/index.ts:ChatRequest=BotChatRequest
-libs/shared/ts/src/chat/types.ts:CalendarDeleteOptions=EventDeleteRequest
 libs/shared/ts/src/chat/types.ts:CalendarEditOptions=EventDeleteRequest
-libs/shared/ts/src/chat/types.ts:CodeChartData=SupportRequestCreate
 libs/shared/ts/src/chat/types.ts:SearchResults=WebSearchResult
 libs/shared/ts/src/hooks/useWorkflowsBase.ts:WorkflowFilterState=WorkflowWithIntegrations
 libs/shared/ts/src/types/integrations.ts:CommunityIntegration=CommunityIntegrationItem
-libs/shared/ts/src/types/integrations.ts:CommunityIntegrationsResponse=CommunityListResponse
 libs/shared/ts/src/types/integrations.ts:Integration=IntegrationConfigItem
 libs/shared/ts/src/types/integrations.ts:MarketplaceIntegration=CommunityIntegrationItem
 libs/shared/ts/src/types/notification.ts:InAppNotification=NotificationView
