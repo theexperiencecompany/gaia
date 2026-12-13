@@ -70,6 +70,38 @@ class TestSubscriptionsRepository:
         latest = await repo.get_latest_active_for_user("u")
         assert latest is not None and latest.dodo_subscription_id == "new"
 
+    async def test_get_latest_for_user_takes_the_newest_in_any_status(self, repo):
+        await repo.create(
+            _sub(
+                user_id="u",
+                dodo_subscription_id="old-active",
+                status="active",
+                created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            )
+        )
+        await repo.create(
+            _sub(
+                user_id="u",
+                dodo_subscription_id="new-held",
+                status="on_hold",
+                created_at=datetime(2026, 2, 1, tzinfo=UTC),
+            )
+        )
+        await repo.create(
+            _sub(
+                user_id="other",
+                dodo_subscription_id="other-newest",
+                status="active",
+                created_at=datetime(2026, 3, 1, tzinfo=UTC),
+            )
+        )
+
+        latest = await repo.get_latest_for_user("u")
+
+        assert latest is not None and latest.dodo_subscription_id == "new-held"
+        assert latest.status == "on_hold"
+        assert await repo.get_latest_for_user("never-paid") is None
+
     async def test_has_any_for_user_ignores_status_and_scopes_to_the_user(self, repo):
         await repo.create(_sub(user_id="lapsed", dodo_subscription_id="s", status="cancelled"))
         assert await repo.has_any_for_user("lapsed") is True

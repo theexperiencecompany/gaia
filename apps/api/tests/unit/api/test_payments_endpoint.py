@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fastapi import HTTPException
 from httpx import AsyncClient
 from prometheus_client import REGISTRY
 import pytest
@@ -20,6 +21,8 @@ from app.constants.log_tags import LogTag
 from app.models.payment_models import (
     CheckoutSource,
     CreateSubscriptionResponse,
+    CustomerPortalLink,
+    PaymentHistoryEntry,
     PaymentVerificationResponse,
     PlanDuration,
     PlanResponse,
@@ -1097,3 +1100,133 @@ class TestDodoWebhook:
 
         assert response.status_code == 500
         assert "Webhook processing failed" in response.json()["message"]
+
+
+CUSTOMER_PORTAL_URL = "/api/v1/payments/customer-portal"
+PAYMENT_HISTORY_URL = "/api/v1/payments/payment-history"
+SERVICE = "app.services.payments.payment_service.payment_service"
+
+
+class TestCustomerPortalEndpoint:
+    async def test_opens_the_portal_for_the_caller(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_customer_portal_url",
+            new_callable=AsyncMock,
+            return_value=CustomerPortalLink(url="https://portal.dodo.test/sess"),
+        ) as minted:
+            response = await client.post(CUSTOMER_PORTAL_URL)
+
+        assert response.status_code == 200
+        assert response.json() == {"url": "https://portal.dodo.test/sess"}
+        minted.assert_awaited_once_with(FAKE_USER.user_id)
+
+    async def test_a_service_404_passes_through(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_customer_portal_url",
+            new_callable=AsyncMock,
+            side_effect=HTTPException(404, "No subscription found"),
+        ):
+            response = await client.post(CUSTOMER_PORTAL_URL)
+
+        assert response.status_code == 404
+        assert response.json()["message"] == "No subscription found"
+
+    async def test_an_unexpected_failure_is_a_500(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_customer_portal_url",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("dodo down"),
+        ):
+            response = await client.post(CUSTOMER_PORTAL_URL)
+
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to open billing portal"
+
+
+class TestPaymentHistoryEndpoint:
+    async def test_returns_the_callers_charges_at_the_limit(self, client: AsyncClient):
+        entry = PaymentHistoryEntry(
+            payment_id="pay_1",
+            status="succeeded",
+            amount=3000,
+            currency="USD",
+            created_at=datetime(2026, 1, 1, tzinfo=UTC),
+            payment_method="card",
+        )
+        with patch(
+            f"{SERVICE}.get_payment_history", new_callable=AsyncMock, return_value=[entry]
+        ) as history:
+            response = await client.get(PAYMENT_HISTORY_URL, params={"limit": 2})
+
+        assert response.status_code == 200
+        assert response.json() == [
+            {
+                "payment_id": "pay_1",
+                "status": "succeeded",
+                "amount": 3000,
+                "currency": "USD",
+                "created_at": "2026-01-01T00:00:00Z",
+                "payment_method": "card",
+            }
+        ]
+        history.assert_awaited_once_with(FAKE_USER.user_id, limit=2)
+
+    async def test_a_service_error_passes_through(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_payment_history",
+            new_callable=AsyncMock,
+            side_effect=HTTPException(502, "Payment service error: dodo down"),
+        ):
+            response = await client.get(PAYMENT_HISTORY_URL)
+
+        assert response.status_code == 502
+        assert response.json()["message"] == "Payment service error: dodo down"
+
+    async def test_an_unexpected_failure_is_a_500(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_payment_history",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("dodo down"),
+        ):
+            response = await client.get(PAYMENT_HISTORY_URL)
+
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to read payment history"
+
+
+class TestInvoiceDownloadEndpoint:
+    async def test_returns_the_pdf_as_an_attachment(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_invoice_pdf_bytes",
+            new_callable=AsyncMock,
+            return_value=b"%PDF-1.4 fake",
+        ) as download:
+            response = await client.get("/api/v1/payments/invoices/pay_1")
+
+        assert response.status_code == 200
+        assert response.content == b"%PDF-1.4 fake"
+        assert response.headers["content-type"] == "application/pdf"
+        assert response.headers["content-disposition"] == 'attachment; filename="invoice-pay_1.pdf"'
+        download.assert_awaited_once_with(FAKE_USER.user_id, "pay_1")
+
+    async def test_a_service_404_passes_through(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_invoice_pdf_bytes",
+            new_callable=AsyncMock,
+            side_effect=HTTPException(404, "Invoice not found"),
+        ):
+            response = await client.get("/api/v1/payments/invoices/pay_other")
+
+        assert response.status_code == 404
+        assert response.json()["message"] == "Invoice not found"
+
+    async def test_an_unexpected_failure_is_a_500(self, client: AsyncClient):
+        with patch(
+            f"{SERVICE}.get_invoice_pdf_bytes",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("dodo down"),
+        ):
+            response = await client.get("/api/v1/payments/invoices/pay_1")
+
+        assert response.status_code == 500
+        assert response.json()["message"] == "Failed to download invoice"
