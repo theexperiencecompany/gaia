@@ -229,6 +229,64 @@ class TestSnapshotRestore:
 
         assert (state.progress_baseline, state.progress_offset) == (5, 8)
 
+    def test_a_snapshot_carries_the_pending_checkin_prompt(self) -> None:
+        watcher = _watcher()
+        decision = watcher.observe(turns=10, progress=5)
+
+        assert decision.prompt is not None
+        assert watcher.pending_prompt == decision.prompt
+        state = watcher.snapshot(invocation_progress=5)
+        assert state.pending_prompt == decision.prompt
+
+        restored = RunWatcher.restore(_CONFIG, is_subagent=False, state=state)
+        assert restored.pending_prompt == decision.prompt
+        restored.clear_pending()
+        assert restored.pending_prompt is None
+        assert restored.snapshot(invocation_progress=0).pending_prompt is None
+
+    def test_a_wrap_up_clears_a_restored_pending_prompt(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=5)
+        restored = RunWatcher.restore(
+            _CONFIG,
+            is_subagent=False,
+            state=watcher.snapshot(invocation_progress=5),
+        )
+
+        decision = restored.observe(turns=20, progress=5)
+
+        assert decision.action is WatchAction.WRAP_UP
+        assert restored.pending_prompt is None
+
+    def test_a_no_progress_wrap_up_clears_the_pending_prompt(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=5)
+        restored = RunWatcher.restore(
+            _CONFIG,
+            is_subagent=False,
+            state=watcher.snapshot(invocation_progress=5),
+        )
+        restored.observe(turns=10, progress=0)
+        assert restored.pending_prompt is not None
+
+        decision = restored.observe(turns=15, progress=0)
+
+        assert decision.action is WatchAction.WRAP_UP
+        assert decision.reason == "no_progress_after_checkin"
+        assert restored.pending_prompt is None
+
+    def test_an_exhausted_wrap_up_clears_the_pending_prompt(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=5)
+        watcher.observe(turns=20, progress=8)
+        assert watcher.pending_prompt is not None
+
+        decision = watcher.observe(turns=25, progress=9)
+
+        assert decision.action is WatchAction.WRAP_UP
+        assert decision.reason == "checkins_exhausted"
+        assert watcher.pending_prompt is None
+
     def test_a_restored_subagent_watcher_never_offers_delegation(self) -> None:
         watcher = RunWatcher(_CONFIG, is_subagent=True)
         watcher.observe(turns=10, progress=1)
@@ -255,6 +313,9 @@ class TestSnapshotRestore:
         assert WatchState.from_dict("not-a-dict") is None
         assert WatchState.from_dict({}) is None
         assert WatchState.from_dict({"turns": "x"}) is None
+        state = _watcher().snapshot(invocation_progress=0).to_dict()
+        state["pending_prompt"] = 3
+        assert WatchState.from_dict(state) is None
 
 
 class TestWatcherFor:

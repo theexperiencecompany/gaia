@@ -85,6 +85,7 @@ class _WatchStateData(TypedDict, total=False):
     warned_no_progress: bool
     progress_baseline: int | None
     progress_offset: int
+    pending_prompt: object
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,7 @@ class WatchState:
     warned_no_progress: bool
     progress_baseline: int | None
     progress_offset: int
+    pending_prompt: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -111,6 +113,7 @@ class WatchState:
             "warned_no_progress": self.warned_no_progress,
             "progress_baseline": self.progress_baseline,
             "progress_offset": self.progress_offset,
+            "pending_prompt": self.pending_prompt,
         }
 
     @classmethod
@@ -119,6 +122,10 @@ class WatchState:
         if not isinstance(data, dict):
             return None
         typed: _WatchStateData = cast(_WatchStateData, data)
+        pending_obj = typed.get("pending_prompt")
+        if pending_obj is not None and not isinstance(pending_obj, str):
+            return None
+        pending: str | None = pending_obj
         try:
             baseline = typed.get("progress_baseline")
             return cls(
@@ -128,6 +135,7 @@ class WatchState:
                 warned_no_progress=typed.get("warned_no_progress") is True,
                 progress_baseline=None if baseline is None else int(baseline),
                 progress_offset=int(typed["progress_offset"]),
+                pending_prompt=pending,
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -170,6 +178,7 @@ class RunWatcher:
         self._spawns = 0
         self._repeated_spawn = False  # pragma: no mutate
         self._cut_reason: str | None = None
+        self._pending_prompt: str | None = None
 
     def note_segment(self) -> None:
         """Count one finished segment of the run."""
@@ -187,6 +196,15 @@ class RunWatcher:
             bool(fingerprints)
             and Counter(fingerprints).most_common(1)[0][1] >= 2  # pragma: no mutate
         )
+
+    @property
+    def pending_prompt(self) -> str | None:
+        """The granted check-in prompt still owed to the agent, if delivery was deferred."""
+        return self._pending_prompt
+
+    def clear_pending(self) -> None:
+        """Mark the owed check-in prompt delivered."""
+        self._pending_prompt = None
 
     @property
     def at_hard_cap(self) -> bool:
@@ -215,6 +233,7 @@ class RunWatcher:
 
         if total_turns >= self._config.hard_turns:
             self._cut_reason = "turn_budget_exceeded"
+            self._pending_prompt = None
             return WatchDecision(WatchAction.WRAP_UP, self._cut_reason)
         if total_turns < self._allow_until:
             return WatchDecision(WatchAction.CONTINUE, "within_budget")
@@ -226,9 +245,11 @@ class RunWatcher:
         )
         if not novel and self._warned_no_progress:
             self._cut_reason = "no_progress_after_checkin"
+            self._pending_prompt = None
             return WatchDecision(WatchAction.WRAP_UP, self._cut_reason)
         if self._checkins >= len(self._config.extension_turns):
             self._cut_reason = "checkins_exhausted"
+            self._pending_prompt = None
             return WatchDecision(WatchAction.WRAP_UP, self._cut_reason)
 
         extension = self._config.extension_turns[self._checkins]
@@ -241,6 +262,7 @@ class RunWatcher:
             final_warning=not novel,
             repeated_spawn=self._repeated_spawn,
         )
+        self._pending_prompt = prompt
         return WatchDecision(
             WatchAction.CHECK_IN,
             "no_progress" if not novel else "turn_checkin",
@@ -256,6 +278,7 @@ class RunWatcher:
             warned_no_progress=self._warned_no_progress,
             progress_baseline=self._progress_at_last_grant,
             progress_offset=self._progress_offset + invocation_progress,
+            pending_prompt=self._pending_prompt,
         )
 
     @classmethod
@@ -267,6 +290,7 @@ class RunWatcher:
         watcher._warned_no_progress = state.warned_no_progress
         watcher._progress_at_last_grant = state.progress_baseline
         watcher._progress_offset = state.progress_offset
+        watcher._pending_prompt = state.pending_prompt
         return watcher
 
     def _checkin_prompt(

@@ -746,9 +746,18 @@ class TestDigestComposition:
         assert "query_json/grep" in body
         # a corrupted wording must fail this test, not hide inside a substring
         assert "XXquery_json/grepXX" not in body
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
+            "— do not write bash/Python to parse it"
+        ) in body
 
     def test_jsonl_pointer_also_offers_query_json(self) -> None:
-        assert "query_json/grep" in self._build(fmt="jsonl").content
+        body = self._build(fmt="jsonl").content
+        assert "query_json/grep" in body
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
+            "— do not write bash/Python to parse it"
+        ) in body
 
     @pytest.mark.parametrize("fmt", ["json", "jsonl", "text"])
     def test_pointer_leads_with_the_one_script_path(self, fmt: str) -> None:
@@ -765,6 +774,7 @@ class TestDigestComposition:
 
         assert _re.search(r"(?<!X)grep(?!X)", body)
         assert "query_json" not in body
+        assert "mine it with `grep` — do not write bash/Python to parse it" in body
 
     def test_pointer_reports_size_in_kb(self) -> None:
         assert f"{9000 / 1024:.1f} KB" in self._build(spilled=True).content
@@ -869,6 +879,10 @@ class TestStubSpillBody:
         assert f"{len(content) / 1024:.1f} KB" in msg.content
         assert WROTE[1] in msg.content
         assert "query_json" in msg.content
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
+            "— do not write bash/Python to parse it"
+        ) in msg.content
         assert msg.status == "error"
         kw = msg.additional_kwargs
         assert kw["compaction_strategy"] == "workspace_spill"
@@ -891,6 +905,23 @@ class TestStubSpillBody:
         )
         assert "grep" in msg.content
         assert "query_json" not in msg.content
+        assert "mine it with `grep` — do not write bash/Python to parse it" in msg.content
+
+    def test_stub_jsonl_body_offers_query_json_bulk_mining(self) -> None:
+        msg = _stub_spill_message(
+            content_str=json.dumps([{"i": i} for i in range(40)]),
+            fmt="jsonl",
+            sandbox_path=WROTE[1],
+            tool_name="search",
+            tool_call_id="call_1",
+            reason="large_output",
+            status="success",
+            existing_additional_kwargs={},
+        )
+        assert (
+            "mine it with `query_json` (filter/group_count_by/count_only) or `grep` "
+            "— do not write bash/Python to parse it"
+        ) in msg.content
 
     @pytest.mark.parametrize("fmt", ["json", "text"])
     def test_stub_leads_with_the_one_script_path(self, fmt: OffloadFmt) -> None:

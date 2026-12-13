@@ -774,7 +774,7 @@ class TestSpawnSkillIds:
     def _ids(self, task: str, inherited: list[str]) -> list[str]:
         from app.agents.middleware.subagent import _spawn_skill_ids
 
-        fake = {"gmail": [], "notion": [], "slack": [], "asana": []}
+        fake: dict[str, list[object]] = {"gmail": [], "notion": [], "slack": [], "asana": []}
         withpatch = patch(f"{MODULE}.skills_by_subagent", return_value=fake)
         with withpatch:
             return _spawn_skill_ids(task, inherited)

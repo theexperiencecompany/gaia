@@ -319,12 +319,17 @@ def _stub_spill_message(
         if fmt in ("json", "jsonl")
         else "use `grep` to pull matching lines"
     )
+    bulk_mining = (
+        "`query_json` (filter/group_count_by/count_only) or `grep`"
+        if fmt in ("json", "jsonl")
+        else "`grep`"
+    )
     body = (
         f"{summary}\n\n"
         f"[Full output ({size_kb:.1f} KB / {len(content_str)} chars) "
         f"stored at: {sandbox_path}]\n"
         f"[Do NOT `read` the whole file back into context, that undoes the offload. "
-        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+        f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
         f"For a single lookup, {mine}.]"
     )
 
@@ -393,11 +398,16 @@ def _summarized_compact_message(
     if spilled:
         fmt, sandbox_path = spilled
         mine = "query_json/grep" if fmt in ("json", "jsonl") else "grep"
+        bulk_mining = (
+            "`query_json` (filter/group_count_by/count_only) or `grep`"
+            if fmt in ("json", "jsonl")
+            else "`grep`"
+        )
         size_kb = len(content_str) / 1024
         body += (
             f"\n\n[Full raw output ({size_kb:.1f} KB) saved at {sandbox_path}. If the "
             f"digest missed something you need: "
-            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path)}. "
+            f"{OFFLOAD_BULK_SCRIPT_INSTRUCTION.format(path=sandbox_path, mining=bulk_mining)}. "
             f"For a single lookup, mine just that with {mine}. Do NOT "
             f"read the whole file back into context.]"
         )

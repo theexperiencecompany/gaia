@@ -645,7 +645,7 @@ async def execute_subagent_stream(
         raise
 
     watch_stats = watcher.stats
-    await _store_watch(ctx, watcher, run.progress)
+    await _store_watch(ctx, watcher, run.progress, required=end is _SegmentEnd.PAUSED)
     if watch_stats.checkins or watch_stats.cut_reason:
         log.set(run_watch=watch_stats.as_dict())
 
@@ -753,7 +753,9 @@ async def _seeded_watch(ctx: SubagentExecutionContext) -> WatchState | None:
     """Return this run's persisted watcher policy state, or None when none exists.
 
     Persisted state is scoped to this run's thread-plus-root key and is
-    unaffected by transcript retention (shared threads, summarization).
+    unaffected by transcript retention (shared threads, summarization). A
+    missing key is a fresh run; a failed or corrupt read fails loud instead
+    of silently resetting the run's budget policy.
     """
     key = _watch_key(ctx)
     if key is None or redis_cache.client is None:
@@ -761,26 +763,42 @@ async def _seeded_watch(ctx: SubagentExecutionContext) -> WatchState | None:
     try:
         stored = await redis_cache.client.get(key)
     except Exception as exc:
-        log.warning(
+        log.error(
             f"{LogTag.AGENT} Could not read watcher turn seed",
             error_type=type(exc).__name__,
         )
-        return None
+        raise
     if stored is None:
         return None
     try:
         state = WatchState.from_dict(json.loads(stored))
-    except (TypeError, ValueError):
-        state = None
+    except (TypeError, ValueError) as exc:
+        log.error(
+            f"{LogTag.AGENT} Persisted watcher state is unreadable",
+            error_type=type(exc).__name__,
+        )
+        raise ValueError("Persisted watcher state is unreadable") from exc
     if state is None:
-        log.warning(f"{LogTag.AGENT} Persisted watcher state is unreadable; starting fresh")
+        log.error(
+            f"{LogTag.AGENT} Persisted watcher state is unreadable",
+            error_type="ValueError",
+        )
+        raise ValueError("Persisted watcher state is unreadable")
     return state
 
 
 async def _store_watch(
-    ctx: SubagentExecutionContext, watcher: RunWatcher, invocation_progress: int
+    ctx: SubagentExecutionContext,
+    watcher: RunWatcher,
+    invocation_progress: int,
+    *,
+    required: bool = False,
 ) -> None:
-    """Persist this run's watcher policy so a pause continuation keeps its budget."""
+    """Persist this run's watcher policy so a pause continuation keeps its budget.
+
+    A failed write fails loud when required (a pause about to be acknowledged):
+    acknowledging it on stale state would resume counting from the old turns.
+    """
     key = _watch_key(ctx)
     if key is None or redis_cache.client is None:
         return
@@ -790,6 +808,12 @@ async def _store_watch(
     try:
         await redis_cache.client.set(key, json.dumps(state.to_dict()), ex=_RUN_TURNS_TTL_SECONDS)
     except Exception as exc:
+        if required:
+            log.error(
+                f"{LogTag.AGENT} Could not store watcher turns",
+                error_type=type(exc).__name__,
+            )
+            raise
         log.warning(
             f"{LogTag.AGENT} Could not store watcher turns",
             error_type=type(exc).__name__,
@@ -797,29 +821,32 @@ async def _store_watch(
 
 
 def _after_segment(
-    run: _StreamRun, watcher: RunWatcher, pending_prompt: str | None
-) -> tuple[SubagentInitialState | None, str | None, bool]:
+    run: _StreamRun, watcher: RunWatcher
+) -> tuple[SubagentInitialState | None, bool]:
     """Rule the next segment's input after a step-limited segment.
 
-    A deferred check-in waits until no tool call is pending (new input would
-    discard it) and consumes no further slot while waiting; only the hard
-    cap ends that wait.
+    The watcher owns a deferred check-in prompt (persisted across pauses): it
+    waits until no tool call is pending. The hard cap is checked before
+    delivery, so a cap-reached run records its cut instead of dropping it.
     """
-    if pending_prompt is not None and not run.turn_continues:
-        return _checkin_state(pending_prompt), None, False
-    if pending_prompt is not None:
+    pending = watcher.pending_prompt
+    if pending is not None:
         if watcher.at_hard_cap:
             watcher.observe(turns=len(run.turns), progress=run.progress)  # pragma: no mutate
-            return None, pending_prompt, True  # pragma: no mutate
-        return None, pending_prompt, False
+            return None, True
+        if not run.turn_continues:
+            watcher.clear_pending()
+            return _checkin_state(pending), False
+        return None, False
     decision = watcher.observe(turns=len(run.turns), progress=run.progress)
     if decision.action is WatchAction.WRAP_UP:
-        return None, None, True  # pragma: no mutate
+        return None, True  # pragma: no mutate
     if decision.action is WatchAction.CHECK_IN and decision.prompt:  # pragma: no mutate
         if run.turn_continues:
-            return None, decision.prompt, False
-        return _checkin_state(decision.prompt), None, False
-    return None, None, False
+            return None, False
+        watcher.clear_pending()
+        return _checkin_state(decision.prompt), False
+    return None, False
 
 
 async def _drive_segments(
@@ -831,7 +858,6 @@ async def _drive_segments(
     """
     graph_input: SubagentInitialState | None = run.ctx.initial_state
     stalled = 0
-    pending_prompt: str | None = None
     # Admission: a resumed job already at the hard cap goes straight to its
     # report instead of running unrestricted segments (or pausing past the cap).
     if watcher.at_hard_cap:
@@ -850,7 +876,7 @@ async def _drive_segments(
             stalled, run.signal = 0, None
         if stalled >= NO_PROGRESS_SEGMENTS:
             break
-        graph_input, pending_prompt, wrap = _after_segment(run, watcher, pending_prompt)
+        graph_input, wrap = _after_segment(run, watcher)
         if wrap:
             break
     winding_config = cast(
