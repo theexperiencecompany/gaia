@@ -21,6 +21,10 @@ from shared.py.wide_events import log
 READINESS_CHECK_TIMEOUT_SECONDS = 2.0
 
 
+# Pings cut off at the timeout, held until their cancellation finishes so none is garbage-collected mid-flight.
+_cancelling_pings: set[asyncio.Task[None]] = set()
+
+
 class DependencyNotConnectedError(ConnectionError):
     """A client reported itself disconnected without raising."""
 
@@ -48,10 +52,27 @@ DEPENDENCY_CHECKS: dict[str, Callable[[], Awaitable[None]]] = {
 }
 
 
+async def _bounded(ping: Callable[[], Awaitable[None]]) -> None:
+    """Run a ping for at most the timeout without waiting on its cancellation.
+
+    wait_for blocks on the cancelled ping's cleanup, and asyncpg's cleanup against a paused PostgreSQL
+    waits on the server, so the probe would hang long past its bound.
+    """
+    task = asyncio.ensure_future(ping())
+    done, _ = await asyncio.wait({task}, timeout=READINESS_CHECK_TIMEOUT_SECONDS)
+    if done:
+        return task.result()
+    _cancelling_pings.add(task)
+    task.add_done_callback(_cancelling_pings.discard)
+    task.add_done_callback(lambda finished: finished.cancelled() or finished.exception())
+    task.cancel()
+    raise TimeoutError
+
+
 async def _check(name: str, ping: Callable[[], Awaitable[None]]) -> DependencyStatus:
     started = time.monotonic()
     try:
-        await asyncio.wait_for(ping(), timeout=READINESS_CHECK_TIMEOUT_SECONDS)
+        await _bounded(ping)
     except Exception as e:  # each failure is reported for its dependency, never swallowed
         log.warning(
             f"{LogTag.STARTUP} Readiness check failed",

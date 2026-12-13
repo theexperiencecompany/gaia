@@ -22,6 +22,13 @@ async def _hangs() -> None:
     await asyncio.sleep(60)
 
 
+async def _hangs_through_cancellation() -> None:
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        await asyncio.sleep(60)  # asyncpg's cancel waits on a paused server
+
+
 @pytest.fixture
 def checks(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(readiness, "READINESS_CHECK_TIMEOUT_SECONDS", 0.05)
@@ -48,6 +55,18 @@ async def test_a_hung_dependency_is_cut_off_at_the_timeout(checks: None) -> None
     await readiness.check_readiness()
 
     assert asyncio.get_running_loop().time() - started < 1
+
+
+async def test_a_ping_that_outlives_its_cancellation_cannot_stall_the_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(readiness, "READINESS_CHECK_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(readiness, "DEPENDENCY_CHECKS", {"postgres": _hangs_through_cancellation})
+
+    result = await asyncio.wait_for(readiness.check_readiness(), timeout=1)
+
+    [status] = result.dependencies
+    assert (result.status, status.ok, status.error_type) == ("not_ready", False, "TimeoutError")
 
 
 async def test_failures_expose_the_exception_type_never_its_message(checks: None) -> None:
