@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshIcon } from "@icons";
 import Image from "next/image";
 import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useMaintenanceStore } from "@/stores/maintenanceStore";
@@ -22,19 +23,20 @@ export function MaintenanceScreen() {
         height={56}
         priority
       />
-      <div className="flex flex-col gap-2">
+      <div className="flex max-w-md flex-col gap-3">
         <h1 className="text-2xl font-medium text-zinc-100">
-          We're upgrading GAIA
+          GAIA is in maintenance mode
         </h1>
         <p className="text-sm text-zinc-400">
-          Back in a few minutes. Your data is safe.
+          We're upgrading GAIA. Your data is safe. Back in a few minutes.
         </p>
       </div>
       <GaiaButton
         variant="primary"
         onPress={() => globalThis.location.reload()}
       >
-        Try again
+        <RefreshIcon />
+        Reload
       </GaiaButton>
     </div>
   );
