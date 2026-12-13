@@ -64,19 +64,42 @@ class TestVerifyComposio:
         service.check_connection_status = AsyncMock(return_value={"gmail": True})
 
         with (
-            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(
+                f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")
+            ) as get_integration,
             patch(f"{MODULE}.get_composio_service", return_value=service),
         ):
             result = await verify_user_integration(USER_ID, "gmail")
 
         assert result is IntegrationStatus.CONNECTED
-        recorded = mock_repo.record_verification.await_args
-        assert recorded.kwargs["status"] is IntegrationStatus.CONNECTED
+        mock_repo.get_for_user.assert_awaited_once_with(USER_ID, "gmail")
+        get_integration.assert_called_once_with("gmail")
+        service.check_connection_status.assert_awaited_once_with(["gmail"], USER_ID)
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "gmail", status=IntegrationStatus.CONNECTED
+        )
 
     async def test_a_created_row_the_provider_denies_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
         service = MagicMock()
         service.check_connection_status = AsyncMock(return_value={"gmail": False})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CREATED
+        # Same status but never verified: the confirmation still lands.
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "gmail", status=IntegrationStatus.CREATED
+        )
+
+    async def test_a_provider_map_missing_the_toolkit_reads_as_not_live(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={})
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
@@ -115,11 +138,13 @@ class TestVerifyMcp:
 
         with (
             patch(f"{MODULE}.get_integration_by_id", return_value=_auth_mcp("posthog")),
-            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store) as store_cls,
         ):
             result = await verify_user_integration(USER_ID, "posthog")
 
         assert result is IntegrationStatus.EXPIRED
+        store_cls.assert_called_once_with(USER_ID)
+        store.are_connected.assert_awaited_once_with(["posthog"])
 
     async def test_a_never_connected_mcp_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("posthog", IntegrationStatus.CREATED))
@@ -133,6 +158,25 @@ class TestVerifyMcp:
             result = await verify_user_integration(USER_ID, "posthog")
 
         assert result is IntegrationStatus.CREATED
+
+    async def test_a_credential_map_missing_the_mcp_reads_as_dead(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc(
+                "posthog",
+                IntegrationStatus.CONNECTED,
+                connected_at=datetime(2026, 1, 1, tzinfo=UTC),
+            )
+        )
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_auth_mcp("posthog")),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "posthog")
+
+        assert result is IntegrationStatus.EXPIRED
 
 
 class TestVerifyGuards:
@@ -180,6 +224,104 @@ class TestVerifyGuards:
         assert result is IntegrationStatus.CONNECTED
         mock_repo.record_verification.assert_not_awaited()
 
+    async def test_an_unknown_catalogue_entry_keeps_the_stored_status(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("mystery", IntegrationStatus.EXPIRED))
+
+        with patch(f"{MODULE}.get_integration_by_id", return_value=None):
+            result = await verify_user_integration(USER_ID, "mystery")
+
+        assert result is IntegrationStatus.EXPIRED
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "mystery", status=IntegrationStatus.EXPIRED
+        )
+
+    async def test_an_internal_toolkit_is_not_an_auth_mcp(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("core", IntegrationStatus.CREATED))
+        internal = SimpleNamespace(
+            id="core",
+            managed_by="internal",
+            provider="core",
+            mcp_config=SimpleNamespace(requires_auth=True),
+        )
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={"core": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=internal),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "core")
+
+        assert result is IntegrationStatus.CREATED
+        store.are_connected.assert_not_awaited()
+
+    async def test_an_mcp_without_a_config_is_a_builtin(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("bare", IntegrationStatus.CREATED))
+        bare = SimpleNamespace(id="bare", managed_by="mcp", provider="bare", mcp_config=None)
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={"bare": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=bare),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "bare")
+
+        assert result is IntegrationStatus.CREATED
+        store.are_connected.assert_not_awaited()
+
+    async def test_an_mcp_that_needs_no_auth_is_a_builtin(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("open", IntegrationStatus.CREATED))
+        open_mcp = SimpleNamespace(
+            id="open",
+            managed_by="mcp",
+            provider="open",
+            mcp_config=SimpleNamespace(requires_auth=False),
+        )
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={"open": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=open_mcp),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "open")
+
+        assert result is IntegrationStatus.CREATED
+        store.are_connected.assert_not_awaited()
+
+    async def test_a_verification_exactly_at_the_stale_horizon_rewrites(self, mock_repo):
+        from app.services.integrations.integration_verifier import STALE_AFTER
+
+        frozen = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+
+        class FrozenDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return frozen
+
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc(
+                "gmail",
+                IntegrationStatus.CONNECTED,
+                last_verified_at=frozen - STALE_AFTER,
+            )
+        )
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+            patch(f"{MODULE}.datetime", FrozenDateTime),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CONNECTED
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "gmail", status=IntegrationStatus.CONNECTED
+        )
+
 
 class TestReconcile:
     async def test_a_failing_row_does_not_stop_the_sweep(self, mock_repo):
@@ -200,3 +342,63 @@ class TestReconcile:
 
         assert verified == 0
         mock_log.warning.assert_called()
+
+    async def test_the_sweep_verifies_each_row_for_its_owner_and_counts(self, mock_repo):
+        from datetime import timedelta
+
+        rows = [
+            _doc("gmail", IntegrationStatus.CREATED),
+            _doc("slack", IntegrationStatus.CREATED).model_copy(update={"user_id": "other-user"}),
+            _doc("gmail", IntegrationStatus.CREATED).model_copy(update={"user_id": "other-user"}),
+        ]
+        mock_repo.list_unverified = AsyncMock(return_value=rows)
+
+        with patch(
+            f"{MODULE}.verify_user_integration",
+            new_callable=AsyncMock,
+            return_value=IntegrationStatus.CONNECTED,
+        ) as verify:
+            before = datetime.now(UTC)
+            verified = await reconcile_stale_integrations(limit=7, stale_after=timedelta(hours=1))
+            after = datetime.now(UTC)
+
+        assert verified == 3
+        assert {c.args for c in verify.await_args_list} == {
+            (USER_ID, "gmail"),
+            ("other-user", "slack"),
+            ("other-user", "gmail"),
+        }
+        kwargs = mock_repo.list_unverified.await_args.kwargs
+        assert kwargs["limit"] == 7
+        assert before - timedelta(hours=1) <= kwargs["before"] <= after - timedelta(hours=1)
+        assert kwargs["before"].tzinfo is UTC
+
+    async def test_the_sweep_does_not_count_rows_with_no_record(self, mock_repo):
+        rows = [
+            _doc("gmail", IntegrationStatus.CREATED),
+            _doc("slack", IntegrationStatus.CREATED),
+        ]
+        mock_repo.list_unverified = AsyncMock(return_value=rows)
+
+        async def sometimes(user_id: str, integration_id: str) -> IntegrationStatus | None:
+            return IntegrationStatus.CONNECTED if integration_id == "gmail" else None
+
+        with patch(f"{MODULE}.verify_user_integration", side_effect=sometimes):
+            verified = await reconcile_stale_integrations(limit=5)
+
+        assert verified == 1
+
+    async def test_the_sweep_defaults_to_the_shipped_horizon_and_limit(self, mock_repo):
+        from datetime import timedelta
+
+        mock_repo.list_unverified = AsyncMock(return_value=[])
+
+        with patch(f"{MODULE}.verify_user_integration", new_callable=AsyncMock, return_value=None):
+            before = datetime.now(UTC)
+            verified = await reconcile_stale_integrations()
+            after = datetime.now(UTC)
+
+        assert verified == 0
+        kwargs = mock_repo.list_unverified.await_args.kwargs
+        assert kwargs["limit"] == 500
+        assert before - timedelta(hours=12) <= kwargs["before"] <= after - timedelta(hours=12)

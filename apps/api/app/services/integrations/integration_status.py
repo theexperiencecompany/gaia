@@ -75,9 +75,9 @@ async def _get_cached_integrations_status(user_id: str) -> dict[str, bool]:
             composio_id_to_provider[integration.id] = integration.provider
             continue
 
-        # MCP and other managed rows: Mongo is the source of truth; the stale
-        # overlay below downgrades unusable auth-MCP credentials.
-        result[integration.id] = mongo_status.get(integration.id, False)
+        # MCP and other managed rows: not stored CONNECTED above means Mongo
+        # says not connected; the stale overlay below downgrades the rest.
+        result[integration.id] = False
 
     if composio_providers:
         result.update(
