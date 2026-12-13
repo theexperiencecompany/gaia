@@ -119,8 +119,14 @@ class UserIntegrationsRepository(
                 upsert=True,
             )
         except DuplicateKeyError:
-            # Already connected: the unique index turned the insert away, so this is a re-auth.
+            # Already connected (a re-auth): stamp last_verified_at so a
+            # concurrent verifier's conditional write loses instead of expiring it.
             existing = await self.get_for_user(user_id, integration_id)
+            if existing is not None:
+                await self._apply_raw_update(
+                    {"user_id": user_id, "integration_id": integration_id},
+                    {"$set": {"last_verified_at": now}},
+                )
             return ConnectTransition(
                 newly_connected=False,
                 reconnected=existing is not None and existing.connected_at is not None,
@@ -173,6 +179,7 @@ class UserIntegrationsRepository(
         status: IntegrationStatus,
         expired_reason: str | None = None,
         expected_status: IntegrationStatus | None = None,
+        expected_last_verified_at: datetime | None = None,
     ) -> bool:
         """Write the provider-confirmed status and its verification time.
 
@@ -204,7 +211,9 @@ class UserIntegrationsRepository(
             # every environment, an upsert-insert could duplicate the row
             # instead of reporting the lost race.
             upsert=expected_status is None,
-            extra_filter={"status": expected_status} if expected_status is not None else None,
+            extra_filter={"status": expected_status, "last_verified_at": expected_last_verified_at}
+            if expected_status is not None
+            else None,
         )
         return doc is not None
 

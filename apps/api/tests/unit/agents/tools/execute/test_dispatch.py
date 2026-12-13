@@ -1314,6 +1314,34 @@ class TestDocCreateOnce:
 
         assert tool.ainvoke.await_count == 2
 
+    async def test_switching_the_primary_recreates_in_the_new_primary(
+        self, account_record: AsyncMock
+    ) -> None:
+        """A primary change must not serve the former primary's document under the new primary."""
+        tool = _doc_tool()
+        data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        def _config(thread: str, call: str) -> RunnableConfig:
+            return {
+                "configurable": {
+                    "user_id": USER_ID,
+                    "thread_id": thread,
+                    "execute_call_id": call,
+                    "workflow_id": "wf_1",
+                }
+            }
+
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL)
+        await _create_in_graph(tool, _config("t1", "call-1"), data)
+        await _create_in_graph(tool, _config("t2", "call-2"), data)
+        assert tool.ainvoke.await_count == 1
+
+        account_record.return_value = _gmail_accounts(WORK, PERSONAL, primary="ca_personal")
+        await _create_in_graph(tool, _config("t3", "call-3"), data)
+        await _create_in_graph(tool, _config("t4", "call-4"), data)
+
+        assert tool.ainvoke.await_count == 2
+
     async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
         tool = _doc_tool()
         data: dict[str, object] = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
@@ -1361,9 +1389,9 @@ def _choice(account_id: str, *, primary: bool) -> AccountChoice:
 
 
 class TestDocAccountSegment:
-    def test_the_primary_account_keys_by_the_empty_segment(self) -> None:
+    def test_the_primary_account_keys_by_its_connected_id(self) -> None:
         assert _doc_account_segment(None) == ""
-        assert _doc_account_segment(_choice("ca_work", primary=True)) == ""
+        assert _doc_account_segment(_choice("ca_work", primary=True)) == "ca_work"
 
     def test_a_non_primary_account_keys_by_its_connected_id(self) -> None:
         assert _doc_account_segment(_choice("ca_personal", primary=False)) == "ca_personal"

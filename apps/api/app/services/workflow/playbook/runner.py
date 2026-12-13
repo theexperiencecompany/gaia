@@ -44,10 +44,13 @@ from app.agents.tools.execute.effect_claims import (
     keep_doc_create,
 )
 from app.agents.workspace.offload import OffloadInfo, read_offload
+from app.config.oauth_config import known_integrations
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.execute import DOC_CREATE_TOOLS
 from app.constants.hil import HIL_STATUS_KWARG
+from app.constants.integrations import MANAGED_BY_COMPOSIO
 from app.constants.log_tags import LogTag
+from app.db.repositories.user_integrations import user_integration_repository
 from app.db.repositories.workflow_executions import workflow_executions_repository
 from app.models.agent_config import AgentConfigurableView
 from app.models.agent_models import AgentConfigurable
@@ -584,6 +587,42 @@ async def _for_each_items(
     return _ForEachItems(elements=elements[: step.max_items], total=len(elements)), None
 
 
+async def _primary_account_segment(user_id: str, tool_name: str) -> str:
+    """Return the primary account's connected id for a doc tool (dispatch's segment twin)."""
+    toolkit = tool_name.partition("_")[0].lower()
+    integration = next(
+        (
+            candidate
+            for candidate in known_integrations()
+            if candidate.managed_by == MANAGED_BY_COMPOSIO and candidate.provider == toolkit
+        ),
+        None,
+    )
+    if integration is None:
+        return ""
+    try:
+        record = await user_integration_repository.get_for_user(user_id, integration.id)
+    except Exception as exc:
+        # The graph dispatch re-derives the segment authoritatively; a failed
+        # pre-check lookup only loses the shortcut, never correctness.
+        log.warning(
+            f"{LogTag.WORKFLOW} Playbook primary-account segment lookup failed",
+            integration_id=integration.id,
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        return ""
+    if record is None:
+        return ""
+    if not record.primary_account_id:
+        return ""
+    primary = next(
+        (account for account in record.accounts if account.id == record.primary_account_id),
+        None,
+    )
+    return primary.connected_account_id if primary is not None else ""
+
+
 async def _pre_step_answer(
     playbook: ReplaySubject, run: _Run, call: _StepCall
 ) -> tuple[str | None, ToolMessage | _StepFailure | None]:
@@ -608,7 +647,13 @@ async def _pre_step_answer(
     view = AgentConfigurableView.model_validate(run.configurable)
     if not view.user_id or not view.workflow_id:
         return None, None
-    doc_key = doc_create_key(view.user_id, view.workflow_id, call.tool_name, call.args)
+    doc_key = doc_create_key(
+        view.user_id,
+        view.workflow_id,
+        call.tool_name,
+        call.args,
+        await _primary_account_segment(view.user_id, call.tool_name),
+    )
     try:
         prior = await claimed_doc_create(doc_key)
     except Exception as exc:

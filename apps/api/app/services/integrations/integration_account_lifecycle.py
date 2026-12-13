@@ -6,7 +6,6 @@ change of primary re-registers them.
 
 from dataclasses import dataclass
 
-from app.agents.tools.execute.effect_claims import purge_doc_create_claims
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import (
     MAX_ACCOUNTS_PER_INTEGRATION,
@@ -415,9 +414,6 @@ async def _set_primary_account(
         )
     if record.primary_account_id == account_id:
         return record
-    # Purge before the commit: a purge failure leaves the primary unchanged
-    # and the promotion retryable instead of stranded behind the early return.
-    await purge_doc_create_claims(user_id, integration_id)
     saved = await save_accounts(user_id, integration_id, record.accounts, account_id)
     await resync_primary_bound_triggers(user_id, integration)
     capture(

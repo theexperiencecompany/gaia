@@ -1,6 +1,6 @@
 """Unit tests for the provider-confirmed integration verifier."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -48,9 +48,13 @@ def mock_repo():
     with (
         patch(f"{MODULE}.user_integration_repository") as repo,
         patch(f"{MODULE}.invalidate_user_integration_caches", new_callable=AsyncMock) as invalidate,
+        patch(f"{MODULE}.publish_connected", new_callable=AsyncMock) as publish,
+        patch(f"{MODULE}.announce_integration_changed", new_callable=AsyncMock) as announce,
     ):
         repo.record_verification = AsyncMock(return_value=True)
         repo.invalidate_caches = invalidate
+        repo.publish_connected = publish
+        repo.announce_changed = announce
         yield repo
 
 
@@ -92,8 +96,14 @@ class TestVerifyComposio:
             "gmail",
             status=IntegrationStatus.CONNECTED,
             expected_status=IntegrationStatus.CREATED,
+            expected_last_verified_at=None,
         )
         mock_repo.invalidate_caches.assert_awaited_once_with(USER_ID)
+        published = mock_repo.publish_connected.await_args.args[0]
+        assert (published.user_id, published.integration_id) == (USER_ID, "gmail")
+        assert published.newly_connected is True
+        assert published.reconnected is False
+        mock_repo.announce_changed.assert_not_awaited()
 
     async def test_a_created_row_the_provider_denies_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
@@ -113,6 +123,7 @@ class TestVerifyComposio:
             "gmail",
             status=IntegrationStatus.CREATED,
             expected_status=IntegrationStatus.CREATED,
+            expected_last_verified_at=None,
         )
 
     async def test_a_live_grant_with_no_account_does_not_promote(self, mock_repo):
@@ -137,6 +148,7 @@ class TestVerifyComposio:
             "gmail",
             status=IntegrationStatus.CREATED,
             expected_status=IntegrationStatus.CREATED,
+            expected_last_verified_at=None,
         )
 
     async def test_a_live_grant_without_a_primary_account_does_not_promote(self, mock_repo):
@@ -156,9 +168,17 @@ class TestVerifyComposio:
         assert result is IntegrationStatus.CREATED
 
     async def test_a_live_grant_with_an_orphaned_primary_does_not_promote(self, mock_repo):
-        """A primary id with no account behind it resolves nothing either."""
+        """A primary id naming no stored account resolves nothing, even with accounts present."""
         mock_repo.get_for_user = AsyncMock(
-            return_value=_doc("gmail", IntegrationStatus.CREATED, accounts=[])
+            return_value=_doc(
+                "gmail",
+                IntegrationStatus.CREATED,
+                accounts=[
+                    IntegrationAccount(
+                        id="ca_2", connected_account_id="conn_2", label="other@example.com"
+                    )
+                ],
+            )
         )
         service = MagicMock()
         service.check_connection_status = AsyncMock(return_value={"gmail": True})
@@ -220,6 +240,8 @@ class TestVerifyMcp:
         assert result is IntegrationStatus.EXPIRED
         store_cls.assert_called_once_with(USER_ID)
         store.are_connected.assert_awaited_once_with(["posthog"])
+        mock_repo.announce_changed.assert_awaited_once_with(USER_ID, "posthog")
+        mock_repo.publish_connected.assert_not_awaited()
 
     async def test_a_live_credential_becomes_connected(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("posthog", IntegrationStatus.CREATED))
@@ -238,7 +260,10 @@ class TestVerifyMcp:
             "posthog",
             status=IntegrationStatus.CONNECTED,
             expected_status=IntegrationStatus.CREATED,
+            expected_last_verified_at=None,
         )
+        mock_repo.publish_connected.assert_awaited_once()
+        mock_repo.announce_changed.assert_not_awaited()
 
     async def test_a_never_connected_mcp_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("posthog", IntegrationStatus.CREATED))
@@ -252,6 +277,30 @@ class TestVerifyMcp:
             result = await verify_user_integration(USER_ID, "posthog")
 
         assert result is IntegrationStatus.CREATED
+
+    async def test_a_stale_expired_recheck_does_not_announce_again(self, mock_repo):
+        """An EXPIRED row re-verified stale rewrites the stamp but must not re-announce the expiry."""
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc(
+                "posthog",
+                IntegrationStatus.EXPIRED,
+                connected_at=datetime(2026, 1, 1, tzinfo=UTC),
+                last_verified_at=datetime.now(UTC) - timedelta(hours=13),
+            )
+        )
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={"posthog": False})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_auth_mcp("posthog")),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "posthog")
+
+        assert result is IntegrationStatus.EXPIRED
+        mock_repo.record_verification.assert_awaited_once()
+        mock_repo.announce_changed.assert_not_awaited()
+        mock_repo.publish_connected.assert_not_awaited()
 
     async def test_a_credential_map_missing_the_mcp_reads_as_dead(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(
@@ -319,6 +368,7 @@ class TestVerifyGuards:
             "gmail",
             status=IntegrationStatus.CREATED,
             expected_status=IntegrationStatus.CREATED,
+            expected_last_verified_at=None,
         )
         mock_repo.invalidate_caches.assert_not_awaited()
 
@@ -338,6 +388,30 @@ class TestVerifyGuards:
 
         assert result is None
         mock_repo.invalidate_caches.assert_not_awaited()
+
+    async def test_a_stale_same_status_recheck_does_not_republish(self, mock_repo):
+        """A CONNECTED row re-verified after the stale horizon rewrites the stamp but publishes nothing."""
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc(
+                "gmail",
+                IntegrationStatus.CONNECTED,
+                connected_at=datetime(2026, 1, 1, tzinfo=UTC),
+                last_verified_at=datetime.now(UTC) - timedelta(hours=13),
+            )
+        )
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CONNECTED
+        mock_repo.record_verification.assert_awaited_once()
+        mock_repo.publish_connected.assert_not_awaited()
+        mock_repo.announce_changed.assert_not_awaited()
 
     async def test_no_row_is_none_and_writes_nothing(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=None)
@@ -379,6 +453,7 @@ class TestVerifyGuards:
             "mystery",
             status=IntegrationStatus.EXPIRED,
             expected_status=IntegrationStatus.EXPIRED,
+            expected_last_verified_at=None,
         )
 
     async def test_an_internal_toolkit_is_not_an_auth_mcp(self, mock_repo):
@@ -469,6 +544,7 @@ class TestVerifyGuards:
             "gmail",
             status=IntegrationStatus.CONNECTED,
             expected_status=IntegrationStatus.CONNECTED,
+            expected_last_verified_at=frozen - STALE_AFTER,
         )
 
 

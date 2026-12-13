@@ -28,6 +28,11 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.models.oauth_models import OAuthIntegration
 from app.services.composio.composio_service import get_composio_service
+from app.services.integrations.hooks import IntegrationConnection
+from app.services.integrations.user_integration_status import (
+    announce_integration_changed,
+    publish_connected,
+)
 from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log
@@ -63,10 +68,14 @@ async def _composio_status(
         )
         return None
     if live.get(integration.provider, False):
-        # A live grant GAIA has no account for (lost OAuth callback) must not
-        # promote: CONNECTED with no resolvable primary account breaks every
-        # pinned-account tool. Stay at the stored status until an account lands.
-        if doc.accounts and doc.primary_account_id:
+        # A live grant GAIA has no resolvable primary account for (lost OAuth
+        # callback, or the primary was removed) must not promote: CONNECTED
+        # with nothing to act as breaks every pinned-account tool.
+        primary = next(
+            (a for a in doc.accounts if a.id == doc.primary_account_id),
+            None,
+        )
+        if primary is not None:
             return IntegrationStatus.CONNECTED
         return doc.status
     if doc.status == IntegrationStatus.CONNECTED:
@@ -122,7 +131,11 @@ async def verify_user_integration(user_id: str, integration_id: str) -> Integrat
     ):
         return status
     written = await user_integration_repository.record_verification(
-        user_id, integration_id, status=status, expected_status=doc.status
+        user_id,
+        integration_id,
+        status=status,
+        expected_status=doc.status,
+        expected_last_verified_at=doc.last_verified_at,
     )
     if not written:
         # The row moved during the lookup: a callback completed (report its
@@ -132,6 +145,20 @@ async def verify_user_integration(user_id: str, integration_id: str) -> Integrat
     # Derived caches (OAUTH_STATUS, tool snapshots) are not repository-managed:
     # bust them here or a promotion reads stale for up to their TTL.
     await invalidate_user_integration_caches(user_id)
+    if status == IntegrationStatus.CONNECTED and doc.status != IntegrationStatus.CONNECTED:
+        # A recovery promotion is a real connection: sync the workspace,
+        # notify open pages, and release anyone waiting on INTEGRATION_CONNECTED.
+        await publish_connected(
+            IntegrationConnection(
+                user_id=user_id,
+                integration_id=integration_id,
+                account=None,
+                newly_connected=doc.connected_at is None,
+                reconnected=doc.connected_at is not None,
+            )
+        )
+    elif status == IntegrationStatus.EXPIRED and doc.status != IntegrationStatus.EXPIRED:
+        await announce_integration_changed(user_id, integration_id)
     return status
 
 

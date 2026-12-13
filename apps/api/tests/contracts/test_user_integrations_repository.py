@@ -683,6 +683,7 @@ class TestRecordVerification:
             status=IntegrationStatus.EXPIRED,
             expired_reason="revoked",
             expected_status=IntegrationStatus.CONNECTED,
+            expected_last_verified_at=again.last_verified_at,
         )
         expired = await repo.get_for_user("u", "gmail")
         assert expired.expired_reason == "revoked"
@@ -693,6 +694,7 @@ class TestRecordVerification:
             "gmail",
             status=IntegrationStatus.EXPIRED,
             expected_status=IntegrationStatus.EXPIRED,
+            expected_last_verified_at=expired.last_verified_at,
         )
         rechecked = await repo.get_for_user("u", "gmail")
         assert rechecked.expired_at == first_expiry

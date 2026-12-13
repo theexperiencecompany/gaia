@@ -19,7 +19,6 @@ from pydantic_core import to_jsonable_python
 from app.constants.execute import (
     DOC_CREATE_CLAIM_KEY_PREFIX,
     DOC_CREATE_CLAIM_TTL_SECONDS,
-    DOC_CREATE_TOOLS,
     EFFECT_CLAIM_KEY_PREFIX,
     EFFECT_CLAIM_TTL_SECONDS,
     EFFECT_RESULT_MAX_CHARS,
@@ -112,9 +111,9 @@ def doc_create_key(
 ) -> str:
     """The logical identity of one document create: same user, workflow, account, title and content.
 
-    account_id is the resolved connected-account id for a non-primary account
-    ("" for the primary): the same document requested in another account is a
-    different create and must not answer with the first account's document.
+    account_id is the producing account's connected-account id ("" only when
+    no account was resolved): the same document requested in another account
+    is a different create and must not answer with the first account's result.
     """
     title = " ".join(_doc_text(args, "title", "name").lower().split())
     content = _doc_text(args, "markdown_text", "content", "text", "body")
@@ -135,36 +134,6 @@ async def claimed_doc_create(key: str) -> StoredEffect | None:
     if not stored:
         return None
     return StoredEffect.model_validate_json(stored)
-
-
-#: Doc-create tools per integration, for scoping claim purges to one integration.
-_DOC_CREATE_TOOLS_BY_INTEGRATION: dict[str, frozenset[str]] = {
-    "google_docs": DOC_CREATE_TOOLS,
-}
-
-
-async def purge_doc_create_claims(user_id: str, integration_id: str) -> None:
-    """Drop one integration's primary-scoped doc-create claims for a user."""
-    tools = _DOC_CREATE_TOOLS_BY_INTEGRATION.get(integration_id)
-    if not tools:
-        return
-    prefix = f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:"
-    client = redis_cache.client
-    keys = [
-        key
-        async for key in client.scan_iter(match=f"{prefix}*")
-        if _is_primary_doc_claim(key, prefix, tools)
-    ]
-    if keys:
-        await client.delete(*keys)
-
-
-def _is_primary_doc_claim(key: str, prefix: str, tools: frozenset[str]) -> bool:
-    """Whether a claim key is a primary-account create for one of `tools`."""
-    parts = key[len(prefix) :].split(":")
-    # workflow:tool:account:title:digest (prefix already consumed user) —
-    # account is the 3rd segment even when the title contains colons.
-    return len(parts) >= 3 and parts[1] in tools and parts[2] == ""
 
 
 async def keep_doc_create(key: str, effect: StoredEffect) -> None:

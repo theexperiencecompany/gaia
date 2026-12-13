@@ -271,7 +271,10 @@ class TestMarkConnected:
         self, collection: MagicMock
     ) -> None:
         """Already CONNECTED turns the upsert into a duplicate insert, which must not fire a connect."""
-        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        collection.find_one_and_update.side_effect = [
+            DuplicateKeyError("status already connected"),
+            {"user_id": USER_ID, "integration_id": INTEGRATION_ID, "status": "connected"},
+        ]
         existing = UserIntegrationDocument(
             user_id=USER_ID,
             integration_id=INTEGRATION_ID,
@@ -284,12 +287,20 @@ class TestMarkConnected:
             transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
 
         assert transition == ConnectTransition(newly_connected=False, reconnected=True)
+        # The re-auth stamps the verification time so a verifier holding the
+        # pre-callback snapshot loses its conditional write.
+        stamp_filter, stamp_update = collection.find_one_and_update.await_args_list[1].args
+        assert stamp_filter == {"user_id": USER_ID, "integration_id": INTEGRATION_ID}
+        assert stamp_update["$set"]["last_verified_at"].tzinfo is UTC
 
     async def test_a_record_connected_before_any_stamp_is_not_a_reconnection(
         self, collection: MagicMock
     ) -> None:
         """A record already CONNECTED without connected_at was never connected by this code."""
-        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        collection.find_one_and_update.side_effect = [
+            DuplicateKeyError("status already connected"),
+            {"user_id": USER_ID, "integration_id": INTEGRATION_ID, "status": "connected"},
+        ]
         legacy = UserIntegrationDocument(
             user_id=USER_ID,
             integration_id=INTEGRATION_ID,
@@ -306,7 +317,10 @@ class TestMarkConnected:
     async def test_a_duplicate_with_no_record_readable_is_still_not_a_reconnection(
         self, collection: MagicMock
     ) -> None:
-        collection.find_one_and_update.side_effect = DuplicateKeyError("status already connected")
+        collection.find_one_and_update.side_effect = [
+            DuplicateKeyError("status already connected"),
+            {"user_id": USER_ID, "integration_id": INTEGRATION_ID, "status": "connected"},
+        ]
         with patch.object(UserIntegrationsRepository, "get_for_user", AsyncMock(return_value=None)):
             transition = await UserIntegrationsRepository().mark_connected(USER_ID, INTEGRATION_ID)
 

@@ -84,6 +84,8 @@ from app.services.workflow.playbook.runner import (
     _items_not_in_results,
     _narrate,
     _new_run,
+    _pre_step_answer,
+    _primary_account_segment,
     _render_asks,
     _render_element,
     _Run,
@@ -3515,8 +3517,86 @@ def _doc_call(tool_name: str = _DOC_TOOL_NAME) -> _StepCall:
     return _StepCall(step=step, position=1, tool_name=tool_name, args=dict(_DOC_STEP_ARGS))
 
 
+def _segment_record(primary: str | None, *account_ids: str) -> MagicMock:
+    record = MagicMock()
+    record.primary_account_id = primary
+    record.accounts = [
+        SimpleNamespace(id=aid, connected_account_id=f"conn-{aid}") for aid in account_ids
+    ]
+    return record
+
+
+class TestPrimaryAccountSegment:
+    """The replay segment derivation: the primary account's connected id, or ""."""
+
+    async def test_the_composio_integration_wins_over_a_same_provider_decoy(self) -> None:
+        decoy = SimpleNamespace(id="wrong", provider="googledocs", managed_by="internal")
+        real = SimpleNamespace(id="googledocs", provider="googledocs", managed_by="composio")
+
+        with (
+            patch(f"{MODULE}.known_integrations", return_value=[decoy, real]),
+            patch(f"{MODULE}.user_integration_repository") as repo,
+        ):
+            repo.get_for_user = AsyncMock(return_value=_segment_record("ca_1", "ca_1"))
+            segment = await _primary_account_segment(USER_ID, _DOC_TOOL_NAME)
+
+        assert segment == "conn-ca_1"
+        repo.get_for_user.assert_awaited_once_with(USER_ID, "googledocs")
+
+    async def test_no_matching_integration_reads_empty(self) -> None:
+        with patch(f"{MODULE}.known_integrations", return_value=[]):
+            segment = await _primary_account_segment(USER_ID, _DOC_TOOL_NAME)
+
+        assert segment == ""
+
+    async def test_no_record_reads_empty(self) -> None:
+        with patch(f"{MODULE}.user_integration_repository") as repo:
+            repo.get_for_user = AsyncMock(return_value=None)
+            segment = await _primary_account_segment(USER_ID, _DOC_TOOL_NAME)
+
+        assert segment == ""
+
+    async def test_no_primary_reads_empty(self) -> None:
+        with patch(f"{MODULE}.user_integration_repository") as repo:
+            repo.get_for_user = AsyncMock(return_value=_segment_record(None, "ca_1"))
+            segment = await _primary_account_segment(USER_ID, _DOC_TOOL_NAME)
+
+        assert segment == ""
+
+    async def test_an_orphaned_primary_reads_empty(self) -> None:
+        with patch(f"{MODULE}.user_integration_repository") as repo:
+            repo.get_for_user = AsyncMock(return_value=_segment_record("ca_9", "ca_1"))
+            segment = await _primary_account_segment(USER_ID, _DOC_TOOL_NAME)
+
+        assert segment == ""
+
+
 class TestCallStepDocGuard:
     """_call_step's logical-create wiring: keyed lookup, reuse content, keep on success only."""
+
+    async def test_the_segment_is_the_primary_accounts_connected_id(self) -> None:
+        record = MagicMock()
+        record.primary_account_id = "ca_1"
+        account = MagicMock()
+        account.id = "ca_1"
+        account.connected_account_id = "conn_1"
+        record.accounts = [account]
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+
+        with (
+            patch(f"{MODULE}.user_integration_repository") as repo,
+            patch(
+                f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None
+            ) as claimed,
+        ):
+            repo.get_for_user = AsyncMock(return_value=record)
+            _key, prior = await _pre_step_answer(_playbook([_doc_call().step]), run, _doc_call())
+
+        assert prior is None
+        repo.get_for_user.assert_awaited_once_with(USER_ID, "googledocs")
+        claimed.assert_awaited_once_with(
+            doc_create_key(USER_ID, "wf_1", _DOC_TOOL_NAME, _DOC_STEP_ARGS, "conn_1")
+        )
 
     async def test_a_prior_create_answers_with_its_serialised_output(self) -> None:
         class _Ref:

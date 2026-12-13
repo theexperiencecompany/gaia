@@ -204,8 +204,8 @@ async def _admit(
 
 
 def _doc_account_segment(choice: AccountChoice | None) -> str:
-    """The connected-account segment of a doc-create key: "" for the primary account."""
-    if choice is None or choice.is_primary:
+    """The producing account's segment of a doc-create key ("" when unresolved)."""
+    if choice is None:
         return ""
     return choice.selection.connected_account_id
 
