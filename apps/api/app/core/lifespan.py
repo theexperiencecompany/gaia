@@ -111,6 +111,15 @@ async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     event; the boundary covers startup only, not the yield, or the pod would
     emit a single event at exit.
     """
+    if settings.MAINTENANCE_MODE:
+        # The middleware answers every request without a service, and the cutover is
+        # copying the databases: start nothing that could connect to or write them.
+        log.warning(
+            f"{LogTag.STARTUP} Maintenance mode: startup skipped, no database touched, "
+            "background jobs held; queued jobs stay in Redis until the next boot without it"
+        )
+        yield
+        return
     posthog_client: Posthog | None = None
     # Holds the background job runners started below, for shutdown to stop.
     background_jobs: MutableMapping[str, object] = {}

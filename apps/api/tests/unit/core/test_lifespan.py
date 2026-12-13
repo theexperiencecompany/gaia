@@ -61,6 +61,7 @@ def _set_posthog(
     settings.deployment = baseline_profile(kind)
     settings.POSTHOG_PROJECT_TOKEN = token
     settings.POSTHOG_HOST = host
+    settings.MAINTENANCE_MODE = False
 
 
 @pytest.mark.asyncio
@@ -348,3 +349,26 @@ async def test_a_failed_boot_still_stops_the_jobs_it_never_started(mocker: Mocke
 
     workers_stop.assert_awaited_once()
     tap_stop.assert_awaited_once()
+
+
+async def test_maintenance_mode_starts_and_stops_nothing(mocker: MockerFixture) -> None:
+    """Regression for #2226: startup wrote to the databases the cutover was copying."""
+    _set_posthog(mocker, None, None, DeploymentKind.SELFHOST)
+    mocker.patch("app.core.lifespan.settings.MAINTENANCE_MODE", True)
+    _boot_patches(mocker)
+    startup = mocker.patch("app.core.lifespan.unified_startup", new=mocker.AsyncMock())
+    workers_start = mocker.patch("app.core.lifespan.start_queue_workers")
+    tap_start = mocker.patch("app.core.lifespan.start_dead_letter_tap")
+    revoke_start = mocker.patch("app.core.lifespan.start_revoke_listener")
+    shutdown = mocker.patch("app.core.lifespan.unified_shutdown", new=mocker.AsyncMock())
+    log_warning = mocker.patch("app.core.lifespan.log.warning")
+
+    async with lifespan(None):
+        await asyncio.sleep(0)
+
+    startup.assert_not_awaited()
+    workers_start.assert_not_called()
+    tap_start.assert_not_called()
+    revoke_start.assert_not_called()
+    shutdown.assert_not_awaited()
+    assert "background jobs held" in log_warning.call_args.args[0]
