@@ -638,12 +638,21 @@ class TestRecordVerification:
         assert doc is not None and doc.status == IntegrationStatus.CONNECTED
 
     async def test_list_unverified_returns_never_and_stale_oldest_first(self, repo):
-        stale = datetime.now(UTC) - timedelta(days=2)
+        stale_old = datetime.now(UTC) - timedelta(days=2)
+        stale_new = datetime.now(UTC) - timedelta(days=1)
         fresh = datetime.now(UTC)
-        await repo.create(_ui("u", "never"))
-        await repo.create(_ui("u", "stale", last_verified_at=stale))
+        # Scrambled insertion order: only the last_verified_at sort (nulls
+        # first, then oldest) produces the expected sequence.
+        await repo.create(_ui("u", "stale_new", last_verified_at=stale_new))
         await repo.create(_ui("u", "fresh", last_verified_at=fresh))
+        await repo.create(_ui("u", "never"))
+        await repo.create(_ui("u", "stale_old", last_verified_at=stale_old))
 
         rows = await repo.list_unverified(before=datetime.now(UTC) - timedelta(hours=12), limit=10)
 
-        assert [d.integration_id for d in rows] == ["never", "stale"]
+        assert [d.integration_id for d in rows] == ["never", "stale_old", "stale_new"]
+
+        bounded = await repo.list_unverified(
+            before=datetime.now(UTC) - timedelta(hours=12), limit=1
+        )
+        assert [d.integration_id for d in bounded] == ["never"]

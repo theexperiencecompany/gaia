@@ -301,6 +301,7 @@ class TestActivationCreatesTheRow:
         created = mock_webhook_subscription_repository.create.await_args.args[0]
         assert created.dodo_subscription_id == "sub_xyz789"
         assert created.user_id == FAKE_USER_ID
+        assert created.customer_id == "cust_001"
         assert created.product_id == "prod_abc123"
         assert created.status == "active"
         assert created.quantity == 1

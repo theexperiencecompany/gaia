@@ -101,6 +101,36 @@ class TestSaveAccounts:
             "status": "created",
         }
 
+    async def test_an_expired_save_stamps_the_expiry_and_the_verification(
+        self, collection: MagicMock
+    ) -> None:
+        account = _account()
+
+        await UserIntegrationsRepository().save_accounts(
+            USER_ID,
+            INTEGRATION_ID,
+            accounts=[account],
+            primary_account_id="ca_1",
+            status=IntegrationStatus.EXPIRED,
+            expired_reason="revoked",
+        )
+
+        (_filter, update), _kwargs = collection.find_one_and_update.await_args
+        now = update["$setOnInsert"]["created_at"]
+        assert update == {
+            "$set": {
+                "user_id": USER_ID,
+                "integration_id": INTEGRATION_ID,
+                "accounts": [account.model_dump()],
+                "primary_account_id": "ca_1",
+                "status": "expired",
+                "expired_at": now,
+                "last_verified_at": now,
+                "expired_reason": "revoked",
+            },
+            "$setOnInsert": {"created_at": now},
+        }
+
     async def test_a_save_invalidates_only_that_users_cache_scope(
         self, collection: MagicMock
     ) -> None:
@@ -215,6 +245,9 @@ class TestMarkConnected:
         assert kwargs["return_document"] is False
         assert update["$set"]["status"] == IntegrationStatus.CONNECTED
         assert update["$set"]["connected_at"].tzinfo is UTC
+        assert update["$set"]["last_verified_at"] == update["$set"]["connected_at"]
+        assert update["$set"]["expired_at"] is None
+        assert update["$set"]["expired_reason"] is None
 
     @pytest.mark.parametrize(
         ("was_connected", "reconnected"),
@@ -300,6 +333,7 @@ async def test_a_transition_stamps_the_record_connected_in_utc(collection: Magic
     set_fields = update["$set"]
     assert set_fields["status"] == IntegrationStatus.CONNECTED
     assert set_fields["connected_at"].tzinfo is UTC
+    assert set_fields["last_verified_at"] == set_fields["connected_at"]
     assert set_fields["expired_at"] is None and set_fields["expired_reason"] is None
     assert set_fields["accounts.$[account].status"] == IntegrationStatus.CONNECTED
     assert set_fields["accounts.$[account].expired_at"] is None
@@ -317,6 +351,10 @@ async def test_an_append_stamps_its_timestamps_in_utc(collection: MagicMock) -> 
     stamped = pipeline[0]["$set"]
     assert stamped["connected_at"]["$cond"][2].tzinfo is UTC
     assert stamped["updated_at"]["$cond"][2].tzinfo is UTC
+    verified_cond = stamped["last_verified_at"]["$cond"]
+    assert verified_cond[0] == stamped["connected_at"]["$cond"][0]
+    assert verified_cond[1] == "$last_verified_at"
+    assert verified_cond[2].tzinfo is UTC
 
 
 async def test_a_status_upsert_dates_a_new_record_in_utc(collection: MagicMock) -> None:
@@ -327,6 +365,71 @@ async def test_a_status_upsert_dates_a_new_record_in_utc(collection: MagicMock) 
     (_filter, update), _kwargs = collection.find_one_and_update.await_args
     created = update["$setOnInsert"]["created_at"]
     assert created.tzinfo is UTC
+    set_fields = update["$set"]
+    assert set_fields["status"] == IntegrationStatus.EXPIRED
+    assert set_fields["user_id"] == USER_ID
+    assert set_fields["integration_id"] == INTEGRATION_ID
+    assert set_fields["expired_at"].tzinfo is UTC
+    assert set_fields["last_verified_at"].tzinfo is UTC
+    assert set_fields["expired_reason"] == "revoked"
+
+
+async def test_a_connected_status_upsert_stamps_verified_in_utc(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().set_status(
+        USER_ID, INTEGRATION_ID, status=IntegrationStatus.CONNECTED
+    )
+
+    (_filter, update), _kwargs = collection.find_one_and_update.await_args
+    set_fields = update["$set"]
+    assert set_fields["status"] == IntegrationStatus.CONNECTED
+    assert set_fields["connected_at"].tzinfo is UTC
+    assert set_fields["last_verified_at"].tzinfo is UTC
+    assert set_fields["expired_at"] is None
+    assert set_fields["expired_reason"] is None
+
+
+async def test_a_recorded_verification_writes_the_confirmed_fields(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().record_verification(
+        USER_ID, INTEGRATION_ID, status=IntegrationStatus.CONNECTED
+    )
+
+    (filter_, update), kwargs = collection.find_one_and_update.await_args
+    assert filter_ == {"user_id": USER_ID, "integration_id": INTEGRATION_ID}
+    assert kwargs["upsert"] is True
+    now = update["$setOnInsert"]["created_at"]
+    assert now.tzinfo is UTC
+    assert update == {
+        "$set": {
+            "status": IntegrationStatus.CONNECTED,
+            "user_id": USER_ID,
+            "integration_id": INTEGRATION_ID,
+            "last_verified_at": now,
+            "connected_at": now,
+            "expired_at": None,
+            "expired_reason": None,
+        },
+        "$setOnInsert": {"created_at": now},
+    }
+
+
+async def test_a_recorded_death_writes_the_expiry_fields(collection: MagicMock) -> None:
+    await UserIntegrationsRepository().record_verification(
+        USER_ID, INTEGRATION_ID, status=IntegrationStatus.EXPIRED, expired_reason="revoked"
+    )
+
+    (_filter, update), _kwargs = collection.find_one_and_update.await_args
+    now = update["$setOnInsert"]["created_at"]
+    assert update == {
+        "$set": {
+            "status": IntegrationStatus.EXPIRED,
+            "user_id": USER_ID,
+            "integration_id": INTEGRATION_ID,
+            "last_verified_at": now,
+            "expired_at": now,
+            "expired_reason": "revoked",
+        },
+        "$setOnInsert": {"created_at": now},
+    }
 
 
 async def test_an_append_that_matches_no_record_fails_naming_the_integration() -> None:
