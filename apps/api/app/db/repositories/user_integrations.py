@@ -176,9 +176,8 @@ class UserIntegrationsRepository(
     ) -> bool:
         """Write the provider-confirmed status and its verification time.
 
-        Mirrors set_status's stamps. Upserted so a verification for a row the
-        callback never created still lands; with expected_status the write
-        lands only while the stored status is still the observed one.
+        Transition stamps move only on a real transition (expected_status
+        differs); same-status re-verification refreshes last_verified_at only.
         """
         now = datetime.now(UTC)
         set_fields: dict[str, object] = {
@@ -187,27 +186,26 @@ class UserIntegrationsRepository(
             "integration_id": integration_id,
             "last_verified_at": now,
         }
-        if status == IntegrationStatus.CONNECTED:
+        # Transition stamps describe the connection/expiry events, so a
+        # same-status re-verification must not rewrite them (or clear a
+        # recorded expiry reason) with the sweep time / a fresh None.
+        transition = expected_status is None or expected_status != status
+        if transition and status == IntegrationStatus.CONNECTED:
             set_fields["connected_at"] = now
             set_fields["expired_at"] = None
             set_fields["expired_reason"] = None
-        elif status == IntegrationStatus.EXPIRED:
+        elif transition and status == IntegrationStatus.EXPIRED:
             set_fields["expired_at"] = now
             set_fields["expired_reason"] = expired_reason
-        try:
-            doc = await self._apply_raw_update(
-                {"user_id": user_id, "integration_id": integration_id},
-                {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
-                # Conditional writes never upsert: with no index guarantee in
-                # every environment, an upsert-insert could duplicate the row
-                # instead of reporting the lost race.
-                upsert=expected_status is None,
-                extra_filter={"status": expected_status} if expected_status is not None else None,
-            )
-        except DuplicateKeyError:
-            # Conditional write lost the race: the row moved off the observed
-            # status (a callback completed), so the upsert collided instead.
-            return False
+        doc = await self._apply_raw_update(
+            {"user_id": user_id, "integration_id": integration_id},
+            {"$set": set_fields, _SET_ON_INSERT: {"created_at": now}},
+            # Conditional writes never upsert: with no index guarantee in
+            # every environment, an upsert-insert could duplicate the row
+            # instead of reporting the lost race.
+            upsert=expected_status is None,
+            extra_filter={"status": expected_status} if expected_status is not None else None,
+        )
         return doc is not None
 
     async def list_unverified(

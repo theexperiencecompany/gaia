@@ -19,6 +19,7 @@ from pydantic_core import to_jsonable_python
 from app.constants.execute import (
     DOC_CREATE_CLAIM_KEY_PREFIX,
     DOC_CREATE_CLAIM_TTL_SECONDS,
+    DOC_CREATE_TOOLS,
     EFFECT_CLAIM_KEY_PREFIX,
     EFFECT_CLAIM_TTL_SECONDS,
     EFFECT_RESULT_MAX_CHARS,
@@ -136,18 +137,34 @@ async def claimed_doc_create(key: str) -> StoredEffect | None:
     return StoredEffect.model_validate_json(stored)
 
 
-async def purge_doc_create_claims(user_id: str) -> None:
-    """Drop every doc-create claim for a user (their primary account changed).
+#: Doc-create tools per integration, for scoping claim purges to one integration.
+_DOC_CREATE_TOOLS_BY_INTEGRATION: dict[str, frozenset[str]] = {
+    "google_docs": DOC_CREATE_TOOLS,
+}
 
-    Primary creates key under the empty account segment, so a primary switch
-    would otherwise keep answering with the former primary's document until
-    the claim TTL runs out.
-    """
+
+async def purge_doc_create_claims(user_id: str, integration_id: str) -> None:
+    """Drop one integration's primary-scoped doc-create claims for a user."""
+    tools = _DOC_CREATE_TOOLS_BY_INTEGRATION.get(integration_id)
+    if not tools:
+        return
     prefix = f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:"
     client = redis_cache.client
-    keys = [key async for key in client.scan_iter(match=f"{prefix}*")]
+    keys = [
+        key
+        async for key in client.scan_iter(match=f"{prefix}*")
+        if _is_primary_doc_claim(key, prefix, tools)
+    ]
     if keys:
         await client.delete(*keys)
+
+
+def _is_primary_doc_claim(key: str, prefix: str, tools: frozenset[str]) -> bool:
+    """Whether a claim key is a primary-account create for one of `tools`."""
+    parts = key[len(prefix) :].split(":")
+    # workflow:tool:account:title:digest (prefix already consumed user) —
+    # account is the 3rd segment even when the title contains colons.
+    return len(parts) >= 3 and parts[1] in tools and parts[2] == ""
 
 
 async def keep_doc_create(key: str, effect: StoredEffect) -> None:

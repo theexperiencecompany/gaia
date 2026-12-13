@@ -1,5 +1,6 @@
 """doc_create_key identity derivation and keep_doc_create boundaries."""
 
+from collections.abc import AsyncIterator
 import hashlib
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -116,13 +117,14 @@ class TestDocCreateKey:
 
 
 class TestPurgeDocCreateClaims:
-    async def test_only_that_users_claims_are_deleted(self) -> None:
-        keys = [
-            "execute:doc-create:user1:wf1:TOOL::t:abc",
-            "execute:doc-create:user1:wf2:TOOL:ca_1:t:def",
-        ]
+    async def test_only_that_integrations_primary_claims_are_deleted(self) -> None:
+        primary_docs = "execute:doc-create:user1:wf1:GOOGLEDOCS_CREATE_DOCUMENT::t:abc"
+        bare_primary = "execute:doc-create:user1:wf9:GOOGLEDOCS_CREATE_DOCUMENT:"
+        secondary_docs = "execute:doc-create:user1:wf2:GOOGLEDOCS_CREATE_DOCUMENT:ca_1:t:def"
+        other_tool = "execute:doc-create:user1:wf3:GMAIL_SEND_EMAIL::t:ghi"
+        keys = [primary_docs, secondary_docs, other_tool, bare_primary]
 
-        async def scan():
+        async def scan() -> AsyncIterator[str]:
             for key in keys:
                 yield key
 
@@ -132,13 +134,25 @@ class TestPurgeDocCreateClaims:
 
         with patch(f"{MODULE}.redis_cache") as cache:
             cache.client = client
-            await purge_doc_create_claims("user1")
+            await purge_doc_create_claims("user1", "google_docs")
 
-        client.delete.assert_awaited_once_with(*keys)
+        client.delete.assert_awaited_once_with(primary_docs, bare_primary)
         client.scan_iter.assert_called_once_with(match="execute:doc-create:user1:*")
 
+    async def test_an_integration_without_doc_tools_purges_nothing(self) -> None:
+        client = MagicMock()
+        client.scan_iter = MagicMock()
+        client.delete = AsyncMock()
+
+        with patch(f"{MODULE}.redis_cache") as cache:
+            cache.client = client
+            await purge_doc_create_claims("user1", "gmail")
+
+        client.delete.assert_not_awaited()
+        client.scan_iter.assert_not_called()
+
     async def test_no_claims_means_no_delete(self) -> None:
-        async def scan():
+        async def scan() -> AsyncIterator[str]:
             return
             yield  # pragma: no cover -- unreachable, keeps this an async generator
 
@@ -148,7 +162,7 @@ class TestPurgeDocCreateClaims:
 
         with patch(f"{MODULE}.redis_cache") as cache:
             cache.client = client
-            await purge_doc_create_claims("nobody")
+            await purge_doc_create_claims("nobody", "google_docs")
 
         client.delete.assert_not_awaited()
 
