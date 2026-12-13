@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
+from types import SimpleNamespace
 from typing import Annotated, Any, ClassVar, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,6 +37,7 @@ from app.agents.middleware.factory import (
 )
 from app.agents.prompts.playbook_prompts import PLAYBOOK_ASK_ELEMENT
 from app.agents.tools.core.registry import ToolRegistry
+from app.agents.tools.execute.effect_claims import StoredEffect, doc_create_key
 from app.agents.workspace.offload import mark_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
 from app.constants.hil import HIL_STATUS_KWARG
@@ -74,14 +76,18 @@ from app.services.workflow.playbook.evaluator import (
 from app.services.workflow.playbook.runner import (
     PlaybookNarration,
     PlaybookRunResult,
+    _call_step,
     _empty_where_previous_had_items,
     _fill_asks,
+    _for_each_items,
     _items_not_in_results,
     _narrate,
+    _new_run,
     _render_asks,
     _render_element,
     _Run,
     _run_tool_step,
+    _StepCall,
     _suspect_verdict,
     replay_calls,
     run_playbook,
@@ -2673,6 +2679,10 @@ class TestForEach:
         assert second.ok is True, second.failure
         created = [c for c in recorder.calls if c[0] == "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"]
         assert len(created) == 1
+        # The reuse hands back the first create's parsed result, not a null.
+        assert second.trace[0].result_digest == (
+            '{"document_id": "doc_1", "url": "https://docs.test/doc_1"}'
+        )
 
     async def test_max_items_caps_the_fan_out(self) -> None:
         """The max_items ceiling exists so a busy morning cannot turn one replay into an unbounded fan-out."""
@@ -3481,3 +3491,191 @@ class TestReplayCalls:
             await self._replay(steps, _tools(recorder))
 
         assert str(raised.value) == "replay_calls runs model-free bodies; mail.to is an $ask slot"
+
+
+# --- the doc-create guard inside one replay ------------------------------------
+
+
+_DOC_TOOL_NAME = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+_DOC_STEP_ARGS = {"title": "Scope", "markdown_text": "# Body"}
+
+
+def _guard_run(configurable: dict[str, Any], trigger: dict[str, Any] | None = None) -> _Run:
+    return _Run(
+        registry=MagicMock(),
+        base=RunContext(user=USER, now=datetime.now(UTC), trigger=trigger or {}, last_run={}),
+        configurable=configurable,
+    )
+
+
+def _doc_call(tool_name: str = _DOC_TOOL_NAME) -> _StepCall:
+    step = ToolStep(id="doc", tool=tool_name, args=dict(_DOC_STEP_ARGS))
+    return _StepCall(step=step, position=1, tool_name=tool_name, args=dict(_DOC_STEP_ARGS))
+
+
+class TestCallStepDocGuard:
+    """_call_step's logical-create wiring: keyed lookup, reuse content, keep on success only."""
+
+    async def test_a_prior_create_answers_with_its_serialised_output(self) -> None:
+        class _Ref:
+            def __str__(self) -> str:
+                return "ref-1"
+
+        prior = StoredEffect.model_construct(
+            resolved_name=_DOC_TOOL_NAME, output={"ref": _Ref()}, account="Personal"
+        )
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+
+        with (
+            patch(
+                f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=prior
+            ) as claimed,
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock) as replay,
+        ):
+            answered = await _call_step(
+                _playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call()
+            )
+
+        assert isinstance(answered, ToolMessage)
+        assert answered.content == '{"ref": "ref-1"}'
+        assert answered.tool_call_id == "doc_create_reused_1"
+        claimed.assert_awaited_once_with(
+            doc_create_key(USER_ID, "wf_1", _DOC_TOOL_NAME, _DOC_STEP_ARGS)
+        )
+        replay.assert_not_awaited()
+
+    async def test_a_successful_create_is_kept_with_its_parsed_output(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        message = ToolMessage(
+            content='{"document_id": "doc_9"}', tool_call_id="t1", status="success"
+        )
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None),
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            answered = await _call_step(
+                _playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call()
+            )
+
+        assert answered is message
+        ((key, effect), _kwargs) = keep.await_args
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL_NAME, _DOC_STEP_ARGS)
+        assert effect.output == {"document_id": "doc_9"}
+        assert effect.resolved_name == _DOC_TOOL_NAME
+
+    async def test_an_errored_create_is_not_kept(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        message = ToolMessage(content="boom", tool_call_id="t1", status="error")
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None),
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            await _call_step(_playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call())
+
+        keep.assert_not_awaited()
+
+    async def test_a_non_doc_tool_never_looks_up_or_keeps(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        message = ToolMessage(content="sent", tool_call_id="t1", status="success")
+        step = ToolStep(id="mail", tool="send_email", args={"to": "a@x.com"})
+        call = _StepCall(step=step, position=1, tool_name="send_email", args={"to": "a@x.com"})
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed,
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            await _call_step(_playbook([step]), run, ToolSpace(tools={}), call)
+
+        claimed.assert_not_awaited()
+        keep.assert_not_awaited()
+
+    async def test_no_workflow_means_no_lookup(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID})
+        message = ToolMessage(content='{"document_id": "d"}', tool_call_id="t1", status="success")
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed,
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            await _call_step(_playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call())
+
+        claimed.assert_not_awaited()
+        keep.assert_not_awaited()
+
+    async def test_no_user_means_no_lookup(self) -> None:
+        run = _guard_run({"stream_id": "s1", "workflow_id": "wf_1"})
+        message = ToolMessage(content='{"document_id": "d"}', tool_call_id="t1", status="success")
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed,
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            await _call_step(_playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call())
+
+        claimed.assert_not_awaited()
+        keep.assert_not_awaited()
+
+
+class TestForEachItemIdentity:
+    """Dedupe identity is canonical JSON: key order and str() fallbacks collapse."""
+
+    async def test_reordered_keys_and_unserialisable_items_dedupe(self) -> None:
+        class _Token:
+            def __str__(self) -> str:
+                return "tok"
+
+        items = [{"b": 1, "a": 2}, {"a": 2, "b": 1}, _Token(), _Token(), {"a": 3}]
+        run = _guard_run({"stream_id": "s1"}, trigger={"items": items})
+        step = ForEachStep(
+            id="mails",
+            tool="send_email",
+            args={"to": "$item"},
+            for_each="$trigger.items",
+            max_items=25,
+        )
+
+        found, failure = await _for_each_items(_playbook(_fan_out()), step, run, pending=[])
+
+        assert failure is None
+        assert found.total == 3
+        assert found.elements == [{"b": 1, "a": 2}, items[2], {"a": 3}]
+
+
+class TestNewRunWorkflowStamp:
+    async def test_a_subject_without_a_workflow_stamps_empty(self) -> None:
+        subject = SimpleNamespace(user_id=USER_ID)  # type: ignore[arg-type]
+
+        with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock) as registry:
+            run = await _new_run(
+                subject,
+                user=USER,
+                conversation_id="c1",
+                stream_id="s1",
+                trigger={},
+                recent_traces=[],
+            )
+
+        assert run.configurable["workflow_id"] == ""
+        registry.assert_awaited_once()
+
+    async def test_a_subject_workflow_is_stamped(self) -> None:
+        subject = SimpleNamespace(user_id=USER_ID, workflow_id="wf_9")
+
+        with patch(f"{MODULE}.get_tool_registry", new_callable=AsyncMock):
+            run = await _new_run(
+                subject,
+                user=USER,
+                conversation_id="c1",
+                stream_id="s1",
+                trigger={},
+                recent_traces=[],
+            )
+
+        assert run.configurable["workflow_id"] == "wf_9"
