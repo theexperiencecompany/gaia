@@ -15,12 +15,14 @@ vi.mock("@/lib/toast", () => ({
   },
 }));
 
-vi.mock("@/stores/loginModalStore", () => ({
-  useLoginModalStore: { getState: () => ({ openModal: vi.fn() }) },
-}));
+vi.mock("@/stores/loginModalStore", () => {
+  const openModal = vi.fn();
+  return { useLoginModalStore: { getState: () => ({ openModal }) } };
+});
 
 import { getSubscriptionRequiredDetail } from "@shared/types/subscription";
 import { toast } from "@/lib/toast";
+import { useLoginModalStore } from "@/stores/loginModalStore";
 import { useUpgradeModalStore } from "@/stores/upgradeModalStore";
 import { processAxiosError } from "@/utils/interceptorUtils";
 
@@ -175,6 +177,22 @@ describe("403 INTEGRATION_NOT_CONNECTED toast", () => {
     );
     expect(pressToastAction(push).label).toBe("Reconnect");
     expect(push).toHaveBeenCalledWith("/integrations?connect=googlecalendar");
+  });
+
+  it("decodes a binary 401 body so the login modal still opens", () => {
+    const body = new TextEncoder().encode(
+      JSON.stringify({
+        code: "NOT_AUTHENTICATED",
+        message: "Sign in required",
+      }),
+    );
+    const error = {
+      response: { status: 401, data: body.buffer },
+    } as unknown as Parameters<typeof processAxiosError>[0];
+
+    processAxiosError(error, { router: {} as never });
+
+    expect(useLoginModalStore.getState().openModal).toHaveBeenCalled();
   });
 
   it("falls back to the integrations page when the integration is unknown", () => {

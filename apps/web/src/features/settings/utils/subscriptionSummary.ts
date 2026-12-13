@@ -39,7 +39,6 @@ export function getStatusColor(status: string): ChipColor {
   switch (status.toLowerCase()) {
     case "active":
       return "success";
-    case "created":
     case "failed":
     case "on_hold":
       return "warning";
