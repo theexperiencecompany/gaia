@@ -50,6 +50,7 @@ class Seams:
     disconnect_all: AsyncMock
     disconnect_one_connection: AsyncMock
     tool_capture: MagicMock
+    purge_claims: AsyncMock
 
 
 async def _persist(
@@ -78,6 +79,7 @@ def seams() -> Iterator[Seams]:
             f"{TOOLS}.integration_connection_service.disconnect_integration", AsyncMock()
         ) as disconnect_one_connection,
         patch(f"{TOOLS}.capture") as tool_capture,
+        patch(f"{LIFECYCLE}.purge_doc_create_claims", AsyncMock()) as purge_claims,
         patch("app.agents.tools.core.mutations.log"),
     ):
         name.side_effect = lambda _u, _i, account_id, nickname: with_nickname(
@@ -95,6 +97,7 @@ def seams() -> Iterator[Seams]:
             disconnect_all=disconnect_all,
             disconnect_one_connection=disconnect_one_connection,
             tool_capture=tool_capture,
+            purge_claims=purge_claims,
         )
 
 
@@ -224,6 +227,7 @@ class TestSetPrimaryIntegrationAccount:
             USER_ID, "googlecalendar", seams.get_record.return_value.accounts, "ca_2"
         )
         seams.workflow_triggers.assert_awaited_once()
+        seams.purge_claims.assert_awaited_once_with(USER_ID)
         seams.name.assert_not_awaited()
 
     async def test_an_expired_account_cannot_become_primary(self, seams: Seams) -> None:
