@@ -927,15 +927,23 @@ class TestStampLangfuse:
             "langfuse_tags": ["tag-one"],
         }
 
-    def test_an_untraced_run_stamps_nothing_at_all(self):
-        """No trace id means no Langfuse binding anywhere, not even the tags."""
+    @pytest.mark.regression
+    def test_an_untraced_run_still_stamps_session_and_user(self):
+        """Session and user are stamped without a trace id.
+
+        Gating them on one left every production trace anonymous (no caller
+        passes a trace id).
+        """
         configurable = {}
         metadata = {}
 
         _stamp_langfuse(configurable, metadata, None, None, USER_ID, CONV_ID)
 
         assert configurable == {}
-        assert metadata == {}
+        assert metadata == {
+            "langfuse_session_id": CONV_ID,
+            "langfuse_user_id": USER_ID,
+        }
 
     def test_tags_reach_the_configurable_even_without_a_trace_id(self):
         """Tags are stamped from their own guard, so a child inherits them even when this run has no trace of its own."""
@@ -945,7 +953,11 @@ class TestStampLangfuse:
         _stamp_langfuse(configurable, metadata, None, ["tag-one"], USER_ID, CONV_ID)
 
         assert configurable == {"langfuse_tags": ["tag-one"]}
-        assert metadata == {}
+        assert metadata == {
+            "langfuse_session_id": CONV_ID,
+            "langfuse_user_id": USER_ID,
+            "langfuse_tags": ["tag-one"],
+        }
 
     def test_an_anonymous_user_leaves_the_user_dimension_off(self):
         """A background run has no user id, so Langfuse gets no user key at all rather than a null one."""
@@ -1010,7 +1022,10 @@ class TestBuildAgentConfigCallbackWiring:
             tracing=AgentTracing(usage_metadata_callback=usage_cb),
         )
 
-        assert mock_build_callbacks.call_args.args == (usage_cb,)
+        args = mock_build_callbacks.call_args.args
+        assert args[0] is usage_cb
+        # The run's root id seeds its single Langfuse trace.
+        assert isinstance(args[1], str) and args[1]
 
 
 class TestBuildAgentConfigLaneResolution:

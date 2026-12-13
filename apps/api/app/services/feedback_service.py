@@ -26,8 +26,12 @@ async def create_message_feedback_service(
         return MessageFeedbackResponse(scored=False, reason="langfuse_disabled")
 
     value = 1 if is_positive else -1
+    # Traces are seeded by the run's root id, not the message id, so also
+    # attach at session level: the score lands on this conversation's traces
+    # even though the seeded trace id matches none of them.
     get_client().create_score(
         trace_id=trace_id,
+        session_id=conversation_id,
         name=SCORE_NAME,
         value=value,
         data_type="NUMERIC",

@@ -25,6 +25,7 @@ from app.agents.core.background.session_writer import make_session_writer
 from app.agents.core.background.subagent_channel import SubagentCancel
 from app.agents.core.graph_manager import GraphUnavailableError
 from app.agents.core.run_progress import StallSignal
+from app.agents.core.run_watcher import RunWatcher, WatchConfig
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
@@ -2212,6 +2213,14 @@ def _reply(text: str) -> _StreamEvent:
     return ("messages", (AIMessageChunk(content=text, id=f"m-{text}"), {}))
 
 
+def _turn_event(index: int) -> _StreamEvent:
+    message = AIMessage(
+        content="",
+        tool_calls=[{"name": "lookup", "args": {"path": f"f{index}"}, "id": f"c{index}"}],
+    )
+    return ("updates", {"agent": {"messages": [message]}})
+
+
 class _SegmentedGraph:
     """Plays one scripted segment per astream call; a segment marked limited ends in the step limit."""
 
@@ -2293,6 +2302,37 @@ class TestSegments:
         assert len(graph.calls) == 4
         assert "winding_down" not in graph.calls[-1][1]["configurable"]
         assert (outcome.text, outcome.stalled) == ("done", False)
+
+    async def test_a_long_run_checks_in_with_the_agent_at_the_turn_threshold(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn_event(0), _turn_event(1), _tool_result(progress=True)], True),
+            ([_turn_event(2), _tool_result(progress=True), _reply("done")], False),
+        )
+        watcher = RunWatcher(
+            WatchConfig(first_checkin_turns=2, extension_turns=(10,), hard_turns=50),
+            is_subagent=True,
+        )
+
+        with (
+            patch(
+                "app.agents.core.subagents.subagent_runner.watcher_for",
+                return_value=watcher,
+            ),
+            patch(
+                "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+        ):
+            outcome = await _run_segments(graph)
+
+        checkin_input = graph.calls[1][0]
+        assert isinstance(checkin_input, dict)
+        messages = checkin_input["messages"]
+        assert len(messages) == 1
+        assert isinstance(messages[0], HumanMessage)
+        assert "Run check-in" in messages[0].content
+        assert (outcome.text, outcome.checkins, outcome.turns) == ("done", 1, 3)
 
     async def test_a_spawned_run_s_progress_is_not_its_parent_s(self) -> None:
         graph = _SegmentedGraph(

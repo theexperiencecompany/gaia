@@ -40,6 +40,7 @@ from app.agents.core.graph_manager import (
 from app.agents.core.held_replies import HeldReplies
 from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
+from app.agents.core.run_watcher import RunWatcher, WatchAction, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.llm.lane import AgentRole, dev_option
@@ -50,6 +51,7 @@ from app.agents.prompts.workflow_prompts import (
     WORKFLOW_DELIVERY_SECTIONS,
 )
 from app.agents.tools.todo_tools import open_todos
+from app.config.langfuse import emit_finish_observation
 from app.constants.agents import (
     DONE_EVIDENCE_RULE,
     IRREVERSIBLE_APPROVED_BRIEF,
@@ -148,6 +150,12 @@ class SubagentOutcome:
     stalled: bool = False
     #: True when its time slot ended between two steps: its checkpoint continues it.
     paused: bool = False
+    #: Run-watcher counters: turns span pauses (a resume seeds from its checkpoint).
+    turns: int = 0
+    segments: int = 0
+    spawns: int = 0
+    checkins: int = 0
+    watch_cut: str | None = None
 
 
 def subagent_row_id(tool_call_id: str) -> str:
@@ -403,6 +411,46 @@ def _segment_cycle(run: _StreamRun) -> StallSignal | None:
     return stuck_cycle(run.turns[run.segment_start :])
 
 
+def _spawn_tasks(run: _StreamRun) -> list[str]:
+    """Collect the tasks this run delegated, for the watcher's repeat detection."""
+    tasks: list[str] = []
+    for message in run.run_messages:
+        if not isinstance(message, AIMessage):
+            continue
+        for call in message.tool_calls:
+            if call["name"] == "spawn_subagent":
+                task = call["args"].get("task")
+                if isinstance(task, str):
+                    tasks.append(task)
+    return tasks
+
+
+def _finish_outcome(run: _StreamRun) -> str | None:
+    """Return the outcome this run declared to finish_task, if it ever did."""
+    for message in reversed(run.run_messages):
+        if not isinstance(message, AIMessage):
+            continue
+        for call in reversed(message.tool_calls):
+            if call["name"] == "finish_task":
+                outcome = call["args"].get("outcome")
+                return outcome if isinstance(outcome, str) else None
+    return None
+
+
+def _emit_finish_span(run: _StreamRun) -> None:
+    """Record this run's finish_task (or its refusal) as its own trace span."""
+    outcome = _finish_outcome(run)
+    if outcome is None:
+        return
+    root_request_id = run.ctx.configurable.get("root_request_id")
+    emit_finish_observation(
+        outcome=outcome,
+        refused=run.finish_result is None,
+        agent_name=run.ctx.agent_name,
+        trace_seed=root_request_id if isinstance(root_request_id, str) else None,
+    )
+
+
 async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) -> None:
     """Handle one "updates"-mode stream event: emit tool_data for the agent node's calls."""
     for node_name, state_update in payload.items():
@@ -526,6 +574,10 @@ async def execute_subagent_stream(
         **({"subagent_id": subagent_id} if subagent_id else {}),
     }
     graph_config = cast(RunnableConfig, {**ctx.config, "configurable": run_configurable})
+    prior_turns = await _prior_turn_count(ctx) if ctx.initial_state is None else 0
+    watcher = watcher_for(
+        is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, initial_turns=prior_turns
+    )
 
     # Labelled by integration id: per-call
     # uuids and user-made MCPs would each mint unbounded series.
@@ -536,12 +588,16 @@ async def execute_subagent_stream(
     )
     run_start = time.perf_counter()
     try:
-        end, stalled_segments = await _drive_segments(run, graph_config)
+        end, stalled_segments = await _drive_segments(run, graph_config, watcher)
         if end is _SegmentEnd.CANCELLED:
             await record_interruption(ctx.subagent_graph, graph_config)
     except Exception:
         observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="error")
         raise
+
+    watch_stats = watcher.stats
+    if watch_stats.checkins or watch_stats.cut_reason:
+        log.set(run_watch=watch_stats.as_dict())
 
     if end is _SegmentEnd.STOPPED_BY_EXECUTOR:
         observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="cancelled")
@@ -553,14 +609,36 @@ async def execute_subagent_stream(
                 AgentTag.SUBAGENT_CANCELLED,
                 run.complete_message or "Stopped by the executor before finishing.",
             ),
+            turns=watch_stats.turns,
+            segments=watch_stats.segments,
+            spawns=watch_stats.spawns,
+            checkins=watch_stats.checkins,
+            watch_cut=watch_stats.cut_reason,
         )
 
     if end is _SegmentEnd.PAUSED:
         observe_subagent_run(time.perf_counter() - run_start, subagent_id=label, status="paused")
-        return SubagentOutcome(text="", run_messages=tuple(run.run_messages), paused=True)
+        return SubagentOutcome(
+            text="",
+            run_messages=tuple(run.run_messages),
+            paused=True,
+            turns=watch_stats.turns,
+            segments=watch_stats.segments,
+            spawns=watch_stats.spawns,
+            checkins=watch_stats.checkins,
+            watch_cut=watch_stats.cut_reason,
+        )
 
     cancelled = end is _SegmentEnd.CANCELLED
-    outcome = replace(_finalize_run(run), stopped=cancelled)
+    outcome = replace(
+        _finalize_run(run),
+        stopped=cancelled,
+        turns=watch_stats.turns,
+        segments=watch_stats.segments,
+        spawns=watch_stats.spawns,
+        checkins=watch_stats.checkins,
+        watch_cut=watch_stats.cut_reason,
+    )
     if stalled_segments:
         await _log_stall(run, stalled_segments)
         outcome = replace(
@@ -580,6 +658,7 @@ async def execute_subagent_stream(
         subagent_id=label,
         status="cancelled" if cancelled else "success",
     )
+    _emit_finish_span(run)
     return outcome
 
 
@@ -597,7 +676,22 @@ async def _log_stall(run: _StreamRun, segments: int) -> None:
     log.warning(f"{LogTag.AGENT} Run stalled", subagent_name=run.ctx.agent_name)
 
 
-async def _drive_segments(run: _StreamRun, config: RunnableConfig) -> tuple[_SegmentEnd, int]:
+async def _prior_turn_count(ctx: SubagentExecutionContext) -> int:
+    """Count model turns a resumed run's checkpoint already holds, for the watcher."""
+    try:
+        state: State = await thread_state(ctx)
+    except Exception as exc:
+        log.warning(
+            f"{LogTag.AGENT} Could not read checkpoint for watcher seeding",
+            error_type=type(exc).__name__,
+        )
+        return 0
+    return sum(1 for message in state.get("messages") or [] if isinstance(message, AIMessage))
+
+
+async def _drive_segments(
+    run: _StreamRun, config: RunnableConfig, watcher: RunWatcher
+) -> tuple[_SegmentEnd, int]:
     """Run segments on the run's thread until it ends; return how, and its stalled segment count.
 
     The count is non-zero only for a run that stalled and was wound down to its report.
@@ -607,16 +701,27 @@ async def _drive_segments(run: _StreamRun, config: RunnableConfig) -> tuple[_Seg
     while True:
         progress_before = run.progress
         end = await _drive_segment(run, graph_input, config)
+        watcher.note_segment()
+        watcher.note_turns(len(run.turns))
         if end not in (_SegmentEnd.STEP_LIMIT, _SegmentEnd.STUCK):
             return end, 0
         if end is _SegmentEnd.STUCK or run.progress == progress_before:
             stalled += 1
         else:
             stalled, run.signal = 0, None
-        # The checkpoint holds the run; a None input resumes it with a fresh step budget.
-        graph_input = None
         if stalled >= NO_PROGRESS_SEGMENTS:
             break
+        decision = watcher.observe(
+            turns=len(run.turns), progress=run.progress, spawn_tasks=_spawn_tasks(run)
+        )
+        if decision.action is WatchAction.WRAP_UP:
+            break
+        # The checkpoint holds the run; a None input resumes it with a fresh step budget.
+        graph_input = (
+            {"messages": [HumanMessage(content=decision.prompt)]}
+            if decision.action is WatchAction.CHECK_IN and decision.prompt
+            else None
+        )
     winding_config = cast(
         RunnableConfig,
         {**config, "configurable": {**agent_configurable(config), "winding_down": True}},
