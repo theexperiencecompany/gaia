@@ -22,10 +22,15 @@ import pytest
 from app.agents.tools.execute.dispatch import (
     ToolExecutionResult,
     ToolSpace,
+    _doc_create_guard,
     dispatch_config_for,
     dispatch_tool,
 )
-from app.agents.tools.execute.effect_claims import StoredEffect
+from app.agents.tools.execute.effect_claims import (
+    EffectClaim,
+    StoredEffect,
+    doc_create_key,
+)
 from app.agents.tools.execute.resolver import ResolvedTool
 from app.config.oauth_config import get_integration_by_id
 from app.constants.integrations import ConnectMode, IntegrationStatus
@@ -1262,6 +1267,87 @@ class TestDocCreateOnce:
         await _create_in_graph(tool, CONFIG, data)
 
         assert tool.ainvoke.await_count == 2
+
+    async def test_dispatch_hands_its_call_claim_to_the_guard(self) -> None:
+        tool = _doc_tool()
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+
+        with patch(
+            f"{MODULE}._doc_create_guard",
+            new_callable=AsyncMock,
+            side_effect=_doc_create_guard,
+        ) as guard:
+            await _create_in_graph(tool, config, {"title": "Scope Doc", "markdown_text": "b"})
+
+        assert guard.await_args.args[0] == USER_ID
+        assert guard.await_args.args[1] == "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+        assert isinstance(guard.await_args.args[4], EffectClaim)
+
+
+_DOC_TOOL = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+_DOC_ARGS = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+_WF_CONFIG: RunnableConfig = {"configurable": {"workflow_id": "wf_1"}}
+
+
+class TestDocCreateGuard:
+    """The guard's keying and reuse, read directly off its return values."""
+
+    async def test_the_key_is_the_logical_document_identity(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None):
+            key, prior = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None)
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert prior is None
+
+    async def test_no_user_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(None, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, None)
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_a_non_doc_tool_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(
+                USER_ID, "GMAIL_SEND_EMAIL", _DOC_ARGS, _WF_CONFIG, None
+            )
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_no_workflow_means_no_key(self) -> None:
+        with patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock) as claimed:
+            key, prior = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, {}, None)
+
+        assert (key, prior) == (None, None)
+        claimed.assert_not_awaited()
+
+    async def test_a_prior_create_is_reused_and_kept_under_the_call_claim(self) -> None:
+        prior_effect = StoredEffect(
+            resolved_name=_DOC_TOOL, output={"document_id": "doc_1"}, account="Personal"
+        )
+        claim = MagicMock()
+        claim.keep = AsyncMock()
+
+        with patch(
+            f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=prior_effect
+        ):
+            key, result = await _doc_create_guard(USER_ID, _DOC_TOOL, _DOC_ARGS, _WF_CONFIG, claim)
+
+        assert key == doc_create_key(USER_ID, "wf_1", _DOC_TOOL, _DOC_ARGS)
+        assert result is not None
+        assert result.ok is True
+        assert result.resolved_name == _DOC_TOOL
+        assert result.output == {"document_id": "doc_1"}
+        assert result.account == "Personal"
+        claim.keep.assert_awaited_once_with(prior_effect)
 
 
 @pytest.mark.usefixtures("fake_redis")
