@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-import time
 
 import pytest
 from sqlalchemy import CheckConstraint, text
@@ -24,6 +23,7 @@ from tests.unit.services.conversation.log_helpers import (
 from tests.unit.services.conversation.runtime_doubles import FakeClock
 from tests.unit.services.conversation.test_conversation_log_contract import UID
 
+from app.constants.chat import CONVERSATION_APPEND_JITTER_SECONDS
 from app.constants.conversation import (
     HINT_KEY_PREFIX,
     HINT_TTL_SECONDS,
@@ -253,15 +253,20 @@ async def test_a_commit_that_lost_its_write_is_retried_on_a_fresh_head(
 
 
 async def test_a_lost_write_is_retried_after_only_a_few_milliseconds_of_jitter(
-    clock: FakeClock, conversation: str
+    clock: FakeClock, conversation: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repository = LosingRepository(lose_first=8)
-    began = time.monotonic()
+    waits: list[float] = []
+
+    async def waited(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("app.services.conversation.log_store_append.asyncio.sleep", waited)
 
     await ConversationLogStore(repository, clock).append(conversation, UID, user("m1"))
 
-    # Eight jitters at most CONVERSATION_APPEND_JITTER_SECONDS each, far under a second.
-    assert time.monotonic() - began < 1
+    assert len(waits) == 8
+    assert all(0 <= wait <= CONVERSATION_APPEND_JITTER_SECONDS for wait in waits)
 
 
 async def test_an_append_that_loses_every_write_fails_loud_and_commits_nothing(

@@ -55,9 +55,10 @@ async def _count(engine: AsyncEngine) -> int:
 
 class TestUpsertHourly:
     async def test_a_second_write_in_the_hour_merges_into_the_same_row(self, repo, pg_engine):
-        first = await repo.upsert_hourly(_snap(plan_type=PlanType.FREE, used=1))
-
-        second = await repo.upsert_hourly(_snap(plan_type=PlanType.PRO, used=5))
+        # mid-hour, so the two writes cannot straddle an hour boundary
+        with time_machine.travel(NOW.replace(minute=30), tick=False):
+            first = await repo.upsert_hourly(_snap(plan_type=PlanType.FREE, used=1))
+            second = await repo.upsert_hourly(_snap(plan_type=PlanType.PRO, used=5))
 
         assert second == first
         assert await _count(pg_engine) == 1

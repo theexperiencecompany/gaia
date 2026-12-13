@@ -19,6 +19,7 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.services.integrations import user_integration_status
 from app.services.integrations.user_integration_status import update_user_integration_status
+from app.utils.redis_utils import RedisPoolManager
 from shared.py.ids import new_object_id
 
 pytestmark = pytest.mark.usefixtures("pg_engine")
@@ -34,6 +35,9 @@ def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     dispatch = AsyncMock()
     monkeypatch.setattr("app.services.todos.app_learner_hooks.enqueue_worker_job", learner)
     monkeypatch.setattr("app.services.integrations.integration_events.enqueue_worker_job", dispatch)
+    # The ARQ pool is a process-wide singleton: one an earlier test opened on its own event
+    # loop fails here, and the connect hooks swallow that, so neither queue would be reached.
+    monkeypatch.setattr(RedisPoolManager, "get_pool", AsyncMock())
     monkeypatch.setattr(user_integration_status, "schedule_user_integrations_sync", MagicMock())
     monkeypatch.setattr(user_integration_status, "announce_integration_changed", AsyncMock())
     monkeypatch.setattr(user_integration_status, "report_wait_met", AsyncMock())
