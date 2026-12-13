@@ -86,6 +86,10 @@ vi.mock("@/features/pricing/hooks/usePricing", () => ({
   useUserSubscriptionStatus: () => ({ data: mockStatus, refetch: vi.fn() }),
 }));
 
+vi.mock("@/features/settings/hooks/usePaymentHistory", () => ({
+  usePaymentHistory: () => ({ data: [] }),
+}));
+
 // Imported after the mocks above so the components pick up the mocked hooks.
 import SidebarTopButtons from "@/components/layout/sidebar/SidebarTopButtons";
 import { isOfferLive } from "@/config/offer";
@@ -196,10 +200,12 @@ function subscribed(
   currentPlan: Plan | null,
   subscription: Partial<typeof ZAR_SUBSCRIPTION> = {},
 ): UserSubscriptionStatus {
+  const sub = { ...ZAR_SUBSCRIPTION, ...subscription };
   return {
     user_id: "user_1",
     current_plan: currentPlan,
-    subscription: { ...ZAR_SUBSCRIPTION, ...subscription },
+    subscription: sub,
+    latest_subscription: sub,
     is_subscribed: true,
     days_remaining: null,
     can_upgrade: true,
@@ -401,7 +407,7 @@ describe("subscription settings", () => {
     mockStatus = subscribed(PRO_MONTHLY);
     const { container } = render(<SubscriptionSettings />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"Current PlanProEverything GAIA does, in one plan.Active$30 / monthlyNext billing in 24 daysBillingBilling cyclemonthlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarWhat's includedChat on iMessage, WhatsApp, Telegram, Slack and DiscordInbox triage and drafted replies every morningMeeting briefs and reminders from your calendarTodos GAIA works on, not just tracksWorkflows that run without youLong jobs it keeps working on while you are awayRemembers what you tell it, oncePriority supportActionsView plans"`,
+      `"Current PlanProEverything GAIA does, in one plan.Active$30 / monthlyNext billing in 24 daysBillingBilling cyclemonthlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarInvoices & payment methodManage billingWhat's includedChat on iMessage, WhatsApp, Telegram, Slack and DiscordInbox triage and drafted replies every morningMeeting briefs and reminders from your calendarTodos GAIA works on, not just tracksWorkflows that run without youLong jobs it keeps working on while you are awayRemembers what you tell it, oncePriority supportActionsView plans"`,
     );
   });
 
@@ -409,7 +415,7 @@ describe("subscription settings", () => {
     mockStatus = subscribed(null);
     const { container } = render(<SubscriptionSettings />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"Current PlanGAIA ProActive$572.84 / monthlyNext billing in 24 daysBillingBilling cyclemonthlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarActionsView plans"`,
+      `"Current PlanGAIA ProActive$572.84 / monthlyNext billing in 24 daysBillingBilling cyclemonthlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarInvoices & payment methodManage billingActionsView plans"`,
     );
   });
 
@@ -422,7 +428,7 @@ describe("subscription settings", () => {
     });
     const { container } = render(<SubscriptionSettings />);
     expect(visibleText(container)).toMatchInlineSnapshot(
-      `"Current PlanProEverything GAIA does, in one plan.Cancelling$300 / yearlyCancellation scheduled · access until November 1, 2026BillingBilling cycleyearlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarWhat's includedChat on iMessage, WhatsApp, Telegram, Slack and DiscordInbox triage and drafted replies every morningMeeting briefs and reminders from your calendarTodos GAIA works on, not just tracksWorkflows that run without youLong jobs it keeps working on while you are awayRemembers what you tell it, oncePriority supportActionsView plans"`,
+      `"Current PlanProEverything GAIA does, in one plan.Cancelling$300 / yearlyCancellation scheduled · access until November 1, 2026BillingBilling cycleyearlyNext billing datein 24 daysNovember 1, 2026Last paymentOctober 1, 2026Subscribed sinceSeptember 1, 2026Subscription IDFor support queries···sub_zarInvoices & payment methodManage billingWhat's includedChat on iMessage, WhatsApp, Telegram, Slack and DiscordInbox triage and drafted replies every morningMeeting briefs and reminders from your calendarTodos GAIA works on, not just tracksWorkflows that run without youLong jobs it keeps working on while you are awayRemembers what you tell it, oncePriority supportActionsView plans"`,
     );
   });
 
@@ -430,6 +436,7 @@ describe("subscription settings", () => {
     mockStatus = {
       ...subscribed(null),
       subscription: null,
+      latest_subscription: null,
       is_subscribed: false,
       has_ever_subscribed: false,
       plan_type: "free",

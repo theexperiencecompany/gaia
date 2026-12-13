@@ -86,6 +86,7 @@ def _make_subscription_status(**overrides) -> dict:
         "user_id": "507f1f77bcf86cd799439011",
         "current_plan": None,
         "subscription": None,
+        "latest_subscription": None,
         "is_subscribed": False,
         "days_remaining": None,
         "can_upgrade": True,

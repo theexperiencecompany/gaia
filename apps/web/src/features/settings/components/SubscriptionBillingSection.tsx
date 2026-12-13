@@ -1,6 +1,12 @@
-import type { Subscription } from "@/features/pricing/api/pricingApi";
+import {
+  pricingApi,
+  type Subscription,
+} from "@/features/pricing/api/pricingApi";
+import { formatWholeOrCents } from "@/features/pricing/utils/money";
+import { ManageBillingButton } from "@/features/settings/components/ManageBillingButton";
 import { SettingsRow } from "@/features/settings/components/ui/SettingsRow";
 import { SettingsSection } from "@/features/settings/components/ui/SettingsSection";
+import { usePaymentHistory } from "@/features/settings/hooks/usePaymentHistory";
 import { formatDate } from "@/features/settings/utils/subscriptionSummary";
 
 interface SubscriptionBillingSectionProps {
@@ -9,12 +15,14 @@ interface SubscriptionBillingSectionProps {
   nextBillingLabel: string | null;
 }
 
-/** The dated facts about an active subscription, one row each. */
+/** The dated facts about a subscription, its portal action, and its charges. */
 export function SubscriptionBillingSection({
   subscription,
   billingCycle,
   nextBillingLabel,
 }: SubscriptionBillingSectionProps) {
+  const { data: history } = usePaymentHistory(!!subscription);
+
   return (
     <SettingsSection title="Billing">
       <SettingsRow label="Billing cycle">
@@ -66,6 +74,39 @@ export function SubscriptionBillingSection({
           </span>
         </SettingsRow>
       )}
+
+      {subscription && (
+        <SettingsRow label="Invoices & payment method">
+          <ManageBillingButton />
+        </SettingsRow>
+      )}
+
+      {history?.map((entry) => (
+        <SettingsRow
+          key={entry.payment_id}
+          label={formatDate(entry.created_at)}
+          description={entry.payment_method || undefined}
+        >
+          <span className="flex items-center gap-3">
+            <span className="text-sm text-zinc-300">
+              {formatWholeOrCents(entry.amount, entry.currency)}
+            </span>
+            <button
+              type="button"
+              className="text-sm text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
+              onClick={() =>
+                window.open(
+                  pricingApi.invoiceUrl(entry.payment_id),
+                  "_blank",
+                  "noopener,noreferrer",
+                )
+              }
+            >
+              Invoice
+            </button>
+          </span>
+        </SettingsRow>
+      ))}
     </SettingsSection>
   );
 }

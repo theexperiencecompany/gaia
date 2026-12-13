@@ -42,9 +42,58 @@ export function SubscriptionSettings() {
     );
   }
 
+  const latest = status?.latest_subscription;
+
   if (!status?.is_subscribed) {
+    if (!latest) {
+      return (
+        <SubscriptionUpsell hasEverSubscribed={status?.has_ever_subscribed} />
+      );
+    }
+
+    const needsRecovery =
+      latest.status === "on_hold" || latest.status === "failed";
     return (
-      <SubscriptionUpsell hasEverSubscribed={status?.has_ever_subscribed} />
+      <SettingsPage>
+        <div className="rounded-2xl bg-zinc-900/60 px-5 py-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Current Plan</p>
+              <p className="mt-1 text-2xl font-semibold text-white">GAIA Pro</p>
+            </div>
+            <Chip
+              color={needsRecovery ? "warning" : "danger"}
+              variant="soft"
+              size="sm"
+              className="mt-1 text-xs"
+            >
+              {needsRecovery ? "Payment failed" : "Ended"}
+            </Chip>
+          </div>
+          <p className="mt-3 text-sm text-zinc-400">
+            {needsRecovery
+              ? "Your subscription is on hold because the last payment didn't go through. Update your payment method to reactivate."
+              : "Your subscription has ended. Your invoices and history are below."}
+          </p>
+        </div>
+
+        <SubscriptionBillingSection
+          subscription={latest}
+          billingCycle="monthly"
+          nextBillingLabel={null}
+        />
+
+        {needsRecovery && (
+          <SettingsSection title="Actions">
+            <div className="px-4 py-3.5">
+              <CancelSubscriptionAction
+                subscription={latest}
+                refetchStatus={refetchStatus}
+              />
+            </div>
+          </SettingsSection>
+        )}
+      </SettingsPage>
     );
   }
 

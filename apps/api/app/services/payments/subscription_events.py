@@ -279,7 +279,9 @@ def _active_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     exclude_unset as $set, so a date the event omits must stay out of
     the update rather than write null over the stored value.
     """
-    desired = SubscriptionUpdate(status=SubscriptionStatus.ACTIVE.value)
+    desired = SubscriptionUpdate(
+        status=SubscriptionStatus.ACTIVE.value, customer_id=data.customer.customer_id
+    )
     if data.next_billing_date is not None:
         desired.next_billing_date = data.next_billing_date
     if data.previous_billing_date is not None:
@@ -295,7 +297,10 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     payload's own status is never trusted here — a scheduled cancel reporting
     "cancelled" would downgrade early.
     """
-    desired = SubscriptionUpdate(cancel_at_next_billing_date=data.cancel_at_next_billing_date)
+    desired = SubscriptionUpdate(
+        cancel_at_next_billing_date=data.cancel_at_next_billing_date,
+        customer_id=data.customer.customer_id,
+    )
     if not data.cancel_at_next_billing_date:
         desired.status = SubscriptionStatus.CANCELLED.value
     if data.cancelled_at:
@@ -305,8 +310,8 @@ def _cancelled_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
     return desired
 
 
-def _lapsed_state(status: SubscriptionStatus, _data: DodoSubscriptionData) -> SubscriptionUpdate:
-    return SubscriptionUpdate(status=status.value)
+def _lapsed_state(status: SubscriptionStatus, data: DodoSubscriptionData) -> SubscriptionUpdate:
+    return SubscriptionUpdate(status=status.value, customer_id=data.customer.customer_id)
 
 
 def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
@@ -314,6 +319,7 @@ def _plan_changed_state(data: DodoSubscriptionData) -> SubscriptionUpdate:
         product_id=data.product_id,
         quantity=data.quantity,
         recurring_pre_tax_amount=data.recurring_pre_tax_amount,
+        customer_id=data.customer.customer_id,
     )
 
 
@@ -501,6 +507,7 @@ async def _create_row(event: SubscriptionEvent) -> SubscriptionEventResult:
             {
                 "dodo_subscription_id": data.subscription_id,
                 "user_id": user_id,
+                "customer_id": data.customer.customer_id,
                 "product_id": data.product_id,
                 "status": SubscriptionStatus.ACTIVE.value,
                 "quantity": data.quantity,

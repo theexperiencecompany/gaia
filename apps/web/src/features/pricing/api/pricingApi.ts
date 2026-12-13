@@ -2,7 +2,9 @@ import type {
   CreateCheckoutSessionRequest,
   CreateSubscriptionRequest,
   CreateSubscriptionResponse,
+  CustomerPortalLink,
   DiscountCodesResponse,
+  PaymentHistoryEntry,
   PaymentVerificationResponse,
   PlanResponse,
   SubscriptionDocument,
@@ -11,10 +13,13 @@ import type {
 
 export type {
   CheckoutSource,
+  CustomerPortalLink,
+  PaymentHistoryEntry,
   PaymentVerificationResponse,
   UserSubscriptionStatus,
 } from "@shared/api/generated";
 
+import { apiOrigin } from "@/lib/api/client";
 import { api } from "@/lib/api/typed";
 import type { RequestOrigin } from "@/lib/api/typed.types";
 
@@ -83,6 +88,27 @@ class PricingApi {
       successMessage: "Subscription cancelled",
       errorMessage: "Failed to cancel subscription",
     });
+  }
+
+  // Mint a hosted billing portal session (invoices, payment method, cancel, reactivation)
+  createCustomerPortal(): Promise<CustomerPortalLink> {
+    return api.post("/api/v1/payments/customer-portal", {
+      errorMessage: "Failed to open billing portal",
+    });
+  }
+
+  // This user's charges, newest first
+  getPaymentHistory(limit = 50): Promise<PaymentHistoryEntry[]> {
+    return api.get("/api/v1/payments/payment-history", {
+      query: { limit },
+      silent: true,
+    });
+  }
+
+  // The invoice PDF endpoint URL; opened as a top-level navigation so the
+  // browser's cookies carry auth (the typed client has no blob path).
+  invoiceUrl(paymentId: string): string {
+    return `${apiOrigin}/api/v1/payments/invoices/${paymentId}`;
   }
 }
 

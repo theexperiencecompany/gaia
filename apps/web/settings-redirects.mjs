@@ -12,6 +12,12 @@ export const DEFAULT_SETTINGS_SECTION = "account";
 export function settingsRedirects() {
   return [
     {
+      // "Billing" is the word users and support use for the subscription page.
+      source: "/settings/billing",
+      destination: "/settings/subscription",
+      permanent: false,
+    },
+    {
       source: "/settings",
       has: [{ type: "query", key: "section", value: "(?<section>[a-z-]+)" }],
       destination: "/settings/:section",

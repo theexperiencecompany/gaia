@@ -32,6 +32,11 @@ class SubscriptionsRepository(MongoRepository[SubscriptionDocument, Subscription
         )
         return found[0] if found else None
 
+    async def get_latest_for_user(self, user_id: str) -> SubscriptionDocument | None:
+        """Newest subscription in any status. Index: (user_id, created_at)."""
+        found = await self._find({"user_id": user_id}, sort=[("created_at", -1)], limit=1)
+        return found[0] if found else None
+
     async def list_for_user(self, user_id: str) -> list[SubscriptionDocument]:
         """Every subscription this user has ever had, newest first.
 
