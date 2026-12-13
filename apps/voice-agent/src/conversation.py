@@ -192,15 +192,18 @@ class VoiceConversation:
         """Speak every reply opened after after_seq, reopening the stream as it ends.
 
         A stream that cannot be opened is retried under STREAM_RECONNECT and then raised; a refusal
-        (a 4xx other than 408 and 429) is raised at once.
+        (a 4xx other than 408 and 429) is raised at once, and maintenance ends the session.
         """
         # The first turn's own entry: the stream then opens on what came after it.
         self._head = after_seq
-        while True:
-            async for attempt in retrying(STREAM_RECONNECT, _reconnectable, _log_drop):
-                with attempt:
-                    await self._follow_once(conversation_id, after_seq)
-            await asyncio.sleep(FOLLOW_RECONNECT_DELAY_S)
+        try:
+            while True:
+                async for attempt in retrying(STREAM_RECONNECT, _reconnectable, _log_drop):
+                    with attempt:
+                        await self._follow_once(conversation_id, after_seq)
+                await asyncio.sleep(FOLLOW_RECONNECT_DELAY_S)
+        except MaintenanceError:
+            await self._end_for_maintenance()
 
     async def _follow_once(self, conversation_id: str, after_seq: int) -> None:
         """Read one connection; a drop after it delivered ends it like a close, so the retries start over."""
@@ -351,7 +354,7 @@ class VoiceConversation:
             headers=self._headers(),
             timeout=aiohttp.ClientTimeout(total=None, sock_read=None),
         ) as resp:
-            resp.raise_for_status()
+            await _raise_for_refusal(resp)
             async for raw in resp.content:
                 line = raw.decode("utf-8").strip()
                 if line.startswith(SSE_DATA_PREFIX):
@@ -362,18 +365,12 @@ class VoiceConversation:
             f"{self.base_url}{path}", json=body, headers=self._headers()
         ) as resp:
             if resp.status >= 400:
-                refusal = await resp.text()
                 log.error(
                     f"{LogTag.VOICE} API refused the request",
                     status=resp.status,
-                    body=refusal[:500],
+                    body=(await resp.text())[:500],
                 )
-                if (
-                    resp.status == HTTP_SERVICE_UNAVAILABLE
-                    and _error_code(refusal) == MAINTENANCE_ERROR_CODE
-                ):
-                    raise MaintenanceError
-            resp.raise_for_status()
+            await _raise_for_refusal(resp)
             payload: dict[str, object] = await resp.json()
             return payload
 
@@ -400,6 +397,16 @@ class VoiceConversation:
     async def _send_room_text(self, text: str, topic: str) -> None:
         if self.room.local_participant is not None:
             await self.room.local_participant.send_text(text, topic=topic)
+
+
+async def _raise_for_refusal(resp: aiohttp.ClientResponse) -> None:
+    """Raise MaintenanceError for the API's 503 MAINTENANCE, ClientResponseError for any other refusal."""
+    if (
+        resp.status == HTTP_SERVICE_UNAVAILABLE
+        and _error_code(await resp.text()) == MAINTENANCE_ERROR_CODE
+    ):
+        raise MaintenanceError
+    resp.raise_for_status()
 
 
 def _error_code(body: str) -> str | None:

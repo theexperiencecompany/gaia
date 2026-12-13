@@ -40,6 +40,9 @@ class RecordingSpeaker:
         self.closed = True
 
 
+MAINTENANCE_BODY = {"message": "upgrading", "code": "MAINTENANCE"}
+
+
 async def _conversation_against(
     status: int, body: dict[str, str]
 ) -> tuple[TestServer, VoiceConversation]:
@@ -48,6 +51,10 @@ async def _conversation_against(
 
     app = web.Application()
     app.router.add_post("/api/v1/conversations/c1/messages", refuse)
+    return await _serving(app)
+
+
+async def _serving(app: web.Application) -> tuple[TestServer, VoiceConversation]:
     server = TestServer(app)
     await server.start_server()
     conversation = VoiceConversation(str(server.make_url("")), cast(rtc.Room, ROOM), "u1")
@@ -59,9 +66,7 @@ async def _conversation_against(
 
 def test_a_maintenance_503_is_spoken_once_and_ends_the_session() -> None:
     async def scenario() -> None:
-        server, conversation = await _conversation_against(
-            503, {"message": "upgrading", "code": "MAINTENANCE"}
-        )
+        server, conversation = await _conversation_against(503, MAINTENANCE_BODY)
         try:
             await conversation.send_turn("what is on my calendar")
         finally:
@@ -88,5 +93,34 @@ def test_any_other_503_is_still_an_error_and_the_session_stays_up() -> None:
         speaker = cast(RecordingSpeaker, conversation.speaker)
         assert speaker.spoken == []
         assert not speaker.closed
+
+    asyncio.run(scenario())
+
+
+def test_a_call_whose_events_stream_meets_maintenance_hears_the_line_and_ends() -> None:
+    """Regression for #2226: a call already running retried the 503 and went silent."""
+
+    async def accept(_request: web.Request) -> web.Response:
+        return web.json_response({"seq": 1})
+
+    async def maintenance(_request: web.Request) -> web.Response:
+        return web.json_response(MAINTENANCE_BODY, status=503)
+
+    async def scenario() -> None:
+        app = web.Application()
+        app.router.add_post("/api/v1/conversations/c1/messages", accept)
+        app.router.add_get("/api/v1/conversations/c1/events", maintenance)
+        server, conversation = await _serving(app)
+        try:
+            await conversation.send_turn("what is on my calendar")
+            assert conversation._follower is not None
+            await asyncio.wait_for(conversation._follower, timeout=5)
+        finally:
+            await conversation.aclose()
+            await server.close()
+
+        speaker = cast(RecordingSpeaker, conversation.speaker)
+        assert speaker.spoken == [MAINTENANCE_LINE]
+        assert speaker.closed
 
     asyncio.run(scenario())

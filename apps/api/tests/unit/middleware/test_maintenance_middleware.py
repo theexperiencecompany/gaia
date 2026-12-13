@@ -21,6 +21,7 @@ from app.api.v1.middleware.maintenance import (
 from app.config.settings import settings
 from app.constants.error_codes import MAINTENANCE
 from app.core.middleware import configure_middleware, get_allowed_origins
+from tests.factories import make_authenticated_user
 
 pytestmark = pytest.mark.unit
 
@@ -63,10 +64,6 @@ def client(engine_getter: AsyncMock, auth_dispatch: list[AsyncMock]) -> TestClie
     async def things() -> dict[str, bool]:
         return {"ok": True}
 
-    @app.get("/health")
-    async def health() -> dict[str, bool]:
-        return {"ok": True}
-
     @app.websocket("/api/v1/ws/chat")
     async def chat(websocket: WebSocket) -> None:
         await websocket.accept()
@@ -102,6 +99,28 @@ def test_no_auth_or_database_is_touched(
     client.get("/api/v1/things", headers={"Cookie": "wos-session=abc", "X-Bot-API-Key": "k"})
 
     engine_getter.assert_not_called()
+    for dispatch in auth_dispatch:
+        dispatch.assert_not_called()
+
+
+@pytest.mark.usefixtures("maintenance_on")
+def test_a_signed_in_probe_records_no_activity(
+    client: TestClient, auth_dispatch: list[AsyncMock]
+) -> None:
+    """Regression for #2226: a probe carrying a session cookie wrote users.last_active_at mid-cutover."""
+
+    async def sign_in(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        request.state.user = make_authenticated_user()
+        return await call_next(request)
+
+    auth_dispatch[0].side_effect = sign_in
+    with patch(
+        "app.api.v1.middleware.activity.mark_user_seen", new_callable=AsyncMock
+    ) as mark_user_seen:
+        response = client.get("/health", headers={"Cookie": "wos-session=abc"})
+
+    assert response.status_code == 200
+    mark_user_seen.assert_not_awaited()
     for dispatch in auth_dispatch:
         dispatch.assert_not_called()
 
@@ -149,7 +168,7 @@ async def test_a_websocket_is_accepted_then_closed_with_try_again_later(
         raise AssertionError("maintenance mode let the websocket through")
 
     scope: Scope = {"type": "websocket", "path": "/api/v1/ws/chat", "headers": []}
-    await MaintenanceMiddleware(downstream)(scope, receive, send)
+    await MaintenanceMiddleware(downstream, probe_app=downstream)(scope, receive, send)
 
     assert sent == [
         {"type": "websocket.accept"},
@@ -176,18 +195,21 @@ async def test_the_503_is_sent_with_the_callers_receive_channel(
 
     monkeypatch.setattr(maintenance, "error_response", lambda *_, **__: response)
     scope: Scope = {"type": "http", "method": "POST", "path": "/api/v1/things", "headers": []}
-    await MaintenanceMiddleware(downstream)(scope, receive, send)
+    await MaintenanceMiddleware(downstream, probe_app=downstream)(scope, receive, send)
 
     assert handed == [(receive, send)]
 
 
-async def test_a_probe_is_handed_the_callers_receive_and_send(
+async def test_a_probe_is_handed_to_the_probe_app_with_the_callers_receive_and_send(
     maintenance_on: None,
 ) -> None:
     handed: list[tuple[Receive, Send]] = []
 
-    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+    async def probe_app(scope: Scope, receive: Receive, send: Send) -> None:
         handed.append((receive, send))
+
+    async def downstream(*_: object) -> None:
+        raise AssertionError("maintenance mode ran a probe through the user middlewares")
 
     async def receive() -> Message:
         return {"type": "http.request"}
@@ -196,7 +218,7 @@ async def test_a_probe_is_handed_the_callers_receive_and_send(
         return None
 
     scope: Scope = {"type": "http", "method": "GET", "path": "/health", "headers": []}
-    await MaintenanceMiddleware(downstream)(scope, receive, send)
+    await MaintenanceMiddleware(downstream, probe_app=probe_app)(scope, receive, send)
 
     assert handed == [(receive, send)]
 
@@ -213,8 +235,11 @@ async def test_when_off_the_app_is_handed_the_callers_receive_and_send() -> None
     async def send(_: Message) -> None:
         return None
 
+    async def probe_app(*_: object) -> None:
+        raise AssertionError("with maintenance off a request went around the middlewares")
+
     scope: Scope = {"type": "http", "method": "GET", "path": "/api/v1/things", "headers": []}
-    await MaintenanceMiddleware(downstream)(scope, receive, send)
+    await MaintenanceMiddleware(downstream, probe_app=probe_app)(scope, receive, send)
 
     assert handed == [(receive, send)]
 
@@ -271,3 +296,24 @@ def test_cors_trusts_the_configured_frontend_origin(
     )
 
     assert response.headers["access-control-allow-origin"] == remote_frontend
+
+
+async def test_in_maintenance_the_lifespan_still_reaches_the_app(maintenance_on: None) -> None:
+    handed: list[tuple[Scope, Receive, Send]] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        handed.append((scope, receive, send))
+
+    async def probe_app(*_: object) -> None:
+        raise AssertionError("the lifespan was handed to the probe app")
+
+    async def receive() -> Message:
+        return {"type": "lifespan.startup"}
+
+    async def send(_: Message) -> None:
+        return None
+
+    scope: Scope = {"type": "lifespan"}
+    await MaintenanceMiddleware(downstream, probe_app=probe_app)(scope, receive, send)
+
+    assert handed == [(scope, receive, send)]

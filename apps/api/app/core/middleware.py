@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from slowapi.errors import RateLimitExceeded
 
+from app.api.v1.endpoints.health import router as health_router
 from app.api.v1.middleware.activity import ActivityRecordingMiddleware
 from app.api.v1.middleware.auth import PostHogRequestContextMiddleware, WorkOSAuthMiddleware
 from app.api.v1.middleware.entitlement import EntitlementMiddleware
@@ -84,8 +85,11 @@ def configure_middleware(app: FastAPI) -> None:
     app.add_middleware(WorkOSAuthMiddleware)
 
     # Answers 503 before any auth middleware can read a database; inside CORS so the
-    # browser can read that 503's body.
-    app.add_middleware(MaintenanceMiddleware)
+    # browser can read that 503's body. Probes are served by an app of the health routes
+    # alone, so no middleware inside this one sees them.
+    probe_app = FastAPI()
+    probe_app.include_router(health_router)
+    app.add_middleware(MaintenanceMiddleware, probe_app=probe_app)
 
     # CORS: outside auth and maintenance so every response they answer carries the headers,
     # inside Logging so preflight rejections are visible in Loki.

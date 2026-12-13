@@ -1,7 +1,8 @@
 """Maintenance mode: answer every request 503 without touching a database, Redis or auth.
 
 Sits outside the auth middlewares (which resolve users from the database) and inside
-CORS, so the browser can still read the 503 body.
+CORS, so the browser can still read the 503 body. Probes are answered by a separate app of
+the health routes, past every middleware that reads or records the user.
 """
 
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -22,10 +23,15 @@ PROBE_PATHS = frozenset({"/", "/ping", "/health", "/api/v1/", "/api/v1/ping"})
 
 
 class MaintenanceMiddleware:
-    """Refuse HTTP with 503 MAINTENANCE and WebSockets with 1013 while MAINTENANCE_MODE is on."""
+    """Refuse HTTP with 503 MAINTENANCE and WebSockets with 1013 while MAINTENANCE_MODE is on.
 
-    def __init__(self, app: ASGIApp) -> None:
+    probe_app serves the probes on its own, so a signed-in probe neither reads its user
+    nor marks them active.
+    """
+
+    def __init__(self, app: ASGIApp, probe_app: ASGIApp) -> None:
         self.app = app
+        self.probe_app = probe_app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if not settings.MAINTENANCE_MODE:
@@ -37,7 +43,9 @@ class MaintenanceMiddleware:
             await receive()
             await send({"type": "websocket.accept"})
             await send({"type": "websocket.close", "code": WEBSOCKET_TRY_AGAIN_LATER})
-        elif parsed.type == "http" and parsed.path not in PROBE_PATHS:
+        elif parsed.type == "http" and parsed.path in PROBE_PATHS:
+            await self.probe_app(scope, receive, send)
+        elif parsed.type == "http":
             response = error_response(
                 503,
                 ErrorEnvelope(message=MAINTENANCE_MESSAGE, code=MAINTENANCE),
