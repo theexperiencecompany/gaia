@@ -7,11 +7,15 @@ first then crashed reading a module output that no longer existed.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 from pathlib import Path
 import subprocess
 import sys
+import threading
+import time
 
+import mutation
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -69,3 +73,28 @@ def test_a_module_ci_never_mutates_is_refused_before_anything_runs(path: str) ->
         assert earlier_log.read_text() == "an earlier run's log\n"
     finally:
         earlier_log.unlink(missing_ok=True)
+
+
+def test_modules_running_together_never_share_an_isolation_id() -> None:
+    """Regression: contract tests of parallel local modules all used gw0 and flushed each other."""
+    jobs = 3
+    held: dict[str, int] = {}
+    overlaps: list[str] = []
+    guard = threading.Lock()
+
+    def run_module(_: int) -> None:
+        with claim_slot() as env:
+            worker = env["PYTEST_XDIST_WORKER"]
+            with guard:
+                held[worker] = held.get(worker, 0) + 1
+                if held[worker] > 1:
+                    overlaps.append(worker)
+            time.sleep(0.02)
+            with guard:
+                held[worker] -= 1
+
+    with mutation.isolation_slots(jobs) as claim_slot, ThreadPoolExecutor(jobs) as pool:
+        list(pool.map(run_module, range(jobs * 6)))
+
+    assert overlaps == []
+    assert set(held) == {f"gw{n}" for n in range(jobs)}
