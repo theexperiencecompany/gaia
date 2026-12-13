@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+import json
 import time
 from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -26,7 +27,7 @@ from app.agents.core.background.session_writer import make_session_writer
 from app.agents.core.background.subagent_channel import SubagentCancel
 from app.agents.core.graph_manager import GraphUnavailableError
 from app.agents.core.run_progress import StallSignal
-from app.agents.core.run_watcher import RunWatcher, WatchConfig
+from app.agents.core.run_watcher import RunWatcher, WatchConfig, watcher_for
 from app.agents.core.subagents.subagent_runner import (
     SubagentExecutionContext,
     SubagentOutcome,
@@ -35,11 +36,12 @@ from app.agents.core.subagents.subagent_runner import (
     _emit_finish_span,
     _finalize_run,
     _finish_call,
+    _prior_turn_count,
     _process_messages_payload,
     _process_updates_payload,
-    _seeded_turns,
+    _seeded_watch,
     _spawn_tasks,
-    _store_turns,
+    _store_watch,
     _StreamRun,
     build_initial_messages,
     execute_subagent_stream,
@@ -2400,6 +2402,35 @@ class TestSegments:
         assert graph.calls[3][0] is None
         assert outcome.checkins == 1
 
+    async def test_a_deferred_checkin_is_not_consumed_while_tools_stay_pending(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn_event(0), _turn_event(1), _tool_result(progress=True)], True),
+            ([_turn_event(2), _turn_event(3), _tool_result(progress=True)], True),
+            ([_reply("report")], False),
+        )
+        watcher = RunWatcher(
+            WatchConfig(first_checkin_turns=2, extension_turns=(2, 10), hard_turns=4),
+            is_subagent=True,
+        )
+
+        with (
+            patch(
+                "app.agents.core.subagents.subagent_runner.watcher_for",
+                return_value=watcher,
+            ),
+            patch(
+                "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+        ):
+            outcome = await _run_segments(graph, integration_id=EXECUTOR_INTEGRATION_ID)
+
+        assert graph.calls[1][0] is None
+        assert graph.calls[2][1]["configurable"].get("winding_down") is True
+        assert outcome.checkins == 1
+        assert outcome.watch_cut == "turn_budget_exceeded"
+
     async def test_a_second_checkin_uses_the_progress_Since_the_first(self) -> None:
         graph = _SegmentedGraph(
             (
@@ -2471,6 +2502,61 @@ class TestSegments:
 
         assert outcome.paused is True
         assert (outcome.spawns, outcome.checkins, outcome.segments) == (1, 1, 2)
+
+    async def test_a_deferred_checkin_waits_through_a_pending_segment(self) -> None:
+        graph = _SegmentedGraph(
+            ([_turn_event(0), _turn_event(1), _tool_result(progress=True)], True),
+            ([_turn_event(2), _tool_result(progress=True)], True),
+            ([_reply_turn_event(), _tool_result(progress=True)], True),
+            ([_reply("done")], False),
+        )
+        watcher = RunWatcher(
+            WatchConfig(first_checkin_turns=2, extension_turns=(10,), hard_turns=50),
+            is_subagent=True,
+        )
+
+        with (
+            patch(
+                "app.agents.core.subagents.subagent_runner.watcher_for",
+                return_value=watcher,
+            ),
+            patch(
+                "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+                new_callable=AsyncMock,
+                return_value=[],
+            ),
+        ):
+            outcome = await _run_segments(graph)
+
+        assert graph.calls[1][0] is None
+        assert graph.calls[2][0] is None
+        delivered = graph.calls[3][0]
+        assert isinstance(delivered, dict)
+        assert outcome.checkins == 1
+
+    async def test_an_executor_seeded_from_its_checkpoint_runs_below_its_cap(self) -> None:
+        graph = _SegmentedGraph(([_reply("done")], False))
+        graph.aget_state = AsyncMock(
+            return_value=MagicMock(
+                values={"messages": [AIMessage(content="x") for _ in range(100)]}
+            )
+        )
+        ctx = _make_ctx(
+            subagent_graph=graph,
+            integration_id=EXECUTOR_INTEGRATION_ID,
+            initial_state=None,
+            configurable={"thread_id": "t1", "root_request_id": "rr-ckpt"},
+        )
+
+        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+            cache.client = None
+            outcome = await execute_subagent_stream(
+                ctx, stream_writer=MagicMock(), subagent_id="sub-1"
+            )
+
+        assert outcome.watch_cut is None
+        assert outcome.turns == 100
+        assert "winding_down" not in graph.calls[0][1]["configurable"]
 
     async def test_a_paused_report_keeps_the_hard_cap_cut(self) -> None:
         graph = _SegmentedGraph(([_spawn_turn_event(0)], False))
@@ -2612,12 +2698,12 @@ class TestSegments:
         assert stamps and stamps[-1]["checkins"] == 1
         assert stamps[-1]["turns"] == 5
         assert outcome.spawns == 1
-        assert await client.get("run_turns:rr-log") == "5"
+        stored = await client.get("run_turns:t1:rr-log")
+        assert json.loads(stored)["turns"] == 5
 
     async def test_an_executor_seeded_below_its_cap_runs_normally(self) -> None:
         graph = _SegmentedGraph(([_reply("done")], False))
         client = fakeredis.aioredis.FakeRedis(decode_responses=True)
-        await client.set("run_turns:rr-100", "100")
         ctx = _make_ctx(
             subagent_graph=graph,
             integration_id=EXECUTOR_INTEGRATION_ID,
@@ -2626,6 +2712,7 @@ class TestSegments:
 
         with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
             cache.client = client
+            await _store_watch(ctx, watcher_for(is_executor=True, initial_turns=100), 0)
             outcome = await execute_subagent_stream(
                 ctx, stream_writer=MagicMock(), subagent_id="sub-1"
             )
@@ -2774,7 +2861,7 @@ class TestSegments:
         assert emit.call_args.kwargs["agent_name"] == "test_agent"
         assert emit.call_args.kwargs["trace_seed"] == "rr-1"
 
-    async def test_seeded_turns_prefers_the_persisted_counter(self) -> None:
+    async def test_seeded_watch_prefers_the_persisted_state(self) -> None:
         client = fakeredis.aioredis.FakeRedis(decode_responses=True)
         ctx = _make_ctx(
             configurable={"thread_id": "t1", "root_request_id": "rr-1"}, initial_state=None
@@ -2782,15 +2869,33 @@ class TestSegments:
 
         with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
             cache.client = client
-            await _store_turns(ctx, 42)
-            assert await _seeded_turns(ctx) == 42
-            assert await client.ttl("run_turns:rr-1") == 86400
-            await _store_turns(ctx, 0)
-            assert await _seeded_turns(ctx) == 42
-            await _store_turns(ctx, 1)
-            assert await _seeded_turns(ctx) == 1
+            await _store_watch(ctx, watcher_for(is_executor=False, initial_turns=42), 0)
+            seeded = await _seeded_watch(ctx)
+            assert seeded is not None and seeded.turns == 42
+            assert await client.ttl("run_turns:t1:rr-1") == 86400
+            await _store_watch(ctx, watcher_for(is_executor=False), 0)
+            seeded = await _seeded_watch(ctx)
+            assert seeded is not None and seeded.turns == 42
+            await _store_watch(ctx, watcher_for(is_executor=False, initial_turns=1), 0)
+            seeded = await _seeded_watch(ctx)
+            assert seeded is not None and seeded.turns == 1
 
-    async def test_seeded_turns_falls_back_to_the_checkpoint_count(self) -> None:
+    async def test_seeded_watch_is_scoped_to_the_runs_own_thread(self) -> None:
+        client = fakeredis.aioredis.FakeRedis(decode_responses=True)
+        ctx_a = _make_ctx(
+            configurable={"thread_id": "t1", "root_request_id": "rr-1"}, initial_state=None
+        )
+        ctx_b = _make_ctx(
+            configurable={"thread_id": "t2", "root_request_id": "rr-1"}, initial_state=None
+        )
+
+        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+            cache.client = client
+            await _store_watch(ctx_a, watcher_for(is_executor=False, initial_turns=42), 0)
+
+            assert await _seeded_watch(ctx_b) is None
+
+    async def test_prior_turn_count_reads_the_checkpoint(self) -> None:
         graph = MagicMock()
         graph.aget_state = AsyncMock(
             return_value=MagicMock(
@@ -2803,11 +2908,9 @@ class TestSegments:
             configurable={"thread_id": "t1"},
         )
 
-        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
-            cache.client = None
-            assert await _seeded_turns(ctx) == 2
+        assert await _prior_turn_count(ctx) == 2
 
-    async def test_seeded_turns_propagates_a_checkpoint_read_failure(self) -> None:
+    async def test_prior_turn_count_propagates_a_checkpoint_read_failure(self) -> None:
         graph = MagicMock()
         graph.aget_state = AsyncMock(side_effect=RuntimeError("checkpoint gone"))
         ctx = _make_ctx(
@@ -2816,63 +2919,85 @@ class TestSegments:
             configurable={"thread_id": "t1"},
         )
 
-        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
-            cache.client = None
-            with pytest.raises(RuntimeError, match="checkpoint gone"):
-                await _seeded_turns(ctx)
+        with pytest.raises(RuntimeError, match="checkpoint gone"):
+            await _prior_turn_count(ctx)
 
-    async def test_seeded_turns_ignores_a_counter_without_a_root_id(self) -> None:
+    async def test_seeded_watch_ignores_a_counter_without_a_root_id(self) -> None:
         client = fakeredis.aioredis.FakeRedis(decode_responses=True)
-        await client.set("run_turns:None", "99")
-        graph = MagicMock()
-        graph.aget_state = AsyncMock(
-            return_value=MagicMock(
-                values={"messages": [AIMessage(content="a"), AIMessage(content="b")]}
-            )
-        )
+        await client.set("run_turns:t1:None", "99")
         ctx = _make_ctx(
-            subagent_graph=graph,
             initial_state=None,
             configurable={"thread_id": "t1"},
         )
 
-        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+        with (
+            patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
+            patch("app.agents.core.subagents.subagent_runner.log") as mock_log,
+        ):
             cache.client = client
-            assert await _seeded_turns(ctx) == 2
+            assert await _seeded_watch(ctx) is None
 
-    async def test_seeded_turns_falls_back_when_the_counter_read_fails(self) -> None:
-        graph = MagicMock()
-        graph.aget_state = AsyncMock(
-            return_value=MagicMock(
-                values={"messages": [AIMessage(content="a"), AIMessage(content="b")]}
-            )
+        assert not any(
+            "watcher turn seed" in str(call.args[0]) for call in mock_log.warning.call_args_list
         )
+
+    async def test_seeded_watch_returns_none_when_the_counter_read_fails(self) -> None:
         ctx = _make_ctx(
-            subagent_graph=graph,
             initial_state=None,
             configurable={"thread_id": "t1", "root_request_id": "rr-1"},
         )
 
         with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
             cache.client = MagicMock(get=AsyncMock(side_effect=RuntimeError("redis down")))
-            assert await _seeded_turns(ctx) == 2
+            assert await _seeded_watch(ctx) is None
 
-    async def test_store_turns_without_a_root_id_writes_nothing(self) -> None:
+    async def test_seeded_watch_returns_none_on_corrupt_state(self) -> None:
+        client = fakeredis.aioredis.FakeRedis(decode_responses=True)
+        await client.set("run_turns:t1:rr-1", "not-json")
+        ctx = _make_ctx(
+            initial_state=None,
+            configurable={"thread_id": "t1", "root_request_id": "rr-1"},
+        )
+
+        with (
+            patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
+            patch("app.agents.core.subagents.subagent_runner.log") as mock_log,
+        ):
+            cache.client = client
+            assert await _seeded_watch(ctx) is None
+
+        assert any("unreadable" in str(call.args[0]) for call in mock_log.warning.call_args_list)
+
+    async def test_store_watch_without_a_root_id_writes_nothing(self) -> None:
         client = fakeredis.aioredis.FakeRedis(decode_responses=True)
         ctx = _make_ctx(configurable={"thread_id": "t1"})
 
-        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+        with (
+            patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
+            patch("app.agents.core.subagents.subagent_runner.log") as mock_log,
+        ):
             cache.client = client
-            await _store_turns(ctx, 5)
+            await _store_watch(ctx, watcher_for(is_executor=False, initial_turns=5), 0)
 
-            assert await client.get("run_turns:None") is None
+            assert await client.keys("*") == []
+        assert not any(
+            "Could not store watcher turns" in str(call.args[0])
+            for call in mock_log.warning.call_args_list
+        )
 
-    async def test_seeded_turns_fresh_run_is_zero(self) -> None:
-        ctx = _make_ctx(configurable={"thread_id": "t1"})
+    async def test_seeded_watch_fresh_run_is_none(self) -> None:
+        ctx = _make_ctx(configurable={"thread_id": "t1", "root_request_id": "rr-1"})
 
-        with patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache:
+        with (
+            patch("app.agents.core.subagents.subagent_runner.redis_cache") as cache,
+            patch("app.agents.core.subagents.subagent_runner.log") as mock_log,
+        ):
             cache.client = None
-            assert await _seeded_turns(ctx) == 0
+            assert await _seeded_watch(ctx) is None
+
+        assert not any(
+            "watcher turn seed" in str(call.args[0]) for call in mock_log.warning.call_args_list
+        )
 
     async def test_a_spawned_run_s_progress_is_not_its_parent_s(self) -> None:
         graph = _SegmentedGraph(

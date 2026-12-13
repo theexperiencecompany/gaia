@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 import re
+from typing import TypedDict, cast
 
 from app.agents.core.run_progress import call_key
 
@@ -75,6 +76,63 @@ class WatchDecision:
     prompt: str | None = None
 
 
+class _WatchStateData(TypedDict, total=False):
+    """The persisted shape WatchState.from_dict parses."""
+
+    turns: int
+    checkins: int
+    allow_until: int
+    warned_no_progress: bool
+    progress_baseline: int | None
+    progress_offset: int
+
+
+@dataclass(frozen=True)
+class WatchState:
+    """A watcher's full policy state, persisted so a pause resumes the same policy.
+
+    Progress fields are absolute: the baseline is in offset-included units,
+    and the offset carries the previous invocation's progress total so a
+    resumed invocation's fresh progress counter stays comparable.
+    """
+
+    turns: int
+    checkins: int
+    allow_until: int
+    warned_no_progress: bool
+    progress_baseline: int | None
+    progress_offset: int
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "turns": self.turns,
+            "checkins": self.checkins,
+            "allow_until": self.allow_until,
+            "warned_no_progress": self.warned_no_progress,
+            "progress_baseline": self.progress_baseline,
+            "progress_offset": self.progress_offset,
+        }
+
+    @classmethod
+    def from_dict(cls, data: object) -> WatchState | None:
+        """Parse persisted state, or None when the stored shape is not one."""
+        if not isinstance(data, dict):
+            return None
+        typed: _WatchStateData = cast(_WatchStateData, data)
+        try:
+            baseline = typed.get("progress_baseline")
+            return cls(
+                turns=int(typed["turns"]),
+                checkins=int(typed["checkins"]),
+                allow_until=int(typed["allow_until"]),
+                warned_no_progress=typed.get("warned_no_progress") is True,
+                progress_baseline=None if baseline is None else int(baseline),
+                progress_offset=int(typed["progress_offset"]),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+
 @dataclass(frozen=True)
 class WatchStats:
     """A run's watcher counters, for wide events and run analytics."""
@@ -106,6 +164,7 @@ class RunWatcher:
         self._checkins = 0
         self._warned_no_progress = False  # pragma: no mutate
         self._progress_at_last_grant: int | None = None
+        self._progress_offset = 0
         self._turns = initial_turns
         self._segments = 0
         self._spawns = 0
@@ -160,7 +219,11 @@ class RunWatcher:
         if total_turns < self._allow_until:
             return WatchDecision(WatchAction.CONTINUE, "within_budget")
 
-        novel = self._progress_at_last_grant is None or progress > self._progress_at_last_grant
+        effective_progress = self._progress_offset + progress
+        novel = (
+            self._progress_at_last_grant is None
+            or effective_progress > self._progress_at_last_grant
+        )
         if not novel and self._warned_no_progress:
             self._cut_reason = "no_progress_after_checkin"
             return WatchDecision(WatchAction.WRAP_UP, self._cut_reason)
@@ -170,7 +233,7 @@ class RunWatcher:
 
         extension = self._config.extension_turns[self._checkins]
         self._allow_until = total_turns + extension
-        self._progress_at_last_grant = progress
+        self._progress_at_last_grant = effective_progress
         self._checkins += 1
         self._warned_no_progress = not novel
         prompt = self._checkin_prompt(
@@ -183,6 +246,28 @@ class RunWatcher:
             "no_progress" if not novel else "turn_checkin",
             prompt=prompt,
         )
+
+    def snapshot(self, *, invocation_progress: int) -> WatchState:
+        """Capture the full policy state, folding this invocation's progress in."""
+        return WatchState(
+            turns=self._turns,
+            checkins=self._checkins,
+            allow_until=self._allow_until,
+            warned_no_progress=self._warned_no_progress,
+            progress_baseline=self._progress_at_last_grant,
+            progress_offset=self._progress_offset + invocation_progress,
+        )
+
+    @classmethod
+    def restore(cls, config: WatchConfig, *, is_subagent: bool, state: WatchState) -> RunWatcher:
+        """Rebuild a watcher from persisted state, continuing the same policy."""
+        watcher = cls(config, is_subagent=is_subagent, initial_turns=state.turns)
+        watcher._allow_until = state.allow_until
+        watcher._checkins = state.checkins
+        watcher._warned_no_progress = state.warned_no_progress
+        watcher._progress_at_last_grant = state.progress_baseline
+        watcher._progress_offset = state.progress_offset
+        return watcher
 
     def _checkin_prompt(
         self, *, total_turns: int, final_warning: bool, repeated_spawn: bool
@@ -216,7 +301,11 @@ class RunWatcher:
         return "\n".join(lines)
 
 
-def watcher_for(*, is_executor: bool, initial_turns: int = 0) -> RunWatcher:
-    """Build the watcher for one run role, seeded with turns a resume already spent."""
+def watcher_for(
+    *, is_executor: bool, initial_turns: int = 0, state: WatchState | None = None
+) -> RunWatcher:
+    """Build the watcher for one run role, from persisted state or a turn seed."""
     config = EXECUTOR_WATCH_CONFIG if is_executor else SUBAGENT_WATCH_CONFIG
+    if state is not None:
+        return RunWatcher.restore(config, is_subagent=not is_executor, state=state)
     return RunWatcher(config, is_subagent=not is_executor, initial_turns=initial_turns)

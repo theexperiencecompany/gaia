@@ -8,6 +8,7 @@ from app.agents.core.run_watcher import (
     RunWatcher,
     WatchAction,
     WatchConfig,
+    WatchState,
     WatchStats,
     spawn_fingerprint,
     watcher_for,
@@ -178,6 +179,82 @@ class TestSpawnFingerprint:
 
         assert decision.prompt == _prompt(10, _EXECUTOR_ENDING, _REPEATED_LINE)
         assert watcher.stats.spawns == 2
+
+
+class TestSnapshotRestore:
+    def test_a_snapshot_restores_the_same_extension_policy(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=5)
+        watcher.observe(turns=15, progress=8)
+        state = watcher.snapshot(invocation_progress=8)
+
+        restored = RunWatcher.restore(_CONFIG, is_subagent=False, state=state)
+        decision = restored.observe(turns=5, progress=1)
+
+        assert restored.stats.checkins == 2
+        assert restored.stats.turns == 20
+        assert decision.action is WatchAction.CHECK_IN
+        assert decision.reason == "turn_checkin"
+
+    def test_a_restored_no_progress_warning_still_wraps_up(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=3)
+        watcher.observe(turns=20, progress=3)
+        state = watcher.snapshot(invocation_progress=3)
+
+        restored = RunWatcher.restore(_CONFIG, is_subagent=False, state=state)
+        decision = restored.observe(turns=5, progress=0)
+
+        assert decision.action is WatchAction.WRAP_UP
+        assert decision.reason == "no_progress_after_checkin"
+
+    def test_state_round_trips_through_its_dict(self) -> None:
+        watcher = _watcher(initial_turns=7)
+        watcher.observe(turns=10, progress=4)
+        state = watcher.snapshot(invocation_progress=6)
+
+        parsed = WatchState.from_dict(state.to_dict())
+        assert parsed is not None
+        restored = RunWatcher.restore(_CONFIG, is_subagent=False, state=parsed)
+
+        assert restored.stats.turns == state.turns
+        assert restored.stats.checkins == state.checkins
+
+    def test_a_snapshot_carries_the_progress_baseline_and_offset(self) -> None:
+        watcher = _watcher()
+        watcher.observe(turns=10, progress=5)
+        watcher.observe(turns=15, progress=8)
+
+        state = watcher.snapshot(invocation_progress=8)
+
+        assert (state.progress_baseline, state.progress_offset) == (5, 8)
+
+    def test_a_restored_subagent_watcher_never_offers_delegation(self) -> None:
+        watcher = RunWatcher(_CONFIG, is_subagent=True)
+        watcher.observe(turns=10, progress=1)
+        restored = RunWatcher.restore(
+            _CONFIG, is_subagent=True, state=watcher.snapshot(invocation_progress=1)
+        )
+
+        decision = restored.observe(turns=10, progress=1)
+
+        assert decision.prompt is not None
+        assert "spawn_subagent" not in decision.prompt
+
+    def test_the_factory_restores_subagent_state_without_delegation(self) -> None:
+        watcher = RunWatcher(_CONFIG, is_subagent=True)
+        watcher.observe(turns=10, progress=1)
+        restored = watcher_for(is_executor=False, state=watcher.snapshot(invocation_progress=1))
+
+        decision = restored.observe(turns=10, progress=1)
+
+        assert decision.prompt is not None
+        assert "spawn_subagent" not in decision.prompt
+
+    def test_from_dict_rejects_corrupt_shapes(self) -> None:
+        assert WatchState.from_dict("not-a-dict") is None
+        assert WatchState.from_dict({}) is None
+        assert WatchState.from_dict({"turns": "x"}) is None
 
 
 class TestWatcherFor:

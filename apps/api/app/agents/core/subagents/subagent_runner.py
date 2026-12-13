@@ -5,6 +5,7 @@ from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from enum import Enum
+import json
 import time
 from typing import Any, TypedDict, cast
 from uuid import NAMESPACE_URL, uuid4, uuid5
@@ -40,7 +41,7 @@ from app.agents.core.graph_manager import (
 from app.agents.core.held_replies import HeldReplies
 from app.agents.core.interruption import record_interruption
 from app.agents.core.run_progress import StallSignal, stuck_cycle, turn_signature
-from app.agents.core.run_watcher import RunWatcher, WatchAction, watcher_for
+from app.agents.core.run_watcher import RunWatcher, WatchAction, WatchState, watcher_for
 from app.agents.core.stream_utils import extract_tool_entries_from_update
 from app.agents.core.subagents.registry import get_subagent_by_id
 from app.agents.llm.lane import AgentRole, dev_option
@@ -616,10 +617,16 @@ async def execute_subagent_stream(
         **({"subagent_id": subagent_id} if subagent_id else {}),
     }
     graph_config = cast(RunnableConfig, {**ctx.config, "configurable": run_configurable})
-    prior_turns = await _seeded_turns(ctx)
-    watcher = watcher_for(
-        is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, initial_turns=prior_turns
-    )
+    seeded_state = await _seeded_watch(ctx)
+    if seeded_state is not None:
+        watcher = watcher_for(
+            is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, state=seeded_state
+        )
+    else:
+        watcher = watcher_for(
+            is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID,
+            initial_turns=await _prior_turn_count(ctx) if ctx.initial_state is None else 0,
+        )
 
     # Labelled by integration id: per-call
     # uuids and user-made MCPs would each mint unbounded series.
@@ -638,7 +645,7 @@ async def execute_subagent_stream(
         raise
 
     watch_stats = watcher.stats
-    await _store_turns(ctx, watch_stats.turns)
+    await _store_watch(ctx, watcher, run.progress)
     if watch_stats.checkins or watch_stats.cut_reason:
         log.set(run_watch=watch_stats.as_dict())
 
@@ -725,52 +732,94 @@ async def _prior_turn_count(ctx: SubagentExecutionContext) -> int:
     return sum(1 for message in state.get("messages") or [] if isinstance(message, AIMessage))
 
 
-_RUN_TURNS_KEY = "run_turns:{root_request_id}"
+_RUN_TURNS_KEY = "run_turns:{thread_id}:{root_request_id}"
 _RUN_TURNS_TTL_SECONDS = 24 * 60 * 60
 
 
-async def _seeded_turns(ctx: SubagentExecutionContext) -> int:
-    """Return the turns this job already spent, from its persisted counter or checkpoint.
+def _watch_key(ctx: SubagentExecutionContext) -> str | None:
+    """Return this run's own counter key: its thread plus the turn's root id.
 
-    The persisted counter is scoped to the job's root id and unaffected by
-    transcript retention (shared threads, summarization); the checkpoint
-    count is the fallback for runs paused before counters existed.
+    Thread alone would leak across jobs sharing the executor thread; root id
+    alone would leak across sibling subagents of one turn. Together they
+    identify exactly one run across its pauses.
     """
-    root_request_id = AgentConfigurableView.model_validate(ctx.configurable).root_request_id
-    if isinstance(root_request_id, str) and redis_cache.client is not None:
-        try:
-            stored = await redis_cache.client.get(
-                _RUN_TURNS_KEY.format(root_request_id=root_request_id)
-            )
-        except Exception as exc:
-            log.warning(
-                f"{LogTag.AGENT} Could not read watcher turn seed",
-                error_type=type(exc).__name__,
-            )
-            stored = None
-        if stored is not None:
-            return int(stored)
-    if ctx.initial_state is None:
-        return await _prior_turn_count(ctx)
-    return 0
+    view = AgentConfigurableView.model_validate(ctx.configurable)
+    if isinstance(view.thread_id, str) and view.thread_id and isinstance(view.root_request_id, str):
+        return _RUN_TURNS_KEY.format(thread_id=view.thread_id, root_request_id=view.root_request_id)
+    return None
 
 
-async def _store_turns(ctx: SubagentExecutionContext, total_turns: int) -> None:
-    """Persist this job's spent turns so a pause continuation keeps its budget."""
-    root_request_id = AgentConfigurableView.model_validate(ctx.configurable).root_request_id
-    if not isinstance(root_request_id, str) or redis_cache.client is None or total_turns <= 0:
+async def _seeded_watch(ctx: SubagentExecutionContext) -> WatchState | None:
+    """Return this run's persisted watcher policy state, or None when none exists.
+
+    Persisted state is scoped to this run's thread-plus-root key and is
+    unaffected by transcript retention (shared threads, summarization).
+    """
+    key = _watch_key(ctx)
+    if key is None or redis_cache.client is None:
+        return None
+    try:
+        stored = await redis_cache.client.get(key)
+    except Exception as exc:
+        log.warning(
+            f"{LogTag.AGENT} Could not read watcher turn seed",
+            error_type=type(exc).__name__,
+        )
+        return None
+    if stored is None:
+        return None
+    try:
+        state = WatchState.from_dict(json.loads(stored))
+    except (TypeError, ValueError):
+        state = None
+    if state is None:
+        log.warning(f"{LogTag.AGENT} Persisted watcher state is unreadable; starting fresh")
+    return state
+
+
+async def _store_watch(
+    ctx: SubagentExecutionContext, watcher: RunWatcher, invocation_progress: int
+) -> None:
+    """Persist this run's watcher policy so a pause continuation keeps its budget."""
+    key = _watch_key(ctx)
+    if key is None or redis_cache.client is None:
+        return
+    state = watcher.snapshot(invocation_progress=invocation_progress)
+    if state.turns <= 0:
         return
     try:
-        await redis_cache.client.set(
-            _RUN_TURNS_KEY.format(root_request_id=root_request_id),
-            str(total_turns),
-            ex=_RUN_TURNS_TTL_SECONDS,
-        )
+        await redis_cache.client.set(key, json.dumps(state.to_dict()), ex=_RUN_TURNS_TTL_SECONDS)
     except Exception as exc:
         log.warning(
             f"{LogTag.AGENT} Could not store watcher turns",
             error_type=type(exc).__name__,
         )
+
+
+def _after_segment(
+    run: _StreamRun, watcher: RunWatcher, pending_prompt: str | None
+) -> tuple[SubagentInitialState | None, str | None, bool]:
+    """Rule the next segment's input after a step-limited segment.
+
+    A deferred check-in waits until no tool call is pending (new input would
+    discard it) and consumes no further slot while waiting; only the hard
+    cap ends that wait.
+    """
+    if pending_prompt is not None and not run.turn_continues:
+        return _checkin_state(pending_prompt), None, False
+    if pending_prompt is not None:
+        if watcher.at_hard_cap:
+            watcher.observe(turns=len(run.turns), progress=run.progress)  # pragma: no mutate
+            return None, pending_prompt, True  # pragma: no mutate
+        return None, pending_prompt, False
+    decision = watcher.observe(turns=len(run.turns), progress=run.progress)
+    if decision.action is WatchAction.WRAP_UP:
+        return None, None, True  # pragma: no mutate
+    if decision.action is WatchAction.CHECK_IN and decision.prompt:  # pragma: no mutate
+        if run.turn_continues:
+            return None, decision.prompt, False
+        return _checkin_state(decision.prompt), None, False
+    return None, None, False
 
 
 async def _drive_segments(
@@ -801,25 +850,9 @@ async def _drive_segments(
             stalled, run.signal = 0, None
         if stalled >= NO_PROGRESS_SEGMENTS:
             break
-        # A deferred check-in is delivered only once no tool call is pending:
-        # new input would discard the checkpoint's unfinished tool task, while
-        # a None resume runs it (and its result) first.
-        if pending_prompt is not None and not run.turn_continues:
-            graph_input = _checkin_state(pending_prompt)
-            pending_prompt = None
-            continue
-        decision = watcher.observe(turns=len(run.turns), progress=run.progress)
-        if decision.action is WatchAction.WRAP_UP:
+        graph_input, pending_prompt, wrap = _after_segment(run, watcher, pending_prompt)
+        if wrap:
             break
-        if decision.action is WatchAction.CHECK_IN and decision.prompt:  # pragma: no mutate
-            if run.turn_continues:
-                pending_prompt = decision.prompt
-                graph_input = None
-            else:
-                graph_input = _checkin_state(decision.prompt)
-        else:
-            # The checkpoint holds the run; a None input resumes it fresh.
-            graph_input = None
     winding_config = cast(
         RunnableConfig,
         {**config, "configurable": {**agent_configurable(config), "winding_down": True}},
