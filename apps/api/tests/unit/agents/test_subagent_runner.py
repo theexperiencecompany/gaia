@@ -2503,6 +2503,72 @@ class TestSegments:
         assert outcome.paused is True
         assert (outcome.spawns, outcome.checkins, outcome.segments) == (1, 1, 2)
 
+    async def test_the_inbox_desk_respawn_pattern_is_named_at_the_checkin(self) -> None:
+        """The production failure shape: a long sweep that re-delegates the same
+        sub-task in stronger words instead of finishing (the 60-minute trace)."""
+        spawns = [
+            (
+                "updates",
+                {
+                    "agent": {
+                        "messages": [
+                            AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {
+                                        "name": "spawn_subagent",
+                                        "args": {"task": "Review the Gmail Follow Ups audit"},
+                                        "id": "s1",
+                                    }
+                                ],
+                            )
+                        ]
+                    }
+                },
+            ),
+            (
+                "updates",
+                {
+                    "agent": {
+                        "messages": [
+                            AIMessage(
+                                content="",
+                                tool_calls=[
+                                    {
+                                        "name": "spawn_subagent",
+                                        "args": {
+                                            "task": "RETRY: review the gmail follow ups audit NOW"
+                                        },
+                                        "id": "s2",
+                                    }
+                                ],
+                            )
+                        ]
+                    }
+                },
+            ),
+        ]
+        graph = _SegmentedGraph(
+            ([*[_turn_event(i) for i in range(48)], *spawns, _tool_result(progress=True)], True),
+            ([_reply_turn_event(), _tool_result(progress=True)], True),
+            ([_reply("done")], False),
+        )
+
+        with patch(
+            "app.agents.core.subagents.subagent_runner.extract_tool_entries_from_update",
+            new_callable=AsyncMock,
+            return_value=[],
+        ):
+            outcome = await _run_segments(graph, integration_id=EXECUTOR_INTEGRATION_ID)
+
+        delivered = graph.calls[2][0]
+        assert isinstance(delivered, dict)
+        content = str(delivered["messages"][0].content)
+        assert "same sub-task more than once" in content
+        assert outcome.checkins == 1
+        assert outcome.spawns == 2
+        assert outcome.turns == 51
+
     async def test_a_deferred_checkin_waits_through_a_pending_segment(self) -> None:
         graph = _SegmentedGraph(
             ([_turn_event(0), _turn_event(1), _tool_result(progress=True)], True),
