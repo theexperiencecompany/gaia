@@ -37,8 +37,12 @@ def _doc(
 
 @pytest.fixture
 def mock_repo():
-    with patch(f"{MODULE}.user_integration_repository") as repo:
+    with (
+        patch(f"{MODULE}.user_integration_repository") as repo,
+        patch(f"{MODULE}.invalidate_user_integration_caches", new_callable=AsyncMock) as invalidate,
+    ):
         repo.record_verification = AsyncMock(return_value=True)
+        repo.invalidate_caches = invalidate
         yield repo
 
 
@@ -78,6 +82,7 @@ class TestVerifyComposio:
         mock_repo.record_verification.assert_awaited_once_with(
             USER_ID, "gmail", status=IntegrationStatus.CONNECTED
         )
+        mock_repo.invalidate_caches.assert_awaited_once_with(USER_ID)
 
     async def test_a_created_row_the_provider_denies_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("gmail", IntegrationStatus.CREATED))
@@ -417,4 +422,33 @@ class TestReconcile:
         assert verified == 0
         kwargs = mock_repo.list_unverified.await_args.kwargs
         assert kwargs["limit"] == 500
+        assert kwargs["exclude"] == []
         assert before - timedelta(hours=12) <= kwargs["before"] <= after - timedelta(hours=12)
+
+    async def test_failed_rows_do_not_starve_later_pages(self, mock_repo):
+        page1 = [
+            _doc("gmail", IntegrationStatus.CREATED),
+            _doc("slack", IntegrationStatus.CREATED),
+        ]
+        page2 = [
+            _doc("notion", IntegrationStatus.CREATED).model_copy(update={"user_id": "other-user"})
+        ]
+        pages = [page1, page2]
+        seen_excludes: list[list[tuple[str, str]]] = []
+
+        async def next_page(**kwargs):
+            seen_excludes.append(list(kwargs["exclude"]))
+            return pages.pop(0)
+
+        mock_repo.list_unverified = AsyncMock(side_effect=next_page)
+
+        async def flaky(user_id: str, integration_id: str) -> IntegrationStatus | None:
+            if integration_id in {"gmail", "slack"}:
+                raise RuntimeError("provider down")
+            return IntegrationStatus.CONNECTED
+
+        with patch(f"{MODULE}.verify_user_integration", side_effect=flaky):
+            verified = await reconcile_stale_integrations(limit=2)
+
+        assert verified == 1
+        assert seen_excludes[1] == [(USER_ID, "gmail"), (USER_ID, "slack")]

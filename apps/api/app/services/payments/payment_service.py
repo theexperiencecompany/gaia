@@ -346,10 +346,14 @@ class DodoPaymentService:
         auto-renewal promise. Dodo returns the updated subscription; the local
         row is synced with it.
         """
-        latest = await subscription_repository.get_latest_for_user(user_id)
-        if not latest or latest.status not in _CANCELLABLE_STATUSES:
+        # The ACTIVE subscription is the one renewing; the latest row may be a
+        # newer on-hold attempt beside an older active one. Fall back to the
+        # latest only when nothing is active (recovery states stay cancellable).
+        subscription = await subscription_repository.get_active_for_user(user_id) or (
+            await subscription_repository.get_latest_for_user(user_id)
+        )
+        if not subscription or subscription.status not in _CANCELLABLE_STATUSES:
             raise HTTPException(404, "No subscription to cancel")
-        subscription = latest
 
         if not subscription.dodo_subscription_id:
             raise HTTPException(400, "Subscription has no Dodo id to cancel")

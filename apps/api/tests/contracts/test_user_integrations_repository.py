@@ -656,3 +656,10 @@ class TestRecordVerification:
             before=datetime.now(UTC) - timedelta(hours=12), limit=1
         )
         assert [d.integration_id for d in bounded] == ["never"]
+
+        excluded = await repo.list_unverified(
+            before=datetime.now(UTC) - timedelta(hours=12),
+            limit=10,
+            exclude=[("u", "never"), ("u", "stale_old")],
+        )
+        assert [d.integration_id for d in excluded] == ["stale_new"]

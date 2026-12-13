@@ -28,11 +28,15 @@ from app.db.repositories.user_integrations import user_integration_repository
 from app.models.integration_models import UserIntegrationDocument
 from app.models.oauth_models import OAuthIntegration
 from app.services.composio.composio_service import get_composio_service
+from app.services.integrations.user_integrations import invalidate_user_integration_caches
 from app.services.mcp.mcp_token_store import MCPTokenStore
 from shared.py.wide_events import log
 
 #: How old a verification may be before the daily sweep re-checks it.
 STALE_AFTER = timedelta(hours=12)
+
+#: Page cap for one sweep drain (page size is the caller's limit).
+_SWEEP_MAX_PAGES = 10
 
 
 async def _composio_connected(user_id: str, providers: list[str]) -> dict[str, bool]:
@@ -111,6 +115,9 @@ async def verify_user_integration(user_id: str, integration_id: str) -> Integrat
     ):
         return status
     await user_integration_repository.record_verification(user_id, integration_id, status=status)
+    # Derived caches (OAUTH_STATUS, tool snapshots) are not repository-managed:
+    # bust them here or a promotion reads stale for up to their TTL.
+    await invalidate_user_integration_caches(user_id)
     return status
 
 
@@ -123,29 +130,36 @@ async def reconcile_stale_integrations(
     user's rows. Returns how many rows were verified.
     """
     before = datetime.now(UTC) - stale_after
-    rows = await user_integration_repository.list_unverified(before=before, limit=limit)
-    by_user: dict[str, list[str]] = {}
-    for row in rows:
-        by_user.setdefault(row.user_id, []).append(row.integration_id)
-
     verified = 0
-    for user_id, integration_ids in by_user.items():
-        for integration_id in integration_ids:
+    attempted: list[tuple[str, str]] = []
+    # Drain bounded pages, excluding rows already attempted this sweep: a row
+    # whose check keeps failing keeps its old timestamp and would otherwise
+    # refill the first page every day, starving every row behind it.
+    for _page in range(_SWEEP_MAX_PAGES):
+        rows = await user_integration_repository.list_unverified(
+            before=before, limit=limit, exclude=attempted
+        )
+        if not rows:
+            break
+        for row in rows:
+            attempted.append((row.user_id, row.integration_id))
             try:
-                if await verify_user_integration(user_id, integration_id) is not None:
+                if await verify_user_integration(row.user_id, row.integration_id) is not None:
                     verified += 1
             except Exception as e:
                 log.warning(
                     "Integration verification failed; row left as stored",
-                    integration_id=integration_id,
-                    user_id=user_id,
+                    integration_id=row.integration_id,
+                    user_id=row.user_id,
                     error_type=type(e).__name__,
                     error=str(e),
                 )
+        if len(rows) < limit:
+            break
     log.info(
         "Integration reconciliation sweep finished",
-        users=len(by_user),
-        rows=len(rows),
+        users=len({user_id for user_id, _ in attempted}),
+        rows=len(attempted),
         verified=verified,
     )
     return verified

@@ -201,20 +201,31 @@ class UserIntegrationsRepository(
         return doc is not None
 
     async def list_unverified(
-        self, *, before: datetime, limit: int
+        self,
+        *,
+        before: datetime,
+        limit: int,
+        exclude: Sequence[tuple[str, str]] = (),
     ) -> list[UserIntegrationDocument]:
         """Rows never verified or verified before the given horizon, oldest first.
 
-        Bounded sweep set for the daily reconciler across users; the
-        last_verified_at index serves the sort, never-verified rows first.
+        Bounded sweep set for the daily reconciler; the last_verified_at
+        index serves the sort, never-verified rows first. exclude carries
+        (user_id, integration_id) pairs already attempted this sweep.
         """
+        filter_: dict[str, object] = {
+            "$or": [
+                {"last_verified_at": None},
+                {"last_verified_at": {"$lt": before}},
+            ]
+        }
+        if exclude:
+            filter_["$nor"] = [
+                {"user_id": user_id, "integration_id": integration_id}
+                for user_id, integration_id in exclude
+            ]
         return await self._find(
-            {
-                "$or": [
-                    {"last_verified_at": None},
-                    {"last_verified_at": {"$lt": before}},
-                ]
-            },
+            filter_,
             sort=[("last_verified_at", 1)],
             limit=limit,
         )

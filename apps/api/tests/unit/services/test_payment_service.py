@@ -954,7 +954,10 @@ class TestCancelSubscription:
         assert mock_dodo_client.subscriptions.update.call_args == call(
             "sub_xyz789", cancel_at_next_billing_date=True
         )
-        mock_subscription_repository.get_latest_for_user.assert_awaited_once_with(FAKE_USER_ID)
+        assert mock_subscription_repository.get_active_for_user.await_args_list[0].args == (
+            FAKE_USER_ID,
+        )
+        mock_subscription_repository.get_latest_for_user.assert_not_awaited()
         event = apply_event.await_args.args[0]
         assert event.kind is SubscriptionEventKind.CANCELLED
         assert event.data.subscription_id == "sub_xyz789"
@@ -1082,6 +1085,40 @@ class TestCancelSubscription:
         )
         assert result.status == SubscriptionStatus.ON_HOLD
         assert result.latest_subscription is held
+
+    async def test_an_active_subscription_is_cancelled_before_a_newer_held_one(
+        self,
+        payment_service,
+        mock_subscription_repository,
+        mock_plan_repository,
+        mock_redis_cache,
+        mock_dodo_client,
+    ):
+        """Older active A beside newer on-hold B: cancellation must target A, the one still renewing."""
+        held = SubscriptionDocument(
+            id="s2",
+            dodo_subscription_id="sub_held",
+            user_id=FAKE_USER_ID,
+            product_id="prod_m",
+            status="on_hold",
+        )
+        mock_subscription_repository.get_active_for_user = AsyncMock(
+            return_value=SAMPLE_SUBSCRIPTION
+        )
+        mock_subscription_repository.get_latest_for_user = AsyncMock(return_value=held)
+        mock_dodo_client.subscriptions = MagicMock()
+        mock_dodo_client.subscriptions.update = MagicMock(
+            return_value=self._dodo_subscription(status="active")
+        )
+        applied = SubscriptionEventResult(SubscriptionEventOutcome.APPLIED, FAKE_USER_ID)
+
+        with patch(f"{SERVICE_MODULE}.apply_subscription_event", AsyncMock(return_value=applied)):
+            await payment_service.cancel_subscription(FAKE_USER_ID)
+
+        assert mock_dodo_client.subscriptions.update.call_args == call(
+            SAMPLE_SUBSCRIPTION.dodo_subscription_id, cancel_at_next_billing_date=True
+        )
+        mock_subscription_repository.get_latest_for_user.assert_not_awaited()
 
     async def test_a_terminal_latest_subscription_cannot_cancel(
         self,

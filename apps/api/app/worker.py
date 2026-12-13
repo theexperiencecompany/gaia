@@ -110,10 +110,9 @@ _reactivate_user = func(
     arq_task(reactivate_user_task), name=REACTIVATE_USER_TASK, max_tries=REACTIVATE_USER_MAX_TRIES
 )
 _process_workflow_generation_task = arq_task(process_workflow_generation_task)
-# max_tries=1: the worker already notifies and re-arms on failure; blind ARQ
-# retries re-fire event-triggered workflows and duplicate their side effects
-# (the duplicate Google Docs case). The doc-create claim covers the rest.
-_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=1)
+# max_tries=2: one crash redelivery (admission + batch drain dedupe it);
+# in-body failures never raise, so attempt 2 only follows process loss.
+_execute_workflow_by_id = func(arq_task(execute_workflow_by_id), max_tries=2)
 _regenerate_workflow_steps = arq_task(regenerate_workflow_steps)
 _generate_workflow_steps = arq_task(generate_workflow_steps)
 _process_gmail_emails_to_memory = arq_task(process_gmail_emails_to_memory)
