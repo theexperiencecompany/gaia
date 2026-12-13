@@ -9,7 +9,7 @@ _bulk_set / _bulk_delete; every read returns a typed model.
 """
 
 from collections.abc import Collection, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import re
 from typing import Literal
 
@@ -906,6 +906,125 @@ class TodosRepository(CachedUserScopedRepository[TodoDocument, TodoUpdate]):
         )
         return released > 0
 
+    async def claim_subscription_repeat(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        subject: str,
+        now: datetime,
+        holds_off: timedelta,
+    ) -> bool:
+        """Stamp the watch's fire for subject unless one is within holds_off; False when it is held off.
+
+        One atomic update, so two concurrent events about one subject never both claim it.
+        """
+        claim = f"repeat_claims.{subject}"
+        cutoff = now - holds_off
+        # Pruned before the claim: this call reports the slot it takes, so a failure here
+        # must leave none behind — a stranded claim holds off the subject for the window
+        # with no token to release it.
+        await self._prune_repeat_claims(
+            todo_id,
+            user_id=user_id,
+            subscription_id=subscription_id,
+            cutoff=cutoff,
+        )
+        claimed = await self._apply_raw_update_unfetched(
+            self._scoped_filter(todo_id, user_id),
+            {"$set": {f"trigger_subscriptions.$[watch].{claim}": now}},
+            extra_filter={
+                "trigger_subscriptions": {
+                    "$elemMatch": {
+                        "id": subscription_id,
+                        # Pruned above at this same cutoff, so any claim still here is inside the hold.
+                        claim: {"$exists": False},
+                    }
+                }
+            },
+            array_filters=[{"watch.id": subscription_id}],
+        )
+        return claimed > 0
+
+    async def release_subscription_repeat(
+        self,
+        todo_id: str,
+        *,
+        user_id: str,
+        subscription_id: str,
+        subject: str,
+        claimed_at: datetime,
+    ) -> bool:
+        """Give back the repeat claim one event took, if it is still that event's; False once another owns it."""
+        claim = f"repeat_claims.{subject}"
+        # pragma: no mutate start — $unset ignores its value
+        unset = {f"trigger_subscriptions.$[watch].{claim}": ""}
+        # pragma: no mutate end
+        released = await self._apply_raw_update_unfetched(
+            self._scoped_filter(todo_id, user_id),
+            {"$unset": unset},
+            extra_filter={
+                "trigger_subscriptions": {"$elemMatch": {"id": subscription_id, claim: claimed_at}}
+            },
+            array_filters=[{"watch.id": subscription_id}],
+        )
+        return released > 0
+
+    async def _prune_repeat_claims(
+        self, todo_id: str, *, user_id: str, subscription_id: str, cutoff: datetime
+    ) -> None:
+        """Delete one watch's repeat claims stamped at or before cutoff, in one write.
+
+        A pipeline update so the map is rebuilt from its own current contents: values a
+        concurrent event stamped are newer than cutoff and survive.
+        """
+        await self._apply_pipeline_update(
+            self._scoped_filter(todo_id, user_id),
+            [
+                {
+                    # No updated_at: pruning runs on every claim attempt, held ones included,
+                    # and stamping it would read as fresh activity on the todo.
+                    "$set": {
+                        "trigger_subscriptions": {
+                            "$map": {
+                                "input": "$trigger_subscriptions",
+                                "as": "watch",
+                                "in": {
+                                    "$cond": [
+                                        {"$eq": ["$$watch.id", subscription_id]},
+                                        {
+                                            "$mergeObjects": [
+                                                "$$watch",
+                                                {
+                                                    "repeat_claims": {
+                                                        "$arrayToObject": {
+                                                            "$filter": {
+                                                                "input": {
+                                                                    "$objectToArray": (
+                                                                        "$$watch.repeat_claims"
+                                                                    )
+                                                                },
+                                                                "as": "claim",
+                                                                "cond": {
+                                                                    "$gt": ["$$claim.v", cutoff]
+                                                                },
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                            ]
+                                        },
+                                        "$$watch",
+                                    ]
+                                },
+                            }
+                        },
+                    }
+                }
+            ],
+        )
+
     async def pause_trigger_subscriptions(
         self, todo_id: str, *, user_id: str, subscription_ids: Collection[str]
     ) -> TodoDocument | None:
@@ -1064,6 +1183,16 @@ def _same_active_watch(watch: str, subscription: TriggerSubscription) -> dict[st
             {"$eq": [f"{watch}.action", {"$literal": subscription.action.value}]},
             {"$eq": [f"{watch}.match", {"$literal": subscription.match.value}]},
             {"$eq": [f"{watch}.cooldown_seconds", subscription.cooldown_seconds]},
+            {
+                "$eq": [
+                    {"$ifNull": [f"{watch}.repeat_cooldown", None]},
+                    {
+                        "$literal": repeat.model_dump()
+                        if (repeat := subscription.repeat_cooldown)
+                        else None
+                    },
+                ]
+            },
             {"$eq": [f"{watch}.status", TriggerSubscriptionStatus.ACTIVE.value]},
             {
                 "$setEquals": [

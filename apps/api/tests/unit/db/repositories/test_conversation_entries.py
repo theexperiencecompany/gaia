@@ -119,6 +119,21 @@ def test_the_current_state_is_the_stored_fold_at_the_log_head() -> None:
     assert current_state(empty) == EMPTY_LOG_STATE.model_copy(update={"head": 0})
 
 
+def test_a_state_stored_with_the_retired_amended_approvals_still_reads() -> None:
+    stored = {
+        **EMPTY_LOG_STATE.model_dump(mode="json"),
+        "stopped_through": 3,
+        "amended_approvals": [{"seq": 2, "approval_id": "ap1"}],
+    }
+    head = ConversationHead.model_validate(
+        {"conversation_id": "c1", "user_id": "u1", "log_head": 4, "state": stored}
+    )
+    assert current_state(head) == EMPTY_LOG_STATE.model_copy(
+        update={"head": 4, "stopped_through": 3}
+    )
+    assert "amended_approvals" not in current_state(head).model_dump(mode="json")
+
+
 def _copy(revision: int | None) -> StoredEntry:
     return StoredEntry(conversation_id="c1", user_id="u1", seq=1, id="m1", revision=revision)
 

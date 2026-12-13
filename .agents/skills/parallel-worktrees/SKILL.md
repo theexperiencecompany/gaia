@@ -111,7 +111,7 @@ bot's `dev` target serves its health/webhook server on this worktree's
 ## Own database, Redis and vhost per worktree
 
 Each linked worktree writes to its own Mongo database, Redis and RabbitMQ vhost,
-so two worktrees can run `mise e2e:web` or two sim stacks at once without wiping
+so two worktrees can run `mise e2e:agentic` or two sim stacks at once without wiping
 each other's seeded user or taking each other's ARQ jobs. Still shared: Postgres
 (LangGraph checkpoints and vectors, keyed by thread and user). Drop a worktree's database with `mise run sim:down --purge`.
 

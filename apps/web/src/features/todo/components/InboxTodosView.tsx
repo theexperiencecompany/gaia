@@ -18,6 +18,7 @@ import type { CardAction } from "@/features/chat/components/interface/BaseCardVi
 import BaseCardView from "@/features/chat/components/interface/BaseCardView";
 import TodoItem from "@/features/todo/components/TodoItem";
 import { useTodoData } from "@/features/todo/hooks/useTodoData";
+import { changesListMembership } from "@/features/todo/utils/listMembership";
 import { useAppendToInput } from "@/stores/composerStore";
 import { useTodoStore } from "@/stores/todoStore";
 import type { Todo, TodoUpdate } from "@/types/features/todoTypes";
@@ -47,15 +48,18 @@ const InboxTodosView: React.FC<InboxTodosViewProps> = memo(({ onRefresh }) => {
 
   const updateTodoRef = useRef(updateTodo);
   const deleteTodoRef = useRef(deleteTodo);
+  const refreshRef = useRef(refresh);
   useEffect(() => {
     updateTodoRef.current = updateTodo;
     deleteTodoRef.current = deleteTodo;
+    refreshRef.current = refresh;
   });
 
   const handleTodoUpdate = useCallback(
     async (todoId: string, updates: TodoUpdate) => {
       try {
         await updateTodoRef.current(todoId, updates);
+        if (changesListMembership(updates)) await refreshRef.current();
       } catch (error) {
         console.error("Failed to update todo:", error);
       }

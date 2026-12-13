@@ -28,7 +28,6 @@ from app.models.conversation_log_models import (
 from app.models.work_cancel_models import WorkCancelled
 from app.services.analytics_service import capture
 from app.services.conversation.ack import decide_reaction
-from app.services.conversation.approval_replies import HilApprovalReplies
 from app.services.conversation.bot_wake import BotWakingFrames
 from app.services.conversation.comms_runner import CommsGraphRunner
 from app.services.conversation.comms_turn import build_comms_turn
@@ -38,6 +37,7 @@ from app.services.conversation.ports import ConversationAnalyticsEvent, Frames, 
 from app.services.conversation.runtime import runtime_ports
 from app.services.conversation.step import advance, fold_history
 from app.services.hil.ledger_decide import cancel_ledger_approvals
+from app.services.hil.open_items import answer_plain_reply
 from app.services.workflow.thread_reset import reset_workflow_threads
 from app.utils.artifact_utils import FILE_LINKS
 from app.utils.background_tasks import spawn_background_task
@@ -231,7 +231,7 @@ def build_runtime_ports() -> RuntimePorts:
         ),
         frames=frames,
         effects=RuntimeEffects(log, frames, runtime_ports),
-        approvals=HilApprovalReplies(),
+        approvals=answer_plain_reply,
         analytics=PostHogTurnAnalytics(),
         clock=_now,
         tick=_tick,

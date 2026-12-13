@@ -12,7 +12,7 @@ Run the tests for the code you changed, not the whole suite. The full suites are
 | --- | --- |
 | API code (`apps/api`) | `mise test:one tests/unit/path/test_x.py [more files]`, paths relative to `apps/api/` |
 | Web app (`apps/web`) | `nx test web` |
-| A user-facing web flow | `mise e2e:web`, with `mise dev --sim` running in another terminal |
+| A user-facing web flow | `mise e2e:agentic`, with `mise dev --sim` running in another terminal |
 | Bots (`apps/bots`) | `mise test:bots` |
 | The `gaia` CLI (`packages/cli`) | `mise test:cli` |
 | Shared TypeScript (`libs/shared/ts`) | `nx test shared-typescript` |
@@ -20,7 +20,7 @@ Run the tests for the code you changed, not the whole suite. The full suites are
 
 **Why `mise test:one` and not plain `pytest`.** It runs pytest exactly as CI does: the same markers, the same default filter and the same timeout, but on one process. Running the full API suite starts several worker processes that each load the whole app, which can exhaust a laptop's memory.
 
-TypeScript tests use [Vitest](https://vitest.dev). Web end-to-end tests use [Playwright](https://playwright.dev) and drive a real browser against your running stack. Set `E2E_SIM=1` to include the scripted-chat test.
+TypeScript tests use [Vitest](https://vitest.dev). Web end-to-end tests use [e2e](https://e2e.com) and drive a real browser against your running stack. Start `mise dev --sim` and run `mise e2e:agentic`; the task enables the scripted-chat flows and leaves the merge-queue screen suite and the credential-gated payments out.
 
 ## The API test tiers
 

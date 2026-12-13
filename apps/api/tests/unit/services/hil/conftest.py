@@ -265,22 +265,6 @@ def account_gated_request(account: str = GATED_ACCOUNT) -> ToolCallRequest:
     return gated_request(name=EXECUTE_TOOL_NAME, args=proxy_args)
 
 
-def jev_reply_body(*verdicts: tuple[str, float]) -> dict[str, Any]:
-    """Build a Decisions body answering action_1..N, one (choice, confidence) each."""
-    return {
-        "answers": {
-            f"action_{number}": {
-                "type": "choice",
-                "choice": choice,
-                "confidence": confidence,
-                "probabilities": {choice: confidence},
-            }
-            for number, (choice, confidence) in enumerate(verdicts, start=1)
-        },
-        "usage": {"input_tokens": 400, "output_tokens": 40},
-    }
-
-
 @contextmanager
 def serve_jev(answer: dict[str, Any] | Exception) -> Iterator[AsyncMock]:
     """Serve one Decisions answer (or raise it) with a key configured; yields the client."""

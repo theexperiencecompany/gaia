@@ -65,7 +65,6 @@ node_modules/
 **/playwright-report/
 **/.playwright/
 **/blob-report/
-apps/web/e2e/visual/.baseline/
 **/playwright/.cache/
 
 # next.js
@@ -211,3 +210,6 @@ apps/api/.test-impact/
 apps/api/.grimp_cache/
 
 .nx/migrate-runs
+# e2e run output; the replay cache is committed so CI replays recorded agent steps.
+.e2e/*
+!.e2e/cache/

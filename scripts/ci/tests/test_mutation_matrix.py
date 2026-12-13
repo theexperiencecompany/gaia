@@ -698,11 +698,11 @@ def untouched(value):
 def test_the_mutant_estimate_counts_only_changed_lines_inside_functions() -> None:
     # Compare on line 5; Return, BinOp and Constant on line 6; Return on line 7.
     # The module-level constant is no mutmut target, and line 11 is unchanged.
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == 5
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 7]]) == {5: 1, 6: 3, 7: 1}
 
 
 def test_a_diff_touching_no_function_estimates_no_mutants() -> None:
-    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == 0
+    assert mm.estimate_mutants(ESTIMATE_SOURCE, [[1, 1]]) == {}
 
 
 MIXED_SOURCE = """\

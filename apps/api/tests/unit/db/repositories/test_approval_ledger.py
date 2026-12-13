@@ -224,6 +224,25 @@ class TestSettle:
 
 
 @pytest.mark.unit
+class TestAmendArgs:
+    async def test_a_pending_rows_args_become_the_edit_and_bump_version(
+        self, repo: ApprovalLedgerRepository, collection: MagicMock
+    ) -> None:
+        assert await repo.amend_args("ap_1", {"title": "Evening digest"}) is True
+
+        flt, update = collection.update_one.await_args.args
+        assert flt == {"approval_id": "ap_1", "outcome": {"$type": "null"}}
+        assert update == {"$set": {"args": {"title": "Evening digest"}}, "$inc": {"v": 1}}
+
+    async def test_a_decided_row_keeps_its_args_and_says_so(
+        self, repo: ApprovalLedgerRepository, collection: MagicMock
+    ) -> None:
+        collection.update_one = AsyncMock(return_value=MagicMock(modified_count=0))
+
+        assert await repo.amend_args("ap_1", {"title": "Evening digest"}) is False
+
+
+@pytest.mark.unit
 class TestFinishAction:
     async def test_an_executing_action_takes_its_result_and_bumps_version(
         self, repo: ApprovalLedgerRepository, collection: MagicMock

@@ -23,6 +23,7 @@ import pytest
 
 from app.constants.integrations import IntegrationStatus
 from app.constants.user_activity import ActivityStatus
+from app.db.repositories.user_integrations import ConnectTransition
 from app.models.integration_models import UserIntegrationDocument
 from app.models.user_models import UserDocument
 from app.services.integrations import user_integrations
@@ -429,6 +430,7 @@ async def test_custom_and_platform_records_reconcile_independently():
 async def test_connect_schedules_sync():
     repo = MagicMock()
     repo.set_status = AsyncMock(return_value=True)
+    repo.mark_connected = AsyncMock(return_value=ConnectTransition(True, False))
     with (
         patch(f"{USTATUS}.user_integration_repository", repo),
         patch(f"{USTATUS}.websocket_manager", announce=AsyncMock()),

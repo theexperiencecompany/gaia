@@ -111,7 +111,6 @@ from app.models.brief_settings_models import BriefingSchedule
 from app.models.conversation_log_models import (
     ApprovalDecided,
     LoggedEntry,
-    TodoReportForm,
     TodoWoke,
 )
 from app.models.hil_models import ApprovalLedgerDocument
@@ -325,7 +324,6 @@ def _asked_run() -> FinishedTodoRun:
         user_id=OWNER_ID,
         conversation_id=TODO_CHAT_ID,
         trigger_type=TriggerType.SCHEDULED_TODO,
-        report_form=TodoReportForm.WRITE_UP,
         result_text="Share the Hospitality Program Tasks database with GAIA?",
         write_up="Can you share the Hospitality Program Tasks database with GAIA?",
         reply=ReplyOutcome.ANSWERED,
@@ -2146,7 +2144,6 @@ class TestExecuteTodoWithRetrySuccess:
             user_id=OWNER_ID,
             conversation_id="conv-1",
             trigger_type=TriggerType.SCHEDULED_TODO,
-            report_form=TodoReportForm.WRITE_UP,
             result_text="Checked.",
             write_up="Checked.",
             reply=ReplyOutcome.ANSWERED,
@@ -4214,7 +4211,6 @@ class TestExecuteOnExecutor:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
         assert "Execute the following scheduled task: Check the deploy" in request.task
         assert "Details: verify staging" in request.task
         assert "Canvas (canvas.md):\n## Current State\nall good" in request.task
@@ -4410,6 +4406,14 @@ class TestExecuteOnExecutor:
 
         task = run.await_args.args[0].task
         assert todo_prompts.INBOX_DESK_QUIET_HOURS_NOTE.format(local_time="23:00") in task
+
+    @pytest.mark.parametrize("reads_only_from_apps", [True, False])
+    async def test_a_todo_that_reads_only_from_apps_runs_held_to_reads(
+        self, reads_only_from_apps: bool
+    ) -> None:
+        await self._execute(_doc(reads_only_from_apps=reads_only_from_apps))
+
+        assert self._request().apps_read_only is reads_only_from_apps
 
     async def test_the_run_reads_the_quiet_hours_of_the_todos_owner(
         self, quiet_hours: AsyncMock
@@ -4864,7 +4868,6 @@ class TestResumeTrackedTodo:
             "Check the deploy",
             ProactiveMessageClass.ROUTINE,
         )
-        assert run.report_form is TodoReportForm.WRITE_UP
 
     async def test_a_resume_says_the_approval_woke_it(self) -> None:
         run = await self._resume(_ResumeJob("conv-parked", "Send briefing"))

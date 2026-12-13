@@ -4,7 +4,7 @@ How todos, subscriptions, conditions, and creation outcomes render as the
 model-facing strings the @tool entry points in tracked_todo_tools return.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from app.agents.tools.tracked_todo_fields import format_first_fire_note
@@ -16,9 +16,11 @@ from app.constants.todos import (
 from app.models.todo_models import TodoDocument, TrackedTodoCreation
 from app.models.trigger_subscription_models import (
     OPERATORS_BY_FIELD_TYPE,
+    REPEAT_COOLDOWN_MAX_SECONDS,
     ConditionArgs,
     ConditionMatch,
     ConditionOperator,
+    RepeatCooldown,
     SubscriptionAction,
     SubscriptionCondition,
     TriggerSubscription,
@@ -244,6 +246,18 @@ def parse_match(match: str) -> ConditionMatch | None:
         return ConditionMatch(match.strip().lower())
     except ValueError:
         return None
+
+
+def repeat_cooldown_of(fields: list[str] | None, hours: int | None) -> RepeatCooldown | str | None:
+    """Turn the tool's repeat args into a cooldown, or say why they do not make one."""
+    if not fields and hours is None:
+        return None
+    if not fields or hours is None or hours < 1:
+        return "ignore_repeats_of and ignore_repeats_for_hours (at least 1) go together."
+    max_hours = REPEAT_COOLDOWN_MAX_SECONDS // 3600
+    if hours > max_hours:
+        return f"ignore_repeats_for_hours must be between 1 and {max_hours}."
+    return RepeatCooldown(key_fields=fields, seconds=int(timedelta(hours=hours).total_seconds()))
 
 
 def parse_conditions(

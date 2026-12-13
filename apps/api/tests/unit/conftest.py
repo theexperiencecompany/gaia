@@ -294,13 +294,8 @@ def _no_open_question() -> Iterator[None]:
             create=True,
         ),
         patch(
-            "app.services.conversation.approval_replies.answer_from_bot_reply",
-            AsyncMock(return_value=None),
-            create=True,
-        ),
-        patch(
-            "app.services.conversation.approval_replies.awaits_bot_answer",
-            AsyncMock(return_value=False),
+            "app.services.question_service.questions_sent_to",
+            AsyncMock(return_value=[]),
             create=True,
         ),
     ):

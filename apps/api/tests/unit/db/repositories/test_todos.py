@@ -99,6 +99,19 @@ async def test_a_reopen_write_is_filtered_to_the_users_todo_still_completed() ->
     invalidate.assert_awaited_once_with("u1")
 
 
+async def test_pruning_repeat_claims_never_touches_updated_at() -> None:
+    with patch.object(todo_repository, "_apply_pipeline_update", AsyncMock()) as apply:
+        await todo_repository._prune_repeat_claims(
+            TODO_ID,
+            user_id="u1",
+            subscription_id="watch-1",
+            cutoff=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+
+    pipeline = apply.await_args.args[1]
+    assert set(pipeline[0]["$set"]) == {"trigger_subscriptions"}
+
+
 async def test_a_reopen_write_that_matches_nothing_returns_none() -> None:
     collection = MagicMock()
     collection.find_one_and_update = AsyncMock(return_value=None)

@@ -32,7 +32,6 @@ from app.agents.core.background.todo_run_delivery import (
     FinishedTodoRun,
     finish_todo_run,
     hand_unfinished_run_to_job,
-    report_form_of,
     report_unfinished_run,
 )
 from app.agents.prompts.wait_prompts import question_answered_brief
@@ -929,7 +928,6 @@ def _todo_run(
         trigger_type=trigger_type,
         runs_once=doc.runs_once,
         wake=wake,
-        report_form=report_form_of(doc),
         attribution=current_analytics_context().attribution,
         message_class=message_class,
     )
@@ -980,6 +978,7 @@ async def _execute_on_executor(
                 task=task,
                 conversation_id=conversation_id,
                 fresh_thread=answered is None,
+                apps_read_only=doc.reads_only_from_apps,
                 on_started=partial(
                     record_todo_activity,
                     todo_id,
@@ -1150,6 +1149,7 @@ async def _resume_holding_lock(
                 task=approval_ticket(row, decision),
                 conversation_id=conversation_id,
                 fresh_thread=False,
+                apps_read_only=doc.reads_only_from_apps,
             )
         )
         return f"resumed:{todo_id}"

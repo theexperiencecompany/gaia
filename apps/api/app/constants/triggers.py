@@ -23,3 +23,10 @@ PER_EMAIL_TRIGGER_NAMES: Final = frozenset(
 # One workflow run per real-world occurrence (e.g. a meeting seen on several calendars).
 TRIGGER_OCCURRENCE_KEY: Final = "trigger_occurrence:{workflow_id}:{occurrence}"
 TRIGGER_OCCURRENCE_TTL_SECONDS: Final = 24 * 60 * 60
+
+# A user's app account signed in (first time or back after a disconnect); GAIA emits it itself.
+INTEGRATION_CONNECTED_TRIGGER: Final = "integration_connected"
+# Subscribable events GAIA emits itself: no Composio trigger stands behind them.
+GAIA_EVENT_TRIGGERS: Final = frozenset({INTEGRATION_CONNECTED_TRIGGER})
+# The ARQ task that fans a fired trigger out to the todos subscribed to it.
+DISPATCH_TODO_SUBSCRIPTIONS_TASK: Final = "dispatch_todo_subscriptions"

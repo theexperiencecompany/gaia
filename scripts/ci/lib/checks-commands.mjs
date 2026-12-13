@@ -451,6 +451,7 @@ function typesFiles(args) {
     "libs/**/*.tsx",
     "packages/**/*.ts",
     "packages/**/*.tsx",
+    "tests/**/*.ts",
   ]);
 }
 

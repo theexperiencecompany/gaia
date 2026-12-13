@@ -1,4 +1,4 @@
-"""A question to the user: kept as its owner's wait under a short number, closed once, and its answer resuming the run."""
+"""A question to the user: kept as its owner's wait, closed once, and its answer resuming the run."""
 
 from __future__ import annotations
 
@@ -48,7 +48,6 @@ def _question(
     waiter: WaiterKind = WaiterKind.TODO,
     waiter_id: str = "todo-1",
     subject_id: str = "todo-chat",
-    number: int | None = 1,
 ) -> WaitDocument:
     return WaitDocument(
         id=wait_id,
@@ -59,7 +58,6 @@ def _question(
         waiter=waiter,
         waiter_id=waiter_id,
         created_at=asked_at,
-        number=number,
     )
 
 
@@ -67,7 +65,6 @@ class TestAsking:
     async def test_the_question_is_kept_for_the_runs_owner_in_its_chat(self) -> None:
         kept = _question()
         with (
-            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=[])),
             patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=kept)) as keep,
             patch(f"{MODULE}.capture") as capture,
         ):
@@ -82,30 +79,9 @@ class TestAsking:
                 waiter=WaiterKind.TODO,
                 waiter_id="todo-1",
             ),
-            WaitUpdate(subject_name="Which database?", stream_id="stream-1", number=1),
+            WaitUpdate(subject_name="Which database?", stream_id="stream-1"),
         )
         capture.assert_called_once_with(UserId(USER), QuestionAsked(waiter="todo"))
-
-    async def test_it_takes_the_lowest_number_no_other_open_question_holds(self) -> None:
-        others = [
-            _question("w1", number=1, waiter_id="todo-9", subject_id="chat-9"),
-            _question("w3", number=3, waiter_id="todo-8", subject_id="chat-8"),
-            # The same todo still waits in another chat: that number stays taken.
-            _question("w2", number=2, subject_id="older-chat"),
-            # Another waiter's question in the same chat keeps its number.
-            _question("w4", number=4, waiter=WaiterKind.WORKFLOW, waiter_id="wf-1"),
-            # The same todo asking again in its chat keeps no number of its own from before.
-            _question("w5", number=5),
-        ]
-        with (
-            patch(f"{MODULE}.wait_repository.find_open", AsyncMock(return_value=others)) as found,
-            patch(f"{MODULE}.wait_repository.keep", AsyncMock(return_value=_question())) as keep,
-            patch(f"{MODULE}.capture"),
-        ):
-            await ask_question(TODO_RUN, USER, "Which database?")
-
-        found.assert_awaited_once_with(USER, QUESTION)
-        assert keep.await_args.args[1].number == 5
 
     async def test_a_run_speaking_for_nobody_cannot_ask(self) -> None:
         nobody = AgentConfigurableView(conversation_id="bg-conv", execution_mode="background")
