@@ -257,9 +257,7 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(
-    pg_engine: AsyncEngine, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
-) -> AsyncIterator[AuthenticatedUser]:
+async def owner(pg_engine: AsyncEngine, test_app: FastAPI) -> AsyncIterator[AuthenticatedUser]:
     """Sign the HTTP client in as a just-signed-up user of this test's own.
 
     Every xdist worker shares one database, so a fixed id would let another test's teardown delete
@@ -276,9 +274,18 @@ async def owner(
             created_at=datetime.now(UTC),
         )
     )
-    monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: user)
-    yield user
-    await user_repository.delete(user.user_id)
+
+    overrides = test_app.dependency_overrides
+    previous = overrides.get(get_current_user)
+    overrides[get_current_user] = lambda: user
+    try:
+        yield user
+    finally:
+        if previous is None:
+            overrides.pop(get_current_user, None)
+        else:
+            overrides[get_current_user] = previous
+        await user_repository.delete(user.user_id)
 
 
 @pytest.fixture
