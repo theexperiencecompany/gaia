@@ -19,7 +19,7 @@ from langchain.agents.middleware.types import (
 )
 from langchain.tools import InjectedToolCallId
 from langchain_core.language_models import LanguageModelLike
-from langchain_core.messages import AnyMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool, tool
 from langgraph.errors import GraphBubbleUp
@@ -45,6 +45,8 @@ from app.agents.prompts.spawn_subagent_prompts import (
 )
 from app.agents.tools.core.tool_runtime_config import ToolRuntimeConfig
 from app.agents.workspace.offload import read_offload
+from app.agents.workspace.skill_loader import skills_by_subagent
+from app.agents.workspace.system_docs import integration_skills_block
 from app.constants.agents import LARGE_TOOL_RESULT_CHARS
 from app.constants.general import SPAWN_AGENT_NAME, SPAWN_THREAD_PREFIX
 from app.constants.llm import SPAWN_SEGMENT_STEPS
@@ -110,6 +112,23 @@ class SubagentMiddlewareConfig:
     #: activation, where the parent binds an integration in its own turn and
     #: delegates the work here; off otherwise, keeping the lean spawn start.
     inherit_parent_tools: bool = False
+
+
+def _spawn_skill_ids(task: str, inherited_tool_names: Sequence[str]) -> list[str]:
+    """Integrations whose skills index this spawn plausibly needs, capped at three.
+
+    Matched by the task naming the integration or by inherited tools it owns;
+    the index (names + triggers) rides along while full skill bodies stay
+    on-demand reads, so unrelated spawns pay nothing.
+    """
+    task_lower = task.lower()
+    inherited_upper = [name.upper() for name in inherited_tool_names]
+    return [
+        subagent_id
+        for subagent_id in sorted(skills_by_subagent())
+        if subagent_id in task_lower
+        or any(name.startswith(f"{subagent_id.upper()}_") for name in inherited_upper)
+    ][:3]
 
 
 def _with_spawn_hint(message: ToolMessage) -> ToolMessage | None:
@@ -326,6 +345,13 @@ class SubagentMiddleware(AgentMiddleware[SubagentState, Any]):
                 retrieval_query=task,
             ),
         )
+
+        skill_messages = [
+            HumanMessage(content=block)
+            for skill_id in _spawn_skill_ids(task, inherited)
+            if (block := integration_skills_block(skill_id))
+        ]
+        messages = [*messages, *skill_messages]
 
         return SubagentExecutionContext(
             subagent_graph=graph,

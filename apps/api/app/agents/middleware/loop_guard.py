@@ -36,12 +36,14 @@ from app.constants.llm import (
     CODING_TOOL_NAMES,
     LOOP_GUARD_MAX_TRACKED_RUNS,
     LOOP_GUARD_PROGRESS_KWARG,
+    LOOP_GUARD_REUSE_REPEAT,
     LOOP_GUARD_REUSED_NOTE,
     LOOP_GUARD_SAME_RESULT_SIGNAL,
     LOOP_GUARD_SIGNAL_KWARG,
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
+    LOOP_GUARD_UNCHANGED_NOTE,
     LOOP_GUARD_WARN_IDENTICAL,
     LOOP_GUARD_WARN_REPEAT,
     LOOP_GUARD_WARN_SAME_TOOL,
@@ -54,6 +56,10 @@ from app.services.hil.utils import raw_tool_call, tool_of, unpack_tool_call
 from shared.py.wide_events import log
 
 _UNKNOWN_RUN = "unknown"
+
+# Tools that can change a workspace file a read already returned; any of them
+# since the saved read invalidates an unchanged stub.
+_WORKSPACE_WRITE_TOOLS = frozenset({"write", "edit", "bash", "execute", "spawn_subagent"})
 
 #: (thread_id, root_request_id): one run of one graph thread.
 RunKey = tuple[str, str]
@@ -229,7 +235,23 @@ class LoopGuardMiddleware(AgentMiddleware):
         call = unpack_tool_call(request)
         raw = raw_tool_call(request)
         saved = earlier_result(cast(State, request.state or {}), raw.name, raw.args)
-        if saved is None or not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
+        if saved is None:
+            return None
+        if not saved.folded and raw.name == "read":
+            # Workspace reads are never answered from a saved result (files
+            # change under the run). A repeat with no intervening write still
+            # gets a pointer stub: the earlier result above is current.
+            if repeat < LOOP_GUARD_REUSE_REPEAT or (saved.later_tools & _WORKSPACE_WRITE_TOOLS):
+                return None
+            log.info(f"{LogTag.AGENT} Loop guard answered an unchanged read with a stub")
+            log.set_ns("loop_guard", reused_reads=1)
+            return ToolMessage(
+                content=LOOP_GUARD_UNCHANGED_NOTE,
+                tool_call_id=raw.id,
+                name=raw.name,
+                additional_kwargs={LOOP_GUARD_SIGNAL_KWARG: StallSignal.IDENTICAL_REPEAT.value},
+            )
+        if not (saved.folded or repeat >= LOOP_GUARD_STOP_REPEAT):
             return None
         if not await _reads_only(request, call.name, configurable):
             return None

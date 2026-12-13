@@ -620,6 +620,13 @@ LOOP_GUARD_REUSED_NOTE = (
     "[Loop guard: this exact read already ran earlier in this run; this is its saved "
     "result, not run again. Work from it instead of fetching it again.]"
 )
+# A non-folded repeat at/after this count is answered with an unchanged stub
+# instead of re-running: its saved result is still in context above.
+LOOP_GUARD_REUSE_REPEAT = 2
+LOOP_GUARD_UNCHANGED_NOTE = (
+    "[Loop guard: this exact call already ran earlier in this run and nothing has "
+    "written to it since; its result is above — work from that instead of fetching it again.]"
+)
 # A segment whose last turns form one short cycle (period up to MAX_PERIOD turns, seen
 # REPEATS times running) is stuck: A,B,A,B,A,B, or a refused finish tried three times.
 LOOP_GUARD_CYCLE_MAX_PERIOD = 3

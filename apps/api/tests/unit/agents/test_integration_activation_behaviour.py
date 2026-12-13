@@ -16,7 +16,7 @@ from app.agents.core.subagents.integration_activation import (
 from app.agents.core.subagents.integration_target import CustomMcpSubagent
 from app.agents.core.subagents.registry import all_subagents
 from app.config.oauth_config import set_user_toolkit_integrations
-from app.constants.mcp import MCP_PRELOAD_ALL_MAX
+from app.constants.mcp import ACTIVATION_TOOL_INDEX_MAX, MCP_PRELOAD_ALL_MAX
 from app.models.composio_toolkit_models import ToolkitRecord
 from app.models.subagent_models import Subagent
 from app.services.composio.instance_toolkits import build_toolkit_integration
@@ -58,7 +58,12 @@ class TestActivateMcpTools:
         client.ensure_connected.assert_awaited_once_with("abc123")
         render.assert_awaited_once_with("abc123", "user1", ["tool_0", "tool_1"])
         assert activated == ActivatedTools(
-            total=2, bind=[], preload=["tool_0", "tool_1"], docs="DOCS", preload_capped=False
+            total=2,
+            bind=[],
+            preload=["tool_0", "tool_1"],
+            docs="DOCS",
+            preload_capped=False,
+            tool_names=["tool_0", "tool_1"],
         )
 
     async def test_a_server_with_no_tools_is_not_reported_as_capped(self) -> None:
@@ -147,6 +152,38 @@ class TestActivationHeader:
             "Integration 'posthog' is now active with 11 tools. "
             f"It exposes more than {MCP_PRELOAD_ALL_MAX} tools, so none are preloaded — "
             "find the ones this task needs with retrieve_tools. "
+            "Anything you spawn inherits the bound tools.\n\n"
+        )
+
+    def test_remaining_tool_names_under_the_cap_have_no_overflow_suffix(self) -> None:
+        header = _activation_header(
+            "gmail",
+            ActivatedTools(5, [], [], "", tool_names=[f"TOOL_{i}" for i in range(5)]),
+            True,
+        )
+
+        assert header == (
+            "Integration 'gmail' is now active with 5 tools. "
+            "Use retrieve_tools to bind the ones this task needs. "
+            "Other gmail tools by name: TOOL_0, TOOL_1, TOOL_2, TOOL_3, TOOL_4. "
+            "Anything you spawn inherits the bound tools.\n\n"
+        )
+
+    def test_remaining_tool_names_are_indexed_up_to_the_cap(self) -> None:
+        names = [f"TOOL_{i}" for i in range(60)]
+        header = _activation_header(
+            "gmail",
+            ActivatedTools(60, ["BOUND_TOOL"], ["PRELOADED_TOOL"], "", tool_names=names),
+            True,
+        )
+
+        shown = ", ".join(names[:ACTIVATION_TOOL_INDEX_MAX])
+        assert header == (
+            "Integration 'gmail' is now active with 60 tools. "
+            "1 helper tool(s) are ALREADY BOUND and callable right now: BOUND_TOOL. "
+            "Call those directly. "
+            "Other gmail tools by name: "
+            f"{shown} (+10 more — retrieve_tools finds them by name). "
             "Anything you spawn inherits the bound tools.\n\n"
         )
 

@@ -768,3 +768,64 @@ class TestLargeResultsPointToSpawns:
         command = Command(update={"messages": [ToolMessage(content="ok", tool_call_id="c1")]})
 
         assert await self._wrap(command) is command
+
+
+class TestSpawnSkillIds:
+    def _ids(self, task: str, inherited: list[str]) -> list[str]:
+        from app.agents.middleware.subagent import _spawn_skill_ids
+
+        fake = {"gmail": [], "notion": [], "slack": [], "asana": []}
+        withpatch = patch(f"{MODULE}.skills_by_subagent", return_value=fake)
+        with withpatch:
+            return _spawn_skill_ids(task, inherited)
+
+    def test_a_task_naming_an_integration_matches_it(self) -> None:
+        assert self._ids("check my gmail drafts", []) == ["gmail"]
+
+    def test_inherited_tools_match_their_integration(self) -> None:
+        assert self._ids("do the thing", ["NOTION_FETCH_DATA"]) == ["notion"]
+
+    def test_an_unrelated_spawn_matches_nothing(self) -> None:
+        assert self._ids("summarise the attachment", ["read"]) == []
+
+    def test_matches_are_capped_at_three(self) -> None:
+        matched = self._ids("gmail notion slack asana all of it", [])
+
+        assert matched == ["asana", "gmail", "notion"]
+
+
+class TestSpawnSkillInjection:
+    async def test_the_child_context_carries_the_matched_skills_index(self) -> None:
+        from langchain_core.messages import HumanMessage
+
+        fake_skills = {
+            "gmail": [
+                SimpleNamespace(
+                    name="Search context",
+                    slug="gmail-search-context",
+                    description="Search Gmail correctly",
+                )
+            ]
+        }
+        mw = _ready_middleware()
+        with (
+            _context_harness() as h,
+            patch(f"{MODULE}.skills_by_subagent", return_value=fake_skills),
+            patch(
+                "app.agents.workspace.system_docs.skills_by_subagent",
+                return_value=fake_skills,
+            ),
+        ):
+            ctx = await mw._build_context(
+                "check my gmail drafts",
+                "",
+                _make_spawn_config(conversation_id="conv-9")["configurable"],
+                "call_skill",
+                [],
+            )
+
+        contents = [
+            str(m.content) for m in ctx.initial_state["messages"] if isinstance(m, HumanMessage)
+        ]
+        assert any("Available skills for gmail" in text for text in contents)
+        assert h.task == "Task:\ncheck my gmail drafts"

@@ -34,6 +34,7 @@ from app.constants.llm import (
     LOOP_GUARD_STOP_IDENTICAL,
     LOOP_GUARD_STOP_REPEAT,
     LOOP_GUARD_STOP_SAME_TOOL,
+    LOOP_GUARD_UNCHANGED_NOTE,
     LOOP_GUARD_WARN_IDENTICAL,
     LOOP_GUARD_WARN_REPEAT,
     LOOP_GUARD_WARN_SAME_TOOL,
@@ -975,6 +976,66 @@ async def test_a_workspace_read_after_a_fold_runs_again(reads_only: AsyncMock) -
     handler.assert_awaited_once()
     assert result.content == "current file"
     reads_only.assert_not_awaited()
+
+
+async def test_a_repeated_workspace_read_with_no_write_since_gets_the_unchanged_stub() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("file body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again").override(
+        state=state, tool=_tool_named("read")
+    )
+
+    first = await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert first.content == "file body"
+    assert second.content == LOOP_GUARD_UNCHANGED_NOTE
+    assert second.name == "read"
+    assert second.additional_kwargs[LOOP_GUARD_SIGNAL_KWARG] == StallSignal.IDENTICAL_REPEAT.value
+    handler.assert_awaited_once()
+
+
+async def test_a_workspace_read_after_a_write_runs_again() -> None:
+    mw = LoopGuardMiddleware()
+    args = {"path": "/workspace/x/canvas.md", "offset": 0, "limit": 10}
+    state = {
+        "messages": [
+            HumanMessage(content="check it", id="request-1"),
+            AIMessage(
+                content="",
+                tool_calls=[{"name": "read", "args": args, "id": "c0"}],
+            ),
+            ToolMessage(content="file body", tool_call_id="c0", name="read"),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {"name": "edit", "args": {"path": "/workspace/x/canvas.md"}, "id": "e0"}
+                ],
+            ),
+            ToolMessage(content="edited", tool_call_id="e0", name="edit"),
+        ]
+    }
+    handler = AsyncMock(side_effect=_succeeding("fresh body", name="read", call_id="again"))
+    request = _request(name="read", args=args, call_id="again").override(
+        state=state, tool=_tool_named("read")
+    )
+
+    await _wrap(mw, request, handler)
+    second = await _wrap(mw, request, handler)
+
+    assert second.content == "fresh body"
+    assert handler.await_count == 2
 
 
 async def test_a_repeated_call_is_signalled_identical_repeat() -> None:
