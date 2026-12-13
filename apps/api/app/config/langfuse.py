@@ -143,10 +143,10 @@ def _log_reachability(client: Langfuse) -> None:
 def build_langfuse_callback(trace_seed: str | None = None) -> CallbackHandler | None:
     """LangChain callback bound to the global client, or None if disabled.
 
-    A seed pins every span of the run tree to one trace: the seeded
-    ``trace_context`` is the only mechanism langfuse 4.6.1 honors
-    (``langfuse_trace_id`` metadata is ignored), so segments, continuations,
-    and children of one user turn land in a single trace.
+    A seed pins every span of the run tree to one trace: the seeded trace
+    context is the only mechanism langfuse 4.6.1 honors (the langfuse_trace_id
+    metadata key is ignored), so segments, continuations, and children of one
+    user turn land in a single trace.
     """
     if not _langfuse_configured():
         return None

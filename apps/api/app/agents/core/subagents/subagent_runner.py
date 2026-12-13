@@ -76,6 +76,7 @@ from app.constants.llm import (
     STOP_ANSWER_METADATA_KEY,
 )
 from app.constants.log_tags import LogTag
+from app.db.redis import redis_cache
 from app.helpers.agent_helpers import AgentIdentity, AgentLane, AgentThread, build_agent_config
 from app.helpers.message_helpers import (
     build_current_time_message,
@@ -119,6 +120,18 @@ class _MessagesChannel(TypedDict, total=False):
     """The messages channel of a State update or snapshot; its other channels ride along unread."""
 
     messages: list[AnyMessage]
+
+
+class _SpawnCallArgs(TypedDict, total=False):
+    """The spawn_subagent arguments the watcher reads."""
+
+    task: str
+
+
+class _FinishCallArgs(TypedDict, total=False):
+    """The finish_task arguments telemetry reads."""
+
+    outcome: str
 
 
 class SubagentInitialState(TypedDict, total=False):
@@ -417,38 +430,67 @@ def _spawn_tasks(run: _StreamRun) -> list[str]:
     for message in run.run_messages:
         if not isinstance(message, AIMessage):
             continue
-        for call in message.tool_calls:
+        calls: list[ToolCall] = message.tool_calls
+        for call in calls:
             if call["name"] == "spawn_subagent":
-                task = call["args"].get("task")
+                spawn_args: _SpawnCallArgs = cast(_SpawnCallArgs, call["args"])
+                task = spawn_args.get("task")
                 if isinstance(task, str):
                     tasks.append(task)
     return tasks
 
 
-def _finish_outcome(run: _StreamRun) -> str | None:
-    """Return the outcome this run declared to finish_task, if it ever did."""
-    for message in reversed(run.run_messages):
+def _finish_call(run: _StreamRun) -> tuple[str, str] | None:
+    """Return the outcome and call id this run last declared to finish_task."""
+    selected: ToolCall | None = None
+    for message in run.run_messages:
         if not isinstance(message, AIMessage):
             continue
-        for call in reversed(message.tool_calls):
+        calls: list[ToolCall] = message.tool_calls
+        for call in calls:
             if call["name"] == "finish_task":
-                outcome = call["args"].get("outcome")
-                return outcome if isinstance(outcome, str) else None
-    return None
+                selected = call
+    if selected is None:
+        return None
+    finish_args: _FinishCallArgs = cast(_FinishCallArgs, selected["args"])
+    outcome: object = finish_args.get("outcome")
+    if not isinstance(outcome, str):
+        return None
+    call_id = selected["id"]
+    return outcome, call_id if isinstance(call_id, str) else ""
 
 
 def _emit_finish_span(run: _StreamRun) -> None:
-    """Record this run's finish_task (or its refusal) as its own trace span."""
-    outcome = _finish_outcome(run)
-    if outcome is None:
+    """Record this run's finish_task (or its refusal) as its own trace span.
+
+    Refusal is read from the selected call's own result, matched by call id:
+    a later ask_user also lands in finish_result and would hide the refusal.
+    """
+    selected = _finish_call(run)
+    if selected is None:
         return
-    root_request_id = run.ctx.configurable.get("root_request_id")
+    outcome, call_id = selected
+    result = next(
+        (
+            message
+            for message in run.run_messages
+            if isinstance(message, ToolMessage) and message.tool_call_id == call_id
+        ),
+        None,
+    )
+    root_request_id = AgentConfigurableView.model_validate(run.ctx.configurable).root_request_id
     emit_finish_observation(
         outcome=outcome,
-        refused=run.finish_result is None,
+        refused=result is None or result.status == "error",
         agent_name=run.ctx.agent_name,
         trace_seed=root_request_id if isinstance(root_request_id, str) else None,
     )
+
+
+def _checkin_state(prompt: str) -> SubagentInitialState:
+    """Frame a check-in as an internal instruction, never a new user request."""
+    message = HumanMessage(content=wrap_agent_payload(AgentTag.RUN_CHECKIN, prompt))
+    return {"messages": [message]}
 
 
 async def _process_updates_payload(run: _StreamRun, payload: dict[str, object]) -> None:
@@ -574,7 +616,7 @@ async def execute_subagent_stream(
         **({"subagent_id": subagent_id} if subagent_id else {}),
     }
     graph_config = cast(RunnableConfig, {**ctx.config, "configurable": run_configurable})
-    prior_turns = await _prior_turn_count(ctx) if ctx.initial_state is None else 0
+    prior_turns = await _seeded_turns(ctx)
     watcher = watcher_for(
         is_executor=ctx.integration_id == EXECUTOR_INTEGRATION_ID, initial_turns=prior_turns
     )
@@ -596,6 +638,7 @@ async def execute_subagent_stream(
         raise
 
     watch_stats = watcher.stats
+    await _store_turns(ctx, watch_stats.turns)
     if watch_stats.checkins or watch_stats.cut_reason:
         log.set(run_watch=watch_stats.as_dict())
 
@@ -678,15 +721,56 @@ async def _log_stall(run: _StreamRun, segments: int) -> None:
 
 async def _prior_turn_count(ctx: SubagentExecutionContext) -> int:
     """Count model turns a resumed run's checkpoint already holds, for the watcher."""
+    state: State = await thread_state(ctx)
+    return sum(1 for message in state.get("messages") or [] if isinstance(message, AIMessage))
+
+
+_RUN_TURNS_KEY = "run_turns:{root_request_id}"
+_RUN_TURNS_TTL_SECONDS = 24 * 60 * 60
+
+
+async def _seeded_turns(ctx: SubagentExecutionContext) -> int:
+    """Return the turns this job already spent, from its persisted counter or checkpoint.
+
+    The persisted counter is scoped to the job's root id and unaffected by
+    transcript retention (shared threads, summarization); the checkpoint
+    count is the fallback for runs paused before counters existed.
+    """
+    root_request_id = AgentConfigurableView.model_validate(ctx.configurable).root_request_id
+    if isinstance(root_request_id, str) and redis_cache.client is not None:
+        try:
+            stored = await redis_cache.client.get(
+                _RUN_TURNS_KEY.format(root_request_id=root_request_id)
+            )
+        except Exception as exc:
+            log.warning(
+                f"{LogTag.AGENT} Could not read watcher turn seed",
+                error_type=type(exc).__name__,
+            )
+            stored = None
+        if stored is not None:
+            return int(stored)
+    if ctx.initial_state is None:
+        return await _prior_turn_count(ctx)
+    return 0
+
+
+async def _store_turns(ctx: SubagentExecutionContext, total_turns: int) -> None:
+    """Persist this job's spent turns so a pause continuation keeps its budget."""
+    root_request_id = AgentConfigurableView.model_validate(ctx.configurable).root_request_id
+    if not isinstance(root_request_id, str) or redis_cache.client is None or total_turns <= 0:
+        return
     try:
-        state: State = await thread_state(ctx)
+        await redis_cache.client.set(
+            _RUN_TURNS_KEY.format(root_request_id=root_request_id),
+            str(total_turns),
+            ex=_RUN_TURNS_TTL_SECONDS,
+        )
     except Exception as exc:
         log.warning(
-            f"{LogTag.AGENT} Could not read checkpoint for watcher seeding",
+            f"{LogTag.AGENT} Could not store watcher turns",
             error_type=type(exc).__name__,
         )
-        return 0
-    return sum(1 for message in state.get("messages") or [] if isinstance(message, AIMessage))
 
 
 async def _drive_segments(
@@ -698,11 +782,17 @@ async def _drive_segments(
     """
     graph_input: SubagentInitialState | None = run.ctx.initial_state
     stalled = 0
-    while True:
+    pending_prompt: str | None = None
+    # Admission: a resumed job already at the hard cap goes straight to its
+    # report instead of running unrestricted segments (or pausing past the cap).
+    if watcher.at_hard_cap:
+        watcher.observe(turns=len(run.turns), progress=run.progress)  # pragma: no mutate
+    while not watcher.at_hard_cap:
         progress_before = run.progress
         end = await _drive_segment(run, graph_input, config)
         watcher.note_segment()
         watcher.note_turns(len(run.turns))
+        watcher.note_spawns(_spawn_tasks(run))
         if end not in (_SegmentEnd.STEP_LIMIT, _SegmentEnd.STUCK):
             return end, 0
         if end is _SegmentEnd.STUCK or run.progress == progress_before:
@@ -711,22 +801,33 @@ async def _drive_segments(
             stalled, run.signal = 0, None
         if stalled >= NO_PROGRESS_SEGMENTS:
             break
-        decision = watcher.observe(
-            turns=len(run.turns), progress=run.progress, spawn_tasks=_spawn_tasks(run)
-        )
+        # A deferred check-in is delivered only once no tool call is pending:
+        # new input would discard the checkpoint's unfinished tool task, while
+        # a None resume runs it (and its result) first.
+        if pending_prompt is not None and not run.turn_continues:
+            graph_input = _checkin_state(pending_prompt)
+            pending_prompt = None
+            continue
+        decision = watcher.observe(turns=len(run.turns), progress=run.progress)
         if decision.action is WatchAction.WRAP_UP:
             break
-        # The checkpoint holds the run; a None input resumes it with a fresh step budget.
-        graph_input = (
-            {"messages": [HumanMessage(content=decision.prompt)]}
-            if decision.action is WatchAction.CHECK_IN and decision.prompt
-            else None
-        )
+        if decision.action is WatchAction.CHECK_IN and decision.prompt:  # pragma: no mutate
+            if run.turn_continues:
+                pending_prompt = decision.prompt
+                graph_input = None
+            else:
+                graph_input = _checkin_state(decision.prompt)
+        else:
+            # The checkpoint holds the run; a None input resumes it fresh.
+            graph_input = None
     winding_config = cast(
         RunnableConfig,
         {**config, "configurable": {**agent_configurable(config), "winding_down": True}},
     )
     end = await _drive_segment(run, None, winding_config)
+    watcher.note_segment()
+    watcher.note_turns(len(run.turns))
+    watcher.note_spawns(_spawn_tasks(run))
     if end in (_SegmentEnd.STEP_LIMIT, _SegmentEnd.STUCK):
         raise RuntimeError(f"{run.ctx.agent_name} kept going after its tool-less report call")
     return end, stalled

@@ -104,10 +104,12 @@ class RunWatcher:
         self._initial_turns = initial_turns
         self._allow_until = config.first_checkin_turns
         self._checkins = 0
+        self._warned_no_progress = False  # pragma: no mutate
         self._progress_at_last_grant: int | None = None
         self._turns = initial_turns
         self._segments = 0
         self._spawns = 0
+        self._repeated_spawn = False  # pragma: no mutate
         self._cut_reason: str | None = None
 
     def note_segment(self) -> None:
@@ -117,6 +119,20 @@ class RunWatcher:
     def note_turns(self, turns: int) -> None:
         """Record this invocation's turn count, incl. a finishing segment."""
         self._turns = self._initial_turns + turns
+
+    def note_spawns(self, spawn_tasks: Sequence[str]) -> None:
+        """Record every delegated task so far, for repeat detection and stats."""
+        fingerprints = [spawn_fingerprint(task) for task in spawn_tasks]
+        self._spawns = len(fingerprints)
+        self._repeated_spawn = (
+            bool(fingerprints)
+            and Counter(fingerprints).most_common(1)[0][1] >= 2  # pragma: no mutate
+        )
+
+    @property
+    def at_hard_cap(self) -> bool:
+        """Whether turns already spent (incl. before a resume) reach the hard cap."""
+        return max(self._initial_turns, self._turns) >= self._config.hard_turns
 
     @property
     def stats(self) -> WatchStats:
@@ -128,17 +144,15 @@ class RunWatcher:
             cut_reason=self._cut_reason,
         )
 
-    def observe(self, *, turns: int, progress: int, spawn_tasks: Sequence[str]) -> WatchDecision:
+    def observe(self, *, turns: int, progress: int) -> WatchDecision:
         """Rule on the latest segment: continue, check in with the agent, or wrap up.
 
-        ``turns`` counts this invocation only; ``initial_turns`` carries the
-        turns a resumed run already spent, so the budget spans pauses.
+        Turns counts this invocation only; initial turns carries the turns a
+        resumed run already spent, so the budget spans pauses. Progress is
+        the run's novel-result count from the loop guard.
         """
         total_turns = self._initial_turns + turns
         self._turns = total_turns
-        fingerprints = [spawn_fingerprint(task) for task in spawn_tasks]
-        self._spawns = len(fingerprints)
-        repeated_spawn = bool(fingerprints) and Counter(fingerprints).most_common(1)[0][1] >= 2
 
         if total_turns >= self._config.hard_turns:
             self._cut_reason = "turn_budget_exceeded"
@@ -147,7 +161,7 @@ class RunWatcher:
             return WatchDecision(WatchAction.CONTINUE, "within_budget")
 
         novel = self._progress_at_last_grant is None or progress > self._progress_at_last_grant
-        if not novel and self._checkins >= 2:
+        if not novel and self._warned_no_progress:
             self._cut_reason = "no_progress_after_checkin"
             return WatchDecision(WatchAction.WRAP_UP, self._cut_reason)
         if self._checkins >= len(self._config.extension_turns):
@@ -158,10 +172,11 @@ class RunWatcher:
         self._allow_until = total_turns + extension
         self._progress_at_last_grant = progress
         self._checkins += 1
+        self._warned_no_progress = not novel
         prompt = self._checkin_prompt(
             total_turns=total_turns,
             final_warning=not novel,
-            repeated_spawn=repeated_spawn,
+            repeated_spawn=self._repeated_spawn,
         )
         return WatchDecision(
             WatchAction.CHECK_IN,
@@ -173,7 +188,7 @@ class RunWatcher:
         self, *, total_turns: int, final_warning: bool, repeated_spawn: bool
     ) -> str:
         lines = [
-            f"[Run check-in: you have used {total_turns} turns on this job. "
+            f"[Run check-in after {total_turns} turns on this job. "
             "Before continuing, answer briefly: "
             "(1) What have you verified as done so far? "
             "(2) What remains, and how many more turns do you honestly need? "

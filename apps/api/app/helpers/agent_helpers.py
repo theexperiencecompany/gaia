@@ -458,10 +458,7 @@ async def build_agent_config(
         else None
     )
 
-    # One id for the WHOLE user turn: generated at the top-level call and
-    # inherited by every child agent, so the accounting middleware's aggregate
-    # token counter binds across the tree instead of resetting per graph.
-    # Resolved before the callbacks so Langfuse can seed this turn's one trace.
+    # One id per user turn, resolved here so Langfuse can seed its one trace.
     root_request_id = (parent.root_request_id if parent else None) or str(uuid4())
     callbacks = _build_agent_callbacks(tracing.usage_metadata_callback, root_request_id)
 
@@ -623,7 +620,7 @@ async def build_agent_config(
         effective_trace_id,
         effective_tags,
         acting_user.user_id,
-        conversation_id,
+        resolved.conversation_id,
     )
 
     config: AgentRunnableConfig = {

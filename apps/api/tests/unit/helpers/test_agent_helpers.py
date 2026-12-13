@@ -929,11 +929,7 @@ class TestStampLangfuse:
 
     @pytest.mark.regression
     def test_an_untraced_run_still_stamps_session_and_user(self):
-        """Session and user are stamped without a trace id.
-
-        Gating them on one left every production trace anonymous (no caller
-        passes a trace id).
-        """
+        """Session and user are stamped even without a trace id."""
         configurable = {}
         metadata = {}
 
@@ -1026,6 +1022,16 @@ class TestBuildAgentConfigCallbackWiring:
         assert args[0] is usage_cb
         # The run's root id seeds its single Langfuse trace.
         assert isinstance(args[1], str) and args[1]
+
+    def test_the_trace_seed_reaches_the_langfuse_callback(self) -> None:
+        sentinel = object()
+        with patch(
+            "app.helpers.agent_helpers.build_langfuse_callback", return_value=sentinel
+        ) as mock_build:
+            callbacks = _build_agent_callbacks(None, "seed-9")
+
+        mock_build.assert_called_once_with("seed-9")
+        assert sentinel in callbacks
 
 
 class TestBuildAgentConfigLaneResolution:
