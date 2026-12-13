@@ -363,7 +363,7 @@ async def test_provider(
     environment-fallback config — the probe uses the STORED ``base_url`` and
     api_key exclusively; body values are ignored, so a caller-supplied URL can
     never be paired with a server-held key. Body values (preset / base_url /
-    api_key / model) are honored only for first-time validation before
+    api_key / model / account_id) are honored only for first-time validation before
     anything has been saved. Non-public endpoints are refused outright with a
     422 by the SSRF guard inside ``probe_provider``.
     """
@@ -373,13 +373,13 @@ async def test_provider(
             status_code=422, detail=f"Only chat providers can be connection-tested, not {provider}"
         )
 
-    stored: ProviderConfig | None = await resolve_provider_config(provider)
-    if stored is not None:
-        api_key, base_url, model = stored.api_key, stored.base_url, stored.model
-    else:
-        api_key = body.api_key
+    config: ProviderConfig | None = await resolve_provider_config(provider)
+    if config is None:
         base_url, model = apply_preset(body.preset, body.base_url, body.model)
-    result = await probe_provider(provider, api_key=api_key, base_url=base_url, model=model)
+        config = ProviderConfig(
+            api_key=body.api_key, base_url=base_url, model=model, account_id=body.account_id
+        )
+    result = await probe_provider(provider, config)
     log.info(
         "Provider connectivity tested", provider=provider, ok=result.ok, failure=result.failure
     )
