@@ -8,12 +8,17 @@ mid-call, so its effect is unknown and the caller is told to check it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+import hashlib
+import json
 
 from pydantic import BaseModel, JsonValue
 from pydantic_core import to_jsonable_python
 
 from app.constants.execute import (
+    DOC_CREATE_CLAIM_KEY_PREFIX,
+    DOC_CREATE_CLAIM_TTL_SECONDS,
     EFFECT_CLAIM_KEY_PREFIX,
     EFFECT_CLAIM_TTL_SECONDS,
     EFFECT_RESULT_MAX_CHARS,
@@ -86,3 +91,42 @@ class EffectClaim:
 
 class EffectInterrupted(Exception):
     """The call was claimed by a run that stopped before it finished; its effect is unknown."""
+
+
+def _doc_text(args: Mapping[str, object], *names: str) -> str:
+    """First non-empty string among args[names], or ""."""
+    for name in names:
+        value = args.get(name)
+        if isinstance(value, str) and value:
+            return value
+    return ""
+
+
+def doc_create_key(
+    user_id: str, workflow_id: str, tool_name: str, args: Mapping[str, object]
+) -> str:
+    """The logical identity of one document create: same user, workflow, title and content."""
+    title = " ".join(_doc_text(args, "title", "name").lower().split())
+    content = _doc_text(args, "markdown_text", "content", "text", "body")
+    if content:
+        digest = hashlib.sha256(content.encode()).hexdigest()
+    else:
+        canonical = json.dumps(args, sort_keys=True, default=str).encode()
+        digest = hashlib.sha256(canonical).hexdigest()
+    return f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:{workflow_id}:{tool_name}:{title}:{digest}"
+
+
+async def claimed_doc_create(key: str) -> StoredEffect | None:
+    """The completed create recorded under key, or None when this content was never created."""
+    stored = await redis_cache.client.get(key)
+    if not stored:
+        return None
+    return StoredEffect.model_validate_json(stored)
+
+
+async def keep_doc_create(key: str, effect: StoredEffect) -> None:
+    """Record a completed create under its logical key. Oversize results are not kept."""
+    stored = effect.model_dump_json()
+    if len(stored) > EFFECT_RESULT_MAX_CHARS:
+        return
+    await redis_cache.client.set(key, stored, ex=DOC_CREATE_CLAIM_TTL_SECONDS)

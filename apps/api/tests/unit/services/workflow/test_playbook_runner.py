@@ -2626,6 +2626,54 @@ class TestForEach:
         sent = [args["to"] for name, args in recorder.calls if name == "send_email"]
         assert sent == ["a@x.com", "b@x.com"], "$item must address the element, per call"
 
+    async def test_duplicate_picks_run_once(self) -> None:
+        """A re-picked element (the same email twice) must not act twice."""
+        recorder = _Recorder()
+        registry = _FakeRegistry(
+            _tools(recorder, events_result='{"ids": ["a@x.com", "a@x.com", "b@x.com"]}')
+        )
+
+        result, _ = await _run(_playbook(_fan_out()), registry)
+
+        assert result.ok is True, result.failure
+        sent = [args["to"] for name, args in recorder.calls if name == "send_email"]
+        assert sent == ["a@x.com", "b@x.com"]
+
+    async def test_a_refired_create_reuses_the_first_document(self) -> None:
+        """The logical guard: a second fire of the same workflow must not create a second doc."""
+        recorder = _Recorder()
+
+        @tool
+        async def GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN(title: str, markdown_text: str) -> str:
+            """Create a document."""
+            recorder.calls.append(
+                (
+                    "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
+                    {"title": title, "markdown_text": markdown_text},
+                )
+            )
+            return '{"document_id": "doc_1", "url": "https://docs.test/doc_1"}'
+
+        registry = _FakeRegistry(
+            {"GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN": GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN}
+        )
+        steps: list[ToolStep | ForEachStep] = [
+            ToolStep(
+                id="doc",
+                tool="GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
+                args={"title": "Scope", "markdown_text": "# Body"},
+            )
+        ]
+        playbook = _playbook(steps)
+
+        first, _ = await _run(playbook, registry)
+        second, _ = await _run(playbook, registry)
+
+        assert first.ok is True, first.failure
+        assert second.ok is True, second.failure
+        created = [c for c in recorder.calls if c[0] == "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"]
+        assert len(created) == 1
+
     async def test_max_items_caps_the_fan_out(self) -> None:
         """The max_items ceiling exists so a busy morning cannot turn one replay into an unbounded fan-out."""
         recorder = _Recorder()

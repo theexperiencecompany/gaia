@@ -1158,6 +1158,112 @@ class TestASideEffectRunsOncePerCall:
         assert tool.ainvoke.await_count == 2
 
 
+class _CreateDocArgs(BaseModel):
+    title: str = Field(min_length=1)
+    markdown_text: str = Field(min_length=1)
+
+
+def _doc_tool() -> MagicMock:
+    tool = MagicMock()
+    tool.name = "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN"
+    tool.tool_call_schema = _CreateDocArgs
+    tool.ainvoke = AsyncMock(
+        return_value={"document_id": "doc_1", "url": "https://docs.test/doc_1"}
+    )
+    return tool
+
+
+async def _create_in_graph(
+    tool: MagicMock,
+    config: RunnableConfig,
+    data: dict[str, str],
+) -> ToolExecutionResult:
+    with (
+        patch(
+            f"{MODULE}.resolve_tool",
+            new=AsyncMock(return_value=ResolvedTool(tool.name, tool, is_integration=True)),
+        ),
+        patch(f"{MODULE}.capture"),
+    ):
+        return await dispatch_tool(
+            user_id=USER_ID,
+            tool_name="GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
+            data=data,
+            config=config,
+        )
+
+
+@pytest.mark.usefixtures("fake_redis")
+class TestDocCreateOnce:
+    """The logical guard: a re-fired workflow must not create the same document twice."""
+
+    async def test_a_second_run_with_a_new_call_id_reuses_the_document(self) -> None:
+        tool = _doc_tool()
+        first_config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+        second_config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        first = await _create_in_graph(tool, first_config, data)
+        second = await _create_in_graph(tool, second_config, data)
+
+        assert tool.ainvoke.await_count == 1
+        assert (
+            second.output
+            == first.output
+            == {
+                "document_id": "doc_1",
+                "url": "https://docs.test/doc_1",
+            }
+        )
+
+    async def test_different_content_creates_a_new_document(self) -> None:
+        tool = _doc_tool()
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+
+        await _create_in_graph(tool, config, {"title": "A", "markdown_text": "one"})
+        other: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        await _create_in_graph(tool, other, {"title": "A", "markdown_text": "two"})
+
+        assert tool.ainvoke.await_count == 2
+
+    async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
+        tool = _doc_tool()
+        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        await _create_in_graph(tool, CONFIG, data)
+        await _create_in_graph(tool, CONFIG, data)
+
+        assert tool.ainvoke.await_count == 2
+
+
 @pytest.mark.usefixtures("fake_redis")
 class TestAClaimsEdges:
     """What a claimed call hands back, and when a call is never claimed or its claim given back."""

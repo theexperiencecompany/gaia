@@ -37,8 +37,15 @@ from app.agents.prompts.playbook_prompts import (
     PLAYBOOK_NARRATION_PROMPT,
 )
 from app.agents.tools.core.registry import ToolRegistry, get_tool_registry
+from app.agents.tools.execute.effect_claims import (
+    StoredEffect,
+    claimed_doc_create,
+    doc_create_key,
+    keep_doc_create,
+)
 from app.agents.workspace.offload import OffloadInfo, read_offload
 from app.constants.agents import PLAYBOOK_SUSPECT_BASELINE_WINDOW
+from app.constants.execute import DOC_CREATE_TOOLS
 from app.constants.hil import HIL_STATUS_KWARG
 from app.constants.log_tags import LogTag
 from app.db.repositories.workflow_executions import workflow_executions_repository
@@ -248,6 +255,9 @@ async def _new_run(
         "user_id": subject.user_id,
         "conversation_id": conversation_id,
         "execution_mode": "background",
+        # The workflow this replay belongs to, so steps keyed by workflow (the
+        # document create-once claim) resolve the same id a dispatched run would.
+        "workflow_id": getattr(subject, "workflow_id", None) or "",
     }
     previous = recent_traces[0] if recent_traces else None
     return _Run(
@@ -560,9 +570,17 @@ async def _for_each_items(
             f"{type(raw).__name__}",
             moved_shape=True,
         )
-    # max_items is guaranteed by the model validator; the cap is applied here so
-    # a source that grew past it costs the ceiling, never the whole list.
-    return _ForEachItems(elements=list(raw[: step.max_items]), total=len(raw)), None
+    # Duplicate picks (the same email re-picked on a re-fire) run once; max_items
+    # is guaranteed by the model validator and applied after dedupe so a source
+    # that grew past it costs the ceiling, never the whole list.
+    seen: set[str] = set()
+    elements: list[object] = []
+    for item in raw:
+        marker = json.dumps(item, sort_keys=True, default=str)
+        if marker not in seen:
+            seen.add(marker)
+            elements.append(item)
+    return _ForEachItems(elements=elements[: step.max_items], total=len(elements)), None
 
 
 async def _call_step(
@@ -581,6 +599,20 @@ async def _call_step(
             content=run.dry_run.would_call(call.tool_name, call.args),
             tool_call_id=f"dry_run_{call.position}",
         )
+    # Logical create-once, the replay twin of the dispatch guard: the same
+    # document must not be created by a re-fired run of this workflow.
+    doc_key: str | None = None
+    if call.tool_name in DOC_CREATE_TOOLS:
+        doc_user = run.configurable.get("user_id")
+        doc_workflow = run.configurable.get("workflow_id")
+        if doc_user and doc_workflow:
+            doc_key = doc_create_key(doc_user, doc_workflow, call.tool_name, call.args)
+            prior = await claimed_doc_create(doc_key)
+            if prior is not None:
+                return ToolMessage(
+                    content=json.dumps(prior.output, default=str),
+                    tool_call_id=f"doc_create_reused_{call.position}",
+                )
     try:
         message = await _replay_call(ScriptedCall(name=call.tool_name, args=call.args), run, space)
     except Exception as exc:
@@ -603,6 +635,8 @@ async def _call_step(
     # here would tell the next run's $last_run that this tool answered.
     if message.additional_kwargs.get(HIL_STATUS_KWARG):
         return _StepFailure(call.position, call.tool_name, f"refused by the approval gate: {text}")
+    if doc_key is not None and message.status != "error":
+        await keep_doc_create(doc_key, StoredEffect.of(call.tool_name, parse_result(text), None))
     return message
 
 
