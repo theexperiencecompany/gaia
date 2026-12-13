@@ -146,6 +146,22 @@ class TestVerifyMcp:
         store_cls.assert_called_once_with(USER_ID)
         store.are_connected.assert_awaited_once_with(["posthog"])
 
+    async def test_a_live_credential_becomes_connected(self, mock_repo):
+        mock_repo.get_for_user = AsyncMock(return_value=_doc("posthog", IntegrationStatus.CREATED))
+        store = MagicMock()
+        store.are_connected = AsyncMock(return_value={"posthog": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_auth_mcp("posthog")),
+            patch(f"{MODULE}.MCPTokenStore", return_value=store),
+        ):
+            result = await verify_user_integration(USER_ID, "posthog")
+
+        assert result is IntegrationStatus.CONNECTED
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "posthog", status=IntegrationStatus.CONNECTED
+        )
+
     async def test_a_never_connected_mcp_stays_created(self, mock_repo):
         mock_repo.get_for_user = AsyncMock(return_value=_doc("posthog", IntegrationStatus.CREATED))
         store = MagicMock()
