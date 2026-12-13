@@ -105,7 +105,9 @@ export function SubscriptionBillingSection({
             <button
               type="button"
               className="text-sm text-zinc-400 underline underline-offset-4 hover:text-zinc-200"
-              onClick={() => void downloadInvoice(entry.payment_id)}
+              onClick={() => {
+                void downloadInvoice(entry.payment_id).catch(() => undefined);
+              }}
             >
               Invoice
             </button>

@@ -107,7 +107,6 @@ class PricingApi {
   downloadInvoice(paymentId: string): Promise<Blob> {
     return api.blob("/api/v1/payments/invoices/{payment_id}", {
       path: { payment_id: paymentId },
-      silent: true,
     });
   }
 }
