@@ -1259,6 +1259,35 @@ class TestDocCreateOnce:
 
         assert tool.ainvoke.await_count == 2
 
+    async def test_a_failed_provider_envelope_is_not_kept_as_a_create(self) -> None:
+        """A dead account answers {"successful": false} as a normal result; keeping it would serve the failure on every re-fire for a week."""
+        tool = _doc_tool()
+        tool.ainvoke = AsyncMock(
+            return_value={"successful": False, "error": "account disconnected", "data": None}
+        )
+        config: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t1",
+                "execute_call_id": "call-1",
+                "workflow_id": "wf_1",
+            }
+        }
+        other: RunnableConfig = {
+            "configurable": {
+                "user_id": USER_ID,
+                "thread_id": "t2",
+                "execute_call_id": "call-2",
+                "workflow_id": "wf_1",
+            }
+        }
+        data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}
+
+        await _create_in_graph(tool, config, data)
+        await _create_in_graph(tool, other, data)
+
+        assert tool.ainvoke.await_count == 2
+
     async def test_without_a_workflow_the_create_is_not_guarded(self) -> None:
         tool = _doc_tool()
         data = {"title": "Scope Doc", "markdown_text": "# Scope\nbody"}

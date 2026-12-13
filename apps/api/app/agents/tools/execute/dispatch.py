@@ -47,6 +47,7 @@ from app.constants.log_tags import LogTag
 from app.models.agent_config import read_agent_configurable
 from app.models.agent_models import AgentConfigurable, agent_configurable
 from app.models.execute_models import AccountChoice, DispatchError, DispatchErrorKind
+from app.models.workflow_execution_models import envelope_failure
 from app.services.analytics_service import capture
 from app.services.tool_shape_service import record_observed_shape
 from app.utils.prometheus_registry import register_once
@@ -202,12 +203,20 @@ async def _admit(
     return validated, choice
 
 
+def _doc_account_segment(choice: AccountChoice | None) -> str:
+    """The connected-account segment of a doc-create key: "" for the primary account."""
+    if choice is None or choice.is_primary:
+        return ""
+    return choice.selection.connected_account_id
+
+
 async def _doc_create_guard(
     user_id: str | None,
     resolved_name: str,
     validated: dict[str, object],
     config: RunnableConfig,
     claim: EffectClaim | None,
+    account_id: str = "",
 ) -> tuple[str | None, ToolExecutionResult | None]:
     """Return (create key, earlier result): a re-fired workflow reuses its document."""
     if resolved_name not in DOC_CREATE_TOOLS or not user_id:
@@ -215,7 +224,7 @@ async def _doc_create_guard(
     workflow_id = read_agent_configurable(config).workflow_id
     if not workflow_id:
         return None, None
-    doc_key = doc_create_key(user_id, workflow_id, resolved_name, validated)
+    doc_key = doc_create_key(user_id, workflow_id, resolved_name, validated, account_id)
     prior = await claimed_doc_create(doc_key)
     if prior is None:
         return doc_key, None
@@ -298,7 +307,12 @@ async def dispatch_tool(
     # Logical create-once: a re-fired workflow re-asks for the same document
     # under a fresh call id, which the per-call claim cannot see.
     doc_key, prior_result = await _doc_create_guard(
-        user_id, resolved_name, validated, config, claim
+        user_id,
+        resolved_name,
+        validated,
+        config,
+        claim,
+        _doc_account_segment(choice),
     )
     if prior_result is not None:
         return prior_result
@@ -356,8 +370,29 @@ async def dispatch_tool(
     if claim is not None:
         await claim.keep(effect)
     if doc_key is not None:
-        await keep_doc_create(doc_key, effect)
+        await _keep_completed_create(doc_key, effect, output)
     return ToolExecutionResult(ok=True, resolved_name=resolved_name, output=output, account=account)
+
+
+async def _keep_completed_create(doc_key: str, effect: StoredEffect, output: object) -> None:
+    """Keep a completed create under its logical key; a failure envelope is not one.
+
+    A provider failure returned as a normal result (a dead account answers
+    {"successful": false, ...}) kept here would answer later re-fires with the
+    failure for the claim's whole TTL. A failed keep is logged loud but never
+    fails the call: the document exists, and failing would invite a duplicate.
+    """
+    if envelope_failure(output) is not None:
+        return
+    try:
+        await keep_doc_create(doc_key, effect)
+    except Exception as e:
+        log.error(
+            f"{LogTag.TOOL} execute: doc-create claim could not be kept",
+            tool_name=effect.resolved_name,
+            error_type=type(e).__name__,
+            error=str(e),
+        )
 
 
 async def _invoke_bounded(

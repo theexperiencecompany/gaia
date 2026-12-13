@@ -46,7 +46,7 @@ class TestDocCreateKey:
     def test_the_title_is_lowered_and_whitespace_collapsed(self) -> None:
         key = _key({"title": "  My   Big\tDoc ", "markdown_text": "body"})
 
-        assert key == f"{PREFIX}user1:wf1:GOOGLEDOCS_CREATE_DOCUMENT:my big doc:{_digest('body')}"
+        assert key == f"{PREFIX}user1:wf1:GOOGLEDOCS_CREATE_DOCUMENT::my big doc:{_digest('body')}"
 
     def test_the_name_arg_is_the_title_fallback(self) -> None:
         key = _key({"name": "Named Doc", "markdown_text": "body"})
@@ -91,6 +91,19 @@ class TestDocCreateKey:
 
         canonical = json.dumps({"title": "T", "ref": "token-1"}, sort_keys=True).encode()
         assert key.endswith(f":{_digest(canonical.decode())}")
+
+    def test_a_non_primary_account_is_part_of_the_identity(self) -> None:
+        primary = _key({"title": "T", "markdown_text": "body"})
+        work = doc_create_key(
+            "user1",
+            "wf1",
+            "GOOGLEDOCS_CREATE_DOCUMENT",
+            {"title": "T", "markdown_text": "body"},
+            "ca_work",
+        )
+
+        assert work != primary
+        assert work == (f"{PREFIX}user1:wf1:GOOGLEDOCS_CREATE_DOCUMENT:ca_work:t:{_digest('body')}")
 
     def test_same_document_same_key_other_content_other_key(self) -> None:
         assert _key({"title": "T", "markdown_text": "same"}) == _key(

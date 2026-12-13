@@ -584,37 +584,55 @@ async def _for_each_items(
     return _ForEachItems(elements=elements[: step.max_items], total=len(elements)), None
 
 
-async def _call_step(
-    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
-) -> ToolMessage | _StepFailure:
-    """Replay the call; the message it produced, or why it produced none."""
-    # A raise out of the graph is a stopped step, not a dead run: the steps
-    # before it already had their side effects, and only a result that carries
-    # the trace lets the worker hand the rest to the agent without repeating them.
+async def _pre_step_answer(
+    playbook: ReplaySubject, run: _Run, call: _StepCall
+) -> tuple[str | None, ToolMessage | _StepFailure | None]:
+    """Answer a step before it runs: a stop, a dry-run preview, or a prior create.
+
+    The doc key rides along so a clean create is kept under it afterwards.
+    Lookup failures are reported steps, never raises past the record.
+    """
     configurable: AgentConfigurable = run.configurable
     if await stop_requested(configurable["stream_id"]):
         run.stopped = True
-        return _StepFailure(call.position, call.tool_name, "the replay was stopped")
+        return None, _StepFailure(call.position, call.tool_name, "the replay was stopped")
     if run.dry_run is not None and not run.dry_run.runs(call.tool_name, call.args):
-        return ToolMessage(
+        return None, ToolMessage(
             content=run.dry_run.would_call(call.tool_name, call.args),
             tool_call_id=f"dry_run_{call.position}",
         )
     # Logical create-once, the replay twin of the dispatch guard: the same
     # document must not be created by a re-fired run of this workflow.
-    doc_key: str | None = None
-    if call.tool_name in DOC_CREATE_TOOLS:
-        view = AgentConfigurableView.model_validate(run.configurable)
-        doc_user = view.user_id
-        doc_workflow = view.workflow_id
-        if doc_user and doc_workflow:
-            doc_key = doc_create_key(doc_user, doc_workflow, call.tool_name, call.args)
-            prior = await claimed_doc_create(doc_key)
-            if prior is not None:
-                return ToolMessage(
-                    content=json.dumps(prior.output, default=str),
-                    tool_call_id=f"doc_create_reused_{call.position}",
-                )
+    if call.tool_name not in DOC_CREATE_TOOLS:
+        return None, None
+    view = AgentConfigurableView.model_validate(run.configurable)
+    if not view.user_id or not view.workflow_id:
+        return None, None
+    doc_key = doc_create_key(view.user_id, view.workflow_id, call.tool_name, call.args)
+    try:
+        prior = await claimed_doc_create(doc_key)
+    except Exception as exc:
+        log.exception(
+            f"{LogTag.WORKFLOW} Playbook doc-create lookup failed",
+            **playbook.log_fields,
+            tool_name=call.tool_name,
+            error_type=type(exc).__name__,
+        )
+        return doc_key, _StepFailure(
+            call.position, call.tool_name, f"doc-create lookup failed: {exc}"
+        )
+    if prior is None:
+        return doc_key, None
+    return doc_key, ToolMessage(
+        content=json.dumps(prior.output, default=str),
+        tool_call_id=f"doc_create_reused_{call.position}",
+    )
+
+
+async def _replay_or_failure(
+    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
+) -> ToolMessage | _StepFailure:
+    """Run the call through the graph; a raise or an empty result is a stopped step."""
     try:
         message = await _replay_call(ScriptedCall(name=call.tool_name, args=call.args), run, space)
     except Exception as exc:
@@ -629,6 +647,42 @@ async def _call_step(
         return _StepFailure(
             call.position, call.tool_name, "the graph produced no result for this call"
         )
+    return message
+
+
+async def _keep_doc_create(
+    playbook: ReplaySubject, call: _StepCall, doc_key: str, text: str
+) -> _StepFailure | None:
+    """Keep a clean create; a failed keep is a reported step with the trace intact."""
+    try:
+        await keep_doc_create(doc_key, StoredEffect.of(call.tool_name, parse_result(text), None))
+    except Exception as exc:
+        log.exception(
+            f"{LogTag.WORKFLOW} Playbook doc-create keep failed",
+            **playbook.log_fields,
+            tool_name=call.tool_name,
+            error_type=type(exc).__name__,
+        )
+        return _StepFailure(
+            call.position, call.tool_name, f"doc-create claim could not be kept: {exc}"
+        )
+    return None
+
+
+async def _call_step(
+    playbook: ReplaySubject, run: _Run, space: ToolSpace, call: _StepCall
+) -> ToolMessage | _StepFailure:
+    """Replay the call; the message it produced, or why it produced none."""
+    # A raise out of the graph is a stopped step, not a dead run: the steps
+    # before it already had their side effects, and only a result that carries
+    # the trace lets the worker hand the rest to the agent without repeating them.
+    doc_key, early = await _pre_step_answer(playbook, run, call)
+    if early is not None:
+        return early
+    answered = await _replay_or_failure(playbook, run, space, call)
+    if isinstance(answered, _StepFailure):
+        return answered
+    message = answered
 
     text = message.content if isinstance(message.content, str) else str(message.content)
 
@@ -637,8 +691,16 @@ async def _call_step(
     # here would tell the next run's $last_run that this tool answered.
     if message.additional_kwargs.get(HIL_STATUS_KWARG):
         return _StepFailure(call.position, call.tool_name, f"refused by the approval gate: {text}")
-    if doc_key is not None and message.status != "error":
-        await keep_doc_create(doc_key, StoredEffect.of(call.tool_name, parse_result(text), None))
+    # Only a clean create is kept: an error status or a failure envelope stored
+    # here would answer later re-fires with the failure instead of retrying.
+    if (
+        doc_key is not None
+        and message.status != "error"
+        and _envelope_failure(parse_result(text)) is None
+    ):
+        failure = await _keep_doc_create(playbook, call, doc_key, text)
+        if failure is not None:
+            return failure
     return message
 
 

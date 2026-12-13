@@ -88,6 +88,7 @@ from app.services.workflow.playbook.runner import (
     _Run,
     _run_tool_step,
     _StepCall,
+    _StepFailure,
     _suspect_verdict,
     replay_calls,
     run_playbook,
@@ -3577,6 +3578,67 @@ class TestCallStepDocGuard:
             await _call_step(_playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call())
 
         keep.assert_not_awaited()
+
+    async def test_a_failure_envelope_is_not_kept_as_a_create(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        message = ToolMessage(
+            content='{"successful": false, "error": "account disconnected", "data": null}',
+            tool_call_id="t1",
+            status="success",
+        )
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None),
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(f"{MODULE}.keep_doc_create", new_callable=AsyncMock) as keep,
+        ):
+            answered = await _call_step(
+                _playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call()
+            )
+
+        assert answered is message
+        keep.assert_not_awaited()
+
+    async def test_a_keep_failure_is_a_reported_step_not_a_lost_trace(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+        message = ToolMessage(
+            content='{"document_id": "doc_9"}', tool_call_id="t1", status="success"
+        )
+
+        with (
+            patch(f"{MODULE}.claimed_doc_create", new_callable=AsyncMock, return_value=None),
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock, return_value=message),
+            patch(
+                f"{MODULE}.keep_doc_create",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("redis down"),
+            ),
+        ):
+            answered = await _call_step(
+                _playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call()
+            )
+
+        assert isinstance(answered, _StepFailure)
+        assert "could not be kept" in answered.reason
+
+    async def test_a_lookup_failure_is_a_reported_step_not_a_raise(self) -> None:
+        run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
+
+        with (
+            patch(
+                f"{MODULE}.claimed_doc_create",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("redis down"),
+            ),
+            patch(f"{MODULE}._replay_call", new_callable=AsyncMock) as replay,
+        ):
+            answered = await _call_step(
+                _playbook([_doc_call().step]), run, ToolSpace(tools={}), _doc_call()
+            )
+
+        assert isinstance(answered, _StepFailure)
+        assert "lookup failed" in answered.reason
+        replay.assert_not_awaited()
 
     async def test_a_non_doc_tool_never_looks_up_or_keeps(self) -> None:
         run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})

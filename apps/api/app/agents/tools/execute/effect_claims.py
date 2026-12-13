@@ -103,9 +103,18 @@ def _doc_text(args: Mapping[str, object], *names: str) -> str:
 
 
 def doc_create_key(
-    user_id: str, workflow_id: str, tool_name: str, args: Mapping[str, object]
+    user_id: str,
+    workflow_id: str,
+    tool_name: str,
+    args: Mapping[str, object],
+    account_id: str = "",
 ) -> str:
-    """The logical identity of one document create: same user, workflow, title and content."""
+    """The logical identity of one document create: same user, workflow, account, title and content.
+
+    account_id is the resolved connected-account id for a non-primary account
+    ("" for the primary): the same document requested in another account is a
+    different create and must not answer with the first account's document.
+    """
     title = " ".join(_doc_text(args, "title", "name").lower().split())
     content = _doc_text(args, "markdown_text", "content", "text", "body")
     if content:
@@ -113,7 +122,10 @@ def doc_create_key(
     else:
         canonical = json.dumps(args, sort_keys=True, default=str).encode()
         digest = hashlib.sha256(canonical).hexdigest()
-    return f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:{workflow_id}:{tool_name}:{title}:{digest}"
+    return (
+        f"{DOC_CREATE_CLAIM_KEY_PREFIX}{user_id}:{workflow_id}:{tool_name}:"
+        f"{account_id}:{title}:{digest}"
+    )
 
 
 async def claimed_doc_create(key: str) -> StoredEffect | None:
