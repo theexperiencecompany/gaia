@@ -9,9 +9,15 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.testclient import TestClient
+from starlette.types import Message, Receive, Scope, Send
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.v1.middleware.maintenance import MAINTENANCE_MESSAGE
+from app.api.v1.middleware import maintenance
+from app.api.v1.middleware.maintenance import (
+    MAINTENANCE_MESSAGE,
+    WEBSOCKET_TRY_AGAIN_LATER,
+    MaintenanceMiddleware,
+)
 from app.config.settings import settings
 from app.constants.error_codes import MAINTENANCE
 from app.core.middleware import configure_middleware, get_allowed_origins
@@ -126,3 +132,142 @@ def test_when_off_a_request_reaches_the_routes(
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+
+
+async def test_a_websocket_is_accepted_then_closed_with_try_again_later(
+    maintenance_on: None,
+) -> None:
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "websocket.connect"}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def downstream(*_: object) -> None:
+        raise AssertionError("maintenance mode let the websocket through")
+
+    scope: Scope = {"type": "websocket", "path": "/api/v1/ws/chat", "headers": []}
+    await MaintenanceMiddleware(downstream)(scope, receive, send)
+
+    assert sent == [
+        {"type": "websocket.accept"},
+        {"type": "websocket.close", "code": WEBSOCKET_TRY_AGAIN_LATER},
+    ]
+
+
+async def test_the_503_is_sent_with_the_callers_receive_channel(
+    maintenance_on: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    handed: list[tuple[Receive, Send]] = []
+
+    async def response(scope: Scope, receive: Receive, send: Send) -> None:
+        handed.append((receive, send))
+
+    async def receive() -> Message:
+        return {"type": "http.request"}
+
+    async def send(_: Message) -> None:
+        return None
+
+    async def downstream(*_: object) -> None:
+        raise AssertionError("maintenance mode let the request through")
+
+    monkeypatch.setattr(maintenance, "error_response", lambda *_, **__: response)
+    scope: Scope = {"type": "http", "method": "POST", "path": "/api/v1/things", "headers": []}
+    await MaintenanceMiddleware(downstream)(scope, receive, send)
+
+    assert handed == [(receive, send)]
+
+
+async def test_a_probe_is_handed_the_callers_receive_and_send(
+    maintenance_on: None,
+) -> None:
+    handed: list[tuple[Receive, Send]] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        handed.append((receive, send))
+
+    async def receive() -> Message:
+        return {"type": "http.request"}
+
+    async def send(_: Message) -> None:
+        return None
+
+    scope: Scope = {"type": "http", "method": "GET", "path": "/health", "headers": []}
+    await MaintenanceMiddleware(downstream)(scope, receive, send)
+
+    assert handed == [(receive, send)]
+
+
+async def test_when_off_the_app_is_handed_the_callers_receive_and_send() -> None:
+    handed: list[tuple[Receive, Send]] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        handed.append((receive, send))
+
+    async def receive() -> Message:
+        return {"type": "http.request"}
+
+    async def send(_: Message) -> None:
+        return None
+
+    scope: Scope = {"type": "http", "method": "GET", "path": "/api/v1/things", "headers": []}
+    await MaintenanceMiddleware(downstream)(scope, receive, send)
+
+    assert handed == [(receive, send)]
+
+
+PREFLIGHT_HEADERS = {
+    "Origin": ALLOWED_ORIGIN,
+    "Access-Control-Request-Method": "PATCH",
+    "Access-Control-Request-Headers": "x-custom-header",
+}
+
+
+def test_cors_preflight_allows_credentials_every_method_and_any_header(
+    client: TestClient,
+) -> None:
+    response = client.options("/api/v1/things", headers=PREFLIGHT_HEADERS)
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert set(response.headers["access-control-allow-methods"].split(", ")) == {
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "OPTIONS",
+    }
+    assert response.headers["access-control-allow-headers"] == "x-custom-header"
+
+
+def test_cors_trusts_any_localhost_port_under_the_development_policy(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "development")
+    origin = "http://worktree.localhost:4123"
+
+    response = client.options("/api/v1/things", headers={**PREFLIGHT_HEADERS, "Origin": origin})
+
+    assert response.headers["access-control-allow-origin"] == origin
+
+
+@pytest.fixture
+def remote_frontend(monkeypatch: pytest.MonkeyPatch) -> str:
+    """Set a frontend origin the localhost regex does not cover, before the app is built."""
+    origin = "https://app.example.com"
+    monkeypatch.setattr(settings, "FRONTEND_URL", origin)
+    return origin
+
+
+def test_cors_trusts_the_configured_frontend_origin(
+    remote_frontend: str, client: TestClient
+) -> None:
+    response = client.options(
+        "/api/v1/things", headers={**PREFLIGHT_HEADERS, "Origin": remote_frontend}
+    )
+
+    assert response.headers["access-control-allow-origin"] == remote_frontend

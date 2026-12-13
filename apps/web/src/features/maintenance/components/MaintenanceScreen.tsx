@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@heroui/react";
 import Image from "next/image";
+import { GaiaButton } from "@/components/shared/GaiaButton";
 import { useMaintenanceStore } from "@/stores/maintenanceStore";
 
 /** Full-screen view shown while the API is switched off for an upgrade. */
@@ -30,9 +30,12 @@ export function MaintenanceScreen() {
           Back in a few minutes. Your data is safe.
         </p>
       </div>
-      <Button variant="primary" onPress={() => globalThis.location.reload()}>
+      <GaiaButton
+        variant="primary"
+        onPress={() => globalThis.location.reload()}
+      >
         Try again
-      </Button>
+      </GaiaButton>
     </div>
   );
 }
