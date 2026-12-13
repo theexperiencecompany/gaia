@@ -330,6 +330,16 @@ class TestDriverErrorTranslation:
             await _Plans().how_many()
 
 
+class TestExists:
+    async def test_an_unfiltered_check_sees_any_row_of_the_table(self) -> None:
+        repo = PlansRepository()
+        assert await repo._exists() is False
+
+        await repo.create(_plan())
+
+        assert await repo._exists() is True
+
+
 class TestInsertValues:
     def test_a_business_keyed_document_without_its_key_is_refused_by_name(self) -> None:
         keyless = ProcessedWebhookDocument.model_construct(
