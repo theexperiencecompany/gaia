@@ -178,6 +178,10 @@ class VoiceConversation:
         """
         if self.speaker is None:
             raise RuntimeError("the voice session has no speaker yet")
+        # The line queues behind any reply still speaking, and no more of its text will come.
+        for speech in self._speeches.values():
+            if not speech.settled:
+                speech.finish()
         await self.speaker.say(_one_utterance(MAINTENANCE_LINE)).wait_for_playout()
         self.speaker.shutdown()
 
