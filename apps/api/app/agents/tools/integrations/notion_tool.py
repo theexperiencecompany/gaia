@@ -286,11 +286,13 @@ def _item_title(item: NotionSearchResult) -> str:
     return "Untitled"
 
 
-def _fetch_data(
-    request: FetchDataInput, auth_credentials: CustomToolAuthCredentials
-) -> dict[str, object]:
+def _search_values(
+    fetch_type: Literal["databases", "pages"],
+    request: FetchDataInput,
+    auth_credentials: CustomToolAuthCredentials,
+) -> tuple[list[dict[str, object]], bool]:
     search_body = NotionSearchRequest(
-        filter=NotionSearchFilter(value=_SEARCH_OBJECT[request.fetch_type]),
+        filter=NotionSearchFilter(value=_SEARCH_OBJECT[fetch_type]),
         page_size=min(request.page_size, 100),
         query=request.query or None,
     )
@@ -313,25 +315,36 @@ def _fetch_data(
         )
     except AppError as e:
         log.error(f"{LogTag.TOOL} Notion API error", error_type=type(e).__name__)
-        raise RuntimeError(f"Failed to fetch {request.fetch_type}: {e.message}") from e
+        raise RuntimeError(f"Failed to fetch {fetch_type}: {e.message}") from e
     except Exception as e:
         log.error(
             f"{LogTag.TOOL} Error fetching from Notion",
-            fetch_type=request.fetch_type,
+            fetch_type=fetch_type,
             error_type=type(e).__name__,
         )
-        raise RuntimeError(f"Failed to fetch {request.fetch_type}: {e!s}") from e
+        raise RuntimeError(f"Failed to fetch {fetch_type}: {e!s}") from e
 
-    values = [
+    values: list[dict[str, object]] = [
         {"id": item.id, "title": _item_title(item), "type": item.object}
         for item in search_results.results
     ]
 
-    return {
-        "values": values,
-        "count": len(values),
-        "has_more": search_results.has_more,
-    }
+    return values, search_results.has_more
+
+
+def _fetch_data(
+    request: FetchDataInput, auth_credentials: CustomToolAuthCredentials
+) -> dict[str, object]:
+    fetch_types: tuple[Literal["databases", "pages"], ...] = (
+        ("databases", "pages") if request.fetch_type == "all" else (request.fetch_type,)
+    )
+    values: list[dict[str, object]] = []
+    has_more = False  # pragma: no mutate
+    for fetch_type in fetch_types:
+        page_values, page_has_more = _search_values(fetch_type, request, auth_credentials)
+        values.extend(page_values)
+        has_more = has_more or page_has_more
+    return {"values": values, "count": len(values), "has_more": has_more}
 
 
 def register_notion_custom_tools(composio: Composio) -> list[str]:

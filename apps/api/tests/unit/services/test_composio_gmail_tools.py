@@ -1970,3 +1970,12 @@ class TestTheScopedAccountReachesEveryRequest:
             )
 
         assert requested == [FETCH_CONCURRENCY] * 2
+
+
+def test_fetch_fields_accept_the_synonyms_models_actually_send() -> None:
+    """is_unread/from_name/draft_id are spellings the model sends; canonicalize them."""
+    request = FetchMessagesInput(fields=["is_unread", "from_name", "draft_id"])
+
+    assert request.fields == ["isRead", "from", "id"]
+    thread_request = FetchThreadInput(thread_ids=["t1"], fields=["is_unread"])
+    assert thread_request.fields == ["isRead"]

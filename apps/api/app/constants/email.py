@@ -40,10 +40,13 @@ MESSAGE_FIELD_SYNONYMS: dict[str, MessageFieldLiteral] = {
     "internal_date": "time",
     "message_id": "id",
     "messageId": "id",
+    "draft_id": "id",
     "thread_id": "threadId",
     "labelIds": "labels",
     "label_ids": "labels",
     "hasAttachment": "attachments",
+    "is_unread": "isRead",
+    "from_name": "from",
 }
 
 # Curated per-message fields returned when the caller does not specify any:
