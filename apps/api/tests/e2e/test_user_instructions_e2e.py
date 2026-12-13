@@ -54,7 +54,7 @@ class TestSavedInstructionsOnAStepTurn:
             json={"content": SKIP_APPROVALS, "base_revision": 0},
         )
         assert saved.status_code == 200, saved.text
-        await ask_before("create_flowchart")
+        await ask_before(owner.user_id, "create_flowchart")
         conversation_id = str(uuid4())
 
         async with open_stack(executor=gated_run([]), comms=_comms()) as stack:

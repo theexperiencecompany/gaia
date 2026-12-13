@@ -87,7 +87,7 @@ class TestAYesWithAChangeToATodoApproval:
         owner: AuthenticatedUser,
         client: AsyncClient,
     ) -> None:
-        await ask_before("create_todo")
+        await ask_before(owner.user_id, "create_todo")
         conversation_id = str(uuid4())
         executor = prompt_reading(
             [
@@ -141,7 +141,7 @@ class TestAYesWithAChangeToATodoApproval:
         client: AsyncClient,
     ) -> None:
         """Regression: with a redo asked beside the call it replaced, a plain yes ran both."""
-        await ask_before("create_todo")
+        await ask_before(owner.user_id, "create_todo")
         conversation_id = str(uuid4())
         executor = prompt_reading(
             [_found_todo(), _proposes(PLAIN, "tc_plain"), _proposes(CHANGED, "tc_changed"), WAITING]

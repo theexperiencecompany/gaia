@@ -86,7 +86,8 @@ from app.workers.tasks.tracked_todo_tasks import (
     resume_tracked_todo,
 )
 from shared.py.conversation_wire import NEW_MESSAGE_BREAKER, ReplyOutcome
-from tests.conftest import FAKE_USER, FAKE_USER_2
+from shared.py.ids import new_object_id
+from tests.conftest import FAKE_USER_2
 from tests.e2e._harness.background import drain_background_runs
 from tests.e2e._harness.graph_run import StreamingScriptedModel, call, streaming_model
 from tests.e2e._harness.step_stack import OpenStack, replayed
@@ -389,13 +390,12 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
         plain = await todo_repository.create(
             TodoDocument(user_id=owner.user_id, title="Buy milk", labels=[])
         )
-        await user_repository.delete(FAKE_USER_2.user_id)
-        await user_repository.create(
-            UserDocument(id=FAKE_USER_2.user_id, email=FAKE_USER_2.email, name=FAKE_USER_2.name)
+        stranger = await user_repository.create(
+            UserDocument(email=f"{new_object_id()}@gaia.local", name=FAKE_USER_2.name)
         )
         foreign = await todo_repository.create(
             TodoDocument(
-                user_id=FAKE_USER_2.user_id,
+                user_id=stranger.id,
                 title=TITLE,
                 labels=[GAIA_TRACKED_LABEL],
                 vfs_path="/workspace/gaia-tasks/theirs/canvas.md",
@@ -405,7 +405,7 @@ class TestTheChatIsHiddenButOpensFromItsTodo:
             untracked = await client.post(f"/api/v1/todos/{plain.id}/conversation")
             not_theirs = await client.post(f"/api/v1/todos/{foreign.id}/conversation")
         finally:
-            await user_repository.delete(FAKE_USER_2.user_id)
+            await user_repository.delete(stranger.id)
 
         assert (untracked.status_code, untracked.json()["code"]) == (409, "todo_not_tracked")
         assert (not_theirs.status_code, not_theirs.json()["code"]) == (404, "todo_not_found")
@@ -701,15 +701,15 @@ def redeem() -> Any:
     )
 
 
-async def ask_before(tool_name: str) -> None:
-    """Set the owner to be asked before every call of the tool, as their HIL settings would."""
+async def ask_before(user_id: str, tool_name: str) -> None:
+    """Set the user to be asked before every call of the tool, as their HIL settings would."""
     await user_repository.set_hil_preference_fields(
-        FAKE_USER.user_id, mode="always_ask", tool_overrides={tool_name: True}
+        user_id, mode="always_ask", tool_overrides={tool_name: True}
     )
 
 
-async def _only_approval() -> ApprovalLedgerDocument:
-    (row,) = await approval_ledger_repository.list_pending_for_user(FAKE_USER.user_id)
+async def _only_approval(user_id: str) -> ApprovalLedgerDocument:
+    (row,) = await approval_ledger_repository.list_pending_for_user(user_id)
     return row
 
 
@@ -748,14 +748,14 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         worker_pool: ArqRedis,
     ) -> None:
         """Regression for 435eb0d18b: one tap starts exactly one continuation, the owner's resume, which carries the ticket."""
-        await ask_before("create_flowchart")
+        await ask_before(owner.user_id, "create_flowchart")
         todo_id = await _new_tracked_todo(owner)
         executor = gated_run([redeem(), DRAWN])
 
         async with open_stack(executor=executor, comms=[NARRATED] * 2) as stack:
             await _run(todo_id, owner)
             conversation_id = (await _chat_of(pg_engine, todo_id))["conversation_id"]
-            row = await _only_approval()
+            row = await _only_approval(owner.user_id)
             parked = (await client.get(f"/api/v1/todos/{todo_id}")).json()["pending_approval"]
             parked_threads = await stack.threads_of(conversation_id)
 
@@ -819,14 +819,14 @@ class TestAnApprovalTheRunWaitsOnStaysInTheTodosChat:
         client: AsyncClient,
         worker_pool: ArqRedis,
     ) -> None:
-        await ask_before("create_flowchart")
+        await ask_before(owner.user_id, "create_flowchart")
         todo_id = await _new_tracked_todo(owner)
 
         # The completion nudge asks once more; without an answer the script would wrap around
         # and propose the declined call again.
         async with open_stack(executor=gated_run([SKIPPED, SKIPPED]), comms=[NARRATED] * 2):
             await _run(todo_id, owner)
-            row = await _only_approval()
+            row = await _only_approval(owner.user_id)
             decided = await client.post(
                 f"/api/v1/approvals/{row.approval_id}/decision",
                 json={"decision": "deny", "feedback": "not this week"},

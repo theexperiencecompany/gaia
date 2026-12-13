@@ -22,6 +22,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 from arq.connections import ArqRedis
+from fastapi import FastAPI
 from langchain_core.tools import BaseTool
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.store.memory import InMemoryStore
@@ -33,6 +34,7 @@ from app.agents.core.graph_builder.checkpointer_manager import CheckpointerManag
 from app.agents.core.graph_manager import GraphManager
 from app.agents.core.nodes.follow_up_actions_node import FollowUpActions
 from app.agents.core.nodes.manage_system_prompts import manage_system_prompts_node
+from app.api.v1.dependencies.oauth_dependencies import get_current_user
 from app.constants.memory import ReconcileOutcome
 from app.core.lazy_loader import providers
 from app.core.websocket_manager import websocket_manager
@@ -255,25 +257,28 @@ async def checkpointer(postgres_url: str) -> AsyncIterator[CheckpointerManager]:
 
 
 @pytest.fixture
-async def owner(pg_engine: AsyncEngine) -> AsyncIterator[AuthenticatedUser]:
-    """Yield the HTTP client's user as a just-signed-up user with nothing left from a previous run.
+async def owner(
+    pg_engine: AsyncEngine, test_app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[AuthenticatedUser]:
+    """Sign the HTTP client in as a just-signed-up user of this test's own.
 
-    Deleting the users row takes every row it owns: its conversations, their entries, its notifications.
+    Every xdist worker shares one database, so a fixed id would let another test's teardown delete
+    this user, and with it every row it owns, mid-test.
     """
-    user_id = FAKE_USER.user_id
-    await user_repository.delete(user_id)
+    user = FAKE_USER.model_copy(update={"user_id": new_object_id()})
     await user_repository.create(
         UserDocument(
-            id=user_id,
-            email=FAKE_USER.email,
-            name=FAKE_USER.name,
+            id=user.user_id,
+            email=f"{user.user_id}@gaia.local",
+            name=user.name,
             timezone="UTC",
             # Signup writes it; without it the owner reads as dormant and every fire pauses.
             created_at=datetime.now(UTC),
         )
     )
-    yield FAKE_USER
-    await user_repository.delete(user_id)
+    monkeypatch.setitem(test_app.dependency_overrides, get_current_user, lambda: user)
+    yield user
+    await user_repository.delete(user.user_id)
 
 
 @pytest.fixture
