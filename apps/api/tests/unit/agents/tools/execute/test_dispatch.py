@@ -1266,9 +1266,7 @@ class TestDocCreateOnce:
     async def test_a_failed_provider_envelope_is_not_kept_as_a_create(self) -> None:
         """A dead account answers {"successful": false} as a normal result; keeping it would serve the failure on every re-fire for a week."""
         tool = _doc_tool()
-        tool.ainvoke = AsyncMock(
-            return_value={"successful": False, "error": "account disconnected", "data": None}
-        )
+        tool.ainvoke = AsyncMock(return_value={"successful": False, "error": None, "data": None})
         config: RunnableConfig = {
             "configurable": {
                 "user_id": USER_ID,

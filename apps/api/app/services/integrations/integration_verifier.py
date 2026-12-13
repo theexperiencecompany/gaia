@@ -62,7 +62,14 @@ async def _composio_status(
             error=str(e),
         )
         return None
-    if live.get(integration.provider, False) or doc.status == IntegrationStatus.CONNECTED:
+    if live.get(integration.provider, False):
+        # A live grant GAIA has no account for (lost OAuth callback) must not
+        # promote: CONNECTED with no resolvable primary account breaks every
+        # pinned-account tool. Stay at the stored status until an account lands.
+        if doc.accounts and doc.primary_account_id:
+            return IntegrationStatus.CONNECTED
+        return doc.status
+    if doc.status == IntegrationStatus.CONNECTED:
         # A negative read cannot tell a dead grant from an outage;
         # confirm-and-stamp, never demote on it.
         return IntegrationStatus.CONNECTED

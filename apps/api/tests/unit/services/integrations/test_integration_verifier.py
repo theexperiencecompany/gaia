@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.constants.integrations import IntegrationStatus
-from app.models.integration_models import UserIntegrationDocument
+from app.models.integration_models import IntegrationAccount, UserIntegrationDocument
 from app.services.integrations.integration_verifier import (
     reconcile_stale_integrations,
     verify_user_integration,
@@ -25,13 +25,21 @@ def _doc(
     *,
     connected_at: datetime | None = None,
     last_verified_at: datetime | None = None,
+    accounts: list[IntegrationAccount] | None = None,
+    primary_account_id: str | None = "ca_1",
 ) -> UserIntegrationDocument:
+    if accounts is None:
+        accounts = [
+            IntegrationAccount(id="ca_1", connected_account_id="ca_1", label="ada@example.com")
+        ]
     return UserIntegrationDocument(
         user_id=USER_ID,
         integration_id=integration_id,
         status=status,
         connected_at=connected_at,
         last_verified_at=last_verified_at,
+        accounts=accounts,
+        primary_account_id=primary_account_id,
     )
 
 
@@ -97,6 +105,27 @@ class TestVerifyComposio:
 
         assert result is IntegrationStatus.CREATED
         # Same status but never verified: the confirmation still lands.
+        mock_repo.record_verification.assert_awaited_once_with(
+            USER_ID, "gmail", status=IntegrationStatus.CREATED
+        )
+
+    async def test_a_live_grant_with_no_account_does_not_promote(self, mock_repo):
+        """A lost OAuth callback leaves a live grant GAIA cannot resolve an account for; CONNECTED would break pinned-account tools."""
+        mock_repo.get_for_user = AsyncMock(
+            return_value=_doc(
+                "gmail", IntegrationStatus.CREATED, accounts=[], primary_account_id=None
+            )
+        )
+        service = MagicMock()
+        service.check_connection_status = AsyncMock(return_value={"gmail": True})
+
+        with (
+            patch(f"{MODULE}.get_integration_by_id", return_value=_composio("gmail", "gmail")),
+            patch(f"{MODULE}.get_composio_service", return_value=service),
+        ):
+            result = await verify_user_integration(USER_ID, "gmail")
+
+        assert result is IntegrationStatus.CREATED
         mock_repo.record_verification.assert_awaited_once_with(
             USER_ID, "gmail", status=IntegrationStatus.CREATED
         )

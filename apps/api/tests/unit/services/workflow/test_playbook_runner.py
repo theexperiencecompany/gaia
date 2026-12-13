@@ -3583,7 +3583,7 @@ class TestCallStepDocGuard:
     async def test_a_failure_envelope_is_not_kept_as_a_create(self) -> None:
         run = _guard_run({"stream_id": "s1", "user_id": USER_ID, "workflow_id": "wf_1"})
         message = ToolMessage(
-            content='{"successful": false, "error": "account disconnected", "data": null}',
+            content='{"successful": false, "error": null, "data": null}',
             tool_call_id="t1",
             status="success",
         )
