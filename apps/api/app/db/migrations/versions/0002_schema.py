@@ -329,10 +329,10 @@ def _on_delete(column: str, action: str) -> str:
     return f"SET NULL ({column})" if action == "SET NULL" else action
 
 
-def _comment_table_if_present(table: str, comment: str | None) -> sa.TextClause:
+def _comment_table_if_present(table: str, comment: str | None) -> str:
     """Comment a table a later revision may not have created yet; no inspection, so `--sql` renders it."""
     literal = "NULL" if comment is None else "'" + comment.replace("'", "''") + "'"
-    return sa.text(
+    return (
         f"DO $$ BEGIN IF to_regclass('{table}') IS NOT NULL THEN "
         f"COMMENT ON TABLE {table} IS {literal}; END IF; END $$".replace(":", r"\:")
     )
