@@ -54,6 +54,16 @@ _EVAL_LOGS = "logs"
 _CALL_REPORT = pytest.StashKey[pytest.TestReport]()
 
 
+@pytest.fixture(autouse=True)
+def _autouse_pg_engine() -> None:
+    """Replace the real tier's per-test Postgres engine, which this tier must not use.
+
+    That fixture repoints this process's repository layer at the shared test database;
+    the stack's processes use the stack's own database, which the users this process
+    seeds must share, so the stack's engine (lent at boot) stays the seam.
+    """
+
+
 @pytest.fixture(scope="session")
 def progress(pytestconfig: pytest.Config) -> Progress:
     return Progress(pytestconfig)
