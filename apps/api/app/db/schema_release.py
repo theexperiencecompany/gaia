@@ -18,7 +18,8 @@ async def migrate_schema(url: str | None = None) -> None:
     Without url, the app's migrator database; the cutover catch-up passes its scratch database.
     """
     migrator = url or settings.POSTGRES_MIGRATION_URL or settings.POSTGRES_URL
-    engine = create_postgres_engine(migrator, poolclass=NullPool)
+    # one connection, disposed below, so the pool class changes nothing observable
+    engine = create_postgres_engine(migrator, poolclass=NullPool)  # pragma: no mutate
     try:
         async with engine.begin() as connection:
             await connection.run_sync(upgrade_to_head)
